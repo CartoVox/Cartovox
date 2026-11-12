@@ -845,9 +845,70 @@ def test_the_sharpen_route_draws_a_part_of_a_plate_and_only_of_its_own_fields(tm
         alpha = np.asarray(image.convert("RGBA"))[..., 3]
     # The east part fades along the plate's north edge, not its own west.
     assert alpha[0, -1] < 255 and alpha[-1, 0] == 255
-    for bad in ({"part": ["2,0,2"]}, {"part": ["0,0,5"]}, {"part": ["0,0,2"], "view": ["soils"]}):
+    for bad in ({"part": ["2,0,2"]}, {"part": ["0,0,5"]}, {"part": ["0,0,2"], "view": ["soils"],
+                                                            "px": ["40"]}):
         refused = get_downscale_sharpen("w", str(world), {**query, **bad}, {})
         assert isinstance(refused, JsonResponse) and refused.status == 400, bad
+
+
+def test_a_land_view_and_the_settlement_plate_drawn_in_parts_are_the_plate_drawn_whole(tmp_path):
+    """The land views and the Settlement sheet come in parts as the relief
+    does: each read on the whole window and painted on its part and a few
+    fine cells beyond, so its pixels are the whole plate's there, and the
+    route keeps each part apart and lays it on the lines' whole plate."""
+    from PIL import Image
+
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from world import sharpen_views as sv
+
+    world = _land_world(tmp_path)
+    ds._RECENT.clear()
+    bounds = (24.0, 0.0, -170.0, -126.0)
+    result = ds.resimulate_bounds(str(world), *bounds, 2, biomes=True)
+    height, width = np.shape(result["land"])
+    pixels = 3 * int(width)
+    factor = ds.drawing_factor(result, pixels)
+
+    def picture(body):
+        return np.asarray(Image.open(io.BytesIO(body)).convert("RGB"), dtype=int)
+
+    def drawn(view, part=None):
+        if view == sv.SETTLEMENT:
+            return picture(sv.draw_settlement(result, str(world), pixels, part))
+        return picture(sv.draw(result, str(world), view, sv.choices(str(world), view, {}),
+                               pixels, part))
+
+    for view in (*sv.VIEWS, sv.SETTLEMENT):
+        whole = drawn(view)
+        for row, column in ((0, 0), (1, 1), (0, 1)):
+            piece = drawn(view, (column, row, 2))
+            x0, x1 = ds.part_cells(width, column, 2)
+            y0, y1 = ds.part_cells(height, row, 2)
+            want = whole[y0 * factor:y1 * factor, x0 * factor:x1 * factor]
+            assert piece.shape == want.shape, view
+            assert np.abs(piece - want).max() <= 3, (view, column, row)
+    # The route: a part's plate is its share of the whole plate the lines
+    # asked for with ``parts`` are laid on.
+    query = {"north": ["24"], "south": ["0"], "west": ["-170"], "east": ["-126"],
+             "scale": ["2"], "px": ["256"]}
+    for view in ("koppen", sv.SETTLEMENT):
+        lines = get_downscale_sharpen("w", str(world), {**query, "view": [view], "px": ["512"],
+                                                        "kind": ["geography"], "parts": ["1"]}, {})
+        assert isinstance(lines, JsonResponse) and lines.status == 200, view
+        factor = lines.body["factor"]
+        x0, x1 = ds.part_cells(lines.body["width"] // factor, 1, 2)
+        y0, y1 = ds.part_cells(lines.body["height"] // factor, 1, 2)
+        named = set()
+        for part in ("1,1,2", "0,1,2"):
+            plate = get_downscale_sharpen("w", str(world), {**query, "view": [view],
+                                                            "part": [part]}, {})
+            assert isinstance(plate, FileResponse), (view, getattr(plate, "body", None))
+            named.add(Path(plate.path).name)
+            if part == "1,1,2":
+                with Image.open(plate.path) as image:
+                    assert image.size == ((x1 - x0) * factor, (y1 - y0) * factor), view
+        assert len(named) == 2, view
 
 
 def test_a_style_sheet_is_drawn_again_over_a_window_at_the_asked_width(tmp_path):

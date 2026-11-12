@@ -745,12 +745,32 @@ def _shade(elevation: np.ndarray, gradients, km: float, lat: np.ndarray,
     return hillshade(SimpleNamespace(terrain_slopes=slopes), elevation, vert_exag=vert_exag)
 
 
+def _part_of(result: Mapping[str, Any], fields: Mapping[str, Any], lat: np.ndarray,
+             part, factor: int):
+    """The window, its fine ``fields`` and its rows' latitudes cut to part
+    ``part`` of its plate and a few fine cells beyond (downscale
+    ``part_crop``), with the box that is the part's own plate."""
+    from . import downscale as ds
+
+    piece, (rows, columns), box = ds.part_crop(result, part, factor)
+    shape = tuple(np.shape(result["land"]))
+    cut = {name: (value[rows, columns] if isinstance(value, np.ndarray)
+                  and value.shape[:2] == shape else value)
+           for name, value in fields.items()}
+    return piece, cut, lat[rows], box
+
+
 def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[str, Any],
-         pixels: Optional[int] = None) -> bytes:
+         pixels: Optional[int] = None, part=None) -> bytes:
     """The view over the window as a PNG, at least ``pixels`` wide
     (downscale ``drawing_factor``): the window's fine readings painted by
     the World map's own painter over its plain ground, at the pixels the
-    window's coast and rivers are drawn for (downscale ``window_geography``)."""
+    window's coast and rivers are drawn for (downscale ``window_geography``).
+
+    With ``part`` (column, row, count), only that part of a plate up to
+    MAX_PARTED_WIDTH wide: the view is read on the whole window and painted
+    on the part and a few fine cells beyond, pixel for pixel the whole
+    plate's there (downscale ``render_part``)."""
     import cv2
     from PIL import Image
 
@@ -761,7 +781,13 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
     from .map_tiles import _extend
 
     read = read_view(view, result, world_dir, chosen.get("season", "annual"))
-    factor = ds.drawing_factor(result, pixels, ds.MAX_DRAWN_WIDTH) if pixels else 1
+    cells = WindowCells(result, _world_shape(world_dir))
+    lat = cells.fine_lat()
+    widest = ds.MAX_PARTED_WIDTH if part else ds.MAX_DRAWN_WIDTH
+    factor = ds.drawing_factor(result, pixels, widest) if pixels else 1
+    box = None
+    if part:
+        result, read, lat, box = _part_of(result, read, lat, part, factor)
     drawn = ds._drawn(result, factor)
     land = np.asarray(read["land"], dtype=bool)
     drawn_land = np.asarray(drawn["land"], dtype=bool)
@@ -800,10 +826,9 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         if factor <= 1:
             return np.asarray(field)
         return ds._drawn_classes(np.asarray(field, dtype=np.int64), land, drawn_land, sx, sy,
-                                 nearest)
+                                 nearest, origin=result.get("drawn_origin", (0, 0)),
+                                 columns=result.get("drawn_columns"))
 
-    cells = WindowCells(result, _world_shape(world_dir))
-    lat = cells.fine_lat()
     lat = np.interp((np.arange(height) + 0.5) / factor - 0.5, np.arange(lat.size), lat)
     km = float(result.get("km_per_cell") or 1.0)
     elevation = np.asarray(drawn["elevation"], dtype=float)
@@ -829,6 +854,8 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
                          variant_key=chosen.get("variant") or "",
                          palette_key=chosen.get("palette") or "default")
         rgb = _paint_lakes(rgb, _FieldBundle(bundle), bool(chosen.get("lakes")))
+    if box is not None:
+        rgb = rgb[box[1]:box[3], box[0]:box[2]]
     buffer = io.BytesIO()
     Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB").save(
         buffer, format="PNG", compress_level=4)
@@ -859,13 +886,15 @@ def _dash(style: Any, width: float) -> Optional[list]:
 
 
 def draw_settlement(result: Mapping[str, Any], world_dir: str,
-                    pixels: Optional[int] = None) -> bytes:
+                    pixels: Optional[int] = None, part=None) -> bytes:
     """The Settlement sheet's ground over a window as a PNG, at the pixels
     its lines are drawn for (downscale ``window_geography``): the world's
     settlement suitability carried onto the window's fine land between land
     cell centres (a land-only measure, as :meth:`WindowCells.smooth_over`
     carries one), in the sheet's ramp; the sea white, as the sheet leaves
-    it. The coast, rivers, roads, sea lanes and towns are lines."""
+    it. The coast, rivers, roads, sea lanes and towns are lines. With
+    ``part``, only that part of a plate up to MAX_PARTED_WIDTH wide, as
+    :func:`draw` cuts one."""
     import cv2
     from matplotlib import colormaps
     from PIL import Image
@@ -876,17 +905,25 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
     saved = _read(os.path.join(world_dir, "world_data.npz"), ("land", "suitability"))
     if "suitability" not in saved:
         raise ValueError("This world saves no settlement suitability to sharpen")
-    factor = ds.drawing_factor(result, pixels) if pixels else 1
-    drawn_land = np.asarray(ds._drawn(result, factor)["land"], dtype=bool)
-    height, width = drawn_land.shape
     world_land = np.asarray(saved["land"]) > 0.5
     cells = WindowCells(result, world_land.shape)
     suitability = cells.smooth_over(np.where(world_land, saved["suitability"], 0.0), world_land)
+    widest = ds.MAX_PARTED_WIDTH if part else ds.MAX_DRAWN_WIDTH
+    factor = ds.drawing_factor(result, pixels, widest) if pixels else 1
+    box = None
+    if part:
+        result, read, _lat, box = _part_of(result, {"suitability": suitability},
+                                           cells.fine_lat(), part, factor)
+        suitability = read["suitability"]
+    drawn_land = np.asarray(ds._drawn(result, factor)["land"], dtype=bool)
+    height, width = drawn_land.shape
     if suitability.shape != (height, width):
         suitability = cv2.resize(suitability.astype(np.float32), (width, height),
                                  interpolation=cv2.INTER_LINEAR)
     ramp = colormaps[CIVILIZATION_CMAP](np.clip(suitability, 0.0, 1.0))[..., :3] * 255.0
     rgb = np.where(drawn_land[..., None], ramp, 255.0)
+    if box is not None:
+        rgb = rgb[box[1]:box[3], box[0]:box[2]]
     buffer = io.BytesIO()
     Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB").save(
         buffer, format="PNG", compress_level=4)

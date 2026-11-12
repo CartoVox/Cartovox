@@ -91,9 +91,6 @@
   // screen's. A part is asked for at its width on the screen, to this step.
   const MAX_PARTS = 4;
   const PART_STEP = 128;
-  // The views whose plates the server draws in parts: those drawn from the
-  // window's own fields (world/downscale.py MAP_STYLES).
-  const PARTED_VIEWS = ['relief', 'biomes', 'temperature', 'precipitation'];
   // A tile drawn at fewer pixels than this share of the screen's is asked
   // for again at the screen's. A whole plate's widths step by doubling; a
   // part's by PART_STEP, and at 1.6 a part a third short was kept.
@@ -470,7 +467,9 @@
       // few as hold the screen's pixels, each asked for at its width.
       const screen = cellPixels * (sample.cells + 2 * OVERLAP_CELLS);
       const wanted = screen * Math.max(1, dpr);
-      const parted = !lens && PARTED_VIEWS.includes(view.id) && wanted > MAX_PIXELS;
+      // Every view's ground is drawn in parts (world/downscale.py
+      // ``render_part``, world/sharpen_views.py ``draw``); a style's whole.
+      const parted = !lens && VIEWS.includes(view.id) && wanted > MAX_PIXELS;
       const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
         : tilePixels(screen, dpr);

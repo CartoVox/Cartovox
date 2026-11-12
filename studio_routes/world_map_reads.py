@@ -513,11 +513,9 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
         if view not in MAP_STYLES and view not in LAND_VIEWS and view != SETTLEMENT:
             raise ValueError(f"view must be one of "
                              f"{', '.join([*MAP_STYLES, *LAND_VIEWS, SETTLEMENT])}")
-        # Only the views drawn from the window's own fields are drawn in
-        # parts (world/downscale.py ``render_part``); the others whole.
+        # Every view's plate may be drawn in parts (world/downscale.py
+        # ``render_part``, world/sharpen_views.py ``draw``).
         part = None if (query_value(query, "kind", "") or "") == "geography" else _plate_part(query)
-        if part is not None and view not in MAP_STYLES:
-            raise ValueError("This view's plate is drawn whole")
         if view == SETTLEMENT:
             return _sharpened_settlement(world_id, world_dir, query, params)
         bounds, _scale, token = _downscale_window(query)
@@ -603,12 +601,8 @@ def _sharpened_settlement(world_id: str, world_dir: str, query: Query,
     or with ``kind=geography`` the window's coast and rivers with the
     sheet's roads, sea lanes and towns as lines (``settlement_lines``)."""
     from world import sharpen_views
-    from world.downscale import MAX_DRAWN_WIDTH, resimulate_bounds
+    from world.downscale import resimulate_bounds
 
-    pixels = _integer_query(query, "px", "1024")
-    if not 64 <= pixels <= 65536:
-        raise ValueError("px must be 64 to 65536")
-    pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
     if (query_value(query, "kind", "") or "") == "geography":
         response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
         if not isinstance(response, JsonResponse) or response.status != 200:
@@ -618,13 +612,34 @@ def _sharpened_settlement(world_id: str, world_dir: str, query: Query,
         body["paths"] = [*body["paths"], *lines["paths"]]
         body["places"] = lines["places"]
         return JsonResponse(body)
+    pixels, part, drawn = _view_pixels(query)
     target = _downscale_cache(
-        world_dir, query, f"_settlement_v{sharpen_views.SETTLEMENT_VERSION}_{pixels}px.png")
+        world_dir, query, f"_settlement_v{sharpen_views.SETTLEMENT_VERSION}_{drawn}.png")
     if not target.is_file():
         bounds, scale, _token = _downscale_window(query)
         result = resimulate_bounds(world_dir, *bounds, scale)
-        _store(target, sharpen_views.draw_settlement(result, world_dir, pixels))
+        _store(target, sharpen_views.draw_settlement(result, world_dir, pixels, part))
     return FileResponse(str(target), content_type="image/png")
+
+
+def _view_pixels(query: Query):
+    """A land view's or the Settlement plate's width, the part asked for
+    and the name its drawing is kept by. Drawn whole: the asked width to a
+    power of two, up to MAX_DRAWN_WIDTH. In parts: the whole plate is the
+    part's width times their count, up to MAX_PARTED_WIDTH, as the
+    relief's is (``get_downscale_image``), so the lines asked for with
+    ``parts`` lie on it."""
+    from world.downscale import MAX_DRAWN_WIDTH, MAX_PARTED_WIDTH
+
+    pixels = _integer_query(query, "px", "1024")
+    if not 64 <= pixels <= 65536:
+        raise ValueError("px must be 64 to 65536")
+    part = _plate_part(query)
+    if part is None:
+        pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+        return pixels, None, f"{pixels}px"
+    pixels = min(MAX_PARTED_WIDTH, pixels * part[2])
+    return pixels, part, f"{pixels}pxp_part{part[0]}{part[1]}of{part[2]}"
 
 
 def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
@@ -638,15 +653,11 @@ def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
     import json
 
     from world import sharpen_views
-    from world.downscale import MAX_DRAWN_WIDTH, resimulate_bounds
+    from world.downscale import resimulate_bounds
     from world.dynamic_map_controls import dynamic_map_spec
 
     options = _dynamic_map_options(query, dynamic_map_spec(world_dir, view) or {})
     chosen = sharpen_views.choices(world_dir, view, options)
-    pixels = _integer_query(query, "px", "1024")
-    if not 64 <= pixels <= 65536:
-        raise ValueError("px must be 64 to 65536")
-    pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
     if (query_value(query, "kind", "") or "") == "geography":
         response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
         if isinstance(response, JsonResponse) and response.status == 200 and not chosen["rivers"]:
@@ -658,11 +669,12 @@ def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
                         chosen["lakes"], list(chosen["selected"]), list(chosen["look"]),
                         sharpen_views.VERSION])
     digest = hashlib.sha256(named.encode("utf-8")).hexdigest()[:10]
-    target = _downscale_cache(world_dir, query, f"_{view}_{digest}_{pixels}px.png")
+    pixels, part, drawn = _view_pixels(query)
+    target = _downscale_cache(world_dir, query, f"_{view}_{digest}_{drawn}.png")
     if not target.is_file():
         bounds, scale, _token = _downscale_window(query)
         result = resimulate_bounds(world_dir, *bounds, scale, biomes=True)
-        _store(target, sharpen_views.draw(result, world_dir, view, chosen, pixels))
+        _store(target, sharpen_views.draw(result, world_dir, view, chosen, pixels, part))
     return FileResponse(str(target), content_type="image/png")
 
 

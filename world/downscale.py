@@ -2724,6 +2724,25 @@ def crop_result(result: Mapping[str, Any], rows: slice, columns: slice) -> Dict[
     return out
 
 
+def part_crop(result: Mapping[str, Any], part: Tuple[int, int, int], factor: int,
+              pad: int = PART_PAD_CELLS):
+    """The window cut to part ``(column, row, count)`` and ``pad`` fine cells
+    beyond it (``crop_result``), the slices that cut it from the window's
+    fine cells, and the box (left, top, right, bottom), in the cut window's
+    pixels at ``factor`` a fine cell, that is the part's own plate."""
+    column, row, count = (int(value) for value in part)
+    if count not in PART_COUNTS or not (0 <= column < count and 0 <= row < count):
+        raise ValueError(f"part must be a column and a row under a count of {PART_COUNTS}")
+    height, width = np.shape(result["land"])
+    x0, x1 = part_cells(width, column, count)
+    y0, y1 = part_cells(height, row, count)
+    top, bottom = max(0, y0 - pad), min(height, y1 + pad)
+    left, right = max(0, x0 - pad), min(width, x1 + pad)
+    rows, columns = slice(top, bottom), slice(left, right)
+    box = ((x0 - left) * factor, (y0 - top) * factor, (x1 - left) * factor, (y1 - top) * factor)
+    return crop_result(result, rows, columns), (rows, columns), box
+
+
 def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, int],
                 pixels: int, style: str = "relief", include=None, lakes: bool = True,
                 look=("natural", "glow")) -> str:
@@ -2734,26 +2753,17 @@ def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, 
     so only the part is drawn."""
     from PIL import Image
 
-    column, row, count = (int(value) for value in part)
-    if count not in PART_COUNTS or not (0 <= column < count and 0 <= row < count):
-        raise ValueError(f"part must be a column and a row under a count of {PART_COUNTS}")
     factor = drawing_factor(result, pixels, MAX_PARTED_WIDTH)
-    height, width = np.shape(result["land"])
-    x0, x1 = part_cells(width, column, count)
-    y0, y1 = part_cells(height, row, count)
     pad = PART_PAD_CELLS
     if style == "rainfall_bands":
         # Its bands read the rain smoothed over half a saved cell.
         pad += int(math.ceil(1.5 * int(result.get("scale") or 1)))
-    top, bottom = max(0, y0 - pad), min(height, y1 + pad)
-    left, right = max(0, x0 - pad), min(width, x1 + pad)
-    piece = crop_result(result, slice(top, bottom), slice(left, right))
-    drawn_width = factor * (right - left)
+    piece, _cut, box = part_crop(result, part, factor, pad)
+    drawn_width = factor * int(np.shape(piece["land"])[1])
     render_window(piece, out_path, max_width=drawn_width, style=style, pixels=drawn_width,
                   include=include, lakes=lakes, look=look)
     with Image.open(out_path) as image:
-        cut = image.crop(((x0 - left) * factor, (y0 - top) * factor,
-                          (x1 - left) * factor, (y1 - top) * factor))
+        cut = image.crop(box)
         cut.load()
     cut.save(out_path)
     return out_path
