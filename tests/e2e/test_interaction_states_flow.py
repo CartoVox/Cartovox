@@ -23,7 +23,7 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
     empty = page.locator('#seed-grid [data-interaction-state="empty"]')
     empty.wait_for(state="attached")
     assert "Ready to search" in empty.text_content()
-    assert "Earlier searches stay available here" in empty.text_content()
+    assert "Your recent searches will stay available here" in empty.text_content()
     assert empty.get_by_role("button").count() == 0
 
     atlas_page.open_workspace("world", "studio")
