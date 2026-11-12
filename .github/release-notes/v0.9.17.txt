@@ -2721,6 +2721,52 @@ This note grows as the work lands.
 - On a phone the book Outline now takes the whole page below the toolbar:
   its views and filters scroll away above it, so the plotline grid and the
   other Outline views get the full screen.
+- The look-alike names check reads names the way a reader hears them, in any
+  script: Élise and Elise, Caelin and Kaela, or a Cyrillic or Greek name and
+  its Latin spelling count as one name, a tongue's own letters (its "th" or
+  "ei") count as one letter, and two forms of one given name in a tongue
+  that marks them (Corvan and Corva) are no longer reported as a pair.
+- The Adverbs lens and the Insights adverb count read the book's own
+  language: French -ment, Spanish and Portuguese -mente and German -weise,
+  -maßen and -wärts words are marked and counted in books written in those
+  languages. A Polish book, whose adverbs share their endings with other
+  words, does not offer the lens and says so in Insights instead of counting
+  English -ly words.
+- Scene ratings leave the app: the Outline's Ratings view downloads them as
+  a spreadsheet (CSV) or a Markdown table, following its filters, and the
+  book's Markdown export ends with a table of every rated scene.
+- A book's bleed reaches its Word export: the page grows by the bleed on its
+  outer edge, top and bottom, the way print-on-demand printers ask for a
+  Word file, with the text left where it was on the trimmed page. The Print
+  settings now say in plain words that crop marks stay Print / PDF only and
+  that EPUB has neither.
+- Characters have a faith. A character page's "faith:" line names one of the
+  world's faiths or the author's own words; the dossier shows it and, for a
+  faith of the world, opens that faith's page. A Quick NPC kept as a
+  character keeps their faith, a Your lore character page offers the world's
+  faiths in its Faith field, and Suggest a name finds the tongue of the
+  realms that keep a character's faith when their culture does not say.
+- Tags on written notes reach Obsidian: each note on the Author's Notes page
+  carries its tags in a line under its heading, so Obsidian's tag search
+  finds the note itself, and the page lists every note's tags as its
+  properties. Changing a note's tags line in Obsidian and bringing the vault
+  back changes that note's tags.
+- The "Changed since the rebuild" note on a lore page has a Dismiss button:
+  once read, it stays away on that page until the next rebuild has something
+  new to say. A rebuild no longer reports the world's cultures as gone when
+  nothing happened to them.
+- An imported page's infobox can be edited in Your lore, as a page written
+  in CartoVox can: change or add its fields and save. If the import was
+  changed in another window first, the page is read again and what you typed
+  stays in the form to save over it.
+- Your own lore templates carry an infobox, as the built-in ones do: "Save
+  text as template" keeps the fields the new entry shows, filled or not, and
+  using the template puts those fields back in the next entry's infobox. A
+  field added to an infobox stays on screen while it is still empty.
+- The Lore Editor's raw JSON box keeps what you typed, as its other fields
+  do: close the editor or the app and the JSON comes back next time, and if
+  the lore changed in the meantime, Save JSON still warns before your JSON
+  would take that change back.
 
 ## Campaigns and the tabletop
 
@@ -3517,6 +3563,13 @@ This note grows as the work lands.
   time, because the sheet's files and the map's names and roads are read
   once per preview instead of twice and opening Render Studio asks for the
   summary once.
+- Opening a dossier no longer rebuilds the whole web of relations to draw
+  the page's own neighbours: the web is kept until the lore, a character
+  page, an import or a drawn tie changes, so the neighbours of a page on a
+  Quick world take under a millisecond instead of about twenty.
+- Checks run about three times faster on a long book: a 40-chapter,
+  186,000-word book in a Quick world is checked in about a second instead of
+  three, with the same findings.
 
 ## Saving, updating and the Library
 
