@@ -142,7 +142,10 @@ from .ui_text import Text
 #: between the step above's cells: no squares of shallow sea or low land.
 #: region-tiles-31: the continent-tiles-20 means on the first step: they move
 #: with the coast drawn between the world's cells, and shoals sink.
-TILE_ALGORITHM = "region-tiles-31"
+#: region-tiles-32: on finer steps, coast-form water over the step above's
+#: sea keeps that kind in the means, so a lagoon no longer lifts the sea round
+#: it; a moved island's old site stays sea.
+TILE_ALGORITHM = "region-tiles-32"
 BUILD_NAME = "build.json"
 
 
