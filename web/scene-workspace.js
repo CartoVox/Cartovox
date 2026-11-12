@@ -99,7 +99,10 @@ window.AtlasSceneWorkspace = {init() {
   previewButton.classList.replace('btn-ghost', 'btn-primary');
   const outputControls = node('render-resolution').closest('.render-row');
   const exportPanel = group('scene-export', 'Export and backups', [outputControls, editor.querySelector('.render-recipes'),
-    node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), node('scene-vtt'), editor.querySelector('.scene-backup-help')]);
+    node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), node('scene-vtt'),
+    // The room key (16011c962) downloads beside the tabletop export; left
+    // where the markup has it, it stood above the scene's own header.
+    node('scene-room-key'), editor.querySelector('.scene-backup-help')]);
   const recipes = exportPanel.querySelector('.render-recipes');
   wrap('scene-reusable-recipes', 'Reusable scene recipes', [recipes]);
   composition.append(exportPanel);
