@@ -118,7 +118,8 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 /* The tool's own choices share the row: the tool list keeps room for its
    longest name, the stamp search shrinks first, and the row wraps. */
 .scene-desk-open .scene-canvas-column > .render-row > label:has(#render-object-mode) { flex-basis: 280px; }
-.scene-desk-open .scene-canvas-column #render-object-mode { min-width: 180px; }
+/* In em as well, so the longest tool names stay whole at the largest text. */
+.scene-desk-open .scene-canvas-column #render-object-mode { min-width: max(180px, 14em); }
 .scene-desk-open .scene-canvas-column > .render-row > label:has(:is(#render-object-kind, #render-room-use, #render-line-kind, #render-area-kind)) {
   flex: 0 0 auto; min-width: auto; white-space: nowrap;
 }
