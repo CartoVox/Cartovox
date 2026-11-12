@@ -1,6 +1,8 @@
 /* Correspondence evidence and reversible identity decisions. Detailed evidence stays behind each row. */
 'use strict';
 (() => {
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // A change shows its sign, except one that rounds to nothing: +1.2, -0.4, 0.0.
@@ -22,7 +24,7 @@
     if(typeof value.port==='boolean') text(detail,'dd',value.port?uiText('Port'):uiText('Not a port'));
     if(value.endpoints) text(detail,'dd',uiText('Saved endpoints: {endpoints}',{endpoints:value.endpoints.join(' ↔ ')}));
     if(value.route_class) text(detail,'dd',uiText('Route class: {route}',{route:value.route_class}));
-    if(Number.isFinite(value.length_km)) text(detail,'dd',uiText('Saved length: {length} km',{length:value.length_km.toFixed(2)}));
+    if(Number.isFinite(value.length_km)) text(detail,'dd',uiText('Saved length: {length} km',{length:decimalText(value.length_km.toFixed(2))}));
     host.append(detail);
   }
   function sceneReconnection(card,row) {
@@ -300,8 +302,8 @@
         if(row.source_identity?.registered) text(card,'p',uiText('The original record already has a saved identity.'));
         if(row.decision) text(card,'p',uiText('Your decision: {decision}',{decision:row.decision==='confirm'?uiText('confirmed identity'):row.decision==='reject'?uiText('rejected match'):uiText('not reviewed')}));
         if(row.changes.length) text(card,'p',row.changes.join(' · '));
-        if(Number.isFinite(row.distance_km)) text(card,'p',uiText('Site separation: {distance} km, using the original world radius.',{distance:row.distance_km.toFixed(2)}));
-        if(Number.isFinite(row.length_delta_km)) text(card,'p',uiText('Saved route length change: {change} km.',{change:signedChange(row.length_delta_km.toFixed(2))}));
+        if(Number.isFinite(row.distance_km)) text(card,'p',uiText('Site separation: {distance} km, using the original world radius.',{distance:decimalText(row.distance_km.toFixed(2))}));
+        if(Number.isFinite(row.length_delta_km)) text(card,'p',uiText('Saved route length change: {change} km.',{change:decimalText(signedChange(row.length_delta_km.toFixed(2)))}));
         for(const side of ['before','after']) {
           const value=row[side]; if(!value) continue;
           evidence(card,value,side==='before'?uiText('Original'):uiText('Rebuilt'));

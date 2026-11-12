@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function geologicHistoryModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -117,7 +119,7 @@
       const request = context.fetch;
       const displayUnit = context.displayUnit || ((_kind, value) => String(value));
       const fixed = context.fixed || ((value, digits, suffix = '') =>
-        `${unsignedZero(Number(value || 0).toFixed(digits))}${suffix}`);
+        `${decimalText(unsignedZero(Number(value || 0).toFixed(digits)))}${suffix}`);
       const triggerFullGeneration = context.triggerFullGeneration || (() => {});
       const ImageClass = context.Image;
       const setIntervalFn = context.setInterval || win.setInterval?.bind(win);
@@ -629,7 +631,7 @@
           const ranHost = history.giant_host;
           if (ranHost) {
             forcingNote.textContent = t('This history ran as a moon of its giant host: its tide heats the moon by {heat} W/m² and keeps {plumes} more volcanic plumes alight, and its day of {hours} hours is the host’s.', {
-              heat: Number(ranHost.tidal_heating_wm2).toFixed(2),
+              heat: decimalText(Number(ranHost.tidal_heating_wm2).toFixed(2)),
               plumes: Number(ranHost.tidal_plumes) || 0,
               hours: Math.round(Number(ranHost.day_length_hours)),
             });

@@ -12,6 +12,8 @@
   if (root) root.AtlasWorldExploration = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function worldExplorationModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -789,7 +791,7 @@
       const disc = ownMap()?.disc?.();
       const plane = globalThis.AtlasContinentMaps?.discPlane;
       if (disc?.globe_radius_km && plane) return plane.where(disc, feature.lat, feature.lon);
-      return `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`;
+      return `${decimalText(Math.abs(feature.lat).toFixed(1))}°${feature.lat >= 0 ? 'N' : 'S'} · ${decimalText(Math.abs(feature.lon).toFixed(1))}°${feature.lon >= 0 ? 'E' : 'W'}`;
     }
 
     function openLoreFeature(featureId) {

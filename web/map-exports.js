@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function mapExportsModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps en-US's own "2,000".
     const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -200,8 +202,8 @@
       const urlApi = context.URL || {};
       const formatBytes = context.formatBytes || (bytes => {
         const value = Number(bytes || 0);
-        if (value >= 1e9) return `${(value / 1e9).toFixed(1)} GB`;
-        if (value >= 1e6) return `${(value / 1e6).toFixed(1)} MB`;
+        if (value >= 1e9) return `${decimalText((value / 1e9).toFixed(1))} GB`;
+        if (value >= 1e6) return `${decimalText((value / 1e6).toFixed(1))} MB`;
         if (value >= 1e3) return `${Math.round(value / 1e3)} KB`;
         return `${value} bytes`;
       });

@@ -4,6 +4,8 @@
   if (root) root.AtlasRegionalProjects = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionalProjectsModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -39,7 +41,7 @@
       ? context.displayUnit('distance-km', km, 0) : `${deviceNumber(Math.round(km))} km`);
     // A refinement's cell: one decimal below ten (1.7 km, not 2 km).
     const formatCellKm = km => (typeof context.displayUnit === 'function'
-      ? context.displayUnit('distance-km', km, km < 10 ? 1 : 0) : `${Number(km).toFixed(km < 10 ? 1 : 0)} km`);
+      ? context.displayUnit('distance-km', km, km < 10 ? 1 : 0) : `${decimalText(Number(km).toFixed(km < 10 ? 1 : 0))} km`);
     const state = context.state || {};
     const request = context.fetch;
     const localStorage = context.storage || {
@@ -141,7 +143,7 @@ function refinementStamp(refinement) {
 /* What the refinement added, in a line an author can read. */
 function refinementSummary(refinement) {
   const m = refinement.measurements || {};
-  const parts = [t('{factor}× finer than the world: cells of {size} km', { factor: refinement.factor, size: Number(refinement.fine_cell_km).toFixed(1) })];
+  const parts = [t('{factor}× finer than the world: cells of {size} km', { factor: refinement.factor, size: decimalText(Number(refinement.fine_cell_km).toFixed(1)) })];
   if (refinement.source_project_id) parts.push(refinement.relative_factor === 1
     ? t('keeps the parent’s existing cells') : t('{factor}× finer than its immediate parent', { factor: refinement.relative_factor }));
   if (m.drainage_density_gain) parts.push(t('{gain}× the river length per area', { gain: m.drainage_density_gain }));

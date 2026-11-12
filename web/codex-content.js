@@ -11,6 +11,8 @@
   if (root) root.AtlasCodexContent = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function codexContentModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   const Formatting = typeof module !== 'undefined' && module.exports
@@ -676,7 +678,7 @@ ${presentation.compact.length ? `## ${uiText('Other polities')}
 > ${uiText('Promote one in the Lore editor for a full section.')}
 
 ${presentation.compact.map(r => `- **${r.name}** — ${uiText('capital [[{capital}]] · {government} · {share}% of land outside lakes', {
-    capital: r.capital, government: governmentWord(r) || uiText('Realm'), share: Number(r.territory_share_pct || 0).toFixed(1)})}\n  - ${r.strategic_vulnerability || r.strategic_strength || uiText('Measured frontier')}`).join('\n')}` : ''}
+    capital: r.capital, government: governmentWord(r) || uiText('Realm'), share: decimalText(Number(r.territory_share_pct || 0).toFixed(1))})}\n  - ${r.strategic_vulnerability || r.strategic_strength || uiText('Measured frontier')}`).join('\n')}` : ''}
 ${authoredLoreMarkdown(['faction'], 'Your factions')}
   `;
 }

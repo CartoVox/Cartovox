@@ -7,6 +7,8 @@
   if (root) root.AtlasPlaceFinder = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -83,7 +85,7 @@
     /* Where a place is: on a disc world, so far from the hub on a bearing,
        as the disc's map reads it (world/place_finder.py); else its degrees. */
     function where(found) {
-      if (!found.hub) return `${unsignedZero(found.lat.toFixed(2))}°, ${unsignedZero(found.lon.toFixed(2))}°`;
+      if (!found.hub) return `${decimalText(unsignedZero(found.lat.toFixed(2)))}°, ${decimalText(unsignedZero(found.lon.toFixed(2)))}°`;
       const values = { distance: localeNumber(Math.round(found.hub.distance_km)),
         bearing: Math.round(found.hub.bearing_deg) };
       return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)

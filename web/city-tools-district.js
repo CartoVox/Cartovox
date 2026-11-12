@@ -10,6 +10,8 @@
  */
 import {DISTRICT_TYPES,DISTRICT_TYPE,PATTERNS,nextId,fullIntent,thinLine,ringArea} from './city-editor.js';
 import {Pen,ui} from './city-tools-overlay.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
 export function createDistrictTool(ctx){
  const {t,settings}=ctx;
@@ -78,8 +80,8 @@ export function createDistrictTool(ctx){
    },{label:t('District type'),cls:'city-choices city-palette'}));
    const props=properties();
    box.append(ui.field(t('Street pattern'),ui.select(PATTERNS.map(p=>({...p,label:t(p.label)})),props.pattern,value=>{settings.pattern=value;})));
-   const density=ui.range({min:0,max:2,step:.05,value:props.density,label:t('Density'),onInput:v=>{settings.density=v;out.textContent=v.toFixed(2);}});
-   const out=document.createElement('output');out.textContent=props.density.toFixed(2);
+   const density=ui.range({min:0,max:2,step:.05,value:props.density,label:t('Density'),onInput:v=>{settings.density=v;out.textContent=decimalText(v.toFixed(2));}});
+   const out=document.createElement('output');out.textContent=decimalText(props.density.toFixed(2));
    const row=document.createElement('span');row.className='city-range';row.append(density,out);
    box.append(ui.field(t('Density'),row));
    const eras=fullIntent(ctx.editor.doc?.header?.intent).eras;

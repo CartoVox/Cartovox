@@ -14,6 +14,8 @@
   if (root) root.AtlasMapHoverReading = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -73,7 +75,7 @@
       if (!w) return '';
       const from = w.from ? t('from the {direction}', { direction: w.from }) : t('calm');
       return t('{belt}: {from}, {speed} m/s — {why}', {
-        belt: w.belt, from, speed: Number(w.speed).toFixed(1), why: w.why });
+        belt: w.belt, from, speed: decimalText(Number(w.speed).toFixed(1)), why: w.why });
     }
     if (kind === 'biome') {
       const parts = [];

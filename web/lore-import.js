@@ -2,6 +2,8 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreImport=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -243,7 +245,7 @@
        the import stays with it and its originals (world/lore_import.py). */
     const attachAccept='.pdf,.txt,.rtf,.docx,.odt,.epub,.xlsx,.ods,.mp3,.ogg,.wav,.m4a,.png,.jpg,.jpeg,.gif,.webp';
     function fileUrl(path){return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${String(path).split('/').map(encodeURIComponent).join('/')}`;}
-    function fileSize(bytes){return bytes>=1048576?`${(bytes/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(bytes/1024))} KB`;}
+    function fileSize(bytes){return bytes>=1048576?`${decimalText((bytes/1048576).toFixed(1))} MB`:`${Math.max(1,Math.round(bytes/1024))} KB`;}
     function saveAttachment(pageId,body,done){const id=opened.report.id,revision=opened.revision;return run(async world=>{
       const data=await api({...body,id,revision,page_id:pageId},world);
       return()=>{opened={...data,trash:false};const row=batches.find(b=>b.id===id);if(row)row.revision=data.revision;pageView={id:pageId,report:data.report};reviewFocus='lore-attach-file';message=done;};

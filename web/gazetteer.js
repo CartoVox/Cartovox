@@ -13,6 +13,8 @@
   if (root) root.AtlasGazetteer = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function gazetteerModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -482,7 +484,7 @@
     function attachmentsHtml(rows) {
       const files = (rows || []).filter(row => row?.path && fileSrc(row.path));
       if (!files.length) return '';
-      const size = bytes => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`);
+      const size = bytes => (bytes >= 1048576 ? `${decimalText((bytes / 1048576).toFixed(1))} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`);
       return `<details class="ms-section" data-ms-section="attachments" open><summary>${esc(t('Attached files'))}</summary><ul class="ms-items">${files.map(row =>
         `<li><a href="${esc(fileSrc(row.path))}" download="${esc(row.name)}">${esc(row.name)}</a> <small>${esc(size(row.bytes))}</small></li>`).join('')}</ul></details>`;
     }
@@ -760,8 +762,8 @@
   }
 
   function coordinates(lat, lon) {
-    const ns = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}`;
-    const ew = `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+    const ns = `${decimalText(Math.abs(lat).toFixed(1))}°${lat >= 0 ? 'N' : 'S'}`;
+    const ew = `${decimalText(Math.abs(lon).toFixed(1))}°${lon >= 0 ? 'E' : 'W'}`;
     return `${ns} ${ew}`;
   }
 

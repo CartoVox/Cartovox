@@ -2,6 +2,8 @@
 (function attach(root,factory){'use strict';const api=Object.freeze(factory());
  if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasSkyObservatory=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
+ // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+ const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
  // A figure as the reader's language writes it (web/formatting.js): an
  // English interface keeps the device's own, as toLocaleString() wrote it.
  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -41,7 +43,7 @@
   ice_sheet_mkm2:['Ice sheets (million km²)',2],mean_land_height_m:['Mean land height (m)',0],highest_m:['Highest point (m)',0],
   deepest_m:['Deepest point (m)',0],moon_mass:['Moon mass (Moons)',2],moon_distance_km:['Moon distance (km)',0],
   month_local_days:['Month (its own days)',2],longest_river_km:['Longest river (km)',0]};
- const formatNumber=(value,digits)=>Number(value).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits,signDisplay:'negative'});
+ const formatNumber=(value,digits)=>deviceNumber(Number(value),{minimumFractionDigits:digits,maximumFractionDigits:digits,signDisplay:'negative'});
  /* The night sky's dome at a sun height, zenith then horizon: night below
     18 degrees down, blending through astronomical, nautical and civil
     twilight to a day sky. Exported for tests. */
@@ -142,9 +144,9 @@
    const lat=Number(node('sky-lat').value)||0,lon=Number(node('sky-lon').value)||0;
    // On a disc: how far from the hub and on what bearing, as its map says it.
    const at=discPoint(lat,lon);
-   if(at)return t('{distance} km from the hub, bearing {bearing}°',{distance:Math.round(Math.hypot(at.x,at.y)).toLocaleString(),bearing:Math.round((Math.atan2(at.x,at.y)*180/Math.PI+360)%360)});
+   if(at)return t('{distance} km from the hub, bearing {bearing}°',{distance:deviceNumber(Math.round(Math.hypot(at.x,at.y))),bearing:Math.round((Math.atan2(at.x,at.y)*180/Math.PI+360)%360)});
    // Written as the planet card writes its coordinates (globe.js).
-   return `${Math.abs(lat).toFixed(1)}°${lat<0?'S':'N'} ${Math.abs(lon).toFixed(1)}°${lon<0?'W':'E'}`;
+   return `${decimalText(Math.abs(lat).toFixed(1))}°${lat<0?'S':'N'} ${decimalText(Math.abs(lon).toFixed(1))}°${lon<0?'W':'E'}`;
   }
   /* What the sun does on a disc, said plainly beside its picture. */
   function discSays(){const disc=data?.disc;if(!disc)return'';
@@ -286,8 +288,8 @@
    const poleStar=row=>row?t('{name}, {distance}° from the pole',{name:row.name||t('Star {id}',{id:row.id}),distance:row.pole_distance_deg}):t('No bright star near the pole');
    const poleReading=!pole?'':reading('pole',t('Pole star'),poleStar(pole.north_star),[['South pole star',poleStar(pole.south_star)],
     ...(pole.period_years>0?[['Axis wobble',t('{degrees}° round its cone, once every {years} years',{degrees:Math.round(pole.precession_deg),years:deviceNumber(Math.round(pole.period_years))})],
-     ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:pole.next_north_star.years_from_now.toLocaleString(),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
-   report.innerHTML=metrics([['Daylight',`${Number(data.local_daylight_hours).toFixed(1)} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+poleReading+history+hostReading+
+     ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:deviceNumber(pole.next_north_star.years_from_now),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
+   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+poleReading+history+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:

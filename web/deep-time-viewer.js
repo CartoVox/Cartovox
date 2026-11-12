@@ -22,6 +22,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function deepTimeViewerModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -215,9 +217,9 @@
       }
       lines.push(probe.welded_with?.length
         ? say('Carried by plate {plate} at {speed} cm a year, welded to plates {plates}.',
-          { plate: probe.plate, speed: Number(probe.speed_cm_yr).toFixed(1), plates: probe.welded_with.join(', ') })
+          { plate: probe.plate, speed: decimalText(Number(probe.speed_cm_yr).toFixed(1)), plates: probe.welded_with.join(', ') })
         : say('Carried by plate {plate} at {speed} cm a year.',
-          { plate: probe.plate, speed: Number(probe.speed_cm_yr).toFixed(1) }));
+          { plate: probe.plate, speed: decimalText(Number(probe.speed_cm_yr).toFixed(1)) }));
       lines.push(say('Climate then: {temperature}, {rain} mm of rain a year.',
         { temperature: temperature(probe.temperature_c), rain: deviceNumber(Math.round(probe.precipitation_mm)) }));
       return { title, lines, story: probeStory(probe, say) };
@@ -458,7 +460,7 @@
             const group = add('g', { class: 'history-plate-label',
               transform: `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})` });
             const text = say('Plate {number} · {speed} cm/yr',
-              { number: plate.number, speed: Number(plate.speed_cm_yr).toFixed(1) });
+              { number: plate.number, speed: decimalText(Number(plate.speed_cm_yr).toFixed(1)) });
             const widthGuess = text.length * 8.4 + 22;
             add('rect', { x: -widthGuess / 2, y: -13, width: widthGuess, height: 26, rx: 3,
               class: 'history-plate-label-box' }, group);

@@ -18,6 +18,8 @@
   if (root) root.AtlasStorageManager = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   // Interface text in the reader's language (web/interface-language.js).
@@ -31,8 +33,8 @@
     const bytes = Number(value) || 0;
     if (bytes < 1000) return `${bytes} B`;
     if (bytes < 1e6) return `${Math.round(bytes / 1e3)} KB`;
-    if (bytes < 1e9) return `${(bytes / 1e6).toFixed(1)} MB`;
-    return `${(bytes / 1e9).toFixed(1)} GB`;
+    if (bytes < 1e9) return `${decimalText((bytes / 1e6).toFixed(1))} MB`;
+    return `${decimalText((bytes / 1e9).toFixed(1))} GB`;
   }
 
   // Pure: derive the rows the breakdown table shows from a server report.

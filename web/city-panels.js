@@ -26,6 +26,8 @@ import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
 import {addExportFormat,furnitureAvoid} from './city-export.js';
 import {pngWriter} from './cartovox-city-art-png.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
@@ -297,7 +299,7 @@ export function createPanels(ctx){
    [t('Grain reserve'),t('{tonnes} t, six months',{tonnes:number(Math.round(grain.reserve_tonnes))})],
    [t('Granaries it needs'),number(grain.granaries_needed)],
    [t('Warehouses holding grain'),number(grain.granaries)],
-   [t('Bread they hold'),t('{months} months',{months:grain.months_stored.toFixed(1)})],
+   [t('Bread they hold'),t('{months} months',{months:decimalText(grain.months_stored.toFixed(1))})],
    [t('Mills to grind it'),number(grain.mills_needed)],
   ]);
   const parts=[t('A person eats from about {ha} ha of fields at full yield; this land yields {share}% of that.',{ha:land.hectares_per_person,share:Math.round(land.productivity*100)})];

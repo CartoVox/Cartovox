@@ -22,6 +22,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function importCandidatesModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -377,7 +379,7 @@
         const low = Math.round(Number(check.low) || 0);
         const high = Math.round(Number(check.high) || 0);
         if (check.metric === 'relief_agreement') {
-          return t('agreement of at least {value}', { value: Number(check.low).toFixed(2) });
+          return t('agreement of at least {value}', { value: decimalText(Number(check.low).toFixed(2)) });
         }
         if (check.metric === 'largest_basin_pct') return t('{low}–{high}% of the land', { low, high });
         if (check.metric === 'high_ground_inland_km') {

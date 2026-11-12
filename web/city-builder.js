@@ -41,6 +41,8 @@ import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
 import {createPanels} from './city-panels.js';
 import {sayNote} from './cartovox-settlement-notes.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
 /* The castle planner's styles, by name (cartovox-settlement-castle.js CASTLE_STYLES). */
 const CASTLE_STYLE_NAMES={motte:'Motte and bailey',keep:'Stone keep castle',concentric:'Concentric castle',spur:'Hill or spur castle'};
@@ -127,7 +129,7 @@ function featureDetails(id){
  }else if(parsed.cls==='streets'){
   out.title=t('Street');
   const cls=en('streets.class',table.class[i]),rank=STREET_RANK[cls];
-  out.rows=[[t('Class'),rank?t(rank):cls],[t('Role'),en('streets.role',table.role[i])],[t('Width'),t('{m} m',{m:table.width[i].toFixed(1)})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
+  out.rows=[[t('Class'),rank?t(rank):cls],[t('Role'),en('streets.role',table.role[i])],[t('Width'),t('{m} m',{m:decimalText(table.width[i].toFixed(1))})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
    [t('Stepped'),table.flags[i]&1?t('Yes'):null]];
  }else if(parsed.cls==='lots'){
   out.title=t('Plot');
@@ -252,7 +254,7 @@ async function regenerateDistrict(id){
   status(t('Planning district {id} again…',{id}));
   const started=performance.now();
   const result=await editor.run({type:'district.regenerate',id},t('Regenerate district {id}',{id}));
-  if(result)say(t('Planned district {id} again in {seconds} s; the rest of the city is unchanged.',{id,seconds:((performance.now()-started)/1000).toFixed(2)}));
+  if(result)say(t('Planned district {id} again in {seconds} s; the rest of the city is unchanged.',{id,seconds:decimalText(((performance.now()-started)/1000).toFixed(2))}));
  });
 }
 function deleteSelection(){
@@ -417,11 +419,11 @@ function showStats(){
   [t('Plots'),number(s.lots)],
   [t('Blocks'),number(s.blocks)],
   [t('Streets'),number(s.streets)],
-  [t('Map size'),t('{width} × {height} km',{width:(w/1000).toFixed(1),height:(h/1000).toFixed(1)})],
+  [t('Map size'),t('{width} × {height} km',{width:decimalText((w/1000).toFixed(1)),height:decimalText((h/1000).toFixed(1))})],
   [t('Bridges'),number(more.bridges)],
  ];
- if(more.arterials)rows.push([t('Arterial roads'),t('{count} · {km} km',{count:more.arterials,km:(more.arterialLength/1000).toFixed(1)})]);
- if(more.walls)rows.push([t('Wall circuits'),t('{count} · {km} km',{count:more.walls,km:(more.wallLength/1000).toFixed(1)})],[t('Gates'),number(more.gates)]);
+ if(more.arterials)rows.push([t('Arterial roads'),t('{count} · {km} km',{count:more.arterials,km:decimalText((more.arterialLength/1000).toFixed(1))})]);
+ if(more.walls)rows.push([t('Wall circuits'),t('{count} · {km} km',{count:more.walls,km:decimalText((more.wallLength/1000).toFixed(1))})],[t('Gates'),number(more.gates)]);
  rows.push([t('Water needed'),t('{m3} m³ a day',{m3:number(Math.round(more.waterM3))})]);
  if(isCastleDoc(doc)){
   const castle=header.plan.castle||{},moat={none:'No moat',dry:'Dry ditch',wet:'Wet moat'}[castle.moat];
@@ -429,8 +431,8 @@ function showStats(){
   node('city-castle-plan-style').value=header.recipe.castle?.style||'auto';
   node('city-castle-plan-moat').value=header.recipe.castle?.moat||'auto';
  }
- if(state.timings)rows.push([t('Generated in'),t('{seconds} s',{seconds:(state.timings.total/1000).toFixed(2)})]);
- if(state.storedBytes)rows.push([t('Stored size'),t('{size} MB',{size:(state.storedBytes/1e6).toFixed(1)})]);
+ if(state.timings)rows.push([t('Generated in'),t('{seconds} s',{seconds:decimalText((state.timings.total/1000).toFixed(2))})]);
+ if(state.storedBytes)rows.push([t('Stored size'),t('{size} MB',{size:decimalText((state.storedBytes/1e6).toFixed(1))})]);
  for(const [label,value] of rows){
   const dt=document.createElement('dt'),dd=document.createElement('dd');
   dt.textContent=label;dd.textContent=value;
@@ -459,9 +461,9 @@ function showStats(){
   if(d.type==='network')continue;
   const a=authored.get(d.id),stats=plannedDistrictStats(header,d),label=a?DISTRICT_TYPE[a.type]?.label:districtTypeLabel(d);
   entry(a?'districts':'planned',d.id,nameOf(d.id)||(label?t(label):t('District {id}',{id:d.id})),
-   t('{people} people · {area} km²',{people:number(stats.people),area:(stats.area/1e6).toFixed(2)}));
+   t('{people} people · {area} km²',{people:number(stats.people),area:decimalText((stats.area/1e6).toFixed(2))}));
  }
- for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))entry('districts',d.id,nameOf(d.id)||t(DISTRICT_TYPE[d.type]?.label||'District'),t('Painted · {area} km²',{area:(ringArea(d.polygon)/1e6).toFixed(2)}));
+ for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))entry('districts',d.id,nameOf(d.id)||t(DISTRICT_TYPE[d.type]?.label||'District'),t('Painted · {area} km²',{area:decimalText((ringArea(d.polygon)/1e6).toFixed(2))}));
  // The city's own target, when it changes: a number the author is typing stays while
  // the stats are drawn again (names arriving, a save).
  if(state.shownTarget!==header.population.target){
@@ -475,7 +477,7 @@ function showStats(){
 function showScale(){
  if(!state.doc){node('city-scale').textContent='';return;}
  const {mpp,lod}=view.viewport;
- node('city-scale').textContent=t('{metres} m a pixel · {detail}',{metres:mpp<1?mpp.toFixed(2):mpp.toFixed(1),detail:LOD_NAMES[lod]()});
+ node('city-scale').textContent=t('{metres} m a pixel · {detail}',{metres:mpp<1?decimalText(mpp.toFixed(2)):decimalText(mpp.toFixed(1)),detail:LOD_NAMES[lod]()});
 }
 view.addEventListener('viewport',showScale);
 
@@ -570,7 +572,7 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
    state.saved=false;
    // A town planned whole stops near its number rather than stretching its plan to hit
    // it exactly; when it stops well short, say so, so the author knows to ask again.
-   const {placed,target}=doc.header.population,seconds=(doc.report.timings_ms.total/1000).toFixed(2);
+   const {placed,target}=doc.header.population,seconds=decimalText((doc.report.timings_ms.total/1000).toFixed(2));
    status(notice||(placed<target*.97
     ?t('Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.',{people:number(placed),asked:number(target),seconds})
     :t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(placed),seconds})));

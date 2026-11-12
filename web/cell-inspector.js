@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function cellInspectorModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
@@ -168,7 +170,7 @@
           return '<span class="cell-empty" data-i18n="not recorded">not recorded</span>';
         }
         const shown = typeof value === 'number' && digits != null
-          ? unsignedZero(value.toFixed(digits)) : value;
+          ? decimalText(unsignedZero(value.toFixed(digits))) : value;
         return `${escapeHtml(shown)}${escapeHtml(suffix)}`;
       }
 
@@ -267,7 +269,7 @@
             ['Ground pressure model', cellValue('Dry-air grey column estimate')],
             ['Reference pressure / gravity', cellValue(`${ground.forcing.atmosphere.surface_pressure_bar} bar / ${ground.forcing.atmosphere.gravity_ms2} m/s²`)],
             ['Estimated summer pressure here', Number.isFinite(summer.atmosphere?.local_pressure_bar)
-              ? cellValue(`${summer.atmosphere.local_pressure_bar.toFixed(3)} bar`) : cellValue(null)],
+              ? cellValue(`${decimalText(summer.atmosphere.local_pressure_bar.toFixed(3))} bar`) : cellValue(null)],
           ] : []),
         ];
       }
@@ -621,8 +623,8 @@
         elements.cellInspector.classList?.remove('hidden');
         if (elements.cellInspectorTitle) {
           elements.cellInspectorTitle.textContent =
-            `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · `
-            + `${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+            `${decimalText(Math.abs(lat).toFixed(2))}°${lat >= 0 ? 'N' : 'S'} · `
+            + `${decimalText(Math.abs(lon).toFixed(2))}°${lon >= 0 ? 'E' : 'W'}`;
         }
         if (elements.cellInspectorBody) {
           elements.cellInspectorBody.innerHTML =
@@ -1013,8 +1015,8 @@
           </section>
           <p class="cell-grid-note">${escapeHtml(t('Grid cell {row}, {column} · centre {latitude}, {longitude}', {
             row: data.coordinates.row + 1, column: data.coordinates.column + 1,
-            latitude: `${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}`,
-            longitude: `${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}`,
+            latitude: `${decimalText(Math.abs(data.coordinates.cell_center_latitude).toFixed(2))}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}`,
+            longitude: `${decimalText(Math.abs(data.coordinates.cell_center_longitude).toFixed(2))}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}`,
           }))}</p>`;
       }
 

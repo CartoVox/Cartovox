@@ -13,6 +13,8 @@
    the tavern to its best corner finds it there next time. */
 (function (root) {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -383,7 +385,7 @@
         exportStatus.dataset.width = String(result.width);
         exportStatus.dataset.height = String(result.height);
         exportStatus.textContent = t('Exported {width} × {height} px, seen from the {corner}, in {seconds} s.', {width: deviceNumber(result.width),
-          height: deviceNumber(result.height), corner: cornerWord(result.corner), seconds: (result.ms / 1000).toFixed(1)})
+          height: deviceNumber(result.height), corner: cornerWord(result.corner), seconds: decimalText((result.ms / 1000).toFixed(1))})
           + (result.fogged ? ' ' + t('The fog is on it, as the players see it.') : '');
       } catch (error) {
         exportStatus.textContent = error.message;

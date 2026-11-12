@@ -12,6 +12,8 @@
   if (root) root.AtlasPlateBrowser = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function atlasPlateBrowserModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -238,7 +240,7 @@
       const budget = memory && memory.peak_gb != null ? `
         <p class="side-note">${escapeHtml(memory.total_bytes
           ? t('Largest remaining sheet needs about {peak} GB · this machine has {free} GB free of {total} GB.', {
-            peak: String(memory.peak_gb), free: (memory.available_bytes / 1e9).toFixed(1), total: (memory.total_bytes / 1e9).toFixed(1) })
+            peak: String(memory.peak_gb), free: decimalText((memory.available_bytes / 1e9).toFixed(1)), total: decimalText((memory.total_bytes / 1e9).toFixed(1)) })
           : t('Largest remaining sheet needs about {peak} GB.', { peak: String(memory.peak_gb) }))}</p>` : '';
 
       const why = availableLater ? `

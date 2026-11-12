@@ -9,6 +9,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function weatherYearModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
@@ -1343,7 +1345,7 @@
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
           parts.push(escapeHtml(t('sea {offset} °C against the climatology', {
-            offset: signedChange(offset.toFixed(1)),
+            offset: decimalText(signedChange(offset.toFixed(1))),
           })));
         }
         host.innerHTML = parts.join(' · ');
@@ -1423,7 +1425,7 @@
         const swatch = colour => `<span class="weather-year-swatch" style="background:${escapeHtml(colour)}"></span>`;
         const extent = (data.ice?.extent || [])[year.step];
         if (extent && (extent.north_km2 || extent.south_km2)) {
-          const million = value => (Number(value) / 1e6).toFixed(1);
+          const million = value => decimalText((Number(value) / 1e6).toFixed(1));
           rows.push(`<li>${swatch(ICEBERG_COLOUR)}<span class="side-note">${escapeHtml(t(
             'Sea ice: {north} million km² in the north, {south} million km² in the south',
             { north: million(extent.north_km2), south: million(extent.south_km2) }))}</span></li>`);
@@ -1839,7 +1841,7 @@
         const label = say(spec?.i18n?.label, spec?.label || year.layer);
         const unit = data.unit === 'C' ? ' °C' : (data.unit === 'rel' || data.unit === 'index' ? '' : ` ${data.unit}`);
         const digits = Math.abs(value) >= 100 ? 0 : 1;
-        return `${label} ${unsignedZero(Number(value).toFixed(digits))}${unit}`;
+        return `${label} ${decimalText(unsignedZero(Number(value).toFixed(digits)))}${unit}`;
       }
 
       /* With the weather on the World map, the pointer reads it there, as
@@ -1865,7 +1867,7 @@
           const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
           const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
           parts.push(t('wind {speed} m/s toward {compass}', {
-            speed: Math.hypot(u, v).toFixed(1), compass: compassWord(compassFrom(u, v)) }));
+            speed: decimalText(Math.hypot(u, v).toFixed(1)), compass: compassWord(compassFrom(u, v)) }));
         }
         const text = parts.filter(Boolean).join(' · ');
         if (!text) { chip.hidden = true; return; }
@@ -1900,8 +1902,8 @@
         if (fx < 0 || fx > 1 || fy < 0 || fy > 1) { host.classList.add('hidden'); return; }
         const lat = 90 - fy * 180;
         const lon = fx * 360 - 180;
-        const parts = [`${Math.abs(lat).toFixed(1)}°${compassWord(lat >= 0 ? 'N' : 'S')} `
-          + `${Math.abs(lon).toFixed(1)}°${compassWord(lon >= 0 ? 'E' : 'W')}`];
+        const parts = [`${decimalText(Math.abs(lat).toFixed(1))}°${compassWord(lat >= 0 ? 'N' : 'S')} `
+          + `${decimalText(Math.abs(lon).toFixed(1))}°${compassWord(lon >= 0 ? 'E' : 'W')}`];
         const value = layerReading(lat, lon);
         if (value) parts.push(value);
         const wind = loadedVectors('wind', year.step);
@@ -1911,7 +1913,7 @@
           const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
           const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
           parts.push(t('wind {speed} m/s toward {compass}', {
-            speed: Math.hypot(u, v).toFixed(1), compass: compassWord(compassFrom(u, v)) }));
+            speed: decimalText(Math.hypot(u, v).toFixed(1)), compass: compassWord(compassFrom(u, v)) }));
         }
         const current = loadedVectors('current', 0);
         if (current && node('weather-year-currents')?.checked) {
@@ -1923,7 +1925,7 @@
             const u = sampleField(current.u, current.rows, current.cols, x, y);
             const v = sampleField(current.v, current.rows, current.cols, x, y);
             parts.push(t('current strength {strength} relative toward {compass}', {
-              strength: Math.hypot(u, v).toFixed(2), compass: compassWord(compassFrom(u, v)) }));
+              strength: decimalText(Math.hypot(u, v).toFixed(2)), compass: compassWord(compassFrom(u, v)) }));
           }
         }
         const extremes = extremeReading(fx, fy);

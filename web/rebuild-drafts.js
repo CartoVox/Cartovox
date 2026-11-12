@@ -1,6 +1,8 @@
 /* Full rebuild review is independent of the current map's sculpt draft. */
 'use strict';
 (() => {
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -45,7 +47,7 @@
     const details=document.createElement('details');details.className='local-regeneration-review';
     const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?uiText('Local rebuild boundary · solves the area around the edit'):boundary.execution?.current_mode==='resume_at_peoples'?uiText('Local rebuild boundary · starts at the peoples'):boundary.execution?.selective_available?uiText('Local rebuild boundary · starts at the names'):uiText('Local rebuild boundary · full-world rebuild required');details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
-    paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0)),south:unsignedZero(bounds.south.toFixed(1)),north:unsignedZero(bounds.north.toFixed(1)),west:unsignedZero(bounds.west.toFixed(1)),east:unsignedZero(bounds.east.toFixed(1))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
+    paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0)),south:decimalText(unsignedZero(bounds.south.toFixed(1))),north:decimalText(unsignedZero(bounds.north.toFixed(1))),west:decimalText(unsignedZero(bounds.west.toFixed(1))),east:decimalText(unsignedZero(bounds.east.toFixed(1)))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
     paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
     const execution=boundary.execution||{},reasons=execution.blockers||[];
@@ -172,7 +174,7 @@
     const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent=uiText('Read this cell'); probe.append(read);
     const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
     section.append(probe,readout);
-    const shown=value=>typeof value==='boolean'?(value?'yes':'no'):typeof value==='number'?value.toLocaleString(undefined,{signDisplay:'negative'}):String(value??'—');
+    const shown=value=>typeof value==='boolean'?(value?'yes':'no'):typeof value==='number'?deviceNumber(value,{signDisplay:'negative'}):String(value??'—');
     async function readCell(row,col) {
       const world=owner(), ticket=epoch;
       readout.textContent=uiText('Reading the cell…');
@@ -180,7 +182,7 @@
         const cell=await api(world,{action:'cell',id:draftId,row,col});
         if(!current(world,ticket)) return;
         const head=document.createElement('p');
-        head.textContent=uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:Math.abs(cell.lat).toFixed(1),ns:cell.lat>=0?'N':'S',lon:Math.abs(cell.lon).toFixed(1),ew:cell.lon>=0?'E':'W'})
+        head.textContent=uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:decimalText(Math.abs(cell.lat).toFixed(1)),ns:cell.lat>=0?'N':'S',lon:decimalText(Math.abs(cell.lon).toFixed(1)),ew:cell.lon>=0?'E':'W'})
           +(cell.inside_protection===true?uiText(' · inside protected ground'):cell.inside_protection===false?uiText(' · outside protected ground'):'')
           +` · ${cell.changed.length?uiText('changed: {fields}',{fields:cell.changed.join(', ')}):uiText('nothing measured changed here')}`;
         const table=document.createElement('table'); table.className='rebuild-cell-table';
@@ -192,7 +194,7 @@
           const unit=field.unit?` ${field.unit}`:'';
           tr.insertCell().textContent=shown(field.before)+(typeof field.before==='number'?unit:'');
           tr.insertCell().textContent=shown(field.after)+(typeof field.after==='number'?unit:'');
-          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${field.delta.toLocaleString(undefined,{signDisplay:'exceptZero'})}${unit}`:uiText('changed')):'';
+          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${deviceNumber(field.delta,{signDisplay:'exceptZero'})}${unit}`:uiText('changed')):'';
         }
         readout.replaceChildren(head,table);
       } catch(error) { if(current(world,ticket)) readout.textContent=error.message; }
@@ -217,8 +219,8 @@
     function update() {
       const map=maps.find(item=>item.key===select.value) || maps[0];
       status.textContent=Number.isFinite(map.changed_inside_protection)
-        ?uiText('{label}: {count} source cells changed ({percent}%), {inside} of them inside protected ground.',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:map.percent.toFixed(2),inside:deviceNumber(map.changed_inside_protection)})
-        :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:map.percent.toFixed(2)});
+        ?uiText('{label}: {count} source cells changed ({percent}%), {inside} of them inside protected ground.',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:decimalText(map.percent.toFixed(2)),inside:deviceNumber(map.changed_inside_protection)})
+        :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:decimalText(map.percent.toFixed(2))});
       img.src=map.preview_png || map.png; img.alt=uiText('{label} change map, north at top. {status} Full color legend follows.',{label:uiText(map.label),status:status.textContent});
       legend.replaceChildren();
       for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,Number.isFinite(item.cells) ? uiText('{label}: {count} source cells',{label:item.label,count:deviceNumber(item.cells)}) : `${item.label}`); legend.append(li);}
@@ -250,8 +252,8 @@
         const body = table.createTBody();
         for(const field of row.report.fields) {
           const tr=body.insertRow();
-          const values=[uiText(field.label), field.available ? `${deviceNumber(field.changed_cells)} (${field.percent.toFixed(2)}%)` : uiText('Unavailable'),
-            field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:unsignedZero(field.minimum.toFixed(2)),maximum:unsignedZero(field.maximum.toFixed(2)),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
+          const values=[uiText(field.label), field.available ? `${deviceNumber(field.changed_cells)} (${decimalText(field.percent.toFixed(2))}%)` : uiText('Unavailable'),
+            field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:decimalText(unsignedZero(field.minimum.toFixed(2))),maximum:decimalText(unsignedZero(field.maximum.toFixed(2))),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
           values.forEach(text=>{const td=tr.insertCell(); td.textContent=text;});
         }
         card.append(table);

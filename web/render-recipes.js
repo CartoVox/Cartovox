@@ -5,6 +5,8 @@
   if (root) root.AtlasRenderRecipes = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -472,7 +474,7 @@
       node('render-base').value = studio.base;
       node('render-base-note').textContent = t(catalog.bases.find(x => x.id === studio.base)?.note || '');
       node('render-detail').value = studio.detail;
-      node('render-detail-val').textContent = studio.detail ? t('{value} — invented grain', {value: studio.detail.toFixed(2)}) : t('off');
+      node('render-detail-val').textContent = studio.detail ? t('{value} — invented grain', {value: decimalText(studio.detail.toFixed(2))}) : t('off');
       directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
     }
     let landmarkCatalog = [];

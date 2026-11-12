@@ -18,6 +18,8 @@
   if (root) root.AtlasPersistentUndo = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -475,7 +477,7 @@
   }
 
   const formatBytes = bytes => (bytes >= MiB
-    ? `${(bytes / MiB).toFixed(bytes >= 10 * MiB ? 0 : 1)} MB`
+    ? `${decimalText((bytes / MiB).toFixed(bytes >= 10 * MiB ? 0 : 1))} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
   /* Settings → Data & privacy: what is kept, and the button that clears it. */

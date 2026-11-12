@@ -12,7 +12,9 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const numeric = value => (typeof value === 'number' || typeof value === 'string' && value.trim())
     && Number.isFinite(Number(value)) && Number(value)>=0 ? Number(value) : null;
-  const fmt = value => Number(value).toLocaleString(undefined,{maximumFractionDigits:2});
+  // In the reader's language (web/formatting.js); English keeps the device's own.
+  const fmt = value => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), {maximumFractionDigits:2}, null);
   const colours = ['#4e91d0','#d4a334','#9f71c1','#42a394','#da7359','#849944','#c66c9f','#778bb5','#91704e','#d28d3a','#89919d','#754f9e'];
   function series(records = [], field, name = 'name') {
     const included = records.filter(row=>numeric(row[field])!==null);

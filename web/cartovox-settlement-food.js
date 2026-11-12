@@ -8,6 +8,8 @@
    this reports them back, after any hand edit, in the same illustrative
    terms as the land budget: planning assumptions, not a food simulation. */
 import {landPlan} from './cartovox-settlement-land.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 // A figure as the reader's language writes it (web/formatting.js): an
 // English interface keeps the device's own, as toLocaleString() wrote it.
 const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -75,7 +77,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.r
 export function foodSummary(report){
  if(!report||!report.population)return '';
  const parts=[];
- const grain={count:report.granaries,tonnes:deviceNumber(Math.round(report.storage_tonnes)),months:report.months_stored.toFixed(1),people:deviceNumber(report.population)};
+ const grain={count:report.granaries,tonnes:deviceNumber(Math.round(report.storage_tonnes)),months:decimalText(report.months_stored.toFixed(1)),people:deviceNumber(report.population)};
  if(report.granaries)parts.push(report.granaries===1?t('1 granary holds about {tonnes} t of grain, {months} months of bread for {people} people',grain)
   :t('{count} granaries hold about {tonnes} t of grain, {months} months of bread for {people} people',grain));
  else parts.push(t('No granary stores the town’s grain'));

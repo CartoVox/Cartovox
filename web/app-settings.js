@@ -28,6 +28,8 @@
   if (root) root.AtlasAppSettings = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   const STORAGE_KEY = 'cartovox.appPreferences.v1';
   const SCHEMA_VERSION = 1;
@@ -420,7 +422,7 @@
       if (!a || !b) return;
       const ratio = contrastRatio(a.rgb, b.rgb);
       if (ratio < 4.5) {
-        failures.push(uiText('{pair} is {ratio}:1. It needs 4.5:1.', { pair: uiText(description), ratio: ratio.toFixed(2) }));
+        failures.push(uiText('{pair} is {ratio}:1. It needs 4.5:1.', { pair: uiText(description), ratio: decimalText(ratio.toFixed(2)) }));
       }
     });
     FOCUS_PAIRS.forEach(([ring, paper, description]) => {
@@ -430,7 +432,7 @@
       const ratio = contrastRatio(a.rgb, b.rgb);
       if (ratio < 3) {
         notes.push(uiText('{pair} is {ratio}:1, below the 3:1 a focus indicator needs to be visible.',
-          { pair: uiText(description), ratio: ratio.toFixed(2) }));
+          { pair: uiText(description), ratio: decimalText(ratio.toFixed(2)) }));
       }
     });
     problems.push(...failures);

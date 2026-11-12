@@ -30,6 +30,12 @@
   if (root) root.AtlasNations = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function nationsModule(root) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-GB's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString('en-GB', given)))(value, options, 'en-GB');
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   const FIELD_MAGIC = 'CVNF';
   const WILDERNESS = 'wilderness';
@@ -107,7 +113,7 @@
   function kmText(km) {
     const value = Math.max(0, Math.round(Number(km) || 0));
     const units = root?.AtlasUnits?.format?.('distance-km', value, { digits: 0 });
-    return units || `${value.toLocaleString('en-GB')} km`;
+    return units || `${localeNumber(value)} km`;
   }
 
   function durationText(seconds) {
@@ -1511,7 +1517,7 @@
         const adding = ui.adding || {};
         const drawing = ui.mode === 'border';
         return `<div class="nations-mode nations-new" role="group" aria-label="New nation" data-i18n-attrs="aria-label">
-          <p class="nations-new-where">${escape(t('Capital at {place}', { place: `${Math.abs(adding.lat).toFixed(1)}°${adding.lat >= 0 ? 'N' : 'S'}, ${Math.abs(adding.lon).toFixed(1)}°${adding.lon >= 0 ? 'E' : 'W'}` }))}</p>
+          <p class="nations-new-where">${escape(t('Capital at {place}', { place: `${decimalText(Math.abs(adding.lat).toFixed(1))}°${adding.lat >= 0 ? 'N' : 'S'}, ${decimalText(Math.abs(adding.lon).toFixed(1))}°${adding.lon >= 0 ? 'E' : 'W'}` }))}</p>
           <label data-i18n="Nation name">Nation name <input id="nations-new-name" type="text" maxlength="120" value="${escape(adding.name)}" autocomplete="off"></label>
           <label data-i18n="Capital name">Capital name <input id="nations-new-capital" type="text" maxlength="120" value="${escape(adding.capital)}" placeholder="Let the world name it" autocomplete="off" data-i18n-attrs="placeholder"></label>
           <label class="nations-colour-field" data-i18n="Colour">Colour <input id="nations-new-colour" type="color" value="${escape(adding.colour)}"></label>

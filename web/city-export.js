@@ -16,6 +16,8 @@ import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {legendEntries} from './city-view.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
@@ -427,7 +429,7 @@ export function openExportDialog(view,{opener=null}={}){
    const blob=new Blob(out.parts,{type:out.type}),filename=kind==='battle-png'?`${battleMapName(name,out.squares)}.${out.ext}`:`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
    saveBlob(blob,filename);
    view.lastExport={kind,bytes:blob.size,ms:Math.round(performance.now()-started),...Object.fromEntries(Object.entries(out).filter(([k])=>k!=='parts'))};
-   note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:(blob.size/1e6).toFixed(1),seconds:((performance.now()-started)/1000).toFixed(1)});
+   note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:decimalText((blob.size/1e6).toFixed(1)),seconds:decimalText(((performance.now()-started)/1000).toFixed(1))});
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
    for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
    area.disabled=kind==='dd2vtt'||kind==='battle-png'||kind==='city-key'||kind==='street-directory';

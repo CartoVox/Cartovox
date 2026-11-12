@@ -11,6 +11,8 @@
   if (root) root.AtlasLandsBrowser = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function landsBrowserModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -112,7 +114,7 @@
     function formatLandCoordinate(value, positive, negative) {
       const number = Number(value);
       if (!Number.isFinite(number)) return null;
-      return `${Math.abs(number).toFixed(3)}° ${number >= 0 ? positive : negative}`;
+      return `${decimalText(Math.abs(number).toFixed(3))}° ${number >= 0 ? positive : negative}`;
     }
 
     function currentLandResolutionKm() {

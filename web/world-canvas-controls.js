@@ -6,6 +6,8 @@
   if (root) root.AtlasWorldCanvasControls = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function controlsModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const { fieldSummary } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
     const {
@@ -106,7 +108,7 @@
         if (apply) {
           apply.disabled = !usable;
           apply.textContent = usable
-            ? t('Use this drawing ({percent}% land)', { percent: (summary.land_share * 100).toFixed(1) })
+            ? t('Use this drawing ({percent}% land)', { percent: decimalText((summary.land_share * 100).toFixed(1)) })
             : summary.land_share < MIN_LAND_SHARE
               ? t('Raise some land first') : t('Leave some ocean first');
         }
@@ -131,7 +133,7 @@
           status.textContent = t(state.notice.text);
         } else if (status) {
           status.textContent = [
-            t('{percent}% land', { percent: (summary.land_share * 100).toFixed(1) }),
+            t('{percent}% land', { percent: decimalText((summary.land_share * 100).toFixed(1)) }),
             counted(state.strokes, '1 stroke', '{count} strokes'),
             state.rivers.length ? counted(state.rivers.length, '1 river', '{count} rivers') : null,
             state.labels.length ? counted(state.labels.length, '1 label', '{count} labels') : null,
@@ -174,7 +176,7 @@
             const kind = h < SEA_LEVEL - 0.12 ? 'deep sea' : h < SEA_LEVEL ? 'shelf'
               : h < LAND_LEVEL + 0.04 ? 'lowland' : h < LAND_LEVEL + 0.16 ? 'hills'
               : h < LAND_LEVEL + 0.3 ? 'mountains' : 'high peaks';
-            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h\u00a0${unsignedZero(h.toFixed(2))}`;
+            readout.textContent = `${decimalText(Math.abs(lat).toFixed(1))}°${lat < 0 ? 'S' : 'N'} ${decimalText(Math.abs(lon).toFixed(1))}°${lon < 0 ? 'W' : 'E'} · ${kind} · h\u00a0${decimalText(unsignedZero(h.toFixed(2)))}`;
           } else {
             readout.textContent = '';
           }

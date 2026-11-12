@@ -1,6 +1,8 @@
 /* Native GM desk and a fail-closed player display over the tabletop engine. */
 (function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const preferences = window.AtlasAppSettings.install(window);
   const language = window.AtlasInterfaceLanguage.install(window);
   const t = (key, values) => language.t(key, values);
@@ -836,7 +838,7 @@
       c.beginPath();
       c.moveTo(a.x / 100 * canvas.width, a.y / 100 * canvas.height); c.lineTo(b.x / 100 * canvas.width, b.y / 100 * canvas.height);
       c.stroke();
-      node('tabletop-measure').textContent = measure(a, b).toFixed(1) + ' ' + data.grid.unit;
+      node('tabletop-measure').textContent = decimalText(measure(a, b).toFixed(1)) + ' ' + data.grid.unit;
     } else {
       c.strokeRect(Math.min(a.x, b.x) / 100 * canvas.width, Math.min(a.y, b.y) / 100 * canvas.height, Math.abs(b.x - a.x) / 100 * canvas.width, Math.abs(b.y - a.y) / 100 * canvas.height);
     }

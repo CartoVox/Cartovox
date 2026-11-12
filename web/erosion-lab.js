@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function erosionLabModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -214,7 +216,7 @@
         if (!id || !value) return;
         const step = Number(slider.dataset.erosionStep);
         const shown = number => (id === 'age' ? `${Math.round(number)} Myr`
-          : step === 1 ? String(Math.round(number)) : `×${number.toFixed(2)}`);
+          : step === 1 ? String(Math.round(number)) : `×${decimalText(number.toFixed(2))}`);
         const own = erosion.current?.[id];
         // A slider moved off the world's own value says what it was.
         value.textContent = typeof own === 'number' && own !== Number(slider.value)
@@ -244,7 +246,7 @@
           : `${value}${unit}`;
         const shownDelta = displayKind
           ? displayUnit(displayKind, Math.abs(delta), digits)
-          : `${Math.abs(delta).toFixed(digits)}${unit}`;
+          : `${decimalText(Math.abs(delta).toFixed(digits))}${unit}`;
         row.innerHTML = `<span>${escapeHtml(label)}</span>`
           + `<span>${escapeHtml(shown(before))} <em>${arrow}</em> ${escapeHtml(shown(after))}`
           + `<b class="${sense.trim()}">${!/[1-9]/.test(shownDelta) ? '' : delta > 0 ? '+' : delta < 0 ? '−' : ''}${escapeHtml(shownDelta)}</b></span>`;

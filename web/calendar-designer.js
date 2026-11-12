@@ -10,6 +10,8 @@
   if (root) root.AtlasCalendarDesigner = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function calendarDesignerModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
@@ -176,8 +178,8 @@
       const days = Math.abs(Number(facts.drift_days));
       drift = days < 0.5 ? t('Over {years} years the calendar keeps to the sun.', {years: leap.every})
         : Number(facts.drift_days) > 0
-          ? t('Over {years} years the calendar runs {days} days behind the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: days.toFixed(1), suggested: suggestedLeapDays(draft, leap.every)})
-          : t('Over {years} years the calendar runs {days} days ahead of the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: days.toFixed(1), suggested: suggestedLeapDays(draft, leap.every)});
+          ? t('Over {years} years the calendar runs {days} days behind the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: decimalText(days.toFixed(1)), suggested: suggestedLeapDays(draft, leap.every)})
+          : t('Over {years} years the calendar runs {days} days ahead of the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: decimalText(days.toFixed(1)), suggested: suggestedLeapDays(draft, leap.every)});
     } else if (leap) drift = t('Save the calendar to see how it keeps to the sun.');
     return `<section class="calendar-designer-grid"><h3 data-i18n="Leap month">${escape(t('Leap month'))}</h3>
         <label class="calendar-designer-check"><input type="checkbox" data-leap="on"${leap ? ' checked' : ''}>
@@ -221,8 +223,8 @@
   function factsText(draft) {
     const layout = draft.layout || {};
     const parts = [layout.lunar
-      ? t('{count} months, each the moon’s {days} days', {count: layout.months, days: Number(layout.month_days).toFixed(1)})
-      : t('{count} months of {days} days, by agreement', {count: layout.months, days: Number(layout.month_days).toFixed(1)})];
+      ? t('{count} months, each the moon’s {days} days', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})
+      : t('{count} months of {days} days, by agreement', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})];
     if (layout.outside_days) parts.push(t('{count} days outside the months', {count: layout.outside_days}));
     const leap = draft.intercalation?.leap_month;
     if (leap) parts.push(t('a leap month every {years} years', {years: leap.every}));

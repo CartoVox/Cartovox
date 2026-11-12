@@ -9,6 +9,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function createGenerationRunnerModule(presentation) {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // Interface text in the reader's language (web/interface-language.js).
@@ -295,7 +297,7 @@
 
       function formatGigabytes(bytes) {
         const value = Number(bytes || 0) / 1e9;
-        return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} GB`;
+        return `${value >= 10 ? value.toFixed(0) : decimalText(value.toFixed(1))} GB`;
       }
 
       function describeHealth(worker) {

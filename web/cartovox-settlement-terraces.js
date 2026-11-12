@@ -18,6 +18,8 @@
    so they are as illustrative as it is. */
 import {slopeAt,STEEP_GROUND} from './cartovox-settlement-terrain.js';
 import * as Det from './cartovox-settlement-math.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 // A figure as the reader's language writes it (web/formatting.js): an
 // English interface keeps the device's own, as toLocaleString() wrote it.
 const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -204,7 +206,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.r
 export function terraceSummary(report){
  if(!report)return '';
  const n=(count,one,many)=>count===1?t(one):t(many,{count:deviceNumber(count)});
- const length=report.wall_metres<1000?`${report.wall_metres} m`:`${(report.wall_metres/1000).toFixed(1)} km`;
+ const length=report.wall_metres<1000?`${report.wall_metres} m`:`${decimalText((report.wall_metres/1000).toFixed(1))} km`;
  const walls=report.terrace_walls?t('{walls} ({length}) level the plots',{walls:n(report.terrace_walls,'1 terrace wall','{count} terrace walls'),length}):'';
  const earth=report.cut_m3||report.fill_m3?t('{cut} m³ cut from the hill makes {fill} m³ of terrace below',{cut:deviceNumber((report.cut_m3||0)),fill:deviceNumber((report.fill_m3||0))}):'';
  const lanes=report.stepped_lanes?n(report.stepped_lanes,'1 lane steeper than 1 in 6 climbs in steps','{count} lanes steeper than 1 in 6 climb in steps'):'';

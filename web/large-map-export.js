@@ -24,6 +24,8 @@
   if (root) root.AtlasLargeMapExport = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function largeMapExportModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -80,7 +82,7 @@
 
   function bytesText(bytes) {
     const value = Number(bytes) || 0;
-    if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)} GB`;
+    if (value >= 1024 ** 3) return `${decimalText((value / 1024 ** 3).toFixed(1))} GB`;
     return `${Math.max(1, Math.round(value / 1024 ** 2))} MB`;
   }
 
@@ -88,15 +90,15 @@
     const value = Math.max(1, Math.round(Number(seconds) || 0));
     if (value < 90) return t('{count} s', { count: value });
     if (value < 5400) return t('{count} min', { count: Math.round(value / 60) });
-    return t('{count} h', { count: (value / 3600).toFixed(1) });
+    return t('{count} h', { count: decimalText((value / 3600).toFixed(1)) });
   }
 
   const LEVEL_NAMES = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra' });
 
   function cellText(km) {
     const metres = (Number(km) || 0) * 1000;
-    return metres >= 1000 ? t('{size} km', { size: (metres / 1000).toFixed(metres >= 10000 ? 0 : 1) })
-      : t('{size} m', { size: metres < 10 ? metres.toFixed(1) : Math.round(metres) });
+    return metres >= 1000 ? t('{size} km', { size: decimalText((metres / 1000).toFixed(metres >= 10000 ? 0 : 1)) })
+      : t('{size} m', { size: metres < 10 ? decimalText(metres.toFixed(1)) : Math.round(metres) });
   }
 
   /* Said when the size asked is above the map's own detail: the picture is

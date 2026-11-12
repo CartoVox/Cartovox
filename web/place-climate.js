@@ -9,6 +9,8 @@
   if (root) root.AtlasPlaceClimate = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function placeClimateModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -79,17 +81,17 @@
   }
 
   function number(value, digits = 1) {
-    return value == null ? '—' : unsignedZero(Number(value).toFixed(digits));
+    return value == null ? '—' : decimalText(unsignedZero(Number(value).toFixed(digits)));
   }
 
   function temperature(value) {
     if (value == null) return '—';
-    return current.units === 'imperial' ? `${unsignedZero((value * 9 / 5 + 32).toFixed(1))} °F` : `${unsignedZero(Number(value).toFixed(1))} °C`;
+    return current.units === 'imperial' ? `${decimalText(unsignedZero((value * 9 / 5 + 32).toFixed(1)))} °F` : `${decimalText(unsignedZero(Number(value).toFixed(1)))} °C`;
   }
 
   function rain(value) {
     if (value == null) return '—';
-    return current.units === 'imperial' ? `${(value / 25.4).toFixed(2)} in` : `${Math.round(value)} mm`;
+    return current.units === 'imperial' ? `${decimalText((value / 25.4).toFixed(2))} in` : `${Math.round(value)} mm`;
   }
 
   /* The climate box: a row per measure, a column per month and the year. */
@@ -185,7 +187,7 @@
         throw new Error(body.error || t('The download could not be made'));
       }
       const Helpers = globalThis.AtlasHelpers;
-      const stem = `${place.name || `${unsignedZero(place.lat.toFixed(2))} ${unsignedZero(place.lon.toFixed(2))}`} — ${t(VIEWS[place.view])}`;
+      const stem = `${place.name || `${decimalText(unsignedZero(place.lat.toFixed(2)))} ${decimalText(unsignedZero(place.lon.toFixed(2)))}`} — ${t(VIEWS[place.view])}`;
       Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${format}`, { document: host.ownerDocument });
       status(t('Downloaded.'));
     } catch (error) {
@@ -204,7 +206,7 @@
       name: options.name || '', units: options.units || 'metric',
       fetch: options.fetch || ((...args) => globalThis.fetch(...args)), view: 'chart',
     };
-    const title = current.name || `${Math.abs(current.lat).toFixed(2)}°${current.lat >= 0 ? 'N' : 'S'} · ${Math.abs(current.lon).toFixed(2)}°${current.lon >= 0 ? 'E' : 'W'}`;
+    const title = current.name || `${decimalText(Math.abs(current.lat).toFixed(2))}°${current.lat >= 0 ? 'N' : 'S'} · ${decimalText(Math.abs(current.lon).toFixed(2))}°${current.lon >= 0 ? 'E' : 'W'}`;
     host.querySelector('#place-climate-title').textContent = title;
     if (!host.open) host.showModal?.();
     show(options.view || 'chart');

@@ -24,6 +24,8 @@
   if (root) root.AtlasMapExtras = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -1892,12 +1894,12 @@
         const served = Number(data.scale) || hd.scale;
         hd.nodes.title.textContent = t('Detail preview · {scale}×', { scale: served });
         const parts = [];
-        if (data.km_per_cell) parts.push(t('{km} km per cell', { km: Number(data.km_per_cell).toFixed(1) }));
+        if (data.km_per_cell) parts.push(t('{km} km per cell', { km: decimalText(Number(data.km_per_cell).toFixed(1)) }));
         if (data.shape) parts.push(t('{columns} × {rows} cells', { columns: data.shape[1], rows: data.shape[0] }));
         if (data.river_cells) parts.push(t('{count} river cells', { count: deviceNumber(data.river_cells) }));
         if (data.relief_gain_m) parts.push(t('relief +{metres} m', { metres: Math.round(data.relief_gain_m) }));
         if (data.bifurcation_ratio) {
-          parts.push(t('Horton ratio {ratio} (Earth 3–5)', { ratio: Number(data.bifurcation_ratio).toFixed(1) }));
+          parts.push(t('Horton ratio {ratio} (Earth 3–5)', { ratio: decimalText(Number(data.bifurcation_ratio).toFixed(1)) }));
         }
         hd.nodes.caption.textContent = parts.join(' · ');
         hd.nodes.note.textContent = served < hd.scale

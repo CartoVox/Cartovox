@@ -13,6 +13,8 @@
 import {WorkerPool} from './cartovox-city-pool.js';
 import {faceColours,DEFAULT_PITCH,MAX_PITCH,SUPERSAMPLE} from './cartovox-city-oblique.js';
 import {exportArea,saveBlob} from './city-export.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
@@ -242,7 +244,7 @@ export function openObliqueDialog(view,{opener=null}={}){
    const filename=`${name} (${t('tilted view')}).png`;
    saveBlob(blob,filename);
    view.lastOblique={...view.lastOblique,saved:{width,height,bytes:blob.size,ms:Math.round(performance.now()-started)}};
-   note.textContent=t('Saved {name} ({width} × {height} pixels) in {seconds} s.',{name:filename,width:number(width),height:number(height),seconds:((performance.now()-started)/1000).toFixed(1)});
+   note.textContent=t('Saved {name} ({width} × {height} pixels) in {seconds} s.',{name:filename,width:number(width),height:number(height),seconds:decimalText(((performance.now()-started)/1000).toFixed(1))});
   }catch(error){
    if(!state.closed&&!error.cancelled)note.textContent=t('The picture could not be made: {error}',{error:error.message||String(error)});
   }finally{save.disabled=false;}

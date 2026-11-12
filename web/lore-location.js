@@ -2,6 +2,8 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreLocation=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
@@ -39,9 +41,9 @@
       const el=(tag,text,attrs={})=>{const node=doc.createElement(tag);if(text!==null)node.textContent=text;for(const [key,value]of Object.entries(attrs))node.setAttribute(key,value);return node;};
       const button=(text,fn,off=false)=>{const node=el('button',text,{type:'button',class:'btn btn-ghost btn-sm'});node.disabled=disabled||off;node.addEventListener('click',fn);return node;};
       const section=el('section',null,{class:'lore-location','aria-label':t('Imported note location')});host.append(section);
-      section.append(el('h4',t('Location on this world')),el('p',saved?t('{lat}° latitude, {lon}° longitude',{lat:unsignedZero(saved.lat.toFixed(4)),lon:unsignedZero(saved.lon.toFixed(4))}):t('This note has no world location yet.'),{role:'status','data-location-saved':''}));
+      section.append(el('h4',t('Location on this world')),el('p',saved?t('{lat}° latitude, {lon}° longitude',{lat:decimalText(unsignedZero(saved.lat.toFixed(4))),lon:decimalText(unsignedZero(saved.lon.toFixed(4)))}):t('This note has no world location yet.'),{role:'status','data-location-saved':''}));
       section.append(el('p',t('Up to {count} pins; the first is its location. Terrain is not changed.',{count:MAX_PINS}),{'data-hint':''}));
-      const where=(point)=>`${unsignedZero(point.lat.toFixed(4))}°, ${unsignedZero(point.lon.toFixed(4))}°`;
+      const where=(point)=>`${decimalText(unsignedZero(point.lat.toFixed(4)))}°, ${decimalText(unsignedZero(point.lon.toFixed(4)))}°`;
       if(placed.length>1){const list=el('ol',null,{class:'lore-location-pins','aria-label':t('Other pins for this note'),start:'2'});
         placed.slice(1).forEach((point,offset)=>{const index=offset+1,item=el('li',where(point)+' ');
           item.append(button(t('Show pin {number} on world map',{number:index+1}),()=>showMap(point,index+1)),button(t('Remove pin {number}',{number:index+1}),()=>save('remove',null,index)));list.append(item);});

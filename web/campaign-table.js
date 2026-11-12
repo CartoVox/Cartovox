@@ -18,6 +18,8 @@
   if (root) root.AtlasCampaignTable = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignTableModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   // Option labels are catalog messages, said through t() as each list is
   // drawn. "Open" is a verb elsewhere in the catalog, so the quest status
@@ -717,7 +719,7 @@
     const today = {key: '', data: null, pending: null};
     const calendars = {worldId: null, rows: [], pending: null};
     const weatherWord = word => (word ? t(word) : '');
-    const temperature = value => `${unsignedZero(Number(value).toFixed(0))} °C`;
+    const temperature = value => `${decimalText(unsignedZero(Number(value).toFixed(0)))} °C`;
 
     function todayKey(current) {
       const party = (current?.tokens || []).find(row => row.kind === 'party') || (current?.tokens || [])[0];

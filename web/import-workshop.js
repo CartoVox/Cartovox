@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function importWorkshopModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -353,8 +355,10 @@
           ${reach ? `<p class="import-share-reach ${missed ? 'is-clamped' : ''}"
              data-import-share-reach>${missed
               ? t("{missed}% is out of this map's reach: it can cover {low}% to {high}% of the planet.",
-                { missed: formatShare(missed), low: formatShare(reach[0]), high: formatShare(reach[1]) })
-              : t('Anything from {low}% to {high}% is within reach.', { low: formatShare(reach[0]), high: formatShare(reach[1]) })}
+                { missed: decimalText(formatShare(missed)), low: decimalText(formatShare(reach[0])),
+                  high: decimalText(formatShare(reach[1])) })
+              : t('Anything from {low}% to {high}% is within reach.',
+                { low: decimalText(formatShare(reach[0])), high: decimalText(formatShare(reach[1])) })}
             ${roomToTrim ? t('Trimming the ocean below raises that ceiling.') : ''}</p>` : ''}
           <small data-i18n="Land only, measured on the sphere.">Land only, measured on the sphere.</small>
         </label>`;
@@ -501,7 +505,7 @@
         const share = Number(change.land_share_points || 0);
         const before = Number(change.landmasses_as_drawn || 0);
         const after = Number(change.landmasses_with_rivers || 0);
-        const values = { share: share < 0.01 && change.filled_cells ? '<0.01' : share.toFixed(2),
+        const values = { share: share < 0.01 && change.filled_cells ? '<0.01' : decimalText(share.toFixed(2)),
           pixels: count(change.filled_cells || 0), before: count(before), after: count(after) };
         return before === after
           ? t('Keeping them turns {share}% of the sheet ({pixels} pixels) from water to land; the separate landmasses stay at {before}.', values)
@@ -1365,14 +1369,14 @@
 
       function formatBytes(bytes) {
         const value = Number(bytes) || 0;
-        if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
+        if (value >= 1024 * 1024) return `${decimalText((value / 1024 / 1024).toFixed(1))} MB`;
         if (value >= 1024) return `${Math.round(value / 1024)} KB`;
         return `${value} bytes`;
       }
 
       function formatPixels(shape) {
         return Array.isArray(shape) && shape.length === 2
-          ? `${Number(shape[1]).toLocaleString('en')} × ${Number(shape[0]).toLocaleString('en')} px` : '';
+          ? `${localeNumber(Number(shape[1]))} × ${localeNumber(Number(shape[0]))} px` : '';
       }
 
       function percent(share) {
@@ -1411,7 +1415,7 @@
               <span class="import-key-name">${escapeHtml(row.name)}${row.shares_colour_with
                 ? ` <em>${escapeHtml(t('(shares {code}\'s colour)', { code: row.shares_colour_with }))}</em>` : ''}</span>
               <span class="import-key-hex">${escapeHtml(row.hex)}</span>
-              <span class="import-key-cover">→ ${escapeHtml(row.cover_label)} · ${escapeHtml(String(row.typical_c))} °C, ${escapeHtml(Number(row.typical_mm).toLocaleString('en'))} mm</span>
+              <span class="import-key-cover">→ ${escapeHtml(row.cover_label)} · ${escapeHtml(String(row.typical_c))} °C, ${escapeHtml(localeNumber(Number(row.typical_mm)))} mm</span>
             </div>`).join('')}</div>` : '<p class="side-note" data-keep-note data-i18n="The colour table is loading.">The colour table is loading.</p>';
           return `<ul class="import-guide-rule-list">
             <li><strong data-i18n="Matched, not guessed:">Matched, not guessed:</strong> ${escapeHtml(t('every pixel is matched to the nearest colour of the standard Köppen–Geiger palette (Beck et al. 2018, the colours most published Köppen maps use). Within {tolerance} of that colour (straight-line RGB distance, about {perChannel} per channel) it counts as that zone.', {
@@ -1593,8 +1597,8 @@
         const placed = t({ chosen: 'Placed by you', fitted: 'Fitted to your land',
           land: 'Over the box your land fills', sheet: 'Over the whole map' }[painted.placement_source] || '');
         const deg = painted.placement_degrees;
-        const lon = value => `${Math.abs(value).toFixed(1)}°${value < 0 ? 'W' : 'E'}`;
-        const lat = value => `${Math.abs(value).toFixed(1)}°${value < 0 ? 'S' : 'N'}`;
+        const lon = value => `${decimalText(Math.abs(value).toFixed(1))}°${value < 0 ? 'W' : 'E'}`;
+        const lat = value => `${decimalText(Math.abs(value).toFixed(1))}°${value < 0 ? 'S' : 'N'}`;
         const where = deg ? t('{west} to {east}, {north} to {south}', { west: lon(deg.west), east: lon(deg.east),
           north: lat(deg.north), south: lat(deg.south) }) : '';
         // The picture's vivid colours that lie in strokes; every vivid one
@@ -1902,7 +1906,7 @@
         if (kind === 'koppen') {
           return (guideKeys?.koppen?.codes || []).filter(row => !row.shares_colour_with)
             .map(row => ({ hex: row.hex, rgb: row.rgb, name: `${row.code} · ${row.name}`,
-              becomes: `${row.cover_label} · ${row.typical_c} °C, ${Number(row.typical_mm).toLocaleString('en')} mm` }));
+              becomes: `${row.cover_label} · ${row.typical_c} °C, ${localeNumber(Number(row.typical_mm))} mm` }));
         }
         return (guideKeys?.biome?.classes || []).map(row => ({ hex: row.hex, rgb: row.rgb,
           name: row.label, becomes: row.rule }));
@@ -2198,7 +2202,7 @@
             : reading('detected as', t('{reading} (suggested reading)', { reading: t(data.detected?.reading_label
               || kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type') }))}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
-          ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
+          ${reading('land within source image', `${decimalText((share * 100).toFixed(1))}%`)}
           ${reading('separate landmasses', after.landmasses == null ? '—' : count(after.landmasses))}
           ${Number(after.landmasses) > 150 && !data.source?.vector && (cleanup.speck_cells || 8) < 256
             ? `<p class="side-note" data-keep-note data-import-scatter>${escapeHtml(t('{count} pieces of land: many are specks. Clear small islands to merge the scatter into cleaner coasts; Adjust coastline detection sets how small.', { count: count(after.landmasses) }))}
@@ -2302,7 +2306,7 @@
           <div class="import-placement-facts">
             ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
               ${escapeHtml(t('Imported land: {share}.', { share: '\u0001' })).replace('\u0001',
-                `<strong>${escapeHtml(t('{percent}% of the planet', { percent: (data.placement.imported_land_fraction * 100).toFixed(2) }))}</strong>`)}
+                `<strong>${escapeHtml(t('{percent}% of the planet', { percent: decimalText((data.placement.imported_land_fraction * 100).toFixed(2)) }))}</strong>`)}
               ${cleanup.complete_world && cleanup.completion_fill === 'generated'
                 ? escapeHtml(t('Purple: land CartoVox will generate, not counted here.')) : ''}
               ${cleanup.complete_world && data.placement.ocean_trim?.applied
@@ -2310,7 +2314,7 @@
                 : ''}
             </p>` : ''}
             ${Number(data.world_extent?.aspect?.ratio) > 0 ? `<p class="import-placement-summary">${escapeHtml(t(
-              'Your sheet is {ratio} : 1; a whole planet is drawn 2 : 1.', { ratio: Number(data.world_extent.aspect.ratio).toFixed(2) }))}</p>` : ''}
+              'Your sheet is {ratio} : 1; a whole planet is drawn 2 : 1.', { ratio: decimalText(Number(data.world_extent.aspect.ratio).toFixed(2)) }))}</p>` : ''}
           </div>
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend data-i18n="What does this map show?">What does this map show?</legend>
@@ -2599,7 +2603,7 @@
         const legendRows = rows.map(row => `
           <div class="import-legend-row ${row.from_legend ? 'is-set' : ''}" data-import-legend-row="${row.cluster}">
             <span class="import-legend-swatch" style="background:${escapeHtml(row.hex)}"></span>
-            <span class="import-legend-share">${((koppen ? row.share_of_land : row.share) * 100).toFixed(1)}%</span>
+            <span class="import-legend-share">${decimalText(((koppen ? row.share_of_land : row.share) * 100).toFixed(1))}%</span>
             ${row.locked
               ? `<span class="import-legend-fixed">${escapeHtml(row.name || t(CLASS_LABELS[row.class] || ''))}</span>`
               : `<select data-import-class="${row.cluster}" aria-label="${escapeHtml(koppen
@@ -3635,7 +3639,7 @@
           };
           if (status) {
             status.textContent = t('{name} · {size} MB · reading the coastline…', {
-              name: file.name, size: (file.size / 1024 / 1024).toFixed(1) });
+              name: file.name, size: decimalText((file.size / 1024 / 1024).toFixed(1)) });
           }
           clearButton?.classList.remove('hidden');
           // A new source starts a fresh review; only adjustments to the same

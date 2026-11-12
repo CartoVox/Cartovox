@@ -433,7 +433,7 @@
         el.weatherSummary.innerHTML = `
         <div class="travel-metrics">
           <article><span data-i18n="Verdict">Verdict</span><strong class="travel-weather-verdict ${verdictClass(summary.verdict)}">${escapeHtml(verdictWord(summary.verdict))}</strong><small>${escapeHtml(t('risk {risk} of 100', { risk: percent(summary.risk) }))}</small></article>
-          <article><span>${escapeHtml(isShip ? t('Passage') : t('Journey'))}</span><strong>${escapeHtml(t('{days} days', { days: Number(summary.adjusted_days || 0).toLocaleString() }))}</strong><small>${escapeHtml(windEffect)}</small></article>
+          <article><span>${escapeHtml(isShip ? t('Passage') : t('Journey'))}</span><strong>${escapeHtml(t('{days} days', { days: deviceNumber(Number(summary.adjusted_days || 0)) }))}</strong><small>${escapeHtml(windEffect)}</small></article>
           <article><span data-i18n="Storms">Storms</span><strong>${summary.worst_category ? escapeHtml(categoryWord(summary.worst_category)) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
           <article><span data-i18n="Sea and sky">Sea and sky</span><strong>${escapeHtml(t('{days} ice days', { days: summary.ice_days }))}</strong><small>${escapeHtml(seaAndSky)}</small></article>
           ${summary.hottest_ground_c != null ? `<article data-travel-ground><span data-i18n="Ground underfoot">Ground underfoot</span><strong>${escapeHtml(scorching)}</strong><small>${escapeHtml(hottest)} · ${escapeHtml(underfootWords(summary.underfoot))}</small></article>` : ''}
@@ -1620,7 +1620,7 @@
     function doorToDoorMarkup(whole) {
       if (!whole?.legs?.length) return '';
       const figure = (km, days) => `${displayUnit('distance-km', km, 1)} · ${
-        t('{days} days', { days: Number(days || 0).toLocaleString() })}`;
+        t('{days} days', { days: deviceNumber(Number(days || 0)) })}`;
       const where = leg => leg.kind === 'sea' ? t('The water passage')
         : leg.from ? t('{place} to the quay', { place: leg.from })
           : t('The quay to {place}', { place: leg.to || '' });
@@ -1733,7 +1733,7 @@
       state.travelDisplayedAlternative = -1;
       el.title.textContent = `${result.start.name} → ${result.end.name}`;
       el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${t(result.profile_label || 'Balanced')} · ${
-        t('{hours}-hour travelling days', { hours: Number(result.hours_per_day).toLocaleString() })}`;
+        t('{hours}-hour travelling days', { hours: deviceNumber(Number(result.hours_per_day)) })}`;
       renderTravelRouteGeometry(result.route);
       const counts = result.crossing_counts || {};
       const crossing = (count, one, many) => (!count ? '' : count === 1 ? t(one) : t(many, { count }));
@@ -1784,7 +1784,7 @@
       if (!dated || result.scope === 'region' || !(Number(result.departure_day) >= 1)) return '';
       const legs = Array.isArray(result.year_legs) ? result.year_legs : [];
       if (legs.length > 1) {
-        const rows = legs.map(leg => `<li><strong>${escapeHtml(t('Year {year}', { year: leg.year }))}</strong><span>${escapeHtml(t('{days} days', { days: Number(leg.travel_days).toLocaleString() }))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</span></li>`).join('');
+        const rows = legs.map(leg => `<li><strong>${escapeHtml(t('Year {year}', { year: leg.year }))}</strong><span>${escapeHtml(t('{days} days', { days: deviceNumber(Number(leg.travel_days)) }))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</span></li>`).join('');
         return `<article class="travel-history-summary travel-year-legs" data-travel-year-legs><strong data-i18n="By year">By year</strong><ul>${rows}</ul>
           <p data-i18n="The journey is still under way when the year turns, so from where the party stands then it goes on by the new year’s roads and borders.">The journey is still under way when the year turns, so from where the party stands then it goes on by the new year’s roads and borders.</p></article>`;
       }
@@ -1839,7 +1839,7 @@
       fitTravelRoute(result.route?.coordinates, true);
       if (el.summary) el.summary.innerHTML = `
         <div class="travel-metrics travel-summary-metrics">
-          <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: result.travel_days.toLocaleString() }))}</strong></article>
+          <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: deviceNumber(result.travel_days) }))}</strong></article>
           <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
         </div>
         <p class="travel-key-facts">${escapeHtml(itineraryFacts(result))}</p>
@@ -1939,7 +1939,7 @@
         : wind.mean_alignment < -.12 ? t('Opposing') : t('Mixed');
       const routeMetrics = isShip ? `
           <article><span data-i18n="Open water">Open water</span><strong>${escapeHtml(displayUnit('distance-km', nautical.open_water_distance_km || 0, 0))}</strong><small>${escapeHtml(t('{share}% beyond coastal cells', { share: Math.round(Number(nautical.open_water_share || 0) * 100) }))}</small></article>
-          <article><span data-i18n="Longest sea leg">Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${escapeHtml(t('{days} days outside the coastal zone', { days: Number(nautical.longest_open_water_leg_days || 0).toLocaleString() }))}</small></article>
+          <article><span data-i18n="Longest sea leg">Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${escapeHtml(t('{days} days outside the coastal zone', { days: deviceNumber(Number(nautical.longest_open_water_leg_days || 0)) }))}</small></article>
           <article><span data-i18n="Port interval">Port interval</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_port_interval_km || 0, 0))}</strong></article>
           <article><span data-i18n="Current effect">Current effect</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(current?.interpretation ? readingWords(current.interpretation) : t('No current field saved'))}</small></article>
           <article><span data-i18n="Wind direction">Wind direction</span><strong>${escapeHtml(windWord)}</strong><small>${escapeHtml(wind?.interpretation ? readingWords(wind.interpretation) : t('No wind field saved'))} · ${escapeHtml(t('not included in sailing time'))}</small></article>` : `
@@ -1987,7 +1987,7 @@
           : t('{share}% established road · {crossings} river crossings · {borders} mapped realm borders', crossings);
       if (el.summary) el.summary.innerHTML = `
         <div class="travel-metrics travel-summary-metrics">
-          <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: result.travel_days.toLocaleString() }))}</strong></article>
+          <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: deviceNumber(result.travel_days) }))}</strong></article>
           <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
         </div>
         <p class="travel-key-facts">${escapeHtml(keyFacts)}</p>
@@ -2019,7 +2019,7 @@
           <article><span class="eyebrow" data-i18n="Borders and toll pressure">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
           ${dated ? '<article><span class="eyebrow" data-i18n="Tolls and border delay">Tolls and border delay</span><p data-i18n="Unknown in this year. Current economic records do not establish past tolls or waiting times.">Unknown in this year. Current economic records do not establish past tolls or waiting times.</p></article>' : `<article><span class="eyebrow" data-i18n="Authoring budget">Authoring budget</span><ul>
             <li><strong data-tip="An authoring budget, not a currency or a set tariff" data-i18n="Suggested toll burden">Suggested toll burden</strong><span>${escapeHtml(t('{units} trade units', { units: deviceNumber(Number(tolls.suggested_trade_units || 0)) }))} · ${escapeHtml(pressureWord(tolls.pressure || 'none'))}</span></li>
-            <li><strong data-i18n="Likely border delay">Likely border delay</strong><span>${escapeHtml(t('{days} days', { days: Number(tolls.estimated_delay_days || 0).toLocaleString() }))}</span></li>
+            <li><strong data-i18n="Likely border delay">Likely border delay</strong><span>${escapeHtml(t('{days} days', { days: deviceNumber(Number(tolls.estimated_delay_days || 0)) }))}</span></li>
           </ul></article>`}
         </div>`}
         </section>

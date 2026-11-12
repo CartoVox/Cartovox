@@ -15,6 +15,8 @@
   if (root) root.AtlasDeposits = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function depositsModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   /* One shape per group so the key reads without colour: metals are
      rounds, gems cut stones, other minerals triangles, oil and gas drops. */
@@ -369,7 +371,7 @@
       // A disc is flat: a place on it is so far from its hub.
       const disc = ownMap()?.disc?.();
       if (disc?.globe_radius_km && discPlane()) return discPlane().where(disc, lat, lon);
-      return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+      return `${decimalText(Math.abs(lat).toFixed(2))}°${lat >= 0 ? 'N' : 'S'} · ${decimalText(Math.abs(lon).toFixed(2))}°${lon >= 0 ? 'E' : 'W'}`;
     }
 
     function closeCard() {

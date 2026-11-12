@@ -23,6 +23,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function importMosaicModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
     // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
     const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
@@ -592,7 +594,7 @@
         }
         state.extent = placed.extent;
         const e = placed.extent;
-        const edges = { count, west: unsignedZero(e.west.toFixed(1)), east: unsignedZero(e.east.toFixed(1)), south: unsignedZero(e.south.toFixed(1)), north: unsignedZero(e.north.toFixed(1)) };
+        const edges = { count, west: decimalText(unsignedZero(e.west.toFixed(1))), east: decimalText(unsignedZero(e.east.toFixed(1))), south: decimalText(unsignedZero(e.south.toFixed(1))), north: decimalText(unsignedZero(e.north.toFixed(1))) };
         setStatus(count === 1
           ? uiText('Placed 1 file by latitude and longitude: {west}° to {east}° east, {south}° to {north}° north.', edges)
           : uiText('Placed {count} files by latitude and longitude: {west}° to {east}° east, {south}° to {north}° north.', edges), 'ok');
@@ -898,7 +900,7 @@
             ? `<li class="is-matched" data-mosaic-pair="${pair.a}-${pair.b}"><strong>${names}</strong> ${escapeHtml(uiText(
               'matched · {percent}% sure', { percent: Math.round(pair.confidence * 100) }))} <small>${escapeHtml(uiText(
               '({shared} shared details, {distance} px apart)', { shared: pair.inliers,
-                distance: Number(pair.residual_px ?? 0).toFixed(1) }))}</small></li>`
+                distance: decimalText(Number(pair.residual_px ?? 0).toFixed(1)) }))}</small></li>`
             : `<li class="is-unmatched" data-mosaic-pair="${pair.a}-${pair.b}"><strong>${names}</strong> ${escapeHtml(uiText('not matched'))} <small>${
               escapeHtml(pair.reason || '')}</small></li>`;
         }).join('');

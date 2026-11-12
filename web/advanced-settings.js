@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function advancedSettingsModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -1203,9 +1205,9 @@
             <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img"
                  aria-label="${escapeHtml(data.title)}">${lines}</svg>
             <div class="demo-scale">
-              <span>${escapeHtml(t('top {value} {unit}', { value: unsignedZero(high.toFixed(1)), unit: data.y_label }))}</span>
+              <span>${escapeHtml(t('top {value} {unit}', { value: decimalText(unsignedZero(high.toFixed(1))), unit: data.y_label }))}</span>
               <span>${escapeHtml(axis)}</span>
-              <span>${escapeHtml(t('bottom {value}', { value: unsignedZero(low.toFixed(1)) }))}</span>
+              <span>${escapeHtml(t('bottom {value}', { value: decimalText(unsignedZero(low.toFixed(1))) }))}</span>
             </div>
             <div class="demo-legend">${legend}</div>
             <p class="demo-source">${escapeHtml(data.source || '')}</p>

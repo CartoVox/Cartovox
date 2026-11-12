@@ -1023,7 +1023,7 @@
       const streak = log.streak ? t('{days}-day streak across every book', { days: log.streak }) : t('No streak yet: write today to start one');
       const heads = log.books.map(book => `<th scope="col">${escapeHtml(book.title)}</th>`).join('');
       const rows = log.days.map(day => `<tr${day.total ? '' : ' class="ms-session-quiet"'}><th scope="row">${escapeHtml(day.date)}</th>${
-        day.books.map(words => `<td>${words ? deviceNumber(words) : '·'}</td>`).join('')}<td><strong>${day.total.toLocaleString()}</strong></td></tr>`).join('');
+        day.books.map(words => `<td>${words ? deviceNumber(words) : '·'}</td>`).join('')}<td><strong>${deviceNumber(day.total)}</strong></td></tr>`).join('');
       const most = Math.max(1, ...log.hours);
       const busiest = log.hours.indexOf(Math.max(...log.hours));
       const bars = log.hours.map((words, hour) => `<span class="ms-session-hour" style="height:${words ? Math.max(4, Math.round((words / most) * 100)) : 0}%" title="${hour}:00 · ${deviceNumber(words)}"></span>`).join('');
@@ -1272,10 +1272,10 @@
       else if (pace.noDays) text += ` · ${t('no writing day is left before the finish date; {left} words to go', { left: deviceNumber(pace.left) })}`;
       else if (pace.perDay && !pace.everyDay) {
         text += ` · ${t('{perDay} words a writing day to finish in {days} writing days', {
-          perDay: pace.perDay.toLocaleString(), days: pace.days.toLocaleString() })}`;
+          perDay: deviceNumber(pace.perDay), days: deviceNumber(pace.days) })}`;
       } else if (pace.perDay) {
         text += ` · ${t('{perDay} words a day to finish in {days} days', {
-          perDay: pace.perDay.toLocaleString(), days: pace.days.toLocaleString() })}`;
+          perDay: deviceNumber(pace.perDay), days: deviceNumber(pace.days) })}`;
       }
       line.textContent = text;
       line.style?.setProperty?.('--ms-book-share', `${pace.share}%`);

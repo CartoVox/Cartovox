@@ -5,6 +5,8 @@
   if(root)root.AtlasStructureLibrary=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers=typeof module!=='undefined'&&module.exports?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   // Interface text in the reader's language (web/interface-language.js).
   const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
@@ -60,7 +62,7 @@
     async function refreshData(preferred=''){
       const result=await json('/api/structure-library');if(!alive)return;
       entries=result.entries;ready=true;if(preferred)selected=preferred;render();onChanged();
-      status(t('{count} / {max} entries · {size} / {limit} MiB, including trash.',{count:result.count,max:result.max_entries,size:(result.bytes/1048576).toFixed(1),limit:Math.round(result.max_bytes/1048576)})+(result.damaged.length?' '+t('Damaged entries: {names}. They have not been removed.',{names:result.damaged.join(', ')}):''));
+      status(t('{count} / {max} entries · {size} / {limit} MiB, including trash.',{count:result.count,max:result.max_entries,size:decimalText((result.bytes/1048576).toFixed(1)),limit:Math.round(result.max_bytes/1048576)})+(result.damaged.length?' '+t('Damaged entries: {names}. They have not been removed.',{names:result.damaged.join(', ')}):''));
     }
     /* The pressed button and the list say the library is being read or
        written. */

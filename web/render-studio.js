@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function renderStudioModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // Render Studio's own words in the reader's language (web/interface-language.js).
@@ -924,7 +926,7 @@
             strong.title = entry.name;
             label.appendChild(strong);
             const small = doc.createElement('small');
-            small.textContent = t('{count} layers · {size} MB', {count: entry.layers.length, size: (entry.bytes / 1e6).toFixed(1)})
+            small.textContent = t('{count} layers · {size} MB', {count: entry.layers.length, size: decimalText((entry.bytes / 1e6).toFixed(1))})
               + (entry.tiled ? ' · ' + t('tiled') : '');
             if (entry.showcase_review) {
               const brief = studio.catalog?.showcase_briefs?.find(
@@ -1375,7 +1377,7 @@
           const output = doc.getElementById?.('render-detail-val');
           if (output) {
             output.textContent = studio.detail > 0
-              ? t('{value} — invented grain', {value: studio.detail.toFixed(2)})
+              ? t('{value} — invented grain', {value: decimalText(studio.detail.toFixed(2))})
               : t('off');
           }
         });

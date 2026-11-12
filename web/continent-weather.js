@@ -28,6 +28,8 @@
   if (root) root.AtlasContinentWeather = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentWeatherModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -383,9 +385,9 @@
       const rows = [
         [t('Date'), say(reading.i18n?.date, reading.date)],
         [t('Season'), season],
-        [t('Temperature'), `${unsignedZero(Number(reading.temperature_c).toFixed(1))} °C`],
+        [t('Temperature'), `${decimalText(unsignedZero(Number(reading.temperature_c).toFixed(1)))} °C`],
         [t('Rain'), reading.wet ? t('Wet') : t('Dry')],
-        [t('Wind'), t('{speed} m/s toward {compass}', { speed: Number(reading.wind_ms).toFixed(1), compass: compassWord(reading.wind_toward) })],
+        [t('Wind'), t('{speed} m/s toward {compass}', { speed: decimalText(Number(reading.wind_ms).toFixed(1)), compass: compassWord(reading.wind_toward) })],
       ];
       for (const storm of reading.storms || []) {
         const kind = storm.kind === 'frontal' ? t('winter front') : storm.kind === 'cyclone' ? t('cyclone') : storm.kind;

@@ -5,6 +5,8 @@
   if (root) root.AtlasVoxels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -331,7 +333,7 @@
       // vertices plus a mipmapped colour plate (about 102 B); voxels emit
       // a top and typically one wall (216 B).
       const bytes = cells * ($('surface').value === 'voxel' ? 216 : 102);
-      return bytes < 512 * 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1048576))} MB` : `${(bytes / 1073741824).toFixed(1)} GB`;
+      return bytes < 512 * 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1048576))} MB` : `${decimalText((bytes / 1073741824).toFixed(1))} GB`;
     }
     function detailNote() {
       const detail = Number($('detail').value);
@@ -612,9 +614,9 @@
       selection = cell;
       const f = data.fields, i = cell.index;
       const waterKind = t(f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land');
-      $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: unsignedZero(cell.lat.toFixed(2)), lon: unsignedZero(cell.lon.toFixed(2))}) + '\n'
+      $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: decimalText(unsignedZero(cell.lat.toFixed(2))), lon: decimalText(unsignedZero(cell.lon.toFixed(2)))}) + '\n'
         + `${deviceNumber(f.elevation[i], {signDisplay: 'negative'})} m · ${data.biomes[f.biome_id[i]].name}\n`
-        + t('{temperature} °C · {rain} mm/year', {temperature: unsignedZero(f.temp_annual[i].toFixed(1)), rain: deviceNumber(Math.round(f.precip_annual[i]))}) + '\n'
+        + t('{temperature} °C · {rain} mm/year', {temperature: decimalText(unsignedZero(f.temp_annual[i].toFixed(1))), rain: deviceNumber(Math.round(f.precip_annual[i]))}) + '\n'
         + `${waterKind}${f.realm[i] >= 0 ? ` · ${t('Territory {number}', {number: f.realm[i] + 1})}` : ''}`;
       $('region').disabled = false;
       disposeObject(marker);

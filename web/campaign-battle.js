@@ -24,6 +24,8 @@
   if (root) root.AtlasCampaignBattle = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignBattleModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   const ARMY = [['infantry', 'Foot'], ['archers', 'Archers'], ['cavalry', 'Horse'], ['siege', 'Siege crews']];
   const FLEET = [['warships', 'Warships'], ['transports', 'Transports'], ['crew', 'Crew'], ['marines', 'Marines']];
@@ -44,8 +46,10 @@
   const conditionWord = value => ({clear: t('clear'), rain: t('rain'), storm: t('storm'), snow: t('snow'),
     fog: t('fog'), heat: t('heat')})[value] || value;
   const seaWord = value => ({calm: t('calm'), moderate: t('moderate'), rough: t('rough'), gale: t('gale')})[value] || value;
-  const count = value => Math.round(Number(value) || 0).toLocaleString('en');
-  const percent = value => `${(Number(value || 0) * 100).toFixed(1)}%`;
+  // A count as the reader's language writes it (web/formatting.js); English keeps "2,000".
+  const count = value => (globalThis.AtlasFormatting?.localeString
+    ?? (number => number.toLocaleString('en')))(Math.round(Number(value) || 0), {}, 'en');
+  const percent = value => `${decimalText((Number(value || 0) * 100).toFixed(1))}%`;
   const clone = value => JSON.parse(JSON.stringify(value));
 
   function blankSetup(day = 0) {

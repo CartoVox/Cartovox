@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function tectonicDirectorModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -839,7 +841,7 @@
         return line
           + `<circle class="director-motion-handle" data-director-handle="${escapeHtml(plate.id)}" `
           + `cx="${target.x.toFixed(2)}" cy="${target.y.toFixed(2)}" r="11">`
-          + `<title>${escapeHtml(t('{bearing}° · {speed}× speed', { bearing: bearing.toFixed(0), speed: speed.toFixed(1) }))}</title></circle>`;
+          + `<title>${escapeHtml(t('{bearing}° · {speed}× speed', { bearing: bearing.toFixed(0), speed: decimalText(speed.toFixed(1)) }))}</title></circle>`;
       }
 
       function seedMarkup(kind, item, index) {
@@ -870,8 +872,8 @@
         return `<g class="${classes}" data-director-kind="${kind}" `
           + `data-director-id="${escapeHtml(item.id)}" tabindex="0" role="button" `
           + `aria-pressed="${String(selected)}" `
-          + `aria-label="${escapeHtml(label)}, ${unsignedZero(Number(item.lat).toFixed(1))} degrees latitude, `
-          + `${unsignedZero(Number(item.lon).toFixed(1))} degrees longitude" `
+          + `aria-label="${escapeHtml(label)}, ${decimalText(unsignedZero(Number(item.lat).toFixed(1)))} degrees latitude, `
+          + `${decimalText(unsignedZero(Number(item.lon).toFixed(1)))} degrees longitude" `
           + `transform="translate(${target.x.toFixed(2)} ${target.y.toFixed(2)})">`
           + `${shape}<text x="18" y="-15">${escapeHtml(label)}</text></g>`;
       }

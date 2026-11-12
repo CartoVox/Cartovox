@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function celestialSettingsModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
     /* One place for a system's actual numbers ("the simulation wouldn't
        really take actual numbers for my solar system"): the star, the
@@ -237,8 +239,8 @@
          "170000 years" beside a preset note's "25,772-year" (fresh-eyes
          walk, Delta V16). Grouped the way the rest of the app groups. */
       function numberText(value) {
-        return plainNumber(value).replace(/^([+-]?)(\d+)(\.\d+)?$/, (_match, sign, integer, fraction) =>
-          `${sign}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${fraction || ''}`);
+        return decimalText(plainNumber(value).replace(/^([+-]?)(\d+)(\.\d+)?$/, (_match, sign, integer, fraction) =>
+          `${sign}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${fraction || ''}`));
       }
 
       function controlMarkup(spec, schema) {
@@ -863,7 +865,7 @@
             <span data-i18n="Stellar heating">Stellar heating</span>
             <strong>${escapeHtml(t("{flux} W/m² · {ratio}× Earth's · {offset} °C", {
               flux: numberText(summary.star.annual_mean_flux_w_m2),
-              ratio: Number(summary.star.flux_ratio_to_earth).toFixed(2),
+              ratio: decimalText(Number(summary.star.flux_ratio_to_earth).toFixed(2)),
               offset: signed(summary.star.temperature_offset_c) }))}</strong>
             <p class="side-note">${escapeHtml(summary.star.effect)}</p>
           </article>

@@ -23,6 +23,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function coastLabModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     const trackWork = (task, options) => Helpers.trackWork(task, options);
@@ -355,7 +357,7 @@
       function controlValue(control, value) {
         if (control.id === 'fjord_depth') return displayUnit('length-m', Number(value));
         const passes = coast.tried?.report?.wear?.passes;
-        const shown = Number(value).toFixed(2);
+        const shown = decimalText(Number(value).toFixed(2));
         return passes != null && coast.tried?.settings?.wear === Number(value)
           ? t('{value}, {passes} passes', { value: shown, passes }) : shown;
       }
@@ -446,8 +448,8 @@
       function figure(key, value) {
         if (value == null) return '—';
         if (key === 'shoreline_km') return displayUnit('distance-km', value);
-        if (key === 'land_share') return `${(value * 100).toFixed(2)}%`;
-        if (key === 'box_dimension') return Number(value).toFixed(3);
+        if (key === 'land_share') return `${decimalText((value * 100).toFixed(2))}%`;
+        if (key === 'box_dimension') return decimalText(Number(value).toFixed(3));
         return String(value);
       }
 

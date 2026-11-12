@@ -1,6 +1,8 @@
 /* Geographic evidence is a preview, never an identity decision. */
 'use strict';
 (() => {
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
@@ -95,7 +97,7 @@
             }
           }
         }
-        description.textContent=t('Shared view: {longitude}° longitude × {latitude}° latitude. Map proximity does not confirm identity.',{longitude:view[2].toFixed(2),latitude:view[3].toFixed(2)});
+        description.textContent=t('Shared view: {longitude}° longitude × {latitude}° latitude. Map proximity does not confirm identity.',{longitude:decimalText(view[2].toFixed(2)),latitude:decimalText(view[3].toFixed(2))});
         const exported=element('svg',{xmlns:NS,width:960,height:370,viewBox:'0 0 960 370'});
         exported.append(element('title',{},t('Location comparison: {before} / {after}',{before:row.before?.name||t('No original record'),after:row.after?.name||t('No rebuilt record')})));
         exported.append(element('rect',{width:960,height:370,fill:'#1b2b3b'}));
@@ -103,7 +105,7 @@
         views.forEach(({side},index)=>exported.append(element('text',{x:index*480+12,y:291,fill:'white','font-size':12},shapes[side].reason?t('Location geometry unavailable'):shapes[side].simplified?t('Simplified route preview'):t('Saved location geometry'))));
         exported.append(element('text',{x:12,y:310,fill:'white','font-size':14},t('Original: gold circle / dashed path. Rebuilt: blue square / solid path. North at top.')));
         exported.append(element('text',{x:12,y:335,fill:'white','font-size':14},t('Saved comparison evidence. Land downsampled; routes may be simplified. Proximity is not identity.')));
-        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},t('View center: {latitude}° latitude, {longitude}° longitude. Span: {width}° × {height}°.',{latitude:unsignedZero((-view[1]-view[3]/2).toFixed(2)),longitude:unsignedZero(near(view[0]+view[2]/2,0).toFixed(2)),width:view[2].toFixed(2),height:view[3].toFixed(2)})));
+        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},t('View center: {latitude}° latitude, {longitude}° longitude. Span: {width}° × {height}°.',{latitude:decimalText(unsignedZero((-view[1]-view[3]/2).toFixed(2))),longitude:decimalText(unsignedZero(near(view[0]+view[2]/2,0).toFixed(2))),width:decimalText(view[2].toFixed(2)),height:decimalText(view[3].toFixed(2))})));
         download.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(exported));
       }
       draw();

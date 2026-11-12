@@ -5,6 +5,8 @@
   if (root) root.AtlasRenderObjects = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -1512,7 +1514,7 @@
       customPivot={...point};pickingPivot=false;
       node('render-pivot-x').value=point.x;node('render-pivot-y').value=point.y;
       const off=point.x<0||point.x>100||point.y<0||point.y>100;
-      pivotStatus(off?uiText('Fixed pivot: {x}% from left, {y}% from top, off the canvas (its marker waits at the nearest edge). Reset pivot restores automatic origins.',{x:unsignedZero(point.x.toFixed(2)),y:unsignedZero(point.y.toFixed(2))}):uiText('Fixed pivot: {x}% from left, {y}% from top. Reset pivot restores automatic origins.',{x:unsignedZero(point.x.toFixed(2)),y:unsignedZero(point.y.toFixed(2))}));
+      pivotStatus(off?uiText('Fixed pivot: {x}% from left, {y}% from top, off the canvas (its marker waits at the nearest edge). Reset pivot restores automatic origins.',{x:decimalText(unsignedZero(point.x.toFixed(2))),y:decimalText(unsignedZero(point.y.toFixed(2)))}):uiText('Fixed pivot: {x}% from left, {y}% from top. Reset pivot restores automatic origins.',{x:decimalText(unsignedZero(point.x.toFixed(2))),y:decimalText(unsignedZero(point.y.toFixed(2)))}));
       pivotScope=JSON.stringify([state.activeWorldId,node('render-pivot-keep')?.checked?'kept':[...selection].sort(),node('render-pivot-keep')?.checked?'':groupScope,canvasHeight()]);
       draw();
     }
@@ -1597,8 +1599,8 @@
           transformDrag.start,snapped.point,canvasHeight(),event.shiftKey,transformDrag.pivot);
         const clean=validate(result.objects,studio.catalog,assets());
         transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
-        transformStatus(result.degrees!==undefined?uiText('Rotate selection: {degrees}°',{degrees:unsignedZero(result.degrees.toFixed(1))}):
-          uiText(result.limited?'{label}: {percent}% · size, aspect or canvas limit reached':'{label}: {percent}%',{label:uiText(result.axis||'Selection size'),percent:(result.scale*100).toFixed(1)}));
+        transformStatus(result.degrees!==undefined?uiText('Rotate selection: {degrees}°',{degrees:decimalText(unsignedZero(result.degrees.toFixed(1)))}):
+          uiText(result.limited?'{label}: {percent}% · size, aspect or canvas limit reached':'{label}: {percent}%',{label:uiText(result.axis||'Selection size'),percent:decimalText((result.scale*100).toFixed(1))}));
         scheduleDraw();
       } catch(error) { transformStatus(uiText('{reason} Last valid preview kept.',{reason:error.message})); }
     }
@@ -2174,7 +2176,7 @@
         node(`render-art-${key}`).disabled = !art;
       }
       for (const id of ['btn-art-update', 'btn-art-place', 'btn-art-delete']) node(id).disabled = !art;
-      if (node('render-art-capacity')) node('render-art-capacity').textContent = uiText('{count} / {max} assets · {size} / 8 MiB · {shown} shown', {count: assets().length, max: artTools.LIMITS.assets, size: (artTools.bytes(assets()) / 1048576).toFixed(2), shown: list.options.length});
+      if (node('render-art-capacity')) node('render-art-capacity').textContent = uiText('{count} / {max} assets · {size} / 8 MiB · {shown} shown', {count: assets().length, max: artTools.LIMITS.assets, size: decimalText((artTools.bytes(assets()) / 1048576).toFixed(2)), shown: list.options.length});
       artworkLibrary?.sync();
       if (node('btn-art-prune')) node('btn-art-prune').disabled = !assets().some(asset => !used.has(asset.id));
     }
@@ -2812,7 +2814,7 @@
       const session=referenceAlignment,{points,preview,cursor}=session,step=alignmentStep(session),pairs=controlPairs(session).length;
       node('render-reference-geographic-inputs').hidden=!session.geographic||isSourcePick(points.length)||(points.length>=4&&!(points.length%2));
       if(node('render-reference-calibration-options'))node('render-reference-calibration-options').hidden=!session.geographic;
-      const drawn=preview&&referenceTools.warped(preview)?uiText('Preview drawn from the control points.'):preview?uiText('Preview: {rotation}° clockwise, width {width}% of sheet.',{rotation:unsignedZero(preview.rotation.toFixed(2)),width:preview.width_percent.toFixed(2)}):'';
+      const drawn=preview&&referenceTools.warped(preview)?uiText('Preview drawn from the control points.'):preview?uiText('Preview: {rotation}° clockwise, width {width}% of sheet.',{rotation:decimalText(unsignedZero(preview.rotation.toFixed(2))),width:decimalText(preview.width_percent.toFixed(2))}):'';
       const short=' '+(session.short?(session.short===1?uiText('A warp bends the map through every point: add 1 more control point to warp it.'):uiText('A warp bends the map through every point: add {count} more control points to warp it.',{count:session.short})):uiText('Apply to keep this alignment.'));
       let described='';if(preview?.calibration){try{described=' '+calibrationText(preview);}catch(e){described=' '+e.message;}}
       node('render-reference-alignment-status').textContent=error||(preview&&!session.adding?`${drawn}${short}${described}`:step||uiText('Go back and choose different destination points.'));
@@ -2820,7 +2822,7 @@
       node('btn-reference-align-apply').disabled=!preview||session.adding||!!session.short;
       const add=node('btn-reference-align-add');
       if(add){add.hidden=!session.geographic;add.disabled=!preview||session.adding||pairs>=maxControlPoints();}
-      canvas().setAttribute('aria-description',uiText('Reference alignment. {step} Crosshair {x}% from left, {y}% from top.',{step:step||uiText('Preview ready.'),x:unsignedZero((cursor.x/10).toFixed(1)),y:unsignedZero((cursor.y/yScale()).toFixed(1))}));
+      canvas().setAttribute('aria-description',uiText('Reference alignment. {step} Crosshair {x}% from left, {y}% from top.',{step:step||uiText('Preview ready.'),x:decimalText(unsignedZero((cursor.x/10).toFixed(1))),y:decimalText(unsignedZero((cursor.y/yScale()).toFixed(1)))}));
     }
     function addReferencePoint(){
       const session=referenceAlignment;if(!session?.geographic||!session.preview||controlPairs(session).length>=maxControlPoints())return;

@@ -15,6 +15,8 @@
   if (root) root.AtlasLibrary = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting, design) {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -93,7 +95,7 @@
     const minutes = Math.max(1, Math.round(Number(seconds) / 60));
     return minutes === 1 ? t('about 1 minute')
       : minutes < 60 ? t('about {minutes} minutes', { minutes })
-        : t('about {hours} hours', { hours: (minutes / 60).toFixed(1) });
+        : t('about {hours} hours', { hours: decimalText((minutes / 60).toFixed(1)) });
   }
 
   /* What the confirmation says before a world is updated to this version

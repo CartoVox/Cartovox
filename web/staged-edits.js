@@ -29,6 +29,8 @@
   if (root) root.AtlasStagedEdits = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function stagedEdits(root) {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   const STORAGE_KEY = 'cartovox.stagedEdits.v1';
   // Interface text in the reader's language (web/interface-language.js).
@@ -83,8 +85,8 @@
   /** A short plain description of one staged edit, for the list. */
   function describe(edit) {
     const value = edit?.value || {};
-    const where = `${Math.abs(Number(value.lat)).toFixed(1)}°${Number(value.lat) >= 0 ? 'N' : 'S'} `
-      + `${Math.abs(Number(value.lon)).toFixed(1)}°${Number(value.lon) >= 0 ? 'E' : 'W'}`;
+    const where = `${decimalText(Math.abs(Number(value.lat)).toFixed(1))}°${Number(value.lat) >= 0 ? 'N' : 'S'} `
+      + `${decimalText(Math.abs(Number(value.lon)).toFixed(1))}°${Number(value.lon) >= 0 ? 'E' : 'W'}`;
     if (edit?.bucket === 'custom_pois') return `Story pin “${value.name}” at ${where}`;
     const kind = edit?.label || value.mode || 'terrain edit';
     const size = finite(value.radius_km);

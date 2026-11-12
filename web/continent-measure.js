@@ -21,6 +21,8 @@
   if (root) root.AtlasContinentMeasure = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentMeasureModule() {
   'use strict';
+  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -174,7 +176,7 @@
 
     function distanceText(km) {
       return win.AtlasUnits?.format?.('distance-km', km, { digits: km < 10 ? 2 : km < 100 ? 1 : 0 })
-        || `${km.toFixed(km < 10 ? 2 : km < 100 ? 1 : 0)} km`;
+        || `${decimalText(km.toFixed(km < 10 ? 2 : km < 100 ? 1 : 0))} km`;
     }
 
     function build() {

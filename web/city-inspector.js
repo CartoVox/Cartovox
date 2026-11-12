@@ -7,11 +7,13 @@
 import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
 export function createInspector(container,ctx){
  const {t,editor}=ctx;
- const km2=m2=>t('{area} km²',{area:(m2/1e6).toFixed(m2<1e5?3:2)});
- const metres=m=>m>=1000?t('{km} km',{km:(m/1000).toFixed(2)}):t('{m} m',{m:Math.round(m)});
+ const km2=m2=>t('{area} km²',{area:decimalText((m2/1e6).toFixed(m2<1e5?3:2))});
+ const metres=m=>m>=1000?t('{km} km',{km:decimalText((m/1000).toFixed(2))}):t('{m} m',{m:Math.round(m)});
  const people=n=>ctx.number(Math.round(n));
 
  function heading(text,sub){
@@ -62,7 +64,7 @@ export function createInspector(container,ctx){
   })));
   container.append(ui.field(t('Street pattern'),ui.select(PATTERNS.map(p=>({...p,label:t(p.label)})),authored?.pattern||'auto',v=>change({pattern:v},t('Change the street pattern')))));
   const density=authored?.density??type?.density??1;
-  const out=document.createElement('output');out.textContent=density.toFixed(2);
+  const out=document.createElement('output');out.textContent=decimalText(density.toFixed(2));
   const estimate=document.createElement('output');estimate.className='city-estimate';
   const showEstimate=value=>{
    if(authored?.polygon){const s=authoredDistrictStats(header,{...authored,density:value});estimate.textContent=t('About {people} people',{people:people(s.people)});}
@@ -70,7 +72,7 @@ export function createInspector(container,ctx){
   showEstimate(density);
   const slider=ui.range({min:0,max:2,step:.05,value:density,label:t('Density'),
    // Live while dragging: the overlay and the estimate follow; the change is kept on release.
-   onInput:v=>{out.textContent=v.toFixed(2);showEstimate(v);ctx.overlay.setPreview({id:sel.id,density:v});},
+   onInput:v=>{out.textContent=decimalText(v.toFixed(2));showEstimate(v);ctx.overlay.setPreview({id:sel.id,density:v});},
    onChange:v=>{ctx.overlay.setPreview(null);change({density:v},t('Change a district’s density'));}});
   const row=document.createElement('span');row.className='city-range';row.append(slider,out);
   container.append(ui.field(t('Density'),row));
@@ -189,7 +191,7 @@ export function createInspector(container,ctx){
   else if(sel.kind==='feature')feature(sel,intent);
   if(sel.point){
    const ground=ctx.groundAt(sel.point);
-   if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:(ground.slope*100).toFixed(1)})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);
+   if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:decimalText((ground.slope*100).toFixed(1))})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);
   }
  }
  editor.addEventListener('select',render);

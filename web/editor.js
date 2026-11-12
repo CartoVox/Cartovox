@@ -751,7 +751,7 @@ class MapEditor {
     if (aspectSlider) {
       this.listen(aspectSlider, 'input', (e) => {
         this.brushAspect = Number(e.target.value);
-        if (aspectVal) aspectVal.textContent = `${this.brushAspect.toFixed(2)}×`;
+        if (aspectVal) aspectVal.textContent = `${editorDecimal(this.brushAspect.toFixed(2))}×`;
         this.refreshImmediatePreview();
         this.scheduleCumulativePreview();
       });
@@ -4993,7 +4993,7 @@ class MapEditor {
       if (!region) return '';
       return said([region.shape === 'circle'
         ? editorText('{radius} radius', { radius: editorDisplayUnit('distance-km', region.radius_km, 0) })
-        : `${region.lat_span_deg.toFixed(1)}° × ${region.lon_span_deg.toFixed(1)}°`,
+        : `${editorDecimal(region.lat_span_deg.toFixed(1))}° × ${editorDecimal(region.lon_span_deg.toFixed(1))}°`,
       ], editorText('release to describe it'));
     }
     // Read the numbers off the record that is about to be made. Two tools
@@ -5794,7 +5794,7 @@ class MapEditor {
     const detail = document.getElementById('feature-selection-detail');
     if (panel) panel.hidden = false;
     if (name) name.textContent = editorText('Reading saved world…');
-    if (detail) detail.textContent = `${editorUnsignedZero(lat.toFixed(2))}°, ${editorUnsignedZero(lon.toFixed(2))}°`;
+    if (detail) detail.textContent = `${editorDecimal(editorUnsignedZero(lat.toFixed(2)))}°, ${editorDecimal(editorUnsignedZero(lon.toFixed(2)))}°`;
     try {
       const reach = this.pickReachKm();
       const response = await this.request(
@@ -8150,7 +8150,7 @@ class MapEditor {
             : editorDisplayUnit('distance-km', operation.radius_km || 0, 0))
           + (blend > 0 ? ` · ${editorText('soft edge {size}', { size: editorDisplayUnit('distance-km', blend, 0) })}` : '')
           + `${aspect > 1 || irregularity > 0
-            ? ` · ${aspect.toFixed(2)}× @ ${Math.round(bearing)}°` : ''}`
+            ? ` · ${editorDecimal(aspect.toFixed(2))}× @ ${Math.round(bearing)}°` : ''}`
           + `${irregularity > 0
             ? ` · ${editorText('coast {percent}%', { percent: Math.round(irregularity * 100) })}` : ''}`
           + elevationText;
@@ -10591,8 +10591,8 @@ class MapEditor {
     if (!region) return;
     const lat = parseFloat(Number(region.lat).toFixed(6));
     const lon = parseFloat(Number(region.lon).toFixed(6));
-    const latSpan = Number(region.lat_span_deg).toFixed(1);
-    const lonSpan = Number(region.lon_span_deg).toFixed(1);
+    const latSpan = editorDecimal(Number(region.lat_span_deg).toFixed(1));
+    const lonSpan = editorDecimal(Number(region.lon_span_deg).toFixed(1));
     const shapeText = region.shape === 'circle'
       ? editorText('A circle {width} across', { width: editorDisplayUnit('distance-km', region.radius_km * 2, 0) })
       : region.shape === 'polygon'
@@ -10608,7 +10608,7 @@ class MapEditor {
         description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "a built island 6 m" makes it a paved stone platform behind a sea wall, "a great wall" draws a wall round it or along a long shape, "amethyst deposit" pins an author-placed deposit at the centre on land, "metal-rich mountains" raise ground and place rich metal deposits inside it, "do not change this" keeps it. After rebuilding, turn on Deposits to see the mineral pins.',
           // The question shows the centre to 0.01° (about a kilometre); the
           // shape keeps six places.
-          { shape: shapeText, lat: editorUnsignedZero(lat.toFixed(2)), lon: editorUnsignedZero(lon.toFixed(2)) }),
+          { shape: shapeText, lat: editorDecimal(editorUnsignedZero(lat.toFixed(2))), lon: editorDecimal(editorUnsignedZero(lon.toFixed(2))) }),
         initial: '',
         confirmLabel: editorText('Read it'),
         multiline: true,
@@ -11188,9 +11188,9 @@ class MapEditor {
       ? editorText(bounds.crosses_antimeridian
         ? 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude across the date line.'
         : 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude.', {
-        area, cells: editorDeviceNumber((footprint.cells || 0)), south: editorUnsignedZero(bounds.south.toFixed(1)),
-        north: editorUnsignedZero(bounds.north.toFixed(1)), west: editorUnsignedZero(bounds.west.toFixed(1)),
-        east: editorUnsignedZero(bounds.east.toFixed(1)) })
+        area, cells: editorDeviceNumber((footprint.cells || 0)), south: editorDecimal(editorUnsignedZero(bounds.south.toFixed(1))),
+        north: editorDecimal(editorUnsignedZero(bounds.north.toFixed(1))), west: editorDecimal(editorUnsignedZero(bounds.west.toFixed(1))),
+        east: editorDecimal(editorUnsignedZero(bounds.east.toFixed(1))) })
       : editorText('Authored footprint · {area}. Some changed edits have no recoverable saved-grid geometry.', { area }));
     addText(details, 'local-regeneration-note', editorSaid(footprint, 'statement'));
 
@@ -11589,6 +11589,11 @@ function editorText(key, values = {}) {
 // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
 function editorUnsignedZero(text) {
   return /^-[0.]+$/.test(text) ? text.slice(1) : text;
+}
+
+// A figure from toFixed in the reader's decimal mark (web/formatting.js).
+function editorDecimal(text) {
+  return globalThis.AtlasFormatting?.localDecimal?.(text) ?? text;
 }
 
 // A field the server wrote, in the reader's language from the message it

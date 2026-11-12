@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function testerReportsModule() {
     'use strict';
+    // A figure from toFixed in the reader's decimal mark (web/formatting.js).
+    const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -310,7 +312,7 @@
           if (where) {
             where.textContent = place
               ? t('Reporting {latitude}, {longitude} on the {layer} layer.', {
-                latitude: unsignedZero(place.latitude.toFixed(3)), longitude: unsignedZero(place.longitude.toFixed(3)), layer: place.layer })
+                latitude: decimalText(unsignedZero(place.latitude.toFixed(3))), longitude: decimalText(unsignedZero(place.longitude.toFixed(3))), layer: place.layer })
               : t('No particular place — reporting the world as a whole.');
           }
           doc.getElementById?.('report-shot')?.classList.toggle(
