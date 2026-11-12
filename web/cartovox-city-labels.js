@@ -77,6 +77,92 @@ export function placeholderName(kind,id,cls=''){
  }
 }
 
+/* Stems that belong by the water: a harbour's by the sea or a lake, a crossing's or a
+   mill race's by any water. "Steep" only on a slope, and a street called a Hill climbs
+   one. Before, a level waterfront street was "Hay Hill" and a lane a kilometre inland
+   "Harbour Yard", and one placeholder stood on two streets of a city ("Stone Hill"
+   twice). */
+const SEA_STEMS=new Set(['Harbour','Pier','Anchor']),WATER_STEMS=new Set(['Ferry','Sluice','Lock','Weir']);
+const SLOPE_STEMS=new Set(['Steep']);
+/* A street along the water most of its length is a quay or a wharf. */
+const WATERSIDE_SUFFIX=['Quay','Wharf'];
+/* Rise over run, along a street, from which it is named as climbing a hill. */
+const HILL_GRADE=.05;
+/* How near water a street passes to be named for it, and how near it runs to be named a
+   quay, metres. */
+const WATER_NEAR_M=30,WATER_ALONG_M=16;
+
+/* What a street's ground is: its mean grade, the water it passes (sea or lake, any) and
+   whether it runs along the water most of its length. */
+function streetSetting(points,field){
+ if(!field)return {hilly:false,sea:false,water:false,along:false};
+ const samples=[];
+ for(let k=1;k<points.length;k++){
+  const a=points[k-1],b=points[k],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/12));
+  for(let j=k===1?0:1;j<=n;j++)samples.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
+ }
+ let rise=0,run=0,sea=false,water=false,alongCount=0;
+ for(let k=0;k<samples.length;k++){
+  const p=samples[k];
+  if(k){const q=samples[k-1];run+=Math.hypot(p[0]-q[0],p[1]-q[1]);rise+=Math.abs(field.heightAt(p)-field.heightAt(q));}
+  let near=false;
+  for(const r of [WATER_ALONG_M,WATER_NEAR_M])for(let d=0;d<8;d++){
+   const body=field.waterAt([p[0]+Math.cos(d*Math.PI/4)*r,p[1]+Math.sin(d*Math.PI/4)*r]);
+   if(!body)continue;
+   water=true;
+   if(body.kind==='sea'||body.kind==='lake'||body.kind==='coast')sea=true;
+   if(r===WATER_ALONG_M)near=true;
+  }
+  if(near)alongCount++;
+ }
+ return {hilly:run>0&&rise/run>=HILL_GRADE,sea,water,along:samples.length>0&&alongCount/samples.length>=.6};
+}
+
+/* Words a city puts before a name it has used already ("Little Bell Lane"). */
+const SECOND_WORDS=['Little','Back','Great','Upper','Lower','Middle'];
+/* A street's placeholder fitted to its ground (streetSetting): `h` its hash; from the
+   `second` try on, with a word before it, as a large city names its second Bell Lane. */
+function fittedStreetName(h,cls,setting,second=false){
+ const stems=STEMS.filter(stem=>(!SEA_STEMS.has(stem)||setting.sea)&&(!WATER_STEMS.has(stem)||setting.water)&&(!SLOPE_STEMS.has(stem)||setting.hilly));
+ const base=SUFFIX[cls]||SUFFIX.local;
+ const suffixes=setting.along&&(cls==='town'||cls==='local')?WATERSIDE_SUFFIX:setting.hilly?base:base.filter(word=>word!=='Hill');
+ const name=`${pick(stems,h)} ${pick(suffixes.length?suffixes:SUFFIX.local,h>>>8)}`;
+ return second?`${pick(SECOND_WORDS,h>>>16)} ${name}`:name;
+}
+
+/**
+ * Every street's placeholder in the city, none repeated: {first piece's id: name}, for
+ * the chains streetChains makes in every chunk. Fitted to each street's ground (no Hill
+ * on the level, no Harbour away from the sea), the high roads and the longest streets
+ * choosing first; a name names.json gives a street is kept and no placeholder takes it.
+ * Cached on the document's label cache, so the labels and the street directory agree.
+ */
+export function streetPlaceholders(doc){
+ const art=doc.labelCache||(doc.labelCache={});
+ if(art.streetNames)return art.streetNames;
+ const names=doc.names||{},chains=[];
+ for(const view of doc.chunks.values()){
+  const k='c:'+view.chunk.district;
+  if(!art[k])art[k]=streetChains(view);
+  chains.push(...art[k]);
+ }
+ const rank=['royal','main','town','local','alley','trail'];
+ const length=c=>{let l=0;for(let k=1;k<c.points.length;k++)l+=Math.hypot(c.points[k][0]-c.points[k-1][0],c.points[k][1]-c.points[k-1][1]);return l;};
+ const order=chains.map(c=>({c,len:length(c),r:rank.indexOf(c.cls)})).sort((a,b)=>(a.r<0?9:a.r)-(b.r<0?9:b.r)||b.len-a.len||(a.c.ids[0]<b.c.ids[0]?-1:1));
+ const used=new Set(),out={};
+ const given=c=>c.ids.map(id=>names[id]).find(n=>typeof n==='string'&&n.trim())?.trim().slice(0,80);
+ for(const c of chains){const n=given(c);if(n)used.add(n.toLowerCase());}
+ for(const {c} of order){
+  if(out[c.ids[0]]!==undefined||given(c))continue;
+  const setting=streetSetting(c.points,doc.field);
+  let n=fittedStreetName(hashString(c.ids[0]),c.cls,setting);
+  for(let k=1;used.has(n.toLowerCase())&&k<80;k++)n=fittedStreetName(hashString(`${c.ids[0]}#${k}`),c.cls,setting,k>=12);
+  used.add(n.toLowerCase());
+  out[c.ids[0]]=n;
+ }
+ return art.streetNames=out;
+}
+
 /* Still water smaller than this (two hectares) is a pond, named as one. */
 const POND_M2=20000;
 /** The class a water body is named by: its kind, but a small lake is a pond. */
@@ -498,7 +584,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   for(const c of chains){
    if(c._len/mpp<60)continue;
    const spec=c.cls==='royal'||c.cls==='main'?type.arterial:type.street;
-   const fallback=placeholderName('street',c.ids[0],c.cls);
+   const fallback=streetPlaceholders(doc)[c.ids[0]]||placeholderName('street',c.ids[0],c.cls);
    const text=c.ids.map(id=>names[id]).find(n=>typeof n==='string'&&n.trim())?.trim().slice(0,80)||fallback;
    if(!want('street',text,spec))continue;
    // Close up a street's name grows with the street, to about three fifths of its width.

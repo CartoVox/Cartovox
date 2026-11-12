@@ -11,7 +11,7 @@
  * The page lays the lists out and translates their words (city-key-sheet.js).
  */
 import {cityPlaces} from './cartovox-city-places.js';
-import {streetChains,districtNames,placeholderName} from './cartovox-city-labels.js';
+import {streetChains,districtNames,placeholderName,streetPlaceholders} from './cartovox-city-labels.js';
 import {TRADES} from './cartovox-settlement-blocks.js';
 
 /* Wards a district's key names as what is made or done there, beside the trades' quarters. */
@@ -81,7 +81,7 @@ export function streetDirectory(view,grid){
    if(!given&&!LISTED_CLASSES.has(c.cls))continue;
    const length=lengthOf(c.points);
    if(length<SHORTEST_M)continue;
-   const name=(given||placeholderName('street',c.ids[0],c.cls)).trim().slice(0,80);
+   const name=(given||streetPlaceholders(view)[c.ids[0]]||placeholderName('street',c.ids[0],c.cls)).trim().slice(0,80);
    const refs=new Set();
    lineRefs(grid,c.points,refs);
    if(!refs.size)continue;

@@ -168,6 +168,33 @@ out({report,named,em:labels.measureEm('Mill Lane'),overlap:labels.boxesOverlap(l
     assert result['named']
 
 
+def test_street_placeholders_are_unique_and_fit_their_ground():
+    """A coastal capital's placeholders stood on two streets each ("Stone Hill" twice), a
+    level waterfront street was "Hay Hill" and lanes far inland were "Harbour Yard".
+    Placeholders are unique within the plan now, a Hill climbs, a Harbour, Pier or
+    Anchor street is by the sea and a street along the water is a quay or a wharf."""
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const recipe={version:1,engine:'auto',seed:21,settlement:{name:'Testford',population:80000,capital:true,port:true,walls:true,temple:true,plaza:true},
+ waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}};
+const g=await city.generateCity({version:1,recipe});
+const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+const names=labels.streetPlaceholders(view),field=view.field;
+const chains=[];for(const v of view.chunks.values())chains.push(...labels.streetChains(v));
+const grade=c=>{let r=0,l=0;for(let k=1;k<c.points.length;k++){const a=c.points[k-1],b=c.points[k];l+=Math.hypot(b[0]-a[0],b[1]-a[1]);r+=Math.abs(field.heightAt(a)-field.heightAt(b));}return l?r/l:0;};
+const bySea=c=>c.points.some(p=>{for(let d=0;d<8;d++){const b=field.waterAt([p[0]+Math.cos(d*Math.PI/4)*30,p[1]+Math.sin(d*Math.PI/4)*30]);if(b&&['sea','lake','coast'].includes(b.kind))return true;}return false;});
+const list=chains.map(c=>names[c.ids[0]]);
+out({chains:chains.length,named:list.filter(Boolean).length,distinct:new Set(list).size,
+ flatHills:chains.filter(c=>/ Hill$/.test(names[c.ids[0]])&&grade(c)<.05).length,
+ inlandHarbour:chains.filter(c=>/^(Harbour|Pier|Anchor) /.test(names[c.ids[0]])&&!bySea(c)).length,
+ quays:list.filter(n=>/ (Quay|Wharf)$/.test(n)).length,same:labels.streetPlaceholders(view)===names});
+""")
+    assert result['named'] == result['chains'] and result['distinct'] == result['chains'], result
+    assert result['flatHills'] == 0 and result['inlandHarbour'] == 0, result
+    assert result['quays'] >= 5 and result['same'], result
+
+
 def test_relief_contours_walls_and_bridges_from_the_document():
     result = run(LOADED + """
 const ground=await import('./web/cartovox-city-art-ground.js');
