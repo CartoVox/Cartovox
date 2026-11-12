@@ -200,7 +200,10 @@ def test_the_routes_serve_places_roads_labels_cards_and_plans(tmp_path, small_le
     evidence = context.body["context"]["evidence"]
     assert evidence["refined_ground"]["child_map_id"] == rid
     assert evidence["grid_cell_km"]["north_south"] < 1.0
-    assert context.body["recipe"]["settlement"]["population"] == town["population"]
+    # The region's figure, grown by its crossroads when the world's roads meet there
+    # (world/settlement_context.py crossroads_growth).
+    growth = context.body["context"]["crossroads"]["growth"]
+    assert context.body["recipe"]["settlement"]["population"] == max(1, round(town["population"] * (1 + growth)))
     assert "Region map ground" in context.body["context"]["scope"]
     assert get("/api/worlds/world_r1/settlement-context", settlement="rt999",
                region=rid).status == 400
