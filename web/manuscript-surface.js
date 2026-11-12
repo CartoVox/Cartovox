@@ -397,6 +397,11 @@
           if (flags.overused && context.watch.size) for (const word of para.words) {
             if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', title: t('Reused often in this chapter') }));
           }
+          /* Scrivener's linguistic focus on adverbs: the -ly words Insights
+             counts, shown where they stand so each can be weighed. */
+          if (flags.adverbs) for (const word of para.words) {
+            if (Prose.isAdverb(word.text)) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-adverb', title: t('Adverb') }));
+          }
           if (flags.mentions && context.mentions) {
             const { re, kinds } = context.mentions;
             re.lastIndex = 0;

@@ -91,6 +91,10 @@
 .ms-lens-overused { text-decoration: underline wavy var(--danger); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ms-lens-tag { background: color-mix(in srgb, var(--ok) 30%, transparent); border-radius: 0; }
 .ms-lens-tag-plain { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ok) 60%, transparent); }
+/* Adverbs: a soft tint, so the eye finds every -ly word without the page
+   reading as marked wrong (the underlines belong to overused words and
+   the passive). */
+.ms-lens-adverb { background: color-mix(in srgb, var(--warning) 24%, transparent); border-radius: 0; }
 /* Passive voice. A construction that leaves the actor out is the one worth
    looking at, so it carries the solid mark; one that names its agent is a
    deliberate choice and is only hinted at. Dotted rather than wavy, because

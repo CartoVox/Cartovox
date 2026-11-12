@@ -8,8 +8,8 @@
    The side tab shows the headline numbers beside the prose; the full-width
    Insights view lays out every table and chart, with per-book columns for
    a series; Save report writes the tables beside the book's exports. The
-   six lenses (sentence rhythm, dialogue, overused words, dialogue tags,
-   world names, passive voice) are decorations the surface draws from this
+   seven lenses (sentence rhythm, dialogue, overused words, dialogue tags,
+   world names, passive voice, adverbs) are decorations the surface draws from this
    module's spans. */
 (function attachAtlasManuscriptInsights(root, factory) {
   const isNode = typeof module === 'object' && module.exports;
@@ -31,7 +31,7 @@
   // Which lenses the author keeps on; a local preference (see
   // tests/test_app_settings.py STATE_OWNERSHIP).
   const LENS_KEY = 'cartovox.manuscriptLenses.v1';
-  const LENSES = Object.freeze(['rhythm', 'dialogue', 'overused', 'tags', 'mentions', 'passive']);
+  const LENSES = Object.freeze(['rhythm', 'dialogue', 'overused', 'tags', 'mentions', 'passive', 'adverbs']);
   const SCOPES = Object.freeze(['chapter', 'book', 'series']);
   const CHAPTER_DEBOUNCE_MS = 500;
   const WATCH_LIMIT = 12;
@@ -109,7 +109,7 @@
     function recallLenses() {
       // World names are on until the author turns them off.
       const flags = { rhythm: false, dialogue: false, overused: false,
-                      tags: false, mentions: true, passive: false };
+                      tags: false, mentions: true, passive: false, adverbs: false };
       if (!storage) return flags;
       try {
         const parsed = JSON.parse(storage.getItem(LENS_KEY) || '{}');

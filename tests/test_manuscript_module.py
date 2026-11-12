@@ -1168,7 +1168,7 @@ def test_insights_tab_measures_the_open_chapter_and_keeps_lens_choices():
     assert result["words"] == 13 and result["sentences"] == 3 and result["tags"] == {"said": 1}
     assert json.loads(result["stored"]) == {
         "rhythm": True, "dialogue": False, "overused": False, "tags": True,
-        "mentions": True, "passive": False}
+        "mentions": True, "passive": False, "adverbs": False}
     assert result["afterWords"] == 4
     assert "4 words per sentence" in result["title"]
 
