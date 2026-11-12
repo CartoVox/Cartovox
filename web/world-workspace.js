@@ -1037,6 +1037,12 @@
         listen(win, 'atlas:interface-language-changed', () => {
           rail.setAttribute('aria-label', t('World workspace modes'));
           syncPins();
+          // Named with t() when built, so in whatever language was loaded
+          // then: say them again in the one chosen now.
+          const viewSummary = node('map-view-menu')?.querySelector('summary');
+          viewSummary?.setAttribute('aria-label', t('Map appearance'));
+          viewSummary?.nextElementSibling?.setAttribute?.('aria-label', t('Map appearance options'));
+          doc.querySelector('.world-view-close')?.setAttribute('aria-label', t('Close Map appearance'));
         });
         return true;
       }
