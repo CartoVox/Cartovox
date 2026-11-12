@@ -131,7 +131,7 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     atlas_page.open_workspace("write", "dossier")
     open_compendium_section(page, 'questions')
     page.locator('a[href^="#atlas-question-edit-"]').first.click()
-    assert page.locator(".author-answer textarea").input_value() == draft
+    expect(page.locator(".author-answer textarea")).to_have_value(draft)
     open_compendium_section(page, 'notes')
     page.locator('#dossier-content h1').filter(
         has_text='Your canon').wait_for(state='visible')
