@@ -3463,6 +3463,12 @@ This note grows as the work lands.
 - A lake on terraced ground that used to keep trading water with a hollow
   beside its shore, never quite settling, now fills that hollow first and
   becomes one steady lake.
+- Coastal mountain ranges facing the westerlies are wetter on their seaward
+  slopes: about a quarter more rain falls on them than in Delta V15, and it
+  falls on the slopes themselves rather than on the sea just off the coast.
+  The subtropical deserts stay as dry as before; the lands behind a second
+  inland range get a little more rain, and the far north and south a little
+  less.
 
 ## Speed and memory
 
