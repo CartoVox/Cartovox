@@ -861,7 +861,7 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
         "host_obliquity_deg", "exomoon_inclination_deg", "solar_constant",
         "star_luminosity_solar", "periapsis_phase_deg",
         "precession_period_years", "precession_year",
-        "exomoon_sub_host_lon_deg")}, **derived)
+        "apsidal_precession_period_years", "exomoon_sub_host_lon_deg")}, **derived)
     state = fixed_orbital_state(cfg)
     lat = np.zeros(2)
     lon = np.radians([orbit.sub_host_lon_deg, orbit.sub_host_lon_deg + 180.0])

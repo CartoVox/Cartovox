@@ -276,7 +276,14 @@
    const craters=data.impact_history;
    const history=!craters?'':reading('impacts',t('Impact history'),t('{count} craters from {size} km, {sea} under the sea',{count:craters.total,size:craters.counted_from_km,sea:craters.under_sea}),
     [['Fresh crater',craters.states.fresh],['Worn crater',craters.states.worn],['Eroded crater',craters.states.eroded]]);
-   report.innerHTML=metrics([['Daylight',`${Number(data.local_daylight_hours).toFixed(1)} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+history+hostReading+
+   // The pole star of the simulated year: the axis's wobble walks the pole
+   // through the stars (world/sky_observatory.py celestial_pole).
+   const pole=data.celestial_pole;
+   const poleStar=row=>row?t('{name}, {distance}° from the pole',{name:row.name||t('Star {id}',{id:row.id}),distance:row.pole_distance_deg}):t('No bright star near the pole');
+   const poleReading=!pole?'':reading('pole',t('Pole star'),poleStar(pole.north_star),[['South pole star',poleStar(pole.south_star)],
+    ...(pole.period_years>0?[['Axis wobble',t('{degrees}° round its cone, once every {years} years',{degrees:Math.round(pole.precession_deg),years:Math.round(pole.period_years).toLocaleString()})],
+     ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:pole.next_north_star.years_from_now.toLocaleString(),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
+   report.innerHTML=metrics([['Daylight',`${Number(data.local_daylight_hours).toFixed(1)} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+poleReading+history+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:

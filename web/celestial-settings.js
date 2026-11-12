@@ -11,8 +11,9 @@
     /* One place for a system's actual numbers ("the simulation wouldn't
        really take actual numbers for my solar system"): the star, the
        orbit, the year and day, the tilt, where in the year the closest
-       approach falls and how fast precession walks it round. The closest
-       approach and precession are specialist: Essentials keeps them back. */
+       approach falls, and the axis's wobble (precession). The closest
+       approach and the orbit's own turn are specialist: Essentials keeps
+       them back. */
     const GROUPS = Object.freeze([
       Object.freeze({
         id: 'star',
@@ -28,9 +29,18 @@
           Object.freeze({name: 'rotation_direction', label: 'Spin direction', unit: ''}),
           Object.freeze({name: 'periapsis_phase_deg', label: 'Closest approach after northern midwinter',
             unit: '°', depth: 'advanced'}),
-          Object.freeze({name: 'precession_period_years', label: 'Precession period',
-            unit: 'years', depth: 'advanced'}),
-          Object.freeze({name: 'precession_year', label: 'Year of the precession cycle',
+        ]),
+      }),
+      /* The spin axis as a gyroscope: how long it takes to wobble once
+         round its cone, which year of the wobble the build simulates, and
+         the orbit's own slow turn (world/orbit.py). */
+      Object.freeze({
+        id: 'axis',
+        title: 'Axis wobble',
+        fields: Object.freeze([
+          Object.freeze({name: 'precession_period_years', label: 'Wobble period', unit: 'years'}),
+          Object.freeze({name: 'precession_year', label: 'Year of the wobble', unit: 'years'}),
+          Object.freeze({name: 'apsidal_precession_period_years', label: 'Orbit turn period',
             unit: 'years', depth: 'advanced'}),
         ]),
       }),
@@ -414,6 +424,134 @@
           </article>`;
       }
 
+      /* The spin axis as a gyroscope beside the orbit (world/celestial.py
+         _axis_reading): the axis tracing its cone round the orbit's normal,
+         and the orbit seen from above with the closest approach and the
+         year's four turning points where this year's wobble puts them. The
+         axis holds still under prefers-reduced-motion. */
+      const ORBIT_MARKS = Object.freeze([
+        Object.freeze({longitude: 270, key: 'winter', label: 'Northern midwinter'}),
+        Object.freeze({longitude: 0, key: 'spring', label: 'Spring equinox'}),
+        Object.freeze({longitude: 90, key: 'summer', label: 'Northern midsummer'}),
+        Object.freeze({longitude: 180, key: 'autumn', label: 'Autumn equinox'}),
+      ]);
+      const ORBIT_VIEW = Object.freeze({x: 84, y: 74, radius: 58});
+      const GYRO_VIEW = Object.freeze({x: 246, y: 80, length: 50, depth: 0.3});
+      // One turn of the drawn wobble, however long the real one is.
+      const WOBBLE_MS = 9000;
+      let wobbleFrame = null;
+
+      function orbitPoint(axis, anomalyDeg) {
+        const e = Math.min(Math.max(Number(axis.eccentricity) || 0, 0), 0.92);
+        const nu = anomalyDeg * Math.PI / 180;
+        const r = ORBIT_VIEW.radius * (1 - e * e) / (1 + e * Math.cos(nu));
+        return [ORBIT_VIEW.x + ORBIT_VIEW.radius * e + r * Math.cos(nu), ORBIT_VIEW.y - r * Math.sin(nu)];
+      }
+
+      function axisEnds(axis, turnDeg) {
+        const tilt = Number(axis.cone_half_angle_deg) * Math.PI / 180;
+        const turn = turnDeg * Math.PI / 180;
+        const {x, y, length, depth} = GYRO_VIEW;
+        const dx = length * Math.sin(tilt) * Math.cos(turn);
+        const dy = -length * Math.cos(tilt) + depth * length * Math.sin(tilt) * Math.sin(turn);
+        return [x + dx, y + dy, x - dx, y - dy];
+      }
+
+      function round1(value) {
+        return Math.round(value * 10) / 10;
+      }
+
+      function orbitDiagram(axis) {
+        const e = Math.min(Math.max(Number(axis.eccentricity) || 0, 0), 0.92);
+        const closest = (270 + Number(axis.periapsis_phase_deg || 0)) % 360;
+        const [px, py] = orbitPoint(axis, 0);
+        const marks = ORBIT_MARKS.map(mark => {
+          const [mx, my] = orbitPoint(axis, mark.longitude - closest);
+          return `<circle class="axis-diagram-mark axis-diagram-${mark.key}" cx="${round1(mx)}" cy="${round1(my)}" r="4"></circle>`;
+        }).join('');
+        const tilt = Number(axis.cone_half_angle_deg) * Math.PI / 180;
+        const {x, y, length, depth} = GYRO_VIEW;
+        const rim = length * Math.sin(tilt);
+        const now = axisEnds(axis, 90 - Number(axis.phase_deg || 0));
+        const label = t('The spin axis wobbling round the orbit, and the orbit with its closest approach and seasons');
+        return `<svg class="axis-diagram" data-axis-diagram viewBox="0 0 320 150" role="img" aria-label="${escapeHtml(label)}">
+            <ellipse class="axis-diagram-orbit" cx="${ORBIT_VIEW.x}" cy="${ORBIT_VIEW.y}" rx="${ORBIT_VIEW.radius}"
+              ry="${round1(ORBIT_VIEW.radius * Math.sqrt(1 - e * e))}"></ellipse>
+            <circle class="axis-diagram-star" cx="${round1(ORBIT_VIEW.x + ORBIT_VIEW.radius * e)}" cy="${ORBIT_VIEW.y}" r="6"></circle>
+            ${marks}
+            <rect class="axis-diagram-closest" x="${round1(px - 4)}" y="${round1(py - 4)}" width="8" height="8"
+              transform="rotate(45 ${round1(px)} ${round1(py)})"></rect>
+            <line class="axis-diagram-normal" x1="${x}" y1="${y - length - 14}" x2="${x}" y2="${y + length + 14}"></line>
+            <ellipse class="axis-diagram-cone" cx="${x}" cy="${round1(y - length * Math.cos(tilt))}" rx="${round1(rim)}"
+              ry="${round1(depth * rim)}"></ellipse>
+            <circle class="axis-diagram-planet" cx="${x}" cy="${y}" r="20"></circle>
+            <line class="axis-diagram-axis" data-axis-line x1="${round1(now[2])}" y1="${round1(now[3])}"
+              x2="${round1(now[0])}" y2="${round1(now[1])}"></line>
+            <circle class="axis-diagram-now" data-axis-now cx="${round1(now[0])}" cy="${round1(now[1])}" r="3.5"></circle>
+          </svg>`;
+      }
+
+      function axisConsequence(axis) {
+        if (!axis) return '';
+        const period = Number(axis.precession_period_years) || 0;
+        const climatic = Number(axis.climatic_period_years) || 0;
+        const estimate = axis.physical_period_years;
+        const legend = [...ORBIT_MARKS.map(mark =>
+          `<li><span class="axis-diagram-key axis-diagram-${mark.key}"></span>${escapeHtml(t(mark.label))}</li>`),
+        `<li><span class="axis-diagram-key axis-diagram-closest"></span>${escapeHtml(t('Closest approach'))}</li>`,
+        `<li><span class="axis-diagram-key axis-diagram-now"></span>${escapeHtml(t('The axis in the year built'))}</li>`].join('');
+        return `
+          <article class="celestial-consequence" data-celestial-axis>
+            <span data-i18n="Axis and orbit">Axis and orbit</span>
+            <strong>${escapeHtml(period > 0
+              ? t('Wobbles once every {years} years · {degrees}° round its cone in the year built', {
+                years: numberText(period), degrees: numberText(Math.round(Number(axis.phase_deg) || 0)) })
+              : t('No wobble set: the axis holds still against the stars.'))}</strong>
+            ${orbitDiagram(axis)}
+            <ul class="axis-diagram-legend">${legend}</ul>
+            ${climatic > 0 ? `<p class="side-note">${escapeHtml(t(
+              'The closest approach comes round the seasons once every {years} years.', {
+                years: numberText(Math.round(climatic)) }))}</p>` : ''}
+            ${estimate ? `<p class="side-note">${escapeHtml(t(
+              'A planet like this would wobble about once every {years} years.', {
+                years: numberText(estimate) }))}</p>
+              <button type="button" class="text-btn" data-use-physical-wobble>
+                ${escapeHtml(t('Use {years} years', { years: numberText(estimate) }))}</button>` : ''}
+          </article>`;
+      }
+
+      function stopWobble() {
+        if (wobbleFrame !== null) globalThis.cancelAnimationFrame?.(wobbleFrame);
+        wobbleFrame = null;
+      }
+
+      /* The axis goes round its cone, one turn every WOBBLE_MS, starting
+         from where the year built has it; the dot stays at that year. */
+      function startWobble(axis) {
+        stopWobble();
+        const svg = consequences?.querySelector?.('[data-axis-diagram]');
+        const line = svg?.querySelector?.('[data-axis-line]');
+        if (!line || !(Number(axis?.precession_period_years) > 0)) return;
+        if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+        if (typeof globalThis.requestAnimationFrame !== 'function') return;
+        let start = null;
+        const step = time => {
+          if (!svg.isConnected) {
+            wobbleFrame = null;
+            return;
+          }
+          if (start === null) start = time;
+          const turn = 90 - Number(axis.phase_deg || 0) - (time - start) / WOBBLE_MS * 360;
+          const [x2, y2, x1, y1] = axisEnds(axis, turn);
+          line.setAttribute('x1', round1(x1));
+          line.setAttribute('y1', round1(y1));
+          line.setAttribute('x2', round1(x2));
+          line.setAttribute('y2', round1(y2));
+          wobbleFrame = globalThis.requestAnimationFrame(step);
+        };
+        wobbleFrame = globalThis.requestAnimationFrame(step);
+      }
+
       function warningsConsequence(warnings) {
         if (!warnings?.length) return '';
         return `
@@ -458,6 +596,7 @@
           </article>
           ${starConsequence(summary.star)}
           ${closestApproachConsequence(summary.orbit, summary.star)}
+          ${axisConsequence(summary.axis)}
           <article class="celestial-consequence">
             <span data-i18n="Dominant moon">Dominant moon</span>
             <strong>${summary.satellite.enabled
@@ -470,6 +609,7 @@
             <ul>${(summary.model_limits || []).map(limit =>
               `<li>${escapeHtml(limit)}</li>`).join('')}</ul>
           </details>`;
+        startWobble(summary.axis);
       }
 
       async function refresh() {
@@ -568,6 +708,16 @@
           scheduleRefresh();
           return;
         }
+        const wobble = event.target?.closest?.('[data-use-physical-wobble]');
+        if (wobble && consequences?.contains?.(wobble) && lastSummary?.axis?.physical_period_years) {
+          state.settingsValues.precession_period_years = lastSummary.axis.physical_period_years;
+          syncControls();
+          context.noteSettingChange?.('precession_period_years');
+          context.renderAdvanced?.();
+          context.updateOverrideCount?.();
+          scheduleRefresh();
+          return;
+        }
         if (event.target?.closest?.('[data-open-celestial-advanced]')) {
           context.openAdvanced?.();
         }
@@ -601,6 +751,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        stopWobble();
         requestVersion += 1;
         if (timer) cancel(timer);
         timer = null;

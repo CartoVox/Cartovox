@@ -74,24 +74,118 @@ def is_turned_over(tilt_deg) -> bool:
         return False
 
 
+#: Earth's spin axis goes once round its cone in about 25,772 years (the
+#: IAU 2006 rate, 50.29 arcseconds a year), the yardstick the physical
+#: estimate below is scaled from.
+EARTH_AXIAL_PRECESSION_YEARS = 25_772.0
+EARTH_OBLIQUITY_DEG = 23.44
+
+
+def _source(source):
+    return SimpleNamespace(**source) if isinstance(source, Mapping) else source
+
+
+def _period(value) -> float:
+    value = float(value or 0.0)
+    return value if value > 0.0 and np.isfinite(value) else 0.0
+
+
+def climatic_precession_period_years(source) -> float:
+    """Years for the closest approach to come once round the seasons.
+
+    Two turns add: the spin axis's own wobble round its cone
+    (``precession_period_years``), which carries the seasons round the
+    orbit, and the orbit's own slow turn against the stars
+    (``apsidal_precession_period_years``), which carries the closest
+    approach the other way to meet them. Their rates add: Earth's 25,772
+    and about 112,000 years make the 21,000-year cycle of the climate's
+    precession. 0 when neither turns.
+    """
+    source = _source(source)
+    rate = sum(1.0 / period for period in (
+        _period(getattr(source, "precession_period_years", None)),
+        _period(getattr(source, "apsidal_precession_period_years", None)))
+        if period)
+    return 1.0 / rate if rate > 0.0 else 0.0
+
+
+def axial_precession_deg(source) -> float:
+    """How far the spin axis has gone round its cone in the simulated year.
+
+    The axis keeps its tilt and turns about the orbit's normal, once every
+    ``precession_period_years``; ``precession_year`` is the year of the
+    cycle the build simulates. 0 at year 0 and without a wobble.
+    """
+    source = _source(source)
+    period = _period(getattr(source, "precession_period_years", None))
+    year = float(getattr(source, "precession_year", None) or 0.0)
+    if not period or year == 0.0:
+        return 0.0
+    return (360.0 * year / period) % 360.0
+
+
 def precessed_periapsis_phase_deg(source) -> float:
     """The closest approach's phase in the year the build simulates.
 
     ``periapsis_phase_deg`` is where the closest approach falls in year 0.
     Precession turns the spin axis (and with it the seasons) against the
-    orbit, so the closest approach walks later through the seasons by a full
-    turn every ``precession_period_years``; ``precession_year`` is the year
+    orbit, and the orbit may turn too, so the closest approach walks later
+    through the seasons by a full turn every climatic period
+    (``climatic_precession_period_years``); ``precession_year`` is the year
     of that cycle the build simulates. One year's climate depends on the
-    precession only through this phase. A period of 0 is no precession.
+    precession only through this phase. No turn at all is no precession.
     """
-    if isinstance(source, Mapping):
-        source = SimpleNamespace(**source)
+    source = _source(source)
     phase = float(getattr(source, "periapsis_phase_deg", None) or 0.0)
-    period = float(getattr(source, "precession_period_years", None) or 0.0)
+    period = climatic_precession_period_years(source)
     year = float(getattr(source, "precession_year", None) or 0.0)
     if period <= 0.0 or year == 0.0:
         return phase
     return (phase + 360.0 * year / period) % 360.0
+
+
+def physical_precession_period_years(source) -> Optional[float]:
+    """The wobble a planet like this would have, in Earth years, or None.
+
+    A spinning planet bulges at its equator, and the star's and moon's pull
+    on the bulge turns the spin axis round the orbit's normal like a
+    gyroscope. The rate goes as the bulge (the spin squared, and radius
+    over gravity for a fluid planet) over the spin, times the cosine of the
+    tilt and the sum of each body's mass over its distance cubed; scaled
+    from Earth's 25,772 years. A tilt of 90 degrees has no wobble. An
+    estimate: a planet's real bulge depends on its interior.
+    """
+    source = _source(source)
+
+    def number(name, fallback):
+        try:
+            value = float(getattr(source, name, fallback))
+        except (TypeError, ValueError):
+            return fallback
+        return value if np.isfinite(value) else fallback
+
+    tilt = effective_obliquity(number("axial_tilt_deg", EARTH_OBLIQUITY_DEG))
+    cosine = abs(np.cos(np.deg2rad(tilt)))
+    if cosine < 1e-6:
+        return None
+    day = max(number("day_length_hours", 24.0), 1e-6)
+    radius = max(number("radius_km", EARTH_RADIUS_KM), 1.0) / EARTH_RADIUS_KM
+    gravity = max(number("gravity", EARTH_GRAVITY_MS2), 1e-6) / EARTH_GRAVITY_MS2
+    distance = max(number("orbital_distance_au", 1.0), 1e-6)
+    eccentricity = min(max(number("orbital_eccentricity", 0.0), 0.0), 0.99)
+    star = (max(number("star_mass_solar", 1.0), 0.0) / distance ** 3
+            / (1.0 - eccentricity ** 2) ** 1.5)
+    moon_distance = max(number("moon_distance_km", 384_400.0), 1.0) / AU_KM
+    moon = (max(number("moon_mass_lunar", 1.0), 0.0) * LUNAR_MASS_EARTH
+            / SOLAR_MASS_EARTH / moon_distance ** 3)
+    earth_moon = (LUNAR_MASS_EARTH / SOLAR_MASS_EARTH
+                  / (384_400.0 / AU_KM) ** 3)
+    pull = (star + moon) / (1.0 + earth_moon)
+    rate = ((24.0 / day) * (radius / gravity)
+            * (cosine / np.cos(np.deg2rad(EARTH_OBLIQUITY_DEG))) * pull)
+    if rate <= 0.0:
+        return None
+    return float(EARTH_AXIAL_PRECESSION_YEARS / rate)
 
 
 def periapsis_solar_longitude_deg(periapsis_phase_deg) -> float:

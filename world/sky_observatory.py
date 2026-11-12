@@ -300,6 +300,119 @@ def _saved_sky(world_dir):
     return cfg, load(world_dir)
 
 
+#: A bright star this close to a celestial pole is that pole's star
+#: (world/star_chart.py draws it by the same rule).
+POLE_STAR_DEG = 4.0
+POLE_STAR_MAGNITUDE = 3.5
+#: Steps round the cone the next pole star is looked for in.
+POLE_SEARCH_STEPS = 720
+
+
+def axis_of(world_dir, cfg):
+    """Where the spin axis stands on its cone in the simulated year.
+
+    The catalogue's stars are fixed in the sky of year 0 of the wobble,
+    with the tilt the author set. As the axis goes round the orbit's normal
+    (world/orbit.py ``axial_precession_deg``) the celestial pole walks
+    through those stars on a circle as wide as the tilt, so the pole star
+    changes. ``cfg`` is ``_saved_sky``'s, whose tilt is the one the climate
+    simulated; the wobble is read from the saved settings.
+    """
+    from .orbit import axial_precession_deg, effective_obliquity
+    try:
+        saved = json.loads((Path(world_dir) / 'world_config.json').read_text(encoding='utf-8'))
+        authored, _ = load_saved_config(saved)
+    except (OSError, ValueError):
+        authored = cfg
+    from .exomoon import enabled as is_exomoon
+    # A moon's host sets its tilt, so its sky's year 0 is the tilt simulated.
+    mean = cfg.axial_tilt_deg if is_exomoon(authored) else authored.axial_tilt_deg
+    return dict(precession_deg=axial_precession_deg(authored),
+                period_years=float(authored.precession_period_years or 0.0),
+                epoch_tilt_deg=effective_obliquity(mean),
+                tilt_deg=effective_obliquity(cfg.axial_tilt_deg))
+
+
+def _ecliptic_stars(stars, axis):
+    """The catalogue's stars, fixed against the orbit rather than the axis."""
+    return equatorial_inverse(stars, math.radians(axis['epoch_tilt_deg']))
+
+
+def equatorial_inverse(vec, tilt):
+    x, y, z = np.moveaxis(np.asarray(vec), -1, 0)
+    c, s = np.cos(tilt), np.sin(tilt)
+    return np.stack((x, c * y + s * z, -s * y + c * z), axis=-1)
+
+
+def precessed_stars(stars, axis):
+    """The catalogue's stars in the sky of the simulated year.
+
+    The equinox has slipped back ``precession_deg`` along the orbit, so every
+    star's longitude along the orbit has grown by it, and the equator is
+    tilted by this year's tilt. Year 0 at the set tilt is the catalogue as
+    it was drawn, exactly.
+    """
+    if not axis or (axis['precession_deg'] == 0.0
+                    and axis['tilt_deg'] == axis['epoch_tilt_deg']):
+        return stars
+    turned = rz(_ecliptic_stars(stars, axis), math.radians(axis['precession_deg']))
+    return equatorial(turned, math.radians(axis['tilt_deg']))
+
+
+def _pole_at(precession_deg, tilt_deg, north=True):
+    """The celestial pole, in the frame fixed against the orbit."""
+    tilt = math.radians(tilt_deg)
+    pole = np.array([0.0, math.sin(tilt), math.cos(tilt)])
+    return rz(pole if north else -pole, -math.radians(precession_deg))
+
+
+def celestial_pole(stars, magnitudes, axis, named):
+    """The pole stars now and the next bright star the north pole reaches.
+
+    ``stars`` are the year-0 catalogue's unit vectors; ``named`` maps a star
+    to its name, where it has one.
+    """
+    limit = math.cos(math.radians(POLE_STAR_DEG))
+    bright = np.flatnonzero(np.asarray(magnitudes) <= POLE_STAR_MAGNITUDE)
+    fixed = _ecliptic_stars(stars, axis)[bright]
+
+    def star(index, pole):
+        away = math.degrees(math.acos(float(np.clip(fixed[index] @ pole, -1, 1))))
+        found = int(bright[index])
+        return dict(id=found, pole_distance_deg=round(away, 2),
+                    magnitude=round(float(magnitudes[found]), 2), **named(found))
+
+    def nearest(pole):
+        closeness = fixed @ pole
+        index = int(np.argmax(closeness)) if closeness.size else -1
+        return star(index, pole) if index >= 0 and closeness[index] >= limit else None
+
+    psi, tilt = axis['precession_deg'], axis['tilt_deg']
+    north = nearest(_pole_at(psi, tilt))
+    south = nearest(_pole_at(psi, tilt, north=False))
+    following = None
+    period = axis['period_years']
+    if period > 0.0 and fixed.size:
+        steps = np.arange(1, POLE_SEARCH_STEPS + 1)
+        turns = np.radians(psi + 360.0 * steps / POLE_SEARCH_STEPS)
+        poles = np.stack([math.sin(math.radians(tilt)) * np.sin(turns),
+                          math.sin(math.radians(tilt)) * np.cos(turns),
+                          np.full(turns.shape, math.cos(math.radians(tilt)))], -1)
+        close = (poles @ fixed.T) >= limit
+        current = None if north is None else north['id']
+        for step, row in zip(steps, close):
+            hits = [int(bright[i]) for i in np.flatnonzero(row)]
+            fresh = [i for i in hits if i != current]
+            if fresh:
+                index = int(np.flatnonzero(bright == fresh[0])[0])
+                following = {**star(index, poles[step - 1]),
+                             'years_from_now': round(period * step / POLE_SEARCH_STEPS)}
+                break
+    return dict(precession_deg=round(psi, 3), cone_half_angle_deg=round(tilt, 3),
+                period_years=round(period, 3), north_star=north, south_star=south,
+                next_north_star=following)
+
+
 def _star_direction(cfg, sun, clock_fraction):
     """The planet's rotation angle and the substellar direction in its frame."""
     theta = math.atan2(sun[1], sun[0]) + rotation_sign(cfg) * 2 * np.pi * (clock_fraction - .5)
@@ -818,18 +931,29 @@ def named_setup(world_dir, cfg, setup):
     return {**setup, 'constellation_names': names + list(found[len(names):]), 'star_names': stars}
 
 
-def _star_chart(cfg, setup, theta, lat, lon):
-    """The fictional catalogue, the stars above the observer and their figures."""
+def _catalogue_stars(cfg, setup):
+    """The fictional catalogue's year-0 directions and magnitudes."""
     rng = np.random.default_rng((int(cfg.seed) + setup['star_seed'] + 7283) % (2 ** 64))
     stars = unit(np.rad2deg(np.arcsin(rng.uniform(-1, 1, STAR_COUNT))),
                  rng.uniform(-180, 180, STAR_COUNT))
+    mags = 6.5 * np.sqrt(rng.random(STAR_COUNT))
+    return stars, mags
+
+
+def _star_chart(cfg, setup, theta, lat, lon, axis=None):
+    """The fictional catalogue, the stars above the observer and their figures.
+
+    With ``axis`` (``axis_of``) the stars stand where the wobble has turned
+    the sky in the simulated year; the figures keep their stars.
+    """
+    stars, mags = _catalogue_stars(cfg, setup)
+    stars = precessed_stars(stars, axis)
     sky = rz(stars, -theta)
     zenith = unit(lat, lon)
     east = unit(0, lon + 90)
     north = np.cross(zenith, east)
     alt = np.arcsin(np.clip(sky @ zenith, -1, 1))
     az = np.arctan2(sky @ east, sky @ north)
-    mags = 6.5 * np.sqrt(rng.random(STAR_COUNT))
     bright = np.argsort(mags)[:60]
     # The brightest stars by name, brightest first (named_setup).
     named = {int(star): row for star, row in zip(bright, setup.get('star_names') or [])}
@@ -935,8 +1059,14 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         from .impact_history import impact_history
         found = impact_history(world_dir)
         history = {key: found[key] for key in ('total', 'under_sea', 'states', 'counted_from_km')}
+    axis = axis_of(world_dir, cfg)
+    named = named_setup(world_dir, cfg, setup)
     points, constellations, catalogue, zenith = _star_chart(
-        cfg, named_setup(world_dir, cfg, setup), theta, lat, lon)
+        cfg, named, theta, lat, lon, axis)
+    epoch_stars, magnitudes = _catalogue_stars(cfg, named)
+    names = {row['id']: row['name'] for row in catalogue if row.get('name')}
+    pole = celestial_pole(epoch_stars, magnitudes, axis,
+                          lambda i: {'name': names[i]} if i in names else {})
     companions = _companions(cfg, setup, time, solar_lon, dist)
     if revision(world_dir) != stamp:
         raise ValueError('Sky inputs changed while reading; reopen the explorer')
@@ -969,6 +1099,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
             np.dot(sun_zenith, sun_geo), -1, 1)))), 2),
         local_sun_azimuth=round(sun_azimuth, 6),
         year_days=cfg.year_length_days,
+        celestial_pole=pole,
         limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
         **({'impact_history': history} if history else {}),
         **({'host': host_report} if host_report else {}),

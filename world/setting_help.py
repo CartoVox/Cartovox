@@ -837,10 +837,11 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "or a closer orbit can be offset by a thinner greenhouse, and the other "
      "way round."),
     (("periapsis_phase_deg", "precession_period_years", "precession_year",
-      "orbital_eccentricity"),
-     "Precession walks the closest approach through the seasons: the build "
-     "simulates the year of the cycle chosen, and how much that matters "
-     "grows with the eccentricity."),
+      "apsidal_precession_period_years", "orbital_eccentricity"),
+     "The axis's wobble and the orbit's own turn together walk the closest "
+     "approach through the seasons: the build simulates the year of the "
+     "cycle chosen, and how much that matters grows with the eccentricity. "
+     "On a circular orbit only the pole star moves."),
     (("axial_tilt_deg", "orbital_eccentricity", "year_length_days"),
      "Tilt makes the seasons; eccentricity makes one hemisphere's summers "
      "harsher; the year sets how long each season lasts, and so how far "
@@ -2003,15 +2004,28 @@ DEFINITIONS: Dict[str, str] = {
                            "at northern midsummer. It matters only on an "
                            "eccentric orbit, where it makes one hemisphere's "
                            "seasons harsher.",
-    "precession_period_years": "How many years the closest approach takes to "
-                               "walk once around the seasons as the spin axis "
-                               "slowly turns. 0 means no precession; it only "
-                               "matters together with the precession year "
-                               "below.",
-    "precession_year": "Which year of that precession cycle the world is "
-                       "built at. 0 keeps the closest approach where it is "
-                       "set; half a cycle later it falls in the opposite "
-                       "season.",
+    "precession_period_years": "How many years the spin axis takes to wobble "
+                               "once round its cone, like a spinning top's: "
+                               "the star's and moon's pull on the planet's "
+                               "bulge turns it. As it turns, the seasons walk "
+                               "round the orbit and the pole star changes. "
+                               "Earth's takes about 25,772 years. 0 means no "
+                               "wobble; it only matters together with the "
+                               "year of the wobble below.",
+    "precession_year": "Which year of the wobble the world is built at. 0 "
+                       "keeps the closest approach where it is set and the "
+                       "sky as drawn; half a wobble later the closest "
+                       "approach falls in the opposite season and the pole "
+                       "points elsewhere among the stars.",
+    "apsidal_precession_period_years": "How many years the orbit itself takes "
+                                       "to turn once against the stars, its "
+                                       "closest approach moving forward round "
+                                       "the star (the other planets' pull does "
+                                       "this). It adds to the axis's wobble: "
+                                       "Earth's 112,000 years and 25,772-year "
+                                       "wobble walk its closest approach round "
+                                       "the seasons once every 21,000 years. "
+                                       "0 means the orbit holds still.",
     "terrain_image_mode": "How an imported picture is read: greys as heights, "
                           "a plain land and water mask, a colour map of "
                           "classes, a transparent silhouette, a coloured "
@@ -2516,8 +2530,9 @@ HINTS: Dict[str, str] = {
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",
     "periapsis_phase_deg": "0 puts the closest approach at northern midwinter; Earth's is about 13.",
-    "precession_period_years": "Years for the closest approach to circle the seasons; Earth about 21,000.",
-    "precession_year": "Which year of the precession cycle to build; 0 is the closest approach as set.",
+    "precession_period_years": "Years for the spin axis to wobble once round its cone; Earth about 25,772.",
+    "precession_year": "Which year of the wobble to build; 0 keeps the sky as set.",
+    "apsidal_precession_period_years": "Years for the orbit to turn once against the stars; Earth about 112,000.",
     "atmospheric_greenhouse_c": "Warmer or colder planet: degrees added to every temperature before the climate is solved.",
     "ocean_salinity_ppt": "Saltier seas freeze colder.",
     "target_ice_fraction": "-1 lets ice emerge; otherwise the climate is tuned to reach this.",

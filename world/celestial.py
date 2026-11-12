@@ -22,10 +22,13 @@ from .orbit import (
     LUNAR_MASS_EARTH,
     REFERENCE_SOLAR_CONSTANT_WM2,
     SOLAR_MASS_EARTH,
+    axial_precession_deg,
+    climatic_precession_period_years,
     effective_obliquity,
     is_turned_over,
     kepler_year_earth_days,
     main_sequence_luminosity,
+    physical_precession_period_years,
     precessed_periapsis_phase_deg,
     spectral_class,
     star_temperature_k,
@@ -115,16 +118,44 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
             "turn on Permanent day/night for one face always lit.")
     if precession_years > 0.0 and (eccentricity < 0.005 or fixed_light):
         warnings.append(
-            "Under a star that stands still, precession moves no season."
-            if fixed_light else
+            "Under a star that stands still, precession moves no season: "
+            "only the pole star moves." if fixed_light else
             "On a circular orbit precession moves no season, because every "
-            "point of the orbit is as near the star.")
+            "point of the orbit is as near the star: only the pole star moves.")
     if 0.0 < precession_years < FAST_PRECESSION_YEARS:
         warnings.append(
             "A precession this fast is a wobble within a few years. The build "
             "holds the closest approach where it stands in the simulated year; "
             "it does not simulate a wobble within one year.")
     return warnings
+
+
+def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
+                  periapsis_phase: float, eccentricity: float) -> dict[str, Any]:
+    """The spin axis as a gyroscope: its wobble round the orbit's normal,
+    where it stands in the simulated year, and the wobble a planet like
+    this would have, for the Planet panel's diagram and readouts."""
+    period = wobble["precession_period_years"]
+    apsidal = wobble["apsidal_precession_period_years"]
+    estimate = physical_precession_period_years({name: _value(source, name) for name in (
+        "axial_tilt_deg", "day_length_hours", "radius_km", "gravity",
+        "orbital_distance_au", "orbital_eccentricity", "star_mass_solar",
+        "moon_mass_lunar", "moon_distance_km")})
+    return {
+        "precession_period_years": round(period, 3),
+        "apsidal_precession_period_years": round(apsidal, 3),
+        "climatic_period_years": round(climatic_precession_period_years(wobble), 3),
+        "simulated_year": round(wobble["precession_year"], 3),
+        # Degrees the axis has gone round its cone since year 0.
+        "phase_deg": round(axial_precession_deg(wobble), 3),
+        # The cone's half-angle is the tilt the seasons see.
+        "cone_half_angle_deg": round(effective_obliquity(tilt), 3),
+        "turned_over": is_turned_over(tilt),
+        "periapsis_phase_deg": round(periapsis_phase, 3),
+        "eccentricity": round(eccentricity, 5),
+        "physical_period_years": (None if estimate is None
+                                  else round(estimate, 0)),
+    }
 
 
 def _value(source: Mapping[str, Any] | object, name: str) -> Any:
@@ -214,12 +245,17 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     distance_au = _number(source, "orbital_distance_au", 0.001)
     eccentricity = _number(source, "orbital_eccentricity", 0.0, 0.999)
     periapsis_set = _number(source, "periapsis_phase_deg", -1e12)
-    precession_years = _number(source, "precession_period_years", 0.0)
-    precession_year = _number(source, "precession_year", -1e12)
-    periapsis_phase = precessed_periapsis_phase_deg({
+    wobble = {
         "periapsis_phase_deg": periapsis_set,
-        "precession_period_years": precession_years,
-        "precession_year": precession_year})
+        "precession_period_years": _number(source, "precession_period_years", 0.0),
+        "apsidal_precession_period_years": _number(
+            source, "apsidal_precession_period_years", 0.0),
+        "precession_year": _number(source, "precession_year", -1e12)}
+    precession_year = wobble["precession_year"]
+    # The closest approach walks round the seasons at the two turns' rates
+    # added: the axis's wobble and the orbit's own turn.
+    precession_years = climatic_precession_period_years(wobble)
+    periapsis_phase = precessed_periapsis_phase_deg(wobble)
     solar_constant = _number(source, "solar_constant", 1e-6)
     moon_mass = _number(source, "moon_mass_lunar", 0.0)
     moon_distance = max(
@@ -414,6 +450,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "precession": cycle,
             "affected_stages": ["climate", "hydrology", "calendar"],
         },
+        "axis": _axis_reading(source, wobble, tilt, periapsis_phase, eccentricity),
         "star": {
             "mass_solar": round(star_mass, 6),
             "luminosity_solar": round(luminosity, 6),
@@ -461,7 +498,8 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         "warnings": warnings,
         "model_limits": [
             "CartoVox models stellar luminosity and mass, not stellar colour, spectrum, flares, or age; the star's type and temperature are read from them.",
-            "Precession is a slow turn of the seasons against the orbit: each build simulates one year of it, not a wobble within a year.",
+            "Precession is a slow turn of the spin axis round its cone and of the seasons against the orbit: each build simulates one year of it, not a wobble within a year.",
+            "The wobble's own estimate assumes a fluid planet's bulge; a real planet's interior sets its true rate.",
             "The orbit is a prescribed climatology, not an N-body stability simulation.",
             "One dominant moon drives tides and the calendar; additional satellites are not yet simulated.",
             "Tidal values are equilibrium ranges amplified from generated shelves and bays, not hourly tide tables.",
@@ -471,6 +509,9 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         # The day, year and tilt come from the host; each approximation the
         # moon makes is said beside the others.
         summary["exomoon"] = exomoon
+        # A host-locked moon's axis is held by its host, not wobbled by its
+        # star: the planet's estimate does not apply.
+        summary["axis"]["physical_period_years"] = None
         summary["satellite"]["model"] = "giant host"
         summary["rotation"]["effect"] = (
             "Host-locked: one face always toward the host, so the solar day is "

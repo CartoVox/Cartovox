@@ -498,12 +498,14 @@ def clean_planet(raw: Any) -> Optional[str]:
 
 
 #: The host planet's star and orbit the sheet offers, folded beneath its
-#: menus: Create's own Star & orbit group (web/celestial-settings.js GROUPS
-#: "star"), so a region world's planet can be the author's own system.
+#: menus: Create's own Star & orbit and Axis wobble groups
+#: (web/celestial-settings.js GROUPS "star" and "axis"), so a region world's
+#: planet can be the author's own system.
 ORBIT_SETTINGS = ("star_mass_solar", "star_luminosity_solar", "orbital_distance_au",
                   "orbital_eccentricity", "year_length_days", "day_length_hours",
                   "axial_tilt_deg", "rotation_direction", "periapsis_phase_deg",
-                  "precession_period_years", "precession_year")
+                  "precession_period_years", "precession_year",
+                  "apsidal_precession_period_years")
 
 
 def clean_orbit(raw: Any) -> Dict[str, Any]:

@@ -353,7 +353,7 @@
           clearTimeout: timer => win.clearTimeout(timer),
           ids: { controls: 'region-celestial-controls', consequences: 'region-celestial-consequences',
             chip: 'region-celestial-chip', lighting: null, actions: null },
-          groups: ['star'],
+          groups: ['star', 'axis'],
           noteSettingChange: () => remember(),
           keepYearInStep,
         });

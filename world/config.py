@@ -55,11 +55,15 @@ class PlanetConfig:
     orbital_distance_au: float = 1.0   # semi-major axis in astronomical units
     orbital_eccentricity: float = 0.0  # 0 circular; Earth currently ~0.0167
     periapsis_phase_deg: float = 0.0   # 0 = periapsis at northern midwinter
-    # Axial precession turns the seasons against the orbit, so the closest
-    # approach walks later through the year by a full turn each period
-    # (Earth: about 21,000 years). The build simulates one year of the cycle.
-    precession_period_years: float = 0.0  # years for the closest approach to come round the seasons; 0 = none
-    precession_year: float = 0.0          # which year of the precession cycle the build simulates; 0 = the closest approach as set
+    # Axial precession: the spin axis wobbles round the orbit's normal like a
+    # gyroscope, once a period (Earth: about 25,772 years), carrying the
+    # seasons round the orbit and the pole star round the sky. The orbit may
+    # turn as well (apsidal precession; Earth about 112,000 years); together
+    # they walk the closest approach through the seasons (Earth: about
+    # 21,000 years). The build simulates one year of the cycle.
+    precession_period_years: float = 0.0  # years for the spin axis to go once round its cone; 0 = no wobble
+    precession_year: float = 0.0          # which year of the cycle the build simulates; 0 = the closest approach as set
+    apsidal_precession_period_years: float = 0.0  # years for the orbit's closest approach to turn once against the stars; 0 = none
 
     # A compact atmosphere/hydrosphere response, not a radiative-transfer or
     # ocean-chemistry model. Pressure affects the wind-density scale and a
@@ -1035,6 +1039,7 @@ LIMITS = {
     "periapsis_phase_deg": (0.0, 360.0),
     "precession_period_years": (0.0, 1.0e9),
     "precession_year": (-1.0e9, 1.0e9),
+    "apsidal_precession_period_years": (0.0, 1.0e10),
     "surface_pressure_bar": (0.05, 20.0),
     "atmospheric_greenhouse_c": (-80.0, 120.0),
     "ocean_salinity_ppt": (0.0, 120.0),
@@ -1573,7 +1578,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    height curve, as every import before) and terrain_height_low_m /
 #:    terrain_height_high_m, the heights of black and white it reads as
 #:    "metres".
-CONFIG_SCHEMA_VERSION = 42
+#: 43 reads precession_period_years as the spin axis's wobble round its
+#:    cone and adds apsidal_precession_period_years, the orbit's own turn
+#:    (0 keeps every closest approach where the wobble alone puts it).
+CONFIG_SCHEMA_VERSION = 43
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

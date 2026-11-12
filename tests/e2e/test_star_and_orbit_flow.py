@@ -5,8 +5,9 @@ system. plus I've got a precessing gyroscopic orbit, which isn't really an
 option." Create's Star & orbit group now takes the system's numbers with
 units, shows what they make (Kepler's year, the sunlight against Earth's,
 the star's type, the closest approach's season, the precession cycle) and
-warns rather than refuses. Essentials keeps the closest approach and
-precession back as specialist controls.
+warns rather than refuses. The axis's wobble has its own group and an
+animated gyroscope diagram; Essentials keeps the closest approach and the
+orbit's own turn back as specialist controls.
 """
 from __future__ import annotations
 
@@ -82,11 +83,41 @@ def test_an_author_enters_their_own_star_system(atlas_page):
     assert overrides['orbital_eccentricity'] == 0.3
     assert overrides['precession_period_years'] == 5000
 
+    # The axis as a gyroscope: the diagram draws the orbit with its closest
+    # approach and seasons, and the axis turning round its cone.
+    axis = page.locator('[data-celestial-axis]')
+    expect(axis).to_contain_text('Wobbles once every 5000 years')
+    diagram = axis.locator('[data-axis-diagram]')
+    expect(diagram).to_be_visible()
+    expect(diagram.locator('.axis-diagram-mark')).to_have_count(4)
+    start = diagram.locator('[data-axis-line]').get_attribute('x2')
+    page.wait_for_function(
+        "start => document.querySelector('[data-celestial-axis] [data-axis-line]')"
+        "?.getAttribute('x2') !== start", arg=start, timeout=10_000)
+    # The year of the wobble turns the axis and walks the closest approach.
+    _enter(page, 'precession_year', 1250)
+    expect(axis).to_contain_text('90° round its cone')
+    expect(approach).to_contain_text('northern autumn')
+    # A planet like this one's own wobble is one click away.
+    page.locator('[data-use-physical-wobble]').click()
+    estimate = page.evaluate('state.settingsValues.precession_period_years')
+    assert 1000 < estimate < 1_000_000 and estimate != 5000
+    # Still under reduced motion: the axis stays where the year built has it.
+    page.emulate_media(reduced_motion='reduce')
+    _enter(page, 'precession_year', 0)
+    expect(axis).to_contain_text('· 0° round its cone')
+    line, now = axis.locator('[data-axis-line]'), axis.locator('[data-axis-now]')
+    assert line.get_attribute('x2') == now.get_attribute('cx')
+    page.emulate_media(reduced_motion='no-preference')
+
     clipped = [row for row in scan(page) if 'celestial' in row['selector']]
     assert not clipped, format_rows(clipped)
 
-    # Essentials keeps the closest approach and precession back.
+    # Essentials keeps the closest approach and the orbit's turn back; the
+    # axis's wobble is a main control.
     page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
-    expect(page.locator('[data-celestial-setting="precession_period_years"]')).to_be_hidden()
+    expect(page.locator('[data-celestial-setting="apsidal_precession_period_years"]')).to_be_hidden()
+    expect(page.locator('[data-celestial-setting="periapsis_phase_deg"]')).to_be_hidden()
+    expect(page.locator('[data-celestial-setting="precession_period_years"]')).to_be_visible()
     expect(page.locator('[data-celestial-setting="orbital_distance_au"]')).to_be_visible()
     page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")

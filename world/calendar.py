@@ -26,9 +26,11 @@ What is derived here, and from what:
   it is dramatic. Which seasons are short follows the closest approach,
   ``periapsis_phase_deg``, measured as the climate measures it: degrees of
   the year after northern midwinter.
-* **Precession** walks the closest approach through the seasons over
-  ``precession_period_years``; the calendar says where in that cycle the
-  build's year stands and when the closest approach reaches each season.
+* **Precession** walks the closest approach through the seasons: the spin
+  axis's wobble (``precession_period_years``) and the orbit's own turn
+  (``apsidal_precession_period_years``) together; the calendar says where in
+  that cycle the build's year stands and when the closest approach reaches
+  each season.
 
 None of this is a naming scheme. Names belong to the cultures that keep the
 calendar, and a world usually has several who disagree: each keeps its own in
@@ -40,7 +42,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .orbit import periapsis_solar_longitude_deg, precessed_periapsis_phase_deg
+from .orbit import (climatic_precession_period_years, periapsis_solar_longitude_deg,
+                    precessed_periapsis_phase_deg)
 
 SCHEMA_VERSION = 1
 
@@ -252,7 +255,7 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     precession = {
         name: float(setting(name, 0.0))
         for name in ("periapsis_phase_deg", "precession_period_years",
-                     "precession_year")}
+                     "precession_year", "apsidal_precession_period_years")}
     periapsis = precessed_periapsis_phase_deg(precession)
     tilt = float(setting("axial_tilt_deg", 23.4))
 
@@ -280,7 +283,7 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
         "seasons": seasons,
     }
     cycle = precession_cycle(precession["periapsis_phase_deg"],
-                             precession["precession_period_years"],
+                             climatic_precession_period_years(precession),
                              precession["precession_year"])
     if cycle is not None:
         calendar["precession"] = cycle

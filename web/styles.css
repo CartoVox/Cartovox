@@ -9967,6 +9967,22 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .celestial-limits { color: var(--ink-2); font-size: var(--text-xs); }
 .celestial-limits ul { margin: 6px 0 0; padding-left: 18px; }
 .celestial-actions { padding: 0 10px 10px; }
+.axis-diagram { display: block; width: 100%; max-width: 360px; height: auto; margin-top: var(--space-2); }
+.axis-diagram-orbit, .axis-diagram-cone { fill: none; stroke: var(--ink-3); stroke-width: 1.2; }
+.axis-diagram-cone { stroke-dasharray: 3 3; }
+.axis-diagram-normal { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 4; }
+.axis-diagram-star { fill: var(--brass-hi); }
+.axis-diagram-planet { fill: var(--bg-sunken); stroke: var(--ink-2); stroke-width: 1.2; }
+.axis-diagram-axis { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
+.axis-diagram-now { fill: var(--warning); background: var(--warning); }
+.axis-diagram-closest { fill: var(--danger); background: var(--danger); }
+.axis-diagram-winter { fill: var(--info); background: var(--info); }
+.axis-diagram-spring { fill: var(--ok); background: var(--ok); }
+.axis-diagram-summer { fill: var(--brass); background: var(--brass); }
+.axis-diagram-autumn { fill: var(--accent-secondary); background: var(--accent-secondary); }
+.axis-diagram-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: var(--space-1) 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--text-2xs); }
+.axis-diagram-legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
+.axis-diagram-key { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 }
 
 

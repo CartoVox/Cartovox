@@ -53,11 +53,12 @@ INKS = {
 def catalogue(world_dir: str) -> Dict[str, Any]:
     """The world's stars and figures in its equatorial frame, and the paths
     the sun and the dominant moon trace through them."""
-    from .sky_observatory import _saved_sky, _star_chart, equatorial, named_setup, rz
+    from .sky_observatory import _saved_sky, _star_chart, axis_of, equatorial, named_setup, rz
     from .orbit import effective_obliquity
     cfg, setup = _saved_sky(world_dir)
+    # The sky of the simulated year: the wobble has carried the pole on.
     _points, figures, stars, _zenith = _star_chart(cfg, named_setup(world_dir, cfg, setup),
-                                                   0.0, 0.0, 0.0)
+                                                   0.0, 0.0, 0.0, axis_of(world_dir, cfg))
     tilt = math.radians(effective_obliquity(cfg.axial_tilt_deg))
     turns = np.linspace(0.0, 2.0 * math.pi, 361)
     ecliptic = equatorial(np.stack([np.cos(turns), np.sin(turns), np.zeros_like(turns)], -1), tilt)
