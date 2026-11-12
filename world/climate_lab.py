@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .ui_text import Joined, Text, messages
+from .ui_text import Figure, Joined, Text, messages
 from .climate_explain import (UPWIND_REACH_KM, _read_fields, _zonal_mean,
                               cached_model, explain_cell, residual_field,
                               trace_upwind)
@@ -520,7 +520,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
 
     # 4. Where this world's own explanation runs out. Each field's words
     # are whole messages, so a language can inflect its own noun.
-    sigma_text = f"{RESIDUAL_SIGMA:g}"
+    sigma_text = Figure(RESIDUAL_SIGMA, "g")
     residual_words = {
         "temperature": (
             Text("Temperature the causes do not explain"),

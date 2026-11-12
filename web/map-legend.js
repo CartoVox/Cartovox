@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function mapLegendModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -153,7 +157,7 @@
           number(value, digits = 2) {
             return kind
               ? context.displayUnitNumber?.(kind, value, digits)
-              : Number(value).toLocaleString(undefined, {
+              : deviceNumber(Number(value), {
                 maximumFractionDigits: digits, signDisplay: 'negative',
               });
           },
@@ -297,7 +301,7 @@
         const kind = units.kindForMetricUnit?.(row.unit);
         const shown = value => (kind
           ? context.displayUnitNumber?.(kind, value, 0)
-          : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2, signDisplay: 'negative' }))
+          : deviceNumber(Number(value), { maximumFractionDigits: 2, signDisplay: 'negative' }))
           ?? String(value);
         const suffix = kind ? (units.unit?.(kind) || row.unit) : (row.unit || '');
         const tail = suffix ? ` ${suffix}` : '';
@@ -494,7 +498,7 @@
             <ol class="map-species-stops">
               ${stops.map(stop => `
                 <li><i style="--swatch:${escape(stop.color)}"></i><b>${escape(
-                  Number(stop.value).toLocaleString(undefined, { maximumFractionDigits: 2, signDisplay: 'negative' }))}</b>${
+                  deviceNumber(Number(stop.value), { maximumFractionDigits: 2, signDisplay: 'negative' }))}</b>${
                   escape(stop.label)}</li>`).join('')}
             </ol>
             ${collapsed ? '' : `
@@ -525,7 +529,7 @@
               ${shares.length ? `
                 <dl class="map-species-shares">
                   ${shares.map(metric => `
-                    <div><dt>${escape(metric.label)}</dt><dd>${escape(Number(metric.value).toLocaleString(undefined, {
+                    <div><dt>${escape(metric.label)}</dt><dd>${escape(deviceNumber(Number(metric.value), {
                       maximumFractionDigits: 1 }))} ${escape(metric.unit || '')}</dd></div>`).join('')}
                 </dl>` : ''}
             </section>` : ''}`;
@@ -655,7 +659,7 @@
             const value = Number(metric.value);
             if (!Number.isFinite(value)) return String(metric.value ?? '');
             // A signed change shows +, except one that rounds to nothing.
-            return value.toLocaleString(undefined, {
+            return deviceNumber(value, {
               maximumFractionDigits: Math.abs(value) < 100 ? 1 : 0,
               signDisplay: metric.signed ? 'exceptZero' : 'negative',
             });
@@ -738,9 +742,10 @@
             if (!Number.isFinite(amount)) return String(value);
             if (amount === 0) return '0';
             if (Math.abs(amount) < 1) {
-              return amount.toPrecision(2).replace(/0+$/, '').replace(/\.$/, '');
+              const small = amount.toPrecision(2).replace(/0+$/, '').replace(/\.$/, '');
+              return globalThis.AtlasFormatting?.localDecimal?.(small) ?? small;
             }
-            return amount.toLocaleString(undefined, {
+            return deviceNumber(amount, {
               maximumFractionDigits: Math.abs(amount) < 10 ? 1 : 0,
             });
           };

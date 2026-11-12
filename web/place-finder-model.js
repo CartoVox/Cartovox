@@ -6,6 +6,10 @@
   if (root) root.AtlasPlaceFinderModel = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const METRICS = Object.freeze([
     ['elevation', 'Elevation', 'm', -100000, 100000],
     ['temperature', 'Annual temperature', '°C', -300, 1000],
@@ -50,7 +54,7 @@
       // the number beside it is what the range filters compare.
       const said = row.readings?.[key];
       if (Number.isFinite(facts[key])) result.push([label, said
-        || `${facts[key].toLocaleString(undefined, {maximumFractionDigits: 1, signDisplay: 'negative'})} ${unit}`, row.sources[key]]);
+        || `${deviceNumber(facts[key], {maximumFractionDigits: 1, signDisplay: 'negative'})} ${unit}`, row.sources[key]]);
     }
     if (facts.port != null) result.push(['Port', facts.port ? 'Yes' : 'No', row.sources.port]);
     return result;

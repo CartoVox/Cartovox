@@ -14,6 +14,10 @@
   if (root) root.AtlasManuscriptTools = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptToolsModule(Text) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -766,7 +770,7 @@
       if (!list) return;
       const copies = view.chapter?.history || [];
       setHtml(list, copies.length ? copies.slice(0, 30).map(row => `<li class="ms-version">
-          <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${escapeHtml(t('{count} bytes', { count: Number(row.bytes).toLocaleString() }))}</span>
+          <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${escapeHtml(t('{count} bytes', { count: deviceNumber(Number(row.bytes)) }))}</span>
           <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version" data-i18n-attrs="placeholder">
           <span class="ms-version-tools">
             <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}" data-i18n="Compare">Compare</button>
@@ -1014,15 +1018,15 @@
       const minutes = view.sitting.started
         ? Math.max(1, Math.round(((deps.now ? deps.now() : Date.now()) - view.sitting.started) / 60000)) : 0;
       const sitting = view.sitting.words
-        ? t('This sitting: {words} words in {minutes} min', { words: view.sitting.words.toLocaleString(), minutes })
+        ? t('This sitting: {words} words in {minutes} min', { words: deviceNumber(view.sitting.words), minutes })
         : t('Nothing written yet this sitting');
       const streak = log.streak ? t('{days}-day streak across every book', { days: log.streak }) : t('No streak yet: write today to start one');
       const heads = log.books.map(book => `<th scope="col">${escapeHtml(book.title)}</th>`).join('');
       const rows = log.days.map(day => `<tr${day.total ? '' : ' class="ms-session-quiet"'}><th scope="row">${escapeHtml(day.date)}</th>${
-        day.books.map(words => `<td>${words ? words.toLocaleString() : '·'}</td>`).join('')}<td><strong>${day.total.toLocaleString()}</strong></td></tr>`).join('');
+        day.books.map(words => `<td>${words ? deviceNumber(words) : '·'}</td>`).join('')}<td><strong>${day.total.toLocaleString()}</strong></td></tr>`).join('');
       const most = Math.max(1, ...log.hours);
       const busiest = log.hours.indexOf(Math.max(...log.hours));
-      const bars = log.hours.map((words, hour) => `<span class="ms-session-hour" style="height:${words ? Math.max(4, Math.round((words / most) * 100)) : 0}%" title="${hour}:00 · ${words.toLocaleString()}"></span>`).join('');
+      const bars = log.hours.map((words, hour) => `<span class="ms-session-hour" style="height:${words ? Math.max(4, Math.round((words / most) * 100)) : 0}%" title="${hour}:00 · ${deviceNumber(words)}"></span>`).join('');
       const clock = log.hours.some(Boolean)
         ? t('Most words are written at {hour}:00', { hour: busiest })
         : t('The clock fills in as you write');
@@ -1245,7 +1249,7 @@
         target.disabled = !book;
         const chapters = Number(book?.target_words || 0);
         target.placeholder = chapters
-          ? t('{words} from chapter targets', { words: chapters.toLocaleString() })
+          ? t('{words} from chapter targets', { words: deviceNumber(chapters) })
           : t('No book target');
         if (String(target.value ?? '') !== String(current.book_words || '')) target.value = current.book_words || '';
       }
@@ -1262,10 +1266,10 @@
       }) : null;
       if (!pace) { line.textContent = ''; return; }
       let text = t('{done} of {goal} words · {share}%', {
-        done: pace.done.toLocaleString(), goal: pace.goal.toLocaleString(), share: pace.share });
+        done: deviceNumber(pace.done), goal: deviceNumber(pace.goal), share: pace.share });
       if (!pace.left) text += ` · ${t('target reached')}`;
-      else if (pace.late) text += ` · ${t('the finish date has passed; {left} words to go', { left: pace.left.toLocaleString() })}`;
-      else if (pace.noDays) text += ` · ${t('no writing day is left before the finish date; {left} words to go', { left: pace.left.toLocaleString() })}`;
+      else if (pace.late) text += ` · ${t('the finish date has passed; {left} words to go', { left: deviceNumber(pace.left) })}`;
+      else if (pace.noDays) text += ` · ${t('no writing day is left before the finish date; {left} words to go', { left: deviceNumber(pace.left) })}`;
       else if (pace.perDay && !pace.everyDay) {
         text += ` · ${t('{perDay} words a writing day to finish in {days} writing days', {
           perDay: pace.perDay.toLocaleString(), days: pace.days.toLocaleString() })}`;
@@ -1293,11 +1297,11 @@
       const bars = rows.map(row => {
         const height = row.words ? Math.max(6, Math.round((row.words / most) * 100)) : 0;
         const met = goal && row.words >= goal ? ' met' : '';
-        return `<span class="ms-history-bar${met}" style="height:${height}%" title="${escapeHtml(row.date)}: ${row.words.toLocaleString()}"></span>`;
+        return `<span class="ms-history-bar${met}" style="height:${height}%" title="${escapeHtml(row.date)}: ${deviceNumber(row.words)}"></span>`;
       }).join('');
       const summary = t('Last 30 days: {words} words on {days} days · best {best}', {
-        words: rows.reduce((sum, row) => sum + row.words, 0).toLocaleString(),
-        days: written, best: best.words.toLocaleString() });
+        words: deviceNumber(rows.reduce((sum, row) => sum + row.words, 0)),
+        days: written, best: deviceNumber(best.words) });
       const markup = `<div class="ms-history-bars" role="img" aria-label="${escapeHtml(summary)}">${bars}</div>`
         + `<p class="ms-history-caption">${escapeHtml(summary)}</p>`;
       setHtml(host, markup);
@@ -1336,9 +1340,9 @@
       const done = Number((current.log || {})[today()] || 0) + view.todayWritten;
       const run = streak(current.log || {}, current.daily_words, writingDays(current));
       progress.textContent = current.daily_words
-        ? t('{done} of {goal} words today', { done: done.toLocaleString(), goal: current.daily_words.toLocaleString() })
+        ? t('{done} of {goal} words today', { done: deviceNumber(done), goal: deviceNumber(current.daily_words) })
           + (run ? ` · ${t('{count}-day streak', { count: run })}` : '')
-        : t('{done} words today', { done: done.toLocaleString() })
+        : t('{done} words today', { done: deviceNumber(done) })
           + (run > 1 ? ` · ${t('{count} days running', { count: run })}` : '');
       renderBookPace(book, current);
       renderHistory(current);

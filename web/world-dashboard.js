@@ -10,7 +10,7 @@
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps en-US's own "2,000".
     const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-      ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
+      ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     const Ledger = typeof module !== 'undefined' && module.exports
@@ -82,8 +82,16 @@
         if (initialized) return controller;
         initialized = true;
         doc.addEventListener?.('click', handleBuildRecordDisclosure);
-        doc.defaultView?.addEventListener?.('atlas:interface-language-changed', sayMeaningAgain);
+        doc.defaultView?.addEventListener?.('atlas:interface-language-changed', sayAgain);
         return controller;
+      }
+
+      /* The whole overview again in the language the reader just chose: it
+         is drawn with t() from the world it was given, which it keeps. */
+      const shown = { id: null, world: null };
+      function sayAgain() {
+        if (shown.world && state.activeWorldId && shown.id === state.activeWorldId) render(shown.world);
+        sayMeaningAgain();
       }
 
       /* The findings card again in the language the reader just chose, from
@@ -100,7 +108,7 @@
         commandVersion += 1;
         meaningVersion += 1;
         doc.removeEventListener?.('click', handleBuildRecordDisclosure);
-        doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', sayMeaningAgain);
+        doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', sayAgain);
       }
 
       /* Centre the map on the world's highest or deepest point. Where it
@@ -307,6 +315,8 @@
       function render(world = {}) {
         const panel = node('world-dashboard');
         if (!panel) return;
+        shown.id = state.activeWorldId;
+        shown.world = world;
         const rebuild = node('world-rebuild-settings');
         if (rebuild) {
           rebuild.hidden = !state.activeWorldId || !world.has_numerical_archive;
@@ -1301,8 +1311,10 @@
             : category === 'plausibility_warning' ? t('Plausibility warning')
               : t('Project warning');
         const affectedShare = Number(finding.affectedShare);
+        // In the reader's decimal mark (web/formatting.js).
+        const percent = String(Number((affectedShare * 100).toFixed(2)));
         const affected = Number.isFinite(affectedShare) && affectedShare > 0
-          ? t('{share} of land', { share: value(Number((affectedShare * 100).toFixed(2)), '%') }) : '';
+          ? t('{share} of land', { share: value(Formatting?.localDecimal?.(percent) ?? percent, '%') }) : '';
         const confidence = finding.confidence
           && finding.confidence !== 'unknown'
           ? ({ low: t('low confidence'), medium: t('medium confidence'), high: t('high confidence') })[finding.confidence]

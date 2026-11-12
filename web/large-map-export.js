@@ -24,6 +24,10 @@
   if (root) root.AtlasLargeMapExport = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function largeMapExportModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (_match, name) => String(values[name] ?? ''));
@@ -100,11 +104,11 @@
   function detailText(detail) {
     if (!detail?.enlarged) return '';
     const said = t('Drawn from {cell} detail; sizes above {px} px are enlarged.', {
-      cell: cellText(detail.cell_km), px: Number(detail.native_px).toLocaleString() });
+      cell: cellText(detail.cell_km), px: deviceNumber(Number(detail.native_px)) });
     // A continent's finer detail is drawn where it is built.
     if (detail.finer) {
       return `${said} ${t('Where finer detail is built it is drawn from {cell} cells, up to {px} px.', {
-        cell: cellText(detail.finer.cell_km), px: Number(detail.finer.native_px).toLocaleString() })}`;
+        cell: cellText(detail.finer.cell_km), px: deviceNumber(Number(detail.finer.native_px)) })}`;
     }
     return detail.fills
       ? `${said} ${t('{level} detail would fill it.', { level: t(LEVEL_NAMES[detail.fills.level] || detail.fills.level) })}`
@@ -405,7 +409,7 @@
       const sum = body.estimate || {};
       estimate.textContent = sum.fits
         ? t('{width} × {height} px · about {time} · {size} on disk', {
-          width: Number(body.width).toLocaleString(), height: Number(body.height).toLocaleString(),
+          width: deviceNumber(Number(body.width)), height: deviceNumber(Number(body.height)),
           time: timeText(sum.seconds), size: bytesText(sum.disk_bytes) })
         : (sum.refusal?.message || t('This map will not fit on this machine.'));
       const detail = el('#large-map-detail');

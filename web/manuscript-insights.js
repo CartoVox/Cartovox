@@ -21,6 +21,10 @@
   if (root) root.AtlasManuscriptInsights = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptInsightsModule(Prose, Charts, Text) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -372,7 +376,7 @@
       if (!chapterResult) { chapterLine = ''; return; }
       const summary = Prose.summarize(chapterResult, { limit: 1 });
       const o = summary.overview;
-      chapterLine = `${o.chars.toLocaleString()} characters · ${o.sentences.toLocaleString()} sentences · ${o.paragraphs.toLocaleString()} paragraphs · `
+      chapterLine = `${deviceNumber(o.chars)} characters · ${deviceNumber(o.sentences)} sentences · ${deviceNumber(o.paragraphs)} paragraphs · `
         + `${o.avgSentenceWords} words per sentence · ${o.avgWordChars} letters per word · ${summary.dialogue.share}% dialogue`
         + (summary.readability.measurable
           ? ` · reading ease ${summary.readability.ease} · ${summary.passive.share}% passive` : '');
@@ -567,7 +571,7 @@
     // ------------------------------------------------------------------
 
     function num(value, digits = 0) {
-      return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits });
+      return deviceNumber(Number(value || 0), { maximumFractionDigits: digits });
     }
 
     function tile(label, value, detail = '') {

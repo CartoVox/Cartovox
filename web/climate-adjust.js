@@ -21,6 +21,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function climateAdjustModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
     const RAINFALL = 'global_rainfall_change_pct';
     const TEMPERATURE = 'global_temperature_change_c';
     // A disc's warmest ring and warm band, as Create's disc sheet offers them.
@@ -40,16 +44,16 @@
     };
     const signed = (value, digits = 0) => {
       const number = Number(value) || 0;
-      const text = Math.abs(number).toLocaleString(undefined, { maximumFractionDigits: digits });
+      const text = deviceNumber(Math.abs(number), { maximumFractionDigits: digits });
       return /[1-9]/.test(text) ? `${number < 0 ? '−' : '+'}${text}` : text;
     };
     // How a review row's number is written: a share as a percentage of land.
     function reading(value, unit) {
       if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
       if (unit === 'share of land') {
-        return `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 1, signDisplay: 'negative' })}%`;
+        return `${deviceNumber((value * 100), { maximumFractionDigits: 1, signDisplay: 'negative' })}%`;
       }
-      const text = value.toLocaleString(undefined, {
+      const text = deviceNumber(value, {
         maximumFractionDigits: unit === 'mm/year' ? 0 : 1, signDisplay: 'negative' });
       if (unit === 'cells') return text;
       return `${text} ${unit === 'mm/year' ? t('mm a year') : unit}`;
@@ -143,10 +147,10 @@
         if (rainNote) {
           rainNote.textContent = Number.isFinite(budget) && budget > 0
             ? (rain ? t('{from} → {to} mm of rain a year over the planet', {
-              from: Math.round(budget).toLocaleString(),
-              to: Math.round(budget * (1 + rain / 100)).toLocaleString() })
+              from: deviceNumber(Math.round(budget)),
+              to: deviceNumber(Math.round(budget * (1 + rain / 100))) })
               : t('This world: {value} mm of rain a year over the planet', {
-                value: Math.round(budget).toLocaleString() }))
+                value: deviceNumber(Math.round(budget)) }))
             : '';
         }
         const warmthNote = el('climate-adjust-temperature-note');

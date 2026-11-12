@@ -1,6 +1,10 @@
 /* Full rebuild review is independent of the current map's sculpt draft. */
 'use strict';
 (() => {
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
@@ -41,7 +45,7 @@
     const details=document.createElement('details');details.className='local-regeneration-review';
     const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?uiText('Local rebuild boundary · solves the area around the edit'):boundary.execution?.current_mode==='resume_at_peoples'?uiText('Local rebuild boundary · starts at the peoples'):boundary.execution?.selective_available?uiText('Local rebuild boundary · starts at the names'):uiText('Local rebuild boundary · full-world rebuild required');details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
-    paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:Math.round(footprint.area_km2||0).toLocaleString(),cells:(footprint.cells||0).toLocaleString(),south:unsignedZero(bounds.south.toFixed(1)),north:unsignedZero(bounds.north.toFixed(1)),west:unsignedZero(bounds.west.toFixed(1)),east:unsignedZero(bounds.east.toFixed(1))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
+    paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0)),south:unsignedZero(bounds.south.toFixed(1)),north:unsignedZero(bounds.north.toFixed(1)),west:unsignedZero(bounds.west.toFixed(1)),east:unsignedZero(bounds.east.toFixed(1))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
     paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
     const execution=boundary.execution||{},reasons=execution.blockers||[];
@@ -59,7 +63,7 @@
     if(boundary.keeps?.statement)paragraph(details,said(boundary.keeps,'statement'));
     const systems=(boundary.dependency_boundary?.systems||[]).map(item=>item.name);
     paragraph(details,uiText('Affected systems ({count}): {systems}.',{count:systems.length,systems:systems.join(', ')||uiText('derived project files only')}));
-    paragraph(details,`${uiText('Protected elevation overlaps {count} footprint cells.',{count:(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()})} ${said(boundary.protections,'statement')}`);
+    paragraph(details,`${uiText('Protected elevation overlaps {count} footprint cells.',{count:deviceNumber((boundary.protections?.terrain?.overlap_cells||0))})} ${said(boundary.protections,'statement')}`);
     paragraph(details,uiText('Evidence {id} · {algorithm}.',{id:boundary.review_id,algorithm:boundary.provenance?.algorithm||uiText('boundary contract')}));
     const download=button(details,uiText('Download boundary evidence'),()=>{
       window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}),`rebuild-${draftId}-boundary.json`,{attach:false});
@@ -213,11 +217,11 @@
     function update() {
       const map=maps.find(item=>item.key===select.value) || maps[0];
       status.textContent=Number.isFinite(map.changed_inside_protection)
-        ?uiText('{label}: {count} source cells changed ({percent}%), {inside} of them inside protected ground.',{label:uiText(map.label),count:map.changed_cells.toLocaleString(),percent:map.percent.toFixed(2),inside:map.changed_inside_protection.toLocaleString()})
-        :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:map.changed_cells.toLocaleString(),percent:map.percent.toFixed(2)});
+        ?uiText('{label}: {count} source cells changed ({percent}%), {inside} of them inside protected ground.',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:map.percent.toFixed(2),inside:deviceNumber(map.changed_inside_protection)})
+        :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:map.percent.toFixed(2)});
       img.src=map.preview_png || map.png; img.alt=uiText('{label} change map, north at top. {status} Full color legend follows.',{label:uiText(map.label),status:status.textContent});
       legend.replaceChildren();
-      for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,Number.isFinite(item.cells) ? uiText('{label}: {count} source cells',{label:item.label,count:item.cells.toLocaleString()}) : `${item.label}`); legend.append(li);}
+      for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,Number.isFinite(item.cells) ? uiText('{label}: {count} source cells',{label:item.label,count:deviceNumber(item.cells)}) : `${item.label}`); legend.append(li);}
       note.textContent=map.note;
       download.href=map.png; download.download=`rebuild-${draftId}-${map.key}-changes.png`;
     }
@@ -246,7 +250,7 @@
         const body = table.createTBody();
         for(const field of row.report.fields) {
           const tr=body.insertRow();
-          const values=[uiText(field.label), field.available ? `${field.changed_cells.toLocaleString()} (${field.percent.toFixed(2)}%)` : uiText('Unavailable'),
+          const values=[uiText(field.label), field.available ? `${deviceNumber(field.changed_cells)} (${field.percent.toFixed(2)}%)` : uiText('Unavailable'),
             field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:unsignedZero(field.minimum.toFixed(2)),maximum:unsignedZero(field.maximum.toFixed(2)),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
           values.forEach(text=>{const td=tr.insertCell(); td.textContent=text;});
         }

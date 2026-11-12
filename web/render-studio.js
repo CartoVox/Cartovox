@@ -1268,7 +1268,7 @@
             } else if (child.id === 'render-honesty') {
               const details = doc.createElement('details');
               details.className = 'render-resolution-details';
-              const summary = doc.createElement('summary'); summary.textContent = t('Render and simulation resolution');
+              const summary = doc.createElement('summary'); summary.dataset.i18n = 'Render and simulation resolution'; summary.textContent = t('Render and simulation resolution');
               details.append(summary, child); views.export.append(details);
             } else {
               views[task].append(child);
@@ -1281,7 +1281,7 @@
           const documents = body.querySelector('.map-document-controls');
           if (documents) {
             const details = doc.createElement('details'); details.className = 'render-document-details';
-            const summary = doc.createElement('summary'); summary.textContent = t('Map document & saved versions');
+            const summary = doc.createElement('summary'); summary.dataset.i18n = 'Map document & saved versions'; summary.textContent = t('Map document & saved versions');
             documents.before(details); details.append(summary, documents);
             // Undo, Redo and Save end nearly every task, so they stay in sight
             // between the documents and the tabs rather than behind the

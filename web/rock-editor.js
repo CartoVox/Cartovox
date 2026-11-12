@@ -6,6 +6,10 @@
   if (root) root.AtlasRockEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).
@@ -107,7 +111,7 @@
             const figure = host.querySelector('[data-rock-preview]');
             figure.hidden = false;
             figure.innerHTML = `<img src="${escape(result.image)}" alt="Proposed rock region highlighted on the world bedrock grid" data-i18n-attrs="alt"><figcaption data-i18n="Region preview · world grid">Region preview · world grid</figcaption>`;
-            status.textContent = t('{count} saved cells will use this rock. Bedrock beneath water is included; cover stays unchanged.', { count: result.affected_cells.toLocaleString() });
+            status.textContent = t('{count} saved cells will use this rock. Bedrock beneath water is included; cover stays unchanged.', { count: deviceNumber(result.affected_cells) });
           } else {
             committed = true;
             catalogue = result; preview = null; renderRegions();

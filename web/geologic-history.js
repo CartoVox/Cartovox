@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function geologicHistoryModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
@@ -308,7 +312,7 @@
         doc.getElementById('history-events').innerHTML = Object.entries(
           eventLabels).map(([key, label]) => {
           const count = Number(events[key] || 0);
-          return `<span class="history-event ${count ? 'is-active' : ''}">${say(label)} · ${count.toLocaleString()}</span>`;
+          return `<span class="history-event ${count ? 'is-active' : ''}">${say(label)} · ${deviceNumber(count)}</span>`;
         }).join('');
         const earlier = doc.getElementById?.('history-step-earlier');
         if (earlier) earlier.disabled = state.activeGeologicSnapshot <= 0;
@@ -333,7 +337,7 @@
             : say(PHASE_WORDS[named] || named.charAt(0).toUpperCase() + named.slice(1));
           elements.historyPlayNarration.textContent = (activeEvents.length
             ? say('{phase}: {events}.', {phase, events: activeEvents.slice(0, 3).map(
-              ([key, count]) => say(EVENT_IN_SENTENCE[key], {count: count.toLocaleString()})).join(', ')})
+              ([key, count]) => say(EVENT_IN_SENTENCE[key], {count: deviceNumber(count)})).join(', ')})
             : say('{phase}: no major boundary event was recorded since the previous frame.', {phase}))
             + iceAge;
         }
@@ -548,11 +552,11 @@
       function orbitWords(orbit) {
         const words = [t('A tilt of {tilt}°, between {low}° and {high}° over its cycles; eccentricity {eccentricity}; the closest approach coming round the seasons once every {years} years.', {
           tilt: figure(orbit.tilt_deg), low: figure(orbit.tilt_low_deg, 1), high: figure(orbit.tilt_high_deg, 1),
-          eccentricity: figure(orbit.eccentricity, 4), years: Math.round(Number(orbit.seasons_cycle_years)).toLocaleString() })];
+          eccentricity: figure(orbit.eccentricity, 4), years: deviceNumber(Math.round(Number(orbit.seasons_cycle_years))) })];
         if (!orbit.cycles) words.push(t('Its orbital cycles were off, so the tilt and orbit held still.'));
         else if (Number(orbit.tilt_swing_deg) > 0) {
           words.push(t('The tilt swung {swing}° either way every {years} years.', {
-            swing: figure(orbit.tilt_swing_deg, 1), years: Math.round(Number(orbit.tilt_swing_years)).toLocaleString() }));
+            swing: figure(orbit.tilt_swing_deg, 1), years: deviceNumber(Math.round(Number(orbit.tilt_swing_years))) }));
         }
         if (orbit.chaotic) words.push(t("Its tilt wandered chaotically, as Mars's does."));
         return words.join(' ');
@@ -635,7 +639,7 @@
             if (drift?.eras?.length) {
               const today = drift.eras.find(row => Math.abs(Number(row.age_myr) - Number(drift.present_myr)) < 1e-6)
                 || drift.eras[drift.eras.length - 1];
-              const km = row => Math.round(Number(row.distance_km)).toLocaleString();
+              const km = row => deviceNumber(Math.round(Number(row.distance_km)));
               forcingNote.textContent += ` ${t(drift.moving === 'outward'
                 ? 'Its tide has pushed the orbit outward, from {start} km at the start to {today} km at the present.'
                 : 'Its tide has drawn the orbit inward, from {start} km at the start to {today} km at the present.',

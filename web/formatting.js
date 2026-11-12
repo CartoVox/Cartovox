@@ -86,13 +86,14 @@
 
   /* What a module wrote as value.toLocaleString('en-US', options): exactly
      that in an English interface ("2,000"), and in another language the
-     house figure in its locale ("2 000", "13,3"). */
-  function localeString(measurement, options = {}) {
+     house figure in its locale ("2 000", "13,3"). `english` is the locale
+     the module wrote in; null for the device's own, toLocaleString(). */
+  function localeString(measurement, options = {}, english = 'en-US') {
     const locale = numberLocale(null);
-    const english = () => Number(measurement).toLocaleString('en-US', options);
-    if (locale === null) return english();
+    const asWritten = () => measurement.toLocaleString(english ?? undefined, options);
+    if (locale === null) return asWritten();
     const shown = number(measurement, options, locale);
-    return shown === '—' ? english() : shown;
+    return shown === '—' ? asWritten() : shown;
   }
 
   /* "-0.00" says a reading is below zero when it rounds to nothing at all:

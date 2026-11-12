@@ -117,7 +117,10 @@
     for (const direction of directions) {
       const button = doc.createElement('button'); button.type = 'button';
       button.className = 'map-direction-card'; button.dataset.direction = direction.id;
+      // Each names its message, so a language switch says it again.
       button.setAttribute('aria-label', t(direction.label));
+      button.setAttribute('data-i18n-attrs', 'aria-label');
+      button.setAttribute('data-i18n-aria-label', direction.label);
       button.title = `${direction.note} ${t('Illustrative palette sample.')}`;
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 160 85'); svg.setAttribute('aria-hidden', 'true');
@@ -150,6 +153,7 @@
       shape('path', {d: 'M138 55v21m-7-10h14m-7-11l-3 8 3-2 3 2Z', fill: land, stroke: land, 'stroke-width': .8});
       shape('path', {d: 'M12 77h23m-23-2v4m23-4v4', fill: 'none', stroke: ink, 'stroke-width': 1});
       const label = doc.createElement('span'); label.textContent = t(names[direction.id] || direction.label);
+      label.dataset.i18n = names[direction.id] || direction.label;
       button.append(svg, label);
       button.addEventListener('click', () => choose(direction.id));
       container.append(button); buttons.set(direction.id, button);
@@ -256,7 +260,7 @@
       const select = node('render-art-direction'); if (!select || select.options.length) return;
       for (const id of ids) {
         const option = doc.createElement('option'); option.value = id;
-        option.textContent = t(DIRECTION_NAMES[id]); select.append(option);
+        option.textContent = t(DIRECTION_NAMES[id]); option.dataset.i18n = DIRECTION_NAMES[id]; select.append(option);
       }
     }
     function init() {

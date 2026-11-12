@@ -22,6 +22,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function importCandidatesModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
     const ENDPOINT = '/api/import-workshop/candidates';
     const COUNTS = Object.freeze([6, 9, 12]);
     const KIND = 'import';
@@ -363,7 +367,7 @@
             value: `${Math.round(Number(traits.largest_basin_pct) || 0)}%`,
             tip: t('Share of the land that drains into the largest river basin') },
           { label: t('High ground inland'), short: t('inland'),
-            value: `${Number(traits.high_ground_inland_km || 0).toLocaleString()} km`,
+            value: `${deviceNumber(Number(traits.high_ground_inland_km || 0))} km`,
             tip: t('How far from the sea the highest ground rises, on average') },
         ];
       }
@@ -377,7 +381,7 @@
         }
         if (check.metric === 'largest_basin_pct') return t('{low}–{high}% of the land', { low, high });
         if (check.metric === 'high_ground_inland_km') {
-          return t('{low}–{high} km from the sea', { low: low.toLocaleString(), high: high.toLocaleString() });
+          return t('{low}–{high} km from the sea', { low: deviceNumber(low), high: deviceNumber(high) });
         }
         return String(check.target || '');
       }
@@ -481,7 +485,7 @@
         const rows = [
           [t('Mountain ranges'), card => String(Number(card.traits?.ranges) || 0)],
           [t('Largest river basin'), card => `${Math.round(Number(card.traits?.largest_basin_pct) || 0)}%`],
-          [t('High ground inland'), card => `${Number(card.traits?.high_ground_inland_km || 0).toLocaleString()} km`],
+          [t('High ground inland'), card => `${deviceNumber(Number(card.traits?.high_ground_inland_km || 0))} km`],
           [t('High ground'), card => t(WHERE[card.traits?.high_ground_where] || 'centre')],
           [t('Seed'), card => String(card.seed)],
         ];

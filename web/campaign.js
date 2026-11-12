@@ -4,6 +4,10 @@
   if (root) root.AtlasCampaign = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   // Interface text in the reader's language (web/interface-language.js).
@@ -711,7 +715,7 @@ function renderCampaignEditor(campaign) {
     <label><input type="checkbox" data-campaign-lore-category="${escapeHtml(category.id)}"
       ${campaign.visible_lore_categories?.includes(category.id) ? 'checked' : ''}>
       <i style="--marker-colour:${escapeHtml(category.colour || '#e4b85f')}"></i>
-      <span>${escapeHtml(category.label)}</span><em>${Number(category.count || 0).toLocaleString()}</em></label>`
+      <span>${escapeHtml(category.label)}</span><em>${deviceNumber(Number(category.count || 0))}</em></label>`
   ).join('') || `<p class="side-note">${escapeHtml(t('No mapped lore is available.'))}</p>`;
 
   const secrets = campaignSecretFeatures();
@@ -1642,7 +1646,7 @@ async function saveTravelRouteToCampaign() {
         coordinates: result.route.coordinates,
         player_visible: true,
         source: 'travel_lab',
-        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${Math.round(result.distance_km).toLocaleString()} km; about ${result.travel_days} days.`
+        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${deviceNumber(Math.round(result.distance_km))} km; about ${result.travel_days} days.`
           + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
         weather,
         ...(road ? { road } : {}),

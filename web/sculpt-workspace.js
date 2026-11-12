@@ -2,6 +2,10 @@
 'use strict';
 const sculptWorkspaceMounts = new WeakMap();
 window.AtlasSculptWorkspace = {mount() {
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const node = id => document.getElementById(id);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -280,7 +284,7 @@ window.AtlasSculptWorkspace = {mount() {
     if (!disposed) showTask('settings');
   }, syncCount(count) {
     if (disposed) return;
-    tabCount.textContent = Number(count).toLocaleString();
+    tabCount.textContent = deviceNumber(Number(count));
     tabCount.hidden = !count;
     syncCompare(count);
   }, focusMap() {

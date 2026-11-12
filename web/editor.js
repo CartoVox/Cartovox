@@ -40,6 +40,13 @@ function editorDisplayUnit(kind, value, digits = 0, options = {}) {
   return window.AtlasUnits?.format(kind, value, { ...options, digits }) || '—';
 }
 
+// A figure as the reader's language writes it (web/formatting.js): an
+// English interface keeps the device's own, as toLocaleString() wrote it.
+function editorDeviceNumber(value, options) {
+  return (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
+}
+
 function editorEscapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -1517,7 +1524,7 @@ class MapEditor {
         .filter(op => op.enabled !== false && op.mode === 'stroke'
           && this.isWoodlandTool(op.tool)).length;
       const count = terrain + regions === 1 ? editorText('1 pending edit')
-        : editorText('{count} pending edits', { count: (terrain + regions).toLocaleString() });
+        : editorText('{count} pending edits', { count: editorDeviceNumber((terrain + regions)) });
       text = !woodland
         ? count
         : woodland === terrain + regions
@@ -3392,7 +3399,7 @@ class MapEditor {
         how, state });
       if (shares) {
         text += ` ${editorText('As built, its {km} km of boundary converge along {converge}%, pull apart along {diverge}% and slide past along {transform}%.', {
-          km: shares.km.toLocaleString(), converge: shares.converge, diverge: shares.diverge,
+          km: editorDeviceNumber(shares.km), converge: shares.converge, diverge: shares.diverge,
           transform: shares.transform })}`;
       }
     }
@@ -5420,7 +5427,7 @@ class MapEditor {
     const blob = cells < GROUND_MIN_ACROSS_CELLS;
     if (!blob && measure.cornerKm / cellKm >= GROUND_MIN_CORNER_CELLS) return null;
     const size = editorDisplayUnit('distance-km', cellKm, 0);
-    const count = cells < 3 ? (Math.round(cells * 10) / 10).toLocaleString() : Math.round(cells).toLocaleString();
+    const count = cells < 3 ? editorDeviceNumber((Math.round(cells * 10) / 10)) : editorDeviceNumber(Math.round(cells));
     let text;
     if (!blob) {
       text = editorText('This shape is about {cells} map cells across, too few for its {corners} corners; this world’s cells are about {size}, so its sides will round off.', {
@@ -5527,7 +5534,7 @@ class MapEditor {
     if (!host || !data) return;
     const changes = data.changes || {};
     const km2 = value => editorText('{count} thousand km²',
-      { count: Math.round(Math.abs(value) / 1000).toLocaleString() });
+      { count: editorDeviceNumber(Math.round(Math.abs(value) / 1000)) });
     const lines = [];
     if (changes.land_km2_change) {
       const area = km2(changes.land_km2_change);
@@ -8843,8 +8850,8 @@ class MapEditor {
         'length-m', value, 0, { sign: true });
       const values = { area: editorDisplayUnit('area-km2', measured.affected_area_km2, 0),
         low: signed(measured.minimum_change_m), high: signed(measured.maximum_change_m),
-        land: Number(measured.sea_to_land_cells || 0).toLocaleString(),
-        sea: Number(measured.land_to_sea_cells || 0).toLocaleString() };
+        land: editorDeviceNumber(Number(measured.sea_to_land_cells || 0)),
+        sea: editorDeviceNumber(Number(measured.land_to_sea_cells || 0)) };
       summary.textContent = (crossings
         ? editorText('{area} changed · {low} to {high} · {land} cells become land, {sea} become sea', values)
         : editorText('{area} changed · {low} to {high} · {land} cells become land, {sea} become sea (coastline unchanged)', values))
@@ -11181,7 +11188,7 @@ class MapEditor {
       ? editorText(bounds.crosses_antimeridian
         ? 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude across the date line.'
         : 'Authored footprint · {area} across {cells} saved cells · {south}° to {north}° latitude · {west}° to {east}° longitude.', {
-        area, cells: (footprint.cells || 0).toLocaleString(), south: editorUnsignedZero(bounds.south.toFixed(1)),
+        area, cells: editorDeviceNumber((footprint.cells || 0)), south: editorUnsignedZero(bounds.south.toFixed(1)),
         north: editorUnsignedZero(bounds.north.toFixed(1)), west: editorUnsignedZero(bounds.west.toFixed(1)),
         east: editorUnsignedZero(bounds.east.toFixed(1)) })
       : editorText('Authored footprint · {area}. Some changed edits have no recoverable saved-grid geometry.', { area }));
@@ -11228,7 +11235,7 @@ class MapEditor {
 
     const protection = local.protections || {};
     addText(details, 'local-regeneration-protection',
-      `${editorText('Protected elevation overlaps {count} changed-footprint cells.', { count: (protection.terrain?.overlap_cells || 0).toLocaleString() })} ${editorSaid(protection, 'statement')}`);
+      `${editorText('Protected elevation overlaps {count} changed-footprint cells.', { count: editorDeviceNumber((protection.terrain?.overlap_cells || 0)) })} ${editorSaid(protection, 'statement')}`);
     const provenance = addText(details, 'local-regeneration-provenance',
       editorText('Evidence {id} · {algorithm}.', { id: local.review_id, algorithm: local.provenance?.algorithm || editorText('boundary contract') }));
     provenance.title = editorText('Edit SHA-256 {digest}', { digest: local.provenance?.edit_digest_sha256 || editorText('unavailable') });

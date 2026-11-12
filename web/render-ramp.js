@@ -15,6 +15,10 @@
   if (root) root.AtlasRenderRamp = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function renderRampModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -34,7 +38,7 @@
       for (const stop of stops) {
         if (!Array.isArray(stop) || stop.length !== 2 || typeof stop[0] !== 'number' || !Number.isFinite(stop[0])
           || typeof stop[1] !== 'string' || !/^#[0-9a-f]{6}$/i.test(stop[1])) throw new Error(key === 'land' ? t('Each land stop is a height in metres and a six-digit colour.') : t('Each sea stop is a height in metres and a six-digit colour.'));
-        if (stop[0] < low || stop[0] > high) throw new Error(key === 'land' ? t('Land stops lie between {low} and {high} m.', {low: low.toLocaleString(), high: high.toLocaleString()}) : t('Sea stops lie between {low} and {high} m.', {low: low.toLocaleString(), high: high.toLocaleString()}));
+        if (stop[0] < low || stop[0] > high) throw new Error(key === 'land' ? t('Land stops lie between {low} and {high} m.', {low: deviceNumber(low), high: deviceNumber(high)}) : t('Sea stops lie between {low} and {high} m.', {low: deviceNumber(low), high: deviceNumber(high)}));
         if (clean.length && stop[0] <= clean[clean.length - 1][0]) throw new Error(key === 'land' ? t('Land stops must rise in height, each above the one before.') : t('Sea stops must rise in height, each above the one before.'));
         clean.push([stop[0], stop[1].toLowerCase()]);
       }

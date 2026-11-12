@@ -4,6 +4,10 @@
   if (root) root.AtlasChronicle = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -162,9 +166,9 @@
       || (typeof require === 'function' ? require('./map-annotations.js') : null);
     const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
     const formatKm = km => (typeof context.displayUnit === 'function'
-      ? context.displayUnit('distance-km', km, 0) : `${Math.round(km).toLocaleString()} km`);
+      ? context.displayUnit('distance-km', km, 0) : `${deviceNumber(Math.round(km))} km`);
     const formatKm2 = km2 => (typeof context.displayUnit === 'function'
-      ? context.displayUnit('area-km2', km2, 0) : `${Math.round(km2).toLocaleString()} km²`);
+      ? context.displayUnit('area-km2', km2, 0) : `${deviceNumber(Math.round(km2))} km²`);
     /* What an event covers, from the same measurement every mark shares. */
     function eventMeasure(event) {
       const geometry = event.geometry || {};

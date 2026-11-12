@@ -14,6 +14,10 @@
   else root.AtlasSettingMapPreview = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function settingMapPreviewModule(root) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   const CACHE = 24;
   const t = (key, values = {}) => root.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
@@ -55,7 +59,7 @@
     const choice = (field?.choices || []).find(row => String(row.value) === String(value));
     if (choice) return t(choice.label);
     if (typeof value === 'boolean') return t(value ? 'On' : 'Off');
-    if (typeof value === 'number') return value.toLocaleString(undefined, { maximumFractionDigits: 3, signDisplay: 'negative' });
+    if (typeof value === 'number') return deviceNumber(value, { maximumFractionDigits: 3, signDisplay: 'negative' });
     return String(value);
   }
 

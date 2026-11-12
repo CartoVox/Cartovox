@@ -14,6 +14,10 @@
   if (root) root.AtlasManuscriptPanels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptPanelsModule(Text, Design) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   const { chapterOutline, replaceAllLiteral, formatWords, styleToCss, SIDE_TABS, ZOOM_LEVELS } = Text;
 
@@ -695,7 +699,7 @@
     // A count in a whole message, the one and the many each its own, so
     // every language words the number its way.
     function counted(count, one, many) {
-      return Number(count) === 1 ? t(one) : t(many, { count: Number(count).toLocaleString() });
+      return Number(count) === 1 ? t(one) : t(many, { count: deviceNumber(Number(count)) });
     }
 
     function findingById(id) {
@@ -827,7 +831,7 @@
         const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
         parts.push(`<p class="manuscript-checks-status" role="status"><strong>${escapeHtml(coverage.complete ? t('Checks completed') : t('Checks are incomplete'))}</strong>${missing.length ? ` · ${escapeHtml(counted(missing.length, '1 check could not run.', '{count} checks could not run.'))}` : ''}</p>`);
         const status = { checked: t('Checked'), not_applicable: t('Nothing eligible'), unavailable: t('Not checked'), failed: t('Failed') };
-        parts.push(`<details class="manuscript-checks-kept"><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${escapeHtml(t('{count} examined', { count: Number(row.checked).toLocaleString() }))}` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
+        parts.push(`<details class="manuscript-checks-kept"><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${escapeHtml(t('{count} examined', { count: deviceNumber(Number(row.checked)) }))}` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
       }
       parts.push(`<p class="manuscript-checks-summary">${escapeHtml(counted(shown, '1 finding', '{count} findings'))} · `
         + `${escapeHtml(counted(totals.unresolved_links || 0, '1 unresolved reference', '{count} unresolved references'))} · `
@@ -851,11 +855,11 @@
         if (chapter.suggested_words) {
           const say = globalThis.AtlasInterfaceLanguage?.t;
           const line = '{count} suggested words are checked once they are accepted.';
-          parts.push(`<p class="manuscript-checks-item ms-checks-suggested">${escapeHtml(say ? say(line, { count: Number(chapter.suggested_words).toLocaleString() })
-            : line.replace('{count}', Number(chapter.suggested_words).toLocaleString()))}</p>`);
+          parts.push(`<p class="manuscript-checks-item ms-checks-suggested">${escapeHtml(say ? say(line, { count: deviceNumber(Number(chapter.suggested_words)) })
+            : line.replace('{count}', deviceNumber(Number(chapter.suggested_words))))}</p>`);
         }
         if (chapter.below_target) {
-          parts.push(`<p class="manuscript-checks-item">${escapeHtml(t('{words} of a {target}-word target.', { words: formatWords(chapter.words), target: Number(chapter.target_words).toLocaleString() }))}</p>`);
+          parts.push(`<p class="manuscript-checks-item">${escapeHtml(t('{words} of a {target}-word target.', { words: formatWords(chapter.words), target: deviceNumber(Number(chapter.target_words)) }))}</p>`);
         }
         for (const link of chapter.unresolved_links || []) {
           const meant = (link.suggestions || []).map(title => `<span class="manuscript-wikilink">${escapeHtml(title)}</span>`);

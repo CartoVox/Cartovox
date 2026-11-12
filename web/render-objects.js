@@ -5,6 +5,10 @@
   if (root) root.AtlasRenderObjects = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -2790,7 +2794,7 @@
       const world=globalThis.state?.activeWorldData||{};
       return [world.planet_radius_km,world.manifest?.resolved_config?.radius_km,world.summary?.planet?.radius_km].map(Number).find(v=>Number.isFinite(v)&&v>0)||6371;
     }
-    const kmText=km=>km==null?'not checked':km<10?`${km.toFixed(1)} km`:`${Math.round(km).toLocaleString()} km`;
+    const kmText=km=>km==null?'not checked':km<10?`${km.toFixed(1)} km`:`${deviceNumber(Math.round(km))} km`;
     function calibrationFrame(c){
       if(c.version!==2)return 'Plate Carrée';
       const meridian=`central meridian ${Math.abs(c.central_lon)===180?'180°':`${c.central_lon}°`}`;

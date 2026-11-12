@@ -14,6 +14,10 @@
   if (root) root.AtlasMapHoverReading = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -38,7 +42,9 @@
   function formatCoordinate(lat, lon) {
     const ns = lat >= 0 ? 'N' : 'S';
     const ew = lon >= 0 ? 'E' : 'W';
-    return `${Math.abs(lat).toFixed(1)}°${ns} ${Math.abs(lon).toFixed(1)}°${ew}`;
+    // In the reader's decimal mark (web/formatting.js); compass letters stay.
+    const decimal = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
+    return `${decimal(Math.abs(lat).toFixed(1))}°${ns} ${decimal(Math.abs(lon).toFixed(1))}°${ew}`;
   }
 
   // Interface text in the reader's language (web/interface-language.js).
@@ -103,7 +109,7 @@
     if (kind === 'drainage') {
       const parts = [];
       if (reading.drainage_km2 != null && reading.land) {
-        parts.push(t('{value} km² drains through here', { value: Math.round(reading.drainage_km2).toLocaleString() }));
+        parts.push(t('{value} km² drains through here', { value: deviceNumber(Math.round(reading.drainage_km2)) }));
       }
       if (reading.biome) parts.push(reading.biome.name);
       return parts.join(' · ');

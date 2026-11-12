@@ -22,6 +22,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function deepTimeViewerModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
     /* The same colours as the plate painter (geologic-history.js) and the
        plates view (world/geologic_history_eras.py PLATE_COLOURS). */
@@ -171,11 +175,11 @@
       const lat = `${Math.abs(probe.lat).toFixed(0)}°${probe.lat >= 0 ? 'N' : 'S'}`;
       const lon = `${Math.abs(probe.lon).toFixed(0)}°${probe.lon >= 0 ? 'E' : 'W'}`;
       const title = `${say(SURFACES[probe.surface] || probe.surface)} · ${lat} ${lon}`;
-      const height = Math.round(probe.elevation_m).toLocaleString(undefined, { signDisplay: 'negative' });
+      const height = deviceNumber(Math.round(probe.elevation_m), { signDisplay: 'negative' });
       lines.push(probe.elevation_m > 0
         ? say('{height} m above the era’s sea.', { height })
-        : say('{depth} m below the era’s sea.', { depth: Math.round(-probe.elevation_m).toLocaleString() }));
-      const age = Math.round(probe.rock_age_myr).toLocaleString();
+        : say('{depth} m below the era’s sea.', { depth: deviceNumber(Math.round(-probe.elevation_m)) }));
+      const age = deviceNumber(Math.round(probe.rock_age_myr));
       const thickness = Math.round(probe.thickness_km);
       lines.push(probe.crust === 'continental'
         ? say('Continental crust {thickness} km thick; its rock is {age} million years old.', { thickness, age })
@@ -185,9 +189,9 @@
       if (probe.crust === 'continental' && shelf >= FOSSIL_SHELF_MYR) {
         lines.push(warm >= FOSSIL_SHELF_MYR
           ? say('Under a shallow sea for {years} million years, {warm} of them warm: limestone and fossil beds.',
-            { years: shelf.toLocaleString(), warm: warm.toLocaleString() })
+            { years: deviceNumber(shelf), warm: deviceNumber(warm) })
           : say('Under a shallow sea for {years} million years: fossil-bearing beds.',
-            { years: shelf.toLocaleString() }));
+            { years: deviceNumber(shelf) }));
       }
       const ores = (probe.ore_belts || []).filter(key => ORE_NAMES[key]);
       if (ores.length) {
@@ -197,7 +201,7 @@
       if (event && EVENT_STORIES[event.kind]) {
         const before = Math.round(Number(event.before_era_myr) || 0);
         const when = before < 1 ? say('during this era')
-          : say('{years} million years before this era', { years: before.toLocaleString() });
+          : say('{years} million years before this era', { years: deviceNumber(before) });
         lines.push(say(EVENT_STORIES[event.kind], { when }));
       } else {
         lines.push(say('Nothing has reshaped this crust since the history began.'));
@@ -215,7 +219,7 @@
         : say('Carried by plate {plate} at {speed} cm a year.',
           { plate: probe.plate, speed: Number(probe.speed_cm_yr).toFixed(1) }));
       lines.push(say('Climate then: {temperature}, {rain} mm of rain a year.',
-        { temperature: temperature(probe.temperature_c), rain: Math.round(probe.precipitation_mm).toLocaleString() }));
+        { temperature: temperature(probe.temperature_c), rain: deviceNumber(Math.round(probe.precipitation_mm)) }));
       return { title, lines, story: probeStory(probe, say) };
     }
 
@@ -231,8 +235,8 @@
         const first = Number(row.from_myr) === 0 && Number(row.to_myr) === 0;
         const when = first ? say('before the history began')
           : to < 1 && from < 1 ? say('during this era')
-          : from > to ? say('{from}–{to} million years before this era', { from: from.toLocaleString(), to: to.toLocaleString() })
-            : say('{years} million years before this era', { years: to.toLocaleString() });
+          : from > to ? say('{from}–{to} million years before this era', { from: deviceNumber(from), to: deviceNumber(to) })
+            : say('{years} million years before this era', { years: deviceNumber(to) });
         return say('{event}, {when}.', { event: say(EPISODE_NAMES[row.kind]), when });
       });
       if (probe.history_complete === false) story.unshift(say('Older episodes are beyond what this crust remembers.'));

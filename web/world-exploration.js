@@ -12,6 +12,10 @@
   if (root) root.AtlasWorldExploration = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function worldExplorationModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -408,7 +412,7 @@
           <i class="${category.geometry === 'line' ? 'is-route' : ''}"
              style="--marker-colour:${escapeHtml(category.colour)}"></i>
           <span>${escapeHtml(category.label)}</span>
-          <em>${Number(category.count || 0).toLocaleString()}</em>
+          <em>${deviceNumber(Number(category.count || 0))}</em>
         </label>`).join('');
       // Hotspots are the author's navigation and show with or without the
       // Landmarks overlay; everything else follows it and its filters.

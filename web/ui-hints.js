@@ -674,6 +674,8 @@
        English; they are relabelled whenever the language arrives or changes. */
     function onLanguage() {
       doc.querySelectorAll('.hint-mark').forEach(mark => mark.setAttribute('aria-label', t('Explain')));
+      // A tip on screen was said when it opened: say it again in the new language.
+      if (tipOwner && tip?.classList.contains('is-visible')) fillTip(tipOwner, tipTextFor(tipOwner));
     }
 
     function init() {

@@ -5,6 +5,10 @@
   if (root) root.AtlasVoxels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   /* Save PNG draws the view this many pixels across. */
   const PICTURE_WIDTH = 3840;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
@@ -510,7 +514,7 @@
       else if (isPlanet()) distance = Math.max(distance, result.radius + result.max + 2);
       if (selection) showSelection(selection);
       $('stats').textContent = t(result.surface === 'voxel' ? '{width} × {height} samples · {faces} exposed faces. Source: {sourceWidth} × {sourceHeight} cells.' : '{width} × {height} samples · {faces} triangles. Source: {sourceWidth} × {sourceHeight} cells.',
-        {width: data.width, height: data.height, faces: result.faces.toLocaleString(), sourceWidth: data.source_width, sourceHeight: data.source_height})
+        {width: data.width, height: data.height, faces: deviceNumber(result.faces), sourceWidth: data.source_width, sourceHeight: data.source_height})
         + ' ' + (region ? t('Regional view.') : t('Whole world.'));
       detailNote();
       $('legend').textContent = legends[$('mode').value] || '';
@@ -528,7 +532,7 @@
       $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
       if (data.width * data.height > 512 * 512 || meshData?.columns > 512 * 512) { discardTerrain(); invalidate(); }
-      status(t('Building {width} × {height} terrain…', {width: data.width.toLocaleString(), height: data.height.toLocaleString()}));
+      status(t('Building {width} × {height} terrain…', {width: deviceNumber(data.width), height: deviceNumber(data.height)}));
       const current = () => token === generation && dialog.open && !contextLost;
       const finish = result => {
         if (!current()) return;
@@ -609,8 +613,8 @@
       const f = data.fields, i = cell.index;
       const waterKind = t(f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land');
       $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: unsignedZero(cell.lat.toFixed(2)), lon: unsignedZero(cell.lon.toFixed(2))}) + '\n'
-        + `${f.elevation[i].toLocaleString(undefined, {signDisplay: 'negative'})} m · ${data.biomes[f.biome_id[i]].name}\n`
-        + t('{temperature} °C · {rain} mm/year', {temperature: unsignedZero(f.temp_annual[i].toFixed(1)), rain: Math.round(f.precip_annual[i]).toLocaleString()}) + '\n'
+        + `${deviceNumber(f.elevation[i], {signDisplay: 'negative'})} m · ${data.biomes[f.biome_id[i]].name}\n`
+        + t('{temperature} °C · {rain} mm/year', {temperature: unsignedZero(f.temp_annual[i].toFixed(1)), rain: deviceNumber(Math.round(f.precip_annual[i]))}) + '\n'
         + `${waterKind}${f.realm[i] >= 0 ? ` · ${t('Territory {number}', {number: f.realm[i] + 1})}` : ''}`;
       $('region').disabled = false;
       disposeObject(marker);

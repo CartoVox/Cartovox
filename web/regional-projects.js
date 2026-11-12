@@ -4,6 +4,10 @@
   if (root) root.AtlasRegionalProjects = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionalProjectsModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -32,7 +36,7 @@
       || (typeof require === 'function' ? require('./map-annotations.js') : null);
     const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
     const formatKm = km => (typeof context.displayUnit === 'function'
-      ? context.displayUnit('distance-km', km, 0) : `${Math.round(km).toLocaleString()} km`);
+      ? context.displayUnit('distance-km', km, 0) : `${deviceNumber(Math.round(km))} km`);
     // A refinement's cell: one decimal below ten (1.7 km, not 2 km).
     const formatCellKm = km => (typeof context.displayUnit === 'function'
       ? context.displayUnit('distance-km', km, km < 10 ? 1 : 0) : `${Number(km).toFixed(km < 10 ? 1 : 0)} km`);

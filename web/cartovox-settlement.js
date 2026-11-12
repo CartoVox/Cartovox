@@ -26,6 +26,10 @@ import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg,blankRoadAng
 import {CASTLE_STYLES,CASTLE_MOATS,plannerKind,villagePlan,castleRequest,resolveCastle,planCastle,offsetConvex,entersRing} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
+// A figure as the reader's language writes it (web/formatting.js): an
+// English interface keeps the device's own, as toLocaleString() wrote it.
+const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+  ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 export {waterReport} from './cartovox-settlement-water.js';
 export const VERSION='4.2.0';
@@ -1042,7 +1046,7 @@ export function generate(input,options={}){
  farming.plots=fields;
  const agriculture=agricultureReport(recipe,objects);
  // Not a failure: the sheet deliberately draws the near fields and reports the rest.
- if(!agriculture.target_met)warnings.push(note('This sheet draws {drawn} ha of the {needed} ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.',{drawn:Math.round(agriculture.drawn_hectares).toLocaleString(),needed:Math.round(agriculture.required_hectares).toLocaleString()}));
+ if(!agriculture.target_met)warnings.push(note('This sheet draws {drawn} ha of the {needed} ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.',{drawn:deviceNumber(Math.round(agriculture.drawn_hectares)),needed:deviceNumber(Math.round(agriculture.required_hectares))}));
 
  const biome=land.biome;
  const species=({desert:['acacia','acacia','palm','deadtree'],tundra:['pine','pine','birch','cypress'],tropical:['palm','palm','oak','willow'],coastal:['pine','palm','oak','poplar'],steppe:['acacia','birch','poplar']})[biome]||['oak','oak','birch','pine','willow','poplar'];

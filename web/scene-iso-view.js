@@ -13,6 +13,10 @@
    the tavern to its best corner finds it there next time. */
 (function (root) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const iso = root.AtlasSceneIso, kit = root.AtlasSceneIsoKit;
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => root.AtlasInterfaceLanguage?.t?.(key, values)
@@ -378,8 +382,8 @@
         root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);
         exportStatus.dataset.width = String(result.width);
         exportStatus.dataset.height = String(result.height);
-        exportStatus.textContent = t('Exported {width} × {height} px, seen from the {corner}, in {seconds} s.', {width: result.width.toLocaleString(),
-          height: result.height.toLocaleString(), corner: cornerWord(result.corner), seconds: (result.ms / 1000).toFixed(1)})
+        exportStatus.textContent = t('Exported {width} × {height} px, seen from the {corner}, in {seconds} s.', {width: deviceNumber(result.width),
+          height: deviceNumber(result.height), corner: cornerWord(result.corner), seconds: (result.ms / 1000).toFixed(1)})
           + (result.fogged ? ' ' + t('The fog is on it, as the players see it.') : '');
       } catch (error) {
         exportStatus.textContent = error.message;

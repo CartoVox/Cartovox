@@ -15,6 +15,10 @@
   if (root) root.AtlasManuscriptText = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptTextModule(Design, Prose) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -318,7 +322,7 @@
   }
 
   function formatWords(count) {
-    const words = Number(count || 0).toLocaleString();
+    const words = deviceNumber(Number(count || 0));
     return count === 1 ? t('{count} word', { count: words }) : t('{count} words', { count: words });
   }
 

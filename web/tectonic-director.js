@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function tectonicDirectorModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
@@ -1004,7 +1008,7 @@
               simulated: 'Simulated' }[kind]))}</span>`).join('')}</p>
           ${read.length ? `<ul class="director-edge-list">${read.map(row => `<li class="is-${row.main}">${escapeHtml(t(
             EDGE_WORDS[row.main], { first: row.first?.name || '', second: row.second?.name || '',
-              share: Math.round(row.share * 100), km: Number(row.edge.length_km || 0).toLocaleString() }))}</li>`).join('')}</ul>` : ''}
+              share: Math.round(row.share * 100), km: deviceNumber(Number(row.edge.length_km || 0)) }))}</li>`).join('')}</ul>` : ''}
           ${waiting ? `<p class="director-guide-waiting">${escapeHtml(waiting === 1
             ? t('1 shared edge waits on a simulated motion.')
             : t('{count} shared edges wait on a simulated motion.', { count: waiting }))}</p>` : ''}
@@ -1744,7 +1748,7 @@
           finite(row.approx_length_km) ? t('about {length} km', { length: number(row.approx_length_km) }) : '',
           finite(row.median_relative_speed_cm_per_year)
             ? t('moving about {speed} cm a year', {
-              speed: speed.toLocaleString(undefined, { maximumFractionDigits: 1 }) }) : '',
+              speed: deviceNumber(speed, { maximumFractionDigits: 1 }) }) : '',
         ].filter(Boolean).join(' · ');
         return `<li class="director-boundary"><strong>${escapeHtml(guide ? t(guide.name) : row.type)}</strong>${
           guide ? ` <span class="director-boundary-type">(${escapeHtml(t(row.type))})</span>` : ''}${
@@ -1756,7 +1760,7 @@
       function renderSavedTectonics(saved, worldId) {
         const host = doc.getElementById?.('director-world-tectonics');
         if (!host || !saved) return;
-        const number = value => finite(value) ? Number(value).toLocaleString() : 'Not saved';
+        const number = value => finite(value) ? deviceNumber(Number(value)) : 'Not saved';
         const plates = saved.plates || [];
         const boundaries = (saved.boundaries || []).filter(row => row.cells > 0);
         const scope = saved.model_scope || {};

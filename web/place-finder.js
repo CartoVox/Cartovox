@@ -10,7 +10,7 @@
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
+    ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js).

@@ -14,6 +14,10 @@
   if (root) root.AtlasTownServices = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function townServicesModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
@@ -97,7 +101,7 @@
     const line = row => `<tr><td class="society-num">${row.count > 1 ? escape(row.count) : ''}</td>
       <td>${escape(sayAll(row.what))}${row.names?.length ? `<br><span class="side-note">${escape(row.names.join(', '))}</span>` : ''}</td>
       <td class="side-note">${escape(sayAll(row.why))}</td></tr>`;
-    const people = t('about {count} people', { count: Number(sheet.people).toLocaleString() });
+    const people = t('about {count} people', { count: deviceNumber(Number(sheet.people)) });
     const realm = sheet.realm ? ` · ${escape(sheet.realm.name)}` : '';
     const faith = sheet.faith?.written ? '' : `<p class="side-note">${escape(t('The realm’s faith is not written yet; name it in the lore editor and the temples take its name.'))}</p>`;
     body.innerHTML = `<p><strong>${escape(sayAll(sheet.size))}</strong>, ${escape(people)}${realm}${sheet.tongue_label ? ` · ${escape(sheet.tongue_label)}` : ''}</p>

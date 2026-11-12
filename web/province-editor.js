@@ -11,6 +11,10 @@
   if (root) root.AtlasProvinceEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function provinceEditorModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -82,7 +86,7 @@
     let turn = 0;
     const lore = () => state.activeWorldData?.lore || null;
     const status = text => { const line = node('le-provinces-status'); if (line) line.textContent = text; };
-    const km2 = value => `${Math.round(Number(value) || 0).toLocaleString()} km²`;
+    const km2 = value => `${deviceNumber(Math.round(Number(value) || 0))} km²`;
     const depthNow = () => Number(state.loreOverrides?.provinces?.depth || 1) || 1;
     // A realm's own depth, or the world's when it has none.
     const realmDepth = realm => Number(state.loreOverrides?.provinces?.realm_depths?.[realm?.id]) || depthNow();

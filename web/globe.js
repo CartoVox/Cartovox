@@ -1103,7 +1103,9 @@ class PlanetGlobe {
     // A hair west of the meridian is still the meridian, not "0.0°W".
     if (Math.abs(lon) < 0.05) lon = 0;
     if (Math.abs(lat) < 0.05) lat = 0;
-    const text = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}${tail}`;
+    // In the reader's decimal mark (web/formatting.js); compass letters stay.
+    const decimal = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
+    const text = `${decimal(Math.abs(lat).toFixed(1))}°${lat >= 0 ? 'N' : 'S'}  ${decimal(Math.abs(lon).toFixed(1))}°${lon >= 0 ? 'E' : 'W'}${tail}`;
     // Called every frame the planet spins; an unchanged line is not rewritten.
     if (hud.textContent !== text) hud.textContent = text;
   }

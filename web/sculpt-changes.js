@@ -28,6 +28,10 @@
   if (root) root.AtlasSculptChanges = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function sculptChanges(root) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   const SVG = 'http://www.w3.org/2000/svg';
   /* While a stroke is painted, the layers follow it at most this often. */
@@ -281,7 +285,7 @@
       this.bar.hidden = !count;
       if (!count) return;
       this.count.textContent = count === 1 ? t('1 pending edit, outlined on the map')
-        : t('{count} pending edits, outlined on the map', { count: count.toLocaleString() });
+        : t('{count} pending edits, outlined on the map', { count: deviceNumber(count) });
       this.count.dataset.count = String(count);
     }
 

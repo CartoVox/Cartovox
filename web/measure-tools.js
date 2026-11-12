@@ -19,6 +19,10 @@
   if (root) root.AtlasMeasureTools = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function measureToolsModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const language = () => globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
@@ -39,7 +43,7 @@
     const redraw = context.redraw || (() => {});
     const formatDistance = context.formatDistance || (km => `${Math.round(km)} km`);
     const formatArea = context.formatArea || (km2 => `${Math.round(km2)} km²`);
-    const formatHeight = context.formatHeight || (m => `${Math.round(m).toLocaleString()} m`);
+    const formatHeight = context.formatHeight || (m => `${deviceNumber(Math.round(m))} m`);
     let dialog = null;
     let profile = null;      // {item, reading, exaggeration}
     let sight = null;        // the viewshed read for the selected measurement
@@ -309,7 +313,7 @@
         dialog.querySelector('#terrain-profile-facts').innerHTML = facts.join('');
         const widths = reading.rivers.map(river => river.width_m).filter(Number.isFinite);
         dialog.querySelector('#terrain-profile-rivers').textContent = widths.length
-          ? t('The widest river crossed is about {width} m across at bankfull.', {width: Math.round(Math.max(...widths)).toLocaleString()})
+          ? t('The widest river crossed is about {width} m across at bankfull.', {width: deviceNumber(Math.round(Math.max(...widths)))})
           : '';
         const select = dialog.querySelector('#terrain-profile-exaggeration');
         select.innerHTML = reading.exaggerations.map(value =>

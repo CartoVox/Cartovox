@@ -11,6 +11,10 @@
   if (root) root.AtlasManuscriptBinder = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptBinderModule(Text) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   const { wordCount, formatWords, STATUS_LABELS, bookParts, partLine } = Text;
   // The interface's words where a catalogue is loaded: a Part divider's
@@ -215,7 +219,7 @@
       const count = Number(plan.chapter_count) || chapters.length;
       const words = Number(plan.word_count) || 0;
       const shown = chapters.slice(0, 8).map(
-        row => `  ${row.title} · ${t('{count} words', { count: Number(row.words).toLocaleString() })}`);
+        row => `  ${row.title} · ${t('{count} words', { count: deviceNumber(Number(row.words)) })}`);
       if (count > shown.length) shown.push(`  ${t('… and {count} more', { count: count - shown.length })}`);
       const destination = intoBook
         ? t('It is added to “{title}”, after the chapter you have open.', { title: intoBook.title })
@@ -232,7 +236,7 @@
         title: count === 1
           ? t('One chapter from {file}', { file: file.name })
           : t('{count} chapters from {file}', { count, file: file.name }),
-        description: `${shown.join('\n')}\n\n${t('{count} words in all.', { count: words.toLocaleString() })} `
+        description: `${shown.join('\n')}\n\n${t('{count} words in all.', { count: deviceNumber(words) })} `
           + `${destination} ${t('The original is kept.')}${unsplit}${warnings}`,
         confirmLabel: count === 1 ? t('Add chapter') : t('Import {count} chapters', { count }),
       });
@@ -729,7 +733,7 @@
         // its chapters' targets.
         const target = Number(book?.goals?.book_words || book?.target_words || 0);
         bookWords.textContent = book
-          ? (target ? t('{words} of {target}', { words: formatWords(book.words), target: target.toLocaleString() }) : formatWords(book.words))
+          ? (target ? t('{words} of {target}', { words: formatWords(book.words), target: deviceNumber(target) }) : formatWords(book.words))
           : '';
       }
       renderExportPresets();

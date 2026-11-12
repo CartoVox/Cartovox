@@ -25,9 +25,13 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
+  // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
+    ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -1890,7 +1894,7 @@
         const parts = [];
         if (data.km_per_cell) parts.push(t('{km} km per cell', { km: Number(data.km_per_cell).toFixed(1) }));
         if (data.shape) parts.push(t('{columns} × {rows} cells', { columns: data.shape[1], rows: data.shape[0] }));
-        if (data.river_cells) parts.push(t('{count} river cells', { count: data.river_cells.toLocaleString() }));
+        if (data.river_cells) parts.push(t('{count} river cells', { count: deviceNumber(data.river_cells) }));
         if (data.relief_gain_m) parts.push(t('relief +{metres} m', { metres: Math.round(data.relief_gain_m) }));
         if (data.bifurcation_ratio) {
           parts.push(t('Horton ratio {ratio} (Earth 3–5)', { ratio: Number(data.bifurcation_ratio).toFixed(1) }));

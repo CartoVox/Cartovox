@@ -2,6 +2,10 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreImport=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const Helpers=typeof module!=='undefined'&&module.exports?require('./shared-helpers.js'):globalThis.AtlasHelpers;
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -288,7 +292,7 @@
       if(report.search_truncated)target.append(element('p',t('The vault name index reached its limit. Duplicate and link checks may be incomplete.')));
       if(report.source_label)target.append(element('p',t('{source} portable import: {count} pages reviewed.',{source:report.source_label,count:report.pages.length})));
       if(report.adapter_skipped?.length){const omitted=element('details',null);omitted.append(element('summary',t('{count} export members retained only in the original',{count:report.adapter_skipped.length})));const list=element('ul',null);for(const name of report.adapter_skipped)list.append(element('li',name));omitted.append(list);target.append(omitted);}
-      const sources=element('ul',null);for(const file of report.files)sources.append(element('li',t('{name} · {bytes} bytes',{name:file.name,bytes:file.bytes.toLocaleString()})));target.append(sources);
+      const sources=element('ul',null);for(const file of report.files)sources.append(element('li',t('{name} · {bytes} bytes',{name:file.name,bytes:deviceNumber(file.bytes)})));target.append(sources);
       const details=element('details',null);details.append(element('summary',t('What is preserved and what is not')),element('p',report.note));target.append(details);
     }
     /* An embed of one of the batch's own images becomes a trusted figure

@@ -785,8 +785,10 @@
         const lat = Number(point.lat).toFixed(1);
         const ns = Number(lat) >= 0 ? 'N' : 'S';
         const ew = Number(lon) >= 0 ? 'E' : 'W';
-        const coordinate = `${Math.abs(Number(lat))}°${ns} ${
-          Math.abs(Number(lon))}°${ew}`;
+        // In the reader's decimal mark (web/formatting.js); compass letters stay.
+        const decimal = figure => globalThis.AtlasFormatting?.localDecimal?.(String(figure)) ?? figure;
+        const coordinate = `${decimal(Math.abs(Number(lat)))}°${ns} ${
+          decimal(Math.abs(Number(lon)))}°${ew}`;
         return action ? `${coordinate} · ${action}` : coordinate;
       }
 

@@ -8,6 +8,10 @@
    this reports them back, after any hand edit, in the same illustrative
    terms as the land budget: planning assumptions, not a food simulation. */
 import {landPlan} from './cartovox-settlement-land.js';
+// A figure as the reader's language writes it (web/formatting.js): an
+// English interface keeps the device's own, as toLocaleString() wrote it.
+const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+  ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
 /* About 700 g of grain a day: 0.25 tonnes a person a year. */
 export const GRAIN_T_PER_PERSON_YEAR=.25;
@@ -71,11 +75,11 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.r
 export function foodSummary(report){
  if(!report||!report.population)return '';
  const parts=[];
- const grain={count:report.granaries,tonnes:Math.round(report.storage_tonnes).toLocaleString(),months:report.months_stored.toFixed(1),people:report.population.toLocaleString()};
+ const grain={count:report.granaries,tonnes:deviceNumber(Math.round(report.storage_tonnes)),months:report.months_stored.toFixed(1),people:deviceNumber(report.population)};
  if(report.granaries)parts.push(report.granaries===1?t('1 granary holds about {tonnes} t of grain, {months} months of bread for {people} people',grain)
   :t('{count} granaries hold about {tonnes} t of grain, {months} months of bread for {people} people',grain));
  else parts.push(t('No granary stores the town’s grain'));
- const mills={count:report.mills_drawn,per:PEOPLE_PER_MILL,needed:report.mills_needed.toLocaleString()};
+ const mills={count:report.mills_drawn,per:PEOPLE_PER_MILL,needed:deviceNumber(report.mills_needed)};
  if(report.mills_drawn)parts.push(report.mills_drawn===1?t('1 mill grinds it (a mill served about {per} people, so {needed} would stand across the whole catchment)',mills)
   :t('{count} mills grind it (a mill served about {per} people, so {needed} would stand across the whole catchment)',mills));
  const farms=report.irrigated_farms===1?t('1 farm'):t('{count} farms',{count:report.irrigated_farms});

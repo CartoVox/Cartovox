@@ -2,6 +2,10 @@
 (function attach(root,factory){'use strict';const api=Object.freeze(factory());
  if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasSkyObservatory=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
+ // A figure as the reader's language writes it (web/formatting.js): an
+ // English interface keeps the device's own, as toLocaleString() wrote it.
+ const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+   ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
@@ -281,7 +285,7 @@
    const pole=data.celestial_pole;
    const poleStar=row=>row?t('{name}, {distance}° from the pole',{name:row.name||t('Star {id}',{id:row.id}),distance:row.pole_distance_deg}):t('No bright star near the pole');
    const poleReading=!pole?'':reading('pole',t('Pole star'),poleStar(pole.north_star),[['South pole star',poleStar(pole.south_star)],
-    ...(pole.period_years>0?[['Axis wobble',t('{degrees}° round its cone, once every {years} years',{degrees:Math.round(pole.precession_deg),years:Math.round(pole.period_years).toLocaleString()})],
+    ...(pole.period_years>0?[['Axis wobble',t('{degrees}° round its cone, once every {years} years',{degrees:Math.round(pole.precession_deg),years:deviceNumber(Math.round(pole.period_years))})],
      ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:pole.next_north_star.years_from_now.toLocaleString(),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
    report.innerHTML=metrics([['Daylight',`${Number(data.local_daylight_hours).toFixed(1)} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+poleReading+history+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:

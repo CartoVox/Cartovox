@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function climateLabModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // The Climate panel (whole-planet rain and warmth) shares this
@@ -197,7 +201,7 @@
         }
         const label = t(row.label || 'Climate');
         const unit = maps.unit || row.unit || '';
-        const value = number => `${Number(number).toLocaleString(undefined, {maximumFractionDigits: 1, signDisplay: 'negative'})} ${unit}`;
+        const value = number => `${deviceNumber(Number(number), {maximumFractionDigits: 1, signDisplay: 'negative'})} ${unit}`;
         const legend = (scale, difference = false) => `<div class="climate-comparison-legend">
           <span class="climate-comparison-ramp" aria-hidden="true" style="background:linear-gradient(to right,${scale.colours.join(',')})"></span>
           <div><span>${escapeHtml(value(scale.min))}</span>${difference ? `<span>${escapeHtml(value(0))}</span>` : ''}<span>${escapeHtml(value(scale.max))}</span></div>
@@ -294,7 +298,7 @@
       function comparedValue(value, unit) {
         if (unit === 'share') {
           return t('{percent}% of the globe', {
-            percent: (Number(value) * 100).toLocaleString(undefined, { maximumFractionDigits: 1, signDisplay: 'negative' }) });
+            percent: deviceNumber((Number(value) * 100), { maximumFractionDigits: 1, signDisplay: 'negative' }) });
         }
         return displayMetricUnit(value, unit, 1);
       }
@@ -363,11 +367,11 @@
             ? t('A change from this world as built: +5 is warmer, −5 colder.')
             : value === null ? ''
               : t('This world now: {value}. Type the new value.', {
-                value: `${value.toLocaleString(undefined, { maximumFractionDigits: 6, signDisplay: 'negative' })}${UNITS[parameter] ?? ''}` });
+                value: `${deviceNumber(value, { maximumFractionDigits: 6, signDisplay: 'negative' })}${UNITS[parameter] ?? ''}` });
           note.textContent = [
             now,
             earth === undefined ? '' : t('Earth: {value}.', {
-              value: `${earth.toLocaleString(undefined, { maximumFractionDigits: 3 })}${UNITS[parameter] ?? ''}` }),
+              value: `${deviceNumber(earth, { maximumFractionDigits: 3 })}${UNITS[parameter] ?? ''}` }),
             MEANING[parameter] ? t(MEANING[parameter]) : '',
           ].filter(Boolean).join(' ');
         }

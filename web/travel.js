@@ -14,9 +14,13 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
   // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
+  // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
+    ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   // The result card's words in the reader's language (web/interface-language.js).
@@ -1647,7 +1651,7 @@
     function hoursText(hours) {
       const value = Number(hours) || 0;
       if (value < 1) return t('{minutes} minutes', { minutes: Math.max(1, Math.round(value * 60)) });
-      return t('{hours} hours', { hours: (Math.round(value * 10) / 10).toLocaleString() });
+      return t('{hours} hours', { hours: deviceNumber((Math.round(value * 10) / 10)) });
     }
 
     /* A planet journey's line under its title: how, when, to what end, and how many. */
@@ -1704,7 +1708,7 @@
 
     function daysText(days) {
       const value = Math.round((Number(days) || 0) * 10) / 10;
-      return value === 1 ? t('1 day') : t('{days} days', { days: value.toLocaleString() });
+      return value === 1 ? t('1 day') : t('{days} days', { days: deviceNumber(value) });
     }
 
     /* An itinerary's days and borders in words: "1 days resting · 0 realm
@@ -2014,7 +2018,7 @@
         ${isShip ? '' : `<div class="travel-analysis travel-logistics">
           <article><span class="eyebrow" data-i18n="Borders and toll pressure">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
           ${dated ? '<article><span class="eyebrow" data-i18n="Tolls and border delay">Tolls and border delay</span><p data-i18n="Unknown in this year. Current economic records do not establish past tolls or waiting times.">Unknown in this year. Current economic records do not establish past tolls or waiting times.</p></article>' : `<article><span class="eyebrow" data-i18n="Authoring budget">Authoring budget</span><ul>
-            <li><strong data-tip="An authoring budget, not a currency or a set tariff" data-i18n="Suggested toll burden">Suggested toll burden</strong><span>${escapeHtml(t('{units} trade units', { units: Number(tolls.suggested_trade_units || 0).toLocaleString() }))} · ${escapeHtml(pressureWord(tolls.pressure || 'none'))}</span></li>
+            <li><strong data-tip="An authoring budget, not a currency or a set tariff" data-i18n="Suggested toll burden">Suggested toll burden</strong><span>${escapeHtml(t('{units} trade units', { units: deviceNumber(Number(tolls.suggested_trade_units || 0)) }))} · ${escapeHtml(pressureWord(tolls.pressure || 'none'))}</span></li>
             <li><strong data-i18n="Likely border delay">Likely border delay</strong><span>${escapeHtml(t('{days} days', { days: Number(tolls.estimated_delay_days || 0).toLocaleString() }))}</span></li>
           </ul></article>`}
         </div>`}

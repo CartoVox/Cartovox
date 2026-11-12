@@ -64,6 +64,10 @@
   if (root) root.AtlasManuscript = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(parts) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
   const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting, Plotlines, Brew, Planning, Research } = parts;
 
@@ -567,10 +571,10 @@
       const say = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       words.textContent = (target
-        ? say('{words} of {target}', { words: formatWords(count), target: target.toLocaleString() })
+        ? say('{words} of {target}', { words: formatWords(count), target: deviceNumber(target) })
         : formatWords(count))
-        + (proposed ? ` · ${say('{count} suggested', { count: proposed.toLocaleString() })}` : '')
-        + (selectionShown() ? ` · ${say('{count} selected', { count: view.selectionWords.toLocaleString() })}` : '');
+        + (proposed ? ` · ${say('{count} suggested', { count: deviceNumber(proposed) })}` : '')
+        + (selectionShown() ? ` · ${say('{count} selected', { count: deviceNumber(view.selectionWords) })}` : '');
       // An empty title, not a removed one: the hint layer already took the
       // attribute away when it made the tooltip, so removing it again would
       // leave the previous chapter's figures on screen.
@@ -578,7 +582,7 @@
       const session = el(ids.session);
       if (session) {
         const change = count - Number(view.sessionStartWords || 0);
-        session.textContent = change ? say('Session {change}', { change: `${change > 0 ? '+' : ''}${change.toLocaleString()}` }) : '';
+        session.textContent = change ? say('Session {change}', { change: `${change > 0 ? '+' : ''}${deviceNumber(change)}` }) : '';
       }
     }
 
@@ -709,7 +713,7 @@
       if (history) {
         const copies = view.chapter.history || [];
         history.innerHTML = '<option value="" data-i18n="Earlier copies">Earlier copies</option>' + copies.map(row =>
-          `<option value="${escapeHtml(row.stamp)}">${escapeHtml(formatStamp(row.stamp))} · ${escapeHtml(t('{count} bytes', { count: Number(row.bytes).toLocaleString() }))}</option>`).join('');
+          `<option value="${escapeHtml(row.stamp)}">${escapeHtml(formatStamp(row.stamp))} · ${escapeHtml(t('{count} bytes', { count: deviceNumber(Number(row.bytes)) }))}</option>`).join('');
         history.disabled = copies.length === 0;
       }
       // This notice is the left pane's; the pane beside carries its own.

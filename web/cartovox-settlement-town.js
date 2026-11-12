@@ -20,6 +20,10 @@ import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND,HILL_STREET_MAX
 import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
+// A figure as the reader's language writes it (web/formatting.js): an
+// English interface keeps the device's own, as toLocaleString() wrote it.
+const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+  ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
@@ -399,7 +403,7 @@ export function planTown(recipe,options={}){
    if(trial.buildings.length>best.buildings.length*1.5){rescued={result:trial,alt};break;}
   }
   if(rescued){
-   notes.push(note('A {asked} plan cannot hold {people} people; this settlement uses a {alt} plan instead. Reduce the population to keep the {asked} plan.',{asked,people:b.population.toLocaleString(),alt:rescued.alt}));
+   notes.push(note('A {asked} plan cannot hold {people} people; this settlement uses a {alt} plan instead. Reduce the population to keep the {asked} plan.',{asked,people:deviceNumber(b.population),alt:rescued.alt}));
    best=rescued.result;best.radius=rescued.result.radius??radius;archetype=rescued.alt;
   }
  }
@@ -421,7 +425,7 @@ export function planTown(recipe,options={}){
  const lots=best.buildings.length;
  best.band=lots<=1200?'full':lots<=2500?'courses':lots<=9000?'plain':'massed';
  best.hillRadius=hillFor(best.radius);
- if(best.band==='massed')notes.push(note('This plan draws {count} buildings, so roofs are drawn as simple masses. Generation stays quick, but a sheet this dense is slow to display and to open in other software. Reduce the population or raise occupancy for a lighter map.',{count:lots.toLocaleString()}));
+ if(best.band==='massed')notes.push(note('This plan draws {count} buildings, so roofs are drawn as simple masses. Generation stays quick, but a sheet this dense is slow to display and to open in other software. Reduce the population or raise occupancy for a lighter map.',{count:deviceNumber(lots)}));
  best.notes=notes;
  best.archetype=archetype;
  best.target=target;

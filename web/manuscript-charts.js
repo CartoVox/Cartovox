@@ -12,6 +12,10 @@
   if (root) root.AtlasManuscriptCharts = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptChartsModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
@@ -44,8 +48,8 @@
   }
 
   function fmt(value, format) {
-    if (format === 'percent') return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
-    return Number(value).toLocaleString();
+    if (format === 'percent') return `${deviceNumber(Number(value), { maximumFractionDigits: 1 })}%`;
+    return deviceNumber(Number(value));
   }
 
   /* Column chart: one bar per row, e.g. the sentence-length tiers. */

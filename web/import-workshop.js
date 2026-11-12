@@ -8,9 +8,13 @@
   function importWorkshopModule() {
     'use strict';
     // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
+    // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps en-US's own "2,000".
     const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-      ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
+      ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // The workshop's words in the reader's language (web/interface-language.js).
@@ -1757,7 +1761,7 @@
               { first: row.between[0] + 1, second: row.between[1] + 1 }))}</p>`).join('')}
             ${read.length ? `<ul class="import-plate-edges">${read.map(row => `<li class="is-${row.main}">${escapeHtml(t(
               PLATE_EDGE_WORDS[row.main], { first: row.between[0] + 1, second: row.between[1] + 1,
-                share: Math.round(row.share * 100), km: Number(row.length_km || 0).toLocaleString() }))}</li>`).join('')}</ul>` : ''}
+                share: Math.round(row.share * 100), km: deviceNumber(Number(row.length_km || 0)) }))}</li>`).join('')}</ul>` : ''}
           </section>`;
       }
 

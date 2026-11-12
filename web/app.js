@@ -742,6 +742,10 @@ window.addEventListener('atlas:preferences-changed', event => {
   activeDisplayUnitSystem = next;
   refreshDisplayUnits();
 });;
+// A figure is written in the interface language's decimal mark
+// (web/formatting.js), so a language switch redraws the same figures a
+// unit switch does.
+window.addEventListener('atlas:interface-language-changed', () => refreshDisplayUnits());
 
 // ---------------------------------------------------------------------------
 // The app bridge (AtlasEditorBridge) and the generation dock's controls

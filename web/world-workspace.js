@@ -1124,6 +1124,9 @@
           viewSummary?.setAttribute('aria-label', t('Map appearance'));
           viewSummary?.nextElementSibling?.setAttribute?.('aria-label', t('Map appearance options'));
           doc.querySelector('.world-view-close')?.setAttribute('aria-label', t('Close Map appearance'));
+          // Each tool's scope line ("Edits the drawing · saved · version 1").
+          doc.querySelectorAll('.world-tool-ledge').forEach(ledge =>
+            renderScope(ledge, ledge.id.replace(/-scope$/, '')));
         });
         return true;
       }

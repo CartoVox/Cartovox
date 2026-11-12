@@ -17,6 +17,10 @@
   if (root) root.AtlasChronicleHistory = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleHistoryModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps the device's own, as toLocaleString() wrote it.
+  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -321,7 +325,7 @@
         const provenance = value => t({author: 'Authored', generated_suggestion: 'Suggested', legacy: 'Unverified legacy', scenario: 'Scenario'}[value] || 'Unverified');
         const groundField = value => t({suitability: 'settlement suitability', elevation: 'elevation', precip_annual: 'annual rainfall', drainage_km2: 'river drainage', resource_development_potential: 'resource potential', seasonal_rain: 'seasonal rainfall', lake: 'lake coverage'}[value] || value);
         const food = data.status?.food_balance;
-        const foodAmount = value => finite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 0}) : t('Unknown');
+        const foodAmount = value => finite(value) ? deviceNumber(value, {maximumFractionDigits: 0}) : t('Unknown');
         target.innerHTML += `<details class="history-starting-conditions"><summary data-i18n="Starting conditions">Starting conditions</summary><p>${escapeHtml(model.scope)}</p>`
           + (model.population ? `<details><summary data-i18n="Starting population">Starting population</summary><p>${escapeHtml(model.population.basis)}</p><p>${escapeHtml(t("{residents} reference residents, including {supported} supported by the connected region's harvest surplus.", {residents: foodAmount(model.population.reference_residents), supported: foodAmount(model.population.residents_with_import_support)}))}</p><p>${escapeHtml(model.population.limits)}</p></details>` : '')
           + (model.reach ? `<details><summary data-i18n="Political reach">Political reach</summary><p>${escapeHtml(model.reach.basis)}</p><p>${escapeHtml(model.reach.isolation)}</p><p>${escapeHtml(model.reach.limits)}</p></details>` : '')

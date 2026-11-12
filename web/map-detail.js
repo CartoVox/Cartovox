@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function mapDetailModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps the device's own, as toLocaleString() wrote it.
+    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -262,7 +266,7 @@
             : cellPixels >= 2
               ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
                 : 'One cell = {pixels} px, magnified', values)
-              : t('Whole world drawn {width} px wide', { width: drawn.width.toLocaleString() });
+              : t('Whole world drawn {width} px wide', { width: deviceNumber(drawn.width) });
           // A town plan on screen is designed, not simulated, and the line
           // says so in place of the grid's size.
           summary.textContent = state.mapTownPlansShown > 0
