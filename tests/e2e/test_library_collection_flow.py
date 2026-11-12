@@ -54,14 +54,18 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         'rows => rows.every(el => el.getBoundingClientRect().height <= 48 && !el.title)')
     starts = page.locator('.home-start-actions button').evaluate_all(
         'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
-    # Six ways in: one row of six from 1521 px at text scale 1, two even rows
-    # of three below it and at larger text; the longest label, "A region as
-    # its own world" (648c023d1), needs about 1,330 px of row at scale 1.
+    # Six ways in: one row from 1201 px at text scale 1, each card sized to
+    # its name, so a laptop's first screen reaches the author's other worlds
+    # (test_library_returning_flow); two even rows of three below it and at
+    # larger text.
     if atlas_page.viewport['width'] >= 1100:
         lines = len({round(item['y']) for item in starts})
-        one_row = atlas_page.viewport['width'] > 1520 and appearance[2] == 1
+        one_row = atlas_page.viewport['width'] > 1200 and appearance[2] == 1
         assert lines == (1 if one_row else 2)
-        assert max(item['width'] for item in starts) - min(item['width'] for item in starts) <= 1
+        if not one_row:
+            assert max(item['width'] for item in starts) - min(item['width'] for item in starts) <= 1
+        assert page.locator('.home-start-card strong').evaluate_all(
+            'labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)')
     if atlas_page.viewport['name'] == 'desktop' and count == 1:
         for width in (1440, 1920, 2560, 3282):
             page.set_viewport_size({'width': width, 'height': 1000})

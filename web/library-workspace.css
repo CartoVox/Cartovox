@@ -560,14 +560,23 @@
 }
 }
 
-/* Six equal cards need about 1,330 px of row for their longest label ("A
-   region as its own world", 146 px at text scale 1) on one line: a row of
-   six from 1521 px. Larger text needs more row than any breakpoint gives,
-   so there the cards stay three a row. */
-@media (min-width: 1521px) {
+/* A returning author's six ways in stand in one row from 1201 px at text
+   scale 1, each card as wide as its name and the row's spare room shared
+   out: two rows of three put the author's other worlds below the first
+   screen of a laptop (1280 x 720). Equal cards would need about 1,330 px
+   for "A region as its own world" on one line; sized to their names the six
+   need about 1,000. A name that still finds too little room (a longer
+   language) wraps inside its card; larger text keeps three a row. */
+@media (min-width: 1201px) {
 @layer workspaces {
   :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-actions {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(6, auto);
+  }
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card {
+    grid-template-columns: 20px auto;
+  }
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card::after {
+    display: none;
   }
 }
 }
