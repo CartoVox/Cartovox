@@ -121,7 +121,8 @@ import numpy as np
 #: (``held_channels``) where the World map's course runs straight.
 #: 25: a flat along the shore gathers its water to a few outlets on it
 #: (channel_wander.flat_courses ``waters``).
-SCHEMA_VERSION = 25
+#: 26: a relief plate's edge row and column are not darkened as coast.
+SCHEMA_VERSION = 26
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -2436,9 +2437,12 @@ def render_window(result: Mapping[str, Any], out_path: str,
             paving = BIOME_COLORS[BIOME_INDEX["built_ground"]].astype(float)
             rgb = np.where((np.asarray(built, dtype=bool) & land)[..., None],
                            paving * (0.42 + 0.78 * shade)[..., None], rgb)
-        coast = land & ~(
-            np.roll(land, 1, 0) & np.roll(land, -1, 0)
-            & np.roll(land, 1, 1) & np.roll(land, -1, 1))
+        # Padded with its own edge, not rolled: rolled, the plate's first
+        # row and column read the far edge's sea and were darkened as
+        # coast, a dark seam between two windows laid side by side.
+        around = np.pad(land, 1, mode="edge")
+        coast = land & ~(around[:-2, 1:-1] & around[2:, 1:-1]
+                         & around[1:-1, :-2] & around[1:-1, 2:])
         rgb = np.where(coast[..., None], rgb * 0.55, rgb)
         lake = drawn.get("lake")
         if lake is not None and np.any(lake):

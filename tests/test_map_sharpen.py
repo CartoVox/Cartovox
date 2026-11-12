@@ -232,6 +232,28 @@ def test_overlapping_windows_draw_the_same_ground_where_they_overlap():
     assert float(np.mean(first["biome_id"][a] == second["biome_id"][b])) > 0.95
 
 
+def test_a_plates_edges_are_not_drawn_as_coast(tmp_path):
+    """Tiles lie side by side: a relief plate whose first row and column
+    are land inland draws them as the land they are. Rolled round to the
+    far edge's sea they were darkened as coast, a dark seam between two
+    windows."""
+    from PIL import Image
+
+    fields = _hilly_fields()
+    # Land along the top row, sea along the bottom; land down the left
+    # column, sea down the right.
+    for bounds, axis in (((30.0, -50.0, -90.0, -70.0), 0), ((30.0, 2.0, 90.0, 110.0), 1)):
+        result = ds.downscale_window(fields, bounds=bounds, scale=2, seed=5)
+        land = result["land"] if axis == 0 else result["land"].T
+        assert land[0].all() and not land[-1].any()
+        target = tmp_path / "plate.png"
+        ds.render_window(result, str(target), pixels=256)
+        with Image.open(target) as image:
+            grey = np.asarray(image.convert("L"), dtype=float)
+        grey = grey if axis == 0 else grey.T
+        assert grey[0, 2:-2].mean() > 0.85 * grey[1:4, 2:-2].mean()
+
+
 def test_a_window_carries_the_biomes_of_its_refined_ground():
     """Each fine cell takes a biome its saved cell or a neighbour has, the
     tree line read off the fine relief; the sea is shelf or ocean by depth."""
