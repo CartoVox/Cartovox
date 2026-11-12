@@ -46,9 +46,12 @@
      redraw (the saved relief and biomes), the sheet's limit for a picture.
      `streetZoom` is the zoom at which the world's towns read street by
      street (map-town-plans.js); a tiled map may go that far in, a picture
-     never does. */
-  function maxZoomFor(view, streetZoom = null) {
-    if (!view?.resolution?.tiles) return MAX_ZOOM;
+     never does. `sharpened`: Sharpen as I zoom redraws the picture at the
+     screen's pixels however far in (web/map-sharpen.js ``deepens``: the
+     land views and the Settlement sheet), so it goes as deep as a tiled
+     map before its street scale. */
+  function maxZoomFor(view, streetZoom = null, sharpened = false) {
+    if (!view?.resolution?.tiles) return sharpened && view ? TILED_ZOOM : MAX_ZOOM;
     const street = finite(streetZoom, 0);
     return street > TILED_ZOOM ? street : TILED_ZOOM;
   }

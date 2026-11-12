@@ -400,13 +400,19 @@ def test_tiled_maps_zoom_deeper_than_saved_pictures():
           none: workspace.maxZoomFor(null),
           deep: workspace.zoomBy({zoom: 12, pan: {x: 0, y: 0}, factor: 4,
             maxZoom: workspace.maxZoomFor(tiled)}).zoom,
+          // A land view Sharpen as I zoom redraws for the screen goes deep.
+          sharpened: workspace.maxZoomFor(picture, null, true),
+          sharpened_none: workspace.maxZoomFor(null, null, true),
         }));
     """)
-    assert result == {"tiled": 64, "picture": 6, "none": 6, "deep": 48}
+    assert result == {"tiled": 64, "picture": 6, "none": 6, "deep": 48, "sharpened": 64,
+                      "sharpened_none": 6}
     # Every gesture asks the view for its limit; switching to a picture
     # brings a deep camera back to the picture's limit about the same centre.
     assert MAP_INTERACTIONS.count("maxZoom: maxZoom()") == 4
     # A tiled map with towns to read zooms on to street scale
     # (map-town-plans.js, tests/test_map_town_plans_module.py).
-    assert "workspace?.maxZoomFor?.(view, state.mapStreetZoom)" in MAP_CATALOG
-    assert "maxZoomFor?.(currentMapView(), state.mapStreetZoom)" in MAP_INTERACTIONS
+    assert "workspace?.maxZoomFor?.(view, state.mapStreetZoom," in MAP_CATALOG
+    assert "maxZoomFor?.(view, state.mapStreetZoom," in MAP_INTERACTIONS
+    assert MAP_CATALOG.count("AtlasMapSharpen?.instance?.deepens?.(view)") == 1
+    assert MAP_INTERACTIONS.count("AtlasMapSharpen?.instance?.deepens?.(view)") == 1

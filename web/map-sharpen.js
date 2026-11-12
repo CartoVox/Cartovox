@@ -343,6 +343,14 @@
       try { return win.localStorage.getItem(STORE_KEY) !== 'off'; } catch (_error) { return true; }
     }
 
+    /* Whether a view's picture is redrawn at the screen's pixels however
+       far in (the land views and the Settlement sheet; the relief and the
+       other tiled maps zoom deep on their own): the map may go as deep on
+       it as on a tiled map (web/map-workspace.js maxZoomFor). */
+    function deepens(view) {
+      return Boolean(enabled && view && VIEWS.includes(view.id));
+    }
+
     function setEnabled(on) {
       enabled = Boolean(on);
       try { win.localStorage.setItem(STORE_KEY, enabled ? 'on' : 'off'); } catch (_error) {
@@ -1423,7 +1431,7 @@
     }
 
     return Object.freeze({
-      init, dispose, sync, handles, reason, settled, setEnabled,
+      init, dispose, sync, handles, reason, settled, setEnabled, deepens,
       enabled: () => enabled,
       status: () => ({ ...status }),
       stats: () => ({ ...stats, cachedPlates: cache.size, cachedBytes: cacheBytes, shown: drawn.size,

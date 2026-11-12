@@ -179,7 +179,9 @@
       }
 
       function maxZoom() {
-        return workspace.maxZoomFor?.(currentMapView(), state.mapStreetZoom) ?? workspace.MAX_ZOOM;
+        const view = currentMapView();
+        return workspace.maxZoomFor?.(view, state.mapStreetZoom,
+          globalThis.AtlasMapSharpen?.instance?.deepens?.(view)) ?? workspace.MAX_ZOOM;
       }
 
       function currentMapIsInspectable() {

@@ -1383,7 +1383,8 @@
         };
         // A deep zoom on a tiled map is past what a saved picture can show;
         // keep the same centre at the picture's own limit.
-        const limit = workspace?.maxZoomFor?.(view, state.mapStreetZoom) ?? reset.zoom;
+        const limit = workspace?.maxZoomFor?.(view, state.mapStreetZoom,
+          globalThis.AtlasMapSharpen?.instance?.deepens?.(view)) ?? reset.zoom;
         if (reset.zoom > limit) {
           reset.pan = { x: reset.pan.x * limit / reset.zoom, y: reset.pan.y * limit / reset.zoom };
           reset.zoom = limit;
