@@ -5192,7 +5192,7 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-bar label { display: inline-flex; align-items: center; gap: var(--space-2); }
 #app .lexicon-bar label > span { color: var(--ink-3); font-size: var(--text-sm); }
 #app .lexicon-bar input[type="search"] { min-width: 14rem; }
-#app .lexicon-bar .lexicon-actions { margin-left: auto; display: inline-flex; gap: 6px; }
+#app .lexicon-bar .lexicon-actions { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; }
 #app .lexicon-tongue-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 14px 0 var(--space-1); }
 #app .lexicon-tongue-head h2 { margin: 0; font-size: var(--text-xl); }
 #app .lexicon-tongue-head .side-note { color: var(--ink-3); font-size: var(--text-sm); }
@@ -5250,6 +5250,9 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-forms summary { cursor: pointer; color: var(--ink); }
 #app .lexicon-forms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
 #app .lexicon-forms-grid label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+/* The Forms choice takes a row of its own and its words' width. */
+#app .lexicon-forms-grid label:first-child { grid-column: 1 / -1; align-items: flex-start; }
+#app .lexicon-forms-grid select { max-width: 100%; }
 #app .lexicon-forms .brief-actions { margin-top: var(--space-2); }
 }
 

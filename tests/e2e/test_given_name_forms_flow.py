@@ -86,3 +86,48 @@ def test_a_tongue_page_shows_forms_and_suggest_a_name_filters_by_them(atlas_page
     assert masculine and all(classify(name, forms) == 'masculine' for name in masculine), masculine
     picker.locator('[data-name-close]').click()
     expect(picker).to_have_count(0)
+
+
+def test_the_lexicon_writes_a_built_in_tongues_endings_and_the_forge_follows(atlas_page):
+    """A built-in tongue's endings, written in the Lexicon, are the ones the
+    name forge's Form choice gives; the fixture world predates the switch,
+    so its people keep their names until the author turns it on."""
+    from world.given_forms import cast_on, family_forms
+    page = atlas_page.page
+    world = atlas_page.server.data_root / "worlds" / WORLD_ID
+    _seed_vahlen(world)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "lexicon")
+    lexicon = page.locator("[data-lexicon]")
+    expect(lexicon.locator("[data-lexicon-family]")).to_contain_text("Vahlen")
+    box = lexicon.locator("[data-lexicon-forms]")
+    box.locator("summary").click()
+    # The fields show the tongue's own endings until the author writes any.
+    feminine = box.locator('[data-lexicon-forms-field="feminine"]')
+    expect(feminine).to_have_value("")
+    assert feminine.get_attribute("placeholder")
+    feminine.fill("hild")
+    box.get_by_role("button", name="Save", exact=True).click()
+    restore = page.locator("[data-lexicon-forms]").get_by_role("button", name="Use the tongue’s own endings")
+    expect(restore).to_be_visible()
+    assert family_forms(str(world)) == {"vahlen": {"marks": True, "feminine": ["hild"]}}
+
+    atlas_page.open_workspace('world', 'studio')
+    atlas_page.wait_for_map_ready()
+    atlas_page.open_world_tool('#btn-name-forge')
+    forge = page.locator('#name-forge')
+    page.locator('#name-forge-list li').first.wait_for(state='visible')
+    expect(page.locator('#name-forge-cast')).not_to_be_checked()
+    page.locator('#name-forge-tongue').select_option('vahlen')
+    page.locator('#name-forge-gender').select_option('feminine')
+    page.locator('#name-forge-go').click()
+    page.wait_for_function(
+        "() => { const rows = [...document.querySelectorAll('#name-forge-list .name-forge-name')];"
+        " return rows.length && rows.every(node => node.textContent.endsWith('hild')); }")
+    # Turning the switch on is the author's to do, and it keeps the endings.
+    page.locator('#name-forge-cast').check()
+    expect(page.locator('#name-forge-status')).to_contain_text('now have a feminine')
+    assert cast_on(str(world)) and family_forms(str(world))["vahlen"]["feminine"] == ["hild"]
+    page.get_by_role('button', name='Close name forge').click()
+    forge.wait_for(state='hidden')
