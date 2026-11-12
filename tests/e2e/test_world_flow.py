@@ -237,8 +237,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # on a world with ice sheets, which the fixture's summary does not record.
     # 36 in Delta V14 with the Icosahedron chip and Polyhedral map (c6ab114b)
     # and the whole-world Large map (9762b048); 38 in Delta V16 with the map
-    # pack (4d00d7b9) and {z}/{x}/{y} map tiles (2384cef3).
-    assert menu.get_by_role("menuitem").count() == 38
+    # pack (4d00d7b9) and {z}/{x}/{y} map tiles (2384cef3); 40 with the
+    # Planet picture (3168227b) and the treasure map handout (21ea30c2).
+    assert menu.get_by_role("menuitem").count() == 40
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
