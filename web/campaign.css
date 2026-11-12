@@ -99,6 +99,9 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
   #app #campaign-player-controls > :is(select, #campaign-present, #campaign-exit-present) { grid-column: 1 / -1; min-width: 0; }
   #app #campaign-player-controls > :is(button, details) { min-width: 0; margin: 0; }
   #app #campaign-player-controls .btn { height: auto; min-height: var(--control-h); white-space: normal; }
+  /* The base map's name at the largest text: the control grows with its
+     words instead of cutting them at the compact control height. */
+  #app #campaign-player-controls > select { height: auto; min-height: var(--control-h); }
   #app .campaign-export-menu > summary { width: 100%; }
   #campaign-invitation .campaign-export-options { left:0; right:auto; }
 }

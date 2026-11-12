@@ -19,7 +19,9 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     expect(page.locator('#campaign-player-summary')).to_be_visible()
     header = page.locator('.campaign-head')
     header.screenshot(path=str(tmp_path / f'campaign-header-{theme}.png'))
-    assert header.bounding_box()['height'] < 230, header.evaluate('e=>[...e.children].map(n=>({id:n.id,height:n.getBoundingClientRect().height,gap:getComputedStyle(n).gap,children:[...n.children].map(c=>({id:c.id,height:c.getBoundingClientRect().height,margin:getComputedStyle(c).margin}))}))')
+    # Below 1100 px the head also carries the Campaign desk drawer's button
+    # (b809ae3a9): one more row, 48 px at the largest text and density.
+    assert header.bounding_box()['height'] < 230 + 48, header.evaluate('e=>[...e.children].map(n=>({id:n.id,height:n.getBoundingClientRect().height,gap:getComputedStyle(n).gap,children:[...n.children].map(c=>({id:c.id,height:c.getBoundingClientRect().height,margin:getComputedStyle(c).margin}))}))')
     head = header.bounding_box()
     for control in header.locator('button, select, summary').all():
         if control.is_visible():
