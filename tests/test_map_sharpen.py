@@ -941,6 +941,42 @@ def test_a_style_sheet_is_drawn_again_over_a_window_at_the_asked_width(tmp_path)
     assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
 
 
+def test_neighbouring_style_windows_draw_the_same_marks_where_they_overlap(tmp_path):
+    """A style window's relief marks, tree tufts, soundings, roses, grain
+    and vignette are placed by their place on the world, not the window,
+    so two windows over the same ground draw it alike there; the sheet the
+    world keeps is drawn as it was."""
+    from types import SimpleNamespace
+
+    from tests.professionalization_world import build_professionalization_world
+    from world import styles
+
+    world = build_professionalization_world(tmp_path)
+    for style in ("tolkien", "nautical", "ink"):
+        # Five of the fixture's 7.5-degree cells each, three shared: drawn
+        # alike, a cell the same pixels in both.
+        west, west_extent = styles.draw_style_window(str(world), style, (22.5, 0.0, -37.5, 0.0), 1024)
+        east, east_extent = styles.draw_style_window(str(world), style, (22.5, 0.0, -22.5, 15.0), 1024)
+        a = np.asarray(west.convert("RGB"), dtype=float)
+        b = np.asarray(east.convert("RGB"), dtype=float)
+        per_degree = a.shape[1] / (west_extent[3] - west_extent[2])
+        shift = int(round((east_extent[2] - west_extent[2]) * per_degree))
+        across = int(round((west_extent[3] - east_extent[2]) * per_degree))
+        rows = min(a.shape[0], b.shape[0])
+        apart = np.abs(a[:rows, shift:shift + across] - b[:rows, :across]).max(axis=-1)
+        assert apart.mean() < 0.5 and (apart > 24).mean() < 0.002, (style, apart.mean())
+    # The lattice's points are the world's: two windows a few pixels apart
+    # find the same ones where both reach.
+    mask = np.ones((300, 400), dtype=bool)
+    found = []
+    for x0, y0 in ((0, 0), (37, 11)):
+        sheet = SimpleNamespace(W=400, H=300, anchor=SimpleNamespace(x0=x0, y0=y0, world_w=4000))
+        points = styles._Sheet.lattice_points(sheet, mask, 20.0, salt=1)
+        found.append({(int(y) + y0, int(x) + x0) for y, x in points})
+    shared = {(y, x) for y, x in found[0] if 11 <= y < 300 and 37 <= x < 400}
+    assert shared and shared <= found[1]
+
+
 def test_a_sheets_rivers_drawn_large_have_their_corners_cut():
     from world.styles import _cut_corners
 

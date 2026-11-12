@@ -72,6 +72,27 @@ def _blur(a, r):
     return out
 
 
+def _hash01(ix, iy, salt):
+    """A uniform number in [0, 1) for each integer position and salt: the
+    same wherever it is asked for, so a window's marks and grain are fixed
+    by their place on the world."""
+    x = np.asarray(ix, dtype=np.int64).astype(np.uint64)
+    y = np.asarray(iy, dtype=np.int64).astype(np.uint64)
+    h = (x * np.uint64(0x9E3779B97F4A7C15)) ^ (y * np.uint64(0xC2B2AE3D27D4EB4F)) \
+        ^ np.uint64((int(salt) * 0x165667B19E3779F9) % (1 << 64))
+    h = h ^ (h >> np.uint64(33))
+    h = h * np.uint64(0xFF51AFD7ED558CCD)
+    h = h ^ (h >> np.uint64(33))
+    h = h * np.uint64(0xC4CEB9FE1A85EC53)
+    h = h ^ (h >> np.uint64(33))
+    return (h >> np.uint64(11)).astype(np.float64) / float(1 << 53)
+
+
+#: A window's tree tufts lie one to a lattice cell this many times their
+#: spacing across: sparse, as the sheet's capped scatter leaves a forest.
+ANCHORED_TUFT_CELL = 1.5
+
+
 def _ramp(stops, arr):
     vals = np.array([s[0] for s in stops], np.float32)
     cols = np.array([s[1] for s in stops], np.float32)
@@ -156,9 +177,14 @@ class _Sheet:
     """The fields every style needs, computed once at output resolution."""
 
     def __init__(self, grid, elev, land, hydro, width_px, biome_id=None,
-                 canopy=None, prepared=None):
+                 canopy=None, prepared=None, anchor=None):
         self.grid = grid
         self.rng = np.random.default_rng(20240818)
+        # A window of the world drawn on its own (draw_style_window): where
+        # its first pixel lies on the world drawn at its density, so its
+        # marks, grain and roses are placed by the world's position and the
+        # window beside it places the same ones (_WindowAnchor).
+        self.anchor = anchor
         h, w = elev.shape
         self.W = int(width_px)
         self.H = int(width_px * h / w)
@@ -311,6 +337,8 @@ class _Sheet:
             return np.zeros((0, 3))
         broad = _blur(self.elev, max(4.0, spacing_px * 3.0))
         ridgeness = (self.elev - broad) * m
+        if self.anchor is not None:
+            return self._anchored_ridge_marks(m, ridgeness, threshold_m, spacing_px)
         thr = float(np.percentile(ridgeness[m], 62))
         cand = m & (ridgeness > thr)
         ys, xs = np.nonzero(cand)
@@ -358,6 +386,8 @@ class _Sheet:
             return np.zeros((0, 2))
         c = self.up(self.canopy, Image.BILINEAR)
         m = self.mask & (c > min_canopy) & (self.river < 0.3)
+        if self.anchor is not None:
+            return self.lattice_points(m, spacing_px * ANCHORED_TUFT_CELL, salt=1)
         ys, xs = np.nonzero(m)
         if not len(ys):
             return np.zeros((0, 2))
@@ -387,6 +417,72 @@ class _Sheet:
                 if len(pts) >= cap:
                     break
         return np.array(pts) if pts else np.zeros((0, 2))
+
+    # -- a window placed by the world's position --------------------------
+
+    def lattice_points(self, mask, cell, salt):
+        """One point in each cell of a lattice laid on the world (``cell``
+        pixels at this density), jittered by a hash of the cell, kept where
+        ``mask`` holds: a window places the points its neighbour does where
+        they overlap. Returns (y, x) pixels."""
+        a = self.anchor
+        cell = max(1.0, float(cell))
+        gx = np.arange(math.floor(a.x0 / cell), math.floor((a.x0 + self.W) / cell) + 1)
+        gy = np.arange(math.floor(a.y0 / cell), math.floor((a.y0 + self.H) / cell) + 1)
+        gx, gy = np.meshgrid(gx, gy)
+        # The lattice's columns round the world, so a cell east of the
+        # antimeridian hashes as the one it is.
+        wrap = max(1, int(round(a.world_w / cell)))
+        jx = 0.2 + 0.6 * _hash01(gx % wrap, gy, 2 * salt)
+        jy = 0.2 + 0.6 * _hash01(gx % wrap, gy, 2 * salt + 1)
+        xs = np.floor((gx + jx) * cell - a.x0).astype(np.int64).ravel()
+        ys = np.floor((gy + jy) * cell - a.y0).astype(np.int64).ravel()
+        inside = (xs >= 0) & (xs < self.W) & (ys >= 0) & (ys < self.H)
+        xs, ys = xs[inside], ys[inside]
+        keep = np.asarray(mask)[ys, xs]
+        return np.column_stack([ys[keep], xs[keep]]) if keep.any() else np.zeros((0, 2))
+
+    def _anchored_ridge_marks(self, m, ridgeness, threshold_m, spacing_px):
+        """``ridge_marks`` for a window placed by the world's position. The
+        sheet's rule read the window: its crest threshold (a percentile of
+        its own high ground), a sample of every so many candidates, a cap
+        and a check against only the last 300 marks, so a window placed
+        more, fewer or other marks than the one beside it. Here the
+        threshold is the whole world's (_WindowAnchor) and the crest is
+        marked at the points of a lattice laid on the world, one jittered
+        point a spacing across, wherever it falls on the crest: each mark
+        reads only the ground under it, so neighbouring windows agree."""
+        a = self.anchor
+        thr = a.ridge_threshold(threshold_m, max(4.0, spacing_px * 3.0), self.ppc)
+        points = self.lattice_points(m & (ridgeness > thr), spacing_px, salt=2)
+        if not len(points):
+            return np.zeros((0, 3))
+        ys, xs = points[:, 0], points[:, 1]
+        mag = np.clip((self.elev[ys, xs] - threshold_m) / 2600.0, 0.15, 1.0)
+        return np.column_stack([ys, xs, mag]).astype(float)
+
+    def noise(self):
+        """Unit normal noise over the sheet, for its paper grain and spots:
+        the sheet's own draw, or for a window one fixed by each pixel's
+        place on the world."""
+        if self.anchor is None:
+            return self.rng.normal(0, 1, (self.H, self.W)).astype(np.float32)
+        a = self.anchor
+        xs = ((np.arange(self.W) + a.x0) % a.world_w)[None, :]
+        ys = (np.arange(self.H) + a.y0)[:, None]
+        u1 = np.maximum(_hash01(xs, ys, 7), 1e-12)
+        u2 = _hash01(xs, ys, 8)
+        return (np.sqrt(-2.0 * np.log(u1)) * np.cos(2.0 * np.pi * u2)).astype(np.float32)
+
+    def sheet_grid(self):
+        """Each pixel's row and column on the whole sheet, and the sheet's
+        height and width: for a window, its place on the world drawn at
+        its density, so the paper's vignette is the world's."""
+        yy, xx = np.mgrid[0:self.H, 0:self.W]
+        if self.anchor is None:
+            return yy, xx, self.H, self.W
+        a = self.anchor
+        return yy + a.y0, xx + a.x0, a.world_h, a.world_w
 
     def label(self, img, names, *, ink, halo, face="display", track=2,
               sea_ink=None, sea_halo=None, scale=1.0, oceans=True):
@@ -454,7 +550,7 @@ def render_tolkien_style(grid, elev, land, hydro, names=None, width_px=1440,
     continent is most of it, and the landmasses came out as black blobs.
     """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     PAPER = (238, 227, 201)
     LAND = (243, 233, 209)
     INK = (58, 44, 30)
@@ -516,10 +612,10 @@ def render_tolkien_style(grid, elev, land, hydro, names=None, width_px=1440,
 
     # Paper: tone drift and a warm vignette, so the sheet reads as a sheet.
     arr = np.asarray(img.convert("RGB"), np.float32)
-    yy, xx = np.mgrid[0:sh.H, 0:sh.W]
-    rad = np.hypot((xx - sh.W / 2) / (sh.W / 2), (yy - sh.H / 2) / (sh.H / 2))
+    yy, xx, sheet_h, sheet_w = sh.sheet_grid()
+    rad = np.hypot((xx - sheet_w / 2) / (sheet_w / 2), (yy - sheet_h / 2) / (sheet_h / 2))
     vig = np.clip(1.04 - 0.26 * np.clip(rad - 0.5, 0, 2) ** 1.4, 0.6, 1.04)
-    grain = _blur(sh.rng.normal(0, 1, (sh.H, sh.W)).astype(np.float32), 2.0)
+    grain = _blur(sh.noise(), 2.0)
     arr *= (vig * (1.0 + 0.035 * grain))[..., None]
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
@@ -537,7 +633,7 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
     nothing about what is inland because nothing inland can sink you.
     """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     VELLUM = (240, 231, 206)
     SEA = (196, 214, 214)
     INK = (52, 44, 34)
@@ -554,8 +650,11 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
     # Rhumb web first, under everything, from roses on open water.
     d = ImageDraw.Draw(img, "RGBA")
     centres = []
-    work = np.where(~sh.mask, sh.sd * -1.0, -1e9)
-    for _ in range(4):
+    if sh.anchor is not None:
+        # A window draws the world's roses where they lie, on it or off it.
+        centres = sh.anchor.rose_centres()
+    work = np.where(~sh.mask, sh.sd * -1.0, -1e9) if sh.anchor is None else None
+    for _ in range(4 if sh.anchor is None else 0):
         idx = int(np.argmax(work))
         cy, cx = divmod(idx, sh.W)
         if work[cy, cx] <= 0:
@@ -565,6 +664,8 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
         work = np.where((yy - cy) ** 2 + (xx - cx) ** 2
                         < (sh.W * 0.26) ** 2, -1e9, work)
     reach = math.hypot(sh.W, sh.H)
+    if centres and sh.anchor is not None:
+        reach += max(math.hypot(cx - sh.W / 2, cy - sh.H / 2) for cx, cy in centres)
     for cx, cy in centres:
         for k in range(32):
             ang = 2 * math.pi * k / 32
@@ -599,7 +700,11 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
     fs = _font(max(7, int(sh.W * 0.0072)), "body")
     shelf = (~sh.mask) & (sh.elev > -900.0) & (sh.sd < -sh.W * 0.004)
     ys, xs = np.nonzero(shelf)
-    if len(ys):
+    if len(ys) and sh.anchor is not None:
+        for y, x in sh.lattice_points(shelf, sh.W * 0.022 * 1.25, salt=3):
+            d.text((int(x), int(y)), f"{int(round(-sh.elev[y, x] / 10) * 10)}",
+                   font=fs, anchor="mm", fill=(66, 88, 100, 190))
+    elif len(ys):
         pick = sh.rng.permutation(len(ys))[:260]
         placed = []
         for k in pick:
@@ -621,23 +726,24 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
     d.rectangle([pad * 2, pad * 2, sh.W - pad * 2 - 1, sh.H - pad * 2 - 1],
                 outline=(146, 116, 78, 160), width=max(1, pad // 3))
 
-    # Cartouche, bottom left, on its own panel of vellum.
-    world = (names or {}).get("world") or "Orbis"
-    ft = _font(max(13, int(sh.W * 0.017)), "display")
-    fsub = _font(max(9, int(sh.W * 0.0095)), "italic")
-    bw, bh = int(sh.W * 0.30), int(sh.H * 0.10)
-    bx, by = pad * 3, sh.H - pad * 3 - bh
-    d.rectangle([bx, by, bx + bw, by + bh], fill=(243, 235, 212, 232),
-                outline=(112, 86, 58, 210), width=max(1, pad // 3))
-    d.text((bx + bw * 0.5, by + bh * 0.38), f"TYPVS ORBIS {world.upper()}",
-           font=ft, anchor="mm", fill=(58, 44, 30))
-    d.text((bx + bw * 0.5, by + bh * 0.72), "descripta ex mensuris",
-           font=fsub, anchor="mm", fill=(104, 82, 56))
+    # Cartouche, bottom left, on its own panel of vellum: the sheet's, not
+    # every window's.
+    if sh.anchor is None:
+        world = (names or {}).get("world") or "Orbis"
+        ft = _font(max(13, int(sh.W * 0.017)), "display")
+        fsub = _font(max(9, int(sh.W * 0.0095)), "italic")
+        bw, bh = int(sh.W * 0.30), int(sh.H * 0.10)
+        bx, by = pad * 3, sh.H - pad * 3 - bh
+        d.rectangle([bx, by, bx + bw, by + bh], fill=(243, 235, 212, 232),
+                    outline=(112, 86, 58, 210), width=max(1, pad // 3))
+        d.text((bx + bw * 0.5, by + bh * 0.38), f"TYPVS ORBIS {world.upper()}",
+               font=ft, anchor="mm", fill=(58, 44, 30))
+        d.text((bx + bw * 0.5, by + bh * 0.72), "descripta ex mensuris",
+               font=fsub, anchor="mm", fill=(104, 82, 56))
 
     # Foxing: the age spots a four-hundred-year-old chart carries.
     arr = np.asarray(img.convert("RGB"), np.float32)
-    spots = _blur(sh.rng.normal(0, 1, (sh.H, sh.W)).astype(np.float32),
-                  max(2.0, sh.W / 260.0))
+    spots = _blur(sh.noise(), max(2.0, sh.W / 260.0))
     fox = np.clip((spots - 0.9) * 1.6, 0, 1)
     arr[..., 0] -= fox * 14
     arr[..., 1] -= fox * 26
@@ -674,7 +780,7 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
                         biome_id=None, canopy=None, **_kw):
     """Hypsometric tint, multidirectional relief, graticule and a legend."""
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     rgb = np.where(sh.mask[..., None],
                    _ramp(LAND_COLOR_RAMP, sh.elev),
                    _ramp(SEA_COLOR_RAMP, sh.elev))
@@ -732,7 +838,7 @@ def render_political_base_style(grid, elev, land, hydro, names=None,
                                 settle=None, **_kw):
     """Minimal editable base map with no internal marks of any kind."""
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (70, 137, 184, 255))
     img = sh.tint(img, sh.mask.astype(np.float32), (255, 255, 255, 255))
     img = sh.coast(
@@ -814,7 +920,7 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
     (:func:`realm_colour`); a world without one draws exactly as before.
     """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (74, 132, 171, 255))
     img = sh.tint(img, sh.mask.astype(np.float32), (241, 238, 226, 255))
 
@@ -850,7 +956,7 @@ def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
                      biome_id=None, canopy=None, **_kw):
     """High-contrast linework for printing, annotation, and photocopying."""
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (255, 255, 255, 255))
 
     # Keep tonal ink scarce. Land is only just off-white; the coast, named
@@ -914,7 +1020,7 @@ def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
     belong to the separate realm-territory map.
     """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (12, 14, 19, 255))
 
     # Water: near-black, lifting a little on the shelf.
@@ -1030,7 +1136,7 @@ def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
       plains lie back.
     """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
-                prepared=_kw.get("_prepared"))
+                prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     north = sh.up(_hillshade(grid, elev, vert_exag=5.0, az_deg=0.0))
     west = sh.up(_hillshade(grid, elev, vert_exag=5.0, az_deg=270.0))
     light = 0.5 * sh.hill + 0.2 * north + 0.18 * west + 0.12 * sh.hill2
@@ -1121,35 +1227,37 @@ def _saved_style_fields(world_dir):
     return fields
 
 
-def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared, names):
+def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared, names,
+                  anchor=None):
     """One style drawn from the saved fields (``_saved_style_fields``, or a
-    window of them) on ``grid``."""
+    window of them placed on the world by ``anchor``) on ``grid``."""
     if style_key in {"tolkien", "nautical", "modern"}:
         return STYLE_RENDERERS[style_key][1](
             grid, fields.elevation, fields.land, hydro, names=names,
             width_px=width_px, biome_id=fields.biome_id, canopy=fields.canopy,
-            _prepared=prepared)
+            _prepared=prepared, _anchor=anchor)
     if style_key == "ink":
         return render_ink_style(
             grid, fields.elevation, fields.land, hydro, names=names,
-            width_px=width_px, canopy=fields.canopy, _prepared=prepared)
+            width_px=width_px, canopy=fields.canopy, _prepared=prepared, _anchor=anchor)
     if style_key == "political":
         return render_political_base_style(
-            grid, fields.elevation, fields.land, hydro, width_px=width_px, _prepared=prepared)
+            grid, fields.elevation, fields.land, hydro, width_px=width_px,
+            _prepared=prepared, _anchor=anchor)
     if style_key == "imhof":
         return render_imhof_style(
             grid, fields.elevation, fields.land, hydro, names=names,
-            width_px=width_px, _prepared=prepared)
+            width_px=width_px, _prepared=prepared, _anchor=anchor)
     if style_key == "realms":
         from .nations import author_colours
         return render_realm_territory_style(
             grid, fields.elevation, fields.land, hydro, width_px=width_px,
             settle=SimpleNamespace(realm=fields.realm),
-            realm_colours=author_colours(world_dir), _prepared=prepared)
+            realm_colours=author_colours(world_dir), _prepared=prepared, _anchor=anchor)
     return render_grimdark_style(
         grid, fields.elevation, fields.land, hydro, names=names, width_px=width_px,
         fantasy=SimpleNamespace(id_map=fields.fantasy_id, intensity=fields.fantasy_intensity),
-        _prepared=prepared)
+        _prepared=prepared, _anchor=anchor)
 
 
 def draw_saved_derived_style(world_dir, style_key, width_px=1440):
@@ -1193,6 +1301,9 @@ STYLE_WINDOW_MAX_CELL_PX = 256
 #: The rivers a sheet draws (``_Sheet.river_lines``), the world's largest:
 #: a window draws the same ones, not the largest of its own.
 STYLE_RIVERS = 44
+#: Bumped when a window's drawing changes: kept windows go. 2: marks, tufts,
+#: soundings, roses, grain and vignette placed by the world's position.
+STYLE_WINDOW_VERSION = 2
 
 
 def style_window_size(world_shape, bounds, pixels):
@@ -1211,6 +1322,84 @@ def style_window_size(world_shape, bounds, pixels):
         raise ValueError("The window holds no saved cells")
     cell_px = int(min(STYLE_WINDOW_MAX_CELL_PX, max(1, math.ceil(float(pixels) / (col1 - col0)))))
     return (row0, row1), (col0, col1), cell_px, ((col1 - col0) * cell_px, (row1 - row0) * cell_px)
+
+
+class _WindowAnchor:
+    """Where a window of a style sheet lies on the whole world drawn at its
+    density (``cell_px`` pixels a saved cell), and what the window reads off
+    the whole world rather than itself, so the window beside it draws the
+    same relief marks, tufts, soundings, roses, grain and vignette where
+    they overlap: ``x0``, ``y0`` its first pixel's place, ``world_w`` and
+    ``world_h`` the world's size in those pixels."""
+
+    def __init__(self, fields, cell_px, left, top):
+        self.fields = fields
+        self.cell_px = int(cell_px)
+        height, width = fields.elevation.shape
+        self.x0, self.y0 = int(left) * self.cell_px, int(top) * self.cell_px
+        self.world_w, self.world_h = width * self.cell_px, height * self.cell_px
+        self._thresholds = {}
+
+    def ridge_threshold(self, threshold_m, radius_px, ppc):
+        """The crest threshold ``ridge_marks`` takes off its own pixels (the
+        62nd percentile of the high ground's ridgeness), read off the whole
+        world's cells: a window read its own and placed more or fewer marks
+        than the window beside it. The ridgeness is the height above the
+        sheet's two box blurs of ``radius_px``: off a blur of the cells as
+        wide, or under a cell, the curvature's term of it (a smooth field's
+        height above a blur of variance v is -v/2 of its Laplacian)."""
+        key = (float(threshold_m), float(radius_px), float(ppc))
+        if key in self._thresholds:
+            return self._thresholds[key]
+        import cv2
+
+        elevation = np.asarray(self.fields.elevation, dtype=np.float32)
+        high = np.asarray(self.fields.land, dtype=bool) & (elevation > threshold_m)
+        k = max(1, int(round(radius_px)))
+        variance = 2.0 * k * (k + 1) / 3.0 / float(ppc) ** 2
+        if variance >= 1.0:
+            pad = int(math.ceil(4 * math.sqrt(variance)))
+            wide = np.pad(elevation, ((0, 0), (pad, pad)), mode="wrap")
+            broad = cv2.GaussianBlur(wide, (0, 0), math.sqrt(variance),
+                                     borderType=cv2.BORDER_REPLICATE)[:, pad:-pad]
+            ridgeness = elevation - broad
+        else:
+            rows = np.pad(elevation, ((1, 1), (0, 0)), mode="edge")
+            laplacian = (np.roll(elevation, 1, 1) + np.roll(elevation, -1, 1)
+                         + rows[:-2] + rows[2:] - 4.0 * elevation)
+            ridgeness = -0.5 * variance * laplacian
+        value = float(np.percentile(ridgeness[high], 62)) if high.any() else 0.0
+        self._thresholds[key] = value
+        return value
+
+    def rose_centres(self):
+        """The nautical sheet's four wind roses, on the world: the open
+        water farthest from any shore, each a quarter of the world's width
+        from the others (``render_nautical_style``), in the window's
+        pixels, with a copy a world to either side."""
+        if not hasattr(self, "_roses"):
+            from .labels import depth_inside
+
+            land = np.asarray(self.fields.land, dtype=bool)
+            height, width = land.shape
+            work = np.where(~land, depth_inside(~land, border_is_outside=False), -1e9)
+            yy, xx = np.mgrid[0:height, 0:width]
+            roses = []
+            for _ in range(4):
+                idx = int(np.argmax(work))
+                row, col = divmod(idx, width)
+                if work[row, col] <= 0:
+                    break
+                roses.append((col + 0.5, row + 0.5))
+                across = np.minimum(np.abs(xx - col), width - np.abs(xx - col))
+                work = np.where(across ** 2 + (yy - row) ** 2 < (width * 0.26) ** 2, -1e9, work)
+            self._roses = roses
+        out = []
+        for col, row in self._roses:
+            for turn in (-1, 0, 1):
+                out.append((col * self.cell_px + turn * self.world_w - self.x0,
+                            row * self.cell_px - self.y0))
+        return out
 
 
 def draw_style_window(world_dir, style_key, bounds, pixels):
@@ -1271,7 +1460,9 @@ def draw_style_window(world_dir, style_key, bounds, pixels):
     if window.drainage is not None:
         hydro.drainage_km2 = window.drainage
     drawn_width = columns.size * cell_px
-    image = _render_style(world_dir, style_key, grid, window, hydro, drawn_width, None, None)
+    anchor = _WindowAnchor(fields, cell_px, left, top)
+    image = _render_style(world_dir, style_key, grid, window, hydro, drawn_width, None, None,
+                          anchor)
     # The sheet keeps its own height from its width; read the pixels a row
     # took back from it.
     row_px = image.height / rows.size

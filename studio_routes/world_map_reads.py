@@ -579,7 +579,8 @@ def _sharpened_style(world_dir: str, query: Query, style: str) -> RouteResponse:
         return JsonResponse({"width": size[0], "height": size[1], "factor": 1, "paths": [],
                              "extent": extent, "scale": scale, "source": "style"})
     # The realm sheet follows the author's realm colours.
-    named = [style, styles.DERIVED_STYLE_VERSIONS.get(style, 0), styles.STYLE_RIVERS]
+    named = [style, styles.DERIVED_STYLE_VERSIONS.get(style, 0), styles.STYLE_RIVERS,
+             styles.STYLE_WINDOW_VERSION]
     if style == "realms":
         from world.nations import author_colours
         named.append(author_colours(world_dir))
