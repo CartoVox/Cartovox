@@ -3682,6 +3682,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             build_codex_vault(out_dir, lore_data, stats)
             build_handbooks(out_dir, lore_data, stats)
             atomic_write_json(f"{o}/world_summary.json", stats)
+    if cfg.save_npz:
+        _report_deposit_edits(ctx)
     if places_before is not None and follow_pairs is not None:
         _follow_prose_links(ctx, places_before, follow_pairs, named)
     if follow_pairs is not None:
@@ -4262,6 +4264,40 @@ def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
              f"{', '.join(places[:8])}" + (" …" if len(places) > 8 else ""))
         continuity.write_released(out_dir, {"previous": continuity.read_released(out_dir),
                                             "released_names": [], "released_entries": rows}, named)
+
+
+def _report_deposit_edits(ctx: SimpleNamespace) -> None:
+    """What the rebuild did to the author's deposit edits (world/deposit_edits.py),
+    as the Deposits panel lists it: the edits whose deposit it took away,
+    those whose deposit it made another mineral, or a file it could not read.
+
+    After the world is written, from the deposits the markets just read; a
+    world with no edits reads nothing. A failure is said and stepped over.
+    """
+    from . import deposit_edits
+    if not deposit_edits.has_edits(ctx.out_dir):
+        return
+    from .deposits import world_deposits
+    try:
+        result = world_deposits(ctx.out_dir, write_cache=False)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        ctx.step(f"  your deposit edits were not checked against the rebuilt world: {type(exc).__name__}: {exc}")
+        return
+    if result.get("edits_unreadable"):
+        ctx.step(f"  {deposit_edits.UNREADABLE_NOTE}: {result['edits_unreadable']}")
+    lost = result.get("unmatched") or []
+    if lost:
+        names = list(dict.fromkeys(row.get("name") or row["mineral_name"] for row in lost))
+        ctx.step(f"  {len(lost)} deposit edit(s) lost their deposit in this rebuild "
+                 f"({sum(row['reason'] == 'water' for row in lost)} now under water); they are kept "
+                 f"under Deposits, Edits that lost their deposit: {', '.join(names[:8])}"
+                 + (" …" if len(names) > 8 else ""))
+    changed = result.get("mineral_changed") or []
+    if changed:
+        rows = [f"{row.get('name') or row['to_name']} ({row['from_name'].lower()} is now "
+                f"{row['to_name'].lower()})" for row in changed]
+        ctx.step(f"  {len(changed)} deposit edit(s) kept to their place where the rebuilt rock is now "
+                 f"another mineral: {', '.join(rows[:8])}" + (" …" if len(rows) > 8 else ""))
 
 
 def _list_plain_mentions(ctx: SimpleNamespace) -> None:

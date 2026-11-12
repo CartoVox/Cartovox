@@ -208,6 +208,33 @@ def test_an_edit_keeps_to_its_place_when_the_rock_there_changes_mineral(tmp_path
     assert next(item for item in again["deposits"] if item["id"] == record["id"])["name"] == "Old Faithful"
 
 
+def test_the_rebuild_report_lists_the_edits_that_lost_their_deposit(tmp_path):
+    from types import SimpleNamespace
+    from world.override import _report_deposit_edits
+    world = _world(tmp_path)
+    lines = []
+    ctx = SimpleNamespace(out_dir=str(world), step=lines.append)
+    _report_deposit_edits(ctx)
+    assert lines == []
+    record = _fresh(world)["deposits"][0]
+    _change(world, action="edit", target=_target(record), changes={"name": "Old Faithful"})
+    deposits._MEMORY.clear()
+    _report_deposit_edits(ctx)
+    assert lines == []
+    # The rebuilt rock took it away: the report names it, as the panel lists it.
+    doc = deposit_edits.read(str(world))
+    doc["edits"][0]["target"].update(lat=-record["lat"] if abs(record["lat"]) > 10 else 60.0,
+                                      lon=((record["lon"] + 120) % 360) - 180)
+    (world / deposit_edits.FILE).write_text(json.dumps(doc))
+    deposits._MEMORY.clear()
+    _report_deposit_edits(ctx)
+    assert len(lines) == 1 and "1 deposit edit(s) lost their deposit" in lines[0] and "Old Faithful" in lines[0]
+    (world / deposit_edits.FILE).write_text("{")
+    deposits._MEMORY.clear()
+    _report_deposit_edits(ctx)
+    assert deposit_edits.UNREADABLE_NOTE in lines[-1]
+
+
 def test_a_stale_revision_is_refused_and_nothing_written(tmp_path):
     world = _world(tmp_path)
     record = _fresh(world)["deposits"][0]
