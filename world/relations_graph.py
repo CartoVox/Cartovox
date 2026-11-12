@@ -147,15 +147,23 @@ def graph(world_dir: str) -> Dict[str, Any]:
                 b = record(target)
             if a and b:
                 edge(a, b, "imported", str(row.get("type") or "related to").replace("_", " "), "", directed=True)
+    # The ties the author drew between names of the web (world/author_relations.py).
+    from .author_relations import SUGGESTED, read as read_drawn
+    drawn = read_drawn(world_dir)
+    for row in drawn["relations"]:
+        if row["from"] in nodes and row["to"] in nodes and len(edges) < MAX_EDGES:
+            edges.append({"from": row["from"], "to": row["to"], "kind": "drawn", "label": row["label"],
+                          "colour": "", "directed": True, "relation_id": row["id"]})
     kept = {edge_["from"] for edge_ in edges} | {edge_["to"] for edge_ in edges}
-    return {"schema_version": 1,
+    return {"schema_version": 1, "drawn_revision": drawn["revision"], "suggested_relations": list(SUGGESTED),
             "nodes": [row for row in nodes.values() if row["id"] in kept or row["group"] == "realm"],
             "edges": edges,
             "kinds": [{"id": "stance", "label": "Relations between realms"},
                       {"id": "vassal", "label": "Vassals"},
                       {"id": "people", "label": "Peoples"},
                       {"id": "family", "label": "Families"},
-                      {"id": "imported", "label": "Imported relationships"}]}
+                      {"id": "imported", "label": "Imported relationships"},
+                      {"id": "drawn", "label": "Relations you drew"}]}
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +171,8 @@ def graph(world_dir: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 GROUP_COLOURS = {"realm": "#e4b85f", "culture": "#77caba", "character": "#c678d8", "imported": "#e57b6f"}
-EDGE_COLOURS = {"people": "#77caba", "family": "#c678d8", "vassal": "#f0b35a", "imported": "#e57b6f"}
+EDGE_COLOURS = {"people": "#77caba", "family": "#c678d8", "vassal": "#f0b35a", "imported": "#e57b6f",
+                "drawn": "#8fb3e8"}
 #: JSON Canvas's own colour presets (1 red .. 6 purple), by group.
 CANVAS_COLOURS = {"realm": "3", "culture": "4", "character": "6", "imported": "1"}
 FORMATS = {"canvas": "application/json", "graphml": "application/xml; charset=utf-8",

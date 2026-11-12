@@ -5359,6 +5359,16 @@ g.plate-mark * { vector-effect: none; }
 .relations-node.is-focus circle { stroke: var(--accent); stroke-width: 3; }
 .relations-graph { touch-action: none; }
 .relations-zoom { display: inline-flex; gap: var(--space-1); margin-left: auto; }
+/* Ties the author draws: a dashed line while dragging, a list to rename or remove. */
+.relations-edge.is-drawing { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
+.relations-editor { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
+.relations-editor h3 { margin: 0; font-size: var(--text-base); }
+.relations-pending, .relations-drawn li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+.relations-pending { padding: var(--space-2); border: 1px solid var(--accent); border-radius: var(--r-sm); }
+.relations-drawn { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.relations-drawn li > span { min-width: 0; overflow-wrap: anywhere; }
+.relations-drawn input, .relations-pending input, .relations-add input { width: auto; min-width: 8rem; }
+#relations-draw[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* Armies of the chosen realm (web/regiment-editor.js). */
 .le-regiments-rows { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; margin: 6px 0; }
 .le-regiment { display: grid; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }

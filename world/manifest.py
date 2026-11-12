@@ -78,6 +78,8 @@ AUTHORITATIVE_FILES = (
     "simulation_health.json",
     "campaigns.json",
     "roll_tables.json",
+    # The ties the author drew in the web of relations (world/author_relations.py).
+    "relations.json",
     # The cultures' calendars (world/calendar_designer.py).
     "calendars.json",
     # The game master's hex key (world/hex_key.py) and bestiary (world/bestiary.py).

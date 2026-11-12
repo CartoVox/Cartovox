@@ -34,6 +34,7 @@ HELD_SUFFIXES = (".json", ".md", ".geojson")
 NOT_RESTORED = frozenset({
     "sky_scenario.json",
     "roll_tables.json",
+    "relations.json",
     "calendars.json",
     "hex_keys.json",
     "world_tour.json",

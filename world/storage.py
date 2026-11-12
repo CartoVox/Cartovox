@@ -64,6 +64,7 @@ EVICTABLE_CATEGORIES = frozenset({"derived_cache"})
 AUTHORED_FILES = frozenset({
     "sky_scenario.json",
     "roll_tables.json",
+    "relations.json",
     "calendars.json",
     "hex_keys.json",
     "bestiary.json",

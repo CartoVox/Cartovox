@@ -13,7 +13,7 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const GROUP_COLOURS = {realm: '#e4b85f', culture: '#77caba', character: '#c678d8', imported: '#e57b6f'};
-  const EDGE_COLOURS = {people: '#77caba', family: '#c678d8', vassal: '#f0b35a', imported: '#e57b6f'};
+  const EDGE_COLOURS = {people: '#77caba', family: '#c678d8', vassal: '#f0b35a', imported: '#e57b6f', drawn: '#8fb3e8'};
   // The web's files: an Obsidian canvas (JSON Canvas), GraphML for Gephi,
   // a drawing, and the families alone as GEDCOM (world/gedcom.py).
   const EXPORTS = Object.freeze([
@@ -151,7 +151,10 @@
   function create(context) {
     const {document: doc, state, escapeHtml, host, openEntry} = context;
     const request = context.fetch;
-    let data = null, loadedFor = null, shown = new Set(['stance', 'vassal', 'people', 'family', 'imported']);
+    let data = null, loadedFor = null, shown = new Set(['stance', 'vassal', 'people', 'family', 'imported', 'drawn']);
+    // Drawing relations: on, a drag from one name to another draws a tie,
+    // and `pending` is the tie waiting for its name.
+    let drawing = false, pending = null, editNote = '';
     let friendly = false, loading = false;
     // One entry and its neighbours, and the part of the drawing in view.
     let focus = '', steps = 1, view = null, viewFor = '';
@@ -191,9 +194,9 @@
       if (focus) tied.add(focus);
       const nodes = (data.nodes || []).filter(node => tied.has(node.id));
       const width = 900, height = Math.max(420, Math.min(900, 260 + nodes.length * 6));
-      const drawing = {x: 0, y: 0, w: width, h: height};
+      const sheet = {x: 0, y: 0, w: width, h: height};
       const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${nodes.length}`;
-      if (!view || viewFor !== shape) { view = drawing; viewFor = shape; }
+      if (!view || viewFor !== shape) { view = sheet; viewFor = shape; }
       const at = layout(nodes, edges, {width, height});
       const spots = labelSpots(nodes, at, width);
       const lines = edges.map(edge => {
@@ -207,8 +210,9 @@
         const p = at.get(node.id);
         const colour = GROUP_COLOURS[node.group] || '#d8d1bf';
         const open = node.entry ? ` role="button" tabindex="0" data-gazetteer-id="${escapeHtml(node.id)}"` : '';
+        const own = ` data-relations-node="${escapeHtml(node.id)}"`;
         const spot = spots.get(node.id) || LABEL_SPOTS[0];
-        return `<g class="relations-node${node.entry ? ' is-entry' : ''}${node.id === focus ? ' is-focus' : ''}${spot.crowded && node.id !== focus ? ' is-crowded' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}
+        return `<g class="relations-node${node.entry ? ' is-entry' : ''}${node.id === focus ? ' is-focus' : ''}${spot.crowded && node.id !== focus ? ' is-crowded' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}${own}
                    aria-label="${escapeHtml(node.name)}, ${escapeHtml(node.kind_label)}" style="--node:${colour}">
                   <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dx="${spot.dx}" dy="${spot.dy}" text-anchor="${spot.anchor}">${escapeHtml(node.name)}</text>
                   <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</title></g>`;
@@ -238,6 +242,7 @@
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
             : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || t('Nothing is tied to anything yet.'))}</p>`}
           <p class="side-note">${escapeHtml(t('{names} names · {ties} ties', {names: nodes.length, ties: edges.length}))}</p>
+          ${editorMarkup(names)}
           <div class="relations-filters relations-exports" role="group" aria-label="Export the web" data-i18n-attrs="aria-label">
             <span data-i18n="Export">Export</span>
             ${EXPORTS.map(([format, label, title]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-export="${format}"
@@ -261,33 +266,165 @@
       const show = next => { view = next; svg?.setAttribute('viewBox', `${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}`); };
       target.querySelectorAll('[data-relations-zoom]').forEach(button => button.addEventListener('click', () => {
         const how = button.dataset.relationsZoom;
-        show(how === 'reset' ? drawing : zoomed(view, how === 'in' ? 1.5 : 1 / 1.5, 0.5, 0.5, drawing));
+        show(how === 'reset' ? sheet : zoomed(view, how === 'in' ? 1.5 : 1 / 1.5, 0.5, 0.5, sheet));
       }));
       // A wheel zooms about the pointer; a drag moves the view.
       svg?.addEventListener('wheel', event => {
         event.preventDefault();
         const box = svg.getBoundingClientRect();
         const fx = (event.clientX - box.left) / (box.width || 1), fy = (event.clientY - box.top) / (box.height || 1);
-        show(zoomed(view, event.deltaY < 0 ? 1.25 : 0.8, fx, fy, drawing));
+        show(zoomed(view, event.deltaY < 0 ? 1.25 : 0.8, fx, fy, sheet));
       }, {passive: false});
-      let drag = null;
+      let drag = null, tie = null, drew = false;
       svg?.addEventListener('pointerdown', event => {
-        if (event.target.closest?.('.relations-node')) return;
+        const from = event.target.closest?.('.relations-node');
+        if (from && drawing) {
+          // A tie starts at this name and follows the pointer to the next.
+          const start = svgPoint(svg, event);
+          const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('class', 'relations-edge is-drawing');
+          for (const [name, value] of [['x1', start.x], ['y1', start.y], ['x2', start.x], ['y2', start.y]]) line.setAttribute(name, value.toFixed(1));
+          svg.appendChild(line);
+          tie = {from: from.dataset.relationsNode, line};
+          event.preventDefault();
+          return;
+        }
+        if (from) return;
         drag = {x: event.clientX, y: event.clientY, view};
         svg.setPointerCapture?.(event.pointerId);
       });
       svg?.addEventListener('pointermove', event => {
+        if (tie) {
+          const at = svgPoint(svg, event);
+          tie.line.setAttribute('x2', at.x.toFixed(1));
+          tie.line.setAttribute('y2', at.y.toFixed(1));
+          return;
+        }
         if (!drag) return;
         const box = svg.getBoundingClientRect(), scale = drag.view.w / (box.width || 1);
-        const x = Math.min(drawing.w - drag.view.w, Math.max(0, drag.view.x - (event.clientX - drag.x) * scale));
-        const y = Math.min(drawing.h - drag.view.h, Math.max(0, drag.view.y - (event.clientY - drag.y) * scale));
+        const x = Math.min(sheet.w - drag.view.w, Math.max(0, drag.view.x - (event.clientX - drag.x) * scale));
+        const y = Math.min(sheet.h - drag.view.h, Math.max(0, drag.view.y - (event.clientY - drag.y) * scale));
         show({...drag.view, x, y});
       });
-      svg?.addEventListener('pointerup', () => { drag = null; });
+      svg?.addEventListener('pointerup', event => {
+        drag = null;
+        if (!tie) return;
+        const under = doc.elementFromPoint?.(event.clientX, event.clientY)?.closest?.('.relations-node')
+          || event.target.closest?.('.relations-node');
+        const to = under?.dataset?.relationsNode;
+        tie.line.remove();
+        if (to && to !== tie.from) {
+          drew = true;
+          askForTie(tie.from, to);
+        }
+        tie = null;
+      });
+      bindEditor(target);
       target.querySelectorAll('.relations-node[data-gazetteer-id]').forEach(item => {
-        const open = () => openEntry?.(item.dataset.gazetteerId);
+        const open = () => {
+          if (drew) { drew = false; return; }
+          if (!drawing) openEntry?.(item.dataset.gazetteerId);
+        };
         item.addEventListener('click', open);
         item.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
+      });
+    }
+
+    /* A point of the pointer in the drawing's own units. */
+    function svgPoint(svg, event) {
+      const box = svg.getBoundingClientRect();
+      const scale = view.w / (box.width || 1);
+      return {x: view.x + (event.clientX - box.left) * scale, y: view.y + (event.clientY - box.top) * scale};
+    }
+
+    const nodeName = id => (data?.nodes || []).find(node => node.id === id)?.name || id;
+
+    /* Drawing relations: the switch, the tie waiting for its name, a form
+       that draws one without a pointer (from, to, kind), and every drawn
+       tie with its name to change or the tie to remove. */
+    function editorMarkup(names) {
+      const choices = names.map(node => `<option value="${escapeHtml(node.id)}">${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</option>`).join('');
+      const suggestions = (data.suggested_relations || []).map(label => `<option value="${escapeHtml(label)}"></option>`).join('');
+      const drawn = (data.edges || []).filter(edge => edge.kind === 'drawn');
+      const rows = drawn.map(edge => `<li data-relation-id="${escapeHtml(edge.relation_id)}">
+          <span>${escapeHtml(nodeName(edge.from))} → ${escapeHtml(nodeName(edge.to))}</span>
+          <input type="text" list="relations-kinds" value="${escapeHtml(edge.label)}" data-relation-label aria-label="${escapeHtml(t('What the tie is'))}">
+          <button type="button" class="btn btn-ghost btn-sm" data-relation-retype data-i18n="Rename">${escapeHtml(t('Rename'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm danger" data-relation-remove data-i18n="Remove">${escapeHtml(t('Remove'))}</button></li>`).join('');
+      const ask = pending ? `<div class="relations-pending" role="group" aria-label="${escapeHtml(t('Name the new tie'))}">
+          <span>${escapeHtml(t('{from} → {to}', {from: nodeName(pending.from), to: nodeName(pending.to)}))}</span>
+          <input type="text" id="relations-pending-label" list="relations-kinds" aria-label="${escapeHtml(t('What the tie is'))}" placeholder="${escapeHtml(t('rival of'))}">
+          <button type="button" class="btn btn-primary btn-sm" id="relations-pending-save" data-i18n="Draw the tie">${escapeHtml(t('Draw the tie'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="relations-pending-cancel" data-i18n="Cancel">${escapeHtml(t('Cancel'))}</button></div>` : '';
+      return `<section class="relations-editor" aria-labelledby="relations-editor-title">
+          <h3 id="relations-editor-title" data-i18n="Relations you drew">${escapeHtml(t('Relations you drew'))}</h3>
+          <datalist id="relations-kinds">${suggestions}</datalist>
+          <div class="relations-filters">
+            <button type="button" class="btn btn-ghost btn-sm" id="relations-draw" aria-pressed="${drawing ? 'true' : 'false'}"
+              title="${escapeHtml(t('Drag from one name to another to tie them'))}">${escapeHtml(drawing ? t('Stop drawing ties') : t('Draw ties'))}</button>
+          </div>
+          ${ask}
+          <div class="relations-filters relations-add" role="group" aria-label="${escapeHtml(t('Tie two names'))}">
+            <label>${escapeHtml(t('From'))} <select id="relations-add-from">${choices}</select></label>
+            <label>${escapeHtml(t('To'))} <select id="relations-add-to">${choices}</select></label>
+            <label>${escapeHtml(t('Tie'))} <input type="text" id="relations-add-label" list="relations-kinds" placeholder="${escapeHtml(t('rival of'))}"></label>
+            <button type="button" class="btn btn-ghost btn-sm" id="relations-add" data-i18n="Add the tie">${escapeHtml(t('Add the tie'))}</button>
+          </div>
+          ${rows ? `<ul class="relations-drawn">${rows}</ul>` : `<p class="side-note">${escapeHtml(t('No ties drawn yet.'))}</p>`}
+          <p class="side-note" id="relations-edit-status" role="status" aria-live="polite">${escapeHtml(editNote)}</p>
+        </section>`;
+    }
+
+    function askForTie(from, to) {
+      pending = {from, to};
+      render();
+      host()?.querySelector?.('#relations-pending-label')?.focus?.();
+    }
+
+    /* One change to the drawn ties, made from the revision this web was
+       read at; a refusal (another window drew since) reads the web again. */
+    async function changeTie(command) {
+      const world = state.activeWorldId;
+      if (!world) return false;
+      const response = await request(`/api/worlds/${encodeURIComponent(world)}/drawn-relations`, {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...command, revision: data?.drawn_revision ?? 0})});
+      const body = await response.json().catch(() => ({}));
+      if (state.activeWorldId !== world) return false;
+      pending = null;
+      editNote = response.ok ? t('Saved.') : body.error || t('The tie could not be saved');
+      reset();
+      render();
+      return response.ok;
+    }
+
+    function bindEditor(target) {
+      target.querySelector('#relations-draw')?.addEventListener('click', () => {
+        drawing = !drawing;
+        pending = null;
+        render();
+      });
+      target.querySelector('#relations-pending-save')?.addEventListener('click', () => {
+        const label = target.querySelector('#relations-pending-label')?.value || '';
+        if (pending) changeTie({action: 'add', from: pending.from, to: pending.to, label});
+      });
+      target.querySelector('#relations-pending-label')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || !pending) return;
+        event.preventDefault();
+        changeTie({action: 'add', from: pending.from, to: pending.to, label: event.target.value});
+      });
+      target.querySelector('#relations-pending-cancel')?.addEventListener('click', () => { pending = null; render(); });
+      target.querySelector('#relations-add')?.addEventListener('click', () => {
+        changeTie({action: 'add', from: target.querySelector('#relations-add-from')?.value,
+                   to: target.querySelector('#relations-add-to')?.value,
+                   label: target.querySelector('#relations-add-label')?.value || ''});
+      });
+      target.querySelectorAll('.relations-drawn [data-relation-id]').forEach(row => {
+        const id = row.dataset.relationId;
+        row.querySelector('[data-relation-retype]')?.addEventListener('click', () => {
+          changeTie({action: 'retype', id, label: row.querySelector('[data-relation-label]')?.value || ''});
+        });
+        row.querySelector('[data-relation-remove]')?.addEventListener('click', () => { changeTie({action: 'remove', id}); });
       });
     }
 
@@ -355,7 +492,7 @@
 
     function reset() { data = null; loadedFor = null; }
 
-    return Object.freeze({render, reset});
+    return Object.freeze({render, reset, changeTie, askForTie});
   }
 
   return {create, layout, labelSpots, visibleEdges, neighbourhood, zoomed};

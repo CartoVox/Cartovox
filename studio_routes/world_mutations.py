@@ -79,6 +79,20 @@ def patch_regional_projects(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_relations(_world_id: str, world_dir: str, body: Body,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """A tie the author draws, retypes or removes in the web of relations."""
+    from world.author_relations import Conflict, update
+    try:
+        return JsonResponse(update(world_dir, body or {}))
+    except Conflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
                       _params: Mapping[str, str]) -> JsonResponse:
     from world.roll_tables import Conflict, update
@@ -840,6 +854,7 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
 WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
+    _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),
     _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),
     _world_route('/api/worlds/{world_id}/given-names', 'given-names', patch_given_names),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",

@@ -192,6 +192,7 @@ SERVICE_OWNER_RULES = (
     ('/cave-scene', 'world.cave_scenes'),
     ('/export/vtt-map', 'world.vtt_maps'),
     ('/roll-table', 'world.roll_tables'),
+    ('/drawn-relations', 'world.author_relations'),
     ('/export/foundry-module', 'world.foundry_module'),
     ("/api/animations", "world.animation_exports"),
     ("/meaning", "world.world_meaning"),
