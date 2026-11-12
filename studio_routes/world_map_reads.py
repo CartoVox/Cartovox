@@ -345,8 +345,86 @@ def _curved_sharpen(world_id: str, world_dir: str, query: Query, params: Mapping
         return JsonResponse(error_body(exc), 400)
 
 
+#: The widest feathered edge a plate is asked for, in saved cells.
+MAX_FEATHER_CELLS = 8
+
+
 def _flat_sharpen(world_id: str, world_dir: str, query: Query,
                   params: Mapping[str, str]) -> RouteResponse:
+    """A window's plate or lines, its plate feathered along its west and
+    north edges when ``feather`` (``west,north``, in saved cells) asks.
+
+    The World map lays its windows out as tiles, each reaching a little
+    under its west and north neighbours (web/map-sharpen.js): two windows
+    are separate re-simulations, so their biomes and rainfall can differ
+    where they meet, and a hard edge there drew the tile grid on the map.
+    Fading the plate in across that reach blends one window into the next.
+    """
+    raw = query_value(query, "feather", "") or ""
+    plain = {name: value for name, value in query.items() if name != "feather"}
+    response = _flat_plate(world_id, world_dir, plain, params)
+    if not raw or not isinstance(response, FileResponse):
+        return response
+    try:
+        sides = [float(value) for value in raw.split(",")]
+        if len(sides) != 2 or not all(0 <= side <= MAX_FEATHER_CELLS for side in sides):
+            raise ValueError(f"feather must be two numbers of saved cells, 0 to {MAX_FEATHER_CELLS}")
+        west, north = sides
+        if not (west or north):
+            return response
+        return _feathered(world_dir, response, plain, west, north)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def _feathered(world_dir: str, picture: FileResponse, query: Query,
+               west: float, north: float) -> FileResponse:
+    """The plate, its first ``west`` and ``north`` saved cells fading in
+    from clear (a smoothstep), kept beside it in the tile cache."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    source = Path(picture.path)
+    target = source.with_name(f"{source.stem}-f{west:g}_{north:g}.png")
+    if not target.is_file():
+        bounds, _scale, _token = _downscale_window(query)
+        size = _sharpen_grid(world_dir)
+        with Image.open(source) as image:
+            rgba = np.asarray(image.convert("RGBA"), dtype=np.float32)
+        height, width = rgba.shape[:2]
+        # The plate covers the window grown to whole saved cells
+        # (world/downscale.py ``extent``).
+        top, bottom, left, right = bounds
+        lat_step, lon_step = 180.0 / size[0], 360.0 / size[1]
+        rows = math.ceil((90.0 - bottom) / lat_step - 1e-9) - math.floor((90.0 - top) / lat_step + 1e-9)
+        columns = math.ceil((right + 180.0) / lon_step - 1e-9) - math.floor((left + 180.0) / lon_step + 1e-9)
+
+        def ramp(count, cells, across):
+            if not cells:
+                return np.ones(count, dtype=np.float32)
+            t = np.clip((np.arange(count) + 0.5) / max(count * cells / across, 1.0), 0.0, 1.0)
+            return (t * t * (3.0 - 2.0 * t)).astype(np.float32)
+
+        alpha = ramp(height, north, rows)[:, None] * ramp(width, west, columns)[None, :]
+        rgba[..., 3] *= alpha
+        buffer = io.BytesIO()
+        Image.fromarray(np.clip(np.rint(rgba), 0, 255).astype(np.uint8), "RGBA").save(
+            buffer, format="PNG", compress_level=4)
+        _store(target, buffer.getvalue())
+    return FileResponse(str(target), content_type="image/png")
+
+
+def _sharpen_grid(world_dir: str):
+    """The saved grid's rows and columns."""
+    from world import sharpen_views
+
+    return sharpen_views._world_shape(world_dir)
+
+
+def _flat_plate(world_id: str, world_dir: str, query: Query,
+                params: Mapping[str, str]) -> RouteResponse:
     """A window's plate or lines on the World map's latitude and longitude.
 
     ``view`` is the World map's view on screen: its relief, biomes,

@@ -71,8 +71,11 @@
   // world/downscale.py MAX_SPAN_DEG keeps a window under 90 degrees; a
   // Sketch world's 2x tile is halved to stay well inside it.
   const MAX_TILE_DEG = 64;
-  // Saved cells a tile reaches under each neighbour.
-  const OVERLAP_CELLS = 1;
+  // Saved cells a tile reaches under each neighbour. Its west and north
+  // reaches fade in from clear across both tiles' reach (the server's
+  // ``feather``): two tiles are separate re-simulations, and their biomes
+  // and rainfall can differ where they meet.
+  const OVERLAP_CELLS = 2;
   // The plate's pixels: the tile's width on the screen in device pixels to
   // the nearest power of two, within these.
   const MIN_PIXELS = 256;
@@ -92,6 +95,9 @@
   const PASSING_ZOOM = 1.3;
   // Tiles fetched at once for the view, and ahead of it.
   const CONCURRENCY = 2;
+  // A tile not drawn by then is given up, so one the server cannot finish
+  // never holds the view's others back.
+  const GIVE_UP_MS = 90000;
   const AHEAD = 6;
   // How long a new tile takes to fade in (web/survey-sheet.css).
   const FADE_MS = 180;
@@ -189,7 +195,10 @@
           west: flat ? Math.max(-180, west - grow * lonCell) : west - grow * lonCell,
           east: flat ? Math.min(180, east + grow * lonCell) : east + grow * lonCell,
         };
-        tiles.push({ scale, cells, i: place, j, distance, core: { north, south, west, east }, bounds });
+        // Faded in across its west and north reaches, where a tile lies
+        // under it; not at the flat sheet's edge.
+        const feather = [bounds.west < west ? 2 * grow : 0, bounds.north > north ? 2 * grow : 0];
+        tiles.push({ scale, cells, i: place, j, distance, core: { north, south, west, east }, bounds, feather });
       }
     }
     return tiles.sort((a, b) => a.distance - b.distance);
@@ -541,6 +550,7 @@
         + `?north=${b.north}&south=${b.south}&west=${b.west}&east=${b.east}`
         + `&scale=${item.scale}&px=${item.pixels}&rev=${encodeURIComponent(item.revision)}`
         + `&view=${encodeURIComponent(item.view)}` + (item.choices ? `&${item.choices}` : '')
+        + (item.feather?.some(Boolean) && kind !== 'geography' ? `&feather=${item.feather.join(',')}` : '')
         + lens + (kind ? `&kind=${kind}` : '') + (piece === null ? '' : `&piece=${piece}`);
     }
 
@@ -599,6 +609,7 @@
         : cellExtent(item.bounds, host.simulationSize());
       const entry = {
         key: item.key, id: item.id, world: item.world, geography, extent, core: item.core,
+        row: item.j, column: item.i,
         scale: Number(geography.scale) || item.scale, tileScale: item.scale, pixels: item.pixels,
         view: item.view, choices: item.choices, frame: item.frame || null,
         source: geography.source || 'downscale', name: geography.name || '', ...pictured,
@@ -809,6 +820,8 @@
       node.dataset.scale = String(entry.tileScale);
       node.dataset.view = entry.view;
       node.dataset.pixels = String(entry.pixels);
+      node.dataset.row = String(entry.row);
+      node.dataset.column = String(entry.column);
       return node;
     }
 
@@ -876,8 +889,14 @@
       if (!active || drawn.has(entry.key) || !cache.has(entry.key) || !current?.wanted.has(entry.key)) return false;
       if (!ensureLayer()) return false;
       const item = { node, entry, zoom: 0, rivers, labels: labelsNode(entry) };
+      // Coarser under finer, and within a refinement north to south and
+      // west to east, so each tile fades in over its west and north
+      // neighbours' reach under it.
+      const order = child => [Number(child.dataset.scale), Number(child.dataset.row), Number(child.dataset.column)];
+      const mine = [entry.tileScale, entry.row, entry.column];
+      const after = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
       const above = [...layer.children].find(child => child.classList.contains('map-sharpen-places')
-        || Number(child.dataset.scale) > entry.tileScale);
+        || after(order(child), mine) > 0);
       layer.insertBefore(node, above || null);
       if (item.labels) layer.appendChild(item.labels);
       drawn.set(entry.key, item);
@@ -996,13 +1015,20 @@
       const controller = new win.AbortController();
       pending.set(item.key, { controller, id: item.id, visible: Boolean(item.visible) });
       if (!item.visible) stats.ahead += 1;
+      let gaveUp = false;
+      const clock = win.setTimeout(() => {
+        gaveUp = true;
+        controller.abort();
+      }, GIVE_UP_MS);
       load(item, controller.signal).then(() => {
+        win.clearTimeout(clock);
         if (pending.get(item.key)?.controller !== controller) return;
         pending.delete(item.key);
         trim();
         refresh();
       }).catch(() => {
-        if (controller.signal.aborted) return;
+        win.clearTimeout(clock);
+        if (controller.signal.aborted && !gaveUp) return;
         if (pending.get(item.key)?.controller === controller) pending.delete(item.key);
         failed.add(item.key);
         stats.failed += 1;

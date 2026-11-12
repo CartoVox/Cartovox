@@ -36,8 +36,8 @@ def _run(source: str):
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
 def test_the_tiles_cover_every_view_and_meet_edge_to_edge():
     """A view is covered by its refinement's tiles, each a whole number of
-    saved cells, meeting edge to edge, asking for one saved cell more on
-    every side, never wider than the server re-simulates whole; a small pan
+    saved cells, meeting edge to edge, asking for two saved cells more on
+    every side (faded in across the west and north ones), never wider than the server re-simulates whole; a small pan
     keeps most of them, and each refinement's tiles split into the next's."""
     result = _run("""
         const out = { uncovered: 0, apart: 0, wide: 0, grown: 0, whole: 0, kept: 0, total: 0, nested: 0 };
@@ -63,7 +63,9 @@ def test_the_tiles_cover_every_view_and_meet_edge_to_edge():
               if (b.east - b.west > 90 || b.north - b.south > 90) out.wide += 1;
               const grown = [b.north - c.north, c.south - b.south, c.west - b.west, b.east - c.east];
               const edge = [near(b.north, 90), near(b.south, -90), near(b.west, -180), near(b.east, 180)];
-              if (grown.some((g, k) => !near(g, cell) && !edge[k])) out.grown += 1;
+              if (grown.some((g, k) => !near(g, 2 * cell) && !edge[k])) out.grown += 1;
+              // Faded in across its west and north reaches where it has them.
+              if (t.feather[0] !== (edge[2] ? 0 : 4) || t.feather[1] !== (edge[0] ? 0 : 4)) out.grown += 1;
               for (const side of [c.west, c.east, c.north, c.south]) {
                 if (!near(Math.round(side / cell), side / cell)) out.whole += 1;
               }
@@ -201,6 +203,22 @@ def test_the_sharpen_route_draws_the_window_and_leaves_the_world_as_saved(tmp_pa
     assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
     bad = get_downscale_sharpen("w", str(world), {**query, "scale": ["3"]}, {})
     assert isinstance(bad, JsonResponse) and bad.status == 400
+    # A tile fades in across the reach it lays over its west and north
+    # neighbours: clear at those edges, whole past the reach and elsewhere.
+    faded = get_downscale_sharpen("w", str(world), {**query, "feather": ["1,1"]}, {})
+    assert isinstance(faded, FileResponse) and faded.path != picture.path
+    with Image.open(faded.path) as image:
+        alpha = np.asarray(image.convert("RGBA"))[..., 3].astype(float)
+    # One of the world's cells (7.5 degrees) in from each of the two edges.
+    reach = int(np.ceil(alpha.shape[1] / ((east - west) / 7.5)))
+    assert int(np.ceil(alpha.shape[0] / ((north - south) / 7.5))) == reach
+    assert alpha[0].max() < 40 and alpha[:, 0].max() < 40
+    assert alpha[reach + 2:, reach + 2:].min() == 255 and alpha[-1, -1] == 255
+    assert np.all(np.diff(alpha[-1, :reach + 2]) >= 0)
+    for wrong in ("9,0", "1", "a,b"):
+        refused = get_downscale_sharpen("w", str(world), {**query, "feather": [wrong]}, {})
+        assert isinstance(refused, JsonResponse) and refused.status == 400, wrong
+    assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
 
 
 # ---------------------------------------------------------------------------
