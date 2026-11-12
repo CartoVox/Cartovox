@@ -360,6 +360,75 @@ function trackLine(field,p,q){
 const meets=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
 const closedRing=ring=>[...ring,ring[0]];
 
+/* ---- the fair field ----------------------------------------------------------- */
+
+/* A fair field's size along and across its road (metres), and how far from the town's
+   edge it may lie. */
+const FAIR_LONG=150,FAIR_WIDE=95,FAIR_NEAR=30,FAIR_FAR=260;
+
+/**
+ * A market town where three roads or more meet holds its fair outside its edge: a fair
+ * field beside the busiest-looking road out, open grass with rows of booths along its
+ * sides and pens for the beasts at its far end, its long side on the road. Drawn from the
+ * document as the workings are (no saved data). {ring, booths (rings), pens (rings), at,
+ * box} or null. `blocked(x, y)` says where the country's trees stand.
+ * Walk: a crossroads fair town of 3,000 had no ground for its fair at all.
+ */
+export function fairField(header,field,footprint,roads=[],blocked=()=>false){
+ const s=header?.recipe?.settlement||{};
+ const ways=(Array.isArray(s.roadBearings)?s.roadBearings:[]).filter(Number.isFinite).length;
+ if(!s.trade||ways<3||!field?.slopeAt)return null;
+ const rings=(footprint||[]).filter(r=>Array.isArray(r)&&r.length>=3);
+ if(!rings.length)return null;
+ const edge=segmentsOf(rings,true),lines=roads.filter(l=>l.length>=2),roadSegs=segmentsOf(lines,false);
+ const inside=(x,y)=>rings.some(r=>pointInRing(x,y,r));
+ const [ex,ey,ew,eh]=header.frame.extent;
+ const clear=p=>p[0]>ex+20&&p[0]<ex+ew-20&&p[1]>ey+20&&p[1]<ey+eh-20&&!inside(p[0],p[1])&&!field.isWet(p)&&!field.isSalt?.(p)&&field.slopeAt(p)<=.06&&!blocked(p[0],p[1]);
+ const found=[];
+ for(const line of lines)for(let k=1;k<line.length;k++){
+  const a=line[k-1],b=line[k],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(L<1e-6)continue;
+  const u=[(b[0]-a[0])/L,(b[1]-a[1])/L];
+  for(let t=0;t<L;t+=20){
+   const p=[a[0]+u[0]*t,a[1]+u[1]*t],d=nearestOn(edge,p[0],p[1]).d;
+   if(d<FAIR_NEAR+FAIR_LONG/2||d>FAIR_FAR+FAIR_LONG/2||inside(p[0],p[1]))continue;
+   for(const side of [1,-1]){
+    const v=[-u[1]*side,u[0]*side],c=[p[0]+v[0]*(FAIR_WIDE/2+10),p[1]+v[1]*(FAIR_WIDE/2+10)];
+    found.push({c,u,v,score:d+(hash32(header.seed>>>0,Math.round(c[0]),Math.round(c[1]),17)&0xff)/8});
+   }
+  }
+ }
+ found.sort((p,q)=>p.score-q.score||p.c[0]-q.c[0]||p.c[1]-q.c[1]);
+ for(const {c,u,v} of found.slice(0,400)){
+  const ring=rect(c,u,FAIR_LONG,FAIR_WIDE);
+  const probe=[...ring,c,...ring.map(q=>[(q[0]+c[0])/2,(q[1]+c[1])/2])];
+  if(!probe.every(clear))continue;
+  if(ring.some(q=>nearestOn(roadSegs,q[0],q[1]).d<6)||nearestOn(roadSegs,c[0],c[1]).d<FAIR_WIDE/2)continue;
+  // Booths in a row down each long side, facing the green; pens at the end away from the town.
+  const booths=[];
+  for(const side of [1,-1])for(let i=0;i<11;i++){
+   const along=-FAIR_LONG/2+14+i*11,across=side*(FAIR_WIDE/2-7);
+   booths.push(rect([c[0]+u[0]*along+v[0]*across,c[1]+u[1]*along+v[1]*across],u,8,5));
+  }
+  const toTown=nearestOn(edge,c[0],c[1]).at,away=(toTown[0]-c[0])*u[0]+(toTown[1]-c[1])*u[1]>0?-1:1,pens=[];
+  for(let j=-2;j<=2;j++)pens.push(rect([c[0]+u[0]*away*(FAIR_LONG/2-12)+v[0]*j*14,c[1]+u[1]*away*(FAIR_LONG/2-12)+v[1]*j*14],u,12,11));
+  const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);
+  return {ring,booths,pens,at:c,box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+ }
+ return null;
+}
+
+/** The drawing operations for a fair field inside `box`: its grass, and close up its booths and pens. */
+export function fairOps(fair,style,lod,box){
+ if(!fair||!meets(fair.box,box))return [];
+ const green=mix(style.land,style.green||style.tree,.35),ops=[];
+ ops.push({layer:LAYERS.blocks,kind:'polygons',fill:green,stroke:mix(green,style.ink,.3),width:.8,minPx:.4,group:'fair',source:{rings:[fair.ring]}});
+ if(lod==='overview')return ops;
+ ops.push({layer:LAYERS.buildings,kind:'polygons',fill:mix(style.roof,'#e9dcc0',.55),stroke:style.ink,width:.35,minPx:.3,group:'fair',source:{rings:fair.booths}});
+ ops.push({layer:LAYERS.blockDetail,kind:'polygons',stroke:mix(style.hedge||style.ink,style.ink,.4),width:.6,minPx:.4,group:'fair',source:{rings:fair.pens}});
+ return ops;
+}
+
 /**
  * A town's workings (mineWorkings) as GeoJSON features in frame metres: each adit or
  * shaft (a point, with its name), its spoil heap and buildings, the ore yard, the smelter

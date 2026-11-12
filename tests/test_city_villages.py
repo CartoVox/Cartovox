@@ -549,3 +549,28 @@ out({mine,salt});
     assert {'salt', 'saltpans'} <= set(salt['legend']) and {'salt', 'saltpans'} <= set(salt['sheetKeys']), salt['legend']
     assert salt['kinds']['salt_flat'] == 1 and salt['kinds']['salt_pan'] == 12 and salt['kinds']['salt_house'] == 1, salt['kinds']
     assert 'Salt House' in salt['labels'], salt['labels']
+
+
+def test_a_crossroads_fair_town_holds_its_fair_beside_a_road_out():
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const ground=await import('./web/cartovox-city-art-ground.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const look=async roadBearings=>{
+ const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:97,settlement:{name:'Fairhaven Cross',population:3000,temple:true,plaza:true,trade:true,
+  goods:['wool','cloth','livestock'],roadBearings}}});
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const fair=ground.fairOf(g.header,view.field,g.header.plan.footprint,view.cache,view.chunks);
+ const inTown=p=>g.header.plan.footprint.some(r=>veg.pointInRing(p[0],p[1],r));
+ return {fair:!!fair,booths:fair?.booths.length,pens:fair?.pens.length,clear:fair?fair.ring.every(p=>!inTown(p)&&!view.field.isWet(p)):null,
+  named:labels.placeLabels(view,.4,'plan').some(l=>l.text==='Fair Field')};
+};
+out({cross:await look([0,90,180,270]),road:await look([0,180])});
+""", timeout=300)
+    # Walk: a crossroads fair town of 3,000 had no ground for its fair. Where three roads or
+    # more meet at a market town, its fair field lies beside a road out: booths down its
+    # sides, pens at its far end, outside the town, named. A town on one road has none.
+    cross = result['cross']
+    assert cross['fair'] and cross['booths'] == 22 and cross['pens'] == 5 and cross['clear'] and cross['named'], cross
+    assert not result['road']['fair'], result['road']

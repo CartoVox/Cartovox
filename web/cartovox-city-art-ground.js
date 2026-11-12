@@ -9,7 +9,7 @@
  */
 import {LAYERS,styleFor,rgba,mix,lightOf} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
-import {mineWorkings,mineOps} from './cartovox-city-upland.js';
+import {mineWorkings,mineOps,fairField,fairOps} from './cartovox-city-upland.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -328,6 +328,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   // A mining town's workings on the slopes round it (cartovox-city-upland.js).
   if(cache.mines===undefined)cache.mines=mineWorkings(extra.header,field,footprint,cache.fieldRoads);
   if(cache.mines)ops.push(...mineOps(cache.mines,style,lod,box));
+  // A crossroads market town's fair field beside a road out (cartovox-city-upland.js).
+  const fair=fairOf(extra.header,field,footprint,cache,extra.chunks);
+  if(fair)ops.push(...fairOps(fair,style,lod,box));
  }
 
  const land=footprint.filter(ring=>meets(boxOf(ring),box));
@@ -434,6 +437,23 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   }
  }
  return ops;
+}
+
+/** A town's fair field, as its ground draws it: the view's cache (`cache`) filled with its
+    roads, its countryside and the field itself, so the names place it where it is drawn. */
+export function fairOf(header,field,footprint,cache,chunks){
+ if(cache.fair!==undefined)return cache.fair;
+ if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(header,id=>chunks?.get(id)?.chunk);
+ if(!cache.countryside)cache.countryside=countryside(field,footprint,header.frame.extent,header.seed||0,cache.fieldRoads,farmingFor(header),forestFor(header),villageFor(header));
+ return cache.fair=fairFieldOf(header,field,footprint,cache.fieldRoads,cache.countryside);
+}
+
+/* A town's fair field (cartovox-city-upland.js fairField), kept off the country's woods
+   and orchards (`land`, its countryside). */
+function fairFieldOf(header,field,footprint,roads,land){
+ const cell=20,taken=new Set();
+ for(const t of land?.trees||[])for(let i=0;i+1<t.points.length;i+=3)taken.add(`${Math.floor(t.points[i]/cell)},${Math.floor(t.points[i+1]/cell)}`);
+ return fairField(header,field,footprint,roads,(x,y)=>taken.has(`${Math.floor(x/cell)},${Math.floor(y/cell)}`));
 }
 
 /* A salt crust's cracks inside `box`: the edges of a jittered hexagonal net of plates

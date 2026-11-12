@@ -21,6 +21,7 @@ import {featureId} from './cartovox-city-doc.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
 import {pointInRing,distanceToRing,ringArea,fieldRoads} from './cartovox-city-art-vegetation.js';
 import {mineWorkings} from './cartovox-city-upland.js';
+import {fairOf} from './cartovox-city-art-ground.js';
 
 /* ---- measuring -------------------------------------------------------------- */
 
@@ -717,6 +718,8 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(header,id=>doc.chunks?.get(id)?.chunk);
    cache.mines=mineWorkings(header,doc.field,header.plan?.footprint||[],cache.fieldRoads);
   }
+  const fair=doc.field?.slopeAt?fairOf(header,doc.field,header.plan?.footprint||[],cache,doc.chunks):null;
+  if(fair?.at)tryPlace(make('landmark','Fair Field',type.landmark,cache.fair.at[0],cache.fair.at[1],0,.95));
   for(const w of cache.mines?.labels||[]){
    const id=`works:${w.kind}:${Math.round(w.at[0])}:${Math.round(w.at[1])}`;
    tryPlace(make('landmark',nameOf(id,w.text),type.landmark,w.at[0],w.at[1]+type.landmark.size*mpp*1.2,0,.85));
