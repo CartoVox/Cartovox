@@ -477,10 +477,21 @@
       const cellPixels = lens ? curvedCellPixels(seen) : viewCellPixels(view, frame);
       if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
       if (host.hdBusy()) return { reason: 'hd' };
-      const scale = wantedScale(cellPixels);
-      const sample = tilesFor(seen, scale, size, { flat: !lens })[0];
-      if (!sample || !host.fits(sample.bounds, scale)) return { reason: 'wide' };
       const dpr = win.devicePixelRatio || 1;
+      // The refinement is chosen for the screen's own pixels: chosen for
+      // CSS pixels, a Retina screen had a fine cell 5 to 10 of its pixels
+      // wide, and at one cell to 14 pixels a tester saw coasts in blocks
+      // under a crisp grid (Delta V16). The refinement CSS pixels want
+      // (`first`) is fetched first where the view has nothing finer, so the
+      // view sharpens as soon as it did and turns crisp as the rest comes.
+      const first = wantedScale(cellPixels);
+      const fitting = [wantedScale(cellPixels * Math.min(2, Math.max(1, dpr))), first].find(step => {
+        const tile = tilesFor(seen, step, size, { flat: !lens })[0];
+        return tile && host.fits(tile.bounds, step);
+      });
+      if (!fitting) return { reason: 'wide' };
+      const scale = fitting;
+      const sample = tilesFor(seen, scale, size, { flat: !lens })[0];
       // A tile's width on the screen, with its reach under its neighbours:
       // its cells' there.
       // Past the widest plate drawn whole, in parts (flat sheets only), as
@@ -496,7 +507,13 @@
       if (!pixels) return { reason: 'coarse' };
       const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
-      return { ...base, seen, scale, pixels, split, cellPixels, base };
+      // The coarser first step, a whole plate at its width on the screen.
+      const quick = first < scale ? {
+        scale: first,
+        pixels: tilePixels(cellPixels * (tileCells(first, size) + 2 * OVERLAP_CELLS), dpr,
+          styled ? STYLE_MAX_PIXELS : MAX_PIXELS),
+      } : null;
+      return { ...base, seen, scale, pixels, split, cellPixels, quick, base };
     }
 
     /* Whether a style's sheet is magnified on screen: drawn at its own
@@ -536,6 +553,21 @@
     function held(base, tile) {
       const best = widest(want(base, tile, MIN_PIXELS).id);
       return best || (tile.part ? held(base, { ...tile, part: null }) : null);
+    }
+
+    /* Whether a plate is of the view `base` is: the same world, revision,
+       map, choices and lens, at any refinement and place. */
+    function sameGround(entry, base) {
+      const theirs = String(entry?.id || '').split('|');
+      const ours = idOf({ ...base, scale: 0, cells: 0, i: 0, j: 0, part: null }).split('|');
+      return theirs.length === ours.length && [0, 1, 2, 3, 8].every(index => theirs[index] === ours[index]);
+    }
+
+    /* Whether a tile's ground (`core`) reaches the view (`seen`), either
+       side of 180 degrees. */
+    function overlapsView(core, seen) {
+      if (!core || !seen || core.south >= seen.north || core.north <= seen.south) return false;
+      return [-360, 0, 360].some(shift => core.west + shift < seen.east && core.east + shift > seen.west);
     }
 
     /* The widest plate held for a tile's id (a part's width is any step). */
@@ -1179,6 +1211,19 @@
           if (under) { wanted.set(under.key, under); break; }
         }
       }
+      // Ground on screen finer than the view now wants stays while it is in
+      // view: let go at once, a zoom out past a step dropped what it had
+      // shown to the coarser ground or the saved sheet under it, and a zoom
+      // about a step's edge flickered between sharp and blurry (Delta V16
+      // tester). Two steps finer while the view's own tiles are coming; one
+      // once they are all held, and only within the plates' budget, so a
+      // long zoom out does not hold every plate it passed.
+      const keepTo = missing ? p.scale * 4 : cacheBytes <= CACHE_BYTES ? p.scale * 2 : p.scale;
+      for (const [key, item] of drawn) {
+        const entry = item.entry;
+        if (wanted.has(key) || !(entry.tileScale > p.scale) || entry.tileScale > keepTo) continue;
+        if (sameGround(entry, p.base) && overlapsView(entry.core, p.seen)) wanted.set(key, entry);
+      }
       current = { plan: p, wanted, tiles, missing };
       const fresh = [...wanted.values()].filter(entry => !drawn.has(entry.key));
       const stale = [...drawn].filter(([key, item]) => !wanted.has(key) || item.rivers !== riversShown(item.entry))
@@ -1189,11 +1234,14 @@
         || item.entry.choices !== p.choices);
       if (!fresh.length || otherView || !wanted.size) {
         for (const key of stale) retire(key);
+        // Plates let go may be what held the budget over.
+        if (stale.length) trim();
       }
       const shows = fresh.sort((a, b) => a.tileScale - b.tileScale).map(entry => show(entry));
       if (shows.length) {
         Promise.all(shows).then(() => {
           for (const key of stale) if (!current?.wanted.has(key)) retire(key, true);
+          trim();
           report();
         });
       }
@@ -1324,8 +1372,8 @@
         const enough = heldPixels(entry, tile) * PIXEL_SLACK >= p.pixels;
         return enough || failed.has(item.key) ? null : { ...item, visible };
       };
-      const next = tiles.map(tile => asked(tile, true)).filter(Boolean);
       const placeOf = tile => `${tile.i},${tile.j},${tile.part || ''}`;
+      const next = [...quickTiles(p, placeOf), ...tiles.map(tile => asked(tile, true)).filter(Boolean)];
       const restKey = tiles.map(tile => `${tile.scale},${placeOf(tile)}`).join(';');
       if (resting && missing && restKey !== lastRest) {
         restedAt = now();
@@ -1365,6 +1413,28 @@
       const asking = new Set([...pending.values()].map(job => job.id));
       queue = next.filter(item => !asking.has(item.id));
       pump();
+    }
+
+    /* The coarser first step (plan `quick`) for the view's tiles that have
+       nothing on screen or held, coarser or finer, to stand in while they
+       come: asked for before them, once for each coarser tile. */
+    function quickTiles(p, placeOf) {
+      if (!p.quick) return [];
+      const flat = !p.lens;
+      const asked = new Map();
+      for (const tile of current?.tiles || []) {
+        if (held(p.base, tile)) continue;
+        const middle = { north: (tile.core.north + tile.core.south) / 2, south: (tile.core.north + tile.core.south) / 2,
+          west: (tile.core.west + tile.core.east) / 2, east: (tile.core.west + tile.core.east) / 2 };
+        const standIn = [...current.wanted.values()].some(entry => entry.core && overlapsView(entry.core, middle));
+        if (standIn) continue;
+        const parent = tilesFor(middle, p.quick.scale, p.size, { flat })[0];
+        if (!parent || asked.has(placeOf(parent))) continue;
+        const item = want(p.base, parent, p.quick.pixels);
+        if (held(p.base, parent) || failed.has(item.key)) continue;
+        asked.set(placeOf(parent), { ...item, visible: true });
+      }
+      return [...asked.values()];
     }
 
     function tick() {
