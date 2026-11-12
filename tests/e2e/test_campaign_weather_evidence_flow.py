@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
+from e2e.browser_helpers import decline_campaign_clock
+
 pytestmark = pytest.mark.e2e
 
 
@@ -28,6 +30,7 @@ def test_campaign_keeps_route_weather_settings_and_exports_recorded_plan(atlas_p
     with page.expect_response(lambda response: response.request.method == 'PATCH'
             and '/campaigns' in response.url):
         page.locator('#text-input-submit').click()
+    decline_campaign_clock(page)
     download = page.locator('[data-campaign-download-weather]').last
     page.locator('.campaign-track-weather > summary').last.click()
     expect(page.locator('.campaign-track-weather').last).to_contain_text('Recorded plan')
@@ -82,6 +85,7 @@ def test_campaign_keeps_actual_ground_readings_and_marks_an_edited_path(atlas_pa
     page.locator('#text-input-value').fill('Ground evidence journey')
     with page.expect_response(lambda response: response.request.method == 'PATCH' and '/campaigns' in response.url):
         page.locator('#text-input-submit').click()
+    decline_campaign_clock(page)
     page.locator('.campaign-track-weather > summary').last.click()
     details = page.locator('.campaign-track-weather').last
     expect(details).to_contain_text('midday ground')

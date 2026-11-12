@@ -141,3 +141,14 @@ def _remove_manuscript_fixture(atlas_page, book: str, import_name: str = "") -> 
     manifest["imports"] = [row for row in manifest.get("imports", [])
                            if row.get("original_name") != import_name]
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def decline_campaign_clock(page):
+    """Saving a journey to a campaign offers to move the campaign's clock on
+    by the journey's days (b204b70d2); a journey about the saved track says
+    not now, so the clock and the track stay as the journey left them."""
+    from playwright.sync_api import expect
+    modal = page.locator('#text-input-modal')
+    expect(page.locator('#text-input-title')).to_contain_text('Move the clock on')
+    modal.locator('.btn[data-cancel-text-input]').click()
+    expect(modal).to_be_hidden()
