@@ -208,6 +208,12 @@ def test_auras_elevation_and_facing_reach_the_players_and_foundry(library):
     assert (tokens[0]['elevation'], tokens[0]['rotation']) == (30, 90)
     assert tokens[0]['flags']['cartovox']['aura'] == {'radius': 10, 'color': '#ffcc00'}
     assert (tokens[1]['elevation'], tokens[1]['rotation']) == (0, 0) and 'aura' not in tokens[1]['flags']['cartovox']
+    # The aura is the token's own light in Foundry, in the scene's grid units
+    # (a 5 ft square here, Foundry's square 5 units), dim only and tinted.
+    light = tokens[0]['light']
+    assert (light['dim'], light['bright'], light['color']) == (10, 0, '#ffcc00') and 'light' not in tokens[1]
+    metric = table.foundry_pieces(identifier, 1000, 1000, 50, 1.524)['tokens'][0]['light']
+    assert metric['dim'] == round(10 / 5 * 1.524, 2)
     for bad in (dict(aura=-1), dict(aura_color='gold'), dict(facing=360), dict(elevation='high')):
         with pytest.raises(ValueError):
             act(identifier, 'token', token=dict(name='Bad', label='Bad', **bad))

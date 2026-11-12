@@ -649,13 +649,20 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
 
     A token kept for the game master goes in hidden; the party is friendly,
     other creatures hostile and markers neutral. Tokens carry no actor: the
-    game master links them to their own system's actors in Foundry.
+    game master links them to their own system's actors in Foundry. A
+    token's aura becomes its own light (Foundry has no aura of its own): a
+    faint glow in the aura's colour out to its radius, beyond the token's
+    edge as on the table, with the aura kept in its flags too.
     """
     try:
-        state = read(identifier, document)['state']
+        view = read(identifier, document)
     except (ValueError, FileNotFoundError):
         # a scene never set up for play has no table to carry
         return dict(tokens=[], templates=[], drawings=[], notes=[], regions=[])
+    state = view['state']
+    # An aura is in the scene's units; Foundry's light in the units one of
+    # its squares stands for.
+    per_unit = distance / float(view['grid']['cell_size'])
     tokens = [{
         "name": row["name"], "x": round(row["x"] / 100 * width - row["size"] * grid_px / 2, 2),
         "y": round(row["y"] / 100 * height - row["size"] * grid_px / 2, 2),
@@ -664,8 +671,9 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         "texture": {"src": "icons/svg/mystery-man.svg", "tint": row["color"]},
         "sight": {"enabled": row["vision"] > 0, "range": row["vision"]},
         # Foundry's own elevation (in the scene's units) and rotation (degrees
-        # clockwise from up, as the facing is); an aura has no Foundry field.
+        # clockwise from up, as the facing is).
         "elevation": row["elevation"] or 0, "rotation": row["facing"] or 0, "lockRotation": False,
+        **({"light": _aura_light(row["aura"] * per_unit, row["aura_color"])} if row["aura"] else {}),
         "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"], "group": row["group"],
                                **({"aura": {"radius": row["aura"], "color": row["aura_color"]}} if row["aura"] else {})}},
     } for row in state['tokens']]
@@ -712,6 +720,13 @@ def uvtt_notes(identifier, map_size, document='composition', floor=None):
         dict(id=row['id'], title=row['title'], text=row['text'], shown=row['shown'],
              position=dict(x=round(row['x'] / 100 * columns, 4), y=round(row['y'] / 100 * rows, 4)))
         for row in pins])
+
+
+def _aura_light(radius, colour):
+    """A token's aura as the token's light in Foundry (V12 and V13 alike):
+    dim light only, tinted and faint, so it reads as a ring of colour."""
+    return {"dim": round(radius, 2), "bright": 0, "color": colour, "alpha": 0.3, "angle": 360,
+            "coloration": 1, "luminosity": 0.5, "attenuation": 0.5, "animation": {"type": None}}
 
 
 def _foundry_drawings(state, width, height):
