@@ -523,3 +523,39 @@ def test_plates_already_drawn_need_no_job(tmp_path, monkeypatch):
                                    {"campaign": "c1"})
     assert response.status == 200 and response.body["status"] == "ready"
     assert launcher.launches == []
+
+
+def test_a_rename_starts_its_label_redraw_on_the_server(tmp_path, monkeypatch):
+    """The page started the label redraw after a rename, so a window closed
+    a few seconds after saving never started it. A save that moves the
+    world's labels-changed stamp starts the job itself, and the page's own
+    request then follows the redraw already under way."""
+    from studio_routes import jobs
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=991, preset="balanced")
+    launcher = Launcher()
+    context = {"worlds_root": lambda: str(tmp_path), "launch": launcher}
+    running = {}
+    monkeypatch.setattr("world.jobs.REGISTRY.describe", lambda key: running.get(key))
+    # A save that changed no drawn name starts nothing.
+    jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context)
+    assert launcher.launches == []
+    update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 12.5}})
+    jobs.refresh_labels_after_edit(WORLD_ID, str(world), 12.5, context)
+    assert launcher.launches == []
+    jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context)
+    [spec] = launcher.launches
+    assert spec.kind == "atlas_variants"
+    with patch("world.atlas_job_runners.run_atlas_variants") as run:
+        spec.runner("handle")
+    assert run.call_args.args[1].refresh_labels is True
+    # Under way: another save is drawn by it, and the page attaches.
+    running[WORLD_ID] = {"kind": "atlas_variants", "status": "running"}
+    update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 13.0}})
+    jobs.refresh_labels_after_edit(WORLD_ID, str(world), 12.5, context)
+    assert len(launcher.launches) == 1
+    response, page = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-variants",
+                               {"refresh_labels": True})
+    assert response.status == 200
+    assert response.body == {"status": "running", "world_id": WORLD_ID}
+    assert page.launches == []

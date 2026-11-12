@@ -21,6 +21,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import zipfile
 from functools import lru_cache
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -1544,6 +1545,10 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
                 "reason": reason,
                 # Said in the reader's language by the World panel.
                 "i18n": {"reason": reason.message()},
+                # When the drawn names last changed: the Studio starts the
+                # label redraw itself when a save moves it
+                # (studio_routes/jobs.py ``refresh_labels_after_edit``).
+                "labels_changed": time.time(),
             }
         update_manifest(world_dir, manifest_update)
     except Exception as e:

@@ -1065,9 +1065,21 @@ class StudioHandler(BaseHTTPRequestHandler):
         from world.document_lock import document_lock
         from world.edit_session import claim
         from world.markets import world_goods
+        from studio_routes.jobs import labels_changed_stamp, refresh_labels_after_edit
+        try:
+            labels_before = labels_changed_stamp(directory)
+        except (OSError, ValueError):
+            labels_before = None
         with document_lock(directory), world_goods(directory):
             claim(directory)
             result = callback()
+        try:
+            # A rename's label redraw runs on the server, so it finishes
+            # even when the window closes straight after the save.
+            refresh_labels_after_edit(world_id, directory, labels_before, {
+                "worlds_root": worlds_dir, "launch": _launch_job})
+        except Exception as exc:  # noqa: BLE001 - the save has been answered
+            self.log_message("label redraw after a save did not start: %s", exc)
         try:
             # A finished world this session edits gets its card if it has
             # none; the Library listing never writes one.

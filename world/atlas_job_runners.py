@@ -17,6 +17,10 @@ from .ui_text import Text
 # Later atlas plates
 # ---------------------------------------------------------------------------
 
+#: How many times a label redraw draws again when names change under it.
+LABEL_REFRESH_ATTEMPTS = 3
+
+
 @dataclass(frozen=True)
 class AtlasVariantsSpec:
     world_dir: str
@@ -29,27 +33,46 @@ class AtlasVariantsSpec:
 
 def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
     from .deferred_atlas import render_saved_atlas_variants
-    from .atlas_freshness import sources
+    from .atlas_freshness import AtlasSourceChanged, sources
 
     world_dir = spec.world_dir
     try:
-        source_before = sources(world_dir)
-        result = render_saved_atlas_variants(
-            world_dir, label_output=spec.label_output,
-            missing_only=spec.missing_only,
-            progress_callback=handle.progress,
-            stop_callback=handle.stop_requested, log_callback=handle.log,
-            quality=spec.quality, **({"atlas_options": spec.atlas_options}
-                                    if spec.atlas_options is not None else {}))
-        completed_count = int(result.get("completed_plate_count") or 0)
-        requested_count = int(result.get("requested_plate_count") or 0)
-        skipped_count = len(result.get("skipped") or [])
-        stopped = bool(result.get("stopped"))
+        attempt = 0
+        while True:
+            # A label redraw is started by the save that renamed something
+            # (studio_routes/jobs.py ``refresh_labels_after_edit``); a second
+            # save while it draws changes the names under it. It draws them
+            # again with the latest names rather than leave the plates stale.
+            attempt += 1
+            again = spec.refresh_labels and attempt < LABEL_REFRESH_ATTEMPTS
+            source_before = sources(world_dir)
+            try:
+                result = render_saved_atlas_variants(
+                    world_dir, label_output=spec.label_output,
+                    missing_only=spec.missing_only,
+                    progress_callback=handle.progress,
+                    stop_callback=handle.stop_requested, log_callback=handle.log,
+                    quality=spec.quality, **({"atlas_options": spec.atlas_options}
+                                            if spec.atlas_options is not None else {}))
+            except AtlasSourceChanged:
+                if not again or handle.stop_requested():
+                    raise
+                handle.log("the names changed while the labels were drawn; drawing them again")
+                continue
+            completed_count = int(result.get("completed_plate_count") or 0)
+            requested_count = int(result.get("requested_plate_count") or 0)
+            skipped_count = len(result.get("skipped") or [])
+            stopped = bool(result.get("stopped"))
+            current = source_before == sources(world_dir)
+            if again and not stopped and not current:
+                handle.log("the names changed while the labels were drawn; drawing them again")
+                continue
+            break
         refresh_complete = (
             spec.refresh_labels and not stopped
             and not skipped_count
             and completed_count == requested_count
-            and source_before == sources(world_dir))
+            and current)
         if refresh_complete:
             update_manifest(world_dir, {"health": {
                 "maps_stale": False,

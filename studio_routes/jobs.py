@@ -201,6 +201,12 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
     if error is not None:
         return error
     refresh_labels = bool(body.get("refresh_labels"))
+    if refresh_labels:
+        running = _running_label_refresh(world_id)
+        if running is not None:
+            # The save that renamed something started this redraw already
+            # (refresh_labels_after_edit); the page follows it.
+            return JsonResponse({"status": running, "world_id": world_id})
     label_output = ("named" if refresh_labels else str(
         body.get("label_output") or "both").strip().lower())
     if label_output not in ("named", "unlabelled", "both"):
@@ -226,6 +232,38 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
         runner=lambda handle: atlas_job_runners.run_atlas_variants(handle, spec),
         kind="atlas_variants", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+
+
+def _running_label_refresh(world_id: str) -> str | None:
+    """``running`` or ``queued`` when a label redraw of this world is under way."""
+    from world.jobs import REGISTRY
+    job = REGISTRY.describe(world_id) or {}
+    if job.get("kind") == "atlas_variants" and job.get("status") in ("running", "queued"):
+        return str(job["status"])
+    return None
+
+
+def labels_changed_stamp(world_dir: str) -> Any:
+    """When a save last changed the names drawn on this world's plates
+    (world/lore_override.py ``reapply_to_world``), or None."""
+    return ((load_manifest(world_dir) or {}).get("health") or {}).get("labels_changed")
+
+
+def refresh_labels_after_edit(world_id: str, world_dir: str, before: Any,
+                              context: Context) -> None:
+    """Start the label redraw a rename asks for, on the server.
+
+    The page used to start it once the save had answered and the world had
+    been read again, so a window closed a few seconds after a rename never
+    started it, and the plates kept the old names until the author found
+    Refresh atlas labels. A save that moves the stamp starts the job here;
+    one made while a redraw runs is drawn by it (run_atlas_variants draws
+    again when the names change under it).
+    """
+    after = labels_changed_stamp(world_dir)
+    if after is None or after == before or _running_label_refresh(world_id) is not None:
+        return
+    post_atlas_render_variants(world_id, world_dir, {"refresh_labels": True}, context)
 
 
 def post_player_atlas_render(world_id: str, world_dir: str, body: Body,

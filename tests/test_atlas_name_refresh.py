@@ -145,6 +145,29 @@ def test_atlas_list_uses_redrawn_title_instead_of_original_filename(tmp_path):
     assert plate['title'] == 'Current Canon Title — labeled'
 
 
+def test_a_rename_during_the_redraw_is_drawn_by_it(tmp_path):
+    """The Studio starts the label redraw itself after a rename; a second
+    rename while it draws changed the names under it, and the redraw
+    failed with the plates stale. It draws again with the latest names."""
+    from world.atlas_freshness import AtlasSourceChanged
+    from world import deferred_atlas
+    calls = []
+
+    def redraw(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise AtlasSourceChanged('names changed')
+        return {"completed_plate_count": 1, "requested_plate_count": 1, "skipped": [],
+                "stopped": False, "atlas_render": {}}
+
+    root = build_professionalization_world(tmp_path)
+    handle = Handle()
+    with patch.object(deferred_atlas, 'render_saved_atlas_variants', side_effect=redraw):
+        run_atlas_variants(handle, AtlasVariantsSpec(str(root), 'named', False, True, 'draft'))
+    assert handle.completed and len(calls) == 2
+    assert read_json(str(root / 'world.json'))['health']['maps_stale'] is False
+
+
 def test_failed_redraw_keeps_stale_state_and_previous_plate(tmp_path):
     root = build_professionalization_world(tmp_path)
     world = str(root)
