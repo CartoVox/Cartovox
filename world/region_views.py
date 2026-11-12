@@ -603,13 +603,19 @@ def _sampled(world_dir: str, rid: str, level: str, plan, rows: np.ndarray, cols:
         return cv.sample(value, wr, wc)
 
     out = {name: sampled_field(name) for name in drawn if name in fields}
-    # Zoomed in past the step's cells: the shading worked out at the pixels
-    # (continent_views.refined_shade).
-    if "_shade" in out and "_signed" in fields:
+    # Zoomed in past the step's cells: the shading worked out at the pixels,
+    # and the coast and the lakes' shores drawn from the same ground
+    # (continent_views.refined_relief).
+    if ("_shade" in out or "_signed" in out) and "_signed" in fields:
         fine = cv.refined_relief(fields["_signed"], wr, wc, scale, sf.frame.cell_km,
                                  at=(srows, scols))
         if fine is not None:
-            out["_shade"] = fine[0].astype(np.float32)
+            if "_shade" in out:
+                out["_shade"] = fine[0].astype(np.float32)
+            if "_signed" in out:
+                out["_signed"] = fine[2]
+            if "_lake_sign" in out and "_lake_sign" in fields:
+                out["_lake_sign"] = cv.refined_lake(fields["_lake_sign"], fine[3])
             if "elevation" in out and "_signed" in out:
                 out["elevation"] = cv.carried_height(out["elevation"], fine[1], out["_signed"] > 0)
     return out

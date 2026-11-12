@@ -65,15 +65,55 @@ def test_a_deeper_level_keeps_the_ground_the_level_above_drew():
     assert np.corrcoef(down.ravel(), coarse.ravel())[0, 1] > 0.9
 
 
-def test_carried_roughness_never_moves_the_coast():
+def test_the_coast_follows_the_ground_past_the_cells_and_every_centre_keeps_its_side():
     signed = _ridge()
-    rows = (np.arange(256) + 0.5) / 8.0
-    cols = (np.arange(256) + 0.5) / 8.0
-    shade, carried = cv.refined_relief(signed, rows, cols, 8.0, 6.65)
-    height = cv.sample(signed, rows, cols)
-    land = height > 0
-    assert shade.shape == carried.shape == height.shape
-    assert np.array_equal(cv.carried_height(height, carried, land) > 0, land)
+    # A one-cell island and a one-cell inlet.
+    signed[40, 6] = 3.0
+    signed[30, 30] = -2.0
+    scale = 8.0
+    # Pixels on every cell's centre among them.
+    at = np.arange(47 * 8 + 1) / scale
+    shade, carried, coast, read = cv.refined_relief(signed, at, at, scale, 6.65)
+    assert shade.shape == carried.shape == coast.shape == read[0].shape == (len(at), len(at))
+    # Every cell's centre keeps its side, the one-cell island and inlet too.
+    centres = np.searchsorted(at, np.arange(48))
+    assert np.array_equal(coast[np.ix_(centres, centres)] > 0, signed > 0)
+    # Between the centres the coast leaves the cells' own line: the land
+    # drawn differs from the cells read between their centres along the
+    # shore, by a fraction of a cell.
+    linear = cv.sample(signed, at, at) > 0
+    moved = (coast > 0) != linear
+    assert 0.0005 < moved.mean() < 0.05
+    # The heights a view colours by keep to the same coast.
+    height = cv.sample(signed, at, at)
+    assert np.array_equal(cv.carried_height(height, carried, coast > 0) > 0, coast > 0)
+    # Two halves read apart are the one coast: no seam between tiles.
+    half = len(at) // 2
+    left = cv.refined_relief(signed, at, at[:half], scale, 6.65)[2]
+    right = cv.refined_relief(signed, at, at[half:], scale, 6.65)[2]
+    assert np.allclose(np.hstack([left, right]), coast, atol=1e-3)
+    # A lake's shore wanders as the coast does and keeps its centres.
+    lake = np.where(np.hypot(*np.indices((48, 48)) - 24.0) < 5, 0.6, -0.6).astype(np.float32)
+    shore = cv.refined_lake(lake, read)
+    assert np.array_equal(shore[np.ix_(centres, centres)] > 0, lake > 0)
+    assert ((shore > 0) != (cv.sample(lake, at, at) > 0)).any()
+    # Nearer out, the cells' own coast.
+    assert cv.refined_relief(signed, at, at, cv.REFINE_FROM / 2, 6.65) is None
+
+
+def test_a_spit_a_tenth_of_a_cell_wide_stays_one_piece_past_the_cells():
+    import contourpy
+    # Low land one cell wide between a shallow and a deep sea: the cells'
+    # own line draws it a sliver; past the cells it bends but stays one
+    # strip rather than a string of specks.
+    signed = np.full((24, 24), -400.0, dtype=np.float32)
+    signed[:, :8] = -2.0
+    signed[3:21, 8] = 1.0
+    scale = 32.0
+    at = np.arange(23 * 32 + 1) / scale
+    coast = cv.refined_relief(signed, at, at, scale, 6.65)[2]
+    pieces = contourpy.contour_generator(z=coast).lines(0.0)
+    assert (coast > 0).any() and len(pieces) == 1
 
 
 def test_class_edges_leave_the_cells_sides_and_every_centre_keeps_its_class():

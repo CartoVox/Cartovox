@@ -49,7 +49,9 @@ import numpy as np
 #: 7: plates in the World map's colours (world/render.py PLATE_COLOURS).
 #: 8: zoomed in past the cells, shading at the pixels and class edges off
 #: the cells' sides (:func:`refined_shade`, :func:`sample_classes`).
-VERSION = 8
+#: 9: zoomed in past the cells, coasts and lake shores wander below the
+#: cell, tiles and coast vectors alike (:func:`shore_wander`).
+VERSION = 9
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -445,8 +447,10 @@ def sample(field: np.ndarray, rows: np.ndarray, cols: np.ndarray, *,
 # heights with the ground's roughness carried on below the cell, and class
 # edges wander off the cells' sides. Every value is a function of the
 # position on the frame, so neighbouring tiles and the levels above and
-# below agree where they meet. Drawing only: the saved fields, the coast
-# and every reading are unchanged.
+# below agree where they meet. The coast and the lakes' shores are drawn
+# from the same ground, so they wander with it while every cell's centre
+# keeps its own side. Drawing only: the saved fields and every reading are
+# unchanged.
 # ---------------------------------------------------------------------------
 
 #: Tile pixels per cell from which the shading is worked out at the pixels.
@@ -465,6 +469,14 @@ REFINE_SHARE = 0.3
 #: drawn as glass.
 REFINE_LEAST_M = 6.0
 REFINE_SEED = 0x5EED
+#: The coast and the lakes' shores past the cells (:func:`shore_wander`):
+#: the cells' own line read at positions moved by smooth noise, this many
+#: cells at a cell's wavelength, each shorter wave's move falling as its
+#: length to this power: at 1 a finer wave bends the line as much for its
+#: length as a longer one, and none folds it (at 0.32 and 0.9 a spit a
+#: third of a cell wide broke in two in five of six places).
+SHORE_WANDER = 0.25
+SHORE_HURST = 1.0
 
 
 def _hash_unit(ys: np.ndarray, xs: np.ndarray, seed: int) -> np.ndarray:
@@ -545,6 +557,45 @@ def refined_shade(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale:
     return None if relief is None else relief[0]
 
 
+def shore_wander(rows: np.ndarray, cols: np.ndarray, scale: float,
+                 at: Optional[tuple] = None, seed: int = REFINE_SEED) -> tuple:
+    """Where the coast and the lakes' shores read the cells' own line for
+    pixels at cell positions ``rows`` x ``cols`` (each 1-D; the result
+    2-D), ``scale`` pixels a cell: moved by smooth noise of their position
+    on the whole map (``at``, the same positions when the field is the
+    whole map) in waves from a cell down to :data:`REFINE_FINEST_PX`
+    pixels, scaled to nothing at each cell's centre. Moving where a line is
+    read, rather than raising the ground under it, bends a channel or a
+    spit a tenth of a cell wide as one piece: adding the ground's
+    roughness to the heights broke such a run of cells into a string of
+    ponds or of specks."""
+    rows = np.asarray(rows, dtype=np.float64)
+    cols = np.asarray(cols, dtype=np.float64)
+    nr, nc = (rows, cols) if at is None else (np.asarray(at[0], dtype=np.float64),
+                                              np.asarray(at[1], dtype=np.float64))
+    dy = np.zeros((rows.size, cols.size))
+    dx = np.zeros((rows.size, cols.size))
+    wave = 1.0
+    octave = 0
+    while wave * scale >= REFINE_FINEST_PX and octave < 12:
+        size = SHORE_WANDER * wave ** SHORE_HURST
+        dy += size * gradient_noise(nr, nc, wave, seed + 4099 + 211 * octave)
+        dx += size * gradient_noise(nr, nc, wave, seed + 4099 + 211 * octave + 97)
+        wave /= REFINE_STEP
+        octave += 1
+    across = np.cos(np.pi * (nr - np.floor(nr + 0.5)))
+    down = np.cos(np.pi * (nc - np.floor(nc + 0.5)))
+    side = 1.0 - (across[:, None] * down[None, :]) ** 2
+    return rows[:, None] + dy * side, cols[None, :] + dx * side
+
+
+def refined_lake(lake: np.ndarray, positions: tuple) -> np.ndarray:
+    """A lake's sign (:func:`lake_sign`, the field) read where the coast is
+    read past the cells (:func:`refined_relief`'s positions), so its shore
+    wanders as the coast does while every cell's centre keeps its side."""
+    return _sample_at(np.asarray(lake, dtype=np.float32), *positions).astype(np.float32)
+
+
 def carried_height(height: np.ndarray, carried: np.ndarray, land: np.ndarray) -> np.ndarray:
     """Heights read between cell centres with the carried roughness on
     them, each pixel kept on its side of the coast."""
@@ -561,10 +612,14 @@ def refined_relief(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale
     the heights read smoothly between cell centres, with the cells' own
     roughness carried on in waves down to :data:`REFINE_FINEST_PX` pixels.
     Also the carried roughness itself, in metres a pixel, for the heights a
-    view colours by (:func:`carried_height`). ``at`` gives the pixels'
-    positions on the whole map's cells where ``signed`` is a window of it,
-    so the waves are the same in every window. None nearer out, where the
-    cells' own shading is drawn."""
+    view colours by (:func:`carried_height`), the coast's signed height at
+    the pixels and the positions it was read at (:func:`shore_wander`, for
+    :func:`refined_lake`): the cells' own line wandering below the cell
+    in the same waves as the shading's roughness, every cell's centre on
+    its own side. ``at`` gives the pixels' positions on
+    the whole map's cells where ``signed`` is a window of it, so the waves
+    are the same in every window. None nearer out, where the cells' own
+    shading and coast are drawn."""
     if scale < REFINE_FROM:
         return None
     rows = np.asarray(rows, dtype=np.float64)
@@ -607,7 +662,12 @@ def refined_relief(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale
         octave += 1
     carried = detail * at
     shade = hill_shade((z + carried).astype(np.float32), cell_km / scale)
-    return shade[1:-1, 1:-1], carried[1:-1, 1:-1]
+    # The coast: the cells' own signed heights read where shore_wander
+    # moves each pixel (exact at every centre).
+    pr, pc = shore_wander(hr, hc, scale, at=(ar, ac), seed=seed)
+    coast = _sample_at(window, pr - r0, pc - c0)
+    return (shade[1:-1, 1:-1], carried[1:-1, 1:-1], coast[1:-1, 1:-1].astype(np.float32),
+            (pr[1:-1, 1:-1], pc[1:-1, 1:-1]))
 
 
 #: Tile pixels per fine cell from which class edges are drawn smooth.
@@ -1251,6 +1311,12 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         fine = refined_relief(fields["_signed"], rows, cols, window["scale"], frame.cell_km)
         if fine is not None:
             sampled["_shade"] = fine[0].astype(np.float32)
+            # The coast and the lakes' shores from the same ground, so the
+            # land and the sea agree with the coast drawn over them
+            # (render_geography).
+            sampled["_signed"] = fine[2]
+            if "_lake_sign" in sampled:
+                sampled["_lake_sign"] = refined_lake(fields["_lake_sign"], fine[3])
             if "elevation" in sampled:
                 sampled["elevation"] = carried_height(sampled["elevation"], fine[1],
                                                       sampled["_signed"] > 0)
@@ -1374,7 +1440,10 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
         signed = finer_ground(world_dir, number, rev, finer, rows, cols,
                               window["scale"])["signed"]
     else:
-        signed = sample(whole, rows, cols)
+        # Zoomed in past the cells, the coast the tiles' ground is coloured
+        # by (refined_relief); nearer out, the cells' own.
+        fine = refined_relief(whole, rows, cols, window["scale"], frame.cell_km)
+        signed = sample(whole, rows, cols) if fine is None else fine[2]
     # A crisp island's edge exact at every pixel (world/crisp_coasts.py).
     from .crisp_coasts import drawn_coast, world_edges
     shapes, radius_km = world_edges(world_dir)

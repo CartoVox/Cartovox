@@ -328,12 +328,17 @@ def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> 
         # Zoomed in past the cells, the shading is worked out at the pixels
         # and the heights carry the ground's roughness.
         fine = cv.refined_relief(fields["_signed"], rows, cols, scale, frame.cell_km)
-        if fine is not None:
-            shade = fine[0].astype(np.float32)
-            elevation = cv.carried_height(elevation, fine[1], signed > 0)
         # The lakes traced from their water's level (continent_views.lake_sign).
+        lake = cv.sample(fields["_lake_sign"], rows, cols)
+        if fine is not None:
+            # The coast and the lakes' shores from the same ground as the
+            # shading, as the map's own coast is drawn.
+            shade = fine[0].astype(np.float32)
+            signed = fine[2]
+            lake = cv.refined_lake(fields["_lake_sign"], fine[3])
+            elevation = cv.carried_height(elevation, fine[1], signed > 0)
         return {"elevation": elevation, "signed": signed, "land": signed > 0, "shade": shade,
-                "lake": cv.sample(fields["_lake_sign"], rows, cols) > 0.0}
+                "lake": lake > 0.0}
 
     style = load_presentation(world_dir).get("map_style") or "natural"
 
