@@ -655,6 +655,10 @@ def _longest_hollow_run(result):
 
 def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(monkeypatch):
     from world import channel_wander
+    # The flats' routing alone: tributaries joined beside their rivers
+    # (``joined_channels``) would join otherwise below a floor routed
+    # otherwise.
+    monkeypatch.setattr(ds, "JOIN_ROUNDS", 0)
     # Over a few worlds: one floor's longest run is as much its own
     # generated ground's as the wander's.
     seeds = (23, 5, 29)
@@ -983,3 +987,48 @@ def test_a_window_beside_a_pole_reaches_the_pole():
         assert result["receiver"].shape == result["elevation"].shape
         # Every downstream cell named is a cell of the reported window.
         assert result["receiver"].max() < result["receiver"].size
+
+
+def test_a_tributary_beside_its_river_joins_it_and_a_star_is_staggered():
+    # A trunk along row 5 flowing east, and a tributary along row 4 beside
+    # it to a junction at column 16: it joins where it first gathers
+    # enough to be a channel, beside the trunk, not ten cells on.
+    height, width = 10, 20
+    index = np.arange(height * width).reshape(height, width)
+    down = np.full(height * width, -1, dtype=np.int64)
+    weight = np.zeros((height, width))
+    for c in range(width - 1):
+        down[index[5, c]] = index[5, c + 1]
+    weight[5, :] = 10.0
+    for c in range(5, 15):
+        down[index[4, c]] = index[4, c + 1]
+    down[index[4, 15]] = index[5, 16]
+    weight[4, 5:16] = 1.0
+    cols = np.arange(width)[None, :].repeat(height, axis=0)
+    routing = 100.0 - cols + (np.arange(height)[:, None] == 4) * 1.0
+    ground = np.ones((height, width), dtype=bool)
+    need = np.full((height, width), 2.0)
+    joined = ds.joined_channels(down.reshape(height, width), weight, routing, ground, need)
+    receiver = joined["receiver"].ravel()
+    total = joined["accumulation"]
+    channel = ground & (total >= need)
+    for c in range(5, 16):
+        if channel[4, c]:
+            assert receiver[index[4, c]] // width == 5
+    assert channel[4].sum() <= 2
+    assert np.isclose(total[5, -1], weight.sum())
+    # Four channels ending in one cell: the smallest beside the cell the
+    # river runs on to joins it there.
+    down = np.full(height * width, -1, dtype=np.int64)
+    weight = np.zeros((height, width))
+    for c in range(width - 1):
+        down[index[5, c]] = index[5, c + 1]
+    weight[5, 0] = 100.0
+    for (r, c), w in (((4, 9), 50.0), ((6, 9), 20.0), ((6, 10), 10.0)):
+        down[index[r, c]] = index[5, 10]
+        weight[r, c] = w
+    routing = 100.0 - cols + 0.0
+    joined = ds.joined_channels(down.reshape(height, width), weight, routing, ground, need)
+    receiver = joined["receiver"].ravel()
+    assert receiver[index[6, 10]] == index[5, 11]
+    assert receiver[index[4, 9]] == index[5, 10] and receiver[index[6, 9]] == index[5, 10]

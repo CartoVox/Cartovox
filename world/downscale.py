@@ -129,7 +129,9 @@ import numpy as np
 #: 29: a hollow the world fills holds its water at the world's level in
 #: every window (``world_pool_floor``), not at whichever edge cell of a
 #: window it reached first.
-SCHEMA_VERSION = 29
+#: 30: a tributary beside a larger river joins it there, and no more than
+#: two channels end in one cell (``joined_channels``).
+SCHEMA_VERSION = 30
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -598,6 +600,99 @@ def accumulate_flow(filled: np.ndarray, land: np.ndarray,
     accumulation = flat_accumulation.reshape(filled.shape)
     return {"accumulation": np.where(land, accumulation, 0.0),
             "receiver": receiver}
+
+
+#: A window's channel beside one carrying at least this many times its water
+#: joins it there (:func:`joined_channels`).
+JOIN_BESIDE_SHARE = 2.0
+#: Channels ending in one cell, at most: the river and its largest feeder.
+JOIN_MOST_FEEDERS = 2
+#: Rounds of joining: each may make a junction another round moves on.
+JOIN_ROUNDS = 4
+
+
+def joined_channels(receiver: np.ndarray, weight: np.ndarray, routing: np.ndarray,
+                    ground: np.ndarray, need: np.ndarray) -> Dict[str, np.ndarray]:
+    """A window's receivers with its tributaries joined as rivers join, and
+    their catchment again.
+
+    The fine routing steps cell to cell, eight ways: a tributary reaching
+    the cell beside a larger river ran on beside it, a cell or two apart,
+    to a junction further down (drawn, two rivers side by side meeting at a
+    sharp point), and three or four channels could end in one cell (drawn,
+    a star). Now a channel cell (``ground`` gathering ``need``) beside a
+    channel with :data:`JOIN_BESIDE_SHARE` times its water, larger than the
+    cell it drains to and no higher on ``routing``, drains into it there;
+    and where more than :data:`JOIN_MOST_FEEDERS` channels end in one cell,
+    each smaller one beside the cell that river runs on to joins it there,
+    a cell further down. The larger river is never upstream of the cell
+    that joins it (it gathers more), so no loop is made."""
+    from .channel_wander import upstream_first
+    from .flood_kernel import accumulate
+
+    shape = routing.shape
+    height, width = shape
+    down = np.asarray(receiver, dtype=np.int64).ravel().copy()
+    flat_weight = np.asarray(weight, dtype=float).ravel()
+    flat_routing = np.asarray(routing, dtype=float).ravel()
+    flat_ground = np.asarray(ground, dtype=bool).ravel()
+    flat_need = np.asarray(need, dtype=float).ravel()
+    rows, cols = np.divmod(np.arange(down.size), width)
+
+    def gathered(down):
+        total = flat_weight.copy()
+        order = upstream_first(down)
+        if not accumulate(order, down, total):
+            for index in order:
+                if down[index] >= 0:
+                    total[down[index]] += total[index]
+        return total
+
+    def adjacent(a, b):
+        ra, ca = np.divmod(a, width)
+        rb, cb = np.divmod(b, width)
+        return (np.abs(ra - rb) <= 1) & (np.abs(ca - cb) <= 1) & (a != b)
+
+    total = gathered(down)
+    for _round in range(JOIN_ROUNDS):
+        channel = flat_ground & (total >= flat_need)
+        here = np.flatnonzero(channel)
+        if not here.size:
+            break
+        joined = down.copy()
+        best = np.zeros(down.size)
+        current = np.where(down >= 0, total[np.maximum(down, 0)], 0.0)
+        for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
+            r, c = rows[here] + dy, cols[here] + dx
+            inside = (r >= 0) & (r < height) & (c >= 0) & (c < width)
+            cell = here[inside]
+            other = (r * width + c)[inside]
+            larger = (channel[other] & (other != down[cell])
+                      & (total[other] >= JOIN_BESIDE_SHARE * total[cell])
+                      & (total[other] > current[cell]) & (total[other] > best[cell])
+                      & (flat_routing[other] <= flat_routing[cell]))
+            joined[cell[larger]] = other[larger]
+            best[cell[larger]] = total[other[larger]]
+        # A star: the smaller feeders of a cell with too many join the cell
+        # the river runs on to, where they lie beside it.
+        feeding = here[(down[here] >= 0) & channel[np.maximum(down[here], 0)]
+                       & (joined[here] == down[here])]
+        ends = np.bincount(down[feeding], minlength=down.size)
+        crowded = np.flatnonzero(ends > JOIN_MOST_FEEDERS)
+        for meeting in crowded.tolist():
+            onward = int(down[meeting])
+            if onward < 0 or not channel[onward]:
+                continue
+            feeders = feeding[down[feeding] == meeting]
+            feeders = feeders[np.argsort(-total[feeders], kind="stable")][JOIN_MOST_FEEDERS:]
+            near = feeders[adjacent(feeders, np.full(feeders.size, onward))
+                           & (flat_routing[onward] <= flat_routing[feeders])]
+            joined[near] = onward
+        if np.array_equal(joined, down):
+            break
+        down = joined
+        total = gathered(down)
+    return {"receiver": down.reshape(shape), "accumulation": total.reshape(shape)}
 
 
 def strahler_orders(receiver: np.ndarray, channels: np.ndarray,
@@ -1773,11 +1868,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         routing = fill_depressions(routed, drains, epsilon=flat_rise, settled=True)
     # Paving is sealed: no river rises on it, and one reaching it runs on in
     # culverts, unseen.
-    flow = accumulate_flow(routing, fine_land,
-                           np.where(fine_land & ~fine_built, cell_area * runoff, 0.0)
-                           + np.where(fine_land, inflow, 0.0),
+    runoff_weight = (np.where(fine_land & ~fine_built, cell_area * runoff, 0.0)
+                     + np.where(fine_land, inflow, 0.0))
+    flow = accumulate_flow(routing, fine_land, runoff_weight,
                            turn=_wandering(window_grid, fine_land, seed), ground=held_ground)
-    accumulation = flow["accumulation"]
     # A channel drains RIVER_MIN_CATCHMENT_CELLS of its own row's cells: the
     # window's median cell set it before, and a tile north of another
     # asked a fifth more of its rivers at 56 degrees.
@@ -1785,8 +1879,12 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                          * RIVER_MIN_CATCHMENT_CELLS)
     # A river stops at a lake's shore, as on the world map; within one the
     # routing crossed the filled bed, ruled along the steps of its cells.
-    rivers = (fine_land & ~fine_built & ~fine_lake
-              & (accumulation >= cell_area * RIVER_MIN_CATCHMENT_CELLS))
+    channel_ground = fine_land & ~fine_built & ~fine_lake
+    channel_need = np.broadcast_to(cell_area * RIVER_MIN_CATCHMENT_CELLS, fine_land.shape)
+    flow = joined_channels(flow["receiver"], runoff_weight, routing, channel_ground,
+                           channel_need)
+    accumulation = np.where(fine_land, flow["accumulation"], 0.0)
+    rivers = channel_ground & (accumulation >= channel_need)
 
     # Trim the margin so nothing edge-affected is reported. Beside a pole
     # there is no margin to trim, only the pole: the rows up to it are
