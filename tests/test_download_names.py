@@ -230,8 +230,9 @@ ROUTE_NAMES = {
     ("world_exports.py", "_hex_map"): [
         "f'{_stem(world_dir)}_hexmap_{size:g}km.png'",
         "f'{_stem(world_dir)}_hexmap_{size:g}km_poster.pdf'"],
+    # A saved edition and a fresh one carry the same world-named name.
     ("world_exports.py", "get_pdf_atlas"): [
-        "os.path.basename(path)",
+        "f'{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges, colour)}.pdf'",
         "f'{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges, colour)}.pdf'"],
     ("world_exports.py", "get_project_backup"): ["f'{_stem(world_dir)}_project.cartovox'"],
     ("world_exports.py", "get_scientific_zip"): ["f'{_stem(world_dir)}_scientific_data.zip'"],

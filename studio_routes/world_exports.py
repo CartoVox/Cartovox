@@ -1007,7 +1007,9 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
                     or record.get('source_fingerprint') != _query_value(query, 'source_fingerprint')):
                 return JsonResponse(error_body(Text("The requested edition is unavailable or was replaced. "
                                                     "Read the export plan again.")), 409)
-            return FileResponse(path, download_name=os.path.basename(path), content_type='application/pdf')
+            # The world's export stem, as a freshly bound edition is named.
+            return FileResponse(path, content_type='application/pdf', download_name=(
+                f"{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges, colour)}.pdf"))
         result = export_pdf_atlas(world_dir, page=page, labelled=labelled,
                                   edges=edges, colour=colour,
                                   allow_older=query_flag(query, 'allow_older', False))
