@@ -64,10 +64,13 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     assert page.locator('#render-object-canvas').get_attribute('viewBox')=='0 0 1000 2000'
     # A local scene offers exactly the layers the server supports for one, and no
     # geographic layer may leak in. Naming them catches a wrong layer, which a bare
-    # count cannot: captions belong here and render_studio.py says so explicitly.
+    # count cannot: captions belong here and render_studio.py says so explicitly,
+    # and so do the scene's paper and the map furniture a flat scene can carry
+    # (8e5811841).
     offered = set(page.locator('[data-render-layer]').evaluate_all(
         'boxes => boxes.map(box => box.dataset.renderLayer)'))
-    assert offered == {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}, offered
+    assert offered == {'scene', 'scene_grid', 'objects', 'lighting', 'captions',
+                       'paper', 'compass', 'scale_bar', 'cartouche', 'border'}, offered
     assert not page.locator('#render-palette').is_visible()
     # Layer moves must cross hidden geographic entries in the stored order.
     before = page.locator('[data-layer-id]').evaluate_all('rows => rows.map(row => row.dataset.layerId)')
