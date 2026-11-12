@@ -1049,6 +1049,62 @@
     return Array.from(groups.values()).sort((a, b) => b.count - a.count || a.lemma.localeCompare(b.lemma));
   }
 
+  /* Every word the scope uses, as yWriter's word list and Scrivener's
+     text statistics give it: each written form with its uses in all, per
+     1,000 words, how many of the chapters use it and its count in each.
+     `chapters` are measured results ({ result }) in reading order. Names
+     keep their capital; the common grammatical words leave with `common`
+     false. One pass over the chapters' vocabularies, so a 200,000-word
+     book (some 20,000 forms) lists in a few milliseconds. */
+  function wordUsage(chapters, { common = false, ignore = [], query = '', sort = 'count', chapter = -1 } = {}) {
+    const ignored = new Set((ignore || []).map(word => String(word).toLowerCase()));
+    const needle = String(query || '').trim().toLowerCase();
+    const results = (chapters || []).map(row => row.result || row);
+    const caps = {};
+    const lower = {};
+    const rows = new Map();
+    let words = 0;
+    results.forEach((result, index) => {
+      if (chapter >= 0 && index !== chapter) return;
+      words += result.words || 0;
+      for (const [form, count] of Object.entries(result.vocab || {})) {
+        let row = rows.get(form);
+        if (!row) { row = { word: form, total: 0, counts: results.map(() => 0) }; rows.set(form, row); }
+        row.total += count;
+        row.counts[index] += count;
+      }
+      for (const [form, count] of Object.entries(result.caps || {})) caps[form] = (caps[form] || 0) + count;
+      for (const [form, count] of Object.entries(result.lower || {})) lower[form] = (lower[form] || 0) + count;
+    });
+    const distinct = rows.size;
+    const kept = [];
+    for (const row of rows.values()) {
+      if (/^\p{N}+$/u.test(row.word) || ignored.has(row.word)) continue;
+      if (!common && STOP_WORDS.has(row.word)) continue;
+      if (needle && !row.word.includes(needle)) continue;
+      const name = isProperNoun(row.word, caps, lower);
+      kept.push({
+        word: name ? row.word.charAt(0).toUpperCase() + row.word.slice(1) : row.word,
+        total: row.total, per1000: words ? Math.round(row.total / words * 10000) / 10 : 0,
+        chapters: row.counts.filter(count => count > 0).length, counts: row.counts, name,
+      });
+    }
+    const order = {
+      count: (a, b) => b.total - a.total || a.word.localeCompare(b.word),
+      rare: (a, b) => a.total - b.total || a.word.localeCompare(b.word),
+      alpha: (a, b) => a.word.localeCompare(b.word),
+      spread: (a, b) => b.chapters - a.chapters || b.total - a.total || a.word.localeCompare(b.word),
+    };
+    kept.sort(order[sort] || order.count);
+    return { rows: kept, words, distinct };
+  }
+
+  /* The word list as CSV rows: a column per chapter after the totals. */
+  function wordUsageRows(usage, titles) {
+    return [['Word', 'Uses', 'Per 1,000 words', 'Chapters using it', ...titles],
+      ...usage.rows.map(row => [row.word, row.total, row.per1000, row.chapters, ...row.counts])];
+  }
+
   function rankedRows(map, limit) {
     return Object.entries(map).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, limit).map(([key, count]) => ({ key, count }));
@@ -1274,7 +1330,7 @@
   return Object.freeze({
     plainBlocks, plainText, stripInlineMarkup, wordCount, suggestedWordCount, wordChars,
     sentenceSpans, dialogueSpans, detectDialogueStyle, analyzeParagraph, analyze, merge, summarize,
-    lemmaGroups, stem, isAdverb, inflections,
+    lemmaGroups, stem, isAdverb, inflections, wordUsage, wordUsageRows,
     reportTables, reportMarkdown, csv, markdownTable,
     TIERS, STOP_WORDS, TAG_FORMS, FILTER_WORDS, WORD_RE,
   });

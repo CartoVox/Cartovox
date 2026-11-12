@@ -36,6 +36,8 @@
   const CHAPTER_DEBOUNCE_MS = 500;
   const WATCH_LIMIT = 12;
   const WORKER_PATH = '/prose-analysis-worker.js';
+  // The full word list shows this many rows at a time; Show more adds as many.
+  const WORD_PAGE = 200;
 
   /* The book per point of view: every scene told from one viewpoint,
      merged and measured as one text. Scenes without a point of view are
@@ -101,6 +103,8 @@
     let reportBusy = false;
     const pending = new Map();
     const cache = new Map();
+    // The full word list's choices; the list redraws on its own as they change.
+    const wordList = { query: '', sort: 'count', common: false, chapter: -1, shown: WORD_PAGE };
 
     // ------------------------------------------------------------------
     // Lens preferences
@@ -701,6 +705,80 @@
       return `${controls}${table(['#', t('Word (forms)'), t('Total'), t('Per 1,000'), ...heads], rows)}`;
     }
 
+    /* The full word list (Prose.wordUsage): every word the scope uses,
+       found, sorted and narrowed to a chapter, with each word's spread
+       over the chapters as small bars. Its rows redraw on their own
+       (renderWordList), so typing in Find keeps its caret. */
+    function wordListControls(data) {
+      const chapters = data.chapters || [];
+      const options = chapters.length > 1 ? `<label><span>${escapeHtml(t('Count in'))}</span> <select id="manuscript-words-chapter">
+          <option value="-1">${escapeHtml(t('Every chapter'))}</option>
+          ${chapters.map((chapter, index) => `<option value="${index}"${wordList.chapter === index ? ' selected' : ''}>${escapeHtml(chapter.title || chapter.file || '')}</option>`).join('')}
+        </select></label>` : '';
+      const sorts = [['count', t('Most used')], ['rare', t('Least used')], ['alpha', t('A to Z')], ['spread', t('In most chapters')]];
+      return `<div class="ms-insights-controls ms-word-controls">
+          <label><span>${escapeHtml(t('Find'))}</span> <input type="search" id="manuscript-words-find" value="${escapeHtml(wordList.query)}" placeholder="${escapeHtml(t('letters in the word'))}"></label>
+          <label><span>${escapeHtml(t('Sort'))}</span> <select id="manuscript-words-sort">${sorts.map(([id, label]) => `<option value="${id}"${wordList.sort === id ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></label>
+          ${options}
+          <label><input type="checkbox" id="manuscript-words-common"${wordList.common ? '' : ' checked'}> ${escapeHtml(t('Leave out common words'))}</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="manuscript-words-csv">${escapeHtml(t('Export CSV'))}</button>
+        </div>
+        <div id="manuscript-words-list" class="ms-word-list"></div>`;
+    }
+
+    function wordUsageFor(data) {
+      const chapter = wordList.chapter < (data.chapters || []).length ? wordList.chapter : -1;
+      return Prose.wordUsage(data.chapters || [], { common: wordList.common, ignore: ignoreList(),
+        query: wordList.query, sort: wordList.sort, chapter });
+    }
+
+    function spreadSvg(row) {
+      const most = Math.max(1, ...row.counts);
+      const bars = row.counts.map((count, index) => {
+        if (!count) return '';
+        const height = Math.max(1, Math.round(count / most * 12));
+        return `<rect x="${index * 3}" y="${12 - height}" width="2" height="${height}"></rect>`;
+      }).join('');
+      return `<svg class="ms-word-spread" viewBox="0 0 ${row.counts.length * 3} 12" width="${Math.min(240, row.counts.length * 3)}" height="12" aria-hidden="true">${bars}</svg>`;
+    }
+
+    function renderWordList() {
+      const box = el('manuscript-words-list');
+      const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
+      if (!box || !data) return;
+      const usage = wordUsageFor(data);
+      const many = (data.chapters || []).length > 1 && wordList.chapter < 0;
+      const shown = usage.rows.slice(0, wordList.shown);
+      const head = ['#', t('Word as written'), t('Times used'), t('Per 1,000'), ...(many ? [t('Chapters'), t('Across the chapters')] : [])];
+      const rows = shown.map((row, index) => `<tr><td class="num">${index + 1}</td><td>${escapeHtml(row.word)}</td>
+          <td class="num">${num(row.total)}</td><td class="num">${num(row.per1000, 1)}</td>${many
+        ? `<td class="num">${row.chapters}</td><td title="${escapeHtml(row.counts.join(' · '))}">${spreadSvg(row)}</td>` : ''}</tr>`).join('');
+      const note = t('{distinct} different words; {shown} of {count} listed', {
+        distinct: num(usage.distinct), shown: num(shown.length), count: num(usage.rows.length) });
+      const tableHtml = rows
+        ? `<table class="ms-table ms-word-table"><thead><tr>${head.map(cell => `<th>${escapeHtml(cell)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`
+        : `<p class="ms-insights-empty">${escapeHtml(t('No word matches.'))}</p>`;
+      const more = usage.rows.length > shown.length
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-words-more>${escapeHtml(t('Show more'))}</button>` : '';
+      setHtml(box, `<p class="side-note">${escapeHtml(note)}</p>${tableHtml}${more}`);
+    }
+
+    function exportWordList() {
+      const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
+      if (!data) return false;
+      const usage = wordUsageFor(data);
+      const titles = (data.chapters || []).map(chapter => chapter.title || chapter.file || '');
+      const blob = new globalThis.Blob([Prose.csv(Prose.wordUsageRows(usage, titles))], { type: 'text/csv' });
+      Helpers.saveBlob(blob, `${Helpers.safeFilename(t('{title} words', { title: data.title }))}.csv`, { document });
+      return true;
+    }
+
+    function setWordList(key, value) {
+      wordList[key] = value;
+      wordList.shown = WORD_PAGE;
+      renderWordList();
+    }
+
     function dialogueHtml(data, compact) {
       const d = data.summary.dialogue;
       const tiles = [
@@ -863,11 +941,13 @@
         `<section class="ms-insights-section"><h3 data-i18n="Readability &amp; voice">Readability &amp; voice</h3>${readabilityHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3 data-i18n="Sentence length">Sentence length</h3>${sentencesHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3 data-i18n="Most reused words">Most reused words</h3>${wordsHtml(data, false)}</section>`,
+        `<section class="ms-insights-section" id="manuscript-words"><h3>${escapeHtml(t('Every word'))}</h3>${wordListControls(data)}</section>`,
         `<section class="ms-insights-section"><h3 data-i18n="Dialogue">Dialogue</h3>${dialogueHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3 data-i18n="Dialogue tags">Dialogue tags</h3>${tagsHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3 data-i18n="Names">Names</h3>${namesHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3 data-i18n="Habits">Habits</h3>${extrasHtml(data)}</section>`,
       ].join(''));
+      renderWordList();
     }
 
     async function setInsightsOpen(flag) {
@@ -1042,8 +1122,16 @@
         const target = event?.target;
         if (target?.id === 'manuscript-insights-stop') { view.insightsStopWords = Boolean(target.checked); refreshInsights(); }
         if (target?.id === 'manuscript-insights-ignore') { view.insightsIgnore = String(target.value || ''); refreshInsights(); refreshLenses(); }
+        if (target?.id === 'manuscript-words-sort') setWordList('sort', String(target.value || 'count'));
+        if (target?.id === 'manuscript-words-chapter') setWordList('chapter', Number(target.value));
+        if (target?.id === 'manuscript-words-common') setWordList('common', !target.checked);
+      });
+      listen(el(ids.insightsBody2), 'input', event => {
+        if (event?.target?.id === 'manuscript-words-find') setWordList('query', String(event.target.value || ''));
       });
       listen(el(ids.insightsBody2), 'click', event => {
+        if (event?.target?.closest?.('#manuscript-words-csv')) { exportWordList(); return; }
+        if (event?.target?.closest?.('[data-words-more]')) { wordList.shown += WORD_PAGE; renderWordList(); return; }
         const character = event?.target?.closest?.('[data-create-character]');
         if (character) { createCharacter(character.dataset.createCharacter.replace(/^\p{Ll}/u, ch => ch.toUpperCase())); return; }
         const button = event?.target?.closest?.('[data-open-chapter]');
