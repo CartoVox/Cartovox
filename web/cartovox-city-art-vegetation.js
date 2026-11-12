@@ -171,9 +171,9 @@ function blockRing(chunk,i){
 export function blockGreenery(chunk){
  const t=chunk.blocks,n=t.count,wards=chunk.enums['blocks.ward'];
  const offsets=new Uint32Array(n+1),trees=[],paths=new Map(),stones=new Map();
- // A pond on a green (a chunk's props) keeps its trees back from its edge.
- const pk=chunk.props?.count?chunk.enums['props.kind'].indexOf('pond'):-1,ponds=[];
- if(pk>=0)for(let i=0;i<chunk.props.count;i++)if(chunk.props.kind[i]===pk)ponds.push([chunk.props.coords[2*i],chunk.props.coords[2*i+1],chunk.props.size[i]/2]);
+ // A pond or a spring on a green (a chunk's props) keeps its trees back from its edge.
+ const kinds=chunk.props?.count?chunk.enums['props.kind']:[],pk=kinds.indexOf('pond'),sk=kinds.indexOf('spring'),ponds=[];
+ if(pk>=0||sk>=0)for(let i=0;i<chunk.props.count;i++)if(chunk.props.kind[i]===pk||chunk.props.kind[i]===sk)ponds.push([chunk.props.coords[2*i],chunk.props.coords[2*i+1],chunk.props.size[i]/2]);
  const wet=(x,y,r)=>ponds.some(([px,py,pr])=>Math.hypot(x-px,y-py)<pr+r+1.5);
  for(let i=0;i<n;i++){
   offsets[i]=trees.length/3;

@@ -653,10 +653,131 @@ function townWater(town,{wet,oasis}){
  // of the market house.
  if(oasis)for(let r=Math.min(10,inner.depth-6);r>=4;r--){
   const at=spots.find(p=>edge(p)>=r+4&&free(p,r+2));
-  if(at)return [{at:round(at),kind:'pond',size:r*2}];
+  if(at)return [{at:round(at),kind:'pond',size:r*2,oasis:true}];
  }
  const at=spots.find(p=>free(p,2.5));
  return at?[{at:round(at),kind:'well',size:2.4}]:[];
+}
+
+/* How far apart a town's wells stand at the least, and its springs, metres; a town
+   with more wells than room for them at that spacing has them closer. */
+const WELL_APART_M=45,SPRING_APART_M=140;
+/* Open places a well stands in, as a market place's does. */
+const WELL_PLACES=new Set(['market','green']);
+
+/* The deepest point of a ring at least `clear` metres from every building in `near`,
+   or null: the open middle of a place, or the yard of a plot. */
+function openSpot(ring,near,clear){
+ const inner=deepest(ring);
+ if(!inner||inner.depth<1.5)return null;
+ const free=p=>pointInRing(p,ring)&&!near.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<clear));
+ const spots=[inner.at];
+ for(const reach of [3,6,10])for(let k=0;k<8;k++)spots.push([inner.at[0]+reach*Det.cos(k*Math.PI/4),inner.at[1]+reach*Det.sin(k*Math.PI/4)]);
+ const at=spots.find(free);
+ return at?at.map(x=>Math.round(x*100)/100):null;
+}
+
+/* The candidates, chosen one at a time, each the furthest from every one chosen before,
+   none nearer another than `apart` (then half of it, when that leaves too few): water
+   points spread over a town as its streets were. Ties go to the earlier candidate. */
+function spread(candidates,taken,count,apart){
+ const out=[];
+ for(const gap of [apart,apart/2]){
+  while(out.length<count){
+   let best=null,bestD=-1;
+   candidates.forEach((c,k)=>{
+    if(c.used)return;
+    const d=Math.min(Infinity,...[...taken,...out].map(p=>Det.hypot(p[0]-c.at[0],p[1]-c.at[1])));
+    // Places first, then the yards: a place's well wins over any yard's.
+    const score=(c.place?1e6:0)+Math.min(d,1e5);
+    if(d>=gap&&score>bestD){best=k;bestD=score;}
+   });
+   if(best===null)break;
+   candidates[best].used=true;
+   out.push(candidates[best].at);
+  }
+ }
+ return out;
+}
+
+/**
+ * The recipe's wells (waterSystem.wellCount), one by one: those the town has already (its
+ * market's, a village's on its green or the pond there) count, and the rest stand in its open places (its
+ * greens and other market places), then in the yards of its plots, spread over the town.
+ * Before, a town of a world with 12 wells in its water plan drew one, in its market.
+ * Returns the props ({at, kind: 'well', size}).
+ */
+function townWells(town,props,{wet,count,streets}){
+ // A village's pond on its green is the water its first well would be.
+ const have=props.filter(p=>p.kind==='well'||p.kind==='pond'&&!p.oasis).map(p=>p.at);
+ const want=count-have.length;
+ if(want<=0)return [];
+ const byLot=new Map();
+ for(const b of town.buildings)if(b.lot!==undefined)(byLot.get(b.lot)||byLot.set(b.lot,[]).get(b.lot)).push(b);
+ const offStreet=p=>streets.every(s=>s.points.every((q,i)=>!i||distToSegment(p,s.points[i-1],q)>(s.width||4)/2+1.5));
+ const candidates=[];
+ const taken=new Set(props.map(p=>`${Math.round(p.at[0])},${Math.round(p.at[1])}`));
+ for(const b of town.blocks){
+  if(!WELL_PLACES.has(b.ward))continue;
+  const at=openSpot(b.ring,town.buildings,2.5);
+  if(at&&!wet(at)&&!taken.has(`${Math.round(at[0])},${Math.round(at[1])}`)&&offStreet(at))candidates.push({at,place:true});
+ }
+ // The yards: at most a few hundred plots looked at, evenly through the town's.
+ const lots=town.lots.filter(l=>byLot.has(l.id)&&!WELL_PLACES.has(l.ward));
+ const stride=Math.max(1,Math.ceil(lots.length/300));
+ for(let k=0;k<lots.length;k+=stride){
+  const at=openSpot(lots[k].ring,byLot.get(lots[k].id),2);
+  if(at&&!wet(at)&&offStreet(at))candidates.push({at,place:false});
+ }
+ return spread(candidates,have,want,WELL_APART_M).map(at=>({at,kind:'well',size:2.4}));
+}
+
+/**
+ * The recipe's springs (waterSystem.springCount), one by one, where springs rise: at the
+ * foot of a slope, where the ground that climbs behind it levels out, or at the water's
+ * edge; on level ground with no water, at the town's lowest open ground. Never in a
+ * building, a street or the water; an oasis town's pool counts as one. Before, a town's
+ * springs were not drawn at all. Returns the props ({at, kind: 'spring', size}).
+ */
+function townSprings(town,props,{wet,height,count,streets}){
+ const want=count-props.filter(p=>p.kind==='pond'&&p.oasis).length;
+ if(want<=0||!town.blocks.length)return [];
+ const box=boxOf(town.blocks.map(b=>b.ring)),pad=Math.max(40,(box[2]-box[0]+box[3]-box[1])*.12);
+ const [x0,y0,x1,y1]=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad],step=Math.max(8,(x1-x0+y1-y0)/120);
+ const dirs=Array.from({length:8},(_,k)=>[Det.cos(k*Math.PI/4),Det.sin(k*Math.PI/4)]);
+ const scored=[];
+ for(let x=x0;x<=x1;x+=step)for(let y=y0;y<=y1;y+=step){
+  const p=[x,y];
+  if(wet(p))continue;
+  const h=height(p);
+  // The ground behind: how steeply it climbs in the steepest direction, 25 m out; here
+  // the ground must be gentler than that (the foot, not the face).
+  let climb=0,local=0,water=false,lower=0;
+  for(const d of dirs){
+   climb=Math.max(climb,(height([x+d[0]*25,y+d[1]*25])-h)/25);
+   local=Math.max(local,Math.abs(height([x+d[0]*5,y+d[1]*5])-h)/5);
+   if(wet([x+d[0]*10,y+d[1]*10]))water=true;
+   lower+=height([x+d[0]*40,y+d[1]*40])-h;
+  }
+  // Level, dry ground: the hollows, then (on ground with none) the open ground nearest
+  // the town's middle.
+  const foot=climb>=.08&&local<=climb*.5;
+  const score=foot?1+climb:water?1:lower>0?.01+Math.min(.5,lower/400):.001/(1+Det.hypot(x,y)/200);
+  scored.push({at:[Math.round(x*100)/100,Math.round(y*100)/100],score});
+ }
+ scored.sort((a,b)=>b.score-a.score||a.at[0]-b.at[0]||a.at[1]-b.at[1]);
+ const clearOf=p=>!town.buildings.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<4))
+  &&streets.every(s=>s.points.every((q,i)=>!i||distToSegment(p,s.points[i-1],q)>(s.width||4)/2+3))
+  &&!town.blocks.some(b=>!['green','park','garden','market'].includes(b.ward)&&pointInRing(p,b.ring));
+ const out=[],near=props.map(p=>p.at);
+ for(const gap of [SPRING_APART_M,SPRING_APART_M/2]){
+  for(const c of scored){
+   if(out.length>=want)break;
+   if([...near,...out].some(q=>Det.hypot(q[0]-c.at[0],q[1]-c.at[1])<gap)||!clearOf(c.at))continue;
+   out.push(c.at);
+  }
+ }
+ return out.map(at=>({at,kind:'spring',size:5}));
 }
 
 /**
@@ -926,8 +1047,8 @@ export function fillDistrict(spec){
  const bodies=(town.site?.bodies||[]).map(body=>body.ring).filter(ring=>ring?.length>=3);
  const wet=options.field?p=>options.field.isWet(p):p=>bodies.some(ring=>pointInRing(p,ring))||options.obstacles.some(ring=>pointInRing(p,ring));
  let citadel=null,castle=[];
+ const ground=siteTerrain(recipe,{radius:town.radius,archetype:town.archetype,hillRadius:Math.max(60,town.radius*1.5),field:options.field||null});
  {
-  const ground=siteTerrain(recipe,{radius:town.radius,archetype:town.archetype,hillRadius:Math.max(60,town.radius*1.5),field:options.field||null});
   const site=siteTownCitadel(recipe,{town,streets:[...streets,...out],height:p=>ground.height(p),wet,seed:rngHash(recipe.seed^0xc17ade1)});
   if(site){
    castle=carveCitadel(site,{owner:true,streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings});
@@ -947,7 +1068,8 @@ export function fillDistrict(spec){
  // A market town's coaching inns on its high street, and its market house.
  else if(recipe.settlement.population<=MARKET_TOWN_MAX)town.buildings.push(...marketTown(town,streets,{seed:recipe.seed>>>0,population:recipe.settlement.population}));
  // A town's well in its market place; an oasis town's spring-fed pool there.
- if(!village)heart.push(...townWater(town,{wet,oasis:recipe.settlement.biome==='desert'&&validateWaterSystem(recipe.waterSystem).surface==='none'&&!options.field?.water?.length}));
+ const waterPlan=validateWaterSystem(recipe.waterSystem);
+ if(!village)heart.push(...townWater(town,{wet,oasis:recipe.settlement.biome==='desert'&&waterPlan.surface==='none'&&!options.field?.water?.length}));
  // A village within a day's ride of its faith's seat has its abbey by it, and a lane
  // from the abbey's gate to the village.
  let abbey=null;
@@ -960,6 +1082,10 @@ export function fillDistrict(spec){
   }
  }
  town.buildings.push(...castle);
+ // The rest of the recipe's wells and springs, each drawn where it belongs, clear of the
+ // castle and the abbey.
+ heart.push(...townWells(town,heart,{wet,count:waterPlan.wellCount,streets}));
+ heart.push(...townSprings(town,heart,{wet,height:p=>ground.height(p),count:waterPlan.springCount,streets:[...streets,...out]}));
  // Every road in reaches the sheet's edge: one the plan lost (across the river from the
  // town, say) leaves from the street end furthest out its way. A market town by a river
  // had one of its three roads; the road over its bridge stopped at the bridgehead.
@@ -971,7 +1097,7 @@ export function fillDistrict(spec){
   streets=streets.map(s=>s.role==='approach'?{...s,points:withinSheet(s.points,sheet,core)}:s).filter(s=>s.points.length>=2);
  }
  streets.push(...out);
- const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
+ const bbox=boxOf([...fabric,...streets.map(s=>s.points),...heart.map(p=>[p.at])]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
   {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe)});
@@ -1551,7 +1677,12 @@ function fillBounded(spec){
  if(castle.length){buildings.push(...castle);people=new Uint16Array(buildings.length);people.set(housed);}
  const fabricBox=boxOf([boundary,...buildings.map(b=>b.ring)]);
  const origin=[Math.round((box.x0+box.x1)/2),Math.round((box.y0+box.y1)/2)];
- const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings},
+ // The district's share of the city's wells (waterSystem.wellCount), by its people, in
+ // its open places and yards as a town's are.
+ const cityPeople=Number(spec.recipe?.settlement?.population)||0;
+ const wellShare=cityPeople>0?Math.round(validateWaterSystem(spec.recipe?.waterSystem).wellCount*(spec.people||0)/cityPeople):0;
+ const props=wellShare>0?townWells({blocks,lots,buildings},[],{wet:p=>wet.some(ring=>pointInRing(p,ring)),count:wellShare,streets}):[];
+ const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings,props},
   {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe)});
  chunk.extra.push(['buildings.people','u16',people]);
  return {

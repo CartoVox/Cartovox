@@ -332,10 +332,15 @@ export function paint(view,styleId,lod,box,extra={}){
  // Props the engine placed: trees and wells.
  const props=chunk.props.count?items('props'):[];
  if(props.length&&!overview){
-  const kinds=chunk.enums['props.kind'],trees=[],wells=[],ponds=[];
+  const kinds=chunk.enums['props.kind'],trees=[],wells=[],ponds=[],springs=[];
   for(const i of props){
    const x=chunk.props.coords[2*i],y=chunk.props.coords[2*i+1],r=Math.max(.5,(chunk.props.size[i]||4)/2),kind=kinds[chunk.props.kind[i]];
-   if(kind==='tree')trees.push(x,y,r);else if(kind==='pond')ponds.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
+   if(kind==='tree')trees.push(x,y,r);else if(kind==='pond')ponds.push(x,y,r);else if(kind==='spring')springs.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
+  }
+  // A spring: a small pool where it rises, its source marked in its middle.
+  if(springs.length){
+   ponds.push(...springs);
+   if(close)wells.push(...springs.map((v,k)=>k%3===2?.45:v));
   }
   ops.push(...treeOps(style,Float32Array.from(trees),origin,lod,extra.ctx?.light,extra.mpp));
   // A village pond on its green, over the grass and under the trees round it.

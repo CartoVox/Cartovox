@@ -477,6 +477,34 @@ out({id,big:id&&at(id,800000),cap:districts.PARK_MAX_M2});
     assert result['id'] and result['big'] not in (None, 'park') and result['cap'] == 200000, result
 
 
+def test_the_recipes_wells_and_springs_are_each_drawn_where_they_belong():
+    """A town's water plan asked for wells and springs (a world's town of 5,000 has a dozen
+    wells) and the sheet drew one well in its market. Each is drawn now: wells in the
+    open places and then the yards, spread over the town; springs where the ground that
+    climbs behind levels out or at the water's edge, clear of the houses and streets."""
+    result = run("""
+const recipe={version:1,engine:'auto',seed:7,layout:'hilltop',settlement:{name:'Testford',population:5000},
+ waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:40,springCount:3,wellCount:12}};
+const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const kinds=chunk.enums['props.kind'],[ox,oy]=chunk.origin,wells=[],springs=[];
+for(let i=0;i<chunk.props.count;i++){
+ const p=[chunk.props.coords[2*i]+ox,chunk.props.coords[2*i+1]+oy],k=kinds[chunk.props.kind[i]];
+ if(k==='well')wells.push(p);else if(k==='spring')springs.push(p);
+}
+const t=chunk.buildings,rings=[];
+for(let i=0;i<t.count;i++){const r=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);rings.push(r);}
+const inRing=(p,r)=>{let c=false;for(let a=0,b=r.length-1;a<r.length;b=a++)if((r[a][1]>p[1])!==(r[b][1]>p[1])&&p[0]<r[a][0]+(r[b][0]-r[a][0])*(p[1]-r[a][1])/(r[b][1]-r[a][1]))c=!c;return c;};
+const gap=list=>Math.min(...list.flatMap((p,i)=>list.slice(i+1).map(q=>Math.hypot(p[0]-q[0],p[1]-q[1]))));
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const all=[...wells,...springs];
+out({wells:wells.length,springs:springs.length,wellGap:gap(wells),springGap:gap(springs),inside:all.filter(p=>rings.some(r=>inRing(p,r))).length,
+ wet:all.filter(p=>field.isWet(p)).length,placed:g.header.population.placed});
+""", timeout=300)
+    assert result['wells'] == 12 and result['springs'] == 3, result
+    assert result['wellGap'] >= 20 and result['springGap'] >= 60, result
+    assert result['inside'] == 0 and result['wet'] == 0 and result['placed'] == 5000, result
+
+
 def test_a_town_has_a_well_in_its_market_and_an_oasis_town_its_pool():
     result = run("""
 const props=async(settlement,extra={})=>{
@@ -494,5 +522,8 @@ out({town:await props({}),oasis:await props({biome:'desert'},{waterSystem:{versi
     # well. A town's market place has its well; an oasis town's (a desert town with no
     # river, lake or sea) has the pool its springs fill; a desert town on a river its well.
     assert [k for k, _ in result['town']] == ['well'], result
-    assert [k for k, _ in result['oasis']] == ['pond'] and result['oasis'][0][1] >= 8, result
+    # Its pool is one of its two springs; the other rises on its own, and its well (the
+    # recipe's one) stands in a square or a yard.
+    assert sorted(k for k, _ in result['oasis']) == ['pond', 'spring', 'well'], result
+    assert result['oasis'][0][0] == 'pond' and result['oasis'][0][1] >= 8, result
     assert [k for k, _ in result['river']] in (['well'], []), result
