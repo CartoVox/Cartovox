@@ -1961,6 +1961,22 @@ This note grows as the work lands.
   rivers and lakes from that map too, so a narrow river shows in exactly the
   small hexes it crosses instead of in every small hex of the big hex it
   passes through.
+- On a disc world the Tools menu shows only the tools a disc can use: the
+  Closer maps heading and its four description lines no longer stand there
+  without their buttons, and the remaining groups share the two columns
+  evenly. The same holds wherever tools are held back, such as the
+  Essentials depth.
+- On continent, region and disc maps the status line ("Leonida: 791 m cells,
+  simulated" and the map's passing messages) now reads in the bottom-left
+  corner with the map's key and scale, instead of over the middle of the
+  map.
+- On a disc world, Map appearance no longer offers the globe's projection or
+  "Keep position between matching projections", Map layers no longer names a
+  projection or lists "Four globe views": the disc is drawn on its own flat
+  plane.
+- When a disc world's map finishes building, the progress notice now says
+  "Disc map ready" and no longer tells you to find it later under Tools ›
+  Continents & regions, which a disc world doesn't have.
 
 ## Writing, lore and history
 
