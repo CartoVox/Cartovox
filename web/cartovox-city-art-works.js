@@ -118,6 +118,9 @@ const rect=(c,angle,l,w)=>{
  * runs, as open walls, each carrying the ends that stand on a bank (`boom`), and the
  * crossings [{a, b}] between them. A wall that keeps out of the water is returned whole.
  */
+/* How far out in the water a wall's stretch stands, metres, past which it crosses the
+   water rather than tracing its bank. */
+const WALL_IN_WATER_M=15;
 export function wallOverWater(wall,field){
  if(!field?.water?.length||!field.isWet)return {runs:[wall],crossings:[]};
  const pts=wall.closed?[...wall.points,wall.points[0]]:wall.points,step=3,seq=[];
@@ -145,7 +148,9 @@ export function wallOverWater(wall,field){
   const a=seq[(i-1+n)%n].q,b=seq[(j+1)%n].q,chord=Math.hypot(b[0]-a[0],b[1]-a[1]);
   let deepest=0;
   for(let k=i;k<=j;k+=2)deepest=Math.max(deepest,depth(seq[k%n].q));
-  if(!(chord>=8&&deepest>=Math.max(4,.12*chord)))for(let k=i;k<=j;k++)seq[k%n].wet=false;
+  // A wall standing WALL_IN_WATER_M out in the water is in it, however long the stretch:
+  // a lake town's circuit cut 350 m down its mere 40 m off the shore, towers and all.
+  if(!(chord>=8&&deepest>=Math.max(4,Math.min(.12*chord,WALL_IN_WATER_M))))for(let k=i;k<=j;k++)seq[k%n].wet=false;
  }
  if(!seq.some(x=>x.wet))return {runs:[wall],crossings:[]};
  // A circuit is read from the first place it comes out of the water, so no run is split
@@ -530,6 +535,8 @@ function vessel(out,c,along,len,w,masts){
 /* A town's jetties stand this far apart along its quays, and reach the water across a
    strand up to STRAND_M from the quay street's middle. */
 const JETTY_EVERY_M=34,STRAND_M=16;
+/* A quay has its jetties, bollards and boats where a building stands this near it. */
+const BUILT_M=45;
 /* The least distance between two segments (0 where they cross). */
 function segGap(a,b,c,d){
  const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
@@ -565,6 +572,16 @@ export function chunkHarbour(chunk,field,{village=false,landings=1,works=[]}={})
  }
  const laid=[];
  const clear=(p,q)=>laid.every(([c,d])=>segGap(p,q,c,d)>4)&&spans.every(([c,d])=>segGap(p,q,c,d)>6)&&stone.every(([c,d])=>segGap(p,q,c,d)>12);
+ // A quay works where the town stands behind it: a lake town's quay round the far shore
+ // of its mere, through the fields, had a jetty every 34 m and boats tied up along it.
+ // Buildings by 20 m cells; a point is built up with a building's corner within BUILT_M.
+ const built=new Set(),b=chunk.buildings,cellOf=(x,y)=>`${Math.floor(x/20)}|${Math.floor(y/20)}`;
+ for(let i=0;i<(b?.count||0);i++){const v=b.offsets[i];built.add(cellOf(b.coords[2*v],b.coords[2*v+1]));}
+ const town=p=>{
+  const cx=Math.floor(p[0]/20),cy=Math.floor(p[1]/20),r=Math.ceil(BUILT_M/20);
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(built.has(`${cx+dx}|${cy+dy}`))return true;
+  return false;
+ };
  for(let i=0;i<t.count;i++){
   if(t.role[i]!==quay)continue;
   const half=t.width[i]/2;
@@ -579,6 +596,7 @@ export function chunkHarbour(chunk,field,{village=false,landings=1,works=[]}={})
    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
    let n=[-u[1],u[0]];
    if(shore(mid,n)===null){n=[-n[0],-n[1]];if(shore(mid,n)===null)continue;}
+   if(!town(a)&&!town(mid)&&!town(b))continue;
    for(let s=4;s<l;s+=9)out.bollards.push(a[0]+u[0]*s+n[0]*(half+.9),a[1]+u[1]*s+n[1]*(half+.9),.38);
    for(let k=Math.ceil((from-14)/JETTY_EVERY_M);14+k*JETTY_EVERY_M<from+l;k++){
     const s=14+k*JETTY_EVERY_M-from;
