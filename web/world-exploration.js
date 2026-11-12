@@ -479,9 +479,12 @@
         const radius = built === 'metropolis' ? 7.8
           : feature.category === 'capitals' || feature.category === 'wonders' || built === 'city' ? 6.2
             : 4.6;
+        // A river town's city stands on its drawn river, off the cell's centre the
+        // place is recorded at: its dot is drawn where the city's market is.
+        const centre = Array.isArray(feature.city?.centre) ? feature.city.centre : null;
         return `<g class="lore-marker" tabindex="0" role="button"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
-                   data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
+                   data-lat="${Number(centre ? centre[1] : feature.lat)}" data-lon="${Number(centre ? centre[0] : feature.lon)}"
                   style="--marker-colour:${escapeHtml(feature.colour || colour.get(feature.category) || '#e4b85f')}">
                   <g class="lore-marker-body">
                     <circle class="lore-marker-ring" r="${radius}"></circle>

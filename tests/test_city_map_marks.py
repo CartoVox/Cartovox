@@ -139,3 +139,19 @@ def test_a_settled_region_letters_its_town_by_the_city_built_for_it(tmp_path, mo
     # Read, never settled again or written.
     with open(path, 'rb') as handle:
         assert handle.read() == settled
+
+
+def test_a_river_towns_dot_is_drawn_at_its_city_on_the_drawn_river(world):
+    """A river town's city is sited on its drawn river, off the cell centre the place is
+    recorded at (world/settlement_context.py): the World map draws its dot at the city's
+    centre, and the place's own position stays as the world recorded it."""
+    assert 'centre' not in city_world.map_marks(str(world))['C1']
+    header = city_document.read_header(city_world.city_folder(str(world), 'C1'))
+    site = {**header['frame']['site'], 'lonlat': [10.02, 20.01], 'recorded_lonlat': [10, 20]}
+    city_document.save('C1', {'document': {**header, 'frame': {**header['frame'], 'site': site}},
+                              'base_revision': header['revision']}, world_dir=str(world))
+    assert city_world.map_marks(str(world))['C1']['centre'] == [10.02, 20.01]
+    overlay = build_lore_overlay(str(world), prepare=False)
+    town = next(f for f in overlay['features'] if f['id'] == 'C1')
+    assert town['city']['centre'] == [10.02, 20.01]
+    assert (town['lon'], town['lat']) != (10.02, 20.01)

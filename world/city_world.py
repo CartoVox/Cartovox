@@ -289,7 +289,8 @@ def map_marks(world_dir: str) -> Dict[str, Dict[str, Any]]:
     """What the maps draw of each city the author built, by place id: its ``name``,
     the ``people`` it holds and the ``size`` they make it (:func:`size_class`), and,
     where its site is known, its built ``footprint`` and standing ``walls`` as
-    [lon, lat] lines. A sketch (ground drawn, nothing planned) is not on the maps yet.
+    [lon, lat] lines and, for a city sited off the place's recorded centre (a river
+    town on its drawn river), the ``centre`` [lon, lat] its dot is drawn at. A sketch (ground drawn, nothing planned) is not on the maps yet.
     Read once for each state of the world's cities (:func:`index_stamp`)."""
     key = (os.path.realpath(world_dir), index_stamp(world_dir))
     if key in _MARKS:
@@ -317,6 +318,11 @@ def map_marks(world_dir: str) -> Dict[str, Dict[str, Any]]:
             mark['footprint'] = [frame_lonlat(_thinned(ring), lonlat, turn, radius)
                                  for ring in plan.get('footprint') or [] if isinstance(ring, list) and len(ring) >= 3]
             mark['walls'] = [frame_lonlat(_thinned(line), lonlat, turn, radius) for line in _wall_lines(plan)]
+            # A river town's city stands on its drawn river, off the place's recorded
+            # centre (world/settlement_context.py): its dot is drawn at the plan's
+            # centre, its market, where the city is. The place itself does not move.
+            if site.get('recorded_lonlat'):
+                mark['centre'] = [round(float(lonlat[0]), 6), round(float(lonlat[1]), 6)]
         marks[str(place_id)] = mark
     _MARKS.clear()
     _MARKS[key] = marks
