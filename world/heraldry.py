@@ -716,6 +716,11 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
 
 #: Pictures drawn ahead of :func:`write` (:func:`draw_ahead`), by world
 #: folder, then by design: the PNG is a function of the design alone.
+#: Two at most: each picture's supersampled canvas holds 45-85 MiB while it
+#: is drawn, and four at once, beside the city plans and the first data
+#: maps, set the peak of a Quick build (2,080 MiB against 1,817 with two);
+#: two still finish seconds before ``write`` asks for them.
+AHEAD_WORKERS = 2
 _AHEAD: Dict[str, Dict[str, Any]] = {}
 _AHEAD_GUARD = threading.Lock()
 
@@ -742,7 +747,7 @@ def draw_ahead(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     designs = {}
     for row in rows:
         designs.setdefault(_design_key(row["spec"]), row["spec"])
-    workers = artwork_workers(len(designs))
+    workers = artwork_workers(min(AHEAD_WORKERS, len(designs)))
     if workers <= 1 or not designs:
         return 0
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="arms-ahead")

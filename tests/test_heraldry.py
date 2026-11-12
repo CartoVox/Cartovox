@@ -298,6 +298,24 @@ def test_pictures_drawn_ahead_are_the_ones_written(world, tmp_path_factory, monk
     assert h._drawn_ahead(str(world)) == {}
 
 
+def test_no_more_than_two_pictures_are_drawn_ahead_at_once(world, monkeypatch):
+    """Four supersampled canvases at once, beside the city plans and the
+    first data maps, set a Quick build's peak; two finish before ``write``
+    asks for them."""
+    from world import generation_performance, heraldry_png
+    rows = h.realm_arms(str(world))
+    many = [{**rows[0], "spec": {**rows[0]["spec"], "shape": shape}}
+            for shape in h.SHAPES]
+    monkeypatch.setattr(h, "realm_arms", lambda *a, **k: many)
+    monkeypatch.setattr(heraldry_png, "png", lambda *a, **k: b"")
+    asked = []
+    monkeypatch.setattr(generation_performance, "artwork_workers",
+                        lambda count, *a: asked.append(count) or count)
+    assert h.draw_ahead(str(world)) == len({h._design_key(row["spec"]) for row in many}) > 2
+    assert asked == [h.AHEAD_WORKERS] == [2]
+    h._drawn_ahead(str(world))
+
+
 def test_a_design_changed_after_drawing_ahead_is_drawn_again(world, monkeypatch):
     from world import generation_performance, heraldry_png
     monkeypatch.setattr(generation_performance, "artwork_workers", lambda count, *a: 2)
