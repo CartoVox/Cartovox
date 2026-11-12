@@ -356,7 +356,8 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("estimateConfidence", GENERATION_RUNNER)
         presentation = (ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8")
         # The build window and the dock word the time left in one place.
-        self.assertIn("${confidence}-confidence estimate", presentation)
+        self.assertIn("{level}-confidence estimate", presentation)
+        self.assertIn("high: 'high-confidence estimate'", presentation)
         self.assertIn("presentation.timeLeft(", GENERATION_RUNNER)
         self.assertIn("presentation.timeLeft(", GENERATION_JOBS)
         self.assertIn("current safe simulation unit", GENERATION_RUNNER)
