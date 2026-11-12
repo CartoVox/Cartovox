@@ -251,3 +251,24 @@ out([f({elevation:1800,temperature:4}),f({elevation:1800}),f({temperature:5}),f(
     # A mountain fortress at 1,800 m and 4 degrees was farmed in a lowland's strips and
     # orchards to its sheet's edge.
     assert result == ['cold', 'cold', 'cold', 'temperate', 'temperate', 'temperate'], result
+
+
+def test_a_walled_village_has_its_palisade_and_a_delta_its_islands():
+    """A frontier fort's village of 800 asked for walls and had none: a village is closed
+    with a palisade now, with no towers, gated where its road crosses. A delta village's
+    anastomosing river was drawn as one channel, and a town dropped its river's bars and
+    islands: it runs in several channels round long islands now."""
+    result = run("""
+const fort=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:91,settlement:{name:'Fort Vigil',population:800,castle:true,citadel:true,walls:true,temple:true,biome:'steppe',temperature:9,roadBearings:[250]}}});
+const open=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:91,settlement:{name:'Fort Vigil',population:800,temple:true,roadBearings:[250]}}});
+const delta=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:71,settlement:{name:'Deltham',population:400,temple:true,plaza:true},
+ waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:160,riverWidthM:30,riverForm:'anastomosing',floodplainWidthM:900}}});
+const field=terrain.fieldFromDocument(delta.header.terrain,delta.terrainFiles.height,delta.terrainFiles.water);
+const river=field.water.find(w=>w.kind==='river');
+out({walls:fort.header.plan.walls.map(w=>({name:w.name,width:w.width_m,towers:w.towers})),open:open.header.plan.walls.length,
+ islands:(river?.islands||[]).length,placed:[fort.header.population.placed,delta.header.population.placed]});
+""", timeout=300)
+    assert result['walls'] and result['walls'][0] == {'name': 'Palisade', 'width': 1.5, 'towers': False}, result
+    assert result['open'] == 0, result
+    assert result['islands'] >= 2 and result['placed'] == [800, 400], result
+

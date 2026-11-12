@@ -1125,8 +1125,11 @@ export function fillDistrict(spec){
  // Settlement Studio builds it (cartovox-settlement-outline.js); the painter stops it at
  // the water and gates it where the roads cross. Before, a town the city builder planned
  // whole had no wall at all, a capital of 14,000 among them, only its castle's curtain.
+ // A village asked for walls (a frontier village, a fort's) is closed with a palisade,
+ // a timber fence on a bank with no towers, round its crofts: before, a frontier fort's
+ // village of 800 asked for walls and had none.
  const walls=[];
- if(recipe.settlement.walls===true&&!village&&!town.hamlet&&town.blocks.length){
+ if(recipe.settlement.walls===true&&!town.hamlet&&town.blocks.length){
   const R=town.radius,round=([x,y])=>[Math.round(x*100)/100,Math.round(y*100)/100];
   // The wall hugs the built town: the blocks with houses on them and its open places,
   // not blocks left empty round the castle's site or gardened at the outskirts, which
@@ -1171,7 +1174,8 @@ export function fillDistrict(spec){
   }
   const ring=walled.length?wallCircuit([...walled.map(b=>b.ring),...keep],{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05),fill,fillWithin,clear,hull:!keep.length}):null;
   if(ring&&ring.length>=3){
-   const wall={id:`${spec.district}:town-wall`,ring:ring.map(round),width_m:3,era:null,name:'Town wall'};
+   const wall=village?{id:`${spec.district}:palisade`,ring:ring.map(round),width_m:1.5,era:null,name:'Palisade',towers:false}
+    :{id:`${spec.district}:town-wall`,ring:ring.map(round),width_m:3,era:null,name:'Town wall'};
    // A one-bank town's circuit closes along the river: only its runs on dry ground are
    // built, each ending at the bank.
    if(oneBank){
