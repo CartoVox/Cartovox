@@ -141,17 +141,19 @@ def template(value):
     A circle is centred on the origin with the far point on its edge; a cone
     and a line run from the origin towards the far point (a cone as wide at
     its end as it is long, a line one cell wide); a square has the origin at
-    one corner and its side as the larger of the two offsets.
+    one corner and its side as the larger of the two offsets. A label marks
+    what the area is ("Difficult terrain", "Fire"), written on it.
     """
-    if isinstance(value, dict): value = {'color': TEMPLATE_COLOUR, **value}
-    if not isinstance(value, dict) or set(value) != {'id', 'shape', 'x', 'y', 'to_x', 'to_y', 'color'} \
+    if isinstance(value, dict): value = {'color': TEMPLATE_COLOUR, 'label': '', **value}
+    if not isinstance(value, dict) or set(value) != {'id', 'shape', 'x', 'y', 'to_x', 'to_y', 'color', 'label'} \
             or not isinstance(value['id'], str) or not ID.fullmatch(value['id']) \
             or value['shape'] not in TEMPLATE_SHAPES \
             or not isinstance(value['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value['color']):
         raise ValueError('Invalid tabletop area')
     for key in ('x', 'y', 'to_x', 'to_y'):
         _number(value[key], 0, 100)
-    return dict(value)
+    _text(value['label'], 40)
+    return dict(value, label=value['label'].strip())
 
 
 def drawing(value):
@@ -494,7 +496,8 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         dx, dy = row['to_x'] / 100 * width - x, row['to_y'] / 100 * height - y
         length = math.hypot(dx, dy) / grid_px * distance
         item = {"x": round(x, 2), "y": round(y, 2), "direction": round(math.degrees(math.atan2(dy, dx)) % 360, 2),
-                "distance": round(length, 2), "fillColor": row['color']}
+                "distance": round(length, 2), "fillColor": row['color'],
+                "flags": {"cartovox": {"label": row['label']}}}
         if row['shape'] == 'circle':
             item.update(t='circle', direction=0)
         elif row['shape'] == 'cone':
@@ -831,7 +834,7 @@ def save(identifier, command):
         if len(state['templates']) >= MAX_TEMPLATES:
             raise ValueError(f'Up to {MAX_TEMPLATES} areas can stand on one map; remove one first')
         state['templates'].append(row)
-        _event(state, 'area', '', row['shape'])
+        _event(state, 'area', row['label'], row['shape'])
     elif action == 'template-update':
         # Moved, turned or recoloured: the same area under its own identity.
         row = template(command.get('template'))

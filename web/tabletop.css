@@ -47,7 +47,10 @@
 .tabletop-tools > label { min-width: 0; }
 .tabletop-tools > label:has(#tabletop-distance) { margin-left: 0; flex: 0 1 260px; }
 .tabletop-tools #tabletop-distance { max-width: 100%; min-width: 0; }
-.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) > label:has(#tabletop-area-shape) { display: none; }
+.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) > label:has(#tabletop-area-shape),
+.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) > label:has(#tabletop-area-label),
+.tabletop-tools:not(:has([data-tool="draw"][aria-pressed="true"])) label:has(#tabletop-pen-color) { display: none; }
+.tabletop-tools #tabletop-area-label { width: 150px; max-width: 100%; }
 .tabletop-tools:not(:has([data-tool="ruler"][aria-pressed="true"])) > label:has(#tabletop-distance) {
   display: none;
 }

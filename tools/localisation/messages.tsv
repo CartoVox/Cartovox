@@ -27424,3 +27424,12 @@ What it says	Was darauf steht	Ce qu’elle dit	Lo que dice	O que diz	Co na niej 
 {name}'s hit points were set to {value}.	Die Trefferpunkte von {name} wurden auf {value} gesetzt.	Les points de vie de {name} ont été fixés à {value}.	Los puntos de golpe de {name} se fijaron en {value}.	Os pontos de vida de {name} foram fixados em {value}.	Punkty wytrzymałości postaci {name} ustawiono na {value}.
 {name}: {state}.	{name}: {state}.	{name} : {state}.	{name}: {state}.	{name}: {state}.	{name}: {state}.
 {name}: {value}.	{name}: {value}.	{name} : {value}.	{name}: {value}.	{name}: {value}.	{name}: {value}.
+An area was placed: {shape}, {name}.	Ein Bereich wurde gesetzt: {shape}, {name}.	Une zone a été placée : {shape}, {name}.	Se colocó un área: {shape}, {name}.	Foi colocada uma área: {shape}, {name}.	Umieszczono obszar: {shape}, {name}.
+Marks	Markierung	Marque	Marca	Marca	Oznaczenie
+Written on the area, for the players too: difficult terrain, fire, a web…	Auf den Bereich geschrieben, auch für die Spieler: schwieriges Gelände, Feuer, ein Netz…	Écrit sur la zone, pour les joueurs aussi : terrain difficile, feu, une toile…	Escrito sobre el área, también para los jugadores: terreno difícil, fuego, una telaraña…	Escrito sobre a área, também para os jogadores: terreno difícil, fogo, uma teia…	Napisane na obszarze, także dla graczy: trudny teren, ogień, sieć…
+Difficult terrain	Schwieriges Gelände	Terrain difficile	Terreno difícil	Terreno difícil	Trudny teren
+Fire	Feuer	Feu	Fuego	Fogo	Ogień
+Darkness	Dunkelheit	Ténèbres	Oscuridad	Escuridão	Ciemność
+Web	Netz	Toile	Telaraña	Teia	Sieć
+Spikes	Stacheln	Pointes	Pinchos	Espigões	Kolce
+Trap	Falle	Piège	Trampa	Armadilha	Pułapka

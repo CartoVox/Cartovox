@@ -66,6 +66,14 @@ def test_drawings_pointer_notes_health_order_and_recap_reach_the_table(atlas_pag
     expect(players.locator('#tabletop-player-note')).to_contain_text('Turn back before the ford.', timeout=10000)
     expect(players.locator('[data-pin]')).to_have_count(1)
 
+    # An area marked as difficult terrain while the fight goes on.
+    tool(gm, 'Area')
+    gm.locator('#tabletop-area-label').fill('Difficult terrain')
+    gm.mouse.move(*sheet_point(gm, .45, .2)); gm.mouse.down()
+    gm.mouse.move(*sheet_point(gm, .55, .2), steps=4); gm.mouse.up()
+    expect(gm.locator('#tabletop-status')).to_have_text('Area placed; players see it too. Remove it under Turns & dice.')
+    assert table.read(identifier, player=True)['state']['templates'][0]['label'] == 'Difficult terrain'
+
     # The fight: the players see the order and the ogre's shared health, never Mira's.
     tool(gm, 'Move / pan')
     gm.get_by_role('button', name='Turns & dice', exact=True).click()

@@ -171,7 +171,29 @@
   const AREA_NAMES = {circle: 'Circle, {size} radius', cone: 'Cone, {size} long', line: 'Line, {size} long', square: 'Square, {size} a side'};
   function areaLabel(row) {
     const size = areaSize(row);
-    return t(AREA_NAMES[row.shape], {size: `${Number(size.toFixed(1))} ${data.grid.unit}`});
+    const name = t(AREA_NAMES[row.shape], {size: `${Number(size.toFixed(1))} ${data.grid.unit}`});
+    return row.label ? `${row.label} · ${name}` : name;
+  }
+  /* Where an area's mark is written: a circle's centre, halfway along a cone
+     or a line, a square's middle. */
+  function areaMiddle(row, width, height) {
+    const ax = row.x / 100 * width, ay = row.y / 100 * height, bx = row.to_x / 100 * width, by = row.to_y / 100 * height;
+    if (row.shape === 'circle') return [ax, ay];
+    if (row.shape !== 'square') return [(ax + bx) / 2, (ay + by) / 2];
+    const side = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+    return [ax + Math.sign(bx - ax || 1) * side / 2, ay + Math.sign(by - ay || 1) * side / 2];
+  }
+  function areaMark(c, row, width, height) {
+    if (!row.label) return;
+    const [x, y] = areaMiddle(row, width, height), size = Math.max(14, Math.round(width / data.grid.columns / 1.8));
+    c.save(); c.font = `600 ${size}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = Math.max(3, size / 4); c.strokeStyle = '#10141d'; c.strokeText(row.label, x, y);
+    c.fillStyle = '#ffffff'; c.fillText(row.label, x, y); c.restore();
+  }
+  // The marks offered under the Area tool; any other words may be typed.
+  const AREA_MARKS = ['Difficult terrain', 'Fire', 'Darkness', 'Fog', 'Web', 'Ice', 'Spikes', 'Deep water', 'Trap'];
+  function areaMarks() {
+    node('tabletop-area-labels').replaceChildren(...AREA_MARKS.map(mark => new Option(t(mark))));
   }
   function drawTemplates() {
     if (!data || !image.naturalWidth) return;
@@ -180,6 +202,7 @@
     c.lineWidth = Math.max(2, canvas.width / 400);
     for (const row of data.state.templates || []) {
       c.strokeStyle = row.color; c.fillStyle = row.color + '40'; areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();
+      areaMark(c, row, canvas.width, canvas.height);
     }
   }
   /* Pen strokes, under the players' fog like the areas, so the players
@@ -527,6 +550,7 @@
     const source = node('tabletop-source').value;
     const choice = node('tabletop-scene').value;
     if (!player && sceneRows.length) choices(node('tabletop-scene'), sceneRows, choice, 'Choose a saved scene');
+    if (!player) areaMarks();
     sync();
     if (!player && context && data) {relatedContext(); node('tabletop-source').value = source;}
     if (draft) node('tabletop-token-heading').textContent = t(selected ? 'Edit token' : 'New token');
@@ -789,7 +813,8 @@
       guide();
     }
     else if (finished.kind === 'tool' && finished.to && tool === 'area' && !player) {
-      const row = {shape: node('tabletop-area-shape').value, x: finished.from.x, y: finished.from.y, to_x: finished.to.x, to_y: finished.to.y};
+      const row = {shape: node('tabletop-area-shape').value, x: finished.from.x, y: finished.from.y, to_x: finished.to.x, to_y: finished.to.y,
+        label: node('tabletop-area-label').value.trim().slice(0, 40)};
       // A click without a drag measures nothing and places nothing.
       if (areaSize(row) >= data.grid.cell_size / 2) await change({action: 'template', template: row}, t('Area placed; players see it too. Remove it under Turns & dice.'));
       guide();
@@ -1026,7 +1051,8 @@
       case 'encounter': return t('{name} ×{count} placed, hidden.', {name: row.name, count: row.value});
       case 'door': return t('{name}: {state}.', {name: row.name || t('Door'), state: t(row.value)});
       case 'reveal': return row.value === 'all' ? t('The whole map was revealed.') : t('Part of the map was revealed.');
-      case 'area': return t('An area was placed: {shape}.', {shape: t(AREA_SHAPES[row.value] || row.value)});
+      case 'area': return row.name ? t('An area was placed: {shape}, {name}.', {shape: t(AREA_SHAPES[row.value] || row.value), name: row.name})
+        : t('An area was placed: {shape}.', {shape: t(AREA_SHAPES[row.value] || row.value)});
       case 'pin': return t('The players were shown “{name}”.', values);
       default: return '';
     }
@@ -1077,6 +1103,7 @@
     paint.paint(fog.getContext('2d'), width, height, steps);
     for (const row of view.state.templates || []) {
       areaPath(c, row, width, height); c.fillStyle = row.color + '40'; c.strokeStyle = row.color; c.lineWidth = Math.max(2, width / 400); c.fill(); c.stroke();
+      areaMark(c, row, width, height);
     }
     for (const row of view.state.drawings || []) {c.strokeStyle = row.color; strokePath(c, row, width, height); c.stroke();}
     c.drawImage(fog, 0, 0);
@@ -1248,7 +1275,7 @@
   });
   addEventListener('beforeunload', event => {if (busy || loading || tokenDirty || notesDirty) {event.preventDefault(); event.returnValue = '';}});
   (async () => {
-    controls();
+    controls(); areaMarks();
     try {
       const all = await json('/api/scenes' + (world ? '?world_id=' + encodeURIComponent(world) : ''));
       sceneRows = all.scenes; choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');
