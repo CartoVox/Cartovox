@@ -686,6 +686,9 @@ let renderStudioDomain;
         input.click();
       });
     }
+    // Inside the window the World tabs and the Library are already above
+    // the page: the back link to the world is the one way back it adds.
+    node('scene-world-library').hidden = CartoVoxPage.embedded;
     node('scene-world-library').addEventListener('click', async event => {
       event.preventDefault();
       if(transferBusy){status('Wait for scene transfer to finish.');return;}

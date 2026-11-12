@@ -52,8 +52,10 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     page.keyboard.press('ControlOrMeta+k')
     page.locator('.cmdk:not([hidden])').first.wait_for()
     page.keyboard.press('Escape')
-    # And World Library goes to the Library, still without a page load.
-    scene.locator('#scene-world-library').click()
+    # Inside the window the Library is the rail's own button: the page
+    # offers one way back (to the world), not a second World Library link.
+    assert scene.locator('#scene-world-library').is_hidden()
+    page.locator('.workspace-btn[data-workspace="home"]').click()
     page.locator('#tab-archive.active').wait_for()
     assert page.url == world_url
 
