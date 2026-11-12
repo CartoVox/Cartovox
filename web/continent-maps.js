@@ -4281,10 +4281,13 @@
        read there. False when no map is open on its own plane or the place
        lies off it, so the World map finds it instead. */
     function focusPlace(lat, lon) {
-      if (!open || open.projection !== 'laea' || !open.camera) return false;
+      if (!open || !open.camera) return false;
       const frame = open.info.frame;
       const at = laea()?.toFraction(frame, Number(lat), Number(lon));
       if (!at || !(at.fx >= 0 && at.fx <= 1 && at.fy >= 0 && at.fy <= 1)) return false;
+      // A place on the map shown in another projection: back to the map's
+      // own plane, where its camera can fly to it.
+      if (open.projection !== 'laea') setProjection('laea');
       flyTo(at.fx, at.fy, Math.max(open.camera.scale, open.camera.fit * 4));
       const current = open;
       getJson(`${subjectRoute(current, 'cell')}&fx=${at.fx.toFixed(6)}&fy=${at.fy.toFixed(6)}`)

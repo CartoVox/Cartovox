@@ -1033,10 +1033,18 @@
         inspectorOptions = undefined,
       ) {
         if (!state.activeWorldId) return;
-        // A disc world's disc is its map: its hidden globe is never shown,
-        // so the place is found on the disc (continent-maps.js).
+        // A continent, region or disc map open: the place is shown on it
+        // when it lies there, never on the World map hidden behind it
+        // (continent-maps.js). A place off a continent or region map is
+        // shown on the World map, the closer map closed first; a disc
+        // world's disc is its map, so it is never left for its globe.
         const maps = globalThis.AtlasContinentMaps?.instance;
-        if (maps?.current?.()?.disc && maps.focusPlace?.(latitude, longitude)) return;
+        const closer = maps?.isOpen?.() ? maps.current?.() : null;
+        if (closer) {
+          if (maps.focusPlace?.(latitude, longitude)) return;
+          if (closer.disc) return;
+          maps.close?.();
+        }
         showFocusMarker(null);
         showFocusArea(null);
         const requestedView = state.mapCatalog?.find(view =>
