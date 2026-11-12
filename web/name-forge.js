@@ -107,6 +107,8 @@
             <option value="0" data-i18n="Any length">${escape(t('Any length'))}</option>
             ${[5, 7, 9, 12].map(n => `<option value="${n}">${escape(t('{count} letters', { count: n }))}</option>`).join('')}</select></label>
         </div>
+        <label class="name-forge-cast" title="${escape(t('Inn cards, town notables, starter characters and quick NPCs get a feminine, masculine or neutral given name, where their tongue tells them apart. Off, they keep the names they have.'))}" data-i18n-attrs="title"><input type="checkbox" id="name-forge-cast">
+          <span data-i18n="Give the people this world makes a feminine, masculine or neutral name">${escape(t('Give the people this world makes a feminine, masculine or neutral name'))}</span></label>
         <div class="society-actions">
           <button type="button" class="btn btn-primary btn-sm" id="name-forge-go" data-i18n="Forge names">${escape(t('Forge names'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-again" data-i18n="New batch, keep locked">${escape(t('New batch, keep locked'))}</button>
@@ -114,8 +116,6 @@
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-csv" data-i18n="Download CSV">${escape(t('Download CSV'))}</button>
         </div>
         <ol class="name-forge-list" id="name-forge-list"></ol>
-        <label class="name-forge-cast" title="${escape(t('Inn cards, town notables, starter characters and quick NPCs get a feminine, masculine or neutral given name, where their tongue tells them apart. Off, they keep the names they have.'))}" data-i18n-attrs="title"><input type="checkbox" id="name-forge-cast">
-          <span data-i18n="Give the people this world makes a feminine, masculine or neutral name">${escape(t('Give the people this world makes a feminine, masculine or neutral name'))}</span></label>
       </div>
       <div class="modal-foot"><p id="name-forge-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(host);
@@ -189,8 +189,13 @@
     if (cast && 'cast_forms' in catalog) cast.checked = Boolean(catalog.cast_forms);
     if (tongue && !tongue.options.length) {
       tongue.innerHTML = (catalog.tongues || []).map(row => {
-        const realms = (row.realms || []).slice(0, 3).map(realm => realm.name).join(', ');
-        const label = realms ? `${row.label} — ${realms}${row.realms.length > 3 ? '…' : ''}` : row.label;
+        /* Two realms and a count: three and a trailing "…" ran past the
+           menu's edge and read as cut off (fresh-eyes walk, Delta V16). */
+        const all = row.realms || [];
+        const named = all.slice(0, 2).map(realm => realm.name).join(', ');
+        const realms = all.length > 2
+          ? t('{names} and {count} more', { names: named, count: all.length - 2 }) : named;
+        const label = realms ? `${row.label} — ${realms}` : row.label;
         return `<option value="${escape(row.id)}">${escape(label)}</option>`;
       }).join('');
       if (view.tongue) tongue.value = view.tongue;
