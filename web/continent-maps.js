@@ -1042,7 +1042,8 @@
         holder.innerHTML = html.trim();
         return holder.firstElementChild;
       };
-      // The scope, at the end of the top rail: World › continent › here.
+      // The scope, after Find places at the end of the top rail (on a phone
+      // that is the rail's second row): World › continent › here.
       const scope = part(`<nav class="continent-scope" id="continent-scope" aria-label="${escapeHtml(t('Map scope'))}">
           <button type="button" class="continent-scope-world" id="continent-scope-world"
                   title="${escapeHtml(t('Back to the world (Esc)'))}">${escapeHtml(t('World'))}</button>
@@ -1051,7 +1052,8 @@
           <span class="continent-scope-dot continent-scope-dot-continent" aria-hidden="true" hidden>›</span>
           <button type="button" class="continent-scope-here" id="continent-scope-here" aria-current="page"></button>
         </nav>`);
-      (el('world-task-rail') || stage).appendChild(scope);
+      const finder = el('btn-place-finder');
+      if (finder) finder.after(scope); else (el('world-task-rail') || stage).appendChild(scope);
       // The season of a layer that has seasons, beside its title in Map layers.
       const season = part(`<label class="continent-season" id="continent-season-field" hidden>
           <span>${escapeHtml(t('Season'))}</span>
@@ -2373,8 +2375,12 @@
       const wasHome = open.home;
       dropTiles(open);
       open = null;
-      // The shell's toggles say the World map's states again.
+      // The shell's toggles say the World map's states again, and the
+      // resolution line stands where the World map has it.
       win.AtlasMapShell?.instance?.release();
+      const line = el('continent-resolution')?.parentElement;
+      for (const name of ['top', 'left', 'right']) line?.style.removeProperty(name);
+      if (line) delete line.dataset.scopeKey;
       gridLayer?.sync();
       // The World map's Grid and Measure buttons say the World map's again,
       // and its grid is drawn again with any line marked meanwhile.
@@ -3996,6 +4002,29 @@
       placeFind(box);
       placePanels(box);
       placeGridCard();
+      placeResolution();
+    }
+
+    /* On a phone the scope wraps onto a row of its own under the rail, where
+       the resolution line stands: the line steps down under it. */
+    function placeResolution() {
+      const line = el('continent-resolution')?.parentElement;
+      const scope = el('continent-scope');
+      if (!line || !scope?.offsetParent) return;
+      const crumbs = scope.getBoundingClientRect();
+      // Measured again only when the scope moved or changed size.
+      const key = `${Math.round(crumbs.right)},${Math.round(crumbs.bottom)}`;
+      if (line.dataset.scopeKey === key) return;
+      line.dataset.scopeKey = key;
+      for (const name of ['top', 'left', 'right']) line.style.removeProperty(name);
+      const at = line.getBoundingClientRect();
+      if (at.left >= crumbs.right || at.right <= crumbs.left || at.top >= crumbs.bottom || at.bottom <= crumbs.top) return;
+      const host = line.offsetParent?.getBoundingClientRect();
+      if (!host) return;
+      // Under the scope at its left: the Planet's chip holds the right.
+      line.style.top = `${Math.round(crumbs.bottom - host.top + 4)}px`;
+      line.style.left = `${Math.round(crumbs.left - host.left)}px`;
+      line.style.right = 'auto';
     }
 
     /* The grid card stands at the top middle, as the World map's does; a

@@ -96,12 +96,12 @@ body.continent-map-open #app :is(#map-resolution-badge, #map-projection-control,
   #active-map-related, #map-compare-row, #btn-open-current-map, #map-download-menu, #btn-favourite-map) { display: none; }
 /* A disc has no globe for the locator to place it on. */
 body.disc-world-open #app #btn-map-minimap { display: none; }
-/* The scope, at the end of the top rail. */
-#app .world-task-rail > .continent-scope {
-  padding-left: var(--space-2); margin-left: var(--space-1);
+/* The scope, after Find places at the end of the top rail. */
+#app .continent-scope {
+  min-width: 0; padding-left: var(--space-2); margin-left: var(--space-1);
   border-left: 1px solid var(--dock-line);
 }
-#app .continent-scope { display: flex; align-items: center; gap: var(--space-1); }
+#app .continent-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); }
 #app .continent-scope button {
   padding: 2px var(--space-1);
   border: 0; border-bottom: 2px solid transparent;
@@ -537,4 +537,20 @@ body.disc-world-open #app .export-disc-note { display: block; }
 #app .continent-swipe-close:hover { color: var(--dock-ink); }
 #app .continent-finer[aria-busy="true"] { cursor: progress; }
 
+}
+
+/* On a phone Find places is on the rail's second row, which is as wide as
+   its buttons: the scope wraps onto a row of its own under them, on the
+   dock's surface, so nothing of it runs off the screen. */
+@layer workspaces {
+@media (max-width: 620px) {
+  body.continent-map-open #app #tab-studio .world-task-saved-tools {
+    flex-wrap: wrap; row-gap: var(--space-1);
+    max-width: calc(100vw - var(--space-4) * 2);
+  }
+  body.continent-map-open #app #tab-studio .world-task-saved-tools > .continent-scope {
+    margin-left: 0; padding: 0 var(--space-2);
+    border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
+  }
+}
 }
