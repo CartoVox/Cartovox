@@ -113,3 +113,10 @@ def test_a_starter_shown_before_the_world_changed_is_refused_with_409(world):
     assert not (Path(world) / 'campaigns.json').exists()
     unknown = patch_campaigns('w', world, {'action': 'create_from_starter', 'starter': 'heist'}, {})
     assert unknown.status == 404
+
+
+def test_a_world_with_nothing_saved_to_read_offers_no_starters(tmp_path):
+    # A region sheet or a build under way has no saved summary yet; the read
+    # answered 400 and the Campaign tab asked again on every redraw of its
+    # empty state, a request storm the region sweep caught.
+    assert starters.previews(str(tmp_path)) == {"starters": []}

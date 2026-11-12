@@ -384,7 +384,13 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
 
 def previews(world_dir: str) -> Dict[str, Any]:
     """Every starter this world can make, as the author is shown them."""
-    world = _World(world_dir)
+    try:
+        world = _World(world_dir)
+    except (OSError, KeyError, ValueError):
+        # A world with nothing saved to read yet ("This world has no saved
+        # summary": a region sheet, a build under way) has no starters; the
+        # Campaign tab's empty state says so rather than reporting an error.
+        return {"starters": []}
     rows = []
     for starter in STARTERS:
         try:

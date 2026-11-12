@@ -1494,7 +1494,10 @@ let campaignStarters = { worldId: null, rows: null, error: '', pending: null };
 function loadCampaignStarters(force = false) {
   const worldId = state.activeWorldId;
   if (!worldId) return;
-  if (!force && campaignStarters.worldId === worldId && (campaignStarters.rows || campaignStarters.pending)) return;
+  // A failed read is kept too: the empty state re-renders when it settles,
+  // and asking again from there asked again forever (55 requests a minute).
+  if (!force && campaignStarters.worldId === worldId
+      && (campaignStarters.rows || campaignStarters.pending || campaignStarters.error)) return;
   const job = request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns/starters`).then(async response => {
     const result = await response.json();
     if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error) ?? result.error);
