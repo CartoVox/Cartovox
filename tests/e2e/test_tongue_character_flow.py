@@ -31,7 +31,9 @@ def test_a_name_from_a_tongue_becomes_a_character(atlas_page, tmp_path):
     page.locator("#gazetteer-search").fill("Vahlen")
     page.locator('[data-gazetteer-id="tongues:vahlen"]').first.click()
 
-    names = page.locator(".ms-person-names")
+    # The first list is the tongue's own given names; the feminine,
+    # masculine and neutral lists follow it (1579d6a48).
+    names = page.locator(".ms-person-names").first
     expect(names.locator("li")).to_have_count(8)
     first = names.locator("li").first
     chosen = first.locator("b").inner_text()
