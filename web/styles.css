@@ -12504,6 +12504,26 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .modal-body:has(> .generation-preview:not(.hidden)) > .log-terminal {
   flex: 1 1 300px; height: auto; min-height: 140px;
 }
+/* A sculpt rebuilt locally (editor.js setBesideMap): the progress is a card
+   in the corner and the map stays in view, with the edited ground on it
+   until the rebuilt map replaces it. The map is the picture, so the card
+   drops the provisional world picture and keeps a short log. */
+#app #generation-modal.is-beside-map:not(.hidden),
+#generation-modal.is-beside-map:not(.hidden) {
+  place-items: end;
+  background: transparent; backdrop-filter: none;
+  pointer-events: none;
+}
+#generation-modal.is-beside-map .modal-content {
+  width: min(440px, 100%); max-height: 60vh;
+  pointer-events: auto;
+}
+#generation-modal.is-beside-map .generation-preview,
+body.has-beside-build #map-build-preview { display: none; }
+#generation-modal.is-beside-map .log-terminal { height: auto; max-height: 160px; }
+/* The card is narrow: the clock goes under the stage rather than past it. */
+#generation-modal.is-beside-map .progress-meta { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+#generation-modal.is-beside-map .progress-clock { flex: 1 1 100%; }
 
 /* Deep Time look-ahead: four buttons over a hidden select (2026-09-23 round;
    the Windows drop-down popup froze the app on this control). */

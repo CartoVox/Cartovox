@@ -422,6 +422,7 @@ class MapEditor {
     this.featureClassPending = false;
     this.featureCivilizationPending = false;
     this.previewApplying = false;
+    this._liveHeld = false;
     if (this.previewStatus === 'loading') this.previewStatus = 'idle';
     this._previewTimer = this._planTimer = this._feedbackTimer = null;
     this._gestureHoldTimer = null;
@@ -824,6 +825,7 @@ class MapEditor {
           return;
         }
         if (editorAppBridge().state?.mapWasDragged) return;
+        if (this.previewApplying) return;
 
         // The same rectangle the cell inspector and the lore overlay use:
         // object-fit letterboxing inside the element, then the plate inside
@@ -3852,6 +3854,8 @@ class MapEditor {
     // Middle and right drags pan the map; Space turns the left button into a
     // hand. Neither is the brush's business.
     if (event.button !== 0 || this.spaceHeld) return;
+    // While a rebuild applies the batch, the map is to look at.
+    if (this.previewApplying) return;
     if (this.movingBuiltIsland) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -5001,6 +5005,37 @@ class MapEditor {
     return promise;
   }
 
+  /** A rebuild has folded the pending edits into the saved world. The live
+      ground used to be let go at once, and the map showed the world as it
+      was before the edit until the rebuilt one had loaded, a few seconds
+      later. It stays now, as drawn, until the world has reopened and its
+      new map picture is on screen (or the world is closed, or a minute has
+      passed); then the next brush starts from the new revision. */
+  holdLiveUntilRebuilt(worldId) {
+    if (!this.live) return;
+    this._liveHeld = true;
+    const image = document.getElementById('active-map-img');
+    const shown = image?.currentSrc || image?.src || '';
+    const started = Date.now();
+    const settled = () => {
+      const state = editorAppBridge().state || {};
+      if (state.activeWorldId !== worldId || Date.now() - started > 60000) return true;
+      if (state.isGenerating || state.mapDetailPending) return false;
+      const now = image?.currentSrc || image?.src || '';
+      return Boolean(image?.complete && image.naturalWidth > 0 && now && now !== shown
+        && image.getAttribute('aria-busy') !== 'true');
+    };
+    const check = () => {
+      if (!this._liveHeld) return;
+      if (!settled()) { this.later(check, 100); return; }
+      this._liveHeld = false;
+      this.live?.unload();
+      if (this.sculptorOpen()) this.ensureLive();
+      this.layoutLive();
+    };
+    this.later(check, 100);
+  }
+
   /** Pending brushes, then the ground edits described regions make -- the
       order the rebuild applies them in. */
   liveOperations() {
@@ -5075,6 +5110,9 @@ class MapEditor {
 
   syncLive() {
     if (!this.live) return;
+    // A rebuild just folded the edits in: the ground stays as drawn until
+    // the rebuilt map is (holdLiveUntilRebuilt).
+    if (this._liveHeld) return;
     this.live.setOperations(this.liveOperations());
     this.syncLiveCompare();
     this.layoutLive();
@@ -5101,6 +5139,7 @@ class MapEditor {
   liveVisible() {
     if (!this.live?.ready || this.liveView === 'off' || !this.previewVisible) return false;
     if (!document.getElementById('editor-toolbar')?.open) return false;
+    if (this._liveHeld) return true;
     const pending = this.liveOperations().length > 0 || Boolean(this.live.stroke);
     return pending || this.isTerrainTool();
   }
@@ -8854,6 +8893,11 @@ class MapEditor {
 
   setPreviewApplying(applying) {
     this.previewApplying = !!applying;
+    // The map stays in view while a local rebuild runs; the Sculptor's
+    // controls rest until it ends, as the edits they would make would be
+    // folded away with the batch being applied.
+    const toolbar = document.getElementById('editor-toolbar');
+    if (toolbar) toolbar.inert = this.previewApplying;
     this.renderPreviewOverlays();
   }
 
@@ -11163,7 +11207,13 @@ class MapEditor {
     appState.isGenerating = true;
     this.setPreviewApplying(true);
 
-    if (modal) modal.classList.remove('hidden');
+    if (modal) {
+      modal.classList.remove('hidden');
+      // A local rebuild is short and changes only the ground round the
+      // edit: its progress sits beside the map, which keeps the edited
+      // ground on it until the rebuilt map replaces it.
+      setBesideMap(modal, rebuildScope === 'local');
+    }
     if (progressBar) {
       progressBar.style.width = '0%';
       progressBar.classList.add('working');
@@ -11228,21 +11278,29 @@ class MapEditor {
             window.mapEditor.clearPersisted();
             // The saved terrain is now the sculpted one; the next brush
             // starts from the new revision, not from the field it replaced.
-            window.mapEditor.live?.unload();
+            // Until the rebuilt map is drawn the edited ground stays on it.
+            window.mapEditor.holdLiveUntilRebuilt(worldId);
             window.mapEditor.regionTerrain.clear();
             window.mapEditor.strokeMeasures.clear();
             window.mapEditor.updateEditsBadge();
             window.mapEditor.loadAppliedEdits();
           }
         },
-        onFailure: () => { if (this.isCurrent(lifecycle)) this.setPreviewApplying(false); },
-        onCancel: () => { if (this.isCurrent(lifecycle)) this.setPreviewApplying(false); },
+        onFailure: () => {
+          setBesideMap(modal, false);
+          if (this.isCurrent(lifecycle)) this.setPreviewApplying(false);
+        },
+        onCancel: () => {
+          setBesideMap(modal, false);
+          if (this.isCurrent(lifecycle)) this.setPreviewApplying(false);
+        },
       });
       if (!this.isCurrent(lifecycle)) return;
       if (!followed) releaseDrawing?.();
     } catch (err) {
       if (!this.isCurrent(lifecycle)) return;
       releaseDrawing?.();
+      setBesideMap(modal, false);
       console.error('Re-simulation failed:', err);
       appState.isGenerating = false;
       this.setPreviewApplying(false);
@@ -11365,6 +11423,27 @@ function editorButtonNames() {
 
 // Interface text for the local rebuild in the reader's language
 // (web/interface-language.js), as the Sculptor's river lines speak it.
+/* The build progress card beside the map rather than over it, with the map
+   still in view (a local sculpt rebuild), until it is closed: the next
+   build that opens it opens it over the map again. */
+function setBesideMap(modal, beside) {
+  if (!modal) return;
+  modal.classList.toggle('is-beside-map', beside);
+  modal.setAttribute('aria-modal', beside ? 'false' : 'true');
+  // The map shows the edited ground, so the build's own small picture of
+  // the whole world (generation-jobs.js) is not laid over it as well.
+  document.body.classList.toggle('has-beside-build', beside);
+  if (!beside) return;
+  const watch = new MutationObserver(() => {
+    if (!modal.classList.contains('hidden')) return;
+    watch.disconnect();
+    modal.classList.remove('is-beside-map');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.classList.remove('has-beside-build');
+  });
+  watch.observe(modal, { attributes: true, attributeFilter: ['class'] });
+}
+
 function localRebuildText(key, values = {}) {
   return editorText(key, values);
 }
