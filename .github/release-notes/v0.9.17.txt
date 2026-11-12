@@ -955,6 +955,16 @@ This note grows as the work lands.
   motion no longer repeats its instructions before a plate is chosen; and
   the Coast Lab and the Erosion Lab offer "Return to pending Sculpt edits"
   only when there are edits waiting.
+- On a continent or region map, the relief now changes under the brush as
+  you paint: the ground you raise, lower, smooth or flatten is redrawn at
+  once with its new light and shadow, a hatch marking where it changed, and
+  new land or sea where it crosses the shore. A note on the map says it is a
+  preview until you apply. Undoing a pending stroke takes it off the map
+  straight away.
+- Applying a sculpt that rebuilds only the area around it no longer covers
+  the map: the progress sits in a small card in the corner, and your edited
+  ground stays on the map until the rebuilt map arrives, with no flash of
+  the world as it was before the edit.
 
 ## Render Studio
 
