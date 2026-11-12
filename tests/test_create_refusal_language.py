@@ -15,7 +15,11 @@ LANGUAGES = ('de', 'fr', 'es', 'pt', 'pl')
 
 
 def said(message, catalogue):
-    """The message in a catalogue's language, as web/interface-language.js says it."""
+    """The message in a catalogue's language, as web/interface-language.js says it.
+    A figure ({number, digits, grouping, text}) is not a message: the client writes
+    its number in the reader's own marks, so here it stands as its English text."""
+    if 'text' in message and 'number' in message:
+        return message['text']
     values = {name: said(value, catalogue) if isinstance(value, dict) else str(value)
               for name, value in message['values'].items()}
     return re.sub(r'\{(\w+)\}', lambda match: values.get(match.group(1), match.group(0)),
