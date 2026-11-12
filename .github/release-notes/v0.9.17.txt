@@ -980,6 +980,24 @@ This note grows as the work lands.
   the map: the progress sits in a small card in the corner, and your edited
   ground stays on the map until the rebuilt map arrives, with no flash of
   the world as it was before the edit.
+- You can now change the world's mineral, gem and fuel deposits yourself.
+  Open a deposit's card in the Deposits layer and choose Edit to give it
+  another kind, a name, a grade, a size, a status (worked, or known but not
+  worked), notes, or hide it from your players; Move to put it where you
+  next click on the map; or Remove to take it away (it is listed under
+  Removed in the Deposits panel, ready to restore). Add a deposit, in the
+  Deposits panel or from the cell inspector, places a new one where you
+  click. The usual rules hold: only oil and gas may lie under the shallow
+  shelf sea, everything else on land. This works on the World map and on
+  continent and region maps that show the deposits, every change can be
+  undone, and each is kept as one of the world's revisions.
+- You can make kinds of your own, such as dragonglass, spice or horses, each
+  with a group, a pin shape and, if you like, the market good it sells as,
+  so a dragonglass mine near a town puts obsidian in its market.
+- Your deposit changes survive rebuilds: a deposit the rebuilt rock moves a
+  little keeps your changes, and one a rebuild takes away is listed under
+  Edits that lost their deposit, where you can keep it as a deposit of your
+  own where it was or let it go.
 
 ## Render Studio
 
@@ -2718,6 +2736,12 @@ This note grows as the work lands.
   so they can be used without first opening a preview.
 - A scene's room key now sits under Export and backups instead of above the
   scene's title, so the scene's status line stays on screen.
+- A worked deposit you set or add now puts its goods in the nearest town's
+  market at once, and its Compendium page, landmarks and exports (GeoJSON,
+  KML, the Obsidian vault) follow. A deposit you hide from your players
+  stays out of player handouts, player vaults and player atlases until a
+  campaign reveals its mine, and its market names the goods but never the
+  mine.
 
 ## The living world
 
