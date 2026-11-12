@@ -126,10 +126,12 @@ import numpy as np
 SCHEMA_VERSION = 27
 
 #: Refinement factors an author may ask for. Beyond eight the generated
-#: component dominates what the simulation contributed: sixteen is asked
-#: for only by the World map zoomed past eight (web/map-sharpen.js), where
-#: the alternative is the eighth's cells magnified.
-ALLOWED_SCALES = (2, 4, 8, 16)
+#: component dominates what the simulation contributed: sixteen and
+#: thirty-two are asked for only by the World map zoomed past eight
+#: (web/map-sharpen.js), where the alternative is a coarser refinement's
+#: cells magnified. A 32x tile is some 3 s since the fill and the
+#: accumulation run compiled (world/flood_kernel.py); it was 10 s.
+ALLOWED_SCALES = (2, 4, 8, 16, 32)
 #: The refinements an HD region and a region world's preview draw.
 HD_SCALES = (2, 4, 8)
 
@@ -449,7 +451,7 @@ def downscale_precipitation(coarse_precip: np.ndarray,
 
 def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
                      epsilon: float = 1e-3,
-                     max_passes: int = 400) -> np.ndarray:
+                     max_passes: int = 400, settled: bool = False) -> np.ndarray:
     """Planchon-Darboux on a bounded patch: relax down from the outlets.
 
     Every cell starts at infinity except the ones that already drain — the
@@ -457,11 +459,25 @@ def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
     lowest value consistent with a downhill path out. Vectorised, so it is a
     few hundred numpy passes rather than a priority queue over a million
     cells.
+
+    ``settled`` asks for the surface the passes settle to, however many
+    that takes: flooded once by the compiled kernel
+    (world/flood_kernel.py ``fill_rise``), or passed until nothing moves. A
+    16x window's flats are wider than ``max_passes`` cells, and its fill
+    stopped part way across them; the passes were also most of its time.
+    The import readers keep their bounded passes, which their saved
+    worlds were read with.
     """
     import cv2
 
     elevation = np.asarray(elevation, dtype=float)
     drains = np.asarray(drains, dtype=bool)
+    if settled:
+        from .flood_kernel import fill_rise
+        flooded = fill_rise(elevation, drains, epsilon)
+        if flooded is not None:
+            return flooded
+        max_passes = max(int(max_passes), 4 * sum(elevation.shape))
     filled = np.where(drains, elevation, np.inf)
     # The lowest of the four edge neighbours, as one morphological erosion
     # (the same numbers as four shifted copies, in a fraction of the time).
@@ -525,10 +541,14 @@ def accumulate_flow(filled: np.ndarray, land: np.ndarray,
         order = np.argsort(filled.reshape(-1))[::-1]
     flat_accumulation = accumulation.reshape(-1)
     flat_receiver = receiver.reshape(-1)
-    for index in order:
-        target = flat_receiver[index]
-        if target >= 0:
-            flat_accumulation[target] += flat_accumulation[index]
+    from .flood_kernel import accumulate
+    # The compiled sweep (world/flood_kernel.py) is the loop below, cell
+    # for cell; without the library the loop runs.
+    if not accumulate(order, flat_receiver, flat_accumulation):
+        for index in order:
+            target = flat_receiver[index]
+            if target >= 0:
+                flat_accumulation[target] += flat_accumulation[index]
     accumulation = flat_accumulation.reshape(filled.shape)
     return {"accumulation": np.where(land, accumulation, 0.0),
             "receiver": receiver}
@@ -632,7 +652,7 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     receiver = np.full(elevation.shape, -1, dtype=np.int64)
     for _ in range(int(passes)):
         routed = elevation if hold is None else elevation - hold(elevation, land)
-        filled = fill_depressions(routed, drains, epsilon=rise)
+        filled = fill_depressions(routed, drains, epsilon=rise, settled=True)
         flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0), turn=turn)
         accumulation = flow["accumulation"]
 
@@ -1502,7 +1522,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         coarse_precip, fine_elevation, scale, take("wind_u"), take("wind_v"),
         km_per_cell))
 
-    filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise)
+    filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise, settled=True)
     fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale)
     coarse_biome = take("biome_id") if biomes else None
     fine_biome = None
@@ -1524,7 +1544,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     routing = filled
     if hold is not None:
         held_ground = fine_elevation - hold(fine_elevation, fine_land)
-        routing = fill_depressions(held_ground, drains, epsilon=flat_rise)
+        routing = fill_depressions(held_ground, drains, epsilon=flat_rise, settled=True)
     # Paving is sealed: no river rises on it, and one reaching it runs on in
     # culverts, unseen.
     flow = accumulate_flow(routing, fine_land,

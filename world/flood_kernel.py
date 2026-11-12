@@ -222,6 +222,100 @@ def patch_flood(level, closed, offsets, seeds):
     return filled, parent, order[:taken.value].copy()
 
 
+_rise_looked = False
+_rise_fill: Any = None
+
+
+def _rise_function() -> Any:
+    """The library's rising fill, or None: a library built before it lacks
+    it, and keeps every other sweep."""
+    global _rise_looked, _rise_fill
+    library = _load()
+    if library is None:
+        return None
+    if _rise_looked:
+        return _rise_fill
+    with _lock:
+        if not _rise_looked:
+            try:
+                function = library.cvx_fill_rise
+                pointer, size = ctypes.c_void_p, ctypes.c_int64
+                function.restype = ctypes.c_int
+                function.argtypes = [pointer, pointer, pointer, size, size, pointer]
+                _rise_fill = function
+            except AttributeError:
+                _rise_fill = None
+            _rise_looked = True
+    return _rise_fill
+
+
+def fill_rise(elevation, drains, rise):
+    """``downscale.fill_depressions``'s settled surface in one flood:
+    ``elevation`` a finite 2-D patch, ``drains`` where water leaves it,
+    ``rise`` (a number or a plane, never below zero) each cell's least step
+    above its outlet. Returns the filled patch, or None when the kernel
+    does not take the call."""
+    function = _rise_function()
+    if function is None:
+        return None
+    elevation = np.ascontiguousarray(elevation, dtype=np.float64)
+    if elevation.ndim != 2 or not np.isfinite(elevation).all():
+        return None
+    rise = np.ascontiguousarray(np.broadcast_to(np.asarray(rise, dtype=np.float64),
+                                                elevation.shape))
+    if not np.isfinite(rise).all() or (rise < 0).any():
+        return None
+    flags = np.ascontiguousarray(np.broadcast_to(np.asarray(drains, dtype=bool),
+                                                 elevation.shape), dtype=np.uint8)
+    filled = np.empty_like(elevation)
+    height, width = elevation.shape
+    if function(elevation.ctypes.data, flags.ctypes.data, rise.ctypes.data,
+                height, width, filled.ctypes.data):
+        return None
+    return filled
+
+
+_sweep_looked = False
+_sweep: Any = None
+
+
+def accumulate(order, receiver, accumulation) -> bool:
+    """``downscale.accumulate_flow``'s sweep, in place on the flat float64
+    ``accumulation``: each cell of ``order`` hands its water to its
+    ``receiver`` (flat int64, -1 for none). Returns False, touching
+    nothing, when the kernel does not take the call."""
+    global _sweep_looked, _sweep
+    library = _load()
+    if library is None:
+        return False
+    if not _sweep_looked:
+        with _lock:
+            if not _sweep_looked:
+                try:
+                    function = library.cvx_accumulate
+                    function.restype = None
+                    function.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_void_p,
+                                         ctypes.c_void_p]
+                    _sweep = function
+                except AttributeError:
+                    _sweep = None
+                _sweep_looked = True
+    if _sweep is None:
+        return False
+    count = accumulation.size
+    if (accumulation.dtype != np.float64 or not accumulation.flags.c_contiguous
+            or receiver.size != count):
+        return False
+    order = np.ascontiguousarray(order, dtype=np.int64)
+    receiver = np.ascontiguousarray(receiver, dtype=np.int64)
+    if order.size and (order.min() < 0 or order.max() >= count):
+        return False
+    if receiver.size and receiver.max() >= count:
+        return False
+    _sweep(order.ctypes.data, order.size, receiver.ctypes.data, accumulation.ctypes.data)
+    return True
+
+
 def native_flats(neighbours, height, land, flat_land, receiver, flat_distance):
     """``depression_hierarchy.native_drainage``'s walk across the flats.
 

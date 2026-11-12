@@ -68,6 +68,51 @@ def test_the_patch_flood_is_the_python_one(seed, w, h):
         assert np.array_equal(np.signbit(compiled[0]), np.signbit(python[0]))
 
 
+@pytest.mark.parametrize("seed,w,h", [(31, 64, 32), (32, 63, 31), (33, 40, 1), (34, 96, 48)])
+def test_the_rising_fill_is_the_settled_planchon_darboux(seed, w, h):
+    """A sharpened window's fill (downscale.fill_depressions ``settled``):
+    one flood gives, bit for bit, the surface the vectorised passes settle
+    to, with a single rise or a rise varying cell by cell, and a hollow no
+    drain reaches keeps its ground."""
+    import cv2
+    _grid, z = _terrain(seed, w, h)
+    rim = np.zeros(z.shape, dtype=bool)
+    rim[0, :] = rim[-1, :] = True
+    rim[:, 0] = rim[:, -1] = True
+    rng = np.random.default_rng(seed)
+    cross = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], dtype=np.uint8)
+    for drains, rise in ((rim | (z <= 0.0), 1e-3),
+                         (rim | (z <= 0.0), rng.uniform(0.0, 0.05, z.shape)),
+                         (z <= -400.0, 0.5)):
+        compiled = flood_kernel.fill_rise(z, drains, rise)
+        assert compiled is not None
+        # The passes, until nothing moves at all.
+        filled = np.where(drains, z, np.inf)
+        while True:
+            neighbours = cv2.erode(filled, cross, borderType=cv2.BORDER_CONSTANT,
+                                   borderValue=float("inf"))
+            moved = np.where(drains, z, np.maximum(z, np.minimum(filled, neighbours + rise)))
+            if np.array_equal(moved, filled):
+                break
+            filled = moved
+        assert _same(compiled, np.where(np.isfinite(filled), filled, z))
+
+
+@pytest.mark.parametrize("seed,w,h", [(41, 64, 32), (42, 63, 31), (43, 96, 48)])
+def test_the_accumulation_sweep_is_the_python_one(seed, w, h):
+    """downscale.accumulate_flow's sweep, compiled and in Python, bit for bit
+    (the import readers' saved drainage runs through it too)."""
+    from world.downscale import accumulate_flow
+    _grid, z = _terrain(seed, w, h)
+    weight = np.random.default_rng(seed).uniform(0.1, 3.0, z.shape)
+    compiled = accumulate_flow(z, z > 0.0, weight)
+    with flood_kernel.python_only():
+        python = accumulate_flow(z, z > 0.0, weight)
+    assert _same(compiled["accumulation"], python["accumulation"])
+    assert _same(compiled["receiver"], python["receiver"])
+    assert flood_kernel.accumulate(np.arange(4), np.array([1, 2, -1, -1]), np.ones(4))
+
+
 def test_the_patch_flood_runs_compiled():
     _grid, z = _terrain(25)
     padded = np.pad(z, 1, constant_values=np.inf).ravel()

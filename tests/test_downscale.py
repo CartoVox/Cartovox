@@ -284,7 +284,7 @@ class ErosionTests(unittest.TestCase):
 class ContractTests(unittest.TestCase):
     def test_only_the_declared_scales_are_accepted(self):
         fields = fields_for(ramp_world())
-        for bad in (0, 1, 3, 5, 32, -2):
+        for bad in (0, 1, 3, 5, 64, -2):
             with self.assertRaises(ValueError, msg=str(bad)):
                 ds.downscale_window(fields, bounds=(30.0, 10.0, -40.0, -10.0),
                                     scale=bad, seed=1)
@@ -653,7 +653,12 @@ def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(m
         ruled_longest, _cells = _longest_hollow_run(ruled_windows[seed])
         assert ruled_longest >= 40
         shares.append(runs[seed][0] / ruled_longest)
-    assert float(np.median(shares)) <= 0.55 and max(shares) <= 0.7, shares
+    # The settled fill (fill_depressions ``settled``) already rules seed
+    # 23's floor in shorter lines (44 cells where the bounded passes left
+    # 59), so its share is the wander's longest run against less; the
+    # wander's own runs stay under 40 cells on every floor.
+    assert float(np.median(shares)) <= 0.55, shares
+    assert max(longest for longest, _cells in runs.values()) <= 40, runs
     # Only the routing moved: the ground, and every drop of water off the
     # hollows, are the same.
     for name in ("elevation", "filled_elevation", "land", "lake", "precip_mm"):

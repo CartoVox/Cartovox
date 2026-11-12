@@ -56,6 +56,9 @@ TILES = """() => {
     // pixel the plate is shown across.
     density: plates.filter(node => Number(node.dataset.scale) === scale)
       .map(node => node.viewBox.baseVal.width / (node.getBoundingClientRect().width * devicePixelRatio)),
+    // The plates' own widths: at most web/map-sharpen.js MAX_PIXELS.
+    widths: plates.filter(node => Number(node.dataset.scale) === scale)
+      .map(node => node.viewBox.baseVal.width),
     sampling: [...new Set(pictures.map(picture => getComputedStyle(picture).imageRendering))],
   };
 }"""
@@ -96,7 +99,10 @@ def test_zooming_deep_stays_sharp_at_the_screens_pixels(atlas_page, pixel_ratio)
         # pixel for each of the screen's.
         assert tiles["density"], (zoom, tiles)
         if tiles["fine"] <= 6:
-            assert min(tiles["density"]) > 0.6, (zoom, tiles["density"])
+            # A plate drawn at the widest a plate is drawn (2,048 px) may
+            # have fewer: a 32x tile on this small world's 7.5-degree cells.
+            assert all(density > 0.6 or width >= 2048 for density, width
+                       in zip(tiles["density"], tiles["widths"])), (zoom, tiles)
         assert tiles["sampling"] == ["auto"], (zoom, tiles["sampling"])
     # Every step past the first sharpened one is sharpened, more finely as
     # the zoom goes on.

@@ -2520,6 +2520,72 @@ CVX_EXPORT int cvx_patch_flood(const double *level, int64_t count, uint8_t *clos
     return 0;
 }
 
+/* downscale.fill_depressions's surface, flooded once rather than relaxed
+ * pass by pass: an `h` by `w` patch of `elevation`, `drains` one byte a
+ * cell (the sea and the rim, which keep their heights), `rise` each cell's
+ * least step above the neighbour it drains to. A cell's level is
+ * max(elevation, lowest edge neighbour's level + rise), its four edge
+ * neighbours only, nothing beyond the patch: the fixed point the
+ * Planchon-Darboux passes settle to, by the same double arithmetic, each
+ * cell set once from the first neighbour to leave the heap (the lowest).
+ * Cells no drain reaches keep their elevation. Returns 0, or 1 when it
+ * cannot allocate its heap (nothing is written then). */
+CVX_EXPORT int cvx_fill_rise(const double *elevation, const uint8_t *drains,
+                             const double *rise, int64_t h, int64_t w, double *filled) {
+    cvx_flood_entry *heap;
+    uint8_t *done;
+    int64_t count = h * w, size = 0, i, k;
+    const int64_t step_row[4] = {-1, 1, 0, 0};
+    const int64_t step_col[4] = {0, 0, -1, 1};
+    heap = (cvx_flood_entry *)malloc((size_t)(count + 1) * sizeof(cvx_flood_entry));
+    done = (uint8_t *)calloc((size_t)(count + 1), 1);
+    if (!heap || !done) {
+        free(heap);
+        free(done);
+        return 1;
+    }
+    for (i = 0; i < count; ++i) {
+        filled[i] = elevation[i];
+        if (drains[i]) {
+            done[i] = 1;
+            cvx_flood_push(heap, &size, elevation[i], i);
+        }
+    }
+    while (size > 0) {
+        cvx_flood_entry here = cvx_flood_pop(heap, &size);
+        int64_t row = here.cell / w, col = here.cell % w;
+        for (k = 0; k < 4; ++k) {
+            int64_t r = row + step_row[k], c = col + step_col[k], other;
+            double lowered, value;
+            if (r < 0 || r >= h || c < 0 || c >= w) continue;
+            other = r * w + c;
+            if (done[other]) continue;
+            done[other] = 1;
+            lowered = here.level + rise[other];
+            /* NumPy's maximum(elevation, lowered). */
+            value = elevation[other] >= lowered ? elevation[other] : lowered;
+            filled[other] = value;
+            cvx_flood_push(heap, &size, value, other);
+        }
+    }
+    free(done);
+    free(heap);
+    return 0;
+}
+
+/* downscale.accumulate_flow's sweep: each of `count` cells in `order` hands
+ * its water to its receiver (none where it is below zero), the same double
+ * additions in the same order as the Python loop. `order` and `receiver`
+ * are checked to lie on the patch by the caller. */
+CVX_EXPORT void cvx_accumulate(const int64_t *order, int64_t count, const int64_t *receiver,
+                               double *accumulation) {
+    int64_t i;
+    for (i = 0; i < count; ++i) {
+        int64_t cell = order[i], target = receiver[cell];
+        if (target >= 0) accumulation[target] += accumulation[cell];
+    }
+}
+
 /* depression_hierarchy.build_hierarchy's sweep: land enters in increasing
  * height, plateau by plateau; union-find tracks the flooded components and
  * a merge forest keeps each one's identity before it joins another. The

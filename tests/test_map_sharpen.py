@@ -106,7 +106,7 @@ def test_a_tile_is_half_to_one_screen_wide_and_drawn_at_the_screens_pixels():
           widths.push(sharpen.tileCells(sharpen.wantedScale(cell), size) * cell);
         }
         process.stdout.write(JSON.stringify({
-          scales: [4, 5, 9.9, 10, 19, 20, 40].map(sharpen.wantedScale),
+          scales: [4, 5, 9.9, 10, 19, 20, 40, 79, 80].map(sharpen.wantedScale),
           low: Math.min(...widths), high: Math.max(...widths.filter((w, k) => k < 40)),
           pixels: [sharpen.tilePixels(700, 1), sharpen.tilePixels(1000, 1), sharpen.tilePixels(1000, 2),
                    sharpen.tilePixels(3000, 2), sharpen.tilePixels(90, 1)],
@@ -114,7 +114,7 @@ def test_a_tile_is_half_to_one_screen_wide_and_drawn_at_the_screens_pixels():
           sketch: sharpen.tileCells(2, { width: 360, height: 180 }),
         }));
     """)
-    assert result["scales"] == [2, 2, 2, 4, 4, 8, 16]
+    assert result["scales"] == [2, 2, 2, 4, 4, 8, 16, 16, 32]
     assert 640 <= result["low"] and result["high"] < 1280, result
     assert result["pixels"] == [512, 1024, 2048, 2048, 256]
     assert result["sketch"] == 64

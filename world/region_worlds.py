@@ -995,9 +995,10 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
         sea_level_m=sea, cfg=cfg, biomes=False)
     # Where the result's fine cells lie: its first row and column are the
     # window's first coarse cell inside the margin.
-    row0, _row1, col0, _col1 = ds._window_slice(bounds, height, width, lat_step, lon_step,
+    _row0, _row1, col0, _col1 = ds._window_slice(bounds, height, width, lat_step, lon_step,
                                                 ds.MARGIN_CELLS)
-    top = 90.0 - (row0 + ds.MARGIN_CELLS) * lat_step
+    # The raster reaches a pole beside one (downscale ``_pole_margins``).
+    top = float(result["extent"][0])
     left = -180.0 + (col0 + ds.MARGIN_CELLS) * lon_step
     fine_lat, fine_lon = lat_step / scale, lon_step / scale
     rows = (top - pl) / fine_lat - 0.5
