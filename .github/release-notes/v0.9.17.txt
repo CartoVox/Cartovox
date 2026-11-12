@@ -2337,6 +2337,27 @@ This note grows as the work lands.
   breaking over two lines.
 - Deep Time's era age reads cleanly again instead of ending in a stray "i"
   mark.
+- The Plan tab has Writing days: tick the days of the week you write on and
+  only those days share out the words still to write before your finish date
+  ("1,000 words a writing day to finish in 10 writing days"), and a day off
+  never breaks your daily-goal streak.
+- Checks notice two characters whose names look alike, such as Kaela and
+  Kaelin or Arin and Aron, and point at the scene where the second of them
+  first appears, so you can rename one before readers mix them up.
+- Style's Front and back matter has an Also by the author page: your other
+  books, one title per line, printed after About the author in Read,
+  Print/PDF, Word, web page, EPUB and Markdown and headed "Also by" with
+  your name in the book's language. List my other books fills it from the
+  world's other books by you, each series in reading order.
+- Scenes can be rated from 1 to 10: tick 1–10 scale on a scene field
+  (Tension, Humour, Pace) in Labels and fields, score each scene in the Plan
+  tab, and the Outline's new Ratings view draws each rating as a line across
+  the book's scenes, with the chapters along the foot and a click on any dot
+  opening its scene. Filters and saved collections narrow it like the
+  Plotlines and the Timeline.
+- The Lenses menu has Adverbs: every -ly adverb in the chapter is tinted
+  where it stands, so a revision pass can weigh each one (adjectives such as
+  "lovely" are left alone).
 
 ## Campaigns and the tabletop
 
