@@ -171,6 +171,31 @@ def test_the_game_master_shows_the_players_a_place_and_holds_their_screen(librar
     assert table.hold_picture(identifier, 'composition', None) is None
 
 
+def test_a_held_screen_and_the_shown_place_survive_a_restart(library, monkeypatch):
+    import base64
+    import io
+    from PIL import Image
+    identifier = everything_revealed()
+    view = act(identifier, 'show-here', x=30, y=40, span=25)['display']['view']
+    picture = io.BytesIO()
+    Image.new('RGB', (8, 8), '#336699').save(picture, 'PNG')
+    url = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
+    held = act(identifier, 'hold', caption='Back in five minutes', picture=url)['display']['hold']
+    revision = table.read(identifier)['revision']
+    # A restarted app has nothing in memory; the folder's display file has it.
+    monkeypatch.setattr(table, '_DISPLAY', {})
+    monkeypatch.setattr(table, '_HOLD_PICTURES', {})
+    monkeypatch.setattr(table, '_DISPLAY_READ', set())
+    assert table.read(identifier, player=True)['display'] == dict(view=view, hold=held)
+    assert table.hold_picture(identifier, 'composition', None) == (picture.getvalue(), 'image/png')
+    # It is kept beside the table, never as a table edit.
+    assert table.read(identifier)['revision'] == revision
+    act(identifier, 'release')
+    monkeypatch.setattr(table, '_DISPLAY', {})
+    monkeypatch.setattr(table, '_DISPLAY_READ', set())
+    assert table.read(identifier, player=True)['display'] == dict(view=view, hold=None)
+
+
 def test_auras_elevation_and_facing_reach_the_players_and_foundry(library):
     identifier = everything_revealed()
     act(identifier, 'token', token=dict(name='Sir Brannoc', label='Brannoc', kind='party', visible=True, x=50, y=50,

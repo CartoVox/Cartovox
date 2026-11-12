@@ -481,13 +481,73 @@ def point(identifier, document, floor, x, y):
 
 
 #: What the game master is doing with the players' screen, per scene folder
-#: and map: the view they were last shown and a held screen. In memory, like
-#: the pointer: it is how the table is being shown, not part of the table.
+#: and map: the view they were last shown and a held screen. It is how the
+#: table is being shown, not part of the table, so it is kept beside the
+#: table in a small file of its own (no revision, never a conflict) and
+#: survives a restart of the app.
+DISPLAY_FILENAME = 'tabletop-display.json'
 _DISPLAY = {}
 #: A held screen's picture, kept apart so the projection names it only.
 _HOLD_PICTURES = {}
+#: Scene folders whose saved display has been read into memory.
+_DISPLAY_READ = set()
 MAX_HOLD_PICTURE = 3 * 1024 * 1024
 HOLD_PICTURE_TYPES = {'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff', 'image/webp': b'RIFF'}
+
+
+def _read_display(folder):
+    """Read a folder's saved display once (call holding _POINTERS_LOCK).
+    A damaged or foreign file is ignored: the screen is simply not held."""
+    import base64
+    if str(folder) in _DISPLAY_READ:
+        return
+    _DISPLAY_READ.add(str(folder))
+    path = folder / DISPLAY_FILENAME
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES * 2:
+        return
+    try:
+        saved = json.loads(path.read_text(encoding='utf-8'))
+        for key, row in (saved.get('maps') or {}).items():
+            if not isinstance(key, str) or not MAP_KEY.fullmatch(key) or not isinstance(row, dict):
+                continue
+            view, hold = row.get('view'), row.get('hold')
+            entry = {}
+            if isinstance(view, dict) and isinstance(view.get('id'), str):
+                entry['view'] = dict(id=view['id'][:40], x=round(_number(view.get('x'), 0, 100), 3),
+                                     y=round(_number(view.get('y'), 0, 100), 3),
+                                     span=round(_number(view.get('span'), 1, 400), 3))
+            if isinstance(hold, dict):
+                entry['hold'] = dict(caption=_text(hold.get('caption') or '', 200).strip(), picture='')
+                kind, encoded = row.get('picture_type'), row.get('picture')
+                if kind in HOLD_PICTURE_TYPES and isinstance(encoded, str):
+                    data = base64.b64decode(encoded, validate=True)
+                    if len(data) <= MAX_HOLD_PICTURE and data.startswith(HOLD_PICTURE_TYPES[kind]):
+                        _HOLD_PICTURES[(str(folder), key)] = (data, kind)
+                        entry['hold']['picture'] = hashlib.sha256(data).hexdigest()[:16]
+            if entry:
+                _DISPLAY[(str(folder), key)] = entry
+    except (ValueError, TypeError, OSError):
+        return
+
+
+def _write_display(folder):
+    """Save a folder's display (call holding _POINTERS_LOCK)."""
+    import base64
+    maps = {}
+    for (where, key), row in _DISPLAY.items():
+        if where != str(folder) or not (row.get('view') or row.get('hold')):
+            continue
+        maps[key] = {name: row[name] for name in ('view', 'hold') if row.get(name)}
+        picture = _HOLD_PICTURES.get((where, key)) if row.get('hold') else None
+        if picture:
+            maps[key].update(picture=base64.b64encode(picture[0]).decode('ascii'), picture_type=picture[1])
+    path = folder / DISPLAY_FILENAME
+    if path.is_symlink():
+        raise ValueError('Tabletop saves cannot be symbolic links')
+    if maps:
+        atomic_write_json(str(path), dict(version=1, maps=maps))
+    else:
+        path.unlink(missing_ok=True)
 
 
 def display(folder, key):
@@ -496,6 +556,7 @@ def display(folder, key):
     identity so the players are moved once) and ``hold`` (a caption and the
     name of a picture, or None when the screen is not held)."""
     with _POINTERS_LOCK:
+        _read_display(folder)
         row = _DISPLAY.get((str(folder), key)) or {}
         return dict(view=dict(row['view']) if row.get('view') else None,
                     hold=dict(row['hold']) if row.get('hold') else None)
@@ -506,6 +567,7 @@ def hold_picture(identifier, document, floor):
     folder = scenes.resolve(identifier); scenes.metadata(folder)
     _, key, _ = _map(folder, read_folder(folder), document, floor)
     with _POINTERS_LOCK:
+        _read_display(folder)
         return _HOLD_PICTURES.get((str(folder), key))
 
 
@@ -537,20 +599,21 @@ def show_display(identifier, command):
     if action == 'show-here':
         view = dict(id=uuid4().hex, x=round(_number(command.get('x'), 0, 100), 3),
                     y=round(_number(command.get('y'), 0, 100), 3), span=round(_number(command.get('span'), 1, 400), 3))
-        with _POINTERS_LOCK:
-            _DISPLAY[where] = {**_DISPLAY.get(where, {}), 'view': view}
+        change = {'view': view}
+        picture = None
     elif action == 'hold':
         caption = _text(command.get('caption') or '', 200).strip()
         picture = _picture(command['picture']) if command.get('picture') else None
-        hold = dict(caption=caption, picture=hashlib.sha256(picture[0]).hexdigest()[:16] if picture else '')
-        with _POINTERS_LOCK:
-            _DISPLAY[where] = {**_DISPLAY.get(where, {}), 'hold': hold}
+        change = {'hold': dict(caption=caption, picture=hashlib.sha256(picture[0]).hexdigest()[:16] if picture else '')}
+    else:
+        change, picture = {'hold': None}, None
+    with _POINTERS_LOCK:
+        _read_display(folder)
+        _DISPLAY[where] = {**_DISPLAY.get(where, {}), **change}
+        if 'hold' in change:
             if picture: _HOLD_PICTURES[where] = picture
             else: _HOLD_PICTURES.pop(where, None)
-    else:
-        with _POINTERS_LOCK:
-            _DISPLAY[where] = {**_DISPLAY.get(where, {}), 'hold': None}
-            _HOLD_PICTURES.pop(where, None)
+        _write_display(folder)
     notify()
     return dict(display=display(folder, key))
 
