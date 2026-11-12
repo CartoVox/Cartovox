@@ -56,3 +56,36 @@ def test_checks_report_a_look_alike_pair_where_the_second_name_first_appears(tmp
     assert issue["world"] == "Kaela first appears in One." and issue["confidence"] == "low"
     assert issue["kind_label"] == "Look-alike names"
     assert any(row["id"] == "lookalikes" for row in report["coverage"]["checks"])
+
+
+def test_places_pair_by_the_word_a_reader_remembers_and_only_when_the_book_names_them():
+    from world.manuscript.continuity_checks import place_core, place_lookalikes
+    assert place_core("The Kaelmor Pass") == "Kaelmor" and place_core("Isle of Varrow") == "Varrow"
+    places = [("cities:1", ["Kaelmor", "Old Kaelmor"]), ("rivers:2", ["River Kaelmorn"]),
+              ("cities:3", ["Varrow"]), ("cities:4", ["Varrin"]), ("cities:5", ["Brightwater"])]
+    texts = ["They left Kaelmor at dawn and forded the [[Kaelmorn]].", "Varrow slept."]
+    # Varrin is never written, so it never pairs; a scene's place counts unwritten.
+    assert place_lookalikes(places, texts) == [("Kaelmor", "Kaelmorn")]
+    assert place_lookalikes(places, texts, ["Varrin"]) == [("Kaelmor", "Kaelmorn"), ("Varrin", "Varrow")]
+    # One place's own names never pair.
+    assert place_lookalikes([("cities:1", ["Kaelmor", "Kaelmorn"])], texts) == []
+
+
+def test_checks_report_look_alike_places_where_the_second_first_appears(tmp_path, monkeypatch):
+    from world import gazetteer
+    from world.manuscript import continuity_report, create_chapter
+    world = _world(tmp_path)
+    entries = [{"id": "cities:1", "kind": "cities", "name": "Kaelmor", "aliases": []},
+               {"id": "cities:2", "kind": "cities", "name": "Kaelmorn", "aliases": []}]
+    monkeypatch.setattr(gazetteer, "build_gazetteer_index", lambda *_args, **_kw: {"entries": entries})
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="They rode out of Kaelmor.\n")
+    create_chapter(world, "Book", "Two", markdown="By night they reached Kaelmorn.\n")
+    report = continuity_report(world, "Book")
+    found = {chapter["file"]: [issue for issue in chapter["scene_issues"] if issue["kind"] == "lookalike-place"]
+             for chapter in report["chapters"]}
+    assert not found["One"]
+    [issue] = found["Two"]
+    assert issue["subjects"] == ["Kaelmorn", "Kaelmor"] and issue["confidence"] == "low"
+    assert issue["kind_label"] == "Look-alike place names"
+    assert any(row["id"] == "place_lookalikes" for row in report["coverage"]["checks"])

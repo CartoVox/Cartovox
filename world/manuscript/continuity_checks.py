@@ -78,6 +78,7 @@ KIND_LABELS = {
     "kind": "Wrong kind", "renamed": "Old name", "removed-place": "Removed place",
     "festival": "Festival day", "fact": "Character fact", "variant": "Spelling variant",
     "thread": "Setup and payoff", "lookalike": "Look-alike names",
+    "lookalike-place": "Look-alike place names",
 }
 #: The words a line of canon uses about a kind of finding (see ``canon.py``);
 #: kinds not listed are settled by a line saying the words the book quotes.
@@ -378,13 +379,63 @@ def cast_lookalikes(people: Mapping[str, Mapping[str, Any]], others: Iterable[st
     return pairs
 
 
+#: Words a place name carries beside the one a reader holds on to.
+_PLACE_FILLERS = frozenset("of on in at by upon under over and le la de del du von van".split())
+
+
+def place_core(name: str) -> str:
+    """The word of a place's name a reader remembers it by: the first
+    that is not a geographic term ("Kaelmor" in "The Kaelmor Pass")."""
+    for word in _WORD.findall(str(name or "")):
+        word = _bare(word)
+        if word.casefold() not in GEO_TERMS and word.casefold() not in _PLACE_FILLERS and word[:1].isupper():
+            return word
+    return ""
+
+
+def place_lookalikes(places: Iterable[tuple[Any, Iterable[str]]], texts: Iterable[str],
+                     others: Iterable[str] = ()) -> list[tuple[str, str]]:
+    """Pairs of places the book names whose names look alike.
+
+    ``places`` are the world's places, each an owner (its id) with its name
+    and aliases, so one place's own names never pair; only places whose
+    name the book writes count. ``others`` are the scenes' locations, which
+    count whether or not the world has them. Names are compared by the
+    word a reader remembers (``place_core``) with the character rule."""
+    written: set[str] = set()
+    for text in texts:
+        plain = _LINK_TEXT.sub(lambda m: m.group(2) or m.group(1), _COMMENT.sub(" ", str(text or "")))
+        written.update(_bare(word).casefold() for word in _WORD.findall(plain) if word[:1].isupper())
+    owners: dict[str, set[Any]] = {}
+    shown: dict[str, str] = {}
+    for owner, names in places:
+        for name in names:
+            core = place_core(str(name or ""))
+            if len(core) >= MIN_LOOKALIKE_LETTERS and core.casefold() in written:
+                owners.setdefault(core.casefold(), set()).add(owner)
+                shown.setdefault(core.casefold(), core)
+    for name in others:
+        core = place_core(str(name or ""))
+        if len(core) >= MIN_LOOKALIKE_LETTERS and core.casefold() not in owners:
+            owners[core.casefold()] = {("scene", core.casefold())}
+            shown[core.casefold()] = core
+    folded = sorted(owners)
+    pairs = []
+    for index, a in enumerate(folded):
+        for b in folded[index + 1:]:
+            if not owners[a] & owners[b] and names_look_alike(a, b):
+                pairs.append((shown[a], shown[b]))
+    return pairs
+
+
 def lookalike_issues(segments: list[dict[str, Any]], labels: Mapping[str, str], chapter: str,
                      pairs: list[tuple[str, str]], seen: dict[str, str],
-                     said: set[tuple[str, str]]) -> list[dict[str, Any]]:
+                     said: set[tuple[str, str]], kind: str = "lookalike") -> list[dict[str, Any]]:
     """Each look-alike pair once in the book, at the scene where the
     second of the two names first appears. ``seen`` (name to the chapter
     it first appears in) and ``said`` carry over from chapter to chapter;
-    linked names count, as the reader sees them."""
+    linked names count, as the reader sees them. ``kind`` is "lookalike"
+    for characters and "lookalike-place" for places."""
     issues: list[dict[str, Any]] = []
     if not pairs:
         return issues
@@ -404,9 +455,11 @@ def lookalike_issues(segments: list[dict[str, Any]], labels: Mapping[str, str], 
                     continue
                 said.add(key)
                 issues.append(finding(
-                    segment["id"], labels.get(segment["id"], ""), "lookalike",
-                    f"brings in {name} while {other} is already in the story; the two names look alike "
-                    "and a reader may mix them up.",
+                    segment["id"], labels.get(segment["id"], ""), kind,
+                    (f"brings in {name} while {other} is already in the story; the two names look alike "
+                     "and a reader may mix them up." if kind == "lookalike" else
+                     f"takes the story to {name} while {other} is already in it; the two place names "
+                     "look alike and a reader may take one for the other."),
                     quote=name, excerpt=excerpt(text, start, end),
                     world=f"{other} first appears in {seen[other]}.", confidence="low",
                     subjects=[name, other], claims=()))

@@ -180,6 +180,13 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                   for name in [scene.get("pov"), *(scene.get("characters") or [])] if name]
     lookalike_pairs, lookalike_error = _read(lambda: prose.cast_lookalikes(people or {}, scene_cast), [])
     lookalike_seen, lookalike_said = {}, set()
+    # Places the book names whose names look alike, the same way.
+    place_rows = [(entry.get("id"), [entry.get("name"), *(entry.get("aliases") or [])]) for entry in entries
+                  if entry.get("kind") != "characters" and gz.KIND_GROUPS.get(entry.get("kind")) in ("places", "lands", "waters")]
+    scene_places = [str(scene.get("location") or "") for scenes in scene_lists.values() for scene in scenes]
+    place_pairs, place_pairs_error = _read(
+        lambda: prose.place_lookalikes(place_rows, texts.values(), scene_places), [])
+    place_seen, place_said = {}, set()
     readings['history_states'] = history_states
     route_reader = RouteReader(world_dir, world)
     # Character facts the earlier books of the series leave standing.
@@ -282,6 +289,10 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             lambda: prose.lookalike_issues(segments, labels, row["title"], lookalike_pairs,
                                            lookalike_seen, lookalike_said),
             blocked=text_error or people_error or lookalike_error, default=[])
+        issues += coverage.run("place_lookalikes", 1 if text_error else passages if place_pairs else 0,
+            lambda: prose.lookalike_issues(segments, labels, row["title"], place_pairs,
+                                           place_seen, place_said, kind="lookalike-place"),
+            blocked=text_error or index_error or place_pairs_error, default=[])
         journeys, last_place = coverage.run("journeys", 1 if text_error else passages,
             lambda: prose.journey_issues(scenes, segments, labels, entries, radius_km, month_days, last_place,
                                         reader=route_reader, previous_scenes=readings['journey_previous']),

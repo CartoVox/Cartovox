@@ -29,6 +29,7 @@ LABELS = {
     "facts": "Character facts in prose",
     "variants": "Name spellings within the book",
     "lookalikes": "Look-alike character names",
+    "place_lookalikes": "Look-alike place names",
     "threads": "Setup and payoff threads",
     "canon": "Author canon", "accepted": "Accepted findings",
     "historical_state": "Dated map state",
