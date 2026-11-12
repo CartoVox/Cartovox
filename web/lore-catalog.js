@@ -684,16 +684,27 @@
       box.append(field(t('Title'), title), suggest, field(t('Category'), category), field(t('Tags'), tags),
                  field(t('Under'), parent), infobox.box, scope, field(t('Text'), text));
       const world = state.activeWorldId;
+      // The catalogue redraws this form whenever its lore arrives or
+      // changes; a tool the author opened stays open (and reads again) in
+      // the redrawn form instead of folding under their click.
+      const keepOpen = (panel, key) => {
+        if (!panel) return panel;
+        if (draft.openTools?.[key]) panel.open = true;
+        panel.addEventListener('toggle', () => {
+          draft.openTools = { ...(draft.openTools || {}), [key]: panel.open };
+        });
+        return panel;
+      };
       const templates = globalThis.AtlasLoreWritingTools?.templates;
-      if (templates) box.append(templates({document: doc, text, category,
+      if (templates) box.append(keepOpen(templates({document: doc, text, category,
         changed: () => { draft.text = text.value; draft.category = category.value; },
         fields: () => infobox.shown(), useFields: (kind, names) => infobox.use(kind, names),
         api: body => api(body, world),
-        active: () => state.activeWorldId === world && composing === draft && box.isConnected}));
+        active: () => state.activeWorldId === world && composing === draft && box.isConnected}), 'templates'));
       const links = globalThis.AtlasLoreWritingTools?.links;
-      if (links) box.append(links({document: doc, text, title: () => title.value,
+      if (links) box.append(keepOpen(links({document: doc, text, title: () => title.value,
         changed: () => { draft.text = text.value; }, api: body => api(body, world),
-        active: () => state.activeWorldId === world && composing === draft && box.isConnected}));
+        active: () => state.activeWorldId === world && composing === draft && box.isConnected}), 'links'));
       const insert = element('button', t('Insert a name'), {type: 'button', class: 'btn btn-ghost btn-sm'});
       insert.disabled = busy;
       insert.addEventListener('click', () => context.insertName?.(text, title.value || 'this lore entry'));
