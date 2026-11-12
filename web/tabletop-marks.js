@@ -36,5 +36,41 @@
       el.append(badge);
     }
   }
-  window.CartoVoxTokenMarks = Object.freeze({under, on});
+  /* Names under neighbouring tokens ran into one another ("Mir Bram").
+     Each name, in the order the tokens are drawn, takes the first place
+     that keeps it clear of the names already placed: under its token, over
+     it, then a row further under or over. A name with no clear place is
+     tucked away; the token still shows its initials and names itself on
+     hover. Measured on screen, so it is done again when the zoom changes
+     (``zoom``) and whenever the tokens are drawn (``zoom`` omitted). */
+  const PLACES = [['', ''], ['is-above', ''], ['', '2'], ['is-above', '2']];
+  const spread = new WeakMap();
+  function spreadLabels(layer, zoom) {
+    if (!layer) return;
+    if (zoom !== undefined && spread.get(layer) === zoom) return;
+    spread.set(layer, zoom);
+    const labels = [...layer.querySelectorAll('.tabletop-token-label')];
+    for (const label of labels) {
+      label.classList.remove('is-above', 'is-tucked');
+      delete label.dataset.row;
+    }
+    const placed = [];
+    const clear = box => box.width && placed.every(other => box.right <= other.left || box.left >= other.right
+      || box.bottom <= other.top || box.top >= other.bottom);
+    for (const label of labels) {
+      let box = null;
+      for (const [side, row] of PLACES) {
+        label.classList.toggle('is-above', side === 'is-above');
+        if (row) label.dataset.row = row; else delete label.dataset.row;
+        box = label.getBoundingClientRect();
+        if (clear(box)) break;
+        box = null;
+      }
+      if (box) { placed.push(box); continue; }
+      label.classList.remove('is-above');
+      delete label.dataset.row;
+      label.classList.add('is-tucked');
+    }
+  }
+  window.CartoVoxTokenMarks = Object.freeze({under, on, spreadLabels});
 }());

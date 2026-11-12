@@ -140,6 +140,7 @@
   function transform() {
     sheet.style.transform = `translate(${offset.x}px,${offset.y}px) scale(${zoom})`;
     sheet.style.setProperty('--tabletop-zoom', zoom);
+    window.CartoVoxTokenMarks?.spreadLabels(node('tabletop-tokens'), zoom);
   }
   function fit() {
     if (!image.naturalWidth) return;
@@ -452,6 +453,7 @@
       layer.append(el);
       if (!player) el.addEventListener('click', () => selectToken(row.id));
     }
+    window.CartoVoxTokenMarks?.spreadLabels(layer);
   }
   /* Conditions as the players read them ("Poisoned (2)") and as the form
      types them ("Poisoned 2"); world/tabletop.py conditions() reads both. */

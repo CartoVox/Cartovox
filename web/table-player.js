@@ -41,6 +41,7 @@
   function transform() {
     sheet.style.transform = `translate(${offset.x}px,${offset.y}px) scale(${zoom})`;
     sheet.style.setProperty('--tabletop-zoom', zoom);
+    window.CartoVoxTokenMarks?.spreadLabels(node('tabletop-tokens'), zoom);
   }
   function fit() {
     if (!image.naturalWidth) return;
@@ -87,6 +88,7 @@
       }
       layer.append(el);
     }
+    window.CartoVoxTokenMarks?.spreadLabels(layer);
   }
   /* The notes the game master has shown: a pin to tap and read again, and
      the newest opens by itself, as on the table's player window. */
