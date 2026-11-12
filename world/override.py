@@ -2844,6 +2844,14 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from . import rebuild_follow as _follow
     places_before = (_follow.place_index(out_dir)
                      if continuing and _follow.has_links(out_dir) else None)
+    # The places as they stand, for the author's pages to say what this
+    # rebuild changed under them. Only a world with pages of its author's.
+    try:
+        lore_watch_before = (_follow.lore_watch(out_dir)
+                             if continuing and _follow.has_lore_pages(out_dir) else None)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        step(f"  your lore pages will not be told what this rebuild changed: {type(exc).__name__}: {exc}")
+        lore_watch_before = None
     follow_pairs = None
     frame_record, published = sim.frame_record, sim.published
     feature_edit_report = sim.feature_edit_report
@@ -3688,6 +3696,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         _follow_prose_links(ctx, places_before, follow_pairs, named)
     if follow_pairs is not None:
         _list_plain_mentions(ctx)
+    _note_lore_changes(ctx, lore_watch_before, follow_pairs)
 
     actual_name = (named or {}).get("world", f"World {seed}")
     abs_lat = np.abs(grid.lat2d_deg)
@@ -4298,6 +4307,31 @@ def _report_deposit_edits(ctx: SimpleNamespace) -> None:
                 f"{row['to_name'].lower()})" for row in changed]
         ctx.step(f"  {len(changed)} deposit edit(s) kept to their place where the rebuilt rock is now "
                  f"another mineral: {', '.join(rows[:8])}" + (" …" if len(rows) > 8 else ""))
+
+
+def _note_lore_changes(ctx: SimpleNamespace, before: Optional[Mapping[str, Any]],
+                       pairs: Optional[Mapping[str, Mapping[str, str]]]) -> None:
+    """The places this rebuild renamed, moved, gave to another realm or did not
+    find, kept for the author's pages that name them (world/rebuild_follow.py).
+
+    After the commit point, like the mentions; a rebuild with nothing to
+    compare clears the last one's list. A failure is said and stepped over.
+    """
+    from . import rebuild_follow as follow
+    try:
+        rows = []
+        if before is not None and pairs is not None:
+            radius = float(ctx.cfg.radius_km)
+            rows = follow.lore_changes(before, follow.lore_watch(ctx.out_dir), pairs,
+                                       radius_km=radius, cell_km=math.pi * radius / ctx.grid.h)
+        follow.write_lore_changes(ctx.out_dir, rows)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        ctx.step(f"  your lore pages were not told what this rebuild changed: {type(exc).__name__}: {exc}")
+        return
+    if rows:
+        names = list(dict.fromkeys(row["was_name"] or row["name"] for row in rows))
+        ctx.step(f"  {len(rows)} place(s) your lore pages may name changed in this rebuild; each page that "
+                 f"names one says so: {', '.join(names[:8])}" + (" …" if len(names) > 8 else ""))
 
 
 def _list_plain_mentions(ctx: SimpleNamespace) -> None:

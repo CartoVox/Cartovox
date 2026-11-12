@@ -161,6 +161,19 @@
     return out;
   }
 
+  /** What a rebuild did to one place a page names, in the reader's words
+      (world/lore_scope.py change_sentence says it the same way). */
+  function changeSentence(change) {
+    const was = change.was_name || '';
+    const name = change.name || was;
+    return (change.changes || []).map(kind => ({
+      gone: () => t('{was} is not in the rebuilt world', { was }),
+      renamed: () => t('{was} is now called {name}', { was, name }),
+      moved: () => t('{name} moved {km} km', { name, km: change.km ?? '' }),
+      owner: () => t('{name} now belongs to {owner}, not {was}', { name, owner: change.owner_now || '', was: change.owner_was || '' }),
+    }[kind]?.() || '')).filter(Boolean).join('; ');
+  }
+
   function sameTags(a, b) {
     return (a || []).join('\u0000').toLowerCase() === (b || []).join('\u0000').toLowerCase();
   }
@@ -646,6 +659,25 @@
       return box;
     }
 
+    /* The places this page names that the last rebuild changed
+       (world/lore_scope.py _rebuild_changes), each a link to its page now. */
+    function changesNote(row) {
+      const note = element('div', null, { class: 'lore-entry-changes', role: 'note',
+                                          'data-lore-changes': row.id });
+      note.append(element('p', t('Changed since the rebuild'), { class: 'lore-entry-suggest-label' }));
+      const list = element('ul', null, { role: 'list' });
+      for (const change of row.changed) {
+        const item = element('li', changeSentence(change));
+        if (change.id) {
+          item.append(' ', element('button', change.name || change.was_name, { type: 'button', class: 'ms-chip',
+                                                                              'data-lore-open-entry': change.id }));
+        }
+        list.append(item);
+      }
+      note.append(list);
+      return note;
+    }
+
     function entryCard(row) {
       const card = element('article', null, { class: `lore-entry${highlight === row.id ? ' is-highlighted' : ''}`,
                                               'data-lore-entry': row.id, tabindex: '-1' });
@@ -663,6 +695,7 @@
         .filter(Boolean).join(' · ');
       if (reach) card.append(element('p', reach, { class: 'lore-entry-meta lore-entry-reach' }));
       if (row.excerpt) card.append(element('p', row.excerpt, { class: 'lore-entry-excerpt' }));
+      if ((row.changed || []).length) card.append(changesNote(row));
       const links = element('div', null, { class: 'ms-chips' });
       // Where it sits in the page tree, and the pages under it.
       const above = (row.ancestors || []).at(-1);
@@ -993,6 +1026,6 @@
     return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(value)) : String(value).replace(/["\\]/g, '\\$&');
   }
 
-  return { create, scopeControl, scopeValue, scopeMode, matchTargets, slugFor, withNote, cleanTags,
+  return { create, scopeControl, scopeValue, scopeMode, matchTargets, slugFor, withNote, cleanTags, changeSentence,
            CATEGORIES, CATEGORY_LABELS, SCOPE_KINDS, SCOPE_MODES, MAX_SCOPE_ENTRIES };
 }));

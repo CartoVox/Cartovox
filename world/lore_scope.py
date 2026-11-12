@@ -509,6 +509,7 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
     order = {key: index for index, key in enumerate(CATEGORIES)}
     rows.sort(key=lambda row: (order.get(row["category"], 99), row["title"].casefold()))
     _page_tree(rows)
+    _rebuild_changes(world_dir, rows)
     if not text:
         for row in rows:
             row.pop("text", None)
@@ -528,6 +529,63 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
         "kind_fields": {key: kind_fields(key) for key in CATEGORIES if kind_fields(key)},
         "scope_kinds": sorted(SCOPE_KINDS),
     }
+
+
+#: A page's links: ``[[Title]]``, ``[[folder/Title|shown]]``, ``[[Title#part]]``.
+_PAGE_LINK = re.compile(r"\[\[([^\]|#]+)")
+#: The most changes one page lists.
+MAX_PAGE_CHANGES = 12
+
+
+def _rebuild_changes(world_dir: str, rows: List[Dict[str, Any]]) -> None:
+    """Each page's ``changed``: the places it applies to or links to that
+    the last rebuild renamed, moved a long way, gave to another realm or did
+    not find (world/rebuild_follow.py ``lore_changes``). A link the rebuild
+    followed to the new name is read by either name."""
+    from .rebuild_follow import read_lore_changes
+    changes = read_lore_changes(world_dir)
+    if not changes:
+        return
+    by_id: Dict[str, Dict[str, Any]] = {}
+    by_name: Dict[str, Dict[str, Any]] = {}
+    for change in changes:
+        for key in (change.get("id"), change.get("was_id")):
+            if key:
+                by_id.setdefault(str(key), change)
+        for name in (change.get("name"), change.get("was_name")):
+            if name:
+                by_name.setdefault(str(name).casefold(), change)
+    for row in rows:
+        found: Dict[str, Dict[str, Any]] = {}
+        for entry in (row.get("saved_scope") or {}).get("entries") or []:
+            change = by_id.get(str(entry.get("id")))
+            if change:
+                found.setdefault(change["was_id"], change)
+        for match in _PAGE_LINK.finditer(row.get("text") or ""):
+            title = re.sub(r"\.md$", "", match[1].strip().rsplit("/", 1)[-1], flags=re.I)
+            change = by_name.get(title.casefold())
+            if change:
+                found.setdefault(change["was_id"], change)
+        if found:
+            row["changed"] = list(found.values())[:MAX_PAGE_CHANGES]
+
+
+def change_sentence(change: Mapping[str, Any]) -> str:
+    """What the rebuild did to one place, said as a reader says it."""
+    from .ui_text import Joined, Text
+    was, name = change.get("was_name") or "", change.get("name") or change.get("was_name") or ""
+    said = []
+    for kind in change.get("changes") or []:
+        if kind == "gone":
+            said.append(Text("{was} is not in the rebuilt world", was=was))
+        elif kind == "renamed":
+            said.append(Text("{was} is now called {name}", was=was, name=name))
+        elif kind == "moved":
+            said.append(Text("{name} moved {km} km", name=name, km=change.get("km", "")))
+        elif kind == "owner":
+            said.append(Text("{name} now belongs to {owner}, not {was}", name=name,
+                             owner=change.get("owner_now", ""), was=change.get("owner_was", "")))
+    return Joined(said, "; ")
 
 
 def _page_tree(rows: List[Dict[str, Any]]) -> None:
@@ -752,6 +810,9 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         # The page tree: the pages above it, for the breadcrumbs, and the
         # pages under it (web/gazetteer.js).
         "ancestors": [{"id": item["id"], "name": item["title"]} for item in row.get("ancestors") or []],
+        # What the last rebuild changed under it, each with the page it has now.
+        "rebuild_changes": [{"id": change.get("id"), "name": change.get("name") or change.get("was_name"),
+                             "text": change_sentence(change)} for change in row.get("changed") or []],
         "children": [{"id": item["id"], "name": item["title"], "kind_label": item["category_label"]}
                      for item in row.get("children") or []],
         "edit": {"lore": row["id"]},

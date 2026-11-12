@@ -233,3 +233,72 @@ def test_a_page_shows_its_neighbours_in_the_web_with_the_authors_ties_first(worl
     web = neighbourhood(str(world), "realms:C1", build_gazetteer_entry(str(world), "realms:C1"))
     assert any(node["page"] == page for node in web["nodes"])
     assert neighbourhood(str(world), page, ls.dossier(str(world), page))["edges"][0]["label"] == "taxes"
+
+
+# ---------------------------------------------------------------------------
+# What changed since the rebuild
+# ---------------------------------------------------------------------------
+
+def test_a_rebuild_says_which_places_it_renamed_moved_regave_or_lost():
+    from world.rebuild_follow import lore_changes
+    before = {"cities": {"S1": {"name": "Saltmere", "lat": 10.0, "lon": 10.0, "owner": "Westreach"},
+                         "S2": {"name": "Brine", "lat": 0.0, "lon": 0.0, "owner": "Westreach"},
+                         "S3": {"name": "Gone", "lat": 5.0, "lon": 5.0}},
+              "realms": {"C1": {"name": "Westreach", "lat": None, "lon": None}},
+              "rivers": {"R1": {"name": "Unpaired", "lat": None, "lon": None}}}
+    after = {"cities": {"S1": {"name": "Saltmere", "lat": 10.0, "lon": 10.0, "owner": "Eastmark"},
+                        "S9": {"name": "Brinehold", "lat": 0.0, "lon": 6.0, "owner": "Westreach"}},
+             "realms": {"C1": {"name": "Westreach", "lat": None, "lon": None}}}
+    pairs = {"cities": {"S1": "S1", "S9": "S2"}, "realms": {"C1": "C1"}}
+    rows = {row["was_id"]: row for row in lore_changes(before, after, pairs, radius_km=6371.0, cell_km=111.0)}
+    assert rows["cities:S1"]["changes"] == ["owner"] and rows["cities:S1"]["owner_now"] == "Eastmark"
+    assert rows["cities:S2"]["id"] == "cities:S9" and rows["cities:S2"]["changes"] == ["renamed", "moved"]
+    assert rows["cities:S2"]["km"] > 600
+    assert rows["cities:S3"] == {"id": None, "was_id": "cities:S3", "kind": "cities", "was_name": "Gone",
+                                 "name": "", "changes": ["gone"]}
+    # Unchanged places and kinds the rebuild does not pair say nothing.
+    assert set(rows) == {"cities:S1", "cities:S2", "cities:S3"}
+
+
+def test_the_watch_reads_a_built_worlds_places_and_owners(world):
+    from world.rebuild_follow import has_lore_pages, lore_changes, lore_watch
+    assert not has_lore_pages(str(world))
+    write_note(world, "harbour", "# The Harbour Guild\n\nIt trades.\n")
+    assert has_lore_pages(str(world))
+    watch = lore_watch(str(world))
+    assert watch["realms"] and any(place.get("owner") for place in watch["cities"].values())
+    same = {bucket: {ident: ident for ident in watch.get(kind, {})}
+            for kind, bucket in (("cities", "cities"), ("realms", "realms"))}
+    assert lore_changes(watch, watch, same, radius_km=6371.0, cell_km=111.0) == []
+
+
+def test_a_page_that_names_a_changed_place_says_what_changed(world):
+    from world.rebuild_follow import LORE_CHANGES_FILE, write_lore_changes
+    write_note(world, "harbour", "# The Harbour Guild\n\nIt trades at [[Brinehold]] and [[Saltmere|the old port]].\n")
+    write_note(world, "law", "# Salt Law\n\nNothing.\n", {"scope": {"entries": ["realms:C1"]}})
+    write_note(world, "quiet", "# Quiet\n\nNames [[Nowhere]].\n")
+    write_lore_changes(str(world), [
+        {"id": "cities:S9", "was_id": "cities:S2", "kind": "cities", "was_name": "Brine", "name": "Brinehold",
+         "changes": ["renamed", "moved"], "km": 660},
+        {"id": None, "was_id": "cities:S3", "kind": "cities", "was_name": "Saltmere", "name": "", "changes": ["gone"]},
+        {"id": "realms:C1", "was_id": "realms:C1", "kind": "realms", "was_name": "Westreach", "name": "Westreach",
+         "changes": ["owner"], "owner_was": "a", "owner_now": "b"}])
+    harbour = by_title(world, "The Harbour Guild")
+    assert [row["was_id"] for row in harbour["changed"]] == ["cities:S2", "cities:S3"]
+    assert [row["was_id"] for row in by_title(world, "Salt Law")["changed"]] == ["realms:C1"]
+    assert "changed" not in by_title(world, "Quiet")
+    dossier = ls.dossier(str(world), harbour["id"])
+    said = [(row["id"], str(row["text"])) for row in dossier["rebuild_changes"]]
+    assert said == [("cities:S9", "Brine is now called Brinehold; Brinehold moved 660 km"),
+                    (None, "Saltmere is not in the rebuilt world")]
+    # The next rebuild with nothing to say clears it.
+    write_lore_changes(str(world), [])
+    assert not (world / LORE_CHANGES_FILE).exists() and "changed" not in by_title(world, "The Harbour Guild")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_browser_says_a_change_as_the_server_does():
+    result = node("""
+      return catalog.changeSentence({ was_name: 'Brine', name: 'Brinehold', changes: ['renamed', 'moved'], km: 660 });
+    """)
+    assert result == "Brine is now called Brinehold; Brinehold moved 660 km"

@@ -362,6 +362,15 @@
       return `<details class="ms-section" data-ms-section="relations" open><summary>${esc(t('In the web of relations'))}</summary><svg class="ms-web" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(t('{name} and the names tied to it', { name: web.centre?.name || '' }))}">${ties}${centre}${marks}</svg><div class="ms-chips">${list}</div>${more}</details>`;
     }
 
+    /* What the last rebuild changed among the places a page of the author's
+       names (world/lore_scope.py _rebuild_changes): each said, with the
+       page the place has now. */
+    function rebuildChangesHtml(rows) {
+      if (!rows?.length) return '';
+      return `<details class="ms-section" data-ms-section="rebuild-changes" open><summary>${esc(t('Changed since the rebuild'))}</summary><ul class="ms-items">${rows.map(row =>
+        `<li class="ms-item ms-item-change"><span>${esc(row.text || '')}</span>${row.id ? ` ${chipHtml({ id: row.id, name: row.name }, '')}` : ''}</li>`).join('')}</ul><p class="ms-note">${esc(t('Your words are as you wrote them; read them again against the world as it is now.'))}</p></details>`;
+    }
+
     function lexiconHtml(lexicon) {
       if (!lexicon?.length) return '';
       return `<details class="ms-section" data-ms-section="lexicon"><summary>${esc(t('Lexicon'))} <small>${esc(t('{count} roots', { count: lexicon.length }))}</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
@@ -477,7 +486,8 @@
       const key = esc(t('{measured} unless marked{modelled}, {suggested} or{canon}'))
         .replace('{measured}', esc(t(PROVENANCE.measured))).replace('{modelled}', badgeHtml('modelled', statuses))
         .replace('{suggested}', badgeHtml('suggestion', statuses)).replace('{canon}', badgeHtml('authored', statuses));
-      const parts = [`<p class="ms-provenance-key">${key}</p>`];
+      // What a rebuild changed under a page of the author's comes first.
+      const parts = [`<p class="ms-provenance-key">${key}</p>`, rebuildChangesHtml(dossier.rebuild_changes)];
       let placed = false;
       const place = () => {
         if (placed) return;

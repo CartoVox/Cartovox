@@ -77,6 +77,36 @@ def test_a_page_draws_its_own_web_of_relations(atlas_page):
     expect(page.locator(".gazetteer-article h3")).to_have_text("The Salt Court")
 
 
+def test_a_page_says_what_the_rebuild_changed_under_it(atlas_page):
+    from compendium_helpers import open_compendium_section
+    from world.gazetteer import build_gazetteer_index
+    from world.lore_override import get_lore_overrides, reapply_to_world, save_lore_overrides
+    from world.rebuild_follow import write_lore_changes
+    world = atlas_page.server.data_root / "worlds" / "world_professionalization"
+    town = next(row for row in build_gazetteer_index(str(world))["entries"] if row["kind"] == "cities")
+    overrides = get_lore_overrides(str(world))
+    overrides["notes"] = {**(overrides.get("notes") or {}),
+                          "harbour": f"# The Harbour Guild\n\nIt trades at [[{town['name']}]].\n"}
+    save_lore_overrides(str(world), overrides)
+    reapply_to_world(str(world))
+    # What a rebuild that renamed the town writes (world/override.py).
+    write_lore_changes(str(world), [{"id": town["id"], "was_id": town["id"], "kind": "cities",
+                                     "was_name": "Old Brine", "name": town["name"], "changes": ["renamed"]}])
+
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    page = atlas_page.page
+    open_compendium_section(page, "lore")
+    entry = page.locator("article.lore-entry", has_text="The Harbour Guild")
+    note = entry.locator(".lore-entry-changes")
+    expect(note).to_contain_text(f"Old Brine is now called {town['name']}")
+    entry.get_by_role("button", name="Open the dossier of The Harbour Guild", exact=True).click()
+    changes = page.locator('.gazetteer-article [data-ms-section="rebuild-changes"]')
+    expect(changes).to_contain_text(f"Old Brine is now called {town['name']}")
+    changes.get_by_role("button", name=town["name"], exact=True).click()
+    expect(page.locator(".gazetteer-article h3")).to_have_text(town["name"])
+
+
 def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
     page, draft = composer(atlas_page)
     write_entry(page, draft, "The Salt Guild", "The guild weighs every cart.", tags="coast, #trade")

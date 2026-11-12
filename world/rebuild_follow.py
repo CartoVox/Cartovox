@@ -818,3 +818,103 @@ def released_link_entries(gone: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
         rows.append({"section": "link", "bucket": kind, "feature_id": ident, "name": name,
                      "owner": str(row["owner"])[:160], "released_by": "rebuild"})
     return rows
+
+
+# ---------------------------------------------------------------------------
+# What changed under the author's own pages
+# ---------------------------------------------------------------------------
+
+#: What the last rebuild changed among the places the author's lore can name:
+#: renamed, moved a long way, given to another realm, or not found. The
+#: Compendium reads it for each page of the author's that names one
+#: (world/lore_scope.py); the next rebuild replaces it.
+LORE_CHANGES_FILE = "lore_changes.json"
+MAX_LORE_CHANGES = 400
+
+
+def has_lore_pages(world_dir: str) -> bool:
+    """Whether the author has pages of lore of their own: cheap, read first."""
+    overrides = _read(os.path.join(world_dir, "lore_overrides.json"))
+    if isinstance(overrides, dict) and any(str(text or "").strip() for text in (overrides.get("notes") or {}).values()):
+        return True
+    from .lore_import import ACTIVE
+    folder = os.path.join(world_dir, ACTIVE)
+    return os.path.isdir(folder) and any(name.startswith("lore-") for name in os.listdir(folder))
+
+
+def lore_watch(world_dir: str) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """The named places as they stand: by kind, each id's name, site and,
+    for a settlement, the realm that holds it. Read before a rebuild writes
+    anything, and compared with the rebuilt world by :func:`lore_changes`."""
+    from .gazetteer import _World, build_gazetteer_index
+    out: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for row in build_gazetteer_index(world_dir).get("entries") or []:
+        kind, _, ident = str(row.get("id") or "").partition(":")
+        if kind not in JUDGED or not ident:
+            continue
+        out.setdefault(kind, {})[ident] = {"name": str(row.get("name") or ""), "lat": row.get("lat"),
+                                           "lon": row.get("lon")}
+    world = _World(world_dir)
+    realms = (world.names or {}).get("realms") or {}
+    for ident, realm in world.settlement_realms.items():
+        place = (out.get("cities") or {}).get(ident)
+        if place is not None and realms.get(realm):
+            place["owner"] = str(realms[realm])
+    return out
+
+
+def lore_changes(before: Mapping[str, Mapping[str, Mapping[str, Any]]],
+                 after: Mapping[str, Mapping[str, Mapping[str, Any]]],
+                 pairs: Mapping[str, Mapping[str, str]], *, radius_km: float, cell_km: float) -> List[Dict[str, Any]]:
+    """Each named place this rebuild renamed, moved a long way, gave to
+    another realm or did not find, by the name it had and the page it has now."""
+    rows: List[Dict[str, Any]] = []
+    for kind, places in before.items():
+        bucket = JUDGED[kind]
+        now = ({old: new for new, old in (pairs.get(bucket) or {}).items()}
+               if bucket in pairs else None)
+        for old_id, was in places.items():
+            new_id = now.get(old_id) if now is not None else old_id
+            place = (after.get(kind) or {}).get(new_id) if new_id else None
+            if place is None and now is None:
+                # A kind the rebuild does not pair: nothing can be said of it.
+                continue
+            row: Dict[str, Any] = {"id": f"{kind}:{new_id}" if place is not None else None,
+                                   "was_id": f"{kind}:{old_id}", "kind": kind,
+                                   "was_name": was.get("name") or "", "name": (place or {}).get("name") or "",
+                                   "changes": []}
+            if place is None:
+                row["changes"].append("gone")
+            else:
+                if place.get("name") and was.get("name") and place["name"] != was["name"]:
+                    row["changes"].append("renamed")
+                points = [was.get("lat"), was.get("lon"), place.get("lat"), place.get("lon")]
+                if kind in ANCHOR_BUCKETS and all(isinstance(value, (int, float)) for value in points):
+                    km = float(_km(points[0], points[1], np.array([points[2]]), np.array([points[3]]), radius_km)[0])
+                    if km > MOVED_MENTION_CELLS * cell_km:
+                        row["changes"].append("moved")
+                        row["km"] = round(km)
+                if was.get("owner") and place.get("owner") and was["owner"] != place["owner"]:
+                    row["changes"].append("owner")
+                    row["owner_was"], row["owner_now"] = was["owner"], place["owner"]
+            if row["changes"]:
+                rows.append(row)
+                if len(rows) >= MAX_LORE_CHANGES:
+                    return rows
+    return rows
+
+
+def write_lore_changes(world_dir: str, rows: List[Dict[str, Any]]) -> None:
+    """This rebuild's changes, replacing the last one's; none removes the file."""
+    path = os.path.join(world_dir, LORE_CHANGES_FILE)
+    if rows:
+        atomic_write_json(path, {"version": 1, "made_at": int(time.time()), "changes": rows})
+    elif os.path.exists(path):
+        os.unlink(path)
+
+
+def read_lore_changes(world_dir: str) -> List[Dict[str, Any]]:
+    """What the last rebuild changed among the places, as :func:`write_lore_changes` kept it."""
+    value = _read(os.path.join(world_dir, LORE_CHANGES_FILE))
+    rows = value.get("changes") if isinstance(value, dict) and value.get("version") == 1 else None
+    return [row for row in rows if isinstance(row, dict)][:MAX_LORE_CHANGES] if isinstance(rows, list) else []
