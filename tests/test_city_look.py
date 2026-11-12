@@ -228,3 +228,24 @@ out({kinds:view.field.water.map(b=>b.kind+':'+!!b.polygon),whole:whole.length,mo
 """, timeout=300)
     assert 'river:true' in result['kinds'], result
     assert result['whole'] >= 1 and result['moved'] >= 1 and result['clear'], result
+
+
+def test_a_generated_lake_is_named_not_called_lake():
+    """A lake the site drew with no name of its own was labelled lowercase "lake" (the
+    site's word for its kind). It now has no stored name, so the city's tongue names it
+    (a small one as a pond); until then the map gives it a proper placeholder."""
+    result = run("""
+const labels=await import('./web/cartovox-city-labels.js'),tiles=await import('./web/cartovox-city-tiles.js'),names=await import('./web/city-names.js');
+const g=await city.generateCity(inputFor(3000,{waterSystem:{version:1,basis:'authored',surface:'lake',bearingDeg:30}}));
+const files={terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)};
+const view=tiles.loadDocView(g.header,files);
+const lake=view.field.water.find(b=>b.kind==='lake');
+const shown=[2,1,.5].flatMap(mpp=>labels.placeLabels(tiles.loadDocView(g.header,files),mpp,'plan').filter(l=>l.kind==='water').map(l=>l.text));
+const asked=names.namedFeatures({header:g.header,chunks:g.chunks,terrainFiles:g.terrainFiles}).filter(f=>f.kind==='water');
+out({stored:lake?.name??null,shown,asked,pond:labels.waterClass({kind:'lake',polygon:[[0,0],[100,0],[100,100],[0,100]]}),
+ lakeClass:labels.waterClass({kind:'lake',polygon:[[0,0],[300,0],[300,300],[0,300]]}),pondName:labels.placeholderName('water','x','pond')});
+""", timeout=300)
+    assert result['stored'] is None, result
+    assert result['shown'] and all(text[0].isupper() and text.lower() != 'lake' for text in result['shown']), result
+    assert any(row['class'] in ('lake', 'pond') for row in result['asked']), result
+    assert result['pond'] == 'pond' and result['lakeClass'] == 'lake' and result['pondName'].endswith(' Pond'), result

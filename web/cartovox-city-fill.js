@@ -229,6 +229,15 @@ function extendApproaches(streets,field,builtRadius){
  return dropped.size?streets.filter(street=>!dropped.has(street)):streets;
 }
 
+/* A site water body's own name: the world's or the author's. The site calls water it has
+   no name for by its kind ("lake", "seasonal river", "Coast", with showLabel false); that
+   is no name, and the city names the water in its own tongue instead (city-names.js). A
+   generated lake was labelled lowercase "lake". */
+export function siteName(body){
+ if(!body?.name||body.properties?.showLabel===false)return null;
+ return String(body.name).slice(0,80);
+}
+
 /* A country road's way on from `end` to the sheet's edge or the water, as a carter would
    lay it: steps of `step` metres that hold to the road's bearing but turn, at most 3° a
    step and 30° off it, toward the gentler grade and with a slow swing of their own, so
@@ -942,7 +951,7 @@ export function fillDistrict(spec){
  for(const [i,body] of (town.site?.bodies||[]).entries()){
   const ring=body.ring;
   if(!ring||ring.length<3)continue;
-  water.push({id:`site-${i+1}`,kind:body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river',polygon:ring.map(p=>[p[0],p[1]]),source:'site',...(body.name?{name:String(body.name).slice(0,80)}:{})});
+  water.push({id:`site-${i+1}`,kind:body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river',polygon:ring.map(p=>[p[0],p[1]]),source:'site',...(siteName(body)?{name:siteName(body)}:{})});
  }
  options.obstacles.forEach((ring,i)=>water.push({id:`authored-${i+1}`,kind:'lake',polygon:ring,source:'authored'}));
  const bridges=(town.bridges||[]).map((bridge,i)=>({id:`${spec.district}:bridge:${i}`,a:[bridge.a[0],bridge.a[1]],b:[bridge.b[0],bridge.b[1]],width:bridge.width}));

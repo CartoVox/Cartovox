@@ -142,7 +142,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   // has more. Every k-th point of it is still a point every metre or two.
   if(ring.length>9000){const k=Math.ceil(ring.length/9000);ring=ring.filter((p,i)=>i%k===0);}
   add(`water:${body.id}`,{type:'Polygon',coordinates:[closed(ring)]},{kind:'water',water_kind:WATER_KIND[body.kind]||'pond',
-   ...(body.name?{name:body.name,showLabel:true}:{}),...(body.width_m?{width_m:body.width_m}:{})});
+   ...(body.name||names[body.id]?{name:body.name||names[body.id],showLabel:true}:{}),...(body.width_m?{width_m:body.width_m}:{})});
  }
  if(fields){
   const land=cityFields(doc,field);

@@ -13,7 +13,7 @@
  */
 import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
-import {quarters} from './cartovox-city-labels.js';
+import {quarters,waterClass} from './cartovox-city-labels.js';
 import {namesTable,fullIntent} from './city-editor.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
@@ -67,7 +67,8 @@ export function namedFeatures(doc,{districts=null}={}){
  for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))out.push({id:String(d.id),kind:'district',type:words(d.type)});
  // The sea, lakes and rivers on the sheet that neither the world nor the author named
  // (a coast read wider, a bay the site drew): the labels look them up by the body's id.
- for(const body of doc.terrainFiles?.water?.bodies||[])if(!body.name)out.push({id:String(body.id),kind:'water',class:body.kind});
+ // A small lake is named as a pond.
+ for(const body of doc.terrainFiles?.water?.bodies||[])if(!body.name)out.push({id:String(body.id),kind:'water',class:waterClass(body)});
  return out;
 }
 

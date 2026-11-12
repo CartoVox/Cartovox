@@ -63,7 +63,11 @@ export function placeholderName(kind,id,cls=''){
   case 'church':return `St ${pick(SAINTS,h)}’s`;
   case 'abbey':return `St ${pick(SAINTS,h)}’s Abbey`;
   case 'gate':return `${pick(STEMS,h)} Gate`;
-  case 'water':return cls==='river'?`River ${pick(SAINTS,h)}`:cls==='sea'?`${pick(STEMS,h)} Bay`:`${pick(STEMS,h)} Mere`;
+  case 'water':
+   if(cls==='river')return `River ${pick(SAINTS,h)}`;
+   if(cls==='sea')return `${pick(STEMS,h)} Bay`;
+   if(cls==='pond')return `${pick(STEMS,h)} Pond`;
+   return h%4===0?'The Mere':`${pick(STEMS,h)} Mere`;
   case 'quarter':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Quarter'}`;
   case 'district':{
    const word=pick(DISTRICT_WORDS[cls]||[QUARTER_WORD[cls]||'Ward'],h>>>9);
@@ -71,6 +75,17 @@ export function placeholderName(kind,id,cls=''){
   }
   default:return pick(STEMS,h);
  }
+}
+
+/* Still water smaller than this (two hectares) is a pond, named as one. */
+const POND_M2=20000;
+/** The class a water body is named by: its kind, but a small lake is a pond. */
+export function waterClass(body){
+ if(body?.kind!=='lake'||!Array.isArray(body.polygon))return body?.kind||'lake';
+ let area=0;
+ const ring=body.polygon;
+ for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];}
+ return Math.abs(area)/2<POND_M2?'pond':'lake';
 }
 
 /**
@@ -376,7 +391,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
 
  // Water first: it is the widest and the least movable.
  for(const body of doc.field.water){
-  const text=nameOf(body.id,body.name||placeholderName('water',body.id,body.kind));
+  const text=nameOf(body.id,body.name||placeholderName('water',body.id,waterClass(body)));
   if(!want('water',text,type.water))continue;
   if(body.polygon){
    const inner=innerPoint(body.polygon,frame),angle=principalAngle(body.polygon);

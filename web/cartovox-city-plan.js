@@ -17,7 +17,7 @@ import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
-import {countryWay} from './cartovox-city-fill.js';
+import {countryWay,siteName} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import {goodsTrades} from './cartovox-settlement-blocks.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -357,7 +357,7 @@ function siteWater(recipe,half,radius){
   const kind=body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river';
   const braided=kind==='river'&&bars.length?{bars:rings(bars.filter(bar=>!bar.island)),islands:rings(bars.filter(bar=>bar.island))}:{};
   for(const key of Object.keys(braided))if(!braided[key].length)delete braided[key];
-  return {id:`site-${i+1}`,kind,polygon:body.ring.map(p=>[p[0],p[1]]),source:'site',...braided,...(body.name?{name:String(body.name).slice(0,80)}:{})};
+  return {id:`site-${i+1}`,kind,polygon:body.ring.map(p=>[p[0],p[1]]),source:'site',...braided,...(siteName(body)?{name:siteName(body)}:{})};
  });
 }
 
