@@ -3026,6 +3026,8 @@ This note grows as the work lands.
   inside their outline, and in the Manuscript rail Add chapter and Import
   chapter stand one above the other when the rail is narrow instead of each
   breaking over two lines.
+- Templates and Wiki links in a new Your lore entry stay open once you open
+  them, instead of folding again as the lore list finishes loading.
 
 ## Campaigns and the tabletop
 
@@ -3641,6 +3643,8 @@ This note grows as the work lands.
   season on the campaign's clock, saves it as a new scene named after the
   nearest town, and opens the table on it for that campaign, the party
   already standing at its middle.
+- On a phone at the largest text size, the campaign's player map choice
+  shows its whole name instead of cutting it off.
 
 ## The living world
 
@@ -3996,6 +4000,9 @@ This note grows as the work lands.
   still running no longer fails to load its map hotspots; and a small world
   that takes a moment to open no longer says "A large world has many panels
   to fill".
+- Use this version, which puts a world's kept previous version back after an
+  update, no longer hangs on "Putting back…" while the world is open in the
+  app.
 
 ## Settings and the app
 
@@ -4347,6 +4354,9 @@ This note grows as the work lands.
   folder is missing, for example on a drive that is not plugged in, the app
   asks again until it is back. In a web browser the browser's own download
   settings decide, and Settings says so.
+- In German, French, Spanish, Portuguese and Polish, the cell inspector's
+  drainage row says Raised or Lowered in your language instead of in
+  English.
 
 ## Known limits
 
