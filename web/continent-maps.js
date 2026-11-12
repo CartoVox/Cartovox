@@ -926,10 +926,31 @@
       return true;
     }
 
-    /* A click while a tool places something: its spot, on the frame. */
+    /* A click while a tool places something: its spot, on the frame; on a
+       projection sheet, the spot of the map's own frame the server reads
+       under it (world/continent_projections.py sheet_point), as a reading
+       of a sheet is taken. */
     function placeToolPoint(x, y) {
-      const layer = [...toolLayers.values()].find(row => row.onPlace);
-      if (!layer || !open || open.projection !== 'laea') return false;
+      const [layerId, layer] = [...toolLayers.entries()].find(([, row]) => row.onPlace) || [];
+      if (!layer || !open) return false;
+      if (open.projection !== 'laea') {
+        const box = open.sheetBox;
+        if (!box || open.sheet?.key !== sheet().key) return false;
+        const sx = (x - box.x) / box.width;
+        const sy = (y - box.y) / box.height;
+        if (sx < 0 || sx > 1 || sy < 0 || sy > 1) return false;
+        const current = open;
+        void getJson(`${subjectRoute(current, 'cell')}&projection=${encodeURIComponent(current.projection)}`
+          + `&sx=${sx.toFixed(6)}&sy=${sy.toFixed(6)}`).then(({ ok, body }) => {
+          const placing = toolLayers.get(layerId)?.onPlace;
+          if (open !== current || !placing) return;
+          const lat = Number(body.latitude);
+          const lon = Number(body.longitude);
+          if (!ok || !onMap(lat, lon)) { note(t(body.error || 'That point is beyond this map; place it on the map itself.')); return; }
+          placing(lat, lon);
+        });
+        return true;
+      }
       const { width, height } = size();
       const camera = open.camera;
       const frame = open.info.frame;
@@ -3865,6 +3886,8 @@
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),
       setProjection,
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
+      /* Where a projection sheet lies on the canvas, in its CSS pixels; null on the map's own frame. */
+      sheetBox: () => (open && open.projection !== 'laea' && open.sheetBox ? { ...open.sheetBox } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace, setToolLayer,
       /* The open disc's own record, or null when no disc is open. */
