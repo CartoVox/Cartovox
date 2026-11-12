@@ -4,7 +4,8 @@ The tabletop's "Quick NPC" asks for someone the party might meet at the
 scene's linked place: a given name in the tongue spoken there (built the way
 the world names its people, world/gazetteer.py `_person_names`), the people
 and realm they belong to, and a role, a manner and a want to play them by.
-Each press gives someone new. The role, manner and want are interface
+Each press gives someone new, keeping one of the faiths of the realm the
+place lies in where the lore records any. The role, manner and want are interface
 messages, said in the reader's language; the world is only read, until the
 game master keeps someone as a character page (:func:`keep`).
 """
@@ -40,6 +41,26 @@ def _settlement_id(world: Any, feature: Optional[Dict[str, Any]], folder: str) -
         if near and str(near) in cities:
             return str(near)
     return next(iter(sorted(cities)), None)
+
+
+def _faith(lore: Dict[str, Any], realm: Optional[Dict[str, Any]], pick: Any) -> str:
+    """A faith kept where the place lies: one of its realm's written faiths
+    (world_lore.json religions, by follower realm or the realm they are
+    recorded for); "" where the lore records none for it. A faith the world
+    only asks about ("Faith question for ...") is not yet one to keep."""
+    if not realm:
+        return ""
+    ids = {str(realm.get("id") or "")}
+    names = {str(realm.get("name") or "").casefold()}
+    kept = []
+    for row in lore.get("religions") or []:
+        if not isinstance(row, dict) or not row.get("name") or str(row["name"]).startswith("Faith question"):
+            continue
+        followers = {str(value) for value in row.get("follower_realm_ids") or []}
+        own = {str(row.get(key) or "") for key in ("realm_id", "realm")}
+        if followers & ids or own & ids or {value.casefold() for value in own} & names - {""}:
+            kept.append(str(row["name"]))
+    return pick.choice(sorted(kept)) if kept else ""
 
 
 def keep(identifier: str, npc: Any) -> Dict[str, Any]:
@@ -127,6 +148,7 @@ def make(identifier: str, pick: Any = secrets.SystemRandom(), gender: str = "") 
                          if isinstance(item, dict))), None)
     culture = next((row for row in world.lore.get("cultures") or []
                     if realm and row.get("id") == realm.get("culture_id")), None)
+    faith = _faith(world.lore, realm, pick)
     river = bool(feature and feature.get("category") in ("ports",))
     settled = bool(feature and feature.get("category") in ("settlements", "capitals", "ports", "markets"))
     roles = ROLES["settled"] if settled else ROLES["wild"]
@@ -143,4 +165,5 @@ def make(identifier: str, pick: Any = secrets.SystemRandom(), gender: str = "") 
         "manner": pick.choice(MANNERS),
         "want": pick.choice(WANTS),
         "form": form,
+        "faith": faith,
     }

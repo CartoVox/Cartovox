@@ -987,6 +987,8 @@
       who.push(t('{name} ({say}), “{meaning}”.', npc));
       if (npc.people || npc.realm) who.push(t('{people} of {realm}, from {home}.', {people: npc.people || t('A stranger'), realm: npc.realm || t('no realm'), home: npc.home}));
       who.push(t('{role}: {manner}; {want}.', {role: label, manner: t(npc.manner), want: t(npc.want)}));
+      // The faith they keep, one of the realm's where the lore records any.
+      if (npc.faith) who.push(t('Keeps the faith of {faith}.', {faith: npc.faith}));
       newToken({name: npc.name, label, kind: 'npc', color: '#8a7a5a', notes: who.join(' ')});
       quickNpc = {...npc, role: label, manner: t(npc.manner), want: t(npc.want)};
       node('tabletop-token-keep').hidden = false;

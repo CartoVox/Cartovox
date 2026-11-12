@@ -32,6 +32,19 @@ def test_each_press_gives_someone_new_from_the_worlds_own_peoples(linked_scene):
     assert first["home"]  # the settlement whose tongue named them
 
 
+def test_a_quick_npc_keeps_one_of_the_faiths_of_the_realm_the_place_lies_in():
+    lore = {"religions": [
+        {"name": "The Tide Mother", "follower_realm_ids": ["realm_1", "realm_2"]},
+        {"name": "The Ash Path", "realm": "Westmark"},
+        {"name": "Faith question for Westmark"},
+        {"name": "The Far Sun", "follower_realm_ids": ["realm_3"]}]}
+    westmark = {"id": "realm_1", "name": "Westmark"}
+    kept = {quick_npc._faith(lore, westmark, random.Random(seed)) for seed in range(20)}
+    assert kept == {"The Tide Mother", "The Ash Path"}
+    assert quick_npc._faith(lore, {"id": "realm_9", "name": "Nowhere"}, random.Random(1)) == ""
+    assert quick_npc._faith(lore, None, random.Random(1)) == ""
+
+
 def test_an_unlinked_scene_has_no_people_to_draw_on(tmp_path, monkeypatch):
     monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
     identifier = scenes.create("Nowhere")["id"]
