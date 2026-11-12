@@ -24,10 +24,10 @@ def test_star_orbit_moon_folds_away_and_keeps_its_values(atlas_page,theme,tmp_pa
     assert page.locator('#celestial-designer').evaluate('node=>node.tagName')=='DETAILS'
     _open_tuning(page)
     assert day.is_visible()
-    # 16 settings (with the closest approach and precession) plus the giant
-    # host's nine (world/exomoon.py; Delta V15 added the longitude under the
-    # host, 8da1b6a01).
-    assert page.locator('#celestial-controls [data-celestial-setting]').count()==25
+    # The orbit's settings (with the closest approach, precession and, since
+    # the V16 orbit options round, the tilt's swing, spin-orbit locks and
+    # the moon's turning node) plus the giant host's nine (world/exomoon.py).
+    assert page.locator('#celestial-controls [data-celestial-setting]').count()==30
     spin=page.locator('[data-celestial-setting="rotation_direction"]')
     assert spin.evaluate('node=>node.scrollWidth<=node.clientWidth+1'), 'the spin direction is never cut off'
     day.fill('30');day.press('Tab')

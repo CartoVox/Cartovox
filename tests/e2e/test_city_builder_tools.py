@@ -31,8 +31,11 @@ def generate(page, people, water='none', timeout=120000):
 
 
 def view_box(page):
+    """The view's box and the middle of the part of it on screen: on a short
+    window the view runs on below the window's foot."""
     box = page.locator('#city-view').bounding_box()
-    return box, box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    bottom = min(box['y'] + box['height'], page.viewport_size['height'])
+    return box, box['x'] + box['width'] / 2, (max(box['y'], 0) + bottom) / 2
 
 
 def lasso(page, cx, cy, r):
@@ -54,7 +57,7 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     assert page.locator('[data-tool="district"]').is_disabled()
     page.locator('#city-population-scale').fill('1000')
     assert page.locator('#city-population').input_value() == '2000000'
-    page.get_by_role('button', name='Village', exact=True).click()
+    page.get_by_label('City settings').get_by_role('button', name='Village', exact=True).click()
     assert page.locator('#city-population').input_value() == '800'
     generate(page, 30000, water='coast')
     box, cx, cy = view_box(page)
@@ -63,6 +66,9 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     page.locator('body').press('d')
     page.wait_for_function(f"{BUILDER}.editor.tool==='district'")
     page.locator('#city-tool-options').get_by_role('button', name='Docks', exact=True).click()
+    # Read where the plan is once its tool is open: the stage's bars above
+    # it settle after the first plan is drawn.
+    box, cx, cy = view_box(page)
     lasso(page, cx, cy, 80)
     page.wait_for_function(f'{INTENT}.districts.length===1')
     painted = page.evaluate(f'{INTENT}.districts[0]')

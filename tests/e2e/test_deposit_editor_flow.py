@@ -131,7 +131,7 @@ def test_edit_move_remove_restore_undo_and_add(atlas_page):
     good_form.locator('input[name="good_price"]').fill("14")
     good_form.locator('select[name="good_deposits"]').select_option(["custom_dragonglass"])
     good_form.get_by_role("button", name="Save").click()
-    expect(page.locator("#deposits-edit-status")).to_have_text("Good Dragonglass blades kept.", timeout=60_000)
+    expect(page.locator("#deposits-edit-status")).to_have_text("Dragonglass blades is one of your market goods now.", timeout=60_000)
     expect(page.locator("[data-deposits-goods]")).to_contain_text("Your market goods (1)")
     lore = page.evaluate("""async () => (await (await fetch(
       '/api/worlds/world_professionalization/lore-detail')).json()).lore""")
