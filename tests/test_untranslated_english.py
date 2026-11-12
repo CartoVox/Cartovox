@@ -157,3 +157,55 @@ def test_a_helper_that_names_its_message_is_said_by_the_catalogue():
       host.innerHTML = metrics([['Altitude', '3°']]) + option('km', 'Miles');
       params.append('exclude', names);
     """) == []
+
+
+def test_the_scan_reads_words_made_for_showing_and_where_they_are_kept():
+    # A function named for its words (…Text, …Summary) is read for what it
+    # returns and the lines it pushes; a sink handed a variable reads what
+    # the variable was declared as and added to; a record's label or hint
+    # written as a template is no message; a plan's basis lines are words.
+    assert found("""
+      function calibrationText(spec) {
+        if (spec.points.length === 2) return `${frame(spec)} controls: two points place it.`;
+        return t('Fitted to {count} points.', {count: spec.points.length});
+      }
+      const globeSummary = plan => `A ${plan.diameter_mm} mm globe, solid.`;
+      class Review {
+        technicalText(review) {
+          const lines = [];
+          lines.push(`Bounds ${review.south}° to ${review.north}° latitude.`, review.scope);
+          return lines.filter(Boolean);
+        }
+      }
+      function applyText(cost) {
+        return { label: `Apply ${cost} changes`, kind: 'peoples', note: t('Terrain stays.') };
+      }
+      const tip = !radius ? 'Too coarse for a county lens' : t('Already county scale');
+      button.title = tip;
+      let text = t('{count} hexes', {count});
+      text += ' Zoom in for a smaller region.';
+      summary.textContent = text;
+      const command = { id: 'goto', group: 'Go to', label: `Go to ${lat}°N`, hint: 'Centre the map there' };
+      basis.push(`a hill about ${height} m high`, note('valley sides rising from the river'));
+    """) == [('calibrationText()', 'controls: two points place it.'), ('globeSummary()', 'A mm globe, solid.'),
+             ('technicalText()', 'Bounds ° to ° latitude.'), ('applyText()', 'Apply changes'),
+             ('template label', 'Apply changes'), ('title', 'Too coarse for a county lens'), ('textContent', 'Zoom in for a smaller region.'),
+             ('template label', 'Go to °N'), ('basis.push', 'a hill about m high')]
+
+
+def test_words_made_for_showing_through_the_catalogue_pass():
+    assert found("""
+      const kmText = km => km == null ? uiText('not checked') : `${km} km`;
+      function referenceSummary(ref) {
+        const c = ref.calibration, parts = [t('{percent}% opacity', {percent: ref.opacity})];
+        if (!ref.visible) parts.push(t('hidden'));
+        return parts.join(' · ');
+      }
+      function queueText(behind) {
+        return { text: t('Waiting'), target: behind ? 'candidates' : 'library' };
+      }
+      const label = collapsed ? t('Show map key') : t('Hide map key');
+      toggle.title = label;
+      const command = { label: 'Create · Advanced settings', hint: 'Every simulation setting' };
+      basis.push(note('ground rising from the shore'));
+    """) == []

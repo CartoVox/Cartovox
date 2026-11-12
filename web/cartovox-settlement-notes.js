@@ -40,6 +40,16 @@ export const NOTES=[
  'This sheet draws {drawn} ha of the {needed} ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.',
  'Granaries: {sited} of {wanted} could be sited beside the main roads.',
  'Building target: {placed} placed out of {target}; {missing} could not fit.',
+ // The ground a town is laid on (cartovox-settlement-terrain.js, -overflow.js): the basis
+ // its terrain records for where its slopes and valleys came from.
+ 'regional slope {percent}% from the saved relief and uphill direction',
+ 'a hill about {height} m high under the town',
+ 'valley sides rising from the river',
+ 'valley sides rising from the culvert',
+ 'ground rising from the shore',
+ 'the lake basin the shore was traced from',
+ 'level ground: the world records no slope here',
+ "the ground of the city's site, read from its terrain field",
  // The city's plan (cartovox-city-plan.js).
  'The ground carries terrain edits the city no longer lists; open the city with its saved ground to remove them.',
  'The ground ran out: the land within reach holds about {placed} of {people} people.',

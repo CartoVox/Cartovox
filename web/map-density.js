@@ -17,6 +17,9 @@
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
     ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const AUTO_DOWNSHIFT_RATIO = 0.9;
 
@@ -89,21 +92,21 @@
     const distanceUnit = String(options.distanceUnit || 'km');
     const parts = [];
     if (options.vector) {
-      parts.push('Vector drawing');
+      parts.push(t('Vector drawing'));
     } else if (drawingWidth > 0 && drawingHeight > 0) {
-      parts.push(`${drawingWidth} × ${drawingHeight} drawing`);
+      parts.push(t('{width} × {height} drawing', { width: drawingWidth, height: drawingHeight }));
     } else {
-      parts.push('Drawing dimensions unavailable');
+      parts.push(t('Drawing dimensions unavailable'));
     }
     if (simulationWidth > 0 && simulationHeight > 0) {
-      parts.push(`${simulationWidth} × ${simulationHeight} simulation`);
+      parts.push(t('{width} × {height} simulation', { width: simulationWidth, height: simulationHeight }));
     } else {
-      parts.push('simulation grid unavailable');
+      parts.push(t('simulation grid unavailable'));
     }
     if (Number.isFinite(distancePerCell) && distancePerCell > 0) {
-      parts.push(`~${localeNumber(distancePerCell, {
+      parts.push(t('~{distance} {unit}/cell', { distance: localeNumber(distancePerCell, {
         maximumFractionDigits: 1,
-      })} ${distanceUnit}/cell`);
+      }), unit: distanceUnit }));
     }
     return parts.join(' · ');
   }

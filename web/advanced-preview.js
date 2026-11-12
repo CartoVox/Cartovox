@@ -267,7 +267,7 @@
       /* A value as the sheet would show it: a choice by its label, a switch
          as on or off, a number with its unit. */
       function valueText(change, value) {
-        if (typeof value === 'boolean') return value ? 'on' : 'off';
+        if (typeof value === 'boolean') return value ? t('on') : t('off');
         const choice = (change.choices || []).find(item =>
           String(typeof item === 'string' ? item : item.value) === String(value));
         if (choice && typeof choice !== 'string' && choice.label) return choice.label;
@@ -283,7 +283,7 @@
         const line = node('advanced-preview-reach');
         if (!line) return;
         const offMap = changed.length && changed.every(change => reachesMap(change.name) === false);
-        const text = offMap ? 'This map shows land and relief only' : '';
+        const text = offMap ? t('This map shows land and relief only') : '';
         if (line.textContent !== text) line.textContent = text;
       }
 

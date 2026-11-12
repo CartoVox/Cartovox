@@ -806,7 +806,7 @@
           const found = check.scored === false ? '' : measured(check);
           return `${check.scored === false ? '?' : check.passed ? '✓' : '!'} ${
             [modeWord(check), checkLabel(check)].filter(Boolean).join(': ')}${
-            check.passed === false && found ? `: measured ${found}, wanted ${check.target}` : ''}`;
+            check.passed === false && found ? `: ${t('measured {found}, wanted {target}', { found, target: check.target })}` : ''}`;
         });
         const note = contractNote(contract);
         return {

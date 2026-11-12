@@ -346,7 +346,7 @@
           const decision = state.candidateCuration?.[String(candidateKey(world))] || {};
           const taste = world.taste?.applied ? world.taste.explanation : '';
           const text = decision.rejected
-            ? `Rejected${decision.reason ? `: ${decision.reason}` : ''}`
+            ? (decision.reason ? t('Rejected: {reason}', { reason: decision.reason }) : t('Rejected'))
             : decision.note || taste || '';
           note.textContent = text;
           note.hidden = !text;

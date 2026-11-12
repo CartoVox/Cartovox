@@ -29,6 +29,7 @@
 import {VALLEY_SIDE,VALLEY_REACH_M} from './cartovox-settlement-terrain.js';
 import {segmentIntersect} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
+import {note} from './cartovox-settlement-notes.js';
 
 /* A street corner this close to a river bank or the culvert hands its water
    to it; a street end this close to the sheet's edge lets it leave the sheet. */
@@ -85,7 +86,7 @@ export function layOverflow({recipe,objects,roads,terrain,half,inTown,townAreaM2
  if(!overflow)return report;
  // The buried river's valley: its sides rise from the culvert as a river's do.
  const height=culvert?p=>terrain.height(p)+VALLEY_SIDE.river*Math.min(lineGap(p,culvert),VALLEY_REACH_M):terrain.height;
- if(culvert)report.basis.push('valley sides rising from the culvert');
+ if(culvert)report.basis.push(note('valley sides rising from the culvert'));
 
  // The street graph, as the conduits lay theirs (cartovox-settlement-conduits.js):
  // a node at every vertex, a street ending on another joined to its two ends,

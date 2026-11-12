@@ -174,7 +174,9 @@
           const button = doc.getElementById?.(id);
           if (!button) return;
           button.disabled = !stack.length;
-          const text = stack.length ? `${verb} ${stack[stack.length - 1].label}` : `Nothing to ${verb.toLowerCase()}`;
+          const label = stack.length ? stack[stack.length - 1].label : '';
+          const text = verb === 'Undo' ? (label ? t('Undo {label}', { label }) : t('Nothing to undo'))
+            : (label ? t('Redo {label}', { label }) : t('Nothing to redo'));
           const describe = () => {
             button.title = text;
             button.setAttribute?.('aria-description', text);
@@ -422,7 +424,7 @@
 
       function groupCountText(group) {
         const changed = changedIn(group);
-        return changed ? `${changed} changed` : String(group.fields.length);
+        return changed ? t('{count} changed', { count: changed }) : String(group.fields.length);
       }
 
       /* The sheet is a third of the page's elements. Opening a world resets

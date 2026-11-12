@@ -103,9 +103,9 @@
 
   function shareText(share) {
     const percent = Number(share) * 100;
-    if (!Number.isFinite(percent) || percent <= 0) return 'no land yet';
-    if (percent < 1) return 'under 1% of the land';
-    return `${Math.round(percent)}% of the land`;
+    if (!Number.isFinite(percent) || percent <= 0) return t('no land yet');
+    if (percent < 1) return t('under 1% of the land');
+    return t('{percent}% of the land', { percent: Math.round(percent) });
   }
 
   /** Kilometres as the author reads them: "1,400 km". The app's unit
@@ -119,7 +119,8 @@
   function durationText(seconds) {
     const value = Number(seconds);
     if (!Number.isFinite(value) || value <= 0) return '';
-    return value >= 90 ? `about ${Math.round(value / 60)} min` : `about ${Math.round(value)} s`;
+    return value >= 90 ? t('about {minutes} min', { minutes: Math.round(value / 60) })
+      : t('about {seconds} s', { seconds: Math.round(value) });
   }
 
   /** Is a pending edit one of the peoples' (the rebuild starts at them)? */
@@ -139,40 +140,49 @@
     tongues = 0, namesPrice = null } = {}) {
     const count = nationEdits + waiting + otherEdits + tongues;
     if (!count) {
-      return { label: 'Nothing to apply yet', note: '' };
+      return { label: t('Nothing to apply yet'), note: '' };
     }
-    const changes = `${count} change${count === 1 ? '' : 's'}`;
+    const changes = count === 1 ? t('1 change') : t('{count} changes', { count });
+    const rebuildWorld = t('Apply {changes} and rebuild the world', { changes });
     if (tongues && count === tongues) {
       // Only languages changed: the names are drawn again, nothing else.
       const about = durationText(namesPrice?.seconds);
       if (namesPrice && namesPrice.starts_at && namesPrice.starts_at !== 'names') {
+        const why = { reason: namesPrice.reason || t('it was not kept'), about };
         return {
-          label: `Apply ${changes} and rebuild the world`,
-          note: `This world kept no saved simulation (${namesPrice.reason || 'it was not kept'}), so the whole world is simulated again${about ? `, ${about}` : ''}.`,
+          label: rebuildWorld,
+          note: about ? t('This world kept no saved simulation ({reason}), so the whole world is simulated again, {about}.', why)
+            : t('This world kept no saved simulation ({reason}), so the whole world is simulated again.', why),
         };
       }
       return {
-        label: `Apply ${changes}: draw the names again${about ? `, ${about}` : ''}`,
-        note: 'Only names move: the ground, climate, rivers, borders and towns stay exactly as they are, and the names you chose stay yours.',
+        label: about ? t('Apply {changes}: draw the names again, {about}', { changes, about })
+          : t('Apply {changes}: draw the names again', { changes }),
+        note: t('Only names move: the ground, climate, rivers, borders and towns stay exactly as they are, and the names you chose stay yours.'),
       };
     }
     if (!peoplesOnly) {
       return {
-        label: `Apply ${changes} and rebuild the world`,
-        note: 'Terrain edits are waiting in Sculpt, so the whole world is simulated again.',
+        label: rebuildWorld,
+        note: t('Terrain edits are waiting in Sculpt, so the whole world is simulated again.'),
       };
     }
     const about = durationText(price?.seconds);
     if (price && price.starts_at && price.starts_at !== 'peoples') {
+      const why = { reason: price.reason || t('it was not kept'), about };
       return {
-        label: `Apply ${changes} and rebuild the world`,
-        note: `This world kept no saved ground (${price.reason || 'it was not kept'}), so the whole world is simulated again${about ? `, ${about}` : ''}.`,
+        label: rebuildWorld,
+        note: about ? t('This world kept no saved ground ({reason}), so the whole world is simulated again, {about}.', why)
+          : t('This world kept no saved ground ({reason}), so the whole world is simulated again.', why),
       };
     }
+    const others = !otherEdits ? ''
+      : otherEdits === 1 ? ` ${t('Your 1 other Sculpt edit is applied with them.')}`
+        : ` ${t('Your {count} other Sculpt edits are applied with them.', { count: otherEdits })}`;
     return {
-      label: `Apply ${changes}: rebuild the peoples${about ? `, ${about}` : ''}`,
-      note: 'Terrain, climate and rivers stay exactly as they are.'
-        + (otherEdits ? ` Your ${otherEdits} other Sculpt edit${otherEdits === 1 ? ' is' : 's are'} applied with them.` : ''),
+      label: about ? t('Apply {changes}: rebuild the peoples, {about}', { changes, about })
+        : t('Apply {changes}: rebuild the peoples', { changes }),
+      note: t('Terrain, climate and rivers stay exactly as they are.') + others,
     };
   }
 

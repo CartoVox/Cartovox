@@ -661,7 +661,7 @@
         busy = true;
         syncBar();
         try {
-          await Helpers.updateLoreOverrides({ fetch: request, label: `restoring an earlier ${name}` }, worldId,
+          await Helpers.updateLoreOverrides({ fetch: request, label: t('restoring an earlier {name}', { name }) }, worldId,
             held => {
               let at = held;
               for (const step of path.slice(0, -1)) {

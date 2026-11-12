@@ -579,10 +579,12 @@
         cold: 'Cold country', warm: 'Warm country',
       });
       function zoneText(zone) {
-        const size = zone.size && zone.size !== 'medium' ? `${zone.size} ` : '';
-        const where = zone.where === 'centre' ? 'the centre' : `the ${zone.where}`;
-        return `${size}${(ZONE_LABELS[zone.climate] || zone.climate).toLowerCase()}`
-          + ` across ${where} of the largest continent`;
+        // Each piece is a message (desert, small, the north): a size goes
+        // with its climate as one phrase, which a language may turn round.
+        const climate = t((ZONE_LABELS[zone.climate] || zone.climate).toLowerCase());
+        const sized = zone.size && zone.size !== 'medium' ? t('{size} {climate}', { size: t(zone.size), climate }) : climate;
+        const where = t(`the ${zone.where === 'centre' ? 'centre' : zone.where}`);
+        return t('{climate} across {where} of the largest continent', { climate: sized, where });
       }
 
       function renderZones() {

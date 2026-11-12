@@ -900,8 +900,8 @@
             }
             if (job.status === 'cancelled' || job.status === 'failed') {
               const message = job.status === 'cancelled'
-                ? 'Cycle cancelled. Incomplete outputs were removed; completed histories were kept.'
-                : `Cycle failed: ${job.error || 'The local server stopped. Start a new cycle.'}`;
+                ? t('Cycle cancelled. Incomplete outputs were removed; completed histories were kept.')
+                : t('Cycle failed: {error}', { error: job.error || t('The local server stopped. Start a new cycle.') });
               const isCurrent = () => version === pollVersion && initialized;
               try {
                 const saved = await refreshSavedHistories(undefined, isCurrent);

@@ -831,7 +831,7 @@
           return;
         }
         const point = mapPoint(event);
-        const text = point ? coordinateText(point) : 'Move onto the map';
+        const text = point ? coordinateText(point) : t('Move onto the map');
         // Written only when it changes: the same words rewritten restyle the
         // page, and the next move's reading of the map's box pays for it.
         if (elements.mapMouseCoords.textContent !== text) elements.mapMouseCoords.textContent = text;

@@ -14,9 +14,9 @@ function keepableFeature(feature) {
 }
 
 function keepButtonText(feature) {
-  return feature?.type === 'road' ? 'Keep on its line'
-    : feature?.type === 'river' ? 'Keep its valley'
-    : feature?.type === 'lake' ? 'Keep its basin' : 'Keep in place';
+  return feature?.type === 'road' ? editorText('Keep on its line')
+    : feature?.type === 'river' ? editorText('Keep its valley')
+    : feature?.type === 'lake' ? editorText('Keep its basin') : editorText('Keep in place');
 }
 
 /* The stamp's shapes and blends in the Edits list (world/sculpt_stamp.py). */
@@ -7494,23 +7494,23 @@ class MapEditor {
       item.classList.toggle(
         'is-selected', String(operation.id) === this.selectedAppliedEditId);
       const label = operation.bucket === 'custom_pois'
-        ? [operation.name || 'Story pin', operation.magical ? editorText('Place of magic') : '']
+        ? [operation.name || editorText('Story pin'), operation.magical ? editorText('Place of magic') : '']
           .filter(Boolean).join(' · ')
         : operation.bucket === 'feature_removals'
           ? (operation.feature_action_label || (operation.action === 'replace'
-            ? `Replace ${operation.feature_name || 'biome patch'}`
-            : `Remove ${operation.feature_name || 'generated feature'}`))
+            ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
+            : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') })))
         : (operation.feature_action_label
           || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
-            ? 'Preserved terrain' : 'Protected sculpt area')
-            : operation.mode === 'island' ? 'Island'
+            ? editorText('Preserved terrain') : editorText('Protected sculpt area'))
+            : operation.mode === 'island' ? editorText('Island')
               : operation.mode === 'built_island'
                 ? [editorText('Built island'), operation.name].filter(Boolean).join(' · ')
               : operation.mode === 'island_move'
                 ? `${editorText('Moved island')} · ${this.islandMoveSummary(operation)}`
               : window.AtlasSculptPreview?.isCrater?.(operation) ? this.craterLabel(operation)
               : window.AtlasSculptPreview?.isStamp?.(operation) ? this.stampLabel(operation)
-                : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
+                : operation.mode === 'level' ? editorText('Level all land') : editorText('Terrain edit')));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
       title.type = 'button';
@@ -9456,14 +9456,16 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || editorText('the rebuild could not start'));
       const seconds = Number(data.price?.seconds);
-      const message = data.price?.starts_at === 'peoples'
-        ? `Founding the realms you drew: the peoples are rebuilt${Number.isFinite(seconds) ? `, about ${seconds} s` : ''}; the terrain stays as it is.`
-        : 'Founding the realms you drew. This world kept no saved ground, so the whole world is simulated again.';
+      const message = data.price?.starts_at !== 'peoples'
+        ? editorText('Founding the realms you drew. This world kept no saved ground, so the whole world is simulated again.')
+        : Number.isFinite(seconds)
+          ? editorText('Founding the realms you drew: the peoples are rebuilt, about {seconds} s; the terrain stays as it is.', { seconds })
+          : editorText('Founding the realms you drew: the peoples are rebuilt; the terrain stays as it is.');
       if (status) status.textContent = message;
       this.drawnRealms.forEach(row => { row.founded = true; });
       followed = await app.pollGenerationLogs(worldId, { kind: 'civilisation' }) === true;
       if (!this.isCurrent(lifecycle)) return;
-      app.notify?.('loading', 'Founding your realms', message);
+      app.notify?.('loading', editorText('Founding your realms'), message);
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (status) status.textContent = error.message;
@@ -11078,27 +11080,40 @@ class MapEditor {
     const lines = [];
     if (review.terrain.measured) {
       const value = review.terrain.summary;
-      lines.push(`Measured sculpt change: ${area(value.affected_area_km2)} (${value.affected_cells} cells), ${change(value.minimum_change_m)} to ${change(value.maximum_change_m)}. ${value.sea_to_land_cells + value.land_to_sea_cells} provisional coast crossings.`);
+      lines.push(editorText('Measured sculpt change: {area} ({cells} cells), {lowest} to {highest}. {crossings} provisional coast crossings.', {
+        area: area(value.affected_area_km2), cells: value.affected_cells, lowest: change(value.minimum_change_m),
+        highest: change(value.maximum_change_m), crossings: value.sea_to_land_cells + value.land_to_sea_cells }));
     }
     lines.push(review.terrain.note);
-    lines.push(`Saved elevation preserved: ${area(review.preserved.area_km2)} (${review.preserved.cells} cells). Released by this batch: ${area(review.released.area_km2)} (${review.released.cells} cells).`);
-    if (review.sculpt_only.cells) lines.push(`Sculpt-only protection: ${area(review.sculpt_only.area_km2)}. This blocks later brushes, not erosion.`);
+    lines.push(editorText('Saved elevation preserved: {area} ({cells} cells). Released by this batch: {released} ({releasedCells} cells).', {
+      area: area(review.preserved.area_km2), cells: review.preserved.cells,
+      released: area(review.released.area_km2), releasedCells: review.released.cells }));
+    if (review.sculpt_only.cells) lines.push(editorText('Sculpt-only protection: {area}. This blocks later brushes, not erosion.', { area: area(review.sculpt_only.area_km2) }));
     const local = review.local_regeneration;
     if (local) {
       const footprint = local.requested_footprint || {};
       const bounds = footprint.bounds;
-      const boundary = bounds
-        ? `Bounds ${editorUnsignedZero(bounds.south.toFixed(1))}° to ${editorUnsignedZero(bounds.north.toFixed(1))}° latitude and ${editorUnsignedZero(bounds.west.toFixed(1))}° to ${editorUnsignedZero(bounds.east.toFixed(1))}° longitude${bounds.crosses_antimeridian ? ', crossing the date line' : ''}.`
-        : 'One or more changed edits have no recoverable saved-grid geometry.';
+      const degrees = value => editorDecimal(editorUnsignedZero(value.toFixed(1)));
+      const corners = bounds && { south: degrees(bounds.south), north: degrees(bounds.north),
+        west: degrees(bounds.west), east: degrees(bounds.east) };
+      const boundary = !bounds ? editorText('One or more changed edits have no recoverable saved-grid geometry.')
+        : bounds.crosses_antimeridian
+          ? editorText('Bounds {south}° to {north}° latitude and {west}° to {east}° longitude, crossing the date line.', corners)
+          : editorText('Bounds {south}° to {north}° latitude and {west}° to {east}° longitude.', corners);
       const dependency = local.dependency_boundary || {};
       const execution = local.execution?.current_mode === 'local_rebuild'
-        ? 'the rebuild solves the area around the edit again'
-        : local.execution?.current_mode === 'resume_at_peoples' ? 'the rebuild starts at the peoples'
-        : local.execution?.selective_available ? 'the rebuild starts at the names' : 'full-world rebuild required';
-      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${execution}. Boundary evidence ${local.review_id}.`);
+        ? editorText('the rebuild solves the area around the edit again')
+        : local.execution?.current_mode === 'resume_at_peoples' ? editorText('the rebuild starts at the peoples')
+        : local.execution?.selective_available ? editorText('the rebuild starts at the names') : editorText('full-world rebuild required');
+      const systems = (dependency.systems || []).length;
+      const edge = { stage: dependency.earliest_stage_name || editorText('derived outputs'), count: systems };
+      lines.push(editorText('Selective rebuild boundary: {area} ({cells} saved cells). {boundary} Dependency edge: {edge}; {execution}. Boundary evidence {review}.', {
+        area: area(footprint.area_km2 || 0), cells: footprint.cells || 0, boundary,
+        edge: systems ? editorText('{stage} through {count} dependent systems', edge) : edge.stage,
+        execution, review: local.review_id }));
     }
     lines.push(review.scope, review.plan.estimate.text, review.recovery,
-      'A new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.');
+      editorText('A new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.'));
     return lines.filter(Boolean);
   }
 

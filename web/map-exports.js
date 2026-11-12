@@ -1469,19 +1469,25 @@
 
       /* What the globe will be, in the words a printer thinks in. */
       function globeSummary(plan) {
-        const mm = value => (value < 10 ? value.toFixed(1) : String(Math.round(value)));
-        const body = plan.hollow ? `hollow with a ${plan.wall_mm} mm wall` : 'solid';
-        const pieces = plan.halves ? ', in two halves with a joiner' : '';
-        const peak = plan.peak_m
-          ? `the highest peak (${localeNumber(Math.round(plan.peak_m))} m) rises ${mm(plan.peak_mm)} mm`
-          : `an Everest-high peak rises ${mm(plan.peak_mm)} mm`;
-        const sea = plan.floor_mm ? `; the deepest sea floor sinks ${mm(plan.floor_mm)} mm` : ' from a smooth sea';
+        const mm = value => (value < 10 ? decimalText(value.toFixed(1)) : String(Math.round(value)));
+        const shape = { diameter: decimalText(String(plan.diameter_mm)), wall: decimalText(String(plan.wall_mm)) };
+        const globe = plan.hollow
+          ? (plan.halves ? t('A {diameter} mm globe, hollow with a {wall} mm wall, in two halves with a joiner', shape)
+            : t('A {diameter} mm globe, hollow with a {wall} mm wall', shape))
+          : (plan.halves ? t('A {diameter} mm globe, solid, in two halves with a joiner', shape)
+            : t('A {diameter} mm globe, solid', shape));
         const size = plan.triangles
-          ? ` · about ${localeNumber((Math.round(plan.triangles / 1000) * 1000))} triangles · `
+          ? ` · ${t('about {count} triangles', { count: localeNumber((Math.round(plan.triangles / 1000) * 1000)) })} · `
             + formatBytes(plan.bytes)
           : '';
-        return `A ${plan.diameter_mm} mm globe, ${body}${pieces}${size}. `
-          + `At ${plan.exaggeration}× ${peak}${sea}.`;
+        const relief = { exaggeration: decimalText(String(plan.exaggeration)), peak: mm(plan.peak_mm),
+          height: localeNumber(Math.round(plan.peak_m || 0)), floor: mm(plan.floor_mm || 0) };
+        const rise = plan.peak_m
+          ? (plan.floor_mm ? t('At {exaggeration}× the highest peak ({height} m) rises {peak} mm; the deepest sea floor sinks {floor} mm.', relief)
+            : t('At {exaggeration}× the highest peak ({height} m) rises {peak} mm from a smooth sea.', relief))
+          : (plan.floor_mm ? t('At {exaggeration}× an Everest-high peak rises {peak} mm; the deepest sea floor sinks {floor} mm.', relief)
+            : t('At {exaggeration}× an Everest-high peak rises {peak} mm from a smooth sea.', relief));
+        return `${globe}${size}. ${rise}`;
       }
 
       function renderPrintPlan() {
@@ -1552,7 +1558,7 @@
         if (globe) {
           exportWork('the printable globe',
             () => openExternal(`/api/worlds/${worldId}/export/${kind}?print=solid&${query}`, '_blank'));
-          announce('completed', 'Printable globe requested', globeSummary(plan));
+          announce('completed', t('Printable globe requested'), globeSummary(plan));
         } else {
           exportWork('the printable terrain',
             () => openExternal(`/api/worlds/${worldId}/export/${kind}?print=solid&${query}`, '_blank'));
@@ -1638,7 +1644,7 @@
           picture.height -= 2 * picture.margin;
         }
         if (hexVtt() && picture && (Number(node('hexcrawl-pixels')?.value || 4096) > 8192 || picture.width * picture.height > 32000000)) {
-          picture.ok = false; picture.reason = 'VTT bundles support at most 8K and 32 million pixels; choose a smaller picture.';
+          picture.ok = false; picture.reason = t('VTT bundles support at most 8K and 32 million pixels; choose a smaller picture.');
         }
         const reference = hexReference();
         const child = node('hexcrawl-region')?.value?.startsWith('child:');
@@ -1653,27 +1659,30 @@
         if (node('hexcrawl-world-material-option')) node('hexcrawl-world-material-option').hidden = node('hexcrawl-format')?.value !== 'atlas';
         if (node('hexcrawl-world-material')) node('hexcrawl-world-material').disabled = Boolean(node('hexcrawl-players')?.checked);
         if (summary) {
-          const regionText = region
-            ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.`
-            : 'the whole world.';
+          const counted = { hexes: localeNumber(plan.hexes), columns: plan.columns, rows: plan.rows };
           let text = plan.error ? plan.error
-            : `${localeNumber(plan.hexes)} hexes, ${plan.columns} × ${plan.rows}, over `
-              + regionText
-              + (plan.within_limit ? '' : ` Over the ${localeNumber(MAX_HEXES)} limit: use larger hexes or zoom in.`)
-              + (plan.within_limit && node('hexcrawl-region')?.value === 'view' && !region ? ' Zoom in for a smaller region.' : '');
+            : (region
+              ? t('{hexes} hexes, {columns} × {rows}, over {north}° to {south}° latitude and {west}° to {east}° longitude.', {
+                ...counted, north: decimalText(String(region.north)), south: decimalText(String(region.south)),
+                west: decimalText(String(region.west)), east: decimalText(String(region.east)) })
+              : t('{hexes} hexes, {columns} × {rows}, over the whole world.', counted))
+              + (plan.within_limit ? '' : ` ${t('Over the {limit} limit: use larger hexes or zoom in.', { limit: localeNumber(MAX_HEXES) })}`)
+              + (plan.within_limit && node('hexcrawl-region')?.value === 'view' && !region ? ` ${t('Zoom in for a smaller region.')}` : '');
           if (picture && plan.within_limit) {
-            text += picture.ok
-              ? ` Picture ${localeNumber(picture.width)} × ${localeNumber(picture.height)} px; set a VTT's ${grid === 'square' ? 'square grid' : 'hex grid'} to ${picture.hex_px} px (${grid === 'square' ? 'squares' : grid === 'flat' ? 'flat-top, odd columns shifted south' : 'pointy-top, odd rows shifted east'}).`
-              : ` ${picture.reason}`;
+            const size = { width: localeNumber(picture.width), height: localeNumber(picture.height), hex: picture.hex_px };
+            text += ' ' + (!picture.ok ? picture.reason
+              : grid === 'square' ? t("Picture {width} × {height} px; set a VTT's square grid to {hex} px (squares).", size)
+                : grid === 'flat' ? t("Picture {width} × {height} px; set a VTT's hex grid to {hex} px (flat-top, odd columns shifted south).", size)
+                  : t("Picture {width} × {height} px; set a VTT's hex grid to {hex} px (pointy-top, odd rows shifted east).", size));
           }
           if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && !reference) {
             const pins = node('hexcrawl-vtt-pins')?.value || 'sparse';
-            text += ' Hex reference notes are grouped on large maps. ' + (pins === 'none' ? 'Map pins are hidden.' : pins === 'all' ? 'All map pins are included.' : 'Map pins are sparse.') + ' All hex references remain in the notes.';
+            text += ` ${t('Hex reference notes are grouped on large maps.')} ${pins === 'none' ? t('Map pins are hidden.') : pins === 'all' ? t('All map pins are included.') : t('Map pins are sparse.')} ${t('All hex references remain in the notes.')}`;
           }
           // Say what a players' copy leaves out while it is chosen.
-          if (reference) text = child && region ? 'Saved working map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved working map under Region for its reference export.';
-          if ((illustrated || reference) && node('hexcrawl-players')?.checked) text += " Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.";
-          else if (node('hexcrawl-format')?.value === 'atlas' && node('hexcrawl-world-material')?.checked) text += ' Includes saved world maps, city plans, linked lore and structured records, plus the original project for restoring in CartoVox. Atlas edits remain separate from that snapshot.';
+          if (reference) text = child && region ? t('Saved working map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.') : t('Choose a saved working map under Region for its reference export.');
+          if ((illustrated || reference) && node('hexcrawl-players')?.checked) text += ` ${t("Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.")}`;
+          else if (node('hexcrawl-format')?.value === 'atlas' && node('hexcrawl-world-material')?.checked) text += ` ${t('Includes saved world maps, city plans, linked lore and structured records, plus the original project for restoring in CartoVox. Atlas edits remain separate from that snapshot.')}`;
           summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
         }

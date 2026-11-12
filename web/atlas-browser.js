@@ -472,8 +472,8 @@
       // Each button says why it waits, as the group does: the stock
       // "required inputs" sentence named neither the plate nor its lettering.
       const reason = both ? ''
-        : sheet ? 'This sheet was drawn in one lettering only.'
-          : 'Choose a plate to change its lettering.';
+        : sheet ? t('This sheet was drawn in one lettering only.')
+          : t('Choose a plate to change its lettering.');
       const states = globalThis.AtlasInteractionState;
       doc.querySelectorAll?.('[data-atlas-lettering]').forEach(button => {
         if (states?.setDisabled) states.setDisabled(button, !both, reason);

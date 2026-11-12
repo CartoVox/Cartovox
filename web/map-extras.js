@@ -1044,7 +1044,7 @@
         split.img.style.clipPath = `inset(0 0 0 ${(local * 100).toFixed(3)}%)`;
       }
       const leftLabel = split.labels.querySelector('.map-split-label-left');
-      const activeTitle = el('map-view-name')?.textContent?.trim() || el('active-map-view-title')?.textContent?.trim() || 'Current view';
+      const activeTitle = el('map-view-name')?.textContent?.trim() || el('active-map-view-title')?.textContent?.trim() || t('Current view');
       if (leftLabel) leftLabel.textContent = activeTitle;
       split.divider.setAttribute('aria-valuenow', String(Math.round(split.fraction * 100)));
     }

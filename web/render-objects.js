@@ -2268,7 +2268,12 @@
       page.forEach((item, index) => {
         const option = list.options[index] || list.appendChild(doc.createElement('option'));
         if (option.value !== item.id) option.value = item.id;
-        const text = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ` [${groupTools.names(item).filter(Boolean).join(' / ')||'group'}${groupTools.path(item).length>1?' · '+groupTools.path(item).length+' levels':''}]` : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible && layerOf(item)?.visible !== false ? '' : ' (hidden)'}`;
+        const groupNames = item.group ? groupTools.names(item).filter(Boolean).join(' / ') || uiText('group') : '';
+        const depth = item.group ? groupTools.path(item).length : 0;
+        const grouped = !item.group ? '' : depth > 1
+          ? ` [${uiText('{names} · {count} levels', { names: groupNames, count: depth })}]` : ` [${groupNames}]`;
+        const flags = `${locked(item) ? ` ${uiText('(locked)')}` : ''}${item.visible && layerOf(item)?.visible !== false ? '' : ` ${uiText('(hidden)')}`}`;
+        const text = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${grouped} [${layerOf(item)?.name || uiText('Base')}]${flags}`;
         if (option.textContent !== text) option.textContent = text;
       });
       list.value = selected;
@@ -2796,18 +2801,22 @@
       const world=globalThis.state?.activeWorldData||{};
       return [world.planet_radius_km,world.manifest?.resolved_config?.radius_km,world.summary?.planet?.radius_km].map(Number).find(v=>Number.isFinite(v)&&v>0)||6371;
     }
-    const kmText=km=>km==null?'not checked':km<10?`${km.toFixed(1)} km`:`${deviceNumber(Math.round(km))} km`;
+    const kmText=km=>km==null?uiText('not checked'):km<10?`${decimalText(km.toFixed(1))} km`:`${deviceNumber(Math.round(km))} km`;
+    // A projection's own name, as the catalogue says it (Plate Carrée is the same everywhere).
+    const projectionName=c=>c.version===2?uiText(warpTools.NAMES[c.projection]):'Plate Carrée';
     function calibrationFrame(c){
       if(c.version!==2)return 'Plate Carrée';
-      const meridian=`central meridian ${Math.abs(c.central_lon)===180?'180°':`${c.central_lon}°`}`;
-      return `${warpTools.NAMES[c.projection]}${c.method==='warp'?' warp':''} (${meridian})`;
+      const meridian=uiText('central meridian {degrees}°',{degrees:Math.abs(c.central_lon)===180?'180':decimalText(String(c.central_lon))});
+      return c.method==='warp'?uiText('{projection} warp ({meridian})',{projection:projectionName(c),meridian})
+        :`${projectionName(c)} (${meridian})`;
     }
     function calibrationText(spec){
-      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>`${i+1}: ${unsignedZero(p.lat.toFixed(4))}° latitude, ${unsignedZero(p.lon.toFixed(4))}° longitude`).join('; ');
-      if(points.length===2)return `${calibrationFrame(c)} controls: ${coords}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.`;
+      const c=spec.calibration,points=c.points,coords=points.map((p,i)=>uiText('{number}: {lat}° latitude, {lon}° longitude',{number:i+1,lat:decimalText(unsignedZero(p.lat.toFixed(4))),lon:decimalText(unsignedZero(p.lon.toFixed(4)))})).join('; ');
+      if(points.length===2)return uiText('{frame} controls: {points}. Two points place the image exactly, so its fit elsewhere is not measured; add a third control point to measure it.',{frame:calibrationFrame(c),points:coords});
       const fit=referenceTools.residuals(spec,c,planetRadiusKm()),misses=fit.points.map((d,i)=>`${i+1}: ${kmText(d)}`).join(', '),worst=fit.points.indexOf(fit.max_km)+1;
-      if(c.method==='warp')return `${calibrationFrame(c)} controls: ${coords}. Warped through all ${points.length} points; each is checked against the warp the others make: ${misses}. Largest miss ${kmText(fit.max_km)} (point ${worst}); ${kmText(fit.rms_km)} RMS.`;
-      return `${calibrationFrame(c)} controls: ${coords}. Fitted to ${points.length} points by least squares (uniform scale); they miss the fit by ${misses} — ${kmText(fit.rms_km)} RMS. Largest miss ${kmText(fit.max_km)} (point ${worst}).`;
+      const values={frame:calibrationFrame(c),points:coords,count:points.length,misses,largest:kmText(fit.max_km),worst,rms:kmText(fit.rms_km)};
+      if(c.method==='warp')return uiText('{frame} controls: {points}. Warped through all {count} points; each is checked against the warp the others make: {misses}. Largest miss {largest} (point {worst}); {rms} RMS.',values);
+      return uiText('{frame} controls: {points}. Fitted to {count} points by least squares (uniform scale); they miss the fit by {misses} — {rms} RMS. Largest miss {largest} (point {worst}).',values);
     }
     function referenceAlignmentStatus(error=''){
       if(!referenceAlignment)return;
@@ -3171,10 +3180,12 @@
     /* One line per reference, top first as they are drawn: choose one to
        edit it below, show or hide it, lock it in place. */
     function referenceSummary(ref){
-      const c=ref.calibration,parts=[`${Math.round(ref.opacity*100)}% opacity`];
-      if(c)parts.push(c.version===2?`${warpTools.NAMES[c.projection]} ${c.method==='warp'?'warp':'fit'}, ${c.points.length} points`:`Plate Carrée, ${c.points.length} points`);
-      if(!ref.visible)parts.push('hidden');
-      if(ref.export)parts.push('exported');
+      const c=ref.calibration,parts=[uiText('{percent}% opacity',{percent:Math.round(ref.opacity*100)})];
+      const counted={projection:c?projectionName(c):'',count:c?.points.length};
+      if(c)parts.push(c.version!==2?uiText('{projection}, {count} points',counted)
+        :c.method==='warp'?uiText('{projection} warp, {count} points',counted):uiText('{projection} fit, {count} points',counted));
+      if(!ref.visible)parts.push(uiText('hidden'));
+      if(ref.export)parts.push(uiText('exported'));
       return parts.join(' · ');
     }
     function renderReferenceList(){
@@ -3228,9 +3239,10 @@
     }
     function savedCalibrationText(ref){
       const c=ref.calibration,n=c.points.length;
-      let text=`Saved ${calibrationFrame(c)} calibration: ${c.points.map((p,i)=>`${i+1}: ${unsignedZero(p.lat.toFixed(4))}°, ${unsignedZero(p.lon.toFixed(4))}°`).join('; ')}.`;
-      if(n>2){try{const fit=referenceTools.residuals(ref,c,planetRadiusKm());text+=c.method==='warp'?` Warped through ${n} points; checked against each other, ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`:` Fitted to ${n} points; ${kmText(fit.rms_km)} RMS, largest miss ${kmText(fit.max_km)}.`;}catch(_){}}
-      return text+(geographicSheet()?'':' Geographic calibration is inactive on this local sheet.');
+      const points=c.points.map((p,i)=>`${i+1}: ${decimalText(unsignedZero(p.lat.toFixed(4)))}°, ${decimalText(unsignedZero(p.lon.toFixed(4)))}°`).join('; ');
+      let text=uiText('Saved {frame} calibration: {points}.',{frame:calibrationFrame(c),points});
+      if(n>2){try{const fit=referenceTools.residuals(ref,c,planetRadiusKm()),values={count:n,rms:kmText(fit.rms_km),largest:kmText(fit.max_km)};text+=' '+(c.method==='warp'?uiText('Warped through {count} points; checked against each other, {rms} RMS, largest miss {largest}.',values):uiText('Fitted to {count} points; {rms} RMS, largest miss {largest}.',values));}catch(_){}}
+      return text+(geographicSheet()?'':` ${uiText('Geographic calibration is inactive on this local sheet.')}`);
     }
     /* Import a reference image: `add` puts it above the others, otherwise it
        replaces the chosen one (or becomes the first). */

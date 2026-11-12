@@ -743,7 +743,7 @@
     document.querySelectorAll('.workspace-btn[data-workspace]').forEach(button => {
       registerLayoutZone({
         key: `navigation:workspace:${button.dataset.workspace}`,
-        label: `${cleanLayoutLabel(button.textContent)} workspace shortcut`,
+        label: t('{name} workspace shortcut', { name: cleanLayoutLabel(button.textContent) }),
         group: 'app',
         kind: 'control',
         note: 'Individual navigation item',
@@ -753,7 +753,7 @@
     document.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
       registerLayoutZone({
         key: `navigation:submenu:${button.dataset.tab}`,
-        label: `${cleanLayoutLabel(button.textContent)} submenu item`,
+        label: t('{name} submenu item', { name: cleanLayoutLabel(button.textContent) }),
         group: button.dataset.workspace || workspaceForTab(button.dataset.tab) || 'app',
         kind: 'control',
         note: 'Individual navigation item',

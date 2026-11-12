@@ -454,7 +454,7 @@
         if (guides) {
           const count = ['height', 'biome', 'koppen', 'tectonic'].filter(kind =>
             state.terrainImportUpload?.guides?.[kind]?.data_url).length;
-          const text = count ? `${count} added` : 'optional';
+          const text = count ? t('{count} added', { count }) : t('optional');
           if (guides.textContent !== text) guides.textContent = text;
           guides.classList?.toggle('is-counted', Boolean(count));
         }

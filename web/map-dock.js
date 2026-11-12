@@ -274,7 +274,7 @@
       if (legend.classList.contains('is-legend-collapsed') !== collapsed) {
         legend.classList.toggle('is-legend-collapsed', collapsed);
       }
-      const label = collapsed ? 'Show map key' : 'Hide map key';
+      const label = collapsed ? t('Show map key') : t('Hide map key');
       toggle.setAttribute('aria-expanded', String(!collapsed));
       if (toggle.dataset.label !== label) {
         toggle.dataset.label = label;

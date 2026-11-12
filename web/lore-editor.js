@@ -73,7 +73,9 @@
       const name = (button, verb, stack) => {
         if (!button) return;
         button.disabled = !stack.length;
-        const text = stack.length ? `${verb} ${stack.at(-1).label}` : `Nothing to ${verb.toLowerCase()}`;
+        const label = stack.length ? stack.at(-1).label : '';
+        const text = verb === 'Undo' ? (label ? t('Undo {label}', { label }) : t('Nothing to undo'))
+          : (label ? t('Redo {label}', { label }) : t('Nothing to redo'));
         button.title = text;
         button.setAttribute?.('aria-description', text);
       };

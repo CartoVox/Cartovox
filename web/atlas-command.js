@@ -27,7 +27,9 @@
   const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // The world chip's words in the reader's language (web/interface-language.js).
   // Not `t`: the fuzzy match below reads its text as `t`.
-  const uiText = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+  const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   const RECENT_KEY = 'cartovox.commandRecent.v1';
   const WORKSPACES = Object.freeze({
@@ -782,7 +784,9 @@
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
       return {
         id: 'goto:coordinates', group: 'Go to',
-        label: `Go to ${Math.abs(lat).toFixed(2)}°${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
+        label: uiText('Go to {lat}°{ns}, {lon}°{ew}', {
+          lat: decimalText(Math.abs(lat).toFixed(2)), ns: lat < 0 ? uiText('S') : uiText('N'),
+          lon: decimalText(Math.abs(lon).toFixed(2)), ew: lon < 0 ? uiText('W') : uiText('E') }),
         hint: 'Centre the map there and open the inspector', needsWorld: true,
         run: () => { go('studio'); after(() => g('focusCoordinate')?.(lat, lon), 120); },
       };

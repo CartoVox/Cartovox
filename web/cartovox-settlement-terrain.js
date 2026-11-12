@@ -16,6 +16,7 @@
    It is an illustrative model for planning, not a survey: the page says so.
    Heights are relative (the lowest water near zero), not above sea level. */
 import * as Det from './cartovox-settlement-math.js';
+import {note} from './cartovox-settlement-notes.js';
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
@@ -45,7 +46,7 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
  let tilt=0,uphill=null;
  if(Number.isFinite(relief)&&relief>0&&Number.isFinite(angle)){
   tilt=clamp(relief/span,0,MAX_TILT);uphill=[Det.cos(angle),Det.sin(angle)];
-  basis.push(`regional slope ${(tilt*100).toFixed(2)}% from the saved relief and uphill direction`);
+  basis.push(note('regional slope {percent}% from the saved relief and uphill direction',{percent:(tilt*100).toFixed(2)}));
  }
  // The street plan and the sheet share one hill: the plan passes its own radius's.
  hillRadius=hillRadius??Math.max(60,radius*1.5);
@@ -57,7 +58,7 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
  // (A bell's steepest slope is its height times pi over twice its radius.) Before, a
  // town of 6,000 stood on a hill as steep as 1 in 4 and its road in climbed at 1 in 6.
  if(hill_m&&!castle&&Number(recipe?.settlement?.population)>HILL_STREET_MAX)hill_m=Math.min(hill_m,RING_TOWN_FLANK*2*hillRadius/Math.PI);
- if(hill_m)basis.push(`a hill about ${Math.round(hill_m)} m high under the town`);
+ if(hill_m)basis.push(note('a hill about {height} m high under the town',{height:Math.round(hill_m)}));
  const rivers=waters.filter(w=>w.water_kind==='river').map(w=>w.points);
  // A lake traced from its basin (cartovox-settlement-banks.js) brings that basin: its
  // ground is the basin's own, so the shore and the ground above it agree.
@@ -66,9 +67,9 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
  // system records it); an authored river says nothing about which way it runs.
  const flowBearing=recipe?.waterSystem?.surface==='river'?Number(recipe.waterSystem.bearingDeg):NaN;
  const flow=rivers.length&&Number.isFinite(flowBearing)?[Det.sin(flowBearing*Math.PI/180),-Det.cos(flowBearing*Math.PI/180)]:null;
- if(rivers.length)basis.push('valley sides rising from the river');
- if(shores.length)basis.push('ground rising from the shore');
- if(basin)basis.push('the lake basin the shore was traced from');
+ if(rivers.length)basis.push(note('valley sides rising from the river'));
+ if(shores.length)basis.push(note('ground rising from the shore'));
+ if(basin)basis.push(note('the lake basin the shore was traced from'));
  // Each ring's sides binned on a coarse grid, so a height looks only at the sides
  // within the valley's reach of it rather than along the whole bank of the river.
  // Each ring's sides binned on a coarse grid (and by row, for the inside test), so a
@@ -109,7 +110,7 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
   if(flow)h-=RIVER_FALL*(p[0]*flow[0]+p[1]*flow[1]);
   return h;
  };
- if(!basis.length)basis.push('level ground: the world records no slope here');
+ if(!basis.length)basis.push(note('level ground: the world records no slope here'));
  // The steepest the ground can be anywhere on the sheet, from its parts: a bound, not a
  // survey, used only to leave level and gently sloping plans exactly as they were.
  const maxSlope=tilt+(hill_m?hill_m*Math.PI/(2*hillRadius):0)+(rivers.length?VALLEY_SIDE.river+(flow?RIVER_FALL:0):0)+(shores.length?VALLEY_SIDE.shore:0)+(basin?basin.maxSlope??VALLEY_SIDE.shore*2:0);
@@ -134,7 +135,7 @@ export function fieldTerrain(field,{radius=200,hillRadius=null}={}){
  const tilt=Det.hypot(e,s)/(2*radius),uphill=tilt>1e-6?[e/(2*radius)/tilt,s/(2*radius)/tilt]:null;
  const rivers=field.water.filter(b=>b.kind==='river'||b.kind==='canal').length;
  return {height:p=>field.heightAt(p)-centre,tilt,uphill,hill_m:0,hillRadius:hillRadius??Math.max(60,radius*1.5),flow:null,
-  rivers,basis:['the ground of the city\'s site, read from its terrain field'],maxSlope};
+  rivers,basis:[note("the ground of the city's site, read from its terrain field")],maxSlope};
 }
 
 /* A cart road: about 1 in 12 is as steep as a laden cart was driven up. */

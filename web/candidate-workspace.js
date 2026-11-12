@@ -151,9 +151,13 @@
         const note = doc.getElementById?.('candidate-history-status');
         if (note) {
           const text = state.candidateStorageFailed
-            ? 'Recent searches are available for this session, but could not be saved in this browser.'
-            : records.length ? `Search ${state.candidateSearchId} · ${records.length} recent search${records.length === 1 ? '' : 'es'} saved in this browser (up to ${SEARCH_HISTORY_LIMIT}).`
-              : 'Your recent searches will be kept here.';
+            ? t('Recent searches are available for this session, but could not be saved in this browser.')
+            : records.length === 1
+              ? t('Search {id} · 1 recent search saved in this browser (up to {limit}).', { id: state.candidateSearchId, limit: SEARCH_HISTORY_LIMIT })
+              : records.length
+                ? t('Search {id} · {count} recent searches saved in this browser (up to {limit}).', {
+                  id: state.candidateSearchId, count: records.length, limit: SEARCH_HISTORY_LIMIT })
+                : t('Your recent searches will be kept here.');
           if (note.textContent !== text) note.textContent = text;
           note.classList?.toggle?.('is-warning', Boolean(state.candidateStorageFailed));
         }
@@ -212,11 +216,14 @@
          passed than the grid holds, the rest are near misses and say so. */
       function searchSummary(result) {
         const unapplied = Number(result?.search_contract?.unapplied_cue_count) || 0;
-        const pending = unapplied ? ` · ${unapplied} suggestion${unapplied === 1 ? '' : 's'} not applied` : '';
+        const pending = !unapplied ? '' : unapplied === 1 ? ` · ${t('1 suggestion not applied')}`
+          : ` · ${t('{count} suggestions not applied', { count: unapplied })}`;
         if (['queued', 'running', 'failed', 'cancelled'].includes(result?.status)) {
-          return `${state.isScanning ? 'Search continuing' : 'Partial shortlist'} · ${
-            Number(result.completed) || 0} of ${Number(result.budget) || 0} ${result.variation_kind === 'neighbour' ? 'settings' : 'seeds'} checked · ${
-            Number(result.pass_count) || 0} passed required checks${pending}`;
+          const progress = { done: Number(result.completed) || 0, budget: Number(result.budget) || 0 };
+          const tried = result.variation_kind === 'neighbour'
+            ? t('{done} of {budget} settings checked', progress) : t('{done} of {budget} seeds checked', progress);
+          return `${state.isScanning ? t('Search continuing') : t('Partial shortlist')} · ${tried} · ${
+            t('{count} passed required checks', { count: Number(result.pass_count) || 0 })}${pending}`;
         }
         const checked = Math.max(0, Number(result?.budget) || 0);
         const passed = Math.max(0, Number(result?.pass_count) || 0);
@@ -224,9 +231,10 @@
           ? result.results.length
           : Math.max(0, Number(result?.result_count)
             || state.candidateWorlds?.length || 0);
-        const text = `${passed} of ${checked} passed required checks`;
+        const text = t('{passed} of {checked} passed required checks', { passed, checked });
         const misses = Math.max(0, shown - passed);
-        return (misses ? `${text} · ${misses} near miss${misses === 1 ? '' : 'es'}` : text) + pending;
+        const near = misses === 1 ? t('1 near miss') : t('{count} near misses', { count: misses });
+        return (misses ? `${text} · ${near}` : text) + pending;
       }
 
       function tasteExample(candidate) {

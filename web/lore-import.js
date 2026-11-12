@@ -418,7 +418,7 @@
         for(const value of recordTypes)type.append(element('option',t(typeLabel(value)),{value}));
         type.value=page.entity_type||'note';type.disabled=busy;type.addEventListener('change',()=>convert(page.id,type.value,false,typeId));categoryLabel.append(type);item.append(categoryLabel);
         // Lore about the whole world, or a realm or a people, is not a pin.
-        item.append(scopeControl({label:`row ${page.id}`,scope:page.scope||null,disabled:busy||!!page.error,idPrefix:`lore-review-scope-${page.id}`,
+        item.append(scopeControl({label:t('row {number}',{number:page.id}),scope:page.scope||null,disabled:busy||!!page.error,idPrefix:`lore-review-scope-${page.id}`,
           onChange:value=>convert(page.id,page.entity_type||'note',!!review.conversion?.[page.id]?.coordinates,`lore-review-scope-${page.id}-mode`,value)}));
         if(page.entity_type==='place'&&page.source_coordinates){
           const locationId='lore-source-location-'+page.id,locationLabel=element('label',null),location=element('input',null,{type:'checkbox',id:locationId,'aria-label':'Use source coordinates for row '+page.id});

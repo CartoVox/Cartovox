@@ -1167,10 +1167,10 @@ function renderCountyTool(project) {
   if (!button) return;
   const radius = Number(state.regionalProjectData?.county_radius_km);
   const ready = Boolean(project && radius && Number(project.radius_km) > radius && freshRefinement(project));
-  const tip = !radius ? 'This world’s cells are too coarse for a county lens'
-    : project && Number(project.radius_km) <= radius ? 'Already county scale'
-      : !freshRefinement(project) ? 'Refine this map first so the county inherits its ground'
-        : `Click the map to open a ${formatKm(radius)} lens there`;
+  const tip = !radius ? t('This world’s cells are too coarse for a county lens')
+    : project && Number(project.radius_km) <= radius ? t('Already county scale')
+      : !freshRefinement(project) ? t('Refine this map first so the county inherits its ground')
+        : t('Click the map to open a {size} lens there', { size: formatKm(radius) });
   // Through the disabled-control layer (interaction-state.js), so its reason
   // is this one and enabling clears it; the tip is set after it.
   const layer = globalThis.AtlasInteractionState;

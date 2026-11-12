@@ -651,7 +651,7 @@
         state.isGenerating = true;
         state.activeJobId = worldId;
         const kind = options.kind || 'generation';
-        const stepText = options.startText || 'Starting the simulation…';
+        const stepText = options.startText || t('Starting the simulation…');
 
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');

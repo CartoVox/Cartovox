@@ -21,7 +21,14 @@ do neither, where they land somewhere a reader sees or hears them:
 * a script's own helpers: a local function whose argument ends up in any
   of the above -- element(tag, cls, text), tile(label, value), fail(message)
   -- is read at each call for the arguments it shows (only the keys it
-  shows, for an options object).
+  shows, for an options object);
+* words made for showing: a function or method named for the words it
+  makes (calibrationText, globeSummary, rebuildReviewTechnicalText) is read
+  for what it returns and for the lines it pushes onto its own list; a
+  sink handed a local variable (button.title = tip) is read for what the
+  variable was declared as; a command's or a row's label or hint written
+  as a template (label: `Go to ${place}`), which no catalogue lookup can
+  say; and the lines a plan records as its basis (basis.push(…)).
 
 Words passed into another call (t(…), formatters, lookups) are that call's
 business and are not read, nor are literals being compared. What must stay
@@ -60,7 +67,7 @@ ASSIGN_SINKS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel',
 # panel renders (web/lore-import.js: message = 'Working…').
 VARIABLE_SINKS = {'message'}
 # Lists of lines a script shows together (a theme check's notes and problems).
-LINE_LISTS = {'notes', 'problems', 'warnings'}
+LINE_LISTS = {'notes', 'problems', 'warnings', 'basis'}
 # Lookup tables of the words a script shows for a code ({manual: 'Manual pair'}):
 # a value that is a catalogue message is said where it is looked up.
 TABLE = re.compile(r'^(?:labels|kinds|[A-Z][A-Z_]*_(?:LABELS|KINDS)|LABELS|KINDS)$')
@@ -78,6 +85,15 @@ APPEND_SINKS = {'append', 'prepend', 'replaceChildren'}
 # handed is what the reader sees.
 TRANSPARENT = {'escapeHtml', 'escapeHTML', 'escape', 'esc', 'escapeAttr', 'escapeAttribute', 'String'}
 OPTION_KEYS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel', 'aria-label'}
+# A record's words said by looking them up where it is shown (a palette
+# command's label, a row's hint): a template among them is no message.
+TEMPLATE_KEYS = {'label', 'hint'}
+# A function named for the words it makes: what it returns is shown, and
+# of a record it returns, these fields.
+WORD_FIELDS = {'label', 'note', 'text', 'title', 'detail', 'summary', 'message', 'hint', 'description'}
+SHOWING = re.compile(r'^[a-z][\w$]*(?:Text|Summary)$')
+# Words that look like a call before a block but are statements.
+STATEMENTS = {'if', 'for', 'while', 'switch', 'catch', 'with', 'function', 'return'}
 STATUS_CALL = re.compile(r'^(?:set[A-Z]\w*Status|setStatus\w*|status|message|toast|showToast|notice|announce|setMessage|showMessage)$')
 SPOKEN = ('title', 'aria-label', 'placeholder', 'alt')
 # The app's notices say a caller's words from the catalogue when they are a
@@ -128,6 +144,7 @@ STAYS_ENGLISH = {
     ('web/index.html', 'html-attr', 'placeholder=Westhaven → Saltmere'): 'a sample journey between sample places',
     ('web/index.html', 'html-text', 'The Salt Road'): "a sample book title in the running-head preview",
     ('web/cartovox-settlement-faces.js', 'problems.push', 'component : bounded faces, Euler expects'): "a planar-graph self-check the engine's tests read; never shown",
+    ('web/manuscript-tools.js', 'textContent', '{background:none;border-bottom:0;}'): 'a style sheet rule',
 }
 # Errors no reader sees in these words: a catch puts its own translated
 # message in their place (or reads them as a signal), or they are checks
@@ -542,7 +559,13 @@ class Scan:
             member = before is not None and before.kind == 'p' and before.value in ('.', '?.')
             if member and after is not None and after.kind == 'p' and after.value in ('=', '+=') \
                     and (name in ASSIGN_SINKS or name in HTML_SINKS):
-                self.value(_expression(tokens, i + 2), name, html_sink=name in HTML_SINKS)
+                expression = _expression(tokens, i + 2)
+                self.value(expression, name, html_sink=name in HTML_SINKS)
+                if len(expression) == 1 and expression[0].kind == 'id':
+                    # button.title = tip: the words tip was declared as.
+                    declared = _declaration(tokens, i, expression[0].value)
+                    if declared:
+                        self.value(declared, name, html_sink=name in HTML_SINKS)
             elif not member and name in VARIABLE_SINKS and after is not None and after.kind == 'p' \
                     and after.value == '=' and not (before is not None and before.value in ('let', 'const', 'var', ',')):
                 self.value(_expression(tokens, i + 2), name + '=')
@@ -604,6 +627,15 @@ class Scan:
             elif after is not None and after.kind == 'p' and after.value == ':' and name in OPTION_KEYS \
                     and before is not None and before.kind == 'p' and before.value in ('{', ','):
                 self.value(_expression(tokens, i + 2), 'option ' + name)
+            elif after is not None and after.kind == 'p' and after.value == ':' and name in TEMPLATE_KEYS \
+                    and before is not None and before.kind == 'p' and before.value in ('{', ','):
+                expression = _expression(tokens, i + 2)
+                if len(expression) == 1 and expression[0].kind == 'tpl':
+                    self.value(expression, 'template ' + name)
+            if not member and SHOWING.match(name) and name not in NOT_HELPERS:
+                body = _showing_body(tokens, i)
+                if body:
+                    self.showing(name, body)
 
 
     def helper_call(self, name, args):
@@ -626,6 +658,80 @@ class Scan:
                                 self.value(expression, name + '()')
                 else:
                     self.value(arg, name + '()')
+
+
+    def showing(self, name, body):
+        """Read a function named for its words: what it returns, and the
+        lines it pushes onto a list of its own."""
+        kind = name + '()'
+        n = len(body)
+        # (const c = …, parts = [] declares parts too.)
+        own = {body[j + 1].value for j in range(n - 3) if body[j].value in ('const', 'let', ',')
+               and body[j + 1].kind == 'id' and body[j + 2].value == '=' and body[j + 3].value == '['}
+        if body[0].value != '{':
+            self.returned(body, kind)
+            return
+        for j, token in enumerate(body):
+            if token.kind == 'id' and token.value == 'return':
+                self.returned(_expression(body, j + 1), kind)
+            elif token.kind == 'id' and token.value == 'push' and j >= 2 and body[j - 1].value == '.' \
+                    and body[j - 2].value in own and j + 1 < n and body[j + 1].value == '(':
+                for arg in _arguments(body, j + 1):
+                    self.value(arg, kind)
+
+
+    def returned(self, expression, kind):
+        """What a showing function returns: its words, or for a record
+        ({label, note}) only the fields that are words, not its codes."""
+        if expression and expression[0].value == '{' and _close(expression, 0) == len(expression) - 1:
+            for key, value in _pairs(expression):
+                if key in WORD_FIELDS:
+                    self.value(value, kind)
+            return
+        self.value(expression, kind)
+
+
+def _declaration(tokens, i, name, reach=600):
+    """What ``name`` was declared as (const/let/var), with what was added
+    to it since (``name += …``), looking back from ``i`` no further than
+    ``reach`` tokens, or None."""
+    added = []
+    for j in range(i - 1, max(-1, i - reach), -1):
+        if tokens[j].kind != 'id' or tokens[j].value != name or j + 1 >= len(tokens):
+            continue
+        if tokens[j + 1].value == '+=' and not (j and tokens[j - 1].value in ('.', '?.')):
+            added += [Tok('p', '+', tokens[j].line)] + _expression(tokens, j + 2)
+        elif j and tokens[j - 1].value in ('const', 'let', 'var') and tokens[j + 1].value == '=':
+            return _expression(tokens, j + 2) + added
+    return None
+
+
+def _showing_body(tokens, i):
+    """The body of the function or method named at ``tokens[i]``, if this
+    is where it is defined: ``function name(…) {…}``, ``const name = (…) =>
+    …``, or a class's ``name(…) {…}``."""
+    n = len(tokens)
+    before = tokens[i - 1] if i else None
+    j = i + 1
+    if before is not None and before.value in ('const', 'let', 'var') and j < n and tokens[j].value == '=':
+        j += 1
+        if j < n and tokens[j].value == 'async':
+            j += 1
+        if j < n and tokens[j].value == 'function':
+            j += 1
+        if j < n and tokens[j].kind == 'id' and j + 1 < n and tokens[j + 1].value == '=>':
+            return _body(tokens, j + 2)
+    elif not (before is None or before.value == 'function' or (before.kind == 'p' and before.value in ('}', ';', '{'))
+              or before.value == 'async'):
+        return None
+    if j >= n or tokens[j].value != '(':
+        return None
+    end = _close(tokens, j) + 1
+    if end < n and tokens[end].value == '=>':
+        return _body(tokens, end + 1)
+    if end < n and tokens[end].value == '{' and tokens[i].value not in STATEMENTS:
+        return _body(tokens, end)
+    return None
 
 
 # A helper's argument, standing in for it while its body is read:
