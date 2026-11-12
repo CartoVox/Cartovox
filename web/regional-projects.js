@@ -1199,7 +1199,11 @@ async function openRegionChildMap(regionId, name = '', control = null) {
   if (!regionId || !state.activeWorldId) return null;
   try {
     const result = await regionalProjectCommand({ action: 'open_region', region_id: regionId },
-      { busy: { control, working: 'Opening…', notice: `Framing a working map of ${name || 'the region'}…` } });
+      { busy: { control, working: 'Opening…', notice: {
+        title: 'Opening the region map',
+        detail: name ? t('Framing a working map of {name} on its ground, its borders drawn in.', { name })
+          : t('Framing a working map of the region on its ground, its borders drawn in.'),
+      } } });
     setRegionalProjectTool('inspect');
     switchTab('region-project');
     const project = activeRegionalProject();

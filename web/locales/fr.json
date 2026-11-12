@@ -7708,6 +7708,8 @@
     "Frames": "Images",
     "Frames / second": "Images par seconde",
     "Frames an area as illustrated Atlas plates: click two opposite corners, then name it in Atlas. No new terrain is made. Esc cancels.": "Cadre une zone en planches illustrées de l’Atlas : cliquez deux coins opposés, puis nommez-la dans l’Atlas. Aucun nouveau terrain n’est créé. Échap annule.",
+    "Framing a working map of the region on its ground, its borders drawn in.": "Cadrage d’une carte de travail de la région sur son terrain, ses frontières tracées.",
+    "Framing a working map of {name} on its ground, its borders drawn in.": "Cadrage d’une carte de travail de {name} sur son terrain, ses frontières tracées.",
     "Framing the region…": "Cadrage de la région…",
     "Frays the brush edge: ragged coasts and broken ground": "Effiloche le bord du pinceau : côtes déchiquetées et sol accidenté",
     "Free (each word its own)": "Libre (propre à chaque mot)",

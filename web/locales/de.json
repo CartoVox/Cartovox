@@ -7708,6 +7708,8 @@
     "Frames": "Bilder",
     "Frames / second": "Bilder pro Sekunde",
     "Frames an area as illustrated Atlas plates: click two opposite corners, then name it in Atlas. No new terrain is made. Esc cancels.": "Rahmt ein Gebiet als illustrierte Atlasblätter: Klicke zwei gegenüberliegende Ecken und benenne es dann im Atlas. Es entsteht kein neues Gelände. Esc bricht ab.",
+    "Framing a working map of the region on its ground, its borders drawn in.": "Eine Arbeitskarte der Region wird auf ihrem Gelände eingerahmt, ihre Grenzen eingezeichnet.",
+    "Framing a working map of {name} on its ground, its borders drawn in.": "Eine Arbeitskarte von {name} wird auf ihrem Gelände eingerahmt, ihre Grenzen eingezeichnet.",
     "Framing the region…": "Region wird gerahmt …",
     "Frays the brush edge: ragged coasts and broken ground": "Franst die Pinselkante aus: zerklüftete Küsten und unruhiger Boden",
     "Free (each word its own)": "Frei (jedes Wort für sich)",

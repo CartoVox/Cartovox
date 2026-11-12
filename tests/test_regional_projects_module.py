@@ -1,6 +1,7 @@
 """Behavior-preserving Regional Projects frontend extraction."""
 
 import json
+import re
 import shutil
 import subprocess
 import textwrap
@@ -143,3 +144,13 @@ def test_late_child_map_reads_do_not_clear_or_replace_another_world():
       return pending.then(()=>state.regionalProjectData);
     """)
     assert result == {'worldId':'second','projects':[]}
+
+
+def test_busy_notices_are_titled_records_not_bare_strings():
+    # The work tracker (interaction-state.js track) reads notice.title and
+    # notice.detail; a bare string there showed the generic "Still working".
+    offenders = [f"{path.name}:{source[:match.start()].count(chr(10)) + 1}"
+                 for path in sorted(WEB.glob("*.js"))
+                 for source in [path.read_text(encoding="utf-8")]
+                 for match in re.finditer(r"\bnotice:\s*[`'\"]", source)]
+    assert offenders == []
