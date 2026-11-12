@@ -44,10 +44,16 @@ def test_a_region_world_travels_and_plays_on_its_region(atlas_page):
         rebuild_index()
 
 
-def _region_world(atlas_page, brief=BRIEF):
+def _region_world(atlas_page, brief=BRIEF, seed=None):
     """Create › A region: 50 × 50 miles at Standard, the first place found
-    for ``brief``."""
+    for ``brief``. The host planet's seed is drawn afresh each time unless
+    ``seed`` pins it, as a journey that needs particular ground does."""
     page = atlas_page.page
+    if seed is not None:
+        def pinned(route):
+            body = json.loads(route.request.post_data or "{}")
+            route.continue_(post_data=json.dumps({**body, "seed": int(seed)}))
+        page.route("**/api/region-world/host", pinned)
     atlas_page.open_workspace("create", "explorer")
     page.get_by_role("button", name="A region as its own world").click()
     page.locator("#create-region").wait_for(state="visible")

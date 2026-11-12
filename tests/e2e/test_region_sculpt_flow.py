@@ -67,9 +67,12 @@ def test_a_stroke_painted_on_a_region_reaches_the_world_and_undo_brings_both_bac
     try:
         _journey(atlas_page, worlds, before)
     finally:
-        # The world reopens on its region after the undo's rebuild and keeps
-        # reading it: back to the Library before its folder goes.
-        atlas_page.reload()
+        # The world reopens on its region after the undo's rebuild, and a
+        # reload would open it again from the Library and read it while its
+        # folder goes (404s): leave the app for a page of the server's that
+        # runs none of it before deleting the folder.
+        atlas_page.failures.ignore_navigation_aborts = True
+        atlas_page.page.goto(f"{atlas_page.server.url}api/app-info")
         # The host planet and its region are this journey's own: delete them.
         from world.manager import rebuild_index
         for path in worlds.iterdir():
@@ -80,16 +83,23 @@ def test_a_stroke_painted_on_a_region_reaches_the_world_and_undo_brings_both_bac
 
 #: A coast of islands, so the region holds islands of its own to move.
 BRIEF = "a rocky coast of small islands and fishing villages"
+#: The host planet is pinned: a fresh seed each run sometimes gave a coast
+#: with no island too small for the planet's cells (8 to 22% land, the land
+#: one mass), so none was the region's own to move.
+SEED = 555
 
 
 def _journey(atlas_page, worlds, before):
     from world import region_sculpt as rsc
     page = atlas_page.page
-    _region_world(atlas_page, BRIEF)
+    _region_world(atlas_page, BRIEF, seed=SEED)
     world_dir = next(path for path in worlds.iterdir() if path.is_dir() and path.name not in before)
     rid = page.evaluate("() => AtlasContinentMaps.instance.current().region")
     world_before = _elevation(world_dir)
     tiles_before = _tiles(world_dir, rid)
+    # The island Move island takes, found on the region as built (each undo
+    # below brings this ground back), so a region without one fails here.
+    islet = _islet(world_dir, rid)
     steps, sf, z_before, known = _painted(world_dir, rid)
     # A land cell near the middle of the painted step, in the viewer's cells.
     rows, cols = np.nonzero(known & (z_before > 20.0))
@@ -167,7 +177,7 @@ def _journey(atlas_page, worlds, before):
     assert np.array_equal(_elevation(world_dir), world_before)
     assert _tiles(world_dir, rid) == tiles_before
 
-    _move_an_island(page, world_dir, rid, world_before, tiles_before)
+    _move_an_island(page, world_dir, rid, world_before, tiles_before, islet)
 
 
 def _islet(world_dir, rid):
@@ -210,11 +220,11 @@ def _islet(world_dir, rid):
                 f"land {land.mean():.2f}, open sea {open_sea.mean():.3f}")
 
 
-def _move_an_island(page, world_dir, rid, world_before, tiles_before):
+def _move_an_island(page, world_dir, rid, world_before, tiles_before, islet):
     """Move island: an island only the region holds is picked up, dragged
     out to sea and applied as one world edit; the region shows it at its new
     place and the old site is sea. Undo takes it back."""
-    sf, island, (row, col), (sea_row, sea_col) = _islet(world_dir, rid)
+    sf, island, (row, col), (sea_row, sea_col) = islet
     if page.locator("#continent-sculpt").is_hidden():
         page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
