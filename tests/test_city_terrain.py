@@ -275,3 +275,29 @@ out({n,wet,placed:made.header.population.placed,districts:made.header.stats.dist
 """)
     assert result['n'] > 20 and result['wet'] == 0
     assert result['placed'] >= .85 * 1500 and result['districts'] >= 1 and result['water'] == 1
+
+
+def test_a_river_drawn_past_the_shore_ends_at_its_mouth():
+    result = run(WATER + """
+const ground=await import('./web/cartovox-city-art-ground.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const base=terrain.flatField({extent:[-1500,-1000,3000,2000],cellM:10,heightM:5});
+const sea={op:'water',kind:'sea',polygon:[[500,-3000],[3000,-3000],[3000,3000],[500,3000],[420,1000],[460,0],[420,-1000]]};
+const river={op:'river',line:[[-3000,-200],[-1200,-60],[0,0],[520,20]],width_m:45};
+const end=f=>f.water.find(w=>w.kind==='river').centreline.at(-1);
+const seaFirst=edit.applyTerrainEdits(base,[sea,river]),riverFirst=edit.applyTerrainEdits(base,[river,sea]);
+// The sea's floor past the shore is the sea's, not a channel cut on out over it.
+const floor=seaFirst.heightAt([505,20]);
+const ops=ground.paintGround(seaFirst,[],'plan','blocks',[-1500,-1000,1500,1000],{});
+const wet=ops.filter(op=>op.layer===styles.LAYERS.water);
+out({seaFirst:end(seaFirst),riverFirst:end(riverFirst),floor,
+ riverBeforeSea:wet.findIndex(op=>op.kind==='lines')<wet.findIndex(op=>op.kind==='polygons')});
+""")
+    # A river drawn 60 m on past the shore was painted out over the sea to a rounded end.
+    # It ends where it meets the shore (about x 459), carried on its width under the sea,
+    # whichever was drawn first, and is drawn under the sea, so its end is hidden.
+    for key in ('seaFirst', 'riverFirst'):
+        x = result[key][0]
+        assert 458 < x <= 460 + 46, result
+    assert result['floor'] <= -1.5, result
+    assert result['riverBeforeSea'], result

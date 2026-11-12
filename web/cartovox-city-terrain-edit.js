@@ -296,10 +296,13 @@ export function applyTerrainEdits(field,edits){
     break;
    }
    case 'river':case 'canal':{
-    const line=edit.reverse?[...edit.line].reverse():edit.line;
+    // Its channel is cut only as far as the shore of any sea or lake already drawn.
+    const drawn=edit.reverse?[...edit.line].reverse():edit.line;
+    const open=water.filter(b=>b.polygon&&(b.kind==='sea'||b.kind==='lake')).map(b=>b.polygon);
+    const line=open.length?endAtShore(drawn,open,0):drawn;
     const depth=edit.depth_m??Math.max(.8,Math.min(6,edit.width_m/15));
     carveChannel(ctx,line,edit.width_m,depth,edit.op==='canal');
-    water.push({id,kind:edit.op,source:'authored',centreline:line,width_m:edit.width_m,depth_m:depth,navigable:edit.width_m>=8,...(edit.name?{name:edit.name}:{})});
+    water.push({id,kind:edit.op,source:'authored',centreline:drawn,width_m:edit.width_m,depth_m:depth,navigable:edit.width_m>=8,...(edit.name?{name:edit.name}:{})});
     break;
    }
    case 'raise':case 'lower':{
@@ -363,8 +366,51 @@ export function applyTerrainEdits(field,edits){
  }
  const height=new Int16Array(h.length);
  for(let i=0;i<h.length;i++)height[i]=clamp(Math.round(h[i]*DM),-32768,32767);
+ // A river drawn on past the shore ends there (a little under the open water, so its
+ // mouth meets the shore): its course over the sea or a lake was drawn as river.
+ const open=water.filter(b=>b.polygon&&(b.kind==='sea'||b.kind==='lake')).map(b=>b.polygon);
+ if(open.length)water=water.map(b=>b.centreline&&(b.kind==='river'||b.kind==='canal')?{...b,centreline:endAtShore(b.centreline,open,b.width_m)}:b);
  return new TerrainField({cellM:field.cellM,cols:field.cols,rows:field.rows,origin:field.origin,height,
   water:water.map(cleanWaterBody),cliffs,provenance});
+}
+
+function insideRing(p,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+/* Where segment a-b first meets a ring's edge, as a share of the way from a (1 if not). */
+function firstCrossing(a,b,rings){
+ let best=1;
+ for(const ring of rings)for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const c=ring[j],d=ring[i],rx=b[0]-a[0],ry=b[1]-a[1],sx=d[0]-c[0],sy=d[1]-c[1],den=rx*sy-ry*sx;
+  if(Math.abs(den)<1e-12)continue;
+  const t=((c[0]-a[0])*sy-(c[1]-a[1])*sx)/den,u=((c[0]-a[0])*ry-(c[1]-a[1])*rx)/den;
+  if(t>=0&&t<=1&&u>=0&&u<=1&&t<best)best=t;
+ }
+ return best;
+}
+/**
+ * A river's line with the stretches at either end that run out over open water (`rings`,
+ * the sea's and lakes' outlines) cut off where it meets their shore, carried on `width`
+ * metres under the water so its mouth closes on the shore at any angle. A line wholly
+ * over the water, or never on it, is kept as it is.
+ */
+export function endAtShore(line,rings,width){
+ const wet=line.map(p=>rings.some(r=>insideRing(p,r)));
+ if(!wet[0]&&!wet[wet.length-1]||wet.every(Boolean))return line;
+ const cut=(pts,flags)=>{
+  if(!flags[flags.length-1])return pts;
+  let k=flags.length-1;
+  while(k>0&&flags[k])k--;
+  const a=pts[k],b=pts[k+1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,t=Math.min(1,firstCrossing(a,b,rings)+width/L);
+  return [...pts.slice(0,k+1),[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]];
+ };
+ const tail=cut(line,wet),tailWet=tail.map((p,i)=>i<tail.length-1?wet[i]:false);
+ return cut([...tail].reverse(),[...tailWet].reverse()).reverse();
 }
 
 /** Standing water with `polygon` made dry: each body it touches traced again. */

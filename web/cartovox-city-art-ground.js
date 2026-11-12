@@ -241,6 +241,25 @@ export function climateStyle(style,farming){
  return out;
 }
 
+/* A river's line with each end that lies in other water (its mouth, carried on under the
+   sea or a lake) drawn back by one and a half times its width. */
+function shortOfMouths(body,field){
+ let line=body.centreline;
+ const back=pts=>{
+  const end=pts[pts.length-1],other=field.water.find(w=>w!==body&&w.polygon&&w.kind!=='river'&&field.waterAt(end)===w);
+  if(!other)return pts;
+  let left=body.width_m*1.5,out=[...pts];
+  while(out.length>=2&&left>0){
+   const a=out[out.length-2],b=out[out.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(L>left){out[out.length-1]=[b[0]+(a[0]-b[0])*left/L,b[1]+(a[1]-b[1])*left/L];left=0;}
+   else{out.pop();left-=L;}
+  }
+  return out.length>=2?out:pts;
+ };
+ line=back(line);
+ return back([...line].reverse()).reverse();
+}
+
 /* The largest lake winter freezes over on the sheet, in square metres. */
 const FROZEN_MAX_M2=1.5e6;
 const ringArea=ring=>{let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-b[0]*a[1];}return Math.abs(s)/2;};
@@ -368,6 +387,17 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  }
  const polygons=field.water.filter(body=>body.polygon&&!iced(body)&&meets(boxOf(body.polygon),box)).map(body=>body.polygon);
  const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
+ // Rivers drawn as lines go under the sea and the lakes, so a river's mouth closes on
+ // the shore and the round end of its line is hidden under the open water. Before, a
+ // river drawn past the shore was painted out over the sea to a rounded end.
+ for(const body of lines){
+  const source={rings:[body.centreline]};
+  ops.push({layer:LAYERS.banks,kind:'lines',stroke:style.bank,width:body.width_m+8,minPx:2,cap:'round',source});
+  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.waterEdge,width:body.width_m+1.4,minPx:1.6,cap:'round',source});
+  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:body.width_m,minPx:1,cap:'round',legend:'water',source});
+  // Its deep middle stops short of a mouth, which is drawn over the open water.
+  if(body.width_m>8)ops.push({layer:LAYERS.waterDetail,kind:'lines',stroke:style.waterDeep,width:body.width_m*.45,minPx:.5,cap:'round',alpha:.6,source:{rings:[shortOfMouths(body,field)]}});
+ }
  if(polygons.length){
   const source={rings:polygons};
   ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});
@@ -387,13 +417,6 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.land,style.tree,.25),source:{rings:islands}});
    ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source:{rings:islands}});
   }
- }
- for(const body of lines){
-  const source={rings:[body.centreline]};
-  ops.push({layer:LAYERS.banks,kind:'lines',stroke:style.bank,width:body.width_m+8,minPx:2,cap:'round',source});
-  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.waterEdge,width:body.width_m+1.4,minPx:1.6,cap:'round',source});
-  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:body.width_m,minPx:1,cap:'round',legend:'water',source});
-  if(body.width_m>8)ops.push({layer:LAYERS.waterDetail,kind:'lines',stroke:style.waterDeep,width:body.width_m*.45,minPx:.5,cap:'round',alpha:.6,source});
  }
  return ops;
 }
