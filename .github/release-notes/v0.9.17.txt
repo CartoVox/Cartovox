@@ -1266,6 +1266,20 @@ This note grows as the work lands.
   the pointer and the profile under it updates as you go. With the depth
   view focused, the arrow keys move the line (Shift for bigger steps) and
   Enter shows its cross-section.
+- A small sculpt now redraws only the atlas plates it reaches. In Delta V15
+  a valley covering a few per cent of the world drew all twelve plates of
+  the example world again; now the plates on other continents are kept as
+  they were, and the rebuild finishes sooner.
+- Refreshing the atlas labels no longer makes the next sculpt redraw every
+  plate.
+- The time a rebuild review quotes now prices the plates at the world's own
+  finish: a Quick world with draft plates is no longer told "about 8-13 min"
+  for a rebuild that takes a minute and a half.
+- After a rename, the plates' names are redrawn even if you close the window
+  straight after saving; the redraw carries on in the background and
+  finishes on its own.
+- Roads away from a sculpt keep their rank (trunk road, spur or track) when
+  the area round the edit is rebuilt.
 
 ## Render Studio
 
@@ -2155,6 +2169,8 @@ This note grows as the work lands.
   maps where its city stands on the river, as on the World map.
 - A disc world's map build says "Disc map" from the moment it is queued,
   never "Region map" or the Tools' continents and regions.
+- The welcome tour's last panel now shows Bjornowold, the example world it
+  offers to build, instead of a plate from another world.
 
 ## Writing, lore and history
 
