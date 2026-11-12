@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from .manifest import load_manifest, read_json, read_shared_json
+from .read_cache import ReadCache
 
 
 def _roles(source: Mapping[str, Any]) -> tuple[list[str], list[dict]]:
@@ -112,6 +113,26 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
     (:data:`DRAWN_ROAD_PREFIX`), with ``drawn`` (the edit id), its ``name``
     if the author gave one and the places it ends at as ``roles``.
     """
+    from .freshness import stat_stamp
+    key = (os.path.realpath(world_dir), None if shape is None else tuple(int(n) for n in shape),
+           tuple(stat_stamp(os.path.join(world_dir, name)) for name in ROUTE_INPUTS))
+    routes = _ROUTES.get(key)
+    if routes is None:
+        routes = _transport_routes(world_dir, shape)
+        _ROUTES.put(key, routes)
+    return routes + saved_wall_routes(world_dir)
+
+
+#: The saved routes of the last worlds read, by the files they come from: a
+#: Compendium page, the cell inspector and the Sculptor ask for them per
+#: request, and naming and measuring them is a tenth of a second at Quick.
+#: Each caller gets its own copy.
+_ROUTES = ReadCache(64 * 1024 * 1024, max_entries=4)
+ROUTE_INPUTS = ("transport_source.json", "atlas_source.json", "world_config.json",
+                "world_summary.json", "world_data.npz")
+
+
+def _transport_routes(world_dir: str, shape: tuple[int, int] | None) -> list[dict[str, Any]]:
     from .transport_facts import read_transport_source, transport_records
     from types import SimpleNamespace
     compact = read_transport_source(world_dir)
@@ -184,7 +205,6 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
                 "endpoint_basis": "recorded" if isinstance(explicit, (list, tuple)) and len(explicit) == 2 else "legacy_inferred",
                 "source_name": fact_names.get((kind, index)),
             })
-    result.extend(saved_wall_routes(world_dir))
     return result
 
 

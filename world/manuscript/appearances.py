@@ -19,7 +19,9 @@ def books_text(world_dir: str) -> List[Dict[str, Any]]:
     from .books import list_book_text, list_manuscript
     books = []
     for book in list_manuscript(world_dir).get("books") or []:
-        chapters = [{**chapter, "scene_details": _scene_details(world_dir, book["id"], chapter.get("file"))}
+        # The book's manifest read once, not once a chapter.
+        scenes = _scene_details(world_dir, book["id"])
+        chapters = [{**chapter, "scene_details": scenes.get(chapter.get("file"), [])}
                     for chapter in list_book_text(world_dir, book["id"]).get("chapters") or []]
         books.append({"id": book["id"], "title": book.get("title") or book["id"], "chapters": chapters})
     return books
@@ -52,12 +54,15 @@ def appearances(world_dir: str, entry_id: str, name: str, aliases: Iterable[str]
             "scenes": sum(len(row["scenes"]) for row in rows)}
 
 
-def _scene_details(world_dir: str, book: str, chapter: str) -> List[Dict[str, Any]]:
-    """A chapter's scenes with their details, from the book's manifest."""
+def _scene_details(world_dir: str, book: str) -> Dict[Any, List[Dict[str, Any]]]:
+    """Each chapter's scenes with their details, by its file, from the
+    book's manifest (the first row of a file, as a search for it finds)."""
     from .storage import _book_dir, _load_manifest
     try:
         manifest = _load_manifest(_book_dir(world_dir, book))
     except Exception:  # a book being written to is read again next time
-        return []
-    row = next((item for item in manifest.get("chapters") or [] if item.get("file") == chapter), None)
-    return [scene for scene in (row or {}).get("scenes") or [] if isinstance(scene, dict)]
+        return {}
+    out: Dict[Any, List[Dict[str, Any]]] = {}
+    for row in manifest.get("chapters") or []:
+        out.setdefault(row.get("file"), [scene for scene in row.get("scenes") or [] if isinstance(scene, dict)])
+    return out
