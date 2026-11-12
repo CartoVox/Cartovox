@@ -235,6 +235,25 @@ def test_a_page_shows_its_neighbours_in_the_web_with_the_authors_ties_first(worl
     assert neighbourhood(str(world), page, ls.dossier(str(world), page))["edges"][0]["label"] == "taxes"
 
 
+def test_the_web_a_dossier_opens_with_is_read_again_only_when_its_inputs_change(world, monkeypatch):
+    import os
+    from world import relations_graph as rg
+    from world.manuscript.characters import create_character
+    built = []
+    graph = rg.graph
+    monkeypatch.setattr(rg, "graph", lambda world_dir: built.append(1) or graph(world_dir))
+    create_character(str(world), "Ada", {"parents": "Bran"})
+    first = rg.cached_graph(str(world))
+    assert rg.cached_graph(str(world)) is first and len(built) == 1
+    # A character page edited in place, as an editor open on the vault does.
+    page = world / "codex" / "characters" / "Ada.md"
+    folder_time = os.stat(page.parent).st_mtime_ns
+    page.write_text(page.read_text().replace("parents: Bran", "parents: Bran, Cael"))
+    os.utime(page.parent, ns=(folder_time, folder_time))
+    again = rg.cached_graph(str(world))
+    assert len(built) == 2 and any(node["name"] == "Cael" for node in again["nodes"])
+
+
 # ---------------------------------------------------------------------------
 # What changed since the rebuild
 # ---------------------------------------------------------------------------

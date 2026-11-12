@@ -169,6 +169,66 @@ def graph(world_dir: str) -> Dict[str, Any]:
 #: The most neighbours a page's own web shows: past this it is a hairball,
 #: and the whole web is a click away.
 MAX_NEIGHBOURS = 14
+#: The webs held for the dossiers opened since their inputs last changed,
+#: one per world folder, the newest few.
+_WEB_CACHE: Dict[str, Tuple[Any, Any, Dict[str, Any]]] = {}
+WEB_CACHE_WORLDS = 4
+
+
+def _files_stamp(folder: str, pattern: str = "") -> Tuple[Any, ...]:
+    """Each file of ``folder`` (ending in ``pattern``) by name, size and time:
+    a page edited in place in the vault changes it, as one added does."""
+    try:
+        with os.scandir(folder) as found:
+            rows = []
+            for item in found:
+                if item.is_file(follow_symlinks=False) and item.name.endswith(pattern):
+                    stat = item.stat(follow_symlinks=False)
+                    rows.append((item.name, stat.st_size, stat.st_mtime_ns))
+    except OSError:
+        return ()
+    return tuple(sorted(rows))
+
+
+def _web_stamp(root: str) -> Tuple[Any, ...]:
+    """Everything the web is read from, beside the gazetteer index: the
+    lore, the character pages, each import's report, records and
+    relationships, its merges and the ties the author drew."""
+    from .freshness import input_stamp
+    from .lore_import import ACTIVE
+    imported = os.path.join(root, ACTIVE)
+    batches = []
+    try:
+        with os.scandir(imported) as found:
+            names = sorted(item.name for item in found if item.name.startswith("lore-"))
+    except OSError:
+        names = []
+    for name in names:
+        batches.append((name, _files_stamp(os.path.join(imported, name, ".import"))))
+    return (input_stamp(root, ("world_lore.json", "lore_merges.json", "relations.json")),
+            _files_stamp(os.path.join(root, "codex", "characters"), ".md"), tuple(batches))
+
+
+def cached_graph(world_dir: str) -> Dict[str, Any]:
+    """:func:`graph`, read again only when one of its inputs changed.
+
+    A dossier opens with its page's own web, and the whole web was built for
+    each one: some 22 ms on a Quick world, most of it reading the world's
+    lore. The web is the same until the lore, a character page, an import or
+    a drawn tie changes, or the gazetteer index is built again."""
+    from .gazetteer import build_gazetteer_index
+    root = os.path.realpath(world_dir)
+    index = build_gazetteer_index(root)
+    stamp = _web_stamp(root)
+    held = _WEB_CACHE.get(root)
+    if held and held[0] == stamp and held[1] is index:
+        return held[2]
+    web = graph(root)
+    _WEB_CACHE.pop(root, None)
+    while len(_WEB_CACHE) >= WEB_CACHE_WORLDS:
+        _WEB_CACHE.pop(next(iter(_WEB_CACHE)))
+    _WEB_CACHE[root] = (stamp, index, web)
+    return web
 
 
 def _page_id(node_id: str) -> str:
@@ -196,7 +256,7 @@ def neighbourhood(world_dir: str, entry_id: str, dossier: Dict[str, Any]) -> Dic
         if row.get("relation") == "is this in the world" and row.get("id"):
             aliases.add(str(row["id"]))
     try:
-        web = graph(world_dir)
+        web = cached_graph(world_dir)
     except (OSError, ValueError, KeyError, TypeError):
         web = {"nodes": [], "edges": []}
     names = {row["id"]: row for row in web.get("nodes") or []}
