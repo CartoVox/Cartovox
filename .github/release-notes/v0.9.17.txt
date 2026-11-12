@@ -1397,6 +1397,15 @@ This note grows as the work lands.
 - Barrier islands and lagoons on region maps keep sensible heights. Some
   barrier islands used to stand hundreds of metres high beside their
   lagoons.
+- A large edit that rebuilds the whole world (a broad Raise, a new island, a
+  strait cut through a neck of land) now keeps every realm whose land is
+  still there, with its name and its capital. In Delta V15 such a rebuild
+  could end a realm that still held a few percent of the land, found a new
+  one elsewhere under the old realm's name, or move a capital to another
+  continent. A realm whose capital is gone takes the strongest town left on
+  its own land as its new capital, and the rebuild log names any realm it
+  could not keep and why: its land is gone, no town is left on it, or its
+  capital now stands with another realm's.
 
 ## Render Studio
 
