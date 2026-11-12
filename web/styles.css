@@ -1623,6 +1623,8 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
   height: 100%;
   cursor: crosshair;
+  /* Dragged, the probe follows the pointer; the page does not pan. */
+  touch-action: none;
 }
 .history-motion-arrow {
   fill: none;

@@ -267,6 +267,13 @@
       let eraKey = '';
       let probeSerial = 0;
       let probePoint = null;
+      // A probe dragged across the map: asked one at a time, the newest
+      // place waiting while one is on its way, and whether the press that
+      // just ended was answered on the way down (its click is not asked).
+      let probing = false;
+      let probeNext = null;
+      let probePressed = false;
+      let probePressHandled = false;
 
       const frame = () => context.frame || byId('history-frame');
       const historyId = () => history?.id || '';
@@ -553,9 +560,29 @@
           card.hidden = false;
         }
       }
-      function onFrameClick(event) {
+      /* The probe moved to (x, y) at once, the ground there read one
+         place at a time: a drag shows the ground under the pointer
+         without a queue of requests. */
+      async function followProbe(x, y) {
+        probePoint = { x, y };
+        drawOverlay();
+        if (probing) { probeNext = { x, y }; return; }
+        probing = true;
+        try {
+          await probeAt(x, y);
+        } finally {
+          probing = false;
+        }
+        const next = probeNext;
+        probeNext = null;
+        if (next) followProbe(next.x, next.y);
+      }
+
+      /* Where on the era's map (0..1 across and down, under the banner) a
+         pointer event falls, or null outside it. */
+      function framePoint(event) {
         const image = frame();
-        if (!image?.getBoundingClientRect || !image.naturalWidth) return;
+        if (!image?.getBoundingClientRect || !image.naturalWidth) return null;
         // The picture is contained in its box: find it inside the letterbox.
         const box = image.getBoundingClientRect();
         const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
@@ -565,8 +592,54 @@
         const top = box.top + (box.height - shownHeight) / 2;
         const x = (event.clientX - left) / shownWidth;
         const y = ((event.clientY - top) / scale - FRAME_BANNER) / (image.naturalHeight - FRAME_BANNER);
-        if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
-        probeAt(x, y);
+        if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return null;
+        return { x, y };
+      }
+
+      function onFrameClick(event) {
+        if (probePressHandled) { probePressHandled = false; return; }
+        const at = framePoint(event);
+        if (at) probeAt(at.x, at.y);
+      }
+
+      /* Pressed and dragged: the probe follows the pointer. */
+      function onFramePointerDown(event) {
+        if (event.button !== 0) return;
+        const at = framePoint(event);
+        if (!at) return;
+        probePressed = true;
+        probePressHandled = true;
+        event.target.setPointerCapture?.(event.pointerId);
+        event.preventDefault?.();
+        followProbe(at.x, at.y);
+      }
+
+      function onFramePointerMove(event) {
+        if (!probePressed) return;
+        const at = framePoint(event);
+        if (at) followProbe(at.x, at.y);
+      }
+
+      function onFramePointerUp() {
+        probePressed = false;
+      }
+
+      /* The arrow keys move the probe 2% of the map (Shift 10%) from where
+         it stands, or from the middle; Enter or Space reads it there. */
+      function onFrameKey(event) {
+        const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const from = probePoint || { x: 0.5, y: 0.5 };
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          followProbe(from.x, from.y);
+          return;
+        }
+        const step = steps[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const share = event.shiftKey ? 0.1 : 0.02;
+        followProbe(Math.min(1, Math.max(0, from.x + step[0] * share)),
+          Math.min(1, Math.max(0, from.y + step[1] * share)));
       }
 
       /* --- compare with another era ------------------------------------ */
@@ -682,6 +755,14 @@
         listen(byId('history-compare-split'), 'input', compare);
         listen(frame(), 'click', onFrameClick);
         listen(byId('history-frame-overlay'), 'click', onFrameClick);
+        for (const target of [frame(), byId('history-frame-overlay')]) {
+          listen(target, 'pointerdown', onFramePointerDown);
+          listen(target, 'pointermove', onFramePointerMove);
+          listen(target, 'pointerup', onFramePointerUp);
+          listen(target, 'pointercancel', onFramePointerUp);
+        }
+        listen(frame(), 'keydown', onFrameKey);
+        listen(frame(), 'dragstart', event => event.preventDefault());
         listen(frame(), 'load', drawOverlay);
         listen(byId('history-cycle-chart'), 'click', event => {
           const chart = byId('history-cycle-chart');

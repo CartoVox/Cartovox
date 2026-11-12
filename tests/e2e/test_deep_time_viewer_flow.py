@@ -43,6 +43,20 @@ def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas
     page.mouse.click(box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.55)
     expect(page.locator('#history-probe')).to_be_visible()
     expect(page.locator('#history-probe')).to_contain_text('Carried by plate')
+    # Dragged, the probe's marker follows the pointer at once; the arrow
+    # keys move it once the map has the focus.
+    marker = page.locator('#history-frame-overlay .history-probe-marker')
+    before = marker.get_attribute('cx')
+    x0, y0 = box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.55
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    page.mouse.move(x0 + box['width'] * 0.08, y0, steps=4)
+    assert float(marker.get_attribute('cx')) > float(before)
+    page.mouse.up()
+    page.locator('#history-frame').focus()
+    with page.expect_request(lambda request: '/era/' in request.url and 'x=' in request.url):
+        page.keyboard.press('ArrowLeft')
+    expect(page.locator('#history-probe')).to_contain_text('Carried by plate')
 
     # Another view swaps the picture; comparing shows the divider.
     with page.expect_response('**/view/rock-age') as view:
