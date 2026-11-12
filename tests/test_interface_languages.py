@@ -196,6 +196,32 @@ def test_a_key_with_its_context_reads_as_the_word_alone_in_english():
     assert values['en']['Plates|tectonic']=='Plates' and values['de']['Plates|tectonic']!=values['de']['Plates']
 
 
+def test_an_attribute_may_name_its_key_with_a_context():
+    # data-i18n-title="Plates|tectonic" says the tectonic word in a title;
+    # without it the attribute is read from its own words (the atlas word),
+    # and words a script wrote since are not replaced by the named key.
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const element=(attrs)=>({nodeType:1,childNodes:[],attrs,closest:()=>null,
+        hasAttribute(name){return name in this.attrs;},getAttribute(name){return name in this.attrs?this.attrs[name]:null;},
+        setAttribute(name,value){this.attrs[name]=String(value);},removeAttribute(name){delete this.attrs[name];}});
+      const named=element({'data-i18n-attrs':'title','title':'Plates','data-i18n-title':'Plates|tectonic'});
+      const plain=element({'data-i18n-attrs':'title aria-label','title':'Seed','aria-label':'Plates','data-i18n-title':'Plates|tectonic'});
+      const all=[named,plain],body=element({});body.querySelectorAll=()=>all;
+      const doc={documentElement:{},body,getElementById:()=>null,querySelectorAll:()=>all};
+      const messages={'Plates':'Tafeln','Plates|tectonic':'Platten','Seed':'Startwert'};
+      const win={document:doc,localStorage:{},queueMicrotask,
+        AtlasAppSettings:{STORAGE_KEY:'k',read:()=>({appearance:{language:'de'}})},
+        fetch:async()=>({ok:true,text:async()=>JSON.stringify({locale:'de',messages})}),
+        MutationObserver:class{observe(){}},addEventListener(){},dispatchEvent(){},CustomEvent:class{}};
+      ui.install(win);
+      setTimeout(()=>process.stdout.write(JSON.stringify([named.attrs.title,plain.attrs.title,plain.attrs['aria-label']])),50);
+    """)
+    assert result==['Platten','Startwert','Tafeln']
+    keys=language_tool().marked_keys('<i title="Plates" data-i18n-title="Plates|tectonic" data-i18n-attrs="title"></i>')
+    assert keys==[('title','Plates|tectonic')]
+
+
 def test_english_with_a_sign_is_filed_under_its_sign_placeholder():
     # A message holds no markup, so "Very low (<5%)" is the catalogue's
     # "Very low ({lt}5%)": the reader sees the sign, English is unchanged,

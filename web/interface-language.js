@@ -64,13 +64,19 @@
       nodes.forEach(node=>{if(node!==target && node.nodeValue.trim()) node.nodeValue='';});
       record.text={key,applied:nodes.map(node=>node.nodeValue).join('')};element.lang=Object.hasOwn(messages,key)?language:'en';
     }
+    // An attribute is read from its own words, or from the key its
+    // data-i18n-<name> names, so a word with a context ("Plates|tectonic")
+    // can be a title too. The named key holds only while the attribute
+    // still says that key's English: words a script has since written win.
     function attributes(element) {
       let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
       for(const name of (element.getAttribute('data-i18n-attrs')||'').split(' ')) {
         if(!['aria-label','title','placeholder','alt'].includes(name) || !element.hasAttribute(name)) continue;
         const current=element.getAttribute(name),saved=record.attrs.get(name);
+        const declared=element.getAttribute('data-i18n-'+name);
         const legacy=saved && [...history.values()].some(values=>values[saved.key]===current);
-        const key=saved && (current===saved.applied || legacy)?saved.key:current;
+        const fresh=declared && current===english(declared)?declared:current;
+        const key=saved && (current===saved.applied || legacy)?saved.key:fresh;
         const result=translated(key);if(current!==result) element.setAttribute(name,result);
         record.attrs.set(name,{key,applied:result});
         if(Object.hasOwn(messages,key)) element.lang=language;

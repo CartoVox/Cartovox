@@ -120,6 +120,11 @@ def marked_keys(source):
     keys+=[('data-i18n',html.unescape(a or b)) for a,b in MARKED.findall(source)]
     for match in OPENING.finditer(source):
         for name in match.group(1).split():
+            # data-i18n-title="Plates|tectonic" names the attribute's key.
+            declared=re.search(r'\sdata-i18n-'+re.escape(name)+r'="([^"$]*)"',match.group(0))
+            if declared:
+                keys.append((name,html.unescape(declared.group(1))))
+                continue
             value=re.search(r'\b'+re.escape(name)+r'="([^"]*)"',match.group(0))
             if value and '${' not in value.group(1):keys.append((name,html.unescape(value.group(1))))
     return [(kind,key) for kind,key in keys if key.strip()]
