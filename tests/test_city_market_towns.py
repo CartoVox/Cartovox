@@ -462,3 +462,16 @@ out({rows,placed:g.header.population.placed});
     big = [r for r in result['rows'] if r['area'] >= 3000]
     assert big and all(r['houses'] >= 3 and r['use'] <= .6 * r['area'] and r['biggest'] <= 2400 for r in big), result
     assert result['placed'] == 3000, result
+
+
+def test_a_city_park_is_a_few_hectares_not_a_whole_outer_district():
+    result = run("""
+const districts=await import('./web/cartovox-city-districts.js');
+const at=(id,area_m2)=>districts.autoType({id,era:2,edge:.3,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0,area_m2},{eras:[{},{},{},{}],lastWalled:-1,population:80000,industryAllowed:true});
+let id=null;for(let n=0;n<5000&&!id;n++){const t=`d${n.toString(36)}`;if(at(t,60000)==='park')id=t;}
+out({id,big:id&&at(id,800000),cap:districts.PARK_MAX_M2});
+""")
+    # A coastal capital of 80,000 had an outer district of 80 hectares laid out as one
+    # wood with paths, more ground than its old town: a park now takes a district of up
+    # to twenty hectares, and a bigger one is houses.
+    assert result['id'] and result['big'] not in (None, 'park') and result['cap'] == 200000, result

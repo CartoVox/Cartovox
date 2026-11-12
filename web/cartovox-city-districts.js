@@ -33,6 +33,8 @@ export const VERGE_M=1;
 export const CEMETERY_MAX_M2=120000;
 /** The most ground a farm district takes (on the city's rim; larger is suburb). */
 export const FARM_MAX_M2=400000;
+/** The most ground a district is laid out as a park on (larger is houses). */
+export const PARK_MAX_M2=200000;
 /** Below this many people a town's districts are its centre, its waterside and houses. */
 export const SMALL_TOWN=8000;
 
@@ -256,7 +258,9 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
  if(d.era===1&&h%9===0)return 'civic';
  if(d.era===1&&h%9===1)return 'temple';
  if(population>=200000&&d.era===1&&h%13===2)return 'university';
- if(d.era>=2&&h%19===3)return 'park';
+ // A park is a few hectares of a city's newer ground: a coastal capital of 80,000 had
+ // a whole outer district of 80 hectares as a wood with paths, more than its old town.
+ if(d.era>=2&&h%19===3&&d.area_m2<=PARK_MAX_M2)return 'park';
  // A city's burial ground is a few hectares at its edge: a whole outer district of fifty
  // hectares of graves (a city of 60,000 had one) is houses, as its neighbours are.
  if(d.edge>.2&&h%17===4&&d.area_m2<=CEMETERY_MAX_M2)return 'cemetery';
