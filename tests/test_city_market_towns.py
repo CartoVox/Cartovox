@@ -120,6 +120,22 @@ out(out_);
         assert any(abs((b - bearing + 180) % 360 - 180) < 35 for b in result), result
 
 
+def test_an_island_capital_stands_on_an_island_that_holds_it():
+    result = run("""
+const g=await city.generateCity({version:1,recipe:recipeFor(60000,{seed:105,waterSystem:{version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30},
+ settlement:{name:'Kerys',population:60000,capital:true,port:true,temple:true,plaza:true,trade:true}})});
+const foot=g.header.plan.footprint,[ex,ey,ew,eh]=g.header.frame.extent;
+let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+for(const r of foot)for(const p of r){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+out({placed:g.header.population.placed,span:Math.max(x1-x0,y1-y0),sheet:Math.max(ew,eh),ranOut:g.header.diagnostics.some(d=>/ran out/.test(d))});
+""", timeout=300)
+    # Walk: an island capital of 60,000 had an island laid as a coast's water is, room for
+    # 49,686, and strung the rest along its causeway: a footprint 9 km long and a sheet of
+    # 7 by 9.8 km with the city in one corner. Its island now holds it.
+    assert not result['ranOut'] and result['placed'] >= 59900, result
+    assert result['span'] < 3000 and result['sheet'] < 3500, result
+
+
 def test_an_island_town_is_built_down_to_its_shore_all_round_with_a_causeway_in():
     result = run("""
 const geom=await import('./web/cartovox-settlement-geom.js'),tiles=await import('./web/cartovox-city-tiles.js');

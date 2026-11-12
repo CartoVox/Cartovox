@@ -423,7 +423,11 @@ function siteWater(recipe,half,radius){
  const bearing=surface==='coast'&&waterPlan.surface!=='coast'?b.oceanBearing:waterPlan.bearingDeg;
  const relief=Number(recipe.worldContext?.evidence?.regional_relief_m);
  const site=planSite(recipe,{...waterPlan,surface,bearingDeg:bearing},{seed:recipe.seed,relief:Number.isFinite(relief)?relief:null,sheetHalf:half});
- const at=site?.at(radius,'organic');
+ // An island holds the city: laid at its built reach (planSite puts the shore at 0.9 of
+ // the radius it is given) and a margin for its quays and streets. Laid as a coast's water
+ // is, an island capital of 60,000 had ground for 49,686 and strung the rest along its
+ // causeway for nine kilometres.
+ const at=site?.at(site.island?radius*ISLAND_CITY_REACH:radius,'organic');
  // A braided river keeps its bars and islands (its channel is split round them).
  const bars=(at?.bars||[]).filter(bar=>!bar.lake&&bar.points?.length>=3);
  const rings=list=>list.map(bar=>bar.points.map(p=>[p[0],p[1]]));
@@ -451,6 +455,8 @@ function widerFlat(ring){
 /* Water narrower than this on average, and no smaller than a short reach of river, is a
    stream: its quays are set back on the bank. */
 const STREAM_WIDTH_M=40,STREAM_MIN_AREA_M2=20000;
+/* How much wider than the city's built reach its island is laid (siteWater). */
+const ISLAND_CITY_REACH=1.45;
 
 /* A water body as a polygon (a river line becomes its two banks). */
 function bodyRing(body){
