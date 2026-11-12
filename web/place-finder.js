@@ -17,6 +17,7 @@
     const dialog = () => doc.getElementById('place-finder');
     const listeners = [];
     let initialized = false, world = null, catalog = null, saved = null, loading = false, saving = false;
+    let typingTimer = null;
     let generation = 0, saveGeneration = 0, criteria = {}, selection = new Map(), selectedList = '', mode = 'results', page = 0;
     const current = token => token === generation && world === state.activeWorldId && dialog().open;
     const status = message => { node('status').textContent = t(message); };
@@ -191,6 +192,16 @@
         }
       }
     }
+    function filterAsTyped() {
+      globalThis.clearTimeout(typingTimer);
+      typingTimer = globalThis.setTimeout(() => {
+        typingTimer = null;
+        if (!dialog().open) return;
+        try { criteria = readCriteria(); }
+        catch (error) { status(error.message); return; }
+        page = 0; mode = 'results'; render({resetScroll: true});
+      }, 250);
+    }
     function listen(target, type, fn) { target.addEventListener(type, fn); listeners.push(() => target.removeEventListener(type, fn)); }
     function init() {
       if (initialized) return; initialized = true;
@@ -220,6 +231,9 @@
         }
         catch (error) { status(error.message); }
       });
+      // The matches follow the fields as they are typed: a name filtered
+      // nothing until Find places was pressed (fresh-eyes walk, Delta V16).
+      listen(node('filters'), 'input', filterAsTyped);
       listen(node('clear'), 'click', () => { criteria = {}; fillCriteria(); page = 0; mode = 'results'; if (catalog) options(); render({resetScroll: true}); });
       for (const tab of ['results', 'shortlist']) listen(node(`${tab}-tab`), 'click', () => { mode = tab; page = 0; render({resetScroll: true}); });
       for (const [id, delta] of [['previous', -1], ['next', 1]]) listen(node(id), 'click', () => { page += delta; render({resetScroll: true}); node('count').focus(); });
@@ -254,7 +268,7 @@
       listen(node('cancel-delete'), 'click', () => { node('confirm-delete').hidden = true; node('delete').focus(); });
       listen(node('confirm-delete-button'), 'click', () => mutate('delete'));
     }
-    function dispose() { generation += 1; saveGeneration += 1; for (const remove of listeners.splice(0)) remove(); initialized = false; }
+    function dispose() { globalThis.clearTimeout(typingTimer); generation += 1; saveGeneration += 1; for (const remove of listeners.splice(0)) remove(); initialized = false; }
     return {init, dispose, open};
   }
   return {create};
