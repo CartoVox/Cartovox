@@ -102,10 +102,11 @@
 </main>
 <main id="table-play" class="table-player-play" hidden>
   <div id="tabletop-board" tabindex="0" aria-label="Encounter map. Drag to pan, scroll or use the buttons to zoom. Drag your token to move it when the game master allows." data-i18n-attrs="aria-label">
-    <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Encounter map" data-i18n-attrs="alt" draggable="false"><div id="tabletop-tokens"></div><div id="tabletop-pings" aria-hidden="true"></div></div>
+    <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Encounter map" data-i18n-attrs="alt" draggable="false"><div id="tabletop-pins"></div><div id="tabletop-tokens"></div><div id="tabletop-pings" aria-hidden="true"></div></div>
   </div>
   <section class="table-player-bar" aria-label="Your table" data-i18n-attrs="aria-label">
     <p id="table-turn" class="table-player-turn"></p>
+    <ol id="tabletop-player-order" aria-label="Turn order" data-i18n-attrs="aria-label"></ol>
     <div class="btn-row table-player-tools">
       <button type="button" id="table-ping" class="btn btn-secondary" aria-pressed="false" data-i18n="Ping the map">Ping the map</button>
       <button type="button" id="table-zoom-out" class="btn btn-ghost" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
@@ -118,5 +119,6 @@
     <p id="table-company" class="side-note"></p>
   </section>
 </main>
+<section id="tabletop-player-note" hidden aria-live="polite"><button type="button" id="table-note-close" class="btn btn-ghost btn-sm" data-panel-close aria-label="Close note" data-i18n-attrs="aria-label">×</button><h2 id="tabletop-player-note-title"></h2><p id="tabletop-player-note-text"></p></section>
 <p id="table-status" class="table-player-status" role="status" aria-live="polite"></p>
 </body></html>

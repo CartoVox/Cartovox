@@ -595,7 +595,7 @@ class TableHandler(BaseHTTPRequestHandler):
         invitation.player(player)
         table = invitation.table()
         steps = invite.fog_steps(table)
-        key = json.dumps([table['render_key'], steps], sort_keys=True)
+        key = invite.picture_key(table)
         with invitation.render_lock:
             if invitation.picture[0] != key:
                 if invitation.base[0] != table['render_key']:
@@ -605,7 +605,7 @@ class TableHandler(BaseHTTPRequestHandler):
                     if not isinstance(response, BinaryResponse):
                         return self._refuse('The map could not be drawn', 503)
                     invitation.base = (table['render_key'], response.body)
-                invitation.picture = (key, invite.bake(invitation.base[1], steps))
+                invitation.picture = (key, invite.bake(invitation.base[1], steps, table))
             body = invitation.picture[1]
         self._send(200, body, 'image/png')
 

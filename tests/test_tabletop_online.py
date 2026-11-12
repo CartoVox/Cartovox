@@ -213,6 +213,35 @@ def test_the_picture_carries_the_fog_and_the_code_reads_back(library):
     assert status['url'] in read
 
 
+def test_online_players_see_drawings_under_their_fog_and_the_rest_of_the_table(library):
+    from PIL import Image
+    identifier = table_with_secrets()
+    # A stroke across the revealed corner and on into the fog.
+    act(identifier, 'draw', drawing=dict(points=[[5, 10], [95, 10]], color='#ff0000', width=12))
+    act(identifier, 'pin', pin=dict(title='Warning', text='Turn back', x=30, y=30, shown=True))
+    act(identifier, 'pin', pin=dict(title='Trap', text='GM only', x=35, y=35))
+    act(identifier, 'token', token=table.read(identifier)['state']['tokens'][0] | dict(max_hp=18, show_health=True))
+    status = lan.command(identifier, {'action': 'open'})
+    cookie = joined(status['url'])
+    code, _, body = request(status['url'] + 'map.png', cookie=cookie)
+    picture = Image.open(io.BytesIO(body)).convert('RGB')
+    w, h = picture.size
+    red, green, blue = picture.getpixel((int(w * .2), int(h * .1)))
+    assert red > 200 and green < 60 and blue < 60
+    assert picture.getpixel((int(w * .8), int(h * .1))) == invite.FOG
+    code, _, body = request(status['url'] + 'state', cookie=cookie)
+    view = json.loads(body)
+    assert [row['title'] for row in view['table']['state']['pins']] == ['Warning']
+    assert view['table']['state']['tokens'][0]['health'] == 50 and 'hp' not in view['table']['state']['tokens'][0]
+    before = view['picture']
+    act(identifier, 'draw-clear')
+    code, _, body = request(status['url'] + 'state', cookie=cookie)
+    assert json.loads(body)['picture'] != before
+    table.point(identifier, 'composition', None, 40, 40)
+    code, _, body = request(status['url'] + 'state', cookie=cookie)
+    assert [(row['x'], row['y']) for row in json.loads(body)['table']['pointer']] == [(40, 40)]
+
+
 def test_the_desk_reaches_the_invitation_only_through_its_authoring_route(library):
     identifier = table_with_secrets()
     assert ('GET', '/api/scenes/{scene_id}/tabletop/invite') in SCENE_ROUTES

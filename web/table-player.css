@@ -15,6 +15,10 @@
 .table-player .tabletop-quick-dice { flex-wrap: wrap; }
 .table-player .tabletop-token.can-move { pointer-events: auto; cursor: grab; }
 .table-player .tabletop-token.is-mine { outline: 3px solid var(--tabletop-selection); outline-offset: 3px; }
+.table-player .tabletop-pin { pointer-events: auto; cursor: pointer; }
+.table-player #tabletop-player-order { margin-bottom: var(--space-3); }
+.table-player #tabletop-player-note { pointer-events: auto; padding-right: var(--space-6); }
+.table-player #table-note-close { position: absolute; top: var(--space-1); right: var(--space-1); }
 .table-player-status { margin: 0; padding: var(--space-2) var(--space-4); background: var(--bg); border-top: 1px solid var(--line); font-size: var(--text-base); color: var(--ink-2); }
 .table-player-status:empty { display: none; }
 }

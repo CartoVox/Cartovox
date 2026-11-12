@@ -74,16 +74,79 @@ def fog_steps(table):
     return table['state']['fog']
 
 
-def bake(png, steps):
+def picture_key(table):
+    """What the players' picture is drawn from: the map, its fog, and the
+    areas and pen strokes drawn under the fog."""
+    state = table['state']
+    return json.dumps([table['render_key'], fog_steps(table), state['templates'], state['drawings']], sort_keys=True)
+
+
+def _marks(picture, table):
+    """The placed areas and the pen strokes, drawn on the map as the local
+    player window draws them (web/tabletop.js drawTemplates, drawDrawings)."""
+    from PIL import Image, ImageDraw, ImageFont
+    width, height = picture.size
+    state = table['state']
+    layer = Image.new('RGBA', picture.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    cell = width / max(1, table['grid']['columns'])
+    outline = max(2, round(width / 400))
+    for row in state['templates']:
+        shape = tabletop._area_outline(row, width, height, cell)
+        if not shape:
+            continue
+        colour = tuple(int(row['color'][i:i + 2], 16) for i in (1, 3, 5))
+        style = dict(fill=colour + (64,), outline=colour + (255,), width=outline)
+        if shape['type'] == 'circle':
+            r = shape['radius']
+            draw.ellipse([shape['x'] - r, shape['y'] - r, shape['x'] + r, shape['y'] + r], **style)
+        elif shape['type'] == 'rectangle':
+            draw.rectangle([shape['x'], shape['y'], shape['x'] + shape['width'], shape['y'] + shape['height']], **style)
+        else:
+            flat = shape['points']
+            draw.polygon(list(zip(flat[::2], flat[1::2])), **style)
+        if row['label']:
+            # Written in the middle: a circle's centre, a square's middle,
+            # halfway along a cone or a line (web/tabletop.js areaMiddle).
+            if shape['type'] == 'circle':
+                middle = (shape['x'], shape['y'])
+            elif shape['type'] == 'rectangle':
+                middle = (shape['x'] + shape['width'] / 2, shape['y'] + shape['height'] / 2)
+            else:
+                middle = ((row['x'] + row['to_x']) / 200 * width, (row['y'] + row['to_y']) / 200 * height)
+            size = max(14, round(cell / 1.8))
+            try:
+                font = ImageFont.load_default(size)
+            except TypeError:  # an older Pillow has one size only
+                font = ImageFont.load_default()
+            draw.text(middle, row['label'], font=font, anchor='mm', fill=(255, 255, 255, 255),
+                      stroke_width=max(2, size // 6), stroke_fill=(16, 20, 29, 255))
+    for row in state['drawings']:
+        colour = tuple(int(row['color'][i:i + 2], 16) for i in (1, 3, 5)) + (255,)
+        pen = max(1, round(row['width'] * width / 400))
+        points = [(x / 100 * width, y / 100 * height) for x, y in row['points']]
+        if len(points) > 1:
+            draw.line(points, fill=colour, width=pen, joint='curve')
+        for x, y in (points[0], points[-1]):
+            # Round ends, as the desk's pen draws them.
+            draw.ellipse([x - pen / 2, y - pen / 2, x + pen / 2, y + pen / 2], fill=colour)
+    return Image.alpha_composite(picture.convert('RGBA'), layer).convert('RGB')
+
+
+def bake(png, steps, table=None):
     """Paint the opaque player fog into the picture itself.
 
     The local player window paints fog on a canvas over the full map, which is
     fine on the game master's own screen. A player's own device could lift
-    that canvas, so the online picture carries the fog in its pixels.
+    that canvas, so the online picture carries the fog in its pixels. With
+    ``table`` (the players' projection), its areas and pen strokes are drawn
+    under that fog, so the players see them only where they have explored.
     """
     from PIL import Image, ImageDraw
     with Image.open(io.BytesIO(png)) as source:
         picture = source.convert('RGB')
+    if table is not None:
+        picture = _marks(picture, table)
     width, height = picture.size
     mask = Image.new('L', picture.size, 255)
     draw = ImageDraw.Draw(mask)
@@ -210,8 +273,7 @@ class Invitation:
     def view(self, player_id):
         row = self.player(player_id)
         table = self.table()
-        steps = fog_steps(table)
-        picture = hashlib.sha256(json.dumps([table['render_key'], steps], sort_keys=True).encode()).hexdigest()[:24]
+        picture = hashlib.sha256(picture_key(table).encode()).hexdigest()[:24]
         visible = {t['id'] for t in table['state']['tokens']}
         token = row['token'] if row['token'] in visible else None
         return dict(table=table, picture=picture, moves=self.moves,

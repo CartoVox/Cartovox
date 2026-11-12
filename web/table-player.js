@@ -6,7 +6,8 @@
   'use strict';
   const node = id => document.getElementById(id);
   const board = node('tabletop-board'), sheet = node('tabletop-sheet'), image = node('tabletop-map');
-  const seenPings = new Set();
+  const seenPings = new Set(), seenNotes = new Set();
+  let noteCard = null, notesKnown = false, noteTimer = null;
   let messages = {}, view = null, picture = '', stream = null, pinging = false, drag = null;
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, fitted = false, ended = false;
   const t = (key, values = {}) => (Object.hasOwn(messages, key) ? messages[key] : key)
@@ -72,7 +73,74 @@
       el.textContent = row.label.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
       el.title = row.label + (row.conditions.length ? ' · ' + row.conditions.map(item => item.rounds ? t('{name} ({rounds})', item) : item.name).join(', ') : ''); el.setAttribute('aria-label', mine ? t('{name} · your token', {name: row.label}) : row.label);
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = row.label;
-      el.append(label); layer.append(el);
+      el.classList.toggle('is-defeated', Boolean(row.defeated));
+      el.append(label);
+      // A health bar only for a token whose health the game master shares,
+      // as a share of its maximum (world/tabletop.py _player_token).
+      if (row.health !== undefined) {
+        const bar = document.createElement('span'); bar.className = 'tabletop-token-hp';
+        bar.dataset.health = row.health <= 0 ? 'down' : row.health <= 50 ? 'bloodied' : 'healthy';
+        bar.style.setProperty('--hp', row.health + '%');
+        el.append(bar);
+      }
+      layer.append(el);
+    }
+  }
+  /* The notes the game master has shown: a pin to tap and read again, and
+     the newest opens by itself, as on the table's player window. */
+  function drawPins() {
+    const layer = node('tabletop-pins'); layer.replaceChildren();
+    const pins = view.table.state.pins || [];
+    for (const row of pins) {
+      const el = document.createElement('button'); el.type = 'button';
+      el.className = 'tabletop-pin'; el.dataset.pin = row.id; el.textContent = row.title;
+      el.style.left = row.x + '%'; el.style.top = row.y + '%';
+      el.addEventListener('pointerdown', event => event.stopPropagation());
+      el.addEventListener('click', () => openNote(row.id));
+      layer.append(el);
+    }
+    for (const id of [...seenNotes]) if (!pins.some(row => row.id === id)) seenNotes.delete(id);
+    const fresh = pins.filter(row => !seenNotes.has(row.id));
+    fresh.forEach(row => seenNotes.add(row.id));
+    if (notesKnown && fresh.length) openNote(fresh[fresh.length - 1].id);
+    notesKnown = true;
+    drawNote();
+  }
+  function openNote(id) {
+    noteCard = id; clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {noteCard = null; drawNote();}, 60000);
+    drawNote();
+  }
+  function drawNote() {
+    const note = (view?.table.state.pins || []).find(row => row.id === noteCard);
+    node('tabletop-player-note').hidden = !note;
+    if (note) {node('tabletop-player-note-title').textContent = note.title; node('tabletop-player-note-text').textContent = note.text;}
+  }
+  /* The game master pointing at a place, for a few seconds. */
+  function drawPointers() {
+    const layer = node('tabletop-pings');
+    for (const row of view.table.pointer || []) {
+      if (seenPings.has(row.id)) continue;
+      seenPings.add(row.id);
+      const ping = document.createElement('span'); ping.className = 'tabletop-ping is-pointer';
+      ping.style.left = row.x + '%'; ping.style.top = row.y + '%';
+      const label = document.createElement('span'); label.textContent = t('Game master'); ping.append(label);
+      layer.append(ping); setTimeout(() => ping.remove(), 4000);
+    }
+  }
+  /* The turn order as the players may know it: the tokens they can see, a
+     group once, the one acting marked, no initiative numbers. */
+  function drawOrder() {
+    const state = view.table.state, order = node('tabletop-player-order'); order.replaceChildren();
+    for (const slot of state.round ? state.order || [] : []) {
+      const rows = slot.map(id => state.tokens.find(row => row.id === id)).filter(Boolean);
+      if (!rows.length) continue;
+      const labels = [...new Set(rows.map(row => row.label))];
+      const li = document.createElement('li');
+      li.textContent = labels.length === 1 && rows.length > 1 ? t('{name} ×{count}', {name: labels[0], count: rows.length}) : labels.join(', ');
+      li.classList.toggle('is-active', slot.includes(state.active));
+      li.classList.toggle('is-defeated', rows.every(row => row.defeated));
+      order.append(li);
     }
   }
   function drawPings() {
@@ -98,7 +166,7 @@
   }
   async function show(value) {
     view = value; screen('table-play');
-    drawTokens(); drawPings(); drawInfo();
+    drawTokens(); drawPins(); drawPings(); drawPointers(); drawOrder(); drawInfo();
     if (value.picture !== picture) {
       picture = value.picture;
       const next = new Image(), wanted = picture;
@@ -156,6 +224,7 @@
     pinging = !pinging; node('table-ping').setAttribute('aria-pressed', String(pinging));
     status(pinging ? 'Tap the map to ping a place.' : '');
   });
+  node('table-note-close').addEventListener('click', () => {noteCard = null; clearTimeout(noteTimer); drawNote();});
   node('table-fit').addEventListener('click', fit);
   node('table-zoom-in').addEventListener('click', () => zoomAt(1.25));
   node('table-zoom-out').addEventListener('click', () => zoomAt(.8));
