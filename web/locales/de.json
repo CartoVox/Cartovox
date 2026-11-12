@@ -28618,6 +28618,7 @@
     "{standing} of {total} buildings standing, about {people} people.": "{standing} von {total} Gebäuden stehen, etwa {people} Menschen.",
     "{state} · {range} m range": "{state} · {range} m Tidenhub",
     "{step} · {percent}% · {seconds}s elapsed.": "{step} · {percent} % · {seconds} s vergangen.",
+    "{step}. Saved with this world, in the list below.": "{step}. Mit dieser Welt gespeichert, in der Liste unten.",
     "{step}. Written to renders/{name} beside this world.": "{step}. Nach renders/{name} neben dieser Welt geschrieben.",
     "{storm} over the fields": "{storm} über den Feldern",
     "{storm} {km} km away, winds {wind} m/s": "{storm}, {km} km entfernt, Wind {wind} m/s",

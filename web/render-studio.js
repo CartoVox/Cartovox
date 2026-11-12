@@ -882,8 +882,21 @@
             stopPolling();
             bundleBusy(false);
             progress.textContent = job.status === 'completed'
-              ? t('{step}. Written to renders/{name} beside this world.', {step, name: job.name})
+              ? t('{step}. Saved with this world, in the list below.', {step})
               : (job.error || t('The render failed.'));
+            // The bundle's own download where the author is already looking,
+            // rather than a folder name (renders/full-4096px-<hash>) inside a
+            // world folder they cannot open from the app.
+            if (job.status === 'completed' && job.name && doc.createElement) {
+              const download = doc.createElement('a');
+              download.className = 'btn btn-ghost btn-sm';
+              download.textContent = t('Download .zip');
+              download.href = `/api/worlds/${encodeURIComponent(worldId)}`
+                + `/render-studio/download?name=${encodeURIComponent(job.name)}`;
+              if (context.url) download.href = context.url(download.getAttribute('href') || download.href);
+              download.download = '';
+              progress.append(' ', download);
+            }
             const renders = await loadList(worldId);
             if (job.status === 'completed') {
               const finished = renders.find(entry => entry.name === job.name);

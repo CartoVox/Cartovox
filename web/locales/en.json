@@ -28618,6 +28618,7 @@
     "{standing} of {total} buildings standing, about {people} people.": "{standing} of {total} buildings standing, about {people} people.",
     "{state} · {range} m range": "{state} · {range} m range",
     "{step} · {percent}% · {seconds}s elapsed.": "{step} · {percent}% · {seconds}s elapsed.",
+    "{step}. Saved with this world, in the list below.": "{step}. Saved with this world, in the list below.",
     "{step}. Written to renders/{name} beside this world.": "{step}. Written to renders/{name} beside this world.",
     "{storm} over the fields": "{storm} over the fields",
     "{storm} {km} km away, winds {wind} m/s": "{storm} {km} km away, winds {wind} m/s",

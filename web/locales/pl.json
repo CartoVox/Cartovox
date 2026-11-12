@@ -28618,6 +28618,7 @@
     "{standing} of {total} buildings standing, about {people} people.": "Stoi {standing} z {total} budynków, około {people} osób.",
     "{state} · {range} m range": "{state} · zakres {range} m",
     "{step} · {percent}% · {seconds}s elapsed.": "{step} · {percent}% · upłynęło {seconds} s.",
+    "{step}. Saved with this world, in the list below.": "{step}. Zapisano z tym światem, na liście poniżej.",
     "{step}. Written to renders/{name} beside this world.": "{step}. Zapisano w renders/{name} obok tego świata.",
     "{storm} over the fields": "{storm} nad polami",
     "{storm} {km} km away, winds {wind} m/s": "{storm} {km} km stąd, wiatr {wind} m/s",
