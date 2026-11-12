@@ -1341,6 +1341,82 @@ def post_geology(world_id: str, world_dir: str, body: Body,
             return JsonResponse({**error_body(Text("Saved geology could not be read or written.")), "detail": str(exc)}, 422)
 
 
+def _worked_goods(world_dir: str) -> list:
+    """What the markets read of the deposits (world/goods.py ``_minerals``):
+    each worked deposit's town, kind, good and the words its goods are
+    described by. An edit that leaves this as it was leaves the lore alone."""
+    from world.deposits import world_deposits
+    rows = []
+    for record in world_deposits(world_dir, write_cache=False).get("deposits") or []:
+        town = (record.get("nearest_settlement") or {}).get("id")
+        if record.get("worked") and town:
+            rows.append((town, record["mineral"], record.get("good"), record.get("name"),
+                         record.get("grade"), record.get("size"), record.get("reason"),
+                         record.get("mineral_name"), bool(record.get("secret"))))
+    return sorted(rows, key=repr)
+
+
+def post_deposits(world_id: str, world_dir: str, body: Body,
+                  _context: Context) -> JsonResponse:
+    """Add, change, move, remove or restore a deposit, or keep a kind of the
+    author's own (world/deposit_edits.py). The ``revision`` the edits were
+    read at is named; a stale one answers 409 with the current revision.
+
+    The deposits are read again at once. When the edit changes what the
+    markets are made of (a worked deposit near a town), the lore is applied
+    again, as a lore save does, so the town's market, its Compendium page and
+    the exports carry it; and every saved edit takes a canon revision.
+    """
+    from world import deposit_edits, deposits
+    from world.jobs import REGISTRY
+    from world.manifest import UnreadableProjectFile, record_revision
+    from studio_routes.world_read_common import unreadable_project_file
+    with REGISTRY.lock:
+        job = REGISTRY.jobs.get(world_id) or {}
+        if job.get("status") in {"running", "queued", "starting"}:
+            return JsonResponse(error_body(Text("Wait for this world's build to finish before editing deposits.")), 409)
+        try:
+            before = _worked_goods(world_dir)
+            result = deposit_edits.change(world_dir, body)
+        except deposit_edits.DepositEditConflict as exc:
+            try:
+                revision = deposit_edits.read(world_dir)["revision"]
+            except UnreadableProjectFile:
+                revision = None
+            return JsonResponse({**error_body(exc), "revision": revision}, 409)
+        except UnreadableProjectFile as exc:
+            return unreadable_project_file(exc)
+        except KeyError as exc:
+            return JsonResponse(error_body(exc.args[0] if exc.args else exc), 404)
+        except FileNotFoundError:
+            return JsonResponse(error_body(Text("This world has no saved data to read deposits from.")), 404)
+        except (ValueError, TypeError) as exc:
+            return JsonResponse(error_body(exc), 400)
+        except (OSError, EOFError, zipfile.BadZipFile) as exc:
+            return JsonResponse({**error_body(Text("Saved deposits could not be read or written.")),
+                                 "detail": str(exc)}, 422)
+    incomplete: list[str] = []
+    lore_changed = False
+    try:
+        if _worked_goods(world_dir) != before:
+            from world.lore_override import reapply_to_world
+            from world.manager import invalidate_search_index
+            reapply_to_world(world_dir, incomplete=incomplete)
+            invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+            lore_changed = True
+        record_revision(world_dir, kind="canon_edit", label="Deposit edit",
+                        resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        incomplete.append(str(Text("The deposit was saved, but the markets could not be read again: {error}",
+                                   error=str(exc))))
+    payload = deposits.route_payload(world_dir)
+    return JsonResponse({key: value for key, value in {
+        "revision": result["document"]["revision"], "id": result["id"], "undo": result["undo"],
+        "record": result.get("record"), "kind": result.get("kind"),
+        "lore_changed": lore_changed, "incomplete": incomplete or None, "deposits": payload,
+    }.items() if value is not None})
+
+
 def post_region_maps(_world_id: str, world_dir: str, body: Body,
                      _context: Context) -> JsonResponse:
     """Frame an extent of the world as a region map and keep it
@@ -1440,6 +1516,7 @@ WORLD_ACTION_ROUTES = (
     _world_route('/api/worlds/{world_id}/cave-scene', 'cave-scene', post_cave_scene),
     _world_route('/api/worlds/{world_id}/sync-safety', 'sync-safety', post_sync_safety),
     _world_route("/api/worlds/{world_id}/geology", "geology", post_geology),
+    _world_route("/api/worlds/{world_id}/deposits", "deposits", post_deposits),
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", post_region_maps),
     _world_route("/api/worlds/{world_id}/region-world/candidates", "region-world/candidates",
                  post_region_world_candidates),

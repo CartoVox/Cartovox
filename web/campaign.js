@@ -648,7 +648,7 @@ function campaignMapViews() {
 const SECRET_CATEGORIES = ['story_pins', 'wonders', 'wrecks', 'hoards'];
 
 function campaignSecretFeatures() {
-  return (state.loreMapData?.features || []).filter(feature => SECRET_CATEGORIES.includes(feature.category));
+  return (state.loreMapData?.features || []).filter(feature => feature.secret || SECRET_CATEGORIES.includes(feature.category));
 }
 
 function campaignFeatureIsVisible(feature, campaign) {
@@ -657,6 +657,9 @@ function campaignFeatureIsVisible(feature, campaign) {
   // never another campaign's (world/player_handout.py visible).
   if (feature.category === 'battlefields'
       && (!feature.show_players || (feature.campaign_id && feature.campaign_id !== campaign.id))) return false;
+  // A place its author hid from the players (a hidden deposit's mine)
+  // shows only once revealed (world/player_handout.py visible).
+  if (feature.secret && !campaign.revealed_feature_ids?.includes(feature.id)) return false;
   // A story pin ticked for players needs no reveal (world/player_handout.py).
   if (SECRET_CATEGORIES.includes(feature.category)
       && !feature.show_players

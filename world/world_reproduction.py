@@ -33,7 +33,7 @@ DATA_FILES = {name for name in RECORD_FILES | set(AUTHORITATIVE_FILES)
               if name.endswith(('.json', '.geojson', '.npz'))} | {
     'name_registry.json', 'name_choices.json', 'lexicon.json', 'nation_brief.json',
     'tectonic_intent.json', 'presentation.json', 'map_presentation.json',
-    'world_roster.json', 'biogeographic_realms.json', 'rock_overrides.json',
+    'world_roster.json', 'biogeographic_realms.json', 'rock_overrides.json', 'deposit_edits.json',
     'species_overrides.json', 'divisions_overrides.json', 'world_myths.json'}
 DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tectonics.npz',
                'source_terrain_snapshot.npz.mountains.npz', MARKER,

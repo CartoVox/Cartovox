@@ -56,6 +56,8 @@ AUTHORITATIVE_FILES = (
     "world_lore.json",
     "lore_overrides.json",
     "overrides.json", "rock_overrides.json",
+    # The author's own deposits and kinds (world/deposit_edits.py).
+    "deposit_edits.json",
     # Which island moves the saved places were last carried through
     # (world/island_moves.py).
     "island_moves.json",

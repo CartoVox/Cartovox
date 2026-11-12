@@ -318,7 +318,9 @@ def _mines(world_dir: str) -> List[Dict[str, Any]]:
     return [_site("mine", str(row["id"]), row["lat"], row["lon"],
                   str(row.get("name") or row.get("label") or "Mine"),
                   f"{row.get('mineral_name') or 'Ore'} worked here: {row.get('reason') or ''}".strip(),
-                  mineral=row.get("mineral"))
+                  mineral=row.get("mineral"),
+                  # Hidden from the players by its author (world/deposit_edits.py).
+                  **({"secret": True} if row.get("secret") else {}))
             for row in rows if row.get("lat") is not None and row.get("lon") is not None]
 
 

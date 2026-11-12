@@ -1,0 +1,588 @@
+"""The author's own deposits: edits laid over the ones the geology places.
+
+A tester asked "Is it possible to manually add resources or change them?".
+The deposits (world/deposits.py) are placed from the saved rock on request
+and never saved; this file keeps what the author changed about them, beside
+the world in ``deposit_edits.json`` with a revision so two windows cannot
+overwrite each other:
+
+* an *edit* of a placed deposit -- another kind, a name, a grade or size, a
+  status (worked, or known and not worked), hidden from the players, notes,
+  a new position -- or its removal;
+* a deposit the author *added* at a point of their own;
+* the author's own *kinds* ("dragonglass", "spice", "horses"), each with a
+  group, a pin shape and, if it is one, the market good it sells as.
+
+An edit names the deposit it changes by what the deposit is and where it
+lay (``target``: its id, mineral and position), not by its place in the
+list: a rebuild that moves the deposit a little keeps the edit, matched to
+the nearest deposit of the same mineral within :func:`match_radius_km`, and
+one that is gone is reported (``unmatched``) and kept until the author lets
+it go or keeps it as their own. Nothing here is read by generation; with no
+file, the deposits are exactly the ones the geology places.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import secrets
+import threading
+from typing import Any, Dict, List, Mapping, Optional
+
+from .manifest import atomic_write_json, load_json
+from .ui_text import Text
+
+FILE = "deposit_edits.json"
+SCHEMA_VERSION = 1
+MAX_EDITS = 2000
+MAX_KINDS = 64
+NAME_LIMIT = 80
+NOTES_LIMIT = 2000
+#: What the author may say of a deposit's working. Absent: as the world
+#: decides (worked when in reach of a town or road).
+STATUSES = ("worked", "known")
+#: Pin shapes an author's kind may take: the four group shapes and two more.
+SHAPES = ("round", "cut", "triangle", "drop", "square", "star")
+GROUP_SHAPES = {"metals": "round", "gems": "cut", "other": "triangle", "fuels": "drop"}
+#: A grade the author sets reads as this much richness (0..1).
+GRADE_RICHNESS = {"poor": 0.2, "workable": 0.45, "rich": 0.7, "legendary": 0.95}
+#: Fields an edit may set on a deposit.
+FIELDS = ("mineral", "lat", "lon", "name", "grade", "size", "status", "secret", "notes")
+_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_LOCK = threading.Lock()
+
+
+class DepositEditConflict(ValueError):
+    """The deposit edits changed in another window since they were read."""
+
+
+def path(world_dir: str) -> str:
+    return os.path.join(world_dir, FILE)
+
+
+def empty() -> Dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "revision": 0, "edits": [], "kinds": []}
+
+
+def _text(value: Any, limit: int, what: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str) or any(ord(c) < 32 and c not in "\n\t" for c in value):
+        raise ValueError(Text("{what} must be printable text", what=Text(what)))
+    value = value.strip()
+    if len(value) > limit:
+        raise ValueError(Text("{what} is at most {count} characters", what=Text(what), count=limit))
+    return value
+
+
+def _number(value: Any, low: float, high: float, what: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = math.nan
+    if not math.isfinite(number) or not low <= number <= high:
+        raise ValueError(Text("{what} must be a number from {low} to {high}", what=Text(what), low=low, high=high))
+    return round(number, 5)
+
+
+def _slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")[:40]
+    return slug or "kind"
+
+
+def clean_kind(raw: Any) -> Dict[str, Any]:
+    """One author kind: ``{id, name, group, shape, good?}``."""
+    from .deposits import GROUP_LABELS
+    from .markets import GOODS
+    if not isinstance(raw, Mapping):
+        raise ValueError(Text("A kind needs a name, a group and a shape"))
+    name = _text(raw.get("name"), 40, "A kind's name")
+    if not name:
+        raise ValueError(Text("Give the kind a name"))
+    group = str(raw.get("group") or "")
+    if group not in GROUP_LABELS:
+        raise ValueError(Text("Choose the kind's group"))
+    shape = str(raw.get("shape") or GROUP_SHAPES[group])
+    if shape not in SHAPES:
+        raise ValueError(Text("Choose the kind's pin shape"))
+    kind_id = str(raw.get("id") or f"custom_{_slug(name)}")
+    if not kind_id.startswith("custom_") or not _ID.fullmatch(kind_id):
+        raise ValueError(Text("A kind of your own has an id beginning custom_"))
+    out = {"id": kind_id, "name": name, "group": group, "shape": shape}
+    good = raw.get("good")
+    if good not in (None, ""):
+        if str(good) not in GOODS:
+            raise ValueError(Text("Choose a market good from the list, or none"))
+        out["good"] = str(good)
+    return out
+
+
+def _clean_fields(raw: Mapping[str, Any], kinds: Mapping[str, Any]) -> Dict[str, Any]:
+    from .deposits import GRADES, MINERALS_BY_ID, SIZES
+    out: Dict[str, Any] = {}
+    if raw.get("mineral") not in (None, ""):
+        mineral = str(raw["mineral"])
+        if mineral not in MINERALS_BY_ID and mineral not in kinds:
+            raise ValueError(Text("Choose a kind from the list, or add your own"))
+        out["mineral"] = mineral
+    if raw.get("lat") is not None or raw.get("lon") is not None:
+        out["lat"] = _number(raw.get("lat"), -90.0, 90.0, "Latitude")
+        lon = _number(raw.get("lon"), -540.0, 540.0, "Longitude")
+        out["lon"] = round(((lon + 180.0) % 360.0) - 180.0, 5)
+    name = _text(raw.get("name"), NAME_LIMIT, "A deposit's name")
+    if name:
+        out["name"] = name
+    if raw.get("grade") not in (None, ""):
+        if raw["grade"] not in GRADES:
+            raise ValueError(Text("Choose a grade from the list"))
+        out["grade"] = raw["grade"]
+    if raw.get("size") not in (None, ""):
+        if raw["size"] not in SIZES:
+            raise ValueError(Text("Choose a size from the list"))
+        out["size"] = raw["size"]
+    if raw.get("status") not in (None, ""):
+        if raw["status"] not in STATUSES:
+            raise ValueError(Text("Choose worked or known"))
+        out["status"] = raw["status"]
+    if raw.get("secret"):
+        out["secret"] = True
+    notes = _text(raw.get("notes"), NOTES_LIMIT, "Notes")
+    if notes:
+        out["notes"] = notes
+    return out
+
+
+def _clean_target(raw: Any) -> Dict[str, Any]:
+    from .deposits import MINERALS_BY_ID
+    if not isinstance(raw, Mapping) or not _ID.fullmatch(str(raw.get("id") or "")):
+        raise ValueError(Text("Choose the deposit to change"))
+    mineral = str(raw.get("mineral") or "")
+    if mineral not in MINERALS_BY_ID:
+        raise ValueError(Text("Choose the deposit to change"))
+    return {"id": str(raw["id"]), "mineral": mineral,
+            "lat": _number(raw.get("lat"), -90.0, 90.0, "Latitude"),
+            "lon": _number(raw.get("lon"), -180.0, 180.0, "Longitude")}
+
+
+def clean_edit(raw: Any, kinds: Mapping[str, Any]) -> Dict[str, Any]:
+    """One saved record: an edit of a placed deposit (``target``), or a
+    deposit the author added (``added``)."""
+    if not isinstance(raw, Mapping) or not _ID.fullmatch(str(raw.get("id") or "")):
+        raise ValueError(Text("A deposit edit needs its id"))
+    out: Dict[str, Any] = {"id": str(raw["id"])}
+    if raw.get("added"):
+        out["added"] = True
+    else:
+        out["target"] = _clean_target(raw.get("target"))
+    out.update(_clean_fields(raw, kinds))
+    if out.get("added") and not {"mineral", "lat"} <= set(out):
+        raise ValueError(Text("A deposit of your own needs a kind and a place"))
+    if raw.get("removed"):
+        out["removed"] = True
+    return out
+
+
+def _kinds(doc: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
+    return {row["id"]: row for row in doc.get("kinds") or []}
+
+
+def read(world_dir: str) -> Dict[str, Any]:
+    """The saved edits, or none. A file that cannot be read is refused,
+    never taken as "no edits": the next save would make it so."""
+    from .manifest import UnreadableProjectFile
+    where = path(world_dir)
+    if not os.path.exists(where):
+        return empty()
+    try:
+        value = load_json(where)
+        if not isinstance(value, dict) or value.get("schema_version") != SCHEMA_VERSION:
+            raise ValueError("not a deposit edits document")
+        if type(value.get("revision")) is not int or value["revision"] < 0:
+            raise ValueError("invalid revision")
+        kinds = [clean_kind(row) for row in value.get("kinds") or []][:MAX_KINDS]
+        doc = {"schema_version": SCHEMA_VERSION, "revision": value["revision"], "kinds": kinds}
+        known = _kinds(doc)
+        doc["edits"] = [clean_edit(row, known) for row in value.get("edits") or []][:MAX_EDITS]
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise UnreadableProjectFile(where, str(exc)) from exc
+    return doc
+
+
+def has_edits(world_dir: str) -> bool:
+    return os.path.exists(path(world_dir))
+
+
+def match_radius_km(radius_km: float, rows: int) -> float:
+    """How far a placed deposit may have moved and still keep its edit: two
+    of the world's cells (the generator keeps sites of one mineral at least
+    a cell and a half apart), and never less than 60 km."""
+    return max(60.0, 2.0 * math.pi * float(radius_km) / max(int(rows), 1))
+
+
+def _cell(lat: float, lon: float, shape) -> tuple:
+    rows, cols = shape
+    r = int(min(max((90.0 - lat) / 180.0 * rows, 0), rows - 1))
+    c = int(((lon + 180.0) / 360.0 * cols)) % cols
+    return r, c
+
+
+def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping[str, Any],
+          radius_km: float) -> tuple:
+    """The placed ``records`` with the author's edits laid over them.
+
+    Each edit finds the deposit it names: the same id within reach, else
+    the nearest of the same mineral within :func:`match_radius_km`, each
+    deposit taken by one edit at most (nearest pairs first). An edited
+    record keeps what the rock placed in ``_original`` and what the author
+    chose in ``_author`` for :func:`world.deposits.build` to reach and name;
+    a removed one is marked ``removed``. Added deposits follow. Returns the
+    records and the edits that found nothing (``unmatched``: gone, or now
+    under water where the kind cannot lie).
+    """
+    import numpy as np
+    from .deposits import SHELF_DEPTH_M, great_circle_km, spec_of
+    land = np.asarray(fields["land"], dtype=bool)
+    shape = land.shape
+    elevation = np.asarray(fields["elevation"], dtype=float)
+    crust = np.asarray(fields.get("continental_crust", np.ones(shape)), dtype=bool)
+    kinds = _kinds(doc)
+    reach_km = match_radius_km(radius_km, shape[0])
+    targeted = [row for row in doc.get("edits") or [] if not row.get("added")]
+    pairs = []
+    for k, edit in enumerate(targeted):
+        target = edit["target"]
+        for index, record in enumerate(records):
+            if record["mineral"] != target["mineral"]:
+                continue
+            distance = float(great_circle_km(target["lat"], target["lon"], record["lat"],
+                                             record["lon"], radius_km))
+            if distance <= reach_km:
+                # The same deposit by id beats a nearer one that took its id.
+                pairs.append((0 if record.get("id") == target["id"] else 1, distance, k, index))
+    pairs.sort()
+    found: Dict[int, int] = {}
+    taken = set()
+    for _same, _distance, k, index in pairs:
+        if k in found or index in taken:
+            continue
+        found[k] = index
+        taken.add(index)
+    unmatched: List[Dict[str, Any]] = []
+
+    def placeable(edit, mineral, lat, lon) -> bool:
+        r, c = _cell(lat, lon, shape)
+        if land[r, c]:
+            return True
+        return may_lie_offshore(mineral, kinds) and -SHELF_DEPTH_M < elevation[r, c] < 0.0 \
+            and bool(crust[r, c])
+
+    def report(edit, reason, mineral, lat, lon):
+        unmatched.append({"edit_id": edit["id"], "reason": reason, "mineral": mineral,
+                          "mineral_name": spec_of(mineral, kinds)["name"], "lat": lat, "lon": lon,
+                          **({"name": edit["name"]} if edit.get("name") else {})})
+
+    for k, edit in enumerate(targeted):
+        target = edit["target"]
+        if k not in found:
+            report(edit, "gone", target["mineral"], target["lat"], target["lon"])
+            continue
+        record = records[found[k]]
+        record["edit_id"] = edit["id"]
+        if edit.get("removed"):
+            record["removed"] = True
+            continue
+        mineral = edit.get("mineral") or record["mineral"]
+        lat, lon = edit.get("lat", record["lat"]), edit.get("lon", record["lon"])
+        if not placeable(edit, mineral, lat, lon):
+            report(edit, "water", mineral, lat, lon)
+            record.pop("edit_id")
+            continue
+        record["_original"] = {key: record.get(key) for key in (
+            "mineral", "lat", "lon", "row", "col", "offshore", "depth_m")}
+        if "lat" in edit:
+            _place(record, lat, lon, land, elevation)
+        record["mineral"] = mineral
+        if mineral != record["_original"]["mineral"]:
+            record["reason"] = (f"{record['reason']}; the author made it "
+                                f"{spec_of(mineral, kinds)['name'].lower()}")
+        record["_author"] = edit
+    added = []
+    for edit in doc.get("edits") or []:
+        if not edit.get("added"):
+            continue
+        if not placeable(edit, edit["mineral"], edit["lat"], edit["lon"]):
+            report(edit, "water", edit["mineral"], edit["lat"], edit["lon"])
+            continue
+        grade = edit.get("grade") or "workable"
+        record = {"id": edit["id"], "edit_id": edit["id"], "origin": "author",
+                  "setting": "author", "reason": "placed by the author", "score": 1.0,
+                  "grade": grade, "size": edit.get("size") or "medium",
+                  "richness": GRADE_RICHNESS[grade], "_author": edit}
+        record["mineral"] = edit["mineral"]
+        _place(record, edit["lat"], edit["lon"], land, elevation)
+        if edit.get("removed"):
+            record["removed"] = True
+        added.append(record)
+    return records + added, unmatched
+
+
+def _place(record: Dict[str, Any], lat: float, lon: float, land, elevation) -> None:
+    r, c = _cell(lat, lon, land.shape)
+    record.update(lat=round(float(lat), 4), lon=round(float(lon), 4), row=r, col=c)
+    record.pop("offshore", None)
+    record.pop("depth_m", None)
+    if not land[r, c]:
+        record["offshore"] = True
+        record["depth_m"] = int(round(-float(elevation[r, c])))
+
+
+def choose(record: Dict[str, Any], edit: Mapping[str, Any], spec: Mapping[str, Any], name) -> None:
+    """The author's choices on a reached record: grade, size, status, a
+    name, hidden from the players, notes. ``name(record)`` names a deposit
+    the author set worked and left unnamed, as the world names its own."""
+    record["edited"] = True
+    # What the author chose, apart from what the world placed, for the editor.
+    record["author_edit"] = {key: edit[key] for key in FIELDS if key in edit}
+    if edit.get("grade"):
+        record["grade"] = edit["grade"]
+        record["richness"] = GRADE_RICHNESS[edit["grade"]]
+    if edit.get("size"):
+        record["size"] = edit["size"]
+    status = edit.get("status")
+    if status == "worked":
+        record["worked"], record["status"] = True, "worked"
+    elif status == "known":
+        record["worked"], record["status"] = False, "known"
+    if status:
+        record["author_status"] = status
+    if spec.get("custom"):
+        # The market good it sells as, or None: a kind of the author's own
+        # is no good of the markets' own (world/markets.py goods_at).
+        record["custom"] = True
+        record["shape"] = spec["shape"]
+        record["good"] = spec.get("good")
+    if edit.get("name"):
+        for key in ("name_meaning", "name_say", "name_language"):
+            record.pop(key, None)
+        record["name"] = edit["name"]
+    elif record["worked"] and not record.get("name"):
+        record.update(name(record))
+    elif not record["worked"] and record.get("origin") != "authored":
+        for key in ("name_meaning", "name_say", "name_language"):
+            record.pop(key, None)
+        record["name"] = None
+    if edit.get("secret"):
+        record["secret"] = True
+    if edit.get("notes"):
+        record["notes"] = edit["notes"]
+
+
+def _new_id(doc: Mapping[str, Any]) -> str:
+    taken = {row["id"] for row in doc.get("edits") or []}
+    while True:
+        value = "de-" + secrets.token_hex(5)
+        if value not in taken:
+            return value
+
+
+def _where(world_dir: str, lat: float, lon: float):
+    """The saved ground at a point: (land, shelf) for the land and sea rule."""
+    import numpy as np
+    from .deposits import SHELF_DEPTH_M
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        land = data["land"]
+        rows, cols = land.shape
+        r = int(min(max((90.0 - lat) / 180.0 * rows, 0), rows - 1))
+        c = int(((lon + 180.0) / 360.0 * cols)) % cols
+        on_land = bool(land[r, c])
+        elevation = float(data["elevation"][r, c])
+        crust = bool(data["continental_crust"][r, c]) if "continental_crust" in data.files else True
+    return on_land, (not on_land) and -SHELF_DEPTH_M < elevation < 0.0 and crust
+
+
+def may_lie_offshore(mineral: str, kinds: Mapping[str, Any]) -> bool:
+    """Oil and gas, and an author's kind of the oil and gas group, may lie
+    under the shelf sea, as the generator places them; every other kind on land."""
+    from .deposits import MINERALS_BY_ID
+    if mineral in kinds:
+        return kinds[mineral]["group"] == "fuels"
+    return bool((MINERALS_BY_ID.get(mineral) or {}).get("offshore"))
+
+
+def _check_ground(world_dir: str, record: Mapping[str, Any], kinds: Mapping[str, Any],
+                  mineral: str) -> None:
+    if "lat" not in record:
+        return
+    on_land, shelf = _where(world_dir, record["lat"], record["lon"])
+    if on_land or (shelf and may_lie_offshore(mineral, kinds)):
+        return
+    if may_lie_offshore(mineral, kinds):
+        raise ValueError(Text("Oil and gas lie on land or under the shallow shelf sea, not the open ocean. Choose a spot nearer the coast."))
+    raise ValueError(Text("This kind of deposit lies on land. Choose a spot on land."))
+
+
+def _find(doc: Mapping[str, Any], body: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The saved record an action names: by its own id, or the edit already
+    made of the targeted deposit."""
+    edit_id = body.get("id")
+    if edit_id:
+        return next((row for row in doc["edits"] if row["id"] == edit_id), None)
+    target = body.get("target")
+    if isinstance(target, Mapping):
+        return next((row for row in doc["edits"] if (row.get("target") or {}).get("id") == target.get("id")
+                     and row["target"]["mineral"] == target.get("mineral")), None)
+    return None
+
+
+def _effective(record: Mapping[str, Any]) -> bool:
+    """Whether a record still changes anything."""
+    return bool(record.get("added") or record.get("removed")
+                or any(field in record for field in FIELDS))
+
+
+def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
+    """Apply one action and save. ``body`` names the ``revision`` it read;
+    an older one raises :class:`DepositEditConflict` and nothing is written.
+
+    Actions: ``add`` (a ``deposit`` of the author's own), ``edit`` and
+    ``move`` (``changes`` to the deposit named by ``id`` or ``target``),
+    ``remove`` and ``restore``, ``adopt`` (an edit whose deposit is gone kept
+    as a deposit of the author's own), ``put`` (one record exactly as given,
+    or ``null`` to drop it: what Undo sends) and ``kind`` (an author kind, or
+    ``kind: null`` with ``id`` to drop an unused one). Returns the saved
+    document, the record's ``id`` and the ``undo`` action that reverses it.
+    """
+    with _LOCK:
+        doc = read(world_dir)
+        if type(body.get("revision")) is not int or body["revision"] != doc["revision"]:
+            raise DepositEditConflict(Text("The deposits were changed in another window. They have been read again; make the change once more."))
+        action = body.get("action")
+        kinds = _kinds(doc)
+        if action == "kind":
+            return _change_kind(world_dir, doc, body)
+        before = _find(doc, body)
+        previous = json.loads(json.dumps(before)) if before else None
+        if action == "add":
+            if len(doc["edits"]) >= MAX_EDITS:
+                raise ValueError(Text("This world holds as many deposit edits as it can"))
+            fields = _clean_fields(body.get("deposit") or {}, kinds)
+            record = clean_edit({**fields, "id": _new_id(doc), "added": True}, kinds)
+            _check_ground(world_dir, record, kinds, record["mineral"])
+            doc["edits"].append(record)
+            previous = None
+        elif action in ("edit", "move"):
+            changes = body.get("changes")
+            if not isinstance(changes, Mapping):
+                raise ValueError(Text("Say what to change"))
+            record = dict(before) if before else None
+            if record is None:
+                if len(doc["edits"]) >= MAX_EDITS:
+                    raise ValueError(Text("This world holds as many deposit edits as it can"))
+                record = {"id": _new_id(doc), "target": _clean_target(body.get("target"))}
+            names = ("lat", "lon") if action == "move" else [f for f in FIELDS if f not in ("lat", "lon")]
+            for field in names:
+                if field in changes:
+                    record.pop(field, None)
+                    value = changes[field]
+                    # 0 is a longitude, not "clear it".
+                    if value is not None and value is not False and value != "":
+                        record[field] = value
+            record = clean_edit(record, kinds)
+            mineral = record.get("mineral") or record["target"]["mineral"]
+            _check_ground(world_dir, record, kinds, mineral)
+            _replace(doc, before, record if _effective(record) else None)
+        elif action in ("remove", "restore"):
+            if action == "remove" and before is None:
+                if len(doc["edits"]) >= MAX_EDITS:
+                    raise ValueError(Text("This world holds as many deposit edits as it can"))
+                record = {"id": _new_id(doc), "target": _clean_target(body.get("target"))}
+            elif before is None:
+                raise KeyError(Text("That deposit edit is no longer saved"))
+            else:
+                record = dict(before)
+            record.pop("removed", None)
+            if action == "remove":
+                record["removed"] = True
+            record = clean_edit(record, kinds)
+            _replace(doc, before, record if _effective(record) and not (
+                action == "restore" and set(record) == {"id", "target"}) else None)
+        elif action == "adopt":
+            if before is None or before.get("added"):
+                raise KeyError(Text("That deposit edit is no longer saved"))
+            target = before["target"]
+            record = clean_edit({"lat": target["lat"], "lon": target["lon"], "mineral": target["mineral"],
+                                 **{key: value for key, value in before.items() if key != "target"},
+                                 "added": True, "removed": False}, kinds)
+            _replace(doc, before, record)
+        elif action == "put":
+            # Undo: the record exactly as it was (validated as on read).
+            raw = body.get("record")
+            record = clean_edit(raw, kinds) if raw is not None else None
+            if record is not None and record["id"] != body.get("id"):
+                raise ValueError(Text("A deposit edit needs its id"))
+            if before is None and record is not None and len(doc["edits"]) >= MAX_EDITS:
+                raise ValueError(Text("This world holds as many deposit edits as it can"))
+            _replace(doc, before, record)
+        else:
+            raise ValueError(Text("Choose add, edit, move, remove, restore, adopt, put or kind"))
+        doc["revision"] += 1
+        atomic_write_json(path(world_dir), doc)
+        saved = next((row for row in doc["edits"] if row["id"] == (record or {}).get("id")), None)
+        edit_id = (saved or previous or {}).get("id") or body.get("id")
+        return {"document": doc, "id": edit_id, "record": saved,
+                "undo": {"action": "put", "id": edit_id, "record": previous}}
+
+
+def _replace(doc: Dict[str, Any], before: Optional[Mapping[str, Any]],
+             record: Optional[Dict[str, Any]]) -> None:
+    rows = doc["edits"]
+    index = next((k for k, row in enumerate(rows) if before is not None and row["id"] == before["id"]), None)
+    if record is not None and index is None:
+        index = next((k for k, row in enumerate(rows) if row["id"] == record["id"]), None)
+    if index is None:
+        if record is not None:
+            rows.append(record)
+    elif record is None:
+        rows.pop(index)
+    else:
+        rows[index] = record
+
+
+def _change_kind(world_dir: str, doc: Dict[str, Any], body: Mapping[str, Any]) -> Dict[str, Any]:
+    kinds = doc["kinds"]
+    raw = body.get("kind")
+    if raw is None:
+        kind_id = str(body.get("id") or "")
+        held = next((row for row in kinds if row["id"] == kind_id), None)
+        if held is None:
+            raise KeyError(Text("That kind is no longer saved"))
+        if any(row.get("mineral") == kind_id for row in doc["edits"]):
+            raise ValueError(Text("Deposits of this kind remain. Change or remove them first."))
+        doc["kinds"] = [row for row in kinds if row["id"] != kind_id]
+        previous, saved = held, None
+    else:
+        saved = clean_kind(raw)
+        held = next((row for row in kinds if row["id"] == saved["id"]), None)
+        if held is None and len(kinds) >= MAX_KINDS:
+            raise ValueError(Text("This world holds as many kinds of its own as it can"))
+        if held is None and not raw.get("id"):
+            # A new kind of the same name as one kept is a new kind, not
+            # that one overwritten.
+            base, number = saved["id"], 2
+            while any(row["id"] == saved["id"] for row in kinds):
+                saved["id"] = f"{base[:60]}_{number}"
+                number += 1
+        from .deposits import MINERALS_BY_ID
+        if saved["name"].casefold() in {spec["name"].casefold() for spec in MINERALS_BY_ID.values()}:
+            raise ValueError(Text("That kind is in the list already; choose it there"))
+        previous = held
+        doc["kinds"] = [saved if row["id"] == saved["id"] else row for row in kinds] \
+            if held else kinds + [saved]
+    doc["revision"] += 1
+    atomic_write_json(path(world_dir), doc)
+    kind_id = (saved or previous)["id"]
+    return {"document": doc, "id": kind_id, "kind": saved,
+            "undo": {"action": "kind", "id": kind_id, "kind": previous}}

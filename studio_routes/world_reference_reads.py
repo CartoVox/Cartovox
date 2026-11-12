@@ -1089,7 +1089,7 @@ def get_deposits(_world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     """Named, pinpointed mineral and gem deposits placed from the world's
     own geology, filtered by ``mineral``/``group`` (repeatable or comma
-    separated), ``status`` (worked/undiscovered) and ``q``; with ``lat`` and
+    separated), ``status`` (worked/undiscovered/known) and ``q``; with ``lat`` and
     ``lon`` the ones within ``radius_km`` of that point, nearest first."""
     from world import deposits
 
@@ -1118,6 +1118,11 @@ def get_deposits(_world_id: str, world_dir: str, query: Query,
         ))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
+    except UnreadableProjectFile as exc:
+        # The author's deposit edits cannot be read: refused, never shown
+        # as if there were none.
+        from studio_routes.world_read_common import unreadable_project_file
+        return unreadable_project_file(exc)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(exc), 400)
 

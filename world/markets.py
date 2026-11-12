@@ -565,12 +565,19 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
     for record in evidence.get("minerals") or []:
         good = str(record.get("mineral") or "")
         good = DEPOSIT_GOODS.get(good, good) or ""
+        if record.get("custom"):
+            # An author's own kind sells as the good they chose, or as none
+            # (world/deposit_edits.py).
+            good = str(record.get("good") or "")
         if good in GOODS:
             goods.append(good)
             held = why.get(good)
             if not held or _grade(record) > _grade(held.get("deposit") or {}):
+                # A deposit hidden from the players lends its good, never its
+                # name, to the market and the pages written from it.
                 why[good] = {"deposit": {key: record.get(key) for key in (
-                    "name", "grade", "size", "reason", "mineral_name") if record.get(key)}}
+                    "name", "grade", "size", "reason", "mineral_name")
+                    if record.get(key) and not (key == "name" and record.get("secret"))}}
     for good in _unique(goods):
         reason = why.setdefault(good, {"method": "biome_or_settlement_proxy", "biome": place.get("biome"),
                                        "kind": place.get("kind"), "port": bool(place.get("port"))})

@@ -69,6 +69,11 @@ def visible(feature: Mapping[str, Any], campaign: Mapping[str, Any]) -> bool:
         # Never another campaign's battle, and never one not yet shown.
         owner = feature.get("campaign_id")
         return bool(feature.get("show_players")) and (not owner or owner == campaign.get("id"))
+    if feature.get("secret"):
+        # A place its author hid from the players (a hidden deposit's
+        # mine) is shown only once the campaign has revealed it.
+        if feature.get("id") not in (campaign.get("revealed_feature_ids") or []):
+            return False
     if category in SECRET_CATEGORIES:
         # A story pin ticked for players needs no reveal (``show_players``).
         return bool(feature.get("show_players")) \

@@ -541,6 +541,8 @@ FINGERPRINT_FILES = (
     "transport_source.json", "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
     # Placers follow the delta's distributary arms (build reads them).
     "hydrology_graph.json",
+    # The author's own edits, added deposits and kinds (world/deposit_edits.py).
+    "deposit_edits.json",
 )
 
 
@@ -1440,8 +1442,9 @@ class _Namer:
                             "say": composed.get("say"), "lang": family}
         return None
 
-    def name(self, record: Mapping[str, Any], realm: int) -> Dict[str, Any]:
-        spec = MINERALS_BY_ID[record["mineral"]]
+    def name(self, record: Mapping[str, Any], realm: int,
+             spec: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+        spec = spec or MINERALS_BY_ID[record["mineral"]]
         # Keyed by the site, not its number among the mineral's deposits,
         # which a deposit found or lost elsewhere moves.
         site = f"{record['mineral']}:{int(record['row'])}:{int(record['col'])}"
@@ -1480,9 +1483,10 @@ def _read_json(path: str) -> Any:
 def fingerprint(world_dir: str) -> str:
     """A key that changes whenever a file the deposits read changes.
 
-    Of the author's saved edits only the described regions place deposits,
-    so a renamed story pin or a new nudge (until it is rebuilt into the
-    saved fields) leaves the deposits cached.
+    Of the author's saved edits only the described regions and the deposit
+    edits (``deposit_edits.json``) change deposits, so a renamed story pin
+    or a new nudge (until it is rebuilt into the saved fields) leaves the
+    deposits cached.
     """
     import json
     from .freshness import stat_stamp
@@ -1596,6 +1600,14 @@ def build(world_dir: str) -> Dict[str, Any]:
     records.extend(authored)
     shape = fields["land"].shape
     rows, cols = shape
+    # The author's own edits (world/deposit_edits.py), laid over the placed
+    # deposits; none on a world whose author made none.
+    from . import deposit_edits
+    edits = deposit_edits.read(world_dir) if deposit_edits.has_edits(world_dir) else None
+    kinds = {row["id"]: row for row in (edits or {}).get("kinds") or []}
+    unmatched: List[Dict[str, Any]] = []
+    if edits:
+        records, unmatched = deposit_edits.merge(records, edits, fields, radius_km)
     settlements = _settlements(world_dir)
     roads = _road_mask(world_dir, shape)
     road_distance = distance_km(roads, radius_km) if roads.any() else None
@@ -1608,7 +1620,8 @@ def build(world_dir: str) -> Dict[str, Any]:
     s_lat = np.array([s["lat"] for s in settlements], dtype=float)
     s_lon = np.array([s["lon"] for s in settlements], dtype=float)
     cell_km = math.pi * radius_km / rows
-    for record in records:
+
+    def reach(record: Dict[str, Any]) -> None:
         r, c = record["row"], record["col"]
         nearest = None
         distance = math.inf
@@ -1626,47 +1639,114 @@ def build(world_dir: str) -> Dict[str, Any]:
             # A field under the sea belongs to the realm whose shore it is off.
             realm_id = _shore_realm(realm, land, r, c, max(2, int(math.ceil(200.0 / cell_km))))
         record["realm"] = realm_id if realm_id >= 0 else None
-        reach = SETTLEMENT_REACH_KM.get(nearest["tier"], 110.0) if nearest else 0.0
-        reach = max(reach, 1.2 * cell_km)
-        in_reach = distance <= reach or (road_km <= max(ROAD_REACH_KM, 0.75 * cell_km)
-                                         and distance <= 2.5 * reach)
+        reach_km = SETTLEMENT_REACH_KM.get(nearest["tier"], 110.0) if nearest else 0.0
+        reach_km = max(reach_km, 1.2 * cell_km)
+        in_reach = distance <= reach_km or (road_km <= max(ROAD_REACH_KM, 0.75 * cell_km)
+                                            and distance <= 2.5 * reach_km)
         settled = (realm_id >= 0) if has_realms else True
         livable = elevation[r, c] < 4800.0 and ice[r, c] < 0.6
         worked = bool(in_reach and settled and livable)
         record["worked"] = worked
         record["status"] = "worked" if worked else "undiscovered"
-        spec = MINERALS_BY_ID[record["mineral"]]
+
+    for record in records:
+        author = record.pop("_author", None)
+        original = record.pop("_original", None)
+        if original:
+            # Reached and named first where the rock placed it, so every
+            # other deposit keeps the name it has without the edit.
+            edited = {key: record.get(key) for key in original}
+            record.update(original)
+        reach(record)
+        spec = spec_of(record["mineral"], kinds)
         record["mineral_name"] = spec["name"]
         record["group"] = spec["group"]
         if record.get('origin') == 'authored':
             pass  # The author's name survives reach/status changes and rebuilds.
-        elif worked:
-            record.update(namer.name(record, realm_id))
+        elif record["worked"] and record.get("origin") != "author":
+            record.update(namer.name(record, -1 if record["realm"] is None else record["realm"]))
         else:
             record["name"] = None
-        record["label"] = record["name"] or f"Undiscovered {spec['name'].lower()}"
-    records.sort(key=lambda row: (MINERAL_IDS.index(row["mineral"]), row["id"]))
+        if original:
+            for key, value in edited.items():
+                if value is None:
+                    record.pop(key, None)
+                else:
+                    record[key] = value
+            if any(record.get(key) != original.get(key) for key in ("row", "col")):
+                reach(record)
+            spec = spec_of(record["mineral"], kinds)
+            record["mineral_name"] = spec["name"]
+            record["group"] = spec["group"]
+        if author is not None:
+            deposit_edits.choose(record, author, spec, lambda row: namer.name(
+                row, -1 if row["realm"] is None else row["realm"], spec))
+        record["label"] = record["name"] or (
+            f"Unworked {spec['name'].lower()}" if record["status"] == "known"
+            else f"Undiscovered {spec['name'].lower()}")
+    order = {mineral: index for index, mineral in enumerate(MINERAL_IDS + tuple(kinds))}
+    records.sort(key=lambda row: (order.get(row["mineral"], len(order)), row["id"]))
+    removed = [row for row in records if row.get("removed")]
+    records = [row for row in records if not row.get("removed")]
     counts = {}
     for record in records:
         entry = counts.setdefault(record["mineral"], {"total": 0, "worked": 0})
         entry["total"] += 1
         entry["worked"] += int(record["worked"])
-    return {
+    out = {
         "schema_version": SCHEMA_VERSION,
         "rules_version": RULES_VERSION,
         "seed": seed,
         "shape": [rows, cols],
-        "minerals": catalogue(counts),
+        "minerals": catalogue(counts, kinds),
         "groups": [{"id": key, "label": label} for key, label in GROUPS],
         "deposits": records,
         "authored_requests": requests,
     }
+    if edits:
+        # What the author's edits did: the deposits they removed (listed to
+        # restore them), and the edits whose deposit a rebuild took away.
+        out.update(edits_revision=edits["revision"], kinds=list(kinds.values()),
+                   removed=removed, unmatched=unmatched)
+    return out
 
 
-def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None) -> List[Dict[str, Any]]:
+#: Colours for the author's own kinds, by their pin shape.
+SHAPE_COLOURS = {"round": "#a0745a", "cut": "#8e5fb5", "triangle": "#7a8f5c", "drop": "#4f5a63",
+                 "square": "#b0873c", "star": "#c0566f"}
+
+
+def spec_of(mineral: str, kinds: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """A mineral's row of :data:`MINERALS`, or the row an author's own kind
+    (world/deposit_edits.py) reads as."""
+    if mineral in MINERALS_BY_ID:
+        return MINERALS_BY_ID[mineral]
+    kind = (kinds or {}).get(mineral)
+    if kind is None:
+        raise KeyError(mineral)
+    return {"id": kind["id"], "name": kind["name"], "group": kind["group"], "rarity": "author",
+            "colour": SHAPE_COLOURS.get(kind["shape"], "#999999"), "shape": kind["shape"],
+            "note": "A kind of the author's own.", "custom": True,
+            "generics": ("Workings", "Diggings", "Mines"), **({"good": kind["good"]} if kind.get("good") else {})}
+
+
+def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None,
+              kinds: Optional[Mapping[str, Mapping[str, Any]]] = None) -> List[Dict[str, Any]]:
     """The mineral key: id, name, group, colour, note and, given counts, how
-    many sites the world has and how many are worked."""
+    many sites the world has and how many are worked; the author's own kinds
+    (with their ``shape``) after the rest."""
     rows = []
+    for kind_id in kinds or {}:
+        spec = spec_of(kind_id, kinds)
+        row = {key: spec[key] for key in ("id", "name", "group", "rarity", "colour", "note", "shape")}
+        row["group_label"] = GROUP_LABELS[spec["group"]]
+        row["custom"] = True
+        if counts is not None:
+            entry = counts.get(kind_id) or {}
+            row["total"] = int(entry.get("total", 0))
+            row["worked"] = int(entry.get("worked", 0))
+        rows.append(row)
+    custom, rows = rows, []
     for spec in MINERALS:
         row = {key: spec[key] for key in ("id", "name", "group", "rarity", "colour", "note")}
         row["group_label"] = GROUP_LABELS[spec["group"]]
@@ -1677,7 +1757,7 @@ def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None) -> List[
             row["total"] = int(entry.get("total", 0))
             row["worked"] = int(entry.get("worked", 0))
         rows.append(row)
-    return rows
+    return rows + custom
 
 
 _LOCK = threading.Lock()
@@ -1781,14 +1861,15 @@ def select(result: Mapping[str, Any], *, minerals: Optional[Sequence[str]] = Non
     """Filter a world's deposits by mineral ids, group ids, status
     ("worked" / "undiscovered") and free text."""
     wanted = set(minerals or ())
-    unknown = wanted - set(MINERAL_IDS)
+    known = MINERAL_IDS + tuple(row["id"] for row in result.get("kinds") or [])
+    unknown = wanted - set(known)
     if unknown:
-        raise ValueError("mineral must be one of " + ", ".join(MINERAL_IDS))
+        raise ValueError("mineral must be one of " + ", ".join(known))
     group_set = set(groups or ())
     if group_set - set(GROUP_LABELS):
         raise ValueError("group must be one of " + ", ".join(GROUP_LABELS))
-    if status and status not in ("worked", "undiscovered"):
-        raise ValueError("status must be worked or undiscovered")
+    if status and status not in ("worked", "undiscovered", "known"):
+        raise ValueError("status must be worked, undiscovered or known")
     out = []
     for record in result.get("deposits") or []:
         if wanted and record["mineral"] not in wanted:
@@ -1875,7 +1956,30 @@ def route_payload(world_dir: str, *, minerals: Optional[Sequence[str]] = None,
                 "author-placed sites are marked separately. Worked sites lie within reach of a town or road.",
         "authored_requests": result.get('authored_requests') or [],
         "deposits": chosen,
+        # What the editor needs (world/deposit_edits.py): the revision the
+        # edits are at, the author's kinds, the deposits they removed and the
+        # edits a rebuild left without a deposit.
+        "edits": {
+            "revision": int(result.get("edits_revision") or 0),
+            "kinds": result.get("kinds") or [],
+            "removed": result.get("removed") or [],
+            "unmatched": result.get("unmatched") or [],
+            "grades": list(GRADES), "sizes": list(SIZES),
+            "shapes": list(_edit_shapes()),
+            "market_goods": _market_goods(),
+        },
     }
+
+
+def _edit_shapes() -> Sequence[str]:
+    from .deposit_edits import SHAPES
+    return SHAPES
+
+
+def _market_goods() -> List[Dict[str, str]]:
+    """The goods a kind of the author's own may sell as (world/markets.py)."""
+    from .markets import GOODS
+    return [{"id": good, "label": row[0], "category": row[1]} for good, row in GOODS.items()]
 
 
 def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
@@ -1902,6 +2006,10 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
                 "status": record["status"],
                 "reason": record["reason"],
                 "origin": record.get('origin', 'geological'),
+                **({"edited": True} if record.get("edited") else {}),
+                # Hidden from the players: a game master's export says so.
+                **({"secret": True} if record.get("secret") else {}),
+                **({"notes": record["notes"]} if record.get("notes") else {}),
                 "nearest_settlement": town.get("name"),
                 "nearest_settlement_km": town.get("distance_km"),
                 **({"offshore": True, "depth_m": record.get("depth_m")}

@@ -829,6 +829,10 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             row["show_players"] = bool(site.get("players"))
             if site.get("campaign_id"):
                 row["campaign_id"] = site["campaign_id"]
+        if site.get("secret"):
+            # A mine its author hid from the players: a secret until a
+            # campaign reveals it (world/player_handout.py visible).
+            row["secret"] = True
         features.append(row)
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}

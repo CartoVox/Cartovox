@@ -219,14 +219,15 @@ def _deposit_folders(result: Dict[str, Any] | None) -> tuple[List[str], Dict[str
             or type(result.get("rules_version")) is not int or result["rules_version"] != deposits.RULES_VERSION
             or not isinstance(result.get("deposits"), list)):
         raise ValueError("Deposit export has unsupported source schema or rules")
-    groups: Dict[str, List[str]] = {"worked": [], "undiscovered": []}
+    groups: Dict[str, List[str]] = {"worked": [], "known": [], "undiscovered": []}
+    kinds = {row["id"]: row for row in result.get("kinds") or [] if isinstance(row, Mapping)}
     identities = set()
     for record in result.get("deposits") or []:
         if not isinstance(record, Mapping):
             raise ValueError("Deposit export has an invalid source record")
         identity, mineral, status = record.get("id"), record.get("mineral"), record.get("status")
         if (not isinstance(identity, str) or not identity or identity in identities
-                or mineral not in deposits.MINERALS_BY_ID or status not in groups
+                or (mineral not in deposits.MINERALS_BY_ID and mineral not in kinds) or status not in groups
                 or type(record.get("worked")) is not bool
                 or record["worked"] != (status == "worked")
                 or record.get("grade") not in deposits.GRADES or record.get("size") not in deposits.SIZES
@@ -238,17 +239,23 @@ def _deposit_folders(result: Dict[str, Any] | None) -> tuple[List[str], Dict[str
                 or not math.isfinite(lat) or not math.isfinite(lon)
                 or not -90 <= lat <= 90 or not -180 <= lon <= 180):
             raise ValueError(f"Deposit {identity} has invalid geographic coordinates")
-        spec = deposits.MINERALS_BY_ID[mineral]
+        spec = deposits.spec_of(mineral, kinds)
         label = record.get("label") or record.get("name") or f"Undiscovered {spec['name'].lower()}"
-        words = [spec["name"], "Worked site (modelled reach)" if status == "worked"
+        words = [spec["name"], "Worked site" + ("" if record.get("author_status") else " (modelled reach)")
+                 if status == "worked" else "Known, not worked" if status == "known"
                  else "Undiscovered prospect", record.get("reason")]
+        if record.get("secret"):
+            words.append("Hidden from players")
+        if record.get("notes"):
+            words.append(record["notes"])
         if record.get("offshore"):
             words.append("Offshore")
         data = {"cartovox_id": identity, "kind": "Deposit", "mineral": mineral,
                 "group": spec["group"], "status": status,
                 "grade": record.get("grade"), "size": record.get("size"),
                 "reason": record.get("reason"), "offshore": bool(record.get("offshore")),
-                "provenance": "modelled potential", "deposit_rules_version": result.get("rules_version"),
+                "provenance": "author edit" if record.get("edit_id") else "modelled potential",
+                "secret": True if record.get("secret") else None, "deposit_rules_version": result.get("rules_version"),
                 "limits": "Geology-based prospect; not measured reserves, output or extraction."}
         if record.get("offshore") and record.get("depth_m") is not None:
             depth = record["depth_m"]
@@ -261,7 +268,7 @@ def _deposit_folders(result: Dict[str, Any] | None) -> tuple[List[str], Dict[str
             "      <Placemark>\n"
             f"        <name>{_text(label)}</name>\n"
             f"        <description>{_text(' · '.join(str(word) for word in words if word))}</description>\n"
-            f"        <styleUrl>#deposit-{status}</styleUrl>\n"
+            f"        <styleUrl>#deposit-{'undiscovered' if status == 'known' else status}</styleUrl>\n"
             f"        <ExtendedData>{extended}</ExtendedData>\n"
             f"        <Point><altitudeMode>clampToGround</altitudeMode><coordinates>{lon:.8f},{lat:.8f},0</coordinates></Point>\n"
             "      </Placemark>\n")
@@ -271,14 +278,16 @@ def _deposit_folders(result: Dict[str, Any] | None) -> tuple[List[str], Dict[str
             "    <Folder>\n      <name>Deposits</name>\n",
             "      <description>Modelled mineral and fuel prospects. Worked means within modelled settlement or road reach; reserves and production are not measured.</description>\n",
         ])
-        for status, title in (("worked", "Worked sites"), ("undiscovered", "Undiscovered prospects")):
+        for status, title in (("worked", "Worked sites"), ("known", "Known, not worked"),
+                              ("undiscovered", "Undiscovered prospects")):
             if groups[status]:
                 parts.append(f"      <Folder><name>{title}</name>\n")
                 parts.extend(groups[status])
                 parts.append("      </Folder>\n")
         parts.append("    </Folder>\n")
     return parts, {"status": "available", "count": len(identities),
-                   "worked": len(groups["worked"]), "undiscovered": len(groups["undiscovered"])}
+                   "worked": len(groups["worked"]), "undiscovered": len(groups["undiscovered"]),
+                   **({"known": len(groups["known"])} if groups["known"] else {})}
 
 
 def places_kml(world_dir: str) -> Dict[str, Any]:
