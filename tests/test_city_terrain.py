@@ -301,3 +301,22 @@ out({seaFirst:end(seaFirst),riverFirst:end(riverFirst),floor,
         assert 458 < x <= 460 + 46, result
     assert result['floor'] <= -1.5, result
     assert result['riverBeforeSea'], result
+
+
+def test_a_town_on_a_volcanos_flank_has_its_sheet_round_it():
+    result = run("""
+const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:67,settlement:{name:'Emberfold',population:3500,temple:true,plaza:true,walls:true,
+ goods:['sulphur','wine','obsidian'],temperature:15,elevation:700,roadBearings:[200,300]}},
+ intent:{terrainEdits:[{op:'raise',centre:[1500,-1200],radius:2200,amount_m:900,falloff:'smooth'}]}});
+let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+for(const r of g.header.plan.footprint)for(const p of r){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+out({extent:g.header.frame.extent,town:[x0,y0,x1,y1],placed:g.header.population.placed});
+""", timeout=300)
+    # Its roads run on to the edge of the ground the volcano was drawn on, kilometres off,
+    # and the sheet was laid round them: 2.1 by 2.8 km with the town against its east edge.
+    ex, ey, ew, eh = result['extent']
+    x0, y0, x1, y1 = result['town']
+    assert ew < 1200 and eh < 1400, result
+    for lo, hi, a, b in ((ex, ex + ew, x0, x1), (ey, ey + eh, y0, y1)):
+        assert a - lo > 100 and hi - b > 100, result
+    assert result['placed'] == 3500, result

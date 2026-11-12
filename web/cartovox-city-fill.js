@@ -1133,7 +1133,10 @@ export function fillDistrict(spec){
  // as its plan's radius: a port of 6,000 drawn out along its shore had a sheet 1.8 km
  // across for a town 400 m wide, its fields a patch in one corner of it.
  // (A village's sheet keeps them: its woods and assarts beyond the clearing need the room.)
- const own=s=>options.field||village||s.role!=='approach';
+ // On given ground its roads run on to the ground's edge, which a terrain edit can put
+ // kilometres off: a town of 3,500 on a volcano's flank had a sheet 2.1 by 2.8 km with
+ // the town crammed against its east edge, its roads' far ends in the west.
+ const own=s=>village||s.role!=='approach';
  let fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.filter(own).map(s=>s.points)];
  let core=boxOf(fabric);
  // A town whose planner kept none of its roads in has them laid from it: on its recipe's
