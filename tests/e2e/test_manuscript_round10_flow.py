@@ -4,11 +4,12 @@ chapter's heading picture and a printer's bleed in Read."""
 import base64
 import io
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
 
-from e2e.browser_helpers import open_book_menu, wait_until
+from e2e.browser_helpers import _submit_text, open_book_menu, wait_until
 from e2e.browser_helpers import open_manuscript_panel as open_panel
 
 pytestmark = [pytest.mark.e2e, pytest.mark.viewports(
@@ -29,7 +30,7 @@ def test_arcs_names_word_list_heading_picture_and_bleed(atlas_page):
     book = f"Ferry ledger {atlas_page.viewport['name']}"
     person = f"Ilse Varrow {atlas_page.viewport['name']}"
     create_book(str(world), book)
-    create_chapter(str(world), book, 'The Ferry', markdown='Joran walked north to the ferry.\n')
+    create_chapter(str(world), book, 'The Ferry', markdown='Joran walked north to the ferry at Westhaven.\n')
     create_chapter(str(world), book, 'The Letter', markdown='The ferry waited by the reeds.\n')
     update_manuscript(str(world), {'action': 'add_research', 'book': book, 'name': 'Crest.png', 'data': _png()})
     create_character(str(world), person, {})
@@ -40,6 +41,21 @@ def test_arcs_names_word_list_heading_picture_and_bleed(atlas_page):
     atlas_page.open_workspace('write', 'manuscript')
     page.locator('#manuscript-book-select').select_option(book)
     page.locator('#manuscript-title').filter(has_text='The Ferry').wait_for()
+
+    # An editor left alone stays still: a world name's mark carries its hover
+    # text as data-tip, so the hints never rewrite it and the editor never
+    # redraws it back (that loop ran hundreds of times a second).
+    mention = page.locator('#manuscript-editor-pane .ms-mention', has_text='Westhaven')
+    expect(mention).to_have_attribute('data-tip', re.compile('Ctrl/Cmd-click'))
+    assert page.evaluate("""async () => {
+      let changes = 0;
+      const observer = new MutationObserver(records => { changes += records.length; });
+      observer.observe(document.querySelector('#manuscript-editor-pane .ProseMirror'),
+                       { subtree: true, childList: true, attributes: true });
+      for (let frame = 0; frame < 30; frame += 1) await new Promise(requestAnimationFrame);
+      observer.disconnect();
+      return changes;
+    }""") == 0
 
     # A character's page: a beat of their arc at this chapter, and names their people would give.
     open_panel(page, 'world')
@@ -66,6 +82,8 @@ def test_arcs_names_word_list_heading_picture_and_bleed(atlas_page):
     page.locator('#manuscript-outline-arcs').click()
     expect(page.locator('#manuscript-outline .ms-arc-beat')).to_have_count(1)
     expect(page.locator('#manuscript-outline .ms-arc-grid tbody th')).to_have_text(person)
+    # A chapter no arc touches keeps a narrow column.
+    expect(page.locator('#manuscript-outline .ms-arc-grid thead th.ms-arc-quiet')).to_have_text('2')
     page.locator('#manuscript-outline-chapters').click()
     page.locator('#manuscript-outline-close').click()
 
@@ -87,6 +105,14 @@ def test_arcs_names_word_list_heading_picture_and_bleed(atlas_page):
     page.locator('#manuscript-plan-heading-art').select_option('research/Crest.png')
     assert wait_until(lambda: saved()['chapters'][0].get('heading_image') == 'research/Crest.png',
                       'the heading picture', timeout=15)
+    # Renamed on the shelf, it stays the chapter's heading picture.
+    open_panel(page, 'draft')
+    page.locator('#manuscript-research .ms-research-item', has_text='Crest').locator('[data-research-rename]').click()
+    _submit_text(page, 'Rename', 'House crest')
+    assert wait_until(lambda: saved()['chapters'][0].get('heading_image') == 'research/House crest.png',
+                      'the heading picture following the rename', timeout=15)
+    open_panel(page, 'plan')
+    expect(page.locator('#manuscript-plan-heading-art')).to_have_value('research/House crest.png')
     open_panel(page, 'style')
     page.locator('[data-style-key="print_bleed"]').select_option('3mm')
     assert wait_until(lambda: saved()['style'].get('print_bleed') == '3mm', 'the bleed', timeout=15)
