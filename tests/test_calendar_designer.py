@@ -141,6 +141,32 @@ def test_the_campaign_clock_reads_in_a_cultures_calendar(world):
     assert read["weather"] is None and "party token" in read["note"]
 
 
+def test_a_journey_and_its_saved_track_read_the_campaigns_own_dates(world):
+    first = cd.list_calendars(world)["calendars"][0]
+    first["months"][0]["name"] = "Holtenatt"
+    cd.update_calendars(world, {"calendar": first})
+    campaigns.update_campaigns(world, {"action": "create", "name": "Road"})
+    campaign_id = campaigns.update_campaigns(world, {"action": "set_calendar", "calendar": "C1"})["active_id"]
+    result = {"travel_days": 2.4, "journal": [{"day": 1, "until": 1, "title": "Day 1"},
+                                              {"day": 2, "until": 3, "title": "Days 2–3"}]}
+    dated = campaigns.date_journey(world, campaign_id, result)
+    first_day, rest = dated["journal"]
+    assert first_day["campaign_date"] == "1 Holtenatt" and "campaign_until" not in first_day
+    assert (rest["campaign_date"], rest["campaign_until"]) == ("2 Holtenatt", "3 Holtenatt")
+    assert dated["campaign_dates"] == {"campaign_id": campaign_id, "start_day": 0, "days": 3,
+                                       "departure": "1 Holtenatt", "arrival": "4 Holtenatt"}
+    # Saved to the campaign, the journey keeps its day and reads its dates back.
+    data = campaigns.update_campaigns(world, {"action": "save_track", "track": {
+        "title": "To the fen", "coordinates": [[0, 0], [1, 1]], "start_day": 0, "days": 3}})
+    track = data["campaigns"][0]["tracks"][0]
+    assert (track["departure_label"], track["arrival_label"]) == ("1 Holtenatt", "4 Holtenatt")
+    # Without a culture's calendar the campaign's own day count is used.
+    campaigns.update_campaigns(world, {"action": "set_calendar", "calendar": ""})
+    plain = campaigns.date_journey(world, campaign_id, {"travel_days": 1, "journal": [{"day": 1}]})
+    assert plain["journal"][0]["campaign_date"].startswith("month ") or plain["journal"][0]["campaign_date"] == "Day 1"
+    assert campaigns.date_journey(world, "nope", {"journal": []}) == {"journal": []}
+
+
 def test_the_year_sheet_and_simple_calendar(earth):
     keeper = design(festivals=[{"id": "a", "name": "Year's Turning", "day_of_year": 0, "recurrence": "yearly"}])
     keeper["id"] = "C1"

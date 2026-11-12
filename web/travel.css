@@ -86,6 +86,8 @@
 #app .travel-leg-swatch { display: inline-block; width: var(--space-3); height: var(--space-3); margin-right: var(--space-1); border-radius: 50%; background: var(--travel-leg-colour, var(--accent)); vertical-align: middle; }
 #app .travel-journal-day[style*="--travel-leg-colour"] { border-left: 3px solid var(--travel-leg-colour); }
 #app .travel-journal-day.is-rest span { color: var(--ink-3); }
+/* A campaign's date leads a journal day; the journey's own day count follows it. */
+#app .travel-journal-count { display: block; font: 450 var(--text-xs)/1.4 var(--sans); color: var(--ink-3); }
 #app .travel-itinerary-legs { display: grid; gap: var(--space-2); }
 #app .travel-itinerary-legs [data-travel-itinerary-md] { justify-self: start; }
 #app .travel-itinerary-legs .travel-leg-name { white-space: nowrap; }

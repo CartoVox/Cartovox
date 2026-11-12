@@ -1800,12 +1800,25 @@
       const journal = Array.isArray(rows) ? rows : [];
       if (!journal.length) return '';
       const colours = state.travelResult?.legs?.map(leg => leg.colour) || [];
+      const dates = state.travelResult?.campaign_dates;
+      // The campaign's date for a day of the journal, the journey's own
+      // count beside it ("1 Holtenatt · Day 1").
+      const dayTitle = row => {
+        const own = say(row.i18n?.title, row.title);
+        if (!row.campaign_date) return escapeHtml(own);
+        const first = say(row.i18n?.campaign_date, row.campaign_date);
+        const date = row.campaign_until
+          ? t('{first} to {last}', { first, last: say(row.i18n?.campaign_until, row.campaign_until) }) : first;
+        return `${escapeHtml(date)} <small class="travel-journal-count">${escapeHtml(own)}</small>`;
+      };
       return `
         <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal" data-i18n-attrs="aria-label">
           <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
+          ${dates ? `<p class="side-note" data-travel-campaign-dates>${escapeHtml(t('On the campaign’s calendar: sets out {departure}, arrives {arrival}.', {
+            departure: say(dates.i18n?.departure, dates.departure), arrival: say(dates.i18n?.arrival, dates.arrival) }))}</p>` : ''}
           ${roadToolsMarkup()}
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day${row.rest ? ' is-rest' : ''}" data-travel-journal-day="${Number(row.day)}" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}${Number.isInteger(row.leg) && colours[row.leg] ? ` style="--travel-leg-colour:${escapeHtml(colours[row.leg])}"` : ''}>
-            <strong id="travel-journal-day-${Number(row.day)}">${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
+            <strong id="travel-journal-day-${Number(row.day)}">${dayTitle(row)}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
             <div class="travel-road-slot" data-travel-road-slot></div></li>`).join('')}</ol>
         </div>`;
     }
@@ -2052,7 +2065,12 @@
         // The solver walks the whole saved grid, so the button keeps a clock
         // while it works and a notice holds if a long sea route runs on.
         const itinerary = inputs.stops.length > 0 && !regionCatalog();
-        const { stops, ...single } = inputs;
+        const { stops, ...rest } = inputs;
+        // With a campaign open, the journal reads the campaign's own dates
+        // (world/campaign.py date_journey): it sets out on the clock's today.
+        const campaignId = !regionCatalog() && state.campaignData?.worldId === state.activeWorldId
+          ? state.campaignData.active_id || '' : '';
+        const single = campaignId ? { ...rest, campaign_id: campaignId } : rest;
         const world = encodeURIComponent(state.activeWorldId);
         const { response, result } = await trackWork(async () => {
           const answer = itinerary

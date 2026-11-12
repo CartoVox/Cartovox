@@ -20,6 +20,7 @@ from . import campaign_board
 from . import campaign_fog
 from . import discovery
 from .manifest import atomic_write_json, read_json
+from .ui_text import messages
 
 
 CAMPAIGN_FILE = "campaigns.json"
@@ -388,6 +389,10 @@ def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
         "source": _text(value.get("source"), 40) or "authored",
         "weather": _normalise_weather(value.get("weather")),
         "road": _normalise_road(value.get("road")),
+        # The campaign day the journey sets out on and how many days it
+        # takes, when it was saved from Travel; None for a drawn track.
+        "start_day": _optional_day(value.get("start_day")),
+        "days": (None if value.get("days") in (None, "") else int(_number(value.get("days"), 0, 100000, 0))),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
 
@@ -680,6 +685,59 @@ def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any],
     return label
 
 
+def day_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any], day: int,
+              design: Mapping[str, Any] | None = None) -> str:
+    """A campaign day as short as a journal line wants it: "1 Holtenatt" in
+    a culture's calendar, "month 3, day 4" in the world's months, else
+    "Day 12" of the campaign. The app's own words are ``Text``, said in
+    the reader's language from the sidecar (world/ui_text.py)."""
+    from .ui_text import Text
+    if calendar and design is not None:
+        date = date_for(calendar, design, day, clock.get("start_day_of_year") or 0.0)
+        if isinstance(date["month_name"], Text):
+            return Text("{day} {month}", day=date["day_of_month"], month=date["month_name"])
+        return f"{date['day_of_month']} {date['month_name']}"
+    if calendar:
+        from .calendar import date_for_day
+        date = date_for_day(calendar, float(clock.get("start_day_of_year") or 0.0) + day)
+        if "month_index" in date:
+            return Text("month {month}, day {day}", month=int(date["month_index"]) + 1,
+                        day=int(math.floor(date["day_of_month"])) + 1)
+    return Text("Day {day}", day=day + 1)
+
+
+def date_journey(world_dir: str, campaign_id: Any, result: Dict[str, Any]) -> Dict[str, Any]:
+    """A Travel result read in a campaign's own dates: the journey sets out
+    on the campaign's today, so each journal entry gets the campaign's date
+    for its first and last day, and the whole journey its departure and
+    arrival. A campaign that cannot be found leaves the result as it is."""
+    campaign = find_campaign(world_dir, campaign_id) if campaign_id else None
+    if campaign is None:
+        return result
+    calendar = world_calendar(world_dir)
+    design = campaign_calendar(world_dir, campaign, calendar)
+    clock = campaign.get("clock") or {}
+    today = int(clock.get("day") or 0)
+    for row in result.get("journal") or []:
+        first = today + max(0, int(row.get("day") or 1) - 1)
+        last = today + max(0, int(row.get("until") or row.get("day") or 1) - 1)
+        row["campaign_date"] = day_label(calendar, clock, first, design)
+        if last != first:
+            row["campaign_until"] = day_label(calendar, clock, last, design)
+        said = messages(row, ("campaign_date", "campaign_until"))
+        if said:
+            row["i18n"] = {**(row.get("i18n") or {}), **said}
+    days = math.ceil(float(result.get("travel_days") or 0.0))
+    dates = {"campaign_id": campaign["id"], "start_day": today, "days": days,
+             "departure": day_label(calendar, clock, today, design),
+             "arrival": day_label(calendar, clock, today + days, design)}
+    said = messages(dates, ("departure", "arrival"))
+    if said:
+        dates["i18n"] = said
+    result["campaign_dates"] = dates
+    return result
+
+
 def date_for(calendar: Mapping[str, Any], design: Mapping[str, Any], day: Any,
              start_day_of_year: Any = 0.0) -> Dict[str, Any]:
     """A campaign day as a culture's calendar writes it (world/calendar_designer.py)."""
@@ -723,6 +781,16 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
         # world's calendar: both computed on read, never stored.
         campaign["board_revision"] = campaign_board.revision(campaign.get("board"))
         start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
+        # A journey saved from Travel, in the campaign's dates.
+        for track in campaign.get("tracks") or []:
+            if track.get("start_day") is not None:
+                track["departure_label"] = day_label(calendar, campaign.get("clock") or {}, track["start_day"], design)
+                if track.get("days") is not None:
+                    track["arrival_label"] = day_label(calendar, campaign.get("clock") or {},
+                                                       track["start_day"] + track["days"], design)
+                said = messages(track, ("departure_label", "arrival_label"))
+                if said:
+                    track["i18n"] = said
         for card in (campaign.get("board") or {}).get("cards") or []:
             if card.get("day") is not None:
                 card["date_label"] = clock_label(calendar, {"day": card["day"], "start_day_of_year": start}, design)

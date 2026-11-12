@@ -403,6 +403,10 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
                if body.get("year") not in (None, "") else
                {"history_branch": body['history_branch']} if body.get('history_branch') and body['history_branch'] != 'canon' else {}),
         )
+        # Read in the campaign's own dates when a campaign is open.
+        if body.get("campaign_id"):
+            from world.campaign import date_journey
+            result = date_journey(world_dir, body["campaign_id"], result)
         return JsonResponse(result)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
@@ -425,6 +429,9 @@ def post_travel_itinerary(_world_id: str, world_dir: str, body: Body,
             year=body.get("year"), history_branch=str(body.get("history_branch") or "canon"),
             departure_day=body.get("departure_day"))
         result["markdown"] = itinerary_markdown(result)
+        if body.get("campaign_id"):
+            from world.campaign import date_journey
+            result = date_journey(world_dir, body["campaign_id"], result)
         return JsonResponse(result)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)

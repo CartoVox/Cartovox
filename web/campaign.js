@@ -1009,8 +1009,29 @@ function renderCampaignLinks(campaign) {
   el.tracks.innerHTML = tracks.length ? tracks.map(track => `
     <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(t('{count} route legs · {distance}', { count: Math.max(0, (track.coordinates?.length || 0) - 1), distance: displayUnit('distance-km', annotations.lengthKm(track.coordinates, planetRadiusKm()), 0) }))}</span></div>
       ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle" data-i18n="Players"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: track.title }))}">×</button>`}</div>
+    ${trackDatesMarkup(track)}
     ${trackWeatherMarkup(track)}`
   ).join('') : `<p class="side-note">${escapeHtml(t('No known journeys yet.'))}</p>`;
+}
+
+/* A journey saved from Travel, in the campaign's dates, with the button
+   that moves the clock on by its days. */
+function trackLabels(track) {
+  const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
+  return { departure: say(track.i18n?.departure_label, track.departure_label),
+    arrival: track.arrival_label ? say(track.i18n?.arrival_label, track.arrival_label) : '' };
+}
+
+function trackDatesMarkup(track) {
+  if (!track?.departure_label) return '';
+  const labels = trackLabels(track);
+  const said = labels.arrival
+    ? t('Sets out {departure} · arrives {arrival}', labels)
+    : t('Sets out {departure}', labels);
+  const arrive = !state.campaignPlayerMode && track.days > 0
+    ? ` <button type="button" class="btn btn-ghost btn-sm" data-campaign-arrive="${escapeHtml(track.id)}">${escapeHtml(t('Arrive: move the clock on {days} days', { days: track.days }))}</button>`
+    : '';
+  return `<p class="side-note campaign-track-dates">${escapeHtml(said)}${arrive}</p>`;
 }
 
 function trackWeatherMarkup(track) {
@@ -1701,10 +1722,16 @@ async function saveTravelRouteToCampaign() {
         .map(check => ({ day: check.day, roll: check.roll, chance: row.chance, text: check.encounter.text,
           table: check.encounter.table || '' }))),
     } : null;
-    await campaignCommand({
+    // The journey sets out on the campaign's today and takes its days
+    // (world/campaign.py date_journey), read back in the campaign's dates.
+    const dates = result.campaign_dates?.campaign_id === campaign.id ? result.campaign_dates : null;
+    const days = dates ? dates.days : Math.ceil(Number(result.travel_days) || 0);
+    const saved = await campaignCommand({
       action: 'save_track', campaign_id: campaign.id,
       track: {
         id: `track_${Date.now().toString(36)}`,
+        start_day: campaign.clock?.day || 0,
+        days,
         title,
         coordinates: result.route.coordinates,
         player_visible: true,
@@ -1720,6 +1747,30 @@ async function saveTravelRouteToCampaign() {
     setCampaignStatus(weather
       ? t('Journey saved with its weather timeline. Drag its gold handles to revise the presented path.')
       : t('Journey saved. Drag its gold handles to revise the presented path.'));
+    const track = (saved?.campaigns || []).find(row => row.id === campaign.id)?.tracks?.at(-1);
+    if (days > 0 && track) await arriveOnTrack(track);
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+/* The party makes the journey: the campaign's clock moves on by its days,
+   once the game master says so (the clock eats rations and moves the
+   world's clocks with it, web/campaign-table.js). */
+async function arriveOnTrack(track) {
+  const campaign = activeCampaign();
+  if (!campaign || !(track?.days > 0)) return;
+  const ok = await requestConfirmation({
+    eyebrow: t('Campaign clock'),
+    title: t('Move the clock on {days} days?', { days: track.days }),
+    description: track.arrival_label
+      ? t('{journey} sets out {departure} and arrives {arrival}. The clock moves to the day of arrival.',
+        { journey: track.title, ...trackLabels(track) })
+      : t('The clock moves to the day {journey} arrives.', { journey: track.title }),
+    confirmLabel: t('Move the clock on'),
+  });
+  if (!ok) return;
+  try {
+    await campaignCommand({ action: 'advance_clock', campaign_id: campaign.id, days: track.days });
+    setCampaignStatus(t('{days} days pass on the road. Today is {date}.', { days: track.days, date: activeCampaign()?.clock_label || '' }));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -2037,6 +2088,11 @@ function setupCampaignStudio() {
     if (download && campaign) {
       const track = campaign.tracks?.find(row => row.id === download.dataset.campaignDownloadWeather);
       if (track && downloadTrackWeather(track)) setCampaignStatus(t('Weather timeline for “{name}” downloaded.', { name: track.title }));
+      return;
+    }
+    const arrive = event.target.closest('[data-campaign-arrive]');
+    if (arrive && campaign) {
+      await arriveOnTrack(campaign.tracks?.find(row => row.id === arrive.dataset.campaignArrive));
       return;
     }
     const remove = event.target.closest('[data-campaign-delete-track]');
