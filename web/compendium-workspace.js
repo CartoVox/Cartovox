@@ -16,6 +16,10 @@
     const transfer = side?.querySelector('.codex-transfer-group');
     if (!nav || !content || !search || !editor || !transfer) return;
     tab.dataset.compendiumReady = 'true';
+    /* The words this script writes are said again when the reader picks
+       another language: the Compendium is built before the catalogue loads. */
+    const sayings = [];
+    const say = write => { write(); sayings.push(write); };
     const make = (tag, cls) => {
       const el = doc.createElement(tag);
       if (cls) el.className = cls;
@@ -63,7 +67,7 @@
     // A section finder does not overwrite the original page-text query.
     const finder = make('div', 'search-field compendium-section-finder');
     const input = make('input'); input.type = 'search'; input.id = 'compendium-section-search';
-    input.placeholder = t('Find a section'); input.setAttribute('aria-label', t('Find a Compendium section'));
+    say(() => { input.placeholder = t('Find a section'); input.setAttribute('aria-label', t('Find a Compendium section')); });
     finder.append(icon('search'), input); side.insertBefore(finder, nav);
     const status = make('p', 'compendium-section-status');
     status.setAttribute('role', 'status'); status.hidden = true; nav.after(status);
@@ -115,7 +119,9 @@
     const footer = make('div', 'compendium-side-actions');
     const transfers = make('details', 'compendium-transfer-menu');
     transfers.id = 'compendium-transfers';
-    const transferTrigger = make('summary'); transferTrigger.append(icon('download'), t('Import & export'));
+    const transferTrigger = make('summary'), transferCaption = make('span');
+    say(() => { transferCaption.textContent = t('Import & export'); });
+    transferTrigger.append(icon('download'), transferCaption);
     transfers.append(transferTrigger, transfer); footer.append(editor, transfers); side.appendChild(footer);
     editor.querySelector(':scope > summary').prepend(icon('lore'));
     for (const menu of [editor, transfers]) menu.addEventListener('toggle', () => {
@@ -130,9 +136,10 @@
       body.classList.add('lore-desk');
       const head = make('header', 'lore-desk-head');
       const titleRow = make('div', 'lore-desk-title-row');
-      const title = make('h3'); title.textContent = t('Lore editor');
+      const title = make('h3');
       const close = make('button', 'icon-btn'); close.type = 'button';
-      close.textContent = '×'; close.setAttribute('aria-label', t('Close lore editor'));
+      close.textContent = '×';
+      say(() => { title.textContent = t('Lore editor'); close.setAttribute('aria-label', t('Close lore editor')); });
       close.dataset.panelClose = ''; close.dataset.lorePresentation = '';
       close.addEventListener('click', () => {
         editor.open = false; editor.querySelector(':scope > summary').focus();
@@ -140,9 +147,9 @@
       titleRow.append(title, close);
       const commands = make('div', 'lore-desk-commands');
       const label = make('label', 'lore-desk-jump');
-      const caption = make('span'); caption.textContent = t('Section');
+      const caption = make('span');
       const jump = make('select'); jump.dataset.lorePresentation = '';
-      jump.setAttribute('aria-label', t('Jump to a Lore editor section'));
+      say(() => { caption.textContent = t('Section'); jump.setAttribute('aria-label', t('Jump to a Lore editor section')); });
       label.append(caption, jump); commands.append(label);
       /* Arms, diplomacy, armies and markets edit "the chosen realm", and the
          realm list belongs to Realm details, which the one-section desk
@@ -225,10 +232,10 @@
             heading.append(...old.childNodes); old.replaceWith(heading);
           }
           if (!categories.has(category)) {
-            const group = make('optgroup'); group.label = category;
+            const group = make('optgroup'); group.label = t(category);
             categories.set(category, group); options.push(group);
           }
-          const option = make('option'); option.value = section.id; option.textContent = name;
+          const option = make('option'); option.value = section.id; option.textContent = t(name);
           categories.get(category).append(option); targets.set(section.id, section);
         }
         jump.replaceChildren(...options); jump.value = targets.has(prior) ? prior : '';
@@ -265,6 +272,7 @@
         }
       });
       syncSections(); headSize();
+      sayings.push(syncSections);
     }
     initLoreDesk();
     function closeTools(restore = false) {
@@ -296,8 +304,10 @@
     const head = make('header', 'compendium-page-tools');
     const current = make('span', 'compendium-current-section');
     current.setAttribute('aria-live', 'polite');
-    search.querySelector('input').placeholder = t('Search text in this view');
-    search.querySelector('input').setAttribute('aria-label', t('Search text in the current Compendium view'));
+    say(() => {
+      search.querySelector('input').placeholder = t('Search text in this view');
+      search.querySelector('input').setAttribute('aria-label', t('Search text in the current Compendium view'));
+    });
     // Any page on paper, or saved as a PDF from the print dialog (web/gazetteer.js printView).
     const print = make('button', 'btn btn-ghost btn-sm compendium-print');
     print.type = 'button';
@@ -347,6 +357,12 @@
     }
     new win.MutationObserver(cards).observe(content, { childList: true });
     cards(); filter(); selected();
+    win.addEventListener('atlas:interface-language-changed', () => {
+      for (const write of sayings) write();
+      // The section line and the finder's count are read from the links.
+      selected();
+      if (input.value) filter();
+    });
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true });
   else init();

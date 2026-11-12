@@ -222,7 +222,14 @@ def government_types() -> frozenset:
     from .government import FORMS
     return frozenset([option[0] for options in GOVERNMENT_ALTERNATIVES.values() for option in options]
                      + [government[0] for government in NAMED_GOVERNMENTS.values()]
-                     + [form for form, _title in FORMS.values()])
+                     + [form for form, _title in FORMS.values()] + list(PRESSURE_GOVERNMENTS))
+
+
+#: The governments a realm's water, frontier and exchange pressures offer as
+#: interpretations (_generate_interpretation_alternatives).
+PRESSURE_GOVERNMENTS = ("Harbour Compact", "River Stewardship Council", "Watershed Assembly",
+                        "Pass Wardenship", "Dry March Compact", "Frontier Estates",
+                        "Route Commonwealth", "Road Compact", "Resource Consortium", "Provisioning Assembly")
 
 
 def government_implied_by_name(name: str):

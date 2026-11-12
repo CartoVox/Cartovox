@@ -120,6 +120,15 @@ def test_a_generated_government_is_a_message_and_an_authored_one_is_not():
     assert not hasattr(gazetteer._government("The Grey Synod"), "key")
 
 
+def test_every_government_a_pressure_offers_is_listed():
+    """The interpretations name their governments inline (world/lore.py);
+    the list the interface translates holds each of them."""
+    import re
+    from world.lore import PRESSURE_GOVERNMENTS
+    source = (ROOT / "world/lore.py").read_text(encoding="utf-8")
+    assert set(re.findall(r'_type, \w+_title = "([^"]+)"', source)) == set(PRESSURE_GOVERNMENTS)
+
+
 def test_drains_say_one_sentence_per_clause_whatever_the_town():
     world = SimpleNamespace(names={"rivers": {"R1": "varn", "R2": "Osk"}})
     known = catalog()

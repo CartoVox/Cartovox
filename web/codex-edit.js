@@ -47,6 +47,17 @@
     blank: 'Yours to write',
   });
 
+  /* A quote that asks the author something opens with one of these
+     (web/codex-content.js authorPrompt), in the reader's language or, on a
+     page drawn before the catalogue loaded, in English. */
+  const ASKS = Object.freeze(['Author prompt:']);
+  const DECIDES = Object.freeze(['Author prompt:', 'Author decision', 'Author decision · awaiting acceptance:']);
+  function asks(node, openings) {
+    const text = normalise(node?.textContent);
+    return openings.flatMap(key => [key, t(key)])
+      .some(word => text.startsWith(normalise(word).replace(/:$/, '')));
+  }
+
   function normalise(text) {
     return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
@@ -159,7 +170,7 @@
         bar.setAttribute('role', 'group');
         bar.setAttribute('aria-label', t('Change this page'));
         for (const [action, label] of actions) {
-          bar.append(button(label, { class: 'btn btn-ghost btn-sm', 'data-codex-page-action': action }));
+          bar.append(button(t(label), { class: 'btn btn-ghost btn-sm', 'data-codex-page-action': action }));
         }
         const title = host.querySelector?.('h1');
         if (title) title.after(bar); else host.prepend?.(bar);
@@ -167,10 +178,10 @@
       // Trade heads no entries, but asks one question of its own: what money is.
       if (view === 'trade') {
         host.querySelectorAll('blockquote').forEach(node => {
-          if (node.querySelector?.('[data-codex-edit]') || !/^\s*Author prompt/i.test(node.textContent || '')) return;
+          if (node.querySelector?.('[data-codex-edit]') || !asks(node, ASKS)) return;
           (node.lastElementChild || node).append(doc.createTextNode(' '), button(t('Write it'), {
             class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': 'trade',
-            'data-codex-edit-id': 'trade', 'aria-label': 'Write the currency',
+            'data-codex-edit-id': 'trade', 'aria-label': t('Write the currency'),
           }));
         });
       }
@@ -186,12 +197,12 @@
         const badge = doc.createElement('span');
         badge.className = 'codex-provenance';
         badge.setAttribute('data-provenance', mark);
-        badge.textContent = PROVENANCE[mark];
+        badge.textContent = t(PROVENANCE[mark]);
         const edit = button(t('Edit'), {
           class: 'land-rename-button codex-edit-button',
           'data-codex-edit': found.bucket, 'data-codex-edit-id': found.id,
-          'aria-label': `Edit ${found.name}`,
-          'data-tip': 'Your words survive regeneration',
+          'aria-label': t('Edit {name}', { name: found.name }),
+          'data-tip': t('Your words survive regeneration'),
         });
         const rename = heading.querySelector?.('[data-codex-rename]');
         if (rename) heading.insertBefore(edit, rename); else heading.append(edit);
@@ -199,10 +210,10 @@
         // A question the section asks is answered in the same place.
         for (let node = heading.nextElementSibling; node && node.tagName !== 'H2'; node = node.nextElementSibling) {
           if (node.tagName !== 'BLOCKQUOTE' || node.querySelector?.('[data-codex-edit]')) continue;
-          if (!/^\s*(Author prompt|Author decision)/i.test(node.textContent || '')) continue;
+          if (!asks(node, DECIDES)) continue;
           const answer = button(t('Write it'), {
             class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': found.bucket,
-            'data-codex-edit-id': found.id, 'aria-label': `Write the answer for ${found.name}`,
+            'data-codex-edit-id': found.id, 'aria-label': t('Write the answer for {name}', { name: found.name }),
           });
           (node.lastElementChild || node).append(doc.createTextNode(' '), answer);
         }
@@ -212,7 +223,7 @@
     }
 
     function from(view) {
-      return { view, label: VIEW_LABELS[view] || 'the page' };
+      return { view, label: t(VIEW_LABELS[view] || 'the page') };
     }
 
     function onClick(event) {

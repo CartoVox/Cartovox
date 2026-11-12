@@ -664,6 +664,13 @@
           renderActiveCodexView();
         });
       });
+      // A page's own words are said when it is drawn, so a language chosen
+      // while the Compendium is open draws it again.
+      listen(doc.defaultView, 'atlas:interface-language-changed', () => {
+        if (state.activeWorldData && doc.getElementById?.('tab-dossier')?.classList?.contains('active')) {
+          renderActiveCodexView();
+        }
+      });
       listen(elements.codexSearchInput, 'input', event => {
         state.codexSearchQuery = event.target.value.toLowerCase().trim();
         if (state.activeCodexView === 'lands') state.activeLandRegionId = null;
