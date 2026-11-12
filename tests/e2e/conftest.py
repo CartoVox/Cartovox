@@ -385,6 +385,14 @@ class AtlasBrowserPage:
         and Create's restored sheet have all landed."""
         self.page.wait_for_function("window.__cartovoxSettled === true", timeout=30_000)
 
+    def leave(self) -> None:
+        """Leave the app for a page of the server's that runs none of it,
+        before a journey deletes a world the page may still be reading (the
+        Library reopens the last world; its reads then answer 404 and 409
+        as its folder goes). Nothing the old page started is a fault."""
+        self.failures.ignore_navigation_aborts = True
+        self.page.goto(f"{self.server.url}api/app-info")
+
 
 def _remove_fixture_tree(fixture_path: Path) -> None:
     """Delete the saved fixture, allowing for the server still writing to it.

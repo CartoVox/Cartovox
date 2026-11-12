@@ -69,10 +69,8 @@ def test_a_stroke_painted_on_a_region_reaches_the_world_and_undo_brings_both_bac
     finally:
         # The world reopens on its region after the undo's rebuild, and a
         # reload would open it again from the Library and read it while its
-        # folder goes (404s): leave the app for a page of the server's that
-        # runs none of it before deleting the folder.
-        atlas_page.failures.ignore_navigation_aborts = True
-        atlas_page.page.goto(f"{atlas_page.server.url}api/app-info")
+        # folder goes (404s): leave the app before deleting it.
+        atlas_page.leave()
         # The host planet and its region are this journey's own: delete them.
         from world.manager import rebuild_index
         for path in worlds.iterdir():
