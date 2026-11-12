@@ -351,6 +351,34 @@
       declutterTimer = win.setTimeout?.(declutterProvinceNames, 140) ?? null;
     }
 
+    /* A town's name in the script of the tongue it was named in, drawn
+       under its mark from the tongue's hand (world/lore_map.py scripts):
+       each sign a path, set one after the other and slanted as the hand
+       leans, its letters in the tooltip. */
+    function scriptName(feature, hands, colour = '#e8dcc0') {
+      const hand = hands[feature.script?.tongue];
+      if (!hand) return '';
+      let at = 0;
+      const paths = (feature.script.signs || []).map(unit => {
+        if (!unit) { at += 10; return ''; }
+        const sign = hand.signs?.[unit];
+        if (!sign) return '';
+        const path = `<path transform="translate(${at.toFixed(1)} 0)" d="${escapeHtml(sign.d)}"/>`;
+        at += Number(sign.advance) || 12;
+        return path;
+      }).join('');
+      const width = Math.max(0, at - 4);
+      const scale = 0.55;
+      const slant = Number(hand.slant) ? ` skewX(${-Number(hand.slant)})` : '';
+      return `<g class="lore-marker lore-script-name" tabindex="0" role="button"
+                 aria-label="${escapeHtml(feature.summary || feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                 data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}" style="--marker-colour:${escapeHtml(colour)}">
+                <g class="lore-marker-body"><g class="lore-script-signs"
+                   transform="translate(${(-width * scale / 2).toFixed(1)} 8) scale(${scale})${slant}">${paths}</g></g>
+                <title>${escapeHtml(feature.summary || feature.name)}</title>
+              </g>`;
+    }
+
     function renderLoreOverlay() {
       const data = state.loreMapData;
       const svg = elements.loreMapOverlay;
@@ -425,6 +453,7 @@
         `<path class="lore-area is-${escapeHtml(area.category)}" data-lore-area="${escapeHtml(area.id)}"
                fill-rule="evenodd" style="--tint:${escapeHtml(area.colour || colour.get(area.category) || '#b69ae0')}"><title>${escapeHtml(area.name)}</title></path>`).join('') : '';
       const markerMarkup = visible.map(feature => {
+        if (feature.category === 'script_names') return scriptName(feature, data.scripts || {}, colour.get('script_names'));
         const named = ['province', 'division', 'realm', 'religion', 'culture'].includes(feature.label_kind);
         if (feature.category === 'author_labels' || named) {
           // A hand-written label is its text, not a symbol with a tooltip;

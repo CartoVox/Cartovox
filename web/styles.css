@@ -11453,6 +11453,9 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
   paint-order: stroke fill; stroke: rgba(8,12,20,.85); stroke-width: 3px; stroke-linejoin: round;
   pointer-events: none;
 }
+/* A town's name in its tongue's script, under its mark, in the layer's colour. */
+.lore-script-signs { fill: none; stroke: var(--marker-colour); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.lore-marker.lore-script-name { cursor: default; }
 .lore-label.is-region .lore-label-text, .lore-label.is-range .lore-label-text {
   font-family: 'Cinzel', Georgia, serif; text-transform: uppercase; letter-spacing: .07em; font-size: var(--text-sm);
 }

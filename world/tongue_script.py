@@ -258,6 +258,20 @@ def _write(signs: Sequence[Optional[Mapping[str, Any]]], style: Mapping[str, Any
     return group, width
 
 
+def map_writing(spec: Mapping[str, Any], key: str,
+                words: Sequence[str]) -> Tuple[Dict[str, Any], Dict[str, List[str]]]:
+    """Place names written in a tongue's script for a map's lettering: the
+    hand (its signs as paths with their advance, and its slant) once, and
+    each word as the units of its signs ("" for a gap between words), so a
+    map of a thousand towns carries each sign's drawing only once."""
+    signs = alphabet(spec, key, words)
+    style = hand(key)
+    table = {row["unit"]: {"d": _sign_path(row, style), "advance": _advance(row)} for row in signs}
+    written = {word: [row["unit"] if row is not None else "" for row in spell_out(word, signs)]
+               for word in words}
+    return {"slant": style["slant"], "signs": table, "height": _SIGN_H}, written
+
+
 def sheet_svg(spec: Mapping[str, Any], key: str, label: str,
               samples: Sequence[str] = (), code: str = "en") -> str:
     """The tongue's script as a sheet: its alphabet, each sign over its

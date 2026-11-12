@@ -101,7 +101,52 @@ CATEGORIES = (
      "default": False, "geometry": "point"},
     {"id": "hoards", "label": "Hoards", "colour": "#d9b44a",
      "default": False, "geometry": "point"},
+    # Each town's name written in the script of the tongue it was named in
+    # (world/tongue_script.py), beside the mark: lettering, not a landmark.
+    {"id": "script_names", "label": "Names in their tongue's script", "colour": "#e8dcc0",
+     "default": False, "geometry": "point"},
 )
+
+
+def _script_names(world_dir: str, summary: Mapping[str, Any],
+                  features: list[dict]) -> tuple[list[dict], Dict[str, Any]]:
+    """The capitals', ports' and towns' names in their tongues' scripts:
+    a feature beside each, and each tongue's hand once."""
+    names = summary.get("names") if isinstance(summary.get("names"), Mapping) else {}
+    etymology = (names.get("etymology") or {}).get("cities") or {}
+    spoken = names.get("tongues") if isinstance(names.get("tongues"), Mapping) else {}
+    towns: Dict[str, list[dict]] = {}
+    for row in features:
+        if row.get("category") not in ("capitals", "ports", "settlements"):
+            continue
+        tongue = str((etymology.get(row["id"]) or {}).get("lang") or "")
+        if tongue in spoken:
+            towns.setdefault(tongue, []).append(row)
+    if not towns:
+        return [], {}
+    from .names import family_specs, installed_tongues
+    from .tongue_script import map_writing, script_key
+    from .tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        specs = dict(family_specs())
+    out: list[dict] = []
+    hands: Dict[str, Any] = {}
+    for tongue, rows in towns.items():
+        spec = specs.get(tongue)
+        if not spec:
+            continue
+        key = script_key(tongue, specs)
+        hand, written = map_writing(spec, key, sorted({row["name"] for row in rows}))
+        hands[tongue] = hand
+        meta = spoken.get(tongue) if isinstance(spoken.get(tongue), Mapping) else {}
+        label = str(meta.get("label") or tongue.split(":")[-1].title())
+        for row in rows:
+            feature = _feature(f"script:{row['id']}", row["name"], "script_names", row["lat"], row["lon"],
+                               source="tongue_script", properties={"type": "script"})
+            feature["script"] = {"tongue": tongue, "signs": written[row["name"]]}
+            feature["summary"] = f"{row['name']}, written in {label}"
+            out.append(feature)
+    return out, hands
 
 
 #: Filled areas: where each faith and each people of an imported map is held,
@@ -835,6 +880,8 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             row["secret"] = True
         features.append(row)
 
+    scripted, hands = _script_names(world_dir, summary, features)
+    features.extend(scripted)
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}
     features.sort(key=lambda row: (order.get(row["category"], 99), row["name"]))
     counts = {row["id"]: 0 for row in CATEGORIES}
@@ -845,9 +892,9 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # so are a realm's and a division's.
         if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
-    # Railways, built islands and walls are offered only by a world that has one.
+    # Railways, built islands, walls and scripts are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
-                  if row["id"] not in ("railways", "built_islands", "walls") or counts.get(row["id"])]
+                  if row["id"] not in ("railways", "built_islands", "walls", "script_names") or counts.get(row["id"])]
     from .provinces import hierarchy_names
     from .divisions import _level_words
     lore_overrides = _json(os.path.join(world_dir, "lore_overrides.json"), {})
@@ -873,6 +920,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         "features": features,
         "routes": routes,
         **({"areas": areas} if areas else {}),
+        **({"scripts": hands} if hands else {}),
         "categories": categories,
         "count": len(features) + len(routes),
         "note": "Routes come from the solved network; distinct landmark symbols separate generated suggestions from author canon. Overlay choices do not change the simulation.",
