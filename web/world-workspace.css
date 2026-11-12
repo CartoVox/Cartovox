@@ -686,10 +686,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   font: 400 var(--text-xs)/1.3 var(--sans);
   pointer-events: none;
 }
-:where(body.world-workspace-ready) #tab-studio .world-task-action[hidden] + .world-task-note,
-#app[data-surface="essentials"]:not([data-depth-open~="tools"]) .world-task-action[data-depth-scope="tools"] + .world-task-note {
-  display: none;
-}
+/* A line goes with its tile however the tile is put away, and a heading
+   with the last of its tiles (world-workspace.js syncToolSections). */
 
 /* The Tools menu's group names sit at the head of their run of tiles. */
 :where(body.world-workspace-ready) #tab-studio .map-dock-tool-list .world-tool-group {
@@ -2290,7 +2288,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   transform: rotate(90deg);
 }
 
-:where(body.world-workspace-ready) #tab-studio .world-tool-column > .world-tool-section:first-child > .world-tool-group {
+:where(body.world-workspace-ready) #tab-studio .world-tool-column > :nth-child(1 of .world-tool-section:not([hidden])) > .world-tool-group {
   margin-top: 0;
 }
 

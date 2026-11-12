@@ -262,6 +262,62 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert not menu.evaluate("el => el.classList.contains('is-active')")
 
 
+TOOL_SECTIONS = """() => [...document.querySelectorAll('#map-tools-menu .world-tool-section')].map(section => ({
+  title: section.querySelector('.world-tool-group').textContent.trim(),
+  shown: section.checkVisibility(),
+  column: [...section.parentElement.parentElement.children].indexOf(section.parentElement),
+  tiles: [...section.querySelectorAll('.world-task-action')].filter(tile => tile.checkVisibility()).length,
+  notes: [...section.querySelectorAll('.world-task-note')].filter(note => note.checkVisibility())
+    .map(note => note.previousElementSibling.checkVisibility()),
+}))"""
+
+
+@pytest.mark.parametrize("mode", ["disc", "hidden", "essentials"])
+def test_a_put_away_tool_takes_its_line_and_an_empty_heading_with_it(page, mode):
+    """A disc world puts the closer maps away (continent-maps.css); their
+    lines and their heading went with them only in CSS that knew one way of
+    hiding, so a disc's Tools showed four lines under a heading over nothing.
+    However a tile is put away, its line and an emptied heading follow, and
+    the two columns share what is left."""
+    page.locator("#map-tools-menu > summary").click()
+    before = page.evaluate(TOOL_SECTIONS)
+    closer = next(row for row in before if row["title"] == "Closer maps")
+    assert closer["shown"] and closer["tiles"] == 4 and closer["notes"] == [True] * 4
+    if mode == "disc":
+        page.evaluate("document.body.classList.add('disc-world-open')")
+    elif mode == "hidden":
+        page.evaluate("""() => ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
+          'btn-saved-child-maps'].forEach(id => { document.getElementById(id).hidden = true; })""")
+    else:
+        page.evaluate("""() => {
+          for (const id of ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps'])
+            document.getElementById(id).dataset.depthScope = 'tools';
+          document.getElementById('app').dataset.surface = 'essentials';
+        }""")
+    page.wait_for_function("""() => !document.querySelector(
+        '#map-tools-menu .world-tool-section:has(#btn-continents)').checkVisibility()""")
+    after = page.evaluate(TOOL_SECTIONS)
+    for row in after:
+        # No line without its tile, no heading over nothing.
+        assert all(row["notes"]), row
+        assert row["shown"] == bool(row["tiles"]), row
+    shown = [row for row in after if row["shown"]]
+    # Reading order holds across the columns, and neither is left short.
+    assert [row["column"] for row in shown] == sorted(row["column"] for row in shown)
+    heights = [sum(row["tiles"] for row in shown if row["column"] == column) for column in (0, 1)]
+    assert abs(heights[0] - heights[1]) <= 4, (heights, shown)
+    tops = page.evaluate("""() => [...document.querySelectorAll('#map-tools-menu .world-tool-column')]
+      .map(column => [...column.querySelectorAll('.world-tool-group')].find(head => head.checkVisibility())
+        ?.getBoundingClientRect().top)""")
+    assert abs(tops[0] - tops[1]) <= 1, tops
+    # Back on the globe, the closer maps return in their place.
+    if mode == "disc":
+        page.evaluate("document.body.classList.remove('disc-world-open')")
+        page.wait_for_function("""() => document.querySelector(
+            '#map-tools-menu .world-tool-section:has(#btn-continents)').checkVisibility()""")
+        assert page.evaluate(TOOL_SECTIONS) == before
+
+
 def test_sculpt_does_not_highlight_the_separate_tools_menu(page):
     menu = page.locator('#map-tools-menu')
     sculpt = page.locator('#btn-open-sculptor')

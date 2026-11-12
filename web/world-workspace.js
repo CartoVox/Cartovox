@@ -182,6 +182,9 @@
       let rail = null;
       let toolMenu = null;
       let toolList = null;
+      // The Tools menu's two columns, and each closer map's line by its tile.
+      let toolColumns = null;
+      const toolNotes = new Map();
       // Focus watchers for dialogs the dock's tools open.
       const observers = [];
       let readoutObserver = null;
@@ -643,8 +646,8 @@
           if (text) text.textContent = label;
           else if (control) control.textContent = label;
         }
-        const columns = [element('div', 'world-tool-column'), element('div', 'world-tool-column')];
-        toolList.append(...columns);
+        toolColumns = [element('div', 'world-tool-column'), element('div', 'world-tool-column')];
+        toolList.append(...toolColumns);
         TOOL_GROUPS.forEach((group, index) => {
           const controls = group.ids.map(node).filter(Boolean);
           if (!controls.length) return;
@@ -657,7 +660,7 @@
           section.setAttribute('role', 'group');
           section.setAttribute('aria-labelledby', heading.id);
           section.appendChild(heading);
-          columns[index < 3 ? 0 : 1].appendChild(section);
+          toolColumns[index < 3 ? 0 : 1].appendChild(section);
           for (const control of controls) {
             control.classList.add('world-task-action');
             section.appendChild(control);
@@ -669,15 +672,93 @@
               line.dataset.i18n = note;
               line.setAttribute('aria-hidden', 'true');
               section.appendChild(line);
+              toolNotes.set(control, line);
             }
           }
         });
         listen(toolList, 'click', handleActionChoice, true);
         listen(toolList, 'click', handleActionClick);
         listen(toolMenu, 'toggle', () => {
-          if (toolMenu.open) userActionRevision += 1;
+          if (!toolMenu.open) return;
+          userActionRevision += 1;
+          syncToolSections();
         });
+        watchToolVisibility();
+        syncToolSections();
         return true;
+      }
+
+      /* A tool can be put away by the world's mode (a disc world has no
+         globe to turn or cut: continent-maps.css), by the Essentials depth
+         or by its own controller, each its own way. The Tools menu reads
+         what is shown rather than why: a closer map's line goes with its
+         tile, a heading over no tiles goes with them, and the sections
+         left share the two columns evenly, in their order. */
+      function toolShown(control) {
+        if (control.hidden || control.classList.contains('hidden')) return false;
+        return win.getComputedStyle?.(control)?.display !== 'none';
+      }
+
+      function syncToolSections() {
+        if (!toolList || !toolColumns) return;
+        const sections = [...toolList.querySelectorAll('.world-tool-section')];
+        // A tile is a row, its line half one, a heading a little more.
+        const weights = sections.map(section => {
+          let weight = 0;
+          for (const control of section.querySelectorAll(':scope > .world-task-action')) {
+            const shown = toolShown(control);
+            const line = toolNotes.get(control);
+            if (line) line.hidden = !shown;
+            if (shown) weight += line ? 1.5 : 1;
+          }
+          section.hidden = weight === 0;
+          return weight ? weight + 0.6 : 0;
+        });
+        // The split in reading order that leaves the taller column shortest.
+        const total = weights.reduce((sum, weight) => sum + weight, 0);
+        let split = sections.length;
+        let best = Infinity;
+        let left = 0;
+        weights.forEach((weight, index) => {
+          left += weight;
+          const taller = Math.max(left, total - left);
+          if (weight && taller < best) {
+            best = taller;
+            split = index + 1;
+          }
+        });
+        const moved = sections.some((section, index) =>
+          section.parentElement !== toolColumns[index < split ? 0 : 1]);
+        if (!moved) return;
+        sections.forEach((section, index) => toolColumns[index < split ? 0 : 1].appendChild(section));
+      }
+
+      // What puts a tool away: a class or attribute on the body or the app
+      // (a world's mode, the depth and its "More"), or on the tile itself.
+      function watchToolVisibility() {
+        if (!win.MutationObserver) return;
+        let queued = false;
+        const watcher = new win.MutationObserver(() => {
+          if (queued) return;
+          queued = true;
+          const run = () => {
+            queued = false;
+            syncToolSections();
+          };
+          if (win.requestAnimationFrame) win.requestAnimationFrame(run);
+          else run();
+        });
+        watcher.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+        const app = node('app');
+        if (app) {
+          watcher.observe(app, {
+            attributes: true, attributeFilter: ['class', 'data-surface', 'data-depth-open'],
+          });
+        }
+        for (const control of ACTIONS.tools.map(node).filter(Boolean)) {
+          watcher.observe(control, { attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+        }
+        observers.push(watcher);
       }
 
       /* The readout stack keeps the map's own key above the coordinate
