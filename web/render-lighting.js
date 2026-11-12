@@ -58,7 +58,7 @@
   }
   function handles(svg,parent,value,active,height=500){
     const spec=validate(value);if(!spec.enabled)return;
-    for(const item of spec.lights){const selected=item.id===active;const group=svg('g',{'data-light-id':item.id,tabindex:0,role:'button','aria-label':`Select light ${item.name}`,style:'cursor:move'},parent);
+    for(const item of spec.lights){const selected=item.id===active;const group=svg('g',{'data-light-id':item.id,tabindex:0,role:'button','aria-label':t('Select light {name}',{name:item.name}),style:'cursor:move'},parent);
       svg('circle',{cx:item.x*10,cy:item.y*height/100,r:item.radius*10,fill:'transparent',stroke:selected?'#ffd166':'#fff','stroke-width':selected?3:1.5,'stroke-dasharray':'8 6','pointer-events':'stroke'},group);
       svg('circle',{cx:item.x*10,cy:item.y*height/100,r:selected?7:5,fill:item.color,stroke:'#1b2028','stroke-width':2,'pointer-events':'all'},group);
     }

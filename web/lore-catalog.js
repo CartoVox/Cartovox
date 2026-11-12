@@ -194,7 +194,7 @@
       entries, or the map; for entries, a search over the world's own
       gazetteer and the chosen ones as removable chips. `onChange` gets the
       scope as it would be saved, or null. */
-  function scopeControl(doc, { label = 'this lore', scope = null, loadTargets = async () => [],
+  function scopeControl(doc, { label = t('this lore'), scope = null, loadTargets = async () => [],
                                onChange = () => {}, disabled = false, idPrefix = 'lore-scope' } = {}) {
     const element = builder(doc);
     let mode = scopeMode(scope);
@@ -202,15 +202,15 @@
                                                      kind_label: row.kind_label || '' }));
     const box = element('fieldset', null, { class: 'lore-scope' });
     box.append(element('legend', t('Applies to')));
-    const select = element('select', null, { 'aria-label': `Applies to for ${label}`, id: `${idPrefix}-mode` });
+    const select = element('select', null, { 'aria-label': t('Applies to for {entry}', { entry: label }), id: `${idPrefix}-mode` });
     for (const [value, text] of SCOPE_MODES) select.append(element('option', t(text), { value }));
     select.value = mode;
     select.disabled = disabled;
     const entries = element('div', null, { class: 'lore-scope-entries' });
-    const chips = element('div', null, { class: 'lore-scope-chips', 'aria-label': `Chosen for ${label}` });
+    const chips = element('div', null, { class: 'lore-scope-chips', 'aria-label': t('Chosen for {entry}', { entry: label }) });
     const search = element('input', null, {
       type: 'search', autocomplete: 'off', id: `${idPrefix}-search`,
-      'aria-label': `Find a region, people or place for ${label}`,
+      'aria-label': t('Find a region, people or place for {entry}', { entry: label }),
       placeholder: t('Find a realm, province, people, region, sea or city…'),
     });
     search.disabled = disabled;
@@ -227,7 +227,7 @@
       for (const row of chosen) {
         const chip = element('button', `${row.name} ×`, {
           type: 'button', class: 'ms-chip', 'data-scope-remove': row.id,
-          'aria-label': `Remove ${row.name} from what ${label} applies to`,
+          'aria-label': t('Remove {name} from what {entry} applies to', { name: row.name, entry: label }),
         });
         chip.disabled = disabled;
         chip.addEventListener('click', () => {
@@ -499,7 +499,7 @@
     }
 
     function categorySelect(value, label, id) {
-      const select = element('select', null, { 'aria-label': `Category of ${label}`, id });
+      const select = element('select', null, { 'aria-label': t('Category of {entry}', { entry: label }), id });
       for (const [key, text] of CATEGORIES) {
         select.append(element('option', key === 'note' ? t('Note (no category)') : t(text), { value: key }));
       }
@@ -518,9 +518,9 @@
       box.append(element('legend', t('Infobox')));
       const list = element('div', null, { class: 'lore-fields-list' });
       const add = element('div', null, { class: 'lore-fields-add' });
-      const name = element('input', null, { type: 'text', maxlength: '60', 'aria-label': `New field name for ${label}`,
+      const name = element('input', null, { type: 'text', maxlength: '60', 'aria-label': t('New field name for {entry}', { entry: label }),
                                             placeholder: t('Field') });
-      const value = element('input', null, { type: 'text', maxlength: '2000', 'aria-label': `New field value for ${label}`,
+      const value = element('input', null, { type: 'text', maxlength: '2000', 'aria-label': t('New field value for {entry}', { entry: label }),
                                              placeholder: t('Value') });
       const more = element('button', t('Add a field'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       add.append(name, value, more);
@@ -551,7 +551,7 @@
         for (const key of names) {
           const row = element('label', null, { class: 'lore-catalog-field' });
           const input = element('input', null, { type: 'text', maxlength: '2000', 'data-lore-field': key,
-                                                 'aria-label': `${key} of ${label}` });
+                                                 'aria-label': t('{field} of {entry}', { field: key, entry: label }) });
           if (own.includes(key) && (choices[key] || []).length) {
             const id = `lore-field-choices-${kind}-${key}`.replace(/[^A-Za-z0-9_-]/g, '-');
             const list_ = element('datalist', null, { id });
@@ -605,7 +605,7 @@
     /* The page another sits under: any page of the author's lore but this
        one and the pages already under it, which would make a loop. */
     function parentSelect(value, label, id, own = '') {
-      const select = element('select', null, { id, 'aria-label': `Parent page of ${label}` });
+      const select = element('select', null, { id, 'aria-label': t('Parent page of {entry}', { entry: label }) });
       select.append(element('option', t('None: a page at the top'), { value: '' }));
       const rows = current()?.entries || [];
       const below = new Set(own ? [own] : []);
@@ -626,7 +626,7 @@
 
     function tagsInput(value, label, id) {
       const input = element('input', null, { type: 'text', id, autocomplete: 'off', maxlength: '600',
-        'aria-label': `Tags of ${label}`, placeholder: t('war, north/coast, secret-society'),
+        'aria-label': t('Tags of {entry}', { entry: label }), placeholder: t('war, north/coast, secret-society'),
         title: t('Words that group pages across categories, separated by commas or spaces') });
       input.value = value;
       input.disabled = busy;
@@ -636,9 +636,9 @@
     function composer() {
       const draft = composing;
       const box = element('section', null, { class: 'lore-catalog-new', id: 'lore-catalog-new',
-                                              'aria-label': 'Write a new entry' });
+                                              'aria-label': t('Write a new entry') });
       box.append(element('h2', t('Write a new entry')));
-      const title = element('input', null, { type: 'text', 'aria-label': 'Title of the new entry',
+      const title = element('input', null, { type: 'text', 'aria-label': t('Title of the new entry'),
                                              placeholder: t('The Grey Blight'), maxlength: '120' });
       title.value = draft.title || '';
       title.addEventListener('input', () => { draft.title = title.value; });
@@ -653,13 +653,13 @@
           host()?.querySelector('[aria-label="Title of the new entry"]')?.focus();
         });
       });
-      const category = categorySelect(draft.category, 'the new entry', 'lore-new-category');
+      const category = categorySelect(draft.category, t('the new entry'), 'lore-new-category');
       draft.fields = draft.fields || {};
       draft.named = draft.named || new Set();
-      const infobox = fieldsEditor(draft.category, draft.fields, 'the new entry', values => { draft.fields = values; },
+      const infobox = fieldsEditor(draft.category, draft.fields, t('the new entry'), values => { draft.fields = values; },
                                    draft.named);
       category.addEventListener('change', () => { draft.category = category.value; infobox.kind(category.value); });
-      const text = element('textarea', null, { rows: '8', 'aria-label': 'Text of the new entry',
+      const text = element('textarea', null, { rows: '8', 'aria-label': t('Text of the new entry'),
                                                placeholder: t('What it is, where it reaches, what it costs…') });
       text.value = draft.text || '';
       text.addEventListener('input', () => { draft.text = text.value; });
@@ -668,7 +668,7 @@
         wrap.append(element('span', label), control);
         return wrap;
       };
-      const scope = scopeControl(doc, { label: 'the new entry', scope: draft.scope, loadTargets,
+      const scope = scopeControl(doc, { label: t('the new entry'), scope: draft.scope, loadTargets,
                                         onChange: value => { draft.scope = value; }, disabled: busy,
                                         idPrefix: 'lore-new-scope' });
       const save = element('button', t('Save entry'), { type: 'button', class: 'btn btn-primary btn-sm',
@@ -677,9 +677,9 @@
       save.addEventListener('click', () => saveNew(draft, save));
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { composing = null; render(); });
-      const tags = tagsInput(draft.tagsText || '', 'the new entry', 'lore-new-tags');
+      const tags = tagsInput(draft.tagsText || '', t('the new entry'), 'lore-new-tags');
       tags.addEventListener('input', () => { draft.tagsText = tags.value; });
-      const parent = parentSelect(draft.parent, 'the new entry', 'lore-new-parent');
+      const parent = parentSelect(draft.parent, t('the new entry'), 'lore-new-parent');
       parent.addEventListener('change', () => { draft.parent = parent.value; });
       box.append(field(t('Title'), title), suggest, field(t('Category'), category), field(t('Tags'), tags),
                  field(t('Under'), parent), infobox.box, scope, field(t('Text'), text));
@@ -806,7 +806,7 @@
       if (suggested.length) {
         // An unfiled page that names places: offer to file it under them.
         const offer = element('div', null, { class: 'lore-entry-suggest', role: 'group',
-                                             'aria-label': `Places ${row.title} names` });
+                                             'aria-label': t('Places {entry} names', { entry: row.title }) });
         offer.append(element('span', t('Names'), { class: 'lore-entry-suggest-label' }));
         for (const entry of suggested) {
           offer.append(element('button', entry.name, { type: 'button', class: 'ms-chip',
@@ -814,7 +814,7 @@
         }
         const apply = element('button', suggested.length === 1 ? t('Apply to it') : t('Apply to these'), {
           type: 'button', class: 'btn btn-ghost btn-sm', 'data-lore-apply-suggested': row.id,
-          'aria-label': `File ${row.title} as applying to the places it names`,
+          'aria-label': t('File {entry} as applying to the places it names', { entry: row.title }),
         });
         apply.disabled = busy;
         apply.addEventListener('click', () => saveFiling(row, row.category, scopeValue('entries', suggested), apply));
@@ -823,19 +823,19 @@
       }
       const actions = element('div', null, { class: 'btn-row lore-entry-actions' });
       const change = element('button', t('Change category or scope'), {
-        type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': `Change the category or scope of ${row.title}`,
+        type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': t('Change the category or scope of {entry}', { entry: row.title }),
       });
       change.disabled = busy;
       change.addEventListener('click', () => { editing = editing === row.id ? '' : row.id; render();
         doc.querySelector?.(`[data-lore-entry="${CSS_ESCAPE(row.id)}"] select`)?.focus(); });
       const read = element('button', t('Read it'), { type: 'button', class: 'btn btn-ghost btn-sm',
-                                                  'aria-label': `Read ${row.title}` });
+                                                  'aria-label': t('Read {entry}', { entry: row.title }) });
       read.addEventListener('click', () => {
         if (row.source === 'imported') context.openImported?.(row.batch, row.page);
         else context.openView?.('notes');
       });
       const dossier = element('button', t('Dossier'), { type: 'button', class: 'btn btn-ghost btn-sm',
-                                                     'aria-label': `Open the dossier of ${row.title}` });
+                                                     'aria-label': t('Open the dossier of {entry}', { entry: row.title }) });
       dossier.addEventListener('click', () => context.openGazetteer?.(row.id));
       const share = element('button', row.players ? t('Stop sharing with players') : t('Share with players'), {
         type: 'button', class: 'btn btn-ghost btn-sm', 'data-lore-share': row.id, 'aria-pressed': row.players ? 'true' : 'false',
@@ -904,7 +904,7 @@
 
     function filingForm(row) {
       const box = element('div', null, { class: 'lore-entry-filing', role: 'group',
-                                         'aria-label': `Category and scope of ${row.title}` });
+                                         'aria-label': t('Category and scope of {entry}', { entry: row.title }) });
       let scope = row.saved_scope || null;
       const category = categorySelect(row.category, row.title, `lore-filing-category`);
       // A page written here and an imported record both edit their infobox
@@ -929,7 +929,7 @@
       const parentLabel = element('label', null, { class: 'lore-catalog-field' });
       parentLabel.append(element('span', t('Under')), parent);
       const save = element('button', t('Save'), { type: 'button', class: 'btn btn-primary btn-sm',
-                                                'aria-label': `Save the category and scope of ${row.title}` });
+                                                'aria-label': t('Save the category and scope of {entry}', { entry: row.title }) });
       save.disabled = busy;
       save.addEventListener('click', () => {
         let chosen;
@@ -1074,7 +1074,7 @@
         page.append(element('p', t('Nothing of yours yet.'), { class: 'empty-state' }));
         return;
       }
-      const jump = element('nav', null, { class: 'lore-catalog-jump', 'aria-label': 'Categories' });
+      const jump = element('nav', null, { class: 'lore-catalog-jump', 'aria-label': t('Categories') });
       for (const category of data.categories || []) {
         if (!category.count) continue;
         jump.append(element('a', `${category.plural} (${category.count})`, { href: `#lore-category-${category.id}`,

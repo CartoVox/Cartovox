@@ -64,12 +64,12 @@
 
     // Plan, both, or the picture alone.
     const modes = [['plan', 'Plan'], ['both', 'Plan and isometric'], ['iso', 'Isometric']];
-    const switcher = make('div', {class: 'scene-view-switch', role: 'radiogroup', 'aria-label': 'Scene view'});
+    const switcher = make('div', {class: 'scene-view-switch', role: 'radiogroup', 'aria-label': t('Scene view')});
     for (const [value, label] of modes) {
       switcher.append(make('label', {}, [make('input', {type: 'radio', name: 'scene-view', id: 'scene-view-' + value,
         value, checked: value === 'plan'}), ' ' + t(label)]));
     }
-    const canvas = make('canvas', {id: 'scene-iso-canvas', role: 'img', 'aria-label': 'Isometric view of the scene'});
+    const canvas = make('canvas', {id: 'scene-iso-canvas', role: 'img', 'aria-label': t('Isometric view of the scene')});
     canvas.tabIndex = 0;
     const status = make('p', {id: 'scene-iso-status', role: 'status', 'aria-live': 'polite'});
     const exportStatus = make('p', {id: 'scene-iso-export-status', role: 'status', 'aria-live': 'polite'});
@@ -79,7 +79,7 @@
     const turnRight = make('button', {id: 'scene-iso-turn-right', type: 'button', class: 'btn btn-ghost', text: 'Turn right',
       title: 'See the scene from the next corner to the right'});
     const exportButton = make('button', {id: 'scene-iso-export', type: 'button', class: 'btn btn-secondary', text: 'Export isometric PNG'});
-    const panel = make('section', {id: 'scene-iso', class: 'scene-iso', hidden: true, 'aria-label': 'Isometric view'}, [
+    const panel = make('section', {id: 'scene-iso', class: 'scene-iso', hidden: true, 'aria-label': t('Isometric view')}, [
       make('div', {class: 'scene-iso-bar'}, [turnLeft, turnRight, corner,
         select('scene-iso-frame', 'Show', [['content', 'Drawn area'], ['canvas', 'Whole canvas']], 'content'),
         select('scene-iso-cutaway', 'Walls toward you', [['cut', 'Cut away'], ['full', 'Full height'], ['low', 'All walls low']], 'cut'),

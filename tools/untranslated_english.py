@@ -11,11 +11,15 @@ do neither, where they land somewhere a reader sees or hears them:
   need data-i18n, its title / aria-label / placeholder / alt need
   data-i18n-attrs;
 * text: what is assigned to textContent, innerText, title, placeholder or
-  ariaLabel (or given as such in an options object), set with
+  ariaLabel (or given as such in an options object, 'aria-label' keyed as
+  a string included unless the object lists data-i18n-attrs), set with
   setAttribute('title' | 'aria-label' | 'placeholder', …), passed to
   alert / confirm / prompt / createTextNode / new Option, appended to a
   node (append / prepend / replaceChildren), or handed to a status helper
   (status(…), setStatus(…), message(…), toast(…) …);
+* tooltips: a node.dataset.tip, setAttribute('data-tip', …) or 'data-tip'
+  option, which the tooltip layer (web/ui-hints.js) says from the
+  catalogue -- so a literal needs a catalogue row and a template needs t();
 * errors: what new Error(…) says, since it reaches the reader wherever the
   error is caught and shown;
 * a script's own helpers: a local function whose argument ends up in any
@@ -85,6 +89,9 @@ APPEND_SINKS = {'append', 'prepend', 'replaceChildren'}
 # handed is what the reader sees.
 TRANSPARENT = {'escapeHtml', 'escapeHTML', 'escape', 'esc', 'escapeAttr', 'escapeAttribute', 'String'}
 OPTION_KEYS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel', 'aria-label'}
+# A tooltip handed to the one tooltip layer (web/ui-hints.js), which says it
+# from the catalogue: node.dataset.tip = '…' or setAttribute('data-tip', '…').
+TIP_SINKS = {'dataset.tip', 'data-tip'}
 # A record's words said by looking them up where it is shown (a palette
 # command's label, a row's hint): a template among them is no message.
 TEMPLATE_KEYS = {'label', 'hint'}
@@ -533,7 +540,7 @@ class Scan:
             # A status helper's state or tone ('saved', 'error'), not its words.
             words = ''
         # A dialog says the catalogue's words it is handed (web/dialogs.js).
-        said = kind.startswith('option ') or kind in self.saying or kind in SAYING_CALLS
+        said = kind.startswith('option ') or kind in self.saying or kind in SAYING_CALLS or kind in TIP_SINKS
         if words and not (said and token.kind == 'str' and token.value in self.keys):
             self.add(kind, token.line, words)
         for hole in holes:
@@ -550,6 +557,17 @@ class Scan:
                 continue
             if token.kind == 'str':
                 self.markup(token)
+                before = tokens[i - 1] if i else None
+                after = tokens[i + 1] if i + 1 < n else None
+                if token.value in OPTION_KEYS and after is not None and after.kind == 'p' and after.value == ':' \
+                        and before is not None and before.kind == 'p' and before.value in ('{', ',') \
+                        and not _says_attributes(tokens, i):
+                    # An attribute keyed with a string ({'aria-label': `Remove ${name}`}),
+                    # written as it is unless the object marks it data-i18n-attrs.
+                    self.value(_expression(tokens, i + 2), 'attribute ' + token.value)
+                elif token.value == 'data-tip' and after is not None and after.kind == 'p' and after.value == ':' \
+                        and before is not None and before.kind == 'p' and before.value in ('{', ','):
+                    self.value(_expression(tokens, i + 2), 'data-tip')
                 continue
             if token.kind != 'id':
                 continue
@@ -566,6 +584,9 @@ class Scan:
                     declared = _declaration(tokens, i, expression[0].value)
                     if declared:
                         self.value(declared, name, html_sink=name in HTML_SINKS)
+            elif member and name == 'tip' and i >= 2 and tokens[i - 2].value == 'dataset' \
+                    and after is not None and after.kind == 'p' and after.value == '=':
+                self.value(_expression(tokens, i + 2), 'dataset.tip')
             elif not member and name in VARIABLE_SINKS and after is not None and after.kind == 'p' \
                     and after.value == '=' and not (before is not None and before.value in ('let', 'const', 'var', ',')):
                 self.value(_expression(tokens, i + 2), name + '=')
@@ -590,6 +611,9 @@ class Scan:
                 if name == 'setAttribute' and member and len(args) >= 2 and len(args[0]) == 1 \
                         and args[0][0].kind == 'str' and args[0][0].value in ATTRIBUTE_SINKS:
                     self.value(args[1], args[0][0].value)
+                elif name == 'setAttribute' and member and len(args) >= 2 and len(args[0]) == 1 \
+                        and args[0][0].kind == 'str' and args[0][0].value == 'data-tip':
+                    self.value(args[1], 'data-tip')
                 elif name == 'insertAdjacentHTML' and member and len(args) >= 2:
                     self.value(args[1], name, html_sink=True)
                 elif name in ('insertAdjacentText',) and member and len(args) >= 2:
@@ -689,6 +713,26 @@ class Scan:
                     self.value(value, kind)
             return
         self.value(expression, kind)
+
+
+def _says_attributes(tokens, i):
+    """Whether the object literal holding token ``i`` lists data-i18n-attrs,
+    so the catalogue says its attributes."""
+    depth = 0
+    for j in range(i - 1, -1, -1):
+        value = tokens[j].value if tokens[j].kind == 'p' else None
+        if value in (')', ']', '}'):
+            depth += 1
+        elif value in ('(', '['):
+            if depth == 0:
+                return False
+            depth -= 1
+        elif value == '{':
+            if depth == 0:
+                return any(token.value in ('data-i18n-attrs', 'i18nAttrs')
+                           for token in tokens[j:_close(tokens, j) + 1])
+            depth -= 1
+    return False
 
 
 def _declaration(tokens, i, name, reach=600):
@@ -984,7 +1028,8 @@ def find_helpers(tokens, saying=()):
                 if attrs_said and kind in ATTRIBUTE_SINKS:
                     continue
                 plain = kind.removesuffix('#code')
-                if _MARK.search(text) and not (plain.startswith('option ') or plain in SAYING_CALLS or plain in scan.saying):
+                if _MARK.search(text) and not (plain.startswith('option ') or plain in SAYING_CALLS or plain in TIP_SINKS
+                                                or plain in scan.saying):
                     loud.add(name)
                 for index, key in _MARK.findall(text):
                     index = index if index.endswith('+') else int(index)

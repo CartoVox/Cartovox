@@ -774,14 +774,14 @@
       if (mini.card) return mini.card;
       const host = viewport();
       if (!host) return null;
-      mini.card = make('div', 'map-minimap', { hidden: '', 'aria-label': 'Minimap', role: 'group' });
+      mini.card = make('div', 'map-minimap', { hidden: '', 'aria-label': t('Minimap'), role: 'group' });
       mini.img = make('img', 'map-minimap-img', { alt: '' });
       mini.frame = make('div', 'map-minimap-frame');
       const hint = make('span', 'map-minimap-hint', { text: 'Drag to move the view' });
       /* Its own way off the map. Until now the minimap closed only from the
          Tools menu that opened it, which is two clicks away and not obvious
          to be the same button. */
-      const close = make('button', 'map-minimap-close', { type: 'button', 'aria-label': 'Close minimap', 'data-tip': 'Close the minimap', 'data-panel-close': '', text: '×' });
+      const close = make('button', 'map-minimap-close', { type: 'button', 'aria-label': t('Close minimap'), 'data-tip': 'Close the minimap', 'data-panel-close': '', text: '×' });
       close.addEventListener('pointerdown', event => event.stopPropagation());
       close.addEventListener('click', () => setMinimap(false));
       mini.card.append(mini.img, mini.frame, hint, close);
@@ -890,7 +890,7 @@
         syncSplit();
       });
       st.appendChild(split.img);
-      split.divider = make('div', 'map-split-divider', { hidden: '', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Split view divider' });
+      split.divider = make('div', 'map-split-divider', { hidden: '', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('Split view divider') });
       const handle = make('div', 'map-split-handle');
       handle.setAttribute('data-tip', 'Drag to move the divider');
       split.divider.appendChild(handle);
@@ -899,10 +899,10 @@
       const left = make('span', 'map-split-label map-split-label-left');
       const rightWrap = make('div', 'map-split-label map-split-label-right');
       const rightCaption = make('span', null, { text: 'Compare with' });
-      split.pick = make('select', 'map-split-pick', { 'aria-label': 'Second map view' });
+      split.pick = make('select', 'map-split-pick', { 'aria-label': t('Second map view') });
       rightWrap.append(rightCaption, split.pick);
       /* Split at a divider, or stacked over the whole map. */
-      const modes = make('span', 'map-split-modes', { role: 'group', 'aria-label': 'How the second map is shown' });
+      const modes = make('span', 'map-split-modes', { role: 'group', 'aria-label': t('How the second map is shown') });
       split.modeButtons = ['split', 'stack'].map(mode => {
         const button = make('button', 'map-split-mode', {
           type: 'button', 'data-split-mode': mode,
@@ -919,7 +919,7 @@
       split.stackControls = make('span', 'map-split-stack', { hidden: '' });
       const opacity = make('input', 'map-split-opacity', {
         type: 'range', min: '0.1', max: '1', step: '0.05', value: String(split.opacity),
-        'aria-label': 'Opacity of the stacked map',
+        'aria-label': t('Opacity of the stacked map'),
       });
       opacity.addEventListener('input', event => {
         split.opacity = Number(event.target.value) || 0.55;
@@ -933,7 +933,7 @@
       });
       multiplyLabel.append(multiply, make('span', null, { text: 'Multiply' }));
       split.stackControls.append(opacity, multiplyLabel);
-      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': 'Close split view', 'data-tip': 'Close the split view', 'data-panel-close': '', text: '×' });
+      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': t('Close split view'), 'data-tip': 'Close the split view', 'data-panel-close': '', text: '×' });
       closeSplit.addEventListener('click', () => setSplit(false));
       rightWrap.append(modes, split.stackControls, closeSplit);
       split.labels.append(left, rightWrap);
@@ -1174,17 +1174,17 @@
       time.frame = make('img', 'map-timeline-frame', { alt: '', hidden: '' });
       st.append(time.frame, time.overlay);
 
-      time.strip = make('div', 'map-timeline', { hidden: '', role: 'region', 'aria-label': 'Time strip' });
+      time.strip = make('div', 'map-timeline', { hidden: '', role: 'region', 'aria-label': t('Time strip') });
       const head = make('div', 'map-timeline-head');
-      const play = make('button', 'map-timeline-play', { type: 'button', 'aria-label': 'Play', 'data-tip': 'Play through the eras' });
-      const lanePick = make('select', 'map-timeline-lane', { 'aria-label': 'Timeline source' });
+      const play = make('button', 'map-timeline-play', { type: 'button', 'aria-label': t('Play'), 'data-tip': 'Play through the eras' });
+      const lanePick = make('select', 'map-timeline-lane', { 'aria-label': t('Timeline source') });
       const title = make('strong', 'map-timeline-title');
       const caption = make('span', 'map-timeline-caption');
-      const close = make('button', 'map-timeline-close', { type: 'button', 'aria-label': 'Close time strip', 'data-panel-close': '', text: '×' });
+      const close = make('button', 'map-timeline-close', { type: 'button', 'aria-label': t('Close time strip'), 'data-panel-close': '', text: '×' });
       head.append(play, lanePick, title, caption, close);
       const rail = make('div', 'map-timeline-rail');
       const ticks = make('div', 'map-timeline-ticks');
-      const range = make('input', 'map-timeline-range', { type: 'range', min: '0', max: '0', step: '1', value: '0', 'aria-label': 'Scrub through time' });
+      const range = make('input', 'map-timeline-range', { type: 'range', min: '0', max: '0', step: '1', value: '0', 'aria-label': t('Scrub through time') });
       rail.append(ticks, range);
       const legend = make('div', 'map-timeline-legend');
       time.strip.append(head, rail, legend);

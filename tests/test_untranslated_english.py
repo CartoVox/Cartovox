@@ -209,3 +209,28 @@ def test_words_made_for_showing_through_the_catalogue_pass():
       const command = { label: 'Create · Advanced settings', hint: 'Every simulation setting' };
       basis.push(note('ground rising from the shore'));
     """) == []
+
+
+def test_the_scan_reads_string_keyed_attributes_and_tooltips():
+    assert found("""
+      const select = element('select', null, { 'aria-label': `Applies to for ${label}`, id });
+      const nav = element('nav', null, { class: 'jump', 'aria-label': 'Categories' });
+      const close = make('button', 'x', { 'aria-label': t('Close minimap'), 'data-tip': 'Close the minimap' });
+      button.dataset.tip = 'Keep this seed';
+      handle.setAttribute('data-tip', `Back to ${tool.label}.`);
+    """, keys={'Close the minimap'}) == [
+        ('attribute aria-label', 'Applies to for'), ('attribute aria-label', 'Categories'),
+        ('dataset.tip', 'Keep this seed'), ('data-tip', 'Back to .')]
+
+
+def test_tooltips_the_catalogue_says_and_attributes_it_marks_pass():
+    # The tooltip layer (ui-hints.js) says a data-tip from the catalogue; an
+    # object that lists data-i18n-attrs has its attributes said too.
+    assert found("""
+      button.dataset.tip = 'Keep this seed';
+      handle.setAttribute('data-tip', 'Drag to move the divider');
+      const node = make('button', 'hud', { 'aria-label': label, 'data-tip': 'Grid',
+        'data-i18n': label, 'data-i18n-attrs': 'aria-label' });
+      const box = make('div', 'hud', { 'aria-label': 'Minimap', 'data-i18n-attrs': 'aria-label' });
+      chip.dataset.tip = t('Saved {name}', { name });
+    """, keys={'Keep this seed', 'Drag to move the divider', 'Grid'}) == []

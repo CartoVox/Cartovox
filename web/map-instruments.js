@@ -151,7 +151,7 @@
           name.textContent = tool.label;
           if (!isCurrent) {
             name.setAttribute('aria-keyshortcuts', 'Delete Backspace');
-            name.setAttribute('data-tip', `Back to ${tool.label}. Delete removes it from recent tools.`);
+            name.setAttribute('data-tip', uiText('Back to {tool}. Delete removes it from recent tools.', { tool: tool.label }));
           }
           tab.appendChild(name);
           if (!isCurrent) {

@@ -44,7 +44,7 @@
       if(review?.revision!==record.revision)review=null;
       const el=(tag,text,attrs={})=>{const node=doc.createElement(tag);if(text!==null)node.textContent=text;for(const[k,v]of Object.entries(attrs))node.setAttribute(k,v);return node;};
       const button=(text,fn,off=false)=>{const node=el('button',text,{type:'button',class:'btn btn-ghost btn-sm'});node.disabled=disabled||off;node.addEventListener('click',fn);return node;};
-      const panel=el('section',null,{'aria-label':'Typed record relationships',class:'lore-relationships'});host.append(panel);panel.append(el('h4',t('Relationships')));if(feedback)panel.append(el('p',feedback,{role:'status','aria-live':'polite'}));
+      const panel=el('section',null,{'aria-label':t('Typed record relationships'),class:'lore-relationships'});host.append(panel);panel.append(el('h4',t('Relationships')));if(feedback)panel.append(el('p',feedback,{role:'status','aria-live':'polite'}));
       panel.append(el('p',t('Each link belongs to its source batch; Undo covers the whole batch.'),{'data-hint':''}));
       const local=record.report.pages.filter(p=>record.report.selected.includes(p.id)&&(p.entity_type||'note')!=='note');
       const graph=record.relationship_context||{batches:[],links:[],warnings:[]};
@@ -66,7 +66,7 @@
           row.append(button(t('Remove relationship {source} → {target} ({relation})',{source:a.id,target:b.id,relation:t(kinds[link.type])}),()=>change('remove',link.id)));
           if(describing===link.id){
             const form=el('div',null,{class:'lore-relationship-words'}),inputs={};
-            for(const[name,label,limit]of WORDS){const field=el('label',t(label)+' ');const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`${label} of this relationship`});input.value=link[name]||'';input.disabled=disabled;field.append(input);form.append(field);inputs[name]=input;}
+            for(const[name,label,limit]of WORDS){const field=el('label',t(label)+' ');const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':t('{field} of this relationship',{field:t(label)})});input.value=link[name]||'';input.disabled=disabled;field.append(input);form.append(field);inputs[name]=input;}
             form.append(button(t('Save dates and note'),()=>{describing='';change('describe',link.id,Object.fromEntries(WORDS.map(([name])=>[name,inputs[name].value])));}),
               button(t('Cancel'),()=>{describing='';const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh,previewMentions,relateMentions});if(sibling)host.insertBefore(host.lastElementChild,sibling);}));
             row.append(form);
@@ -80,19 +80,19 @@
       if(!own.length)panel.append(el('p',t('No saved incoming or outgoing relationships for this record.')));
       if(record.trash){panel.append(el('p',t('Restore this batch to edit its relationships.')));return;}
       panel.append(button(t('Undo relationship change'),()=>change('undo'),!state.undo.length),button(t('Redo relationship change'),()=>change('redo'),!state.redo.length));
-      const batchLabel=el('label',t('Target import batch')+' '),batchPicker=el('select',null,{'aria-label':'Target import batch'});
+      const batchLabel=el('label',t('Target import batch')+' '),batchPicker=el('select',null,{'aria-label':t('Target import batch')});
       for(const batch of available)batchPicker.append(el('option',batch.id===record.report.id?t('This batch: {title} · {id}',{title:batch.title,id:batch.id}):`${batch.title} · ${batch.id}`,{value:batch.id}));
       batchPicker.value=draft.batch;batchPicker.disabled=disabled;batchLabel.append(batchPicker);panel.append(batchLabel);
       batchPicker.addEventListener('change',()=>{draft.batch=batchPicker.value;draft.target='';draft.query='';review=null;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh,previewMentions,relateMentions});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('[aria-label="Target import batch"]')?.focus();});
-      const typeLabel=el('label',t('Relationship type')+' '),type=el('select',null,{'aria-label':'Relationship type'});
+      const typeLabel=el('label',t('Relationship type')+' '),type=el('select',null,{'aria-label':t('Relationship type')});
       for(const[value,label]of Object.entries(kinds)){const option=el('option',t(label),{value});option.disabled=!records.some(p=>(draft.batch!==record.report.id||p.id!==page.id)&&supports(page.entity_type,p.entity_type,value));type.append(option);}
       type.value=draft.type;type.disabled=disabled;typeLabel.append(type);panel.append(typeLabel);
-      const searchLabel=el('label',t('Find relationship target')+' '),search=el('input',null,{type:'search','aria-label':'Find relationship target',placeholder:t('Name or alias in this batch')});search.value=draft.query;search.disabled=disabled;searchLabel.append(search);panel.append(searchLabel);
-      const targetLabel=el('label',t('Relationship target')+' '),target=el('select',null,{'aria-label':'Relationship target'});target.disabled=disabled;targetLabel.append(target);panel.append(targetLabel);
+      const searchLabel=el('label',t('Find relationship target')+' '),search=el('input',null,{type:'search','aria-label':t('Find relationship target'),placeholder:t('Name or alias in this batch')});search.value=draft.query;search.disabled=disabled;searchLabel.append(search);panel.append(searchLabel);
+      const targetLabel=el('label',t('Relationship target')+' '),target=el('select',null,{'aria-label':t('Relationship target')});target.disabled=disabled;targetLabel.append(target);panel.append(targetLabel);
       const status=el('p','',{role:'status'}),previewArea=el('div',null,{'aria-live':'polite','data-relationship-review':''});panel.append(status);
       // When it began and ended, in the world's own dating, and a note: all optional.
       const words=el('div',null,{class:'lore-relationship-words'});
-      for(const[name,label,limit]of WORDS){const field=el('label',t('{label} (optional)',{label:t(label)})+' ');const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`Relationship ${label.toLowerCase()}`,placeholder:name==='note'?'':t('Year 312, the Long Winter…')});input.value=draft[name];input.disabled=disabled;input.addEventListener('input',()=>{draft[name]=input.value;review=null;drawReview();});field.append(input);words.append(field);}
+      for(const[name,label,limit]of WORDS){const field=el('label',t('{label} (optional)',{label:t(label)})+' ');const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':name==='since'?t('Relationship since'):name==='until'?t('Relationship until'):t('Relationship note'),placeholder:name==='note'?'':t('Year 312, the Long Winter…')});input.value=draft[name];input.disabled=disabled;input.addEventListener('input',()=>{draft[name]=input.value;review=null;drawReview();});field.append(input);words.append(field);}
       panel.append(words);
       const reviewButton=button(t('Review relationship'),()=>preview(page.id,draft.target,draft.type,draft.batch,{since:draft.since,until:draft.until,note:draft.note}),!draft.target);panel.append(reviewButton,previewArea);
       function drawReview(){previewArea.replaceChildren();if(!review)return;

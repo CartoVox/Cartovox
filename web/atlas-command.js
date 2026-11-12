@@ -1244,7 +1244,8 @@
         }
         button.dataset.keyDecorated = key || '-';
         const base = button.dataset.keyBase;
-        button.setAttribute('data-tip', key ? `${base}  ·  key ${key.toUpperCase()}` : base);
+        button.setAttribute('data-tip', key
+          ? uiText('{tip}  ·  key {key}', { tip: uiText(base), key: key.toUpperCase() }) : base);
       });
     }
 

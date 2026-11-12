@@ -176,11 +176,11 @@
     });}
     function bulkMergePanel(panel){
       if(opened.trash)return;
-      const box=element('section',null,{class:'lore-merge-all','aria-label':'Merge every exact match'});
+      const box=element('section',null,{class:'lore-merge-all','aria-label':t('Merge every exact match')});
       if(bulkMerge?.id===opened.report.id){
         box.id='lore-merge-all-review';box.tabIndex=-1;box.append(element('h4',t('Merge every exact match')));
         for(const row of bulkMerge.rows){
-          const label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Merge ${row.title} with ${row.entity.name}`});
+          const label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':t('Merge {page} with {entry}',{page:row.title,entry:row.entity.name})});
           check.checked=bulkMerge.chosen.has(row.page_id);check.disabled=busy;
           check.addEventListener('change',()=>{check.checked?bulkMerge.chosen.add(row.page_id):bulkMerge.chosen.delete(row.page_id);apply.disabled=busy||!bulkMerge.chosen.size;apply.textContent=mergeCount(bulkMerge.chosen.size);});
           label.append(check,doc.createTextNode(` ${t('{title} is {name} · {kind}',{title:row.title,name:row.entity.name,kind:row.entity.kind_label||row.entity.kind})}`));box.append(label);
@@ -213,13 +213,13 @@
       }
       const title=page.title||'Untitled page';
       box.append(element('h4',t('Record')));
-      const type=element('select',null,{'aria-label':`Record type of ${title}`});
+      const type=element('select',null,{'aria-label':t('Record type of {page}',{page:title})});
       for(const kind of recordTypes){const option=element('option',kind==='note'?t('Note (no record)'):t(typeLabel(kind)),{value:kind});if(kind===(page.entity_type||'note'))option.selected=true;type.append(option);}
       // What it applies to: the whole world, some of the world's entries, or the map (world/lore_scope.py).
       let scope=page.scope||null;
       const scopeBox=scopeControl({label:title,scope,onChange:value=>{scope=value;},disabled:busy,idPrefix:`lore-record-scope-${page.id}`});
-      const aliases=element('input',null,{type:'text','aria-label':`Aliases of ${title}, separated by ;`,placeholder:t('Other names, separated by ;')});aliases.value=(page.aliases||[]).join('; ');
-      const fields=element('textarea',null,{rows:'4','aria-label':`Custom fields of ${title}, one per line as Name: value`,placeholder:t('Name: value, one per line')});
+      const aliases=element('input',null,{type:'text','aria-label':t('Aliases of {page}, separated by ;',{page:title}),placeholder:t('Other names, separated by ;')});aliases.value=(page.aliases||[]).join('; ');
+      const fields=element('textarea',null,{rows:'4','aria-label':t('Custom fields of {page}, one per line as Name: value',{page:title}),placeholder:t('Name: value, one per line')});
       fields.value=Object.entries(page.fields||{}).map(([key,value])=>`${key}: ${value}`).join('\n');
       for(const control of [type,aliases,fields])control.disabled=busy;
       const save=button(t('Save record'),()=>saveRecord(page.id,{action:'edit-record',type:type.value,aliases:aliases.value,fields:recordFields(fields.value),...(JSON.stringify(scope)!==JSON.stringify(page.scope||null)?{scope}:{})},t('Record saved. Undo record edit takes it back; the import’s report stays as it was.')));save.id='lore-record-save';
@@ -262,13 +262,13 @@
       const list=element('ul',null);
       for(const row of rows){
         const item=element('li',null);
-        item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name,'aria-label':`Download ${row.name}`}),doc.createTextNode(` · ${fileSize(row.bytes)}${row.added?'':` · ${t('came with the import')}`}`));
+        item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name,'aria-label':t('Download {file}',{file:row.name})}),doc.createTextNode(` · ${fileSize(row.bytes)}${row.added?'':` · ${t('came with the import')}`}`));
         if(row.added&&!opened.trash){const off=button(t('Take off'),()=>saveAttachment(page.id,{action:'detach',name:row.name},t('{name} taken off this page.',{name:row.name})));off.setAttribute('aria-label',t('Take {name} off this page',{name:row.name}));item.append(doc.createTextNode(' '),off);}
         list.append(item);
       }
       if(rows.length)box.append(list);
       if(!opened.trash){
-        const input=element('input',null,{type:'file',id:'lore-attach-file',accept:attachAccept,'aria-label':`Attach a file to ${page.title||'Untitled page'}`});input.disabled=busy;
+        const input=element('input',null,{type:'file',id:'lore-attach-file',accept:attachAccept,'aria-label':t('Attach a file to {page}',{page:page.title||t('Untitled page')})});input.disabled=busy;
         input.addEventListener('change',()=>{const file=input.files?.[0];input.value='';if(file)attachFile(page.id,file);});
         const label=element('label',t('Attach a file: PDF, text, document, spreadsheet, audio or image, 8 MiB at most')+' ',{class:'lore-attach'});label.append(input);box.append(label);
       }
@@ -330,7 +330,7 @@
         const edit=element('div',null,{class:'lore-page-edit'});
         if(page.edited)edit.append(element('p',t('Edited here. The file as imported stays with the import’s original sources.')));
         if(editing===`${report.id}:${page.id}`){
-          const box=element('textarea',null,{id:'lore-page-editor','aria-label':`Page text for ${page.title||'Untitled page'}`,rows:'14',spellcheck:'true'});
+          const box=element('textarea',null,{id:'lore-page-editor','aria-label':t('Page text for {page}',{page:page.title||t('Untitled page')}),rows:'14',spellcheck:'true'});
           box.value=editingText;box.disabled=busy;box.addEventListener('input',()=>{editingText=box.value;});
           edit.append(box,button(t('Save page text'),()=>savePage(page.id,'set',box.value)),button(t('Cancel editing'),()=>{editing=null;editingText='';reviewFocus='lore-page-edit';render();}));
           const world=state.activeWorldId,key=`${report.id}:${page.id}`;
@@ -378,14 +378,14 @@
       target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
     }
     function renderReview(parent){
-      const panel=element('section',null,{'aria-label':'Lore import review'});panel.append(element('h3',t('Review pages before import')));
+      const panel=element('section',null,{'aria-label':t('Lore import review')});panel.append(element('h3',t('Review pages before import')));
       summary(review,panel);
       panel.append(element('p',t('Note keeps a page only; other categories become records with stable IDs.'),{'data-hint':''}));
       for(const row of review.columns||[]){
         const key=row.key??String(row.source),slug=key.replace('#','-');
         const set=element('fieldset',null,{class:'lore-import-columns'});set.append(element('legend',t('Columns in {name}',{name:row.name})));
         row.headers.forEach((header,index)=>{
-          const id=`lore-column-${slug}-${index}`,label=element('label',`${header} `),select=element('select',null,{id,'aria-label':`Role of column ${header} in ${row.name}`});
+          const id=`lore-column-${slug}-${index}`,label=element('label',`${header} `),select=element('select',null,{id,'aria-label':t('Role of column {column} in {file}',{column:header,file:row.name})});
           for(const [role,text]of columnRoles)select.append(element('option',t(text),{value:role}));
           select.value=row.roles[header];select.disabled=busy;select.addEventListener('change',()=>recolumn(key,header,select.value,id));
           label.append(select);set.append(label);
@@ -411,17 +411,17 @@
       const commitButton=button(t('Import selected lore pages'),commit,!selected.size);panel.append(commitButton,button(t('Discard review'),()=>{review=null;files=[];selected.clear();pageView=null;message=t('Review discarded. No pages saved.');render();}));
       const list=element('div',null,{class:'lore-import-rows'});
       for(const page of review.pages){
-        const item=element('article',null),label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Import row ${page.id}: ${page.title||'Untitled'}`});check.disabled=busy||!!page.error;check.checked=selected.has(page.id);
+        const item=element('article',null),label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':t('Import row {row}: {page}',{row:page.id,page:page.title||t('Untitled')})});check.disabled=busy||!!page.error;check.checked=selected.has(page.id);
         check.addEventListener('change',()=>{check.checked?selected.add(page.id):selected.delete(page.id);counts.textContent=t('{count} selected of {total} pages',{count:selected.size,total:review.pages.length});commitButton.disabled=busy||!selected.size;});
         label.append(check,doc.createTextNode(` ${page.title||t('Untitled')} · ${page.kind} · ${review.files[page.source].name}${page.sheet?` › ${page.sheet}`:''}, ${t('record {number}',{number:page.row})}`));item.append(label);
-        const categoryLabel=element('label',t('Category')+' '),typeId='lore-record-type-'+page.id,type=element('select',null,{id:typeId,'aria-label':'Record type for row '+page.id});
+        const categoryLabel=element('label',t('Category')+' '),typeId='lore-record-type-'+page.id,type=element('select',null,{id:typeId,'aria-label':t('Record type for row {row}',{row:page.id})});
         for(const value of recordTypes)type.append(element('option',t(typeLabel(value)),{value}));
         type.value=page.entity_type||'note';type.disabled=busy;type.addEventListener('change',()=>convert(page.id,type.value,false,typeId));categoryLabel.append(type);item.append(categoryLabel);
         // Lore about the whole world, or a realm or a people, is not a pin.
         item.append(scopeControl({label:t('row {number}',{number:page.id}),scope:page.scope||null,disabled:busy||!!page.error,idPrefix:`lore-review-scope-${page.id}`,
           onChange:value=>convert(page.id,page.entity_type||'note',!!review.conversion?.[page.id]?.coordinates,`lore-review-scope-${page.id}-mode`,value)}));
         if(page.entity_type==='place'&&page.source_coordinates){
-          const locationId='lore-source-location-'+page.id,locationLabel=element('label',null),location=element('input',null,{type:'checkbox',id:locationId,'aria-label':'Use source coordinates for row '+page.id});
+          const locationId='lore-source-location-'+page.id,locationLabel=element('label',null),location=element('input',null,{type:'checkbox',id:locationId,'aria-label':t('Use source coordinates for row {row}',{row:page.id})});
           location.checked=!!review.conversion?.[page.id]?.coordinates;location.disabled=busy;
           location.addEventListener('change',()=>convert(page.id,'place',location.checked,locationId));
           locationLabel.append(location,doc.createTextNode(` ${t('Copy source latitude {latitude}, longitude {longitude}',{latitude:page.source_coordinates.latitude||t('(missing)'),longitude:page.source_coordinates.longitude||t('(missing)')})}`));item.append(locationLabel);
@@ -444,7 +444,7 @@
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2',t('Import lore')));
       if(!owner){main.append(element('p',t('Open a saved world to import lore into its Compendium.')));return;}
       main.append(element('p',t('Originals are kept; generated lore is not changed.')));
-      const sourceLabel=element('label',t('Source tool')+' '),source=element('select',null,{'aria-label':'Lore source tool',id:'lore-source-tool'});
+      const sourceLabel=element('label',t('Source tool')+' '),source=element('select',null,{'aria-label':t('Lore source tool'),id:'lore-source-tool'});
       for(const [value,text]of [['','General files'],['world-anvil','World Anvil'],['kanka','Kanka'],['legendkeeper','LegendKeeper'],['campfire','Campfire']])source.append(element('option',value?text:t(text),{value}));
       source.value=sourceApp;source.disabled=busy;source.addEventListener('change',()=>{sourceApp=source.value;files=[];review=null;selected.clear();message=t('Source changed. Choose its portable export to review.');render();});sourceLabel.append(source);main.append(sourceLabel);
       if(sourceApp)main.append(element('p',({
@@ -453,7 +453,7 @@
         legendkeeper:t('Choose a Markdown or HTML export, including ZIP. Native LK/JSON maps and boards are not converted.'),
         campfire:t('Choose exported HTML or DOCX lore elements, including ZIP. Native project backups are not converted.')
       })[sourceApp]+' '+t('Portable text: 512 KiB per member, 2 MiB total; ZIP: 500 members, 32 MiB expanded. Maps, permissions and native relationships are not reconstructed. Originals stay with the import.'),{'data-keep-note':''}));
-      const label=element('label',t('Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments')+' '),input=element('input',null,{type:'file',multiple:'',accept:sourceApp?'.zip,.html,.htm,.md,.markdown,.json,.docx,.png,.jpg,.jpeg,.webp,.gif':'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      const label=element('label',t('Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments')+' '),input=element('input',null,{type:'file',multiple:'',accept:sourceApp?'.zip,.html,.htm,.md,.markdown,.json,.docx,.png,.jpg,.jpeg,.webp,.gif':'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':t('Choose lore files')});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
       main.append(element('p',t('Up to 50 files and 200 pages per import; attachments 8 MiB each.')));
       main.append(button(t('Download CSV template'),()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
@@ -465,11 +465,11 @@
         else line.append(element('p',t('{count} pages · {date}',{count:row.count,date:new Date(row.created*1000).toLocaleString()})),button(t('Open {title}',{title:row.title}),()=>openBatch(row)),button(row.trash?t('Restore lore batch'):t('Move lore batch to trash'),()=>move(row)));
         main.append(line);
       }
-      if(opened){const panel=element('section',null,{'aria-label':'Imported lore batch'});panel.append(element('h3',opened.trash?t('Trashed batch: {name}',{name:opened.report.files[0].name}):t('Imported batch: {name}',{name:opened.report.files[0].name})));summary(opened.report,panel);
+      if(opened){const panel=element('section',null,{'aria-label':t('Imported lore batch')});panel.append(element('h3',opened.trash?t('Trashed batch: {name}',{name:opened.report.files[0].name}):t('Imported batch: {name}',{name:opened.report.files[0].name})));summary(opened.report,panel);
         for(const [index,file]of opened.report.files.entries())panel.append(button(t('Download source {name}',{name:file.name}),()=>{const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{const source=data.files[index];download(source.name,Uint8Array.from(atob(source.data),c=>c.charCodeAt(0)),'application/octet-stream');message=t('Original source downloaded.');};});}));
         panel.append(button(t('Export note locations (GeoJSON)'),()=>download('atlas-note-locations.geojson',JSON.stringify(globalThis.AtlasLoreLocation.geojson(opened.report,opened.locations?.points||{},opened.locations?.extras||{}),null,2))));
         panel.append(button(t('Export typed lore records (JSON)'),()=>download('atlas-lore-records.json',JSON.stringify({format:'atlas-authored-lore-records',version:1,records:opened.entities||[],relationships:opened.relationship_records||[],relationship_targets:(opened.relationship_context?.links||[]).filter(link=>link.owner===opened.report.id).map(link=>({relationship_id:opened.report.id+'_'+link.id,...link.target}))},null,2)),!(opened.entities||[]).length));
-        const filterLabel=element('label',t('Show imported record type')+' '),filter=element('select',null,{'aria-label':'Show imported record type'});
+        const filterLabel=element('label',t('Show imported record type')+' '),filter=element('select',null,{'aria-label':t('Show imported record type')});
         for(const value of ['all',...recordTypes])filter.append(element('option',value==='all'?t('All pages and records'):value,{value}));filter.value=entityFilter;filter.disabled=busy;
         filter.addEventListener('change',()=>{entityFilter=filter.value;pageView=null;render();doc.querySelector('[aria-label="Show imported record type"]')?.focus({preventScroll:true});});filterLabel.append(filter);panel.append(filterLabel);
         panel.append(element('p',t('{count} typed records in this batch. Export includes all typed records, regardless of this filter. Locations use the latest saved pin positions. Relationships are owned by this batch; external target IDs and availability are included, but other batches’ full records are not copied. Refresh relationship targets to update availability.',{count:(opened.entities||[]).length})));
@@ -488,7 +488,7 @@
         for(const page of opened.report.pages){if(entityFilter!=='all'&&(page.entity_type||'note')!==entityFilter)continue;if(opened.report.selected.includes(page.id))panel.append(button(t('Read {title}',{title:page.title}),()=>showPage(page,opened.report)));else panel.append(element('p',t('Not imported: {title} — {reason}',{title:page.title||t('Untitled'),reason:page.error||t('not selected')})));}
         main.append(panel);
       }
-      main.append(element('section',null,{id:'lore-import-page','aria-label':'Lore page preview'}));
+      main.append(element('section',null,{id:'lore-import-page','aria-label':t('Lore page preview')}));
       if(pageView){const report=pageView.report.id&&opened?.report.id===pageView.report.id?opened.report:pageView.report;const page=report.pages.find(p=>p.id===pageView.id);if(page)showPage(page,report);}
       // After the page view, which takes focus when it opens.
       if(reviewFocus){doc.getElementById(reviewFocus)?.focus({preventScroll:true});reviewFocus='';}

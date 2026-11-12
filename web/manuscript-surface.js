@@ -805,7 +805,7 @@
       editorView = new kit.EditorView(mount, {
         state: stateFor(''),
         editable: () => !readOnly,
-        attributes: { class: 'manuscript-prose', spellcheck: 'true', 'aria-label': 'Chapter text' },
+        attributes: { class: 'manuscript-prose', spellcheck: 'true', 'aria-label': t('Chapter text') },
         nodeViews: {
           embed: (node, _editor, getPos) => embedView(node, getPos),
           scene_break: node => sceneView(node),
