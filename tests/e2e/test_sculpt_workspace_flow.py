@@ -41,7 +41,19 @@ def assert_map_layers_registered(page):
 
 
 def camera_of(view):
-    return {key: value for key, value in view.items() if key != 'box'}
+    """The author's camera while the Sculptor is docked: pan, projection and
+    scroll. Docking keeps the place in the middle at the same size on screen
+    (e3d320d6f), so the zoom number follows the stage's width there."""
+    return {'pan': {axis: round(view['pan'][axis], 3) for axis in ('x', 'y')},
+            'scroll': view['scroll'], 'projection': view['projection'], 'centre': view['centre']}
+
+
+def assert_view_back(page, before):
+    """Closed, the Sculptor gives the map back its view as it was."""
+    now = map_camera_and_box(page)
+    assert camera_of(now) == camera_of(before)
+    assert now['zoom'] == pytest.approx(before['zoom'], rel=1e-6)
+    assert all(now['box'][key] == pytest.approx(before['box'][key], abs=0.5) for key in before['box']), now
 
 
 def assert_map_beside_sculpt(page):
@@ -85,7 +97,8 @@ def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(a
     assert_map_layers_registered(page)
     for _ in range(3):
         # Open: the map refits to the room right of the column; the
-        # author's zoom, pan and projection stay as they were.
+        # author's pan and projection stay as they were, and the place in
+        # the middle keeps its size on screen.
         raise_sculptor(page)
         _drawing, panel = assert_map_beside_sculpt(page)
         # Explore opens the narrow column (a one-line pane, R02); a column,
@@ -104,7 +117,7 @@ def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(a
         assert_map_beside_sculpt(page)
         assert camera_of(map_camera_and_box(page)) == camera_of(before)
         page.locator('#btn-close-sculptor').click()
-        assert map_camera_and_box(page) == before
+        assert_view_back(page, before)
         assert_map_layers_registered(page)
 
     # Reopen with a real pending brush and its live preview, then toggle again.
@@ -116,7 +129,7 @@ def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(a
     assert_map_layers_registered(page)
     page.locator('#btn-close-sculptor').click()
     assert page.locator('#sculpt-live-canvas').is_hidden()
-    assert map_camera_and_box(page) == before
+    assert_view_back(page, before)
     raise_sculptor(page)
     assert page.locator('#sculpt-live-canvas').is_visible()
     assert camera_of(map_camera_and_box(page)) == camera_of(before)
