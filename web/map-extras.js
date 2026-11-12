@@ -358,7 +358,7 @@
       [label.left + 1, label.bottom - 1], [label.right - 1, label.bottom - 1]];
     for (const [x, y] of corners) {
       const hit = doc.elementFromPoint(box.left + x, box.top + y);
-      const panel = hit && !isMap(hit) ? coveringPanel(doc, win, hit, box) : null;
+      const panel = hit && !isMap(hit) ? coveringPanel(doc, win, hit, box, box.left + x, box.top + y) : null;
       if (!panel) continue;
       const rect = panel.getBoundingClientRect();
       return { left: rect.left - box.left, top: rect.top - box.top,
@@ -368,18 +368,25 @@
   }
 
   /* The panel `hit` belongs to: its outermost box still smaller than most
-     of the map (not the page's layout) and not a full-view layer the
-     clicks pass through; null when even `hit` is that large. */
-  function coveringPanel(doc, win, hit, box) {
+     of the map (not the page's layout), still over the point (x, y) that
+     was hit, and not a full-view layer the clicks pass through; null when
+     even `hit` is that large. A popover standing outside its card (the
+     grid's Lines) is its own cover: the card's box would not hold the
+     name's spot, and the name stayed under the popover. */
+  function coveringPanel(doc, win, hit, box, x, y) {
     const most = box.width * box.height * 0.7;
     const area = node => {
       const rect = node.getBoundingClientRect();
       return rect.width * rect.height;
     };
+    const holds = node => {
+      const rect = node.getBoundingClientRect();
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    };
     let panel = hit;
     while (panel.parentElement && panel.parentElement !== doc.body && panel.parentElement !== doc.documentElement) {
       const parent = panel.parentElement;
-      if (area(parent) > most || win?.getComputedStyle?.(parent)?.pointerEvents === 'none') break;
+      if (area(parent) > most || !holds(parent) || win?.getComputedStyle?.(parent)?.pointerEvents === 'none') break;
       panel = parent;
     }
     return area(panel) > most ? null : panel;
@@ -496,9 +503,11 @@
      island". The lines are the world's, kept in its presentation, so the
      World map's grid and a continent's or region's (continent-grid.js) show
      and change one list. `presentation()` is the world's presentation as
-     the page holds it, `changed()` redraws the grid the card belongs to and
-     `measure()` starts measuring on the map shown. */
-  function createLinesPanel({ doc, win, t, id, worldId, presentation, changed, measure, ring = () => null }) {
+     the page holds it, `changed()` redraws the grid the card belongs to,
+     `measure()` starts measuring on the map shown and `place(panel)` sets
+     the popover where it opens. */
+  function createLinesPanel({ doc, win, t, id, worldId, presentation, changed, measure, ring = () => null,
+    place = null }) {
     const make = (tag, className, attrs) => makeNode(doc, tag, className, attrs);
     const own = { saving: false, listed: '' };
     const n = {};
@@ -549,7 +558,10 @@
     function setOpen(open) {
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(Boolean(open)));
-      if (open) sync();
+      if (open) {
+        place?.(panel);
+        sync();
+      }
     }
 
     /* The world's saved marked lines, as the presentation holds them. */
@@ -2225,6 +2237,7 @@
           const button = el('btn-map-measure');
           if (button && button.getAttribute('aria-pressed') !== 'true') button.click();
         },
+        place: placeLines,
       });
       grid.nodes.lines = grid.lines.toggle;
       grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: t('Off') });
@@ -2487,6 +2500,16 @@
       return String(text || '').length * 7 + 4;
     }
 
+    /* On a phone the Lines popover is a sheet over the map's bottom bars
+       (web/survey-sheet.css): its foot is the map's own, which the
+       stylesheet cannot know (the app's tab bar lies under it). */
+    function placeLines(panel) {
+      const box = viewport()?.getBoundingClientRect?.();
+      if (!box || !panel?.style) return;
+      const foot = Math.max(0, Math.round((win.innerHeight || box.bottom) - box.bottom)) + 8;
+      panel.style.setProperty('--map-grid-sheet-foot', `${foot}px`);
+    }
+
     /* The covers found are kept until something over the map opens,
        closes or changes size; then the names are placed again, though the
        map has not moved. */
@@ -2495,6 +2518,7 @@
       if (!host || grid.coverWatch) return;
       const again = () => {
         grid.covers = null;
+        if (grid.lines && !grid.lines.panel.hidden) placeLines(grid.lines.panel);
         if (grid.mode !== 'off') scheduleGridLabels();
       };
       grid.coverWatch = true;

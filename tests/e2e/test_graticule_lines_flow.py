@@ -38,6 +38,15 @@ def test_fine_grid_tropics_and_an_own_line_are_kept_with_the_world(atlas_page):
     page.wait_for_function("""() => /Showing every \\d+°: zoom in for 1°/.test(
       document.querySelector('#map-viewport .map-grid-note')?.textContent || '')""")
 
+    # The card keeps clear of the folded Planet pill (on a phone it sat on Off).
+    assert page.evaluate("""() => {
+      const card = document.querySelector('#map-viewport .map-grid-card').getBoundingClientRect();
+      const pill = document.getElementById('world-planet');
+      if (!pill?.getClientRects().length) return true;
+      const p = pill.getBoundingClientRect();
+      return card.right <= p.left || p.right <= card.left || card.bottom <= p.top || p.bottom <= card.top;
+    }""")
+
     _open_lines(page)
     panel = page.locator("#map-grid-lines-panel")
     assert "23.4°" in panel.locator(".map-grid-hint").first.inner_text()

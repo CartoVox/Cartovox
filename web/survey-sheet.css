@@ -2494,7 +2494,26 @@ body.cmdk-open .ui-tip { display: none; }
 
 @media (max-width: 899px) {
 @layer components {
- #app #map-viewport .map-grid-card { top: 70px; }
+ /* On a phone the card stands under the task rows at the left, short of
+    the folded Planet pill opposite (world-panel-manager.js measures it):
+    centred, the pill sat on its Off button. No transform or backdrop
+    filter, so the Lines sheet below is placed against the window. */
+ #app #map-viewport .map-grid-card {
+   top: var(--world-drawer-top, 92px); left: var(--space-2); transform: none; backdrop-filter: none;
+   max-width: calc(100% - var(--space-2) * 3 - var(--world-planet-pill-width, 0px));
+ }
+ /* The resolution line shares that row; its tail showed past the card. */
+ body:not(.continent-map-open) #app #tab-studio #map-viewport:has(> .map-grid-card:not([hidden], .continent-grid)) > .map-dock-resolution { visibility: hidden; }
+ /* The Lines popover is a sheet over the map's bottom bars (map-extras.js
+    sets its foot at the map's own), not a drop-down over the picture: a
+    phone's map is barely taller than the popover, and the tropics' names
+    had nowhere clear to stand. */
+ #app #map-viewport > .map-grid-card:not(.continent-grid):has(> .map-grid-lines-panel:not([hidden])) { z-index: 21; }
+ #app #map-viewport > .map-grid-card:not(.continent-grid) > .map-grid-lines-panel {
+   position: fixed; top: auto; left: var(--space-2); right: var(--space-2); bottom: var(--map-grid-sheet-foot, 64px);
+   width: auto; transform: none; max-height: min(50dvh, 360px); overflow-y: auto;
+   backdrop-filter: blur(14px);
+ }
 }
 
 }
