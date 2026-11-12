@@ -1593,6 +1593,8 @@
         el('cell-inspector')?.classList.add('hidden');
         inspectorOpened = false;
       }
+      el('cell-inspector')?.style?.removeProperty?.('top');
+      el('cell-inspector')?.style?.removeProperty?.('max-height');
     }
 
     function size() {
@@ -2713,6 +2715,18 @@
         panel.style.maxHeight = `${Math.max(160, Math.round(box.height - top - bottom))}px`;
         if (id === 'continent-focus') panel.style.bottom = `${bottom}px`;
       }
+      // The World map's cell inspector stands at the map's top left, where
+      // the bar is here: a fine cell's reading covered Show the planet and
+      // the bar's other controls. It stands under the bar too while a
+      // reading of this map is open.
+      const inspector = el('cell-inspector');
+      const host = inspector?.offsetParent;
+      if (host && !inspector.classList.contains('hidden') && el('cell-inspector-body')?.dataset.continentCell) {
+        const frame = host.getBoundingClientRect();
+        const below = Math.max(8, Math.round(under - frame.top + 8));
+        inspector.style.top = `${below}px`;
+        inspector.style.maxHeight = `${Math.max(160, Math.round(floor - frame.top - below - 8))}px`;
+      }
       placeNote(box);
     }
 
@@ -3003,6 +3017,7 @@
         inspector.classList.remove('hidden');
         inspectorOpened = true;
       }
+      placePanels();
     }
 
     // -- names: cards, Find and Focus --------------------------------------
