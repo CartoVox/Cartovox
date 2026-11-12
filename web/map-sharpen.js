@@ -911,28 +911,31 @@
     }
 
     /* What the screen should hold for the view: every tile held at the
-       refinement it wants; where one is missing, the held tiles of the
-       other refinements under the view, coarsest first, so the finest
-       ground held is what shows there. */
+       refinement it wants; where one is missing, the finest ground held
+       under it: the next finer tiles inside it when all are held (zooming
+       out), else the nearest coarser tile holding its middle. */
     function compose(p) {
       const wanted = new Map();
-      const tiles = tilesFor(p.seen, p.scale, p.size, { flat: !p.lens });
+      const flat = !p.lens;
+      const tiles = tilesFor(p.seen, p.scale, p.size, { flat });
       let missing = 0;
+      const finer = SCALES.find(scale => scale > p.scale);
+      const coarser = SCALES.filter(scale => scale < p.scale).reverse();
       for (const tile of tiles) {
         const entry = held(p.base, tile);
-        if (entry) wanted.set(entry.key, entry); else missing += 1;
-      }
-      if (missing) {
-        for (const scale of SCALES) {
-          if (scale === p.scale) continue;
-          const others = tilesFor(p.seen, scale, p.size, { flat: !p.lens });
-          // A much finer refinement would be dozens of tiles: past one
-          // step finer, only what fits a few.
-          if (scale > p.scale && others.length > 16) continue;
-          for (const tile of others) {
-            const entry = held(p.base, tile);
-            if (entry) wanted.set(entry.key, entry);
-          }
+        if (entry) { wanted.set(entry.key, entry); continue; }
+        missing += 1;
+        const children = finer ? tilesFor(tile.core, finer, p.size, { flat }).map(child => held(p.base, child)) : [];
+        if (children.length && children.every(Boolean)) {
+          for (const child of children) wanted.set(child.key, child);
+          continue;
+        }
+        const middle = { north: (tile.core.north + tile.core.south) / 2, south: (tile.core.north + tile.core.south) / 2,
+          west: (tile.core.west + tile.core.east) / 2, east: (tile.core.west + tile.core.east) / 2 };
+        for (const scale of coarser) {
+          const parent = tilesFor(middle, scale, p.size, { flat })[0];
+          const under = parent && held(p.base, parent);
+          if (under) { wanted.set(under.key, under); break; }
         }
       }
       current = { plan: p, wanted, tiles, missing };
