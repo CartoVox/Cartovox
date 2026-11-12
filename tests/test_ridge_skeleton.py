@@ -205,3 +205,15 @@ def test_atlas_symbols_follow_the_centerline_when_a_skeleton_exists():
     again = _ridge_points(elev, mask, np.random.default_rng(3),
                           min_sep_px=3.0, broad_px=6)
     assert again == baseline
+
+
+def test_runtime_systems_hold_their_skeleton_as_cells_not_a_grid_mask():
+    """A world has hundreds of systems: a whole-grid mask each was held to the
+    end of the build. The numbering reads the same cells either way."""
+    analysis = _analysis(_straight())
+    system = analysis["systems"][0]
+    assert "skeleton_mask" not in system
+    cells = system["skeleton_cells"]
+    assert cells.ndim == 1 and cells.size
+    numbered = np.flatnonzero(analysis["skeleton_id"] == system["id"])
+    np.testing.assert_array_equal(np.sort(cells), numbered)

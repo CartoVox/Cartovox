@@ -315,8 +315,11 @@ def build_ridge_skeleton(
             "centerlines": [_coordinates(grid, line) for line, _length in retained],
         }
         systems.append(system)
+        # The system's skeleton cells, not a whole-grid mask: a world has
+        # hundreds of systems, and a mask each was some 65 MiB at Quick (four
+        # times that at Full) held from the ground to the last file written.
         runtime_systems.append({**system, "support_cells": cells,
-                                "skeleton_mask": component_skeleton})
+                                "skeleton_cells": np.flatnonzero(component_skeleton)})
 
     order = sorted(range(len(systems)),
                    key=lambda index: (-systems[index]["length_km"],
@@ -328,7 +331,7 @@ def build_ridge_skeleton(
         from .name_continuity import overlap_slots
         now = np.full(elevation.shape, -1, dtype=np.int64)
         for position, index in enumerate(order):
-            now[runtime_systems[index]["skeleton_mask"]] = position
+            now.reshape(-1)[runtime_systems[index]["skeleton_cells"]] = position
         slots, _pairs = overlap_slots(now, np.asarray(saved_id, dtype=np.int64) - 1, len(order))
         order = [order[slot - 1] for slot in slots]
     skeleton_id = np.zeros(elevation.shape, dtype=np.int16)
@@ -336,7 +339,7 @@ def build_ridge_skeleton(
     for rank, index in enumerate(order, 1):
         system = {"id": rank, **systems[index]}
         runtime = {"id": rank, **runtime_systems[index]}
-        skeleton_id[runtime["skeleton_mask"]] = rank
+        skeleton_id.reshape(-1)[runtime["skeleton_cells"]] = rank
         ordered.append(system)
         ordered_runtime.append(runtime)
 
