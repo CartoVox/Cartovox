@@ -2211,6 +2211,27 @@ This note grows as the work lands.
 - A refined region's City plan link and the Planet Advisor's Full report now
   download the picture and the report. In the installed app they opened your
   web browser, which could not show them.
+- The World map's grid is drawn at your screen's own sharpness at every
+  zoom: its lines, the equator, tropics and polar circles and the lines you
+  add stay fine hairlines however far you zoom in, instead of turning into
+  thick soft bands. The same holds for the Time strip's events drawn over
+  the map.
+- The grid's degrees and the names of marked lines move to stay readable:
+  when the Sculpt terrain panel, a drawer or one of the map's bars stands
+  over the edge of the map, they are set just clear of it on the part of the
+  map you can see, and they move again as panels open, close or change size.
+  Names no longer sit on top of one another where a latitude and a longitude
+  meet. The same holds on continent, region and disc maps.
+- Zoomed in on a high-density (Retina) screen, the World map's sharpened
+  ground is now refined for the screen's own pixels: at about 14 pixels to a
+  saved cell it is refined 8 times rather than 4, so coasts and slopes come
+  out smooth instead of in visible steps. The view still sharpens as quickly
+  as before (the coarser refinement comes first where nothing finer is held)
+  and turns crisper as the finer ground arrives.
+- The sharpened ground no longer flickers between sharp and blurry as you
+  zoom in and out: finer ground already on screen stays until the view's new
+  ground has all arrived, rather than dropping back to the coarser map in
+  between.
 
 ## Writing, lore and history
 
