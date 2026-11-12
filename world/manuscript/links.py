@@ -20,6 +20,8 @@ _KIND_LABELS = {
     "characters": "Character", "realms": "Realm", "cities": "City", "cultures": "Culture",
     "religions": "Religion", "places_of_power": "Place of power",
     "lands": "Natural region", "geography": "Geography", "novels": "Chapter", "research": "Research",
+    # One page is one province, county or barony: never "Divisions".
+    "divisions": "Division",
 }
 
 

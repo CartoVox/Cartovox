@@ -599,6 +599,8 @@ def test_link_targets_cover_generated_author_and_manuscript_pages_only(tmp_path)
     (generated / "cities" / "Baraziath.md").write_text("# Baraziath\n", encoding="utf-8")
     (generated / "lands").mkdir()
     (generated / "lands" / "Mithiath (phys_0035).md").write_text("# Mithiath\n", encoding="utf-8")
+    (generated / "divisions").mkdir()
+    (generated / "divisions" / "Vel March.md").write_text("# Vel March\n", encoding="utf-8")
     (generated / "novels" / "_template").mkdir(parents=True)
     (generated / "novels" / "_template" / "Beat_Sheet.md").write_text("x", encoding="utf-8")
     (world / "codex" / "My notes").mkdir()
@@ -613,11 +615,13 @@ def test_link_targets_cover_generated_author_and_manuscript_pages_only(tmp_path)
     listing = list_link_targets(str(world))
     assert listing["truncated"] is False
     rows = {row["title"]: row for row in listing["targets"]}
-    assert set(rows) == {"Overview", "Baraziath", "Mithiath (phys_0035)", "Ideas", "One"}
+    assert set(rows) == {"Overview", "Baraziath", "Mithiath (phys_0035)", "Vel March", "Ideas", "One"}
     assert rows["Baraziath"] == {
         "title": "Baraziath", "path": "codex/_generated/cities/Baraziath.md",
         "kind": "cities", "label": "City"}
     assert rows["Mithiath (phys_0035)"]["label"] == "Natural region"
+    # One page is one division, so it is labelled in the singular.
+    assert rows["Vel March"]["label"] == "Division"
     assert rows["One"] == {"title": "One", "path": "codex/novels/Book/One.md",
                            "kind": "novels", "label": "Chapter"}
     assert rows["Ideas"]["label"] == "My Notes"
