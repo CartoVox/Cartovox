@@ -53,7 +53,7 @@ def test_chapter_labels_and_dates_in_each_language():
     assert long_date(DAY, "pl") == "11 listopada 2026"
     notice = copyright_text({"copyright_notice": True, "author": "Ana Vel", "copyright": "ISBN 1"}, "fr", DAY)
     assert notice.startswith("© Ana Vel, 2026\nTous droits réservés.")
-    assert "Cette édition : 11 novembre 2026" in notice and notice.endswith("ISBN 1")
+    assert "Cette édition\u00a0: 11 novembre 2026" in notice and notice.endswith("ISBN 1")
     assert copyright_text({"copyright": "Mine"}, "de", DAY) == "Mine"
 
 
