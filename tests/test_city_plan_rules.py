@@ -490,3 +490,26 @@ out({harbours:g.header.plan.harbours.length,shore:h?.shore,moles:h?.moles.length
     # Its quay breaks at the river's mouth rather than running across it. (Each district's
     # people are rounded on their own, so a plan may house one or two short of 9,000.)
     assert result['across'] == 0 and result['placed'] >= 8995, result
+
+
+def test_a_town_whose_road_comes_over_its_river_stands_on_both_banks():
+    result = run("""
+const g=await city.generateCity({version:1,recipe:{...recipeFor(9000),seed:88,settlement:{name:'Twainbridge',population:9000,temple:true,plaza:true,trade:true,walls:true,roadBearings:[0,180]},
+ waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:90,riverWidthM:90}},
+ intent:{plazas:[{id:'north-market',point:[0,-420],size:70},{id:'south-market',point:[60,430],size:70}]}});
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+// A district is over the river when the way from its middle to the town's centre crosses water.
+const over=c=>{for(let t=.02;t<1;t+=.02)if(field.isWet([c[0]*(1-t),c[1]*(1-t)]))return 1;return 0;};
+const people=[0,0];
+for(const d of g.header.plan.districts.filter(d=>d.boundary&&!d.place)){const n=d.boundary.length,c=d.boundary.reduce((m,p)=>[m[0]+p[0]/n,m[1]+p[1]/n],[0,0]);people[over(c)]+=d.people||0;}
+const [ex,ey,ew,eh]=g.header.frame.extent;
+const south=g.header.plan.arterials.edges.some(e=>e.points.some(p=>p[1]>ey+eh-60));
+out({bridges:g.header.plan.bridges.length,people,south,placed:g.header.population.placed});
+""", timeout=300)
+    # A twin town of 9,000 whose road from the south came over a 90 m river stood wholly on
+    # the north bank, with no bridge and its south road dropped. It has a bridgehead on the
+    # far bank now: a bridge, the road on to the sheet's south edge, and people on both banks.
+    assert result['bridges'] >= 1 and result['south'], result
+    near, far = result['people']
+    assert far >= 0.2 * (near + far), result
+    assert result['placed'] >= 8995, result

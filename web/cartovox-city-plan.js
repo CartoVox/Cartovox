@@ -638,6 +638,38 @@ function harbourCentre(field,recipe,radius){
  return {point:site.shore,start:d*.4,kind:'harbour'};
 }
 
+/**
+ * A town whose high road comes in over its river from the far bank has a bridgehead
+ * there: a centre on that bank (`start`, its head start, as a satellite's) where the
+ * road lands, so the town grows on both banks with a bridge between them. One for each
+ * of the recipe's road bearings that crosses a river or canal no wider than a bridge
+ * spans within the town's reach. A twin town of 9,000 whose road from the south crossed
+ * a 90 m river stood wholly on the north bank: no bridge, the south road dropped.
+ */
+function bridgeheadCentres(field,recipe,radius,population){
+ const span=bridgeSpan(population),out=[];
+ for(const r of Array.isArray(recipe.settlement.roadBearings)?recipe.settlement.roadBearings:[]){
+  const b=typeof r==='number'?r:Number(r?.bearing_deg);
+  if(!Number.isFinite(b)||r?.kind==='sea'||r?.route_type==='railway')continue;
+  const u=[Det.sin(b*Math.PI/180),-Det.cos(b*Math.PI/180)];
+  if(field.waterAt([0,0]))break;
+  let wetFrom=null;
+  for(let d=10;d<=radius+span;d+=5){
+   const body=field.waterAt([u[0]*d,u[1]*d]);
+   if(body&&(body.kind==='river'||body.kind==='canal')){wetFrom??=d;continue;}
+   if(body)break;
+   if(wetFrom!==null){
+    if(d-wetFrom<=span&&wetFrom<=radius*.8){
+     const at=d+40;
+     if(!out.some(c=>Det.hypot(c.point[0]-u[0]*at,c.point[1]-u[1]*at)<radius*.5))out.push({point:[u[0]*at,u[1]*at],start:at*.6,kind:'bridgehead'});
+    }
+    break;
+   }
+  }
+ }
+ return out;
+}
+
 /** The height of blank ground, in metres above the sea. */
 const BLANK_GROUND_M=4;
 
@@ -757,7 +789,7 @@ export function planCity(raw){
   // Causeways across a lake too wide for a bridge: B's crossings, offered to the growth.
   links=field.water.some(b=>b.kind==='lake')?causewayLinks(grid,bridgeSites(field,{maxSpan:CAUSEWAY_MAX_M,kinds:['lake'],spacing:300}),bridgeSpan(population)):[];
   const port=harbourCentre(field,recipe,radius);
-  centres=port?[...baseCentres,port]:baseCentres;
+  centres=[...baseCentres,...(port?[port]:[]),...bridgeheadCentres(field,recipe,radius,population)];
   foot=growFootprint(grid,{centres,population,eras,gross:1/MEAN_TYPE_PEOPLE,links,seed:citySeed});
   if(foot.reached||given||half>=20000)break;
   half=Math.min(20000,half*1.6);
