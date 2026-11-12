@@ -208,6 +208,9 @@ body.manuscript-fullscreen #write-status { display: none; }
 .manuscript-chapter-filter.hidden { display: none; }
 .manuscript-filter-count { color: var(--ink-3); }
 #app .btn[data-format="suggest"][aria-pressed="true"] { color: var(--ok); box-shadow: inset 0 -2px 0 var(--ok); }
+/* The Plan tab's heading pictures (web/manuscript-panels.js renderPlanArt). */
+.manuscript-plan-art { display: grid; gap: var(--space-3); }
+.manuscript-side-plan .manuscript-plan-art-upload { display: inline-flex; justify-self: start; align-items: center; color: var(--ink); font-size: var(--text-sm); cursor: pointer; }
 /* Suggest a name (web/manuscript-world.js openNamePicker): a small panel
    of names from the world's tongues beside the editor or a character page. */
 .ms-name-picker { z-index: 70; width: min(340px, calc(100vw - 8px)); padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--bg-panel); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 35%, transparent); }

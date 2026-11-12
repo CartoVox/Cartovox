@@ -28,6 +28,10 @@ MAX_LABEL_CHARS = 40
 MAX_CHAPTER_BYTES = 48 * 1024 * 1024
 MAX_CHAPTER_BATCH = 5_000
 MAX_TARGET_WORDS = 10_000_000
+#: A heading picture in Word: this share of the text width, at most this
+#: share of the text height, so the title and the first lines share its page.
+HEADING_ART_PERCENT = 60
+HEADING_ART_TALL = 0.3
 STATUSES = ("outline", "draft", "revising", "done")
 DEFAULT_STATUS = "draft"
 

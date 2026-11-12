@@ -148,6 +148,12 @@ def read_chapter(world_dir: str, book: Any, chapter: Any) -> dict[str, Any]:
         "setting": row["setting"],
         "notes": row["notes"],
         "labels": row["labels"],
+        # The Plan tab shows and saves these with the rest of the card, so the
+        # chapter must say them: a card sent without its Part would clear it.
+        "part": row.get("part") or "",
+        "colour": row.get("colour") or "",
+        "heading_image": row.get("heading_image") or "",
+        "part_image": row.get("part_image") or "",
         "scenes": scene_rows(text, row.get("scenes")),
         "annotations": row.get("annotations") or [],
         "updated_at": row["updated_at"],
@@ -421,6 +427,10 @@ def set_chapter_details(world_dir: str, book: Any, chapter: Any,
     if "colour" in details:
         from .planning import clean_colour
         row["colour"] = clean_colour(details.get("colour"))
+    for key in ("heading_image", "part_image"):
+        if key in details:
+            from .storage import clean_heading_image
+            row[key] = clean_heading_image(details.get(key), strict=True)
     _save_manifest(book_dir, manifest)
     return _book_summary(book_dir)
 

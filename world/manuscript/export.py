@@ -16,6 +16,8 @@ from .base import (
     DOCX_FONTS,
     EXPORT_DIR,
     EXPORT_FORMATS,
+    HEADING_ART_PERCENT,
+    HEADING_ART_TALL,
     MATTER_PAGES,
     ManuscriptError,
     PAGE_GUTTERS_TWIPS,
@@ -107,7 +109,14 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
         # A chapter that opens a Part carries it: every export prints the
         # Part's title page before the chapter, and lists it in Contents.
         if parts[index - 1]:
-            page["part"] = parts[index - 1]
+            page["part"] = dict(parts[index - 1])
+            art = storage.heading_image_path(book_dir, row.get("part_image"))
+            if art:
+                page["part"]["image"] = art
+        # The chapter's heading picture, world-relative, when it is still there.
+        art = storage.heading_image_path(book_dir, row.get("heading_image"))
+        if art:
+            page["image"] = art
         pages.append(page)
     return pages
 
@@ -316,10 +325,11 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                 footnotes.append(definition[2].strip())
         note_ids.append(found)
 
-    def image_paragraph(path, caption="", percent=100, align="center"):
-        if not world_dir or not is_figure_path(path):
+    def image_paragraph(path, caption="", percent=100, align="center", tall=.65, art=False):
+        # A heading picture may be one on the research shelf, not a figure.
+        if not world_dir or not (art or is_figure_path(path)):
             return _docx_para(caption or path)
-        full = os.path.realpath(figure_file(world_dir, path))
+        full = os.path.realpath(os.path.join(world_dir, path) if art else figure_file(world_dir, path))
         if not _inside(world_dir, full) or not os.path.isfile(full):
             return _docx_para(f"[Missing map: {caption or path}]")
         from PIL import Image
@@ -339,7 +349,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         media.append(buffer.getvalue())
         number = len(media)
         twips = (width - 2 * margin) * percent / 100
-        scale = min(twips / iw, (height - 2 * margin) * .65 / ih)
+        scale = min(twips / iw, (height - 2 * margin) * tall / ih)
         cx, cy = round(iw * scale * 635), round(ih * scale * 635)
         pic = (f'<w:p><w:pPr><w:jc w:val="{align}"/><w:keepNext/></w:pPr><w:r><w:drawing>'
                f'<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">'
@@ -440,10 +450,16 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         if page.get("part"):
             # A Part's title page: its label and title alone on the page.
             part = page["part"]
-            body.append(_docx_para(part["label"], "Title", '<w:jc w:val="center"/><w:spacing w:before="3600"/>'))
+            if part.get("image"):
+                body.append(image_paragraph(part["image"], "", HEADING_ART_PERCENT, "center", HEADING_ART_TALL, art=True))
+            body.append(_docx_para(part["label"], "Title", '<w:jc w:val="center"/><w:spacing w:before="%d"/>'
+                                   % (720 if part.get("image") else 3600)))
             if part.get("title"):
                 body.append(_docx_para(part["title"], "Subtitle", '<w:jc w:val="center"/>'))
             body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+        if page.get("image"):
+            body.append(image_paragraph(page["image"], "", HEADING_ART_PERCENT, style.get("heading_align", "center"),
+                                        HEADING_ART_TALL, art=True))
         body.append(_docx_para(page["title"], "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
         first = True
         layout = None
@@ -902,6 +918,8 @@ aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-de
 .page-break { page-break-after: always; }
 p.scene-space { margin: 0.75em 0; }
 section.part { text-align: center; margin: 30vh 0 0; page-break-before: always; page-break-after: always; }
+figure.heading-art { margin: 0 auto 1.5em; text-align: center; } figure.heading-art img { width: auto; max-width: 60%; max-height: 30vh; }
+section.part figure.heading-art { margin-top: -20vh; }
 section.part h1 { font-size: 1.6em; letter-spacing: 0.08em; } section.part p.part-title { text-indent: 0; font-size: 1.3em; font-style: italic; }
 nav.matter-contents li.part { font-weight: 600; margin-top: 1em; }
 section.cover { margin: 0; text-align: center; } section.cover img { max-width: 100%; max-height: 100vh; }
@@ -915,11 +933,16 @@ section.opening-small-caps p.opening::first-line, section.opening-both p.opening
 """
 
 
-def _part_html(part: dict[str, str], epub: bool = False) -> str:
-    """A Part's title page as XHTML."""
+def _art_html(src: str) -> str:
+    """A heading picture above a chapter's or a Part's title."""
+    return f'<figure class="heading-art"><img src="{html.escape(src, quote=True)}" alt=""/></figure>' if src else ""
+
+
+def _part_html(part: dict[str, str], epub: bool = False, art: str = "") -> str:
+    """A Part's title page as XHTML, under its heading picture's ``art`` src."""
     kind = ' epub:type="part"' if epub else ""
     title = f'<p class="part-title">{html.escape(part["title"], quote=False)}</p>' if part.get("title") else ""
-    return f'<section class="part"{kind}><h1>{html.escape(part["label"], quote=False)}</h1>{title}</section>'
+    return f'<section class="part"{kind}>{_art_html(art)}<h1>{html.escape(part["label"], quote=False)}</h1>{title}</section>'
 
 
 def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_prefix: str = "../../") -> tuple[str, list[str]]:
@@ -948,8 +971,10 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
             chapter_title = chapter_heading(chapter_title, index, code)
         chapter_title = html.escape(chapter_title, quote=False)
         if page.get("part"):
-            sections.append(_part_html(page["part"]))
-        sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
+            part_art = page["part"].get("image")
+            sections.append(_part_html(page["part"], art=image_prefix + part_art if part_art else ""))
+        art = _art_html(image_prefix + page["image"]) if page.get("image") else ""
+        sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}">{art}<h2>{chapter_title}</h2>\n{body}\n</section>')
     document = (f'<!DOCTYPE html>\n<html lang="{code}"><head><meta charset="utf-8"/>'
                 f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
                 + "\n".join(head) + "\n" + "\n".join(sections)
@@ -977,6 +1002,15 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr("OEBPS/style.css", BOOK_CSS, compress_type=zipfile.ZIP_DEFLATED)
         items, spine, nav, figures_used = [], [], [], []
+
+        def heading_art(path, stem):
+            """A heading picture put in the book as PNG; its src, or "" when gone."""
+            source = os.path.realpath(os.path.join(world_dir, path)) if path else ""
+            if not source or not _inside(world_dir, source) or not os.path.isfile(source):
+                return ""
+            archive.writestr(f"OEBPS/images/art-{stem}.png", png_bytes(source), compress_type=zipfile.ZIP_DEFLATED)
+            items.append(f'<item id="art-{stem}" href="images/art-{stem}.png" media-type="image/png"/>')
+            return f"images/art-{stem}.png"
 
         def xhtml(name, page_title, body):
             archive.writestr(f"OEBPS/{name}", (
@@ -1027,13 +1061,15 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             if page.get("part"):
                 part_name = f"part-{index:03d}.xhtml"
                 part_line = html.escape(_part_line(page["part"]), quote=False)
-                xhtml(part_name, part_line, _part_html(page["part"], epub=True))
+                xhtml(part_name, part_line, _part_html(page["part"], epub=True,
+                                                       art=heading_art(page["part"].get("image"), f"part-{index:03d}")))
                 nav.append(f'<li><a href="{part_name}">{part_line}</a></li>')
             archive.writestr(f"OEBPS/{name}", (
                 '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
                 + opens +
                 f'<title>{chapter_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
-                f'<body><section class="chapter opening-{opening}" epub:type="chapter"><h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
+                f'<body><section class="chapter opening-{opening}" epub:type="chapter">'
+                f'{_art_html(heading_art(page.get("image"), f"chapter-{index:03d}"))}<h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
                 compress_type=zipfile.ZIP_DEFLATED)
             items.append(f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>')
             spine.append(f'<itemref idref="c{index}"/>')

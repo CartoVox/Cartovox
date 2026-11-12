@@ -348,10 +348,37 @@
 
     /* A Part's title page: its label and title alone, before the chapter
        that opens it, as every export prints it. */
-    function partPage(part) {
+    /* A chapter's or a Part's heading picture (world/manuscript/storage.py
+       clean_heading_image): a world figure, or a picture on the shelf. */
+    function headingArtSrc(value) {
+      const text = String(value || '').trim();
+      if (!text) return null;
+      if (text.startsWith('research/')) {
+        const row = (currentBook()?.research || []).find(item => `research/${item.file}` === text && item.kind === 'image');
+        return row ? `/api/worlds/${encodeURIComponent(view.worldId)}/file/${row.path.split('/').map(encodeURIComponent).join('/')}` : null;
+      }
+      return figureSrc(view.worldId, text);
+    }
+
+    function headingArt(value) {
+      const src = headingArtSrc(value);
+      if (!src) return null;
+      const figure = document.createElement('figure');
+      figure.className = 'manuscript-heading-art';
+      const image = document.createElement('img');
+      image.src = src;
+      image.alt = '';
+      image.loading = 'eager';
+      figure.appendChild(image);
+      return figure;
+    }
+
+    function partPage(part, image = '') {
       const article = document.createElement('article');
       article.className = 'manuscript-page manuscript-part-page';
       article.style.page = 'atlas-ms-part';
+      const art = headingArt(image);
+      if (art) article.appendChild(art);
       const label = document.createElement('h2');
       label.className = 'manuscript-part-label';
       label.textContent = part.label;
@@ -608,7 +635,7 @@
       front.forEach((page, index) => { page.style.page = names[index] || 'atlas-ms-matter'; pagesHost.appendChild(page); });
       const parts = bookParts(book.chapters, say);
       book.chapters.forEach((row, index) => {
-        if (parts[index]) pagesHost.appendChild(partPage(parts[index]));
+        if (parts[index]) pagesHost.appendChild(partPage(parts[index], row.part_image));
         const article = document.createElement('article');
         article.className = 'manuscript-page manuscript-read-chapter';
         article.dataset.chapter = row.file;
@@ -623,6 +650,8 @@
         for (const where of ['header', 'footer']) {
           if (running[where] || (where === 'header' && running.verso)) article.appendChild(runningLine(where, running, style));
         }
+        const art = headingArt(row.heading_image);
+        if (art) article.appendChild(art);
         article.appendChild(heading);
         const body = renderChapterBody(
           withoutTitleHeading(texts[index], [row.title, heading.textContent]));

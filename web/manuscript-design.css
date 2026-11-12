@@ -86,6 +86,11 @@
    EPUB -- one screen-wide column inside a bezel, no running headers, no
    page breaks, the reader's narrow margins. */
 .manuscript-read-device { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
+/* A chapter's or a Part's heading picture above its title
+   (web/manuscript-read.js headingArt), in Read and in print. */
+#manuscript-read-pages .manuscript-heading-art, #manuscript-print-content .manuscript-heading-art { margin: 0 auto 1.2em; text-align: center; }
+#manuscript-read-pages .manuscript-heading-art img, #manuscript-print-content .manuscript-heading-art img { display: inline-block; max-width: 60%; max-height: calc(var(--ms-page-height, 1056px) * 0.3); object-fit: contain; }
+#manuscript-print-content .manuscript-heading-art { break-after: avoid; break-inside: avoid; }
 /* A printer's bleed in the print preview (web/manuscript-read.js): the
    dashed outline beyond each page is the bleed's edge, the dashed line
    inside it the safe area a cut may wander to. */

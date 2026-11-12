@@ -217,6 +217,28 @@
       renderResearch();
     }
 
+    /* A picture put on the shelf for a chapter's heading; its row, or null. */
+    async function addPicture(file) {
+      const book = currentBook();
+      if (!book || !file) return null;
+      if (file.size > MAX_FILE_BYTES) {
+        announceInteraction('failed', t('Research not added'), t('{name} is larger than 8 MiB.', { name: file.name }));
+        return null;
+      }
+      let data;
+      try {
+        data = await readFile(file);
+      } catch (error) {
+        announceInteraction('failed', t('Research not added'), error.message);
+        return null;
+      }
+      const result = await runCommand({ action: 'add_research', book: book.id, name: file.name, data });
+      if (!result?.research) return null;
+      hub.forgetLinkTargets?.();
+      renderResearch();
+      return result.research;
+    }
+
     async function addClipping() {
       const book = currentBook();
       if (!book) return null;
@@ -316,7 +338,7 @@
       if (clippingTimer) { deps.cancel(clippingTimer); clippingTimer = null; }
     }
 
-    const researchApi = { renderResearch, openResearch, closeResearch, researchOpen, findResearch: target => findItem(currentBook(), target), disposeResearch: dispose };
+    const researchApi = { renderResearch, openResearch, closeResearch, researchOpen, addResearchPicture: addPicture, findResearch: target => findItem(currentBook(), target), disposeResearch: dispose };
     Object.assign(hub, researchApi);
     return researchApi;
   }

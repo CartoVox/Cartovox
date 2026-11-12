@@ -1,0 +1,96 @@
+"""Heading pictures: an optional picture above a chapter's title, or above
+the title of the Part it opens, from the research shelf or the world's
+maps, printed in Read, Print / PDF, EPUB and Word."""
+
+from __future__ import annotations
+
+import base64
+import io
+import zipfile
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from world.manuscript import (ManuscriptError, create_book, create_chapter, export_book, read_chapter,
+                              update_manuscript)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _png(colour=(180, 40, 40)) -> str:
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 20), colour).save(buffer, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def _world(tmp_path: Path) -> str:
+    world = tmp_path / "world"
+    (world / "codex").mkdir(parents=True)
+    (world / "world_summary.json").write_text('{"name": "Test"}', encoding="utf-8")
+    Image.new("RGB", (60, 30), (20, 90, 160)).save(world / "01_relief.png")
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "One", markdown="Ilse woke.\n")
+    create_chapter(str(world), "Book", "Two", markdown="The ferry.\n")
+    update_manuscript(str(world), {"action": "add_research", "book": "Book", "name": "Crest.png", "data": _png()})
+    return str(world)
+
+
+def _details(world: str, chapter: str, **details) -> dict:
+    return update_manuscript(world, {"action": "set_details", "book": "Book", "chapter": chapter,
+                                     "details": details})["book"]
+
+
+def test_a_chapter_keeps_a_shelf_picture_or_a_world_figure_and_says_it_when_opened(tmp_path):
+    world = _world(tmp_path)
+    _details(world, "One", heading_image="research/Crest.png")
+    book = _details(world, "Two", part="The Road", part_image="01_relief.png", heading_image="01_relief.png")
+    rows = {row["file"]: row for row in book["chapters"]}
+    assert rows["One"]["heading_image"] == "research/Crest.png"
+    assert rows["Two"]["part_image"] == "01_relief.png"
+    # The opened chapter carries its card, Part and pictures included, so a
+    # plan saved from the Plan tab never clears them.
+    opened = read_chapter(world, "Book", "Two")
+    assert (opened["part"], opened["heading_image"], opened["part_image"]) == ("The Road", "01_relief.png", "01_relief.png")
+    with pytest.raises(ManuscriptError):
+        _details(world, "One", heading_image="../../etc/passwd.png")
+    _details(world, "One", heading_image="")
+    assert read_chapter(world, "Book", "One")["heading_image"] == ""
+
+
+def test_epub_word_and_html_print_the_pictures_above_their_titles(tmp_path):
+    world = _world(tmp_path)
+    _details(world, "One", heading_image="research/Crest.png")
+    _details(world, "Two", part="The Road", part_image="01_relief.png")
+    epub = zipfile.ZipFile(export_book(world, "Book", "epub")["path"])
+    names = epub.namelist()
+    assert "OEBPS/images/art-chapter-001.png" in names and "OEBPS/images/art-part-002.png" in names
+    chapter = epub.read("OEBPS/chapter-001.xhtml").decode()
+    assert chapter.index('class="heading-art"') < chapter.index("<h2>")
+    assert '<img src="images/art-part-002.png"' in epub.read("OEBPS/part-002.xhtml").decode()
+    assert 'href="images/art-chapter-001.png" media-type="image/png"' in epub.read("OEBPS/content.opf").decode()
+    docx = zipfile.ZipFile(export_book(world, "Book", "docx")["path"])
+    document = docx.read("word/document.xml").decode()
+    assert sum(name.startswith("word/media/") for name in docx.namelist()) == 2
+    # The picture comes before the chapter's title.
+    assert document.index("<w:drawing>") < document.index("Chapter 1: One")
+    page = Path(export_book(world, "Book", "html")["path"]).read_text(encoding="utf-8")
+    assert '<figure class="heading-art"><img src="../../codex/novels/Book/research/Crest.png"' in page
+
+
+def test_a_picture_taken_off_the_shelf_is_left_out_not_broken(tmp_path):
+    world = _world(tmp_path)
+    _details(world, "One", heading_image="research/Crest.png")
+    update_manuscript(world, {"action": "delete_research", "book": "Book", "file": "Crest.png"})
+    epub = zipfile.ZipFile(export_book(world, "Book", "epub")["path"])
+    assert not any("art-" in name for name in epub.namelist())
+    assert "heading-art" not in epub.read("OEBPS/chapter-001.xhtml").decode()
+
+
+def test_read_and_the_plan_tab_offer_the_pictures():
+    read = (ROOT / "web" / "manuscript-read.js").read_text(encoding="utf-8")
+    panels = (ROOT / "web" / "manuscript-panels.js").read_text(encoding="utf-8")
+    assert "partPage(parts[index], row.part_image)" in read and "headingArt(row.heading_image)" in read
+    for needle in ("manuscript-plan-heading-art", "manuscript-plan-part-art", "addResearchPicture",
+                   "details: { [key]: String(value || '') }"):
+        assert needle in panels

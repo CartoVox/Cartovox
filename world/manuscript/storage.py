@@ -229,6 +229,38 @@ def _derived_uid(file: str, attempt: int = 0) -> str:
     return "u" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:12]
 
 
+#: A picture on the book's research shelf, as a chapter's heading image names it.
+_SHELF_PICTURE_RE = re.compile(r"^research/[^/\\]+\.(?:png|jpe?g|gif|webp)$", re.I)
+
+
+def clean_heading_image(value: Any, *, strict: bool = False) -> str:
+    """A chapter's (or its Part's) heading picture: a map, plate, city plan
+    or arms of the world (``![[path]]``'s paths), or ``research/<file>``, a
+    picture on the book's research shelf; "" for none."""
+    from .figures import is_figure_path
+    text = str(value or "").strip()
+    if not text or is_figure_path(text) or _SHELF_PICTURE_RE.match(text):
+        return text
+    if strict:
+        raise ManuscriptError("Choose a map, plate or a picture on the research shelf for the heading")
+    return ""
+
+
+def heading_image_path(book_dir: str, value: Any) -> str:
+    """The world-relative path of a heading picture, "" when there is none
+    or it is no longer there."""
+    from .figures import figure_file
+    text = clean_heading_image(value)
+    if not text:
+        return ""
+    world_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(book_dir))))
+    if text.startswith("research/"):
+        path = os.path.join(os.path.realpath(book_dir), text)
+        relative = f"codex/novels/{os.path.basename(os.path.realpath(book_dir))}/{text}"
+        return relative if _inside(book_dir, path) and os.path.isfile(path) else ""
+    return text if os.path.isfile(figure_file(world_dir, text)) else ""
+
+
 def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
     file = clean_title(row.get("file") or row.get("title"), what="Chapter")
     uid = str(row.get("uid") or "")
@@ -261,6 +293,10 @@ def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
         "labels": _normalise_labels(row.get("labels")),
         # The title of the Part this chapter opens, "" when it opens none.
         "part": clean_part(row.get("part")),
+        # Pictures printed above the chapter's title and above its Part's
+        # (clean_heading_image): a world figure or a picture on the shelf.
+        "heading_image": clean_heading_image(row.get("heading_image")),
+        "part_image": clean_heading_image(row.get("part_image")),
         # An author colour label's id (planning.py), "" for none.
         "colour": clean_colour(row.get("colour")),
         "scenes": normalise_scenes(row.get("scenes")),

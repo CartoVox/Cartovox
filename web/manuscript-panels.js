@@ -145,9 +145,55 @@
       }
       setControlValue(ids.chapterStatus, chapter.status || 'draft');
       setControlValue(ids.target, chapter.target_words || '');
+      renderPlanArt();
       renderPlanStatus();
       hub.renderScenes?.();
       hub.renderTools?.();
+    }
+
+    /* The chapter's heading picture and its Part's: a picture on the
+       research shelf or one of the world's maps, plates and arms. Each is
+       saved on its own when chosen, never with the rest of the plan, so a
+       list still loading cannot clear a choice. */
+    function artOptions(selected) {
+      const book = hub.currentBook?.();
+      const shelf = (book?.research || []).filter(row => row.kind === 'image');
+      const figures = view.figures || [];
+      const known = !selected || shelf.some(row => `research/${row.file}` === selected) || figures.some(row => row.path === selected);
+      return `<option value="">${escapeHtml(t('No picture'))}</option>`
+        + (shelf.length ? `<optgroup label="${escapeHtml(t('Research shelf'))}">${shelf.map(row => `<option value="research/${escapeHtml(row.file)}"${selected === `research/${row.file}` ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('')}</optgroup>` : '')
+        + (figures.length ? `<optgroup label="${escapeHtml(t('Maps and plates'))}">${figures.map(row => `<option value="${escapeHtml(row.path)}"${selected === row.path ? ' selected' : ''}>${escapeHtml(row.label)}</option>`).join('')}</optgroup>` : '')
+        + (known ? '' : `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`);
+    }
+
+    function renderPlanArt() {
+      const chapter = view.chapter;
+      for (const [id, key] of [['manuscript-plan-heading-art', 'heading_image'], ['manuscript-plan-part-art', 'part_image']]) {
+        const select = el(id);
+        if (!select) continue;
+        if (document?.activeElement !== select) select.innerHTML = artOptions(chapter?.[key] || '');
+        select.disabled = !chapter || (key === 'part_image' && !String(chapter.part || '').trim());
+      }
+      const upload = el('manuscript-plan-art-file');
+      if (upload) upload.disabled = !chapter;
+      if (chapter && !view.figures) hub.loadFigures?.().then(() => { if (view.chapter === chapter) renderPlanArt(); });
+    }
+
+    async function setChapterArt(key, value) {
+      const chapter = view.chapter;
+      if (!chapter || !['heading_image', 'part_image'].includes(key)) return null;
+      const result = await runCommand({ action: 'set_details', book: view.bookId, chapter: chapter.chapter,
+        details: { [key]: String(value || '') } });
+      if (result && view.chapter === chapter) chapter[key] = String(value || '');
+      renderPlanArt();
+      if (view.reading) hub.buildReadView?.();
+      return result;
+    }
+
+    async function uploadChapterArt(file) {
+      const row = await hub.addResearchPicture?.(file);
+      if (!row) return null;
+      return setChapterArt('heading_image', `research/${row.file}`);
     }
 
     async function setChapterStatus(status) {
@@ -943,6 +989,15 @@
     // ------------------------------------------------------------------
 
     function bind() {
+      listen(el('manuscript-plan-art'), 'change', event => {
+        const target = event?.target;
+        if (target?.dataset?.headingArt) { setChapterArt(target.dataset.headingArt, target.value); return; }
+        if (target?.id === 'manuscript-plan-art-file') {
+          const file = target.files?.[0];
+          target.value = '';
+          if (file) uploadChapterArt(file);
+        }
+      });
       listen(el(ids.chapterStatus), 'change', event => {
         setChapterStatus(event?.target?.value);
       });
