@@ -29,6 +29,12 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // A rebuild-across-generators notice (world/build_stamp.py), said from
+    // the messages saved beside its English.
+    const generatorLine = notice => {
+      const said = globalThis.AtlasInterfaceLanguage?.sayAll?.(notice) ?? notice;
+      return `${said.title}. ${said.detail || ''}`;
+    };
     const signed = (value, digits = 0) => {
       const number = Number(value) || 0;
       const text = Math.abs(number).toLocaleString(undefined, { maximumFractionDigits: digits });
@@ -226,7 +232,7 @@
               : t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
             globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
               ?? (data.estimate?.text || ''),
-            data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
+            data.generator?.title ? generatorLine(data.generator) : '',
           ].filter(Boolean).join(' ');
           if (!await requestConfirmation({
             eyebrow: t('Climate'),

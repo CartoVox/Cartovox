@@ -31,6 +31,7 @@ from .manifest import (
     UnreadableProjectFile, content_revision, preserve_unreadable_json,
     atomic_write_json, atomic_write_json_if_changed, load_json, read_json,
 )
+from .ui_text import Text
 from .windows_safe import replace_file, replacing
 
 
@@ -1537,9 +1538,12 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             for plate in (summary.get("atlas_plates") or [])
         )
         if names != previous_names and labelled_atlas:
+            reason = Text("Canon names changed; textual exports are current and raster map labels can be refreshed when ready.")
             manifest_update["health"] = {
                 "maps_stale": True,
-                "reason": "Canon names changed; textual exports are current and raster map labels can be refreshed when ready.",
+                "reason": reason,
+                # Said in the reader's language by the World panel.
+                "i18n": {"reason": reason.message()},
             }
         update_manifest(world_dir, manifest_update)
     except Exception as e:

@@ -8629,7 +8629,7 @@ class MapEditor {
     const generator = editorAppBridge().state?.activeWorldData?.generator;
     statement.textContent = generator?.title
       ? editorText('Drawn on the saved map, terrain only. {generator}, so applying re-simulates different ground from its seed and replays your edits onto it.',
-        { generator: generator.title })
+        { generator: editorSaid(generator, 'title') })
       : editorText('Drawn on the saved map, terrain only.');
     if (this.live?.compare) {
       // The Change view is showing one edit, before against after.
@@ -10720,7 +10720,7 @@ class MapEditor {
         ${plan.waste && !plan.whole_reason ?`<p class="edit-plan-waste">${esc(plan.waste.text)}</p>` : ''}
         ${untouched ? `<p class="edit-plan-safe">${esc(untouched === 1 ? editorText('1 earlier stage come out identical.')
           : editorText('{count} earlier stages come out identical.', { count: untouched }))}</p>` : ''}
-        ${plan.generator?.title ? `<p class="edit-plan-generator"><strong>${esc(plan.generator.title)}.</strong> ${esc(plan.generator.detail)}</p>` : ''}
+        ${plan.generator?.title ? `<p class="edit-plan-generator"><strong>${esc(editorSaid(plan.generator, 'title'))}.</strong> ${esc(editorSaid(plan.generator, 'detail'))}</p>` : ''}
         <p class="edit-plan-checkpoint">${esc(plan.checkpoint?.text || '')}</p>
         <p class="edit-plan-browse">${esc(plan.browsing || '')}</p>
       </div>`;
@@ -10788,7 +10788,7 @@ class MapEditor {
     // Made by another generator, the same seed gives different ground, and
     // that outweighs everything measured below (world/build_stamp.py).
     if (review.generator?.title) {
-      lines.push(`${review.generator.title}. ${review.generator.detail}`);
+      lines.push(`${editorSaid(review.generator, 'title')}. ${editorSaid(review.generator, 'detail')}`);
     }
     const via = review.plan?.applied_via;
     let lead;

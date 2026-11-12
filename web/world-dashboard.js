@@ -379,7 +379,7 @@
               && String(plate.label_mode || 'full') !== 'none');
           warnings.push({
             title: t('Derived maps are stale'),
-            detail: projectHealth.reason || t('Some derived maps are stale.'),
+            detail: projectHealth.reason ? say(projectHealth.i18n?.reason, projectHealth.reason) : t('Some derived maps are stale.'),
             action: canRefreshAtlas
               ? { id: 'refresh-atlas-labels', label: t('Refresh atlas labels') }
               : null,
@@ -392,7 +392,7 @@
            rather than as a second warning. */
         const migrationSummary = world.config_migration
           && !world.config_migration.is_current
-          ? String(world.config_migration.summary || '') : '';
+          ? say(world.config_migration.i18n?.summary, String(world.config_migration.summary || '')) : '';
         /* Update to this version (world/version_update.py) says the same
            thing with the action that answers it, so it replaces the
            finding rather than repeating it. */
@@ -403,8 +403,8 @@
           // Said once, with its action, by renderVersionUpdate.
         } else if (world.generator?.title) {
           warnings.push({
-            title: world.generator.title,
-            detail: [world.generator.detail, migrationSummary]
+            title: checkText(world.generator, 'title'),
+            detail: [checkText(world.generator, 'detail'), migrationSummary]
               .filter(Boolean).join(' '),
           });
         } else if (migrationSummary) {
@@ -434,8 +434,9 @@
           if (check.status === 'pass' || !check.locations?.length) continue;
           const place = check.locations[0];
           warnings.push({
-            title: check.title,
-            detail: check.summary,
+            // Said from the message saved beside each English field.
+            title: checkText(check, 'title'),
+            detail: checkText(check, 'summary'),
             category: check.category || (check.status === 'error'
               ? 'health_failure' : 'plausibility_warning'),
             severity: check.severity || check.status || 'note',
@@ -446,8 +447,8 @@
               ?? check.share_of_land ?? 0),
             units: check.units || place.unit || null,
             evidence: check.evidence || {},
-            caveat: check.caveat || check.note || '',
-            recommendedAction: check.recommended_action || '',
+            caveat: (check.caveat ? checkText(check, 'caveat') : checkText(check, 'note')) || '',
+            recommendedAction: check.recommended_action ? checkText(check, 'recommended_action') : '',
             // Its outlined place, whose ground it is on, and whether the
             // cell inspector can explain its worst cell (world/climate_lab.py).
             plausibilityId: check.id,

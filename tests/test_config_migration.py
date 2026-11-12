@@ -61,6 +61,11 @@ class LoadSavedConfigTests(unittest.TestCase):
                          set(report["filled_defaults"]) & set(language_fields))
         self.assertEqual(cfg.name_family_min, CONFIG.name_family_min)
         self.assertIn("5 new settings", describe_config_migration(report))
+        # The sentence is a message, so the World panel can say it in the
+        # reader's language (studio_routes/library.py sends its sidecar).
+        from world.ui_text import english
+        sentence = describe_config_migration(report)
+        self.assertEqual(english(sentence.message()), sentence)
 
     def test_a_migrated_world_does_not_opt_into_domestication_hearths(self):
         saved = full_config()

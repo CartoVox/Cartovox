@@ -72,6 +72,16 @@ def test_an_earlier_build_of_the_same_release_is_not_named_as_itself(monkeypatch
     assert "an older generator than the one that made it" in newer["detail"]
 
 
+def test_a_notice_carries_its_title_and_detail_as_messages(monkeypatch):
+    from world.ui_text import english
+    monkeypatch.setattr(build_stamp, "_identity", lambda: ("0.9.5", "Delta V4"))
+    for saved in ({}, _stamped(GENERATOR_EPOCH - 1), _stamped(GENERATOR_EPOCH + 1, "Delta V5", "0.9.6"),
+                  _stamped(GENERATOR_EPOCH - 1, "Delta V4", "0.9.5")):
+        notice = generator_notice(saved)
+        for field in ("title", "detail"):
+            assert english(notice["i18n"][field]) == notice[field]
+
+
 def test_the_build_log_line_is_empty_without_a_notice():
     assert build_stamp.log_line(None) == ""
     line = build_stamp.log_line(generator_notice({}))

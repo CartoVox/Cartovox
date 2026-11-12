@@ -24,6 +24,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Mapping, Optional
 
+from .ui_text import Text
+
 #: The generation of the physical and ecological generator. Bump it whenever
 #: the same seed and settings stop producing the same ground, climate or
 #: ecological interpretation -- a
@@ -655,32 +657,41 @@ def generator_notice(saved_config: Any) -> Optional[Dict[str, Any]]:
     if stamp is not None and stamp["generator_epoch"] == GENERATOR_EPOCH:
         return None
     if stamp is None:
-        status, title = "missing", "Made with an earlier Delta build"
+        status, title = "missing", Text("Made with an earlier Delta build")
     else:
         status = "older" if stamp["generator_epoch"] < GENERATOR_EPOCH else "newer"
         made = stamp["release"] or stamp["app_version"]
         if not made:
-            title = "Made with an earlier Delta build" if status == "older" \
-                else "Made with a later Delta build"
+            title = Text("Made with an earlier Delta build") if status == "older" \
+                else Text("Made with a later Delta build")
         elif made == running:
-            title = (f"Made with an earlier {made} build" if status == "older"
-                     else f"Made with a later {made} build")
+            title = (Text("Made with an earlier {made} build", made=made) if status == "older"
+                     else Text("Made with a later {made} build", made=made))
         else:
-            title = f"Made with {made}"
-    generator = ("an older generator than the one that made it"
-                 if status == "newer" else "the newer generator")
-    detail = (
-        f"Rebuilding with {running} re-simulates the planet with {generator}, "
-        "so terrain, water or climate may change, and your edits "
-        "will be replayed onto the new ground. Mark areas with Preserve to "
-        "keep them as they are, or build a comparison draft first: it "
-        "rebuilds a copy and leaves this world as it is.")
+            title = Text("Made with {made}", made=made)
+    if status == "newer":
+        detail = Text(
+            "Rebuilding with {running} re-simulates the planet with an older "
+            "generator than the one that made it, so terrain, water or climate "
+            "may change, and your edits will be replayed onto the new ground. "
+            "Mark areas with Preserve to keep them as they are, or build a "
+            "comparison draft first: it rebuilds a copy and leaves this world "
+            "as it is.", running=running)
+    else:
+        detail = Text(
+            "Rebuilding with {running} re-simulates the planet with the newer "
+            "generator, so terrain, water or climate may change, and your edits "
+            "will be replayed onto the new ground. Mark areas with Preserve to "
+            "keep them as they are, or build a comparison draft first: it "
+            "rebuilds a copy and leaves this world as it is.", running=running)
     return {
         "status": status,
         "made_with": stamp,
         "running": current_stamp(),
         "title": title,
         "detail": detail,
+        # The two sentences in the reader's language (world/ui_text.py).
+        "i18n": {"title": title.message(), "detail": detail.message()},
     }
 
 

@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .ui_text import Joined, Text
+from .ui_text import Joined, Text, messages
 from .climate_explain import (UPWIND_REACH_KM, _read_fields, _zonal_mean,
                               cached_model, explain_cell, residual_field,
                               trace_upwind)
@@ -367,7 +367,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
     def add(check_id, title, status, summary, found, note="", *,
             category="plausibility_warning", confidence="medium",
             score_effect=0, units=None, evidence=None,
-            recommended_action="Inspect the named cells and their climate explanation.",
+            recommended_action=Text("Inspect the named cells and their climate explanation."),
             layer="relief", mask=None, strength=None, explain=False):
         # A check whose own note admits the finding can be legitimate should
         # not shout. Severity follows how much of the world is involved.
@@ -410,6 +410,12 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             **found,
             **located,
         })
+        # The words in the reader's language (world/ui_text.py): the
+        # English stays in each field for exports and older readers.
+        said = messages(checks[-1], ("title", "summary", "caveat", "note",
+                                     "recommended_action"))
+        if said is not None:
+            checks[-1]["i18n"] = said
 
     # 1. Ice where it is comfortably above freezing.
     if "ice_fraction" in fields and "temp_annual" in fields:
@@ -417,18 +423,18 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
         temperature = np.asarray(fields["temp_annual"], dtype=float)
         mask = (ice > 0.35) & (temperature > 5.0)
         found = _locations_from(mask, temperature, shape, "C")
-        add("climate.warm_ice", "Ice on warm ground",
+        add("climate.warm_ice", Text("Ice on warm ground"),
             "warning" if found["count"] else "pass",
-            f"{found['count']} cells hold ice where the annual mean is above "
-            "5 C." if found["count"] else
-            "No ice sits on ground that is comfortably above freezing.",
+            Text("{count} cells hold ice where the annual mean is above 5 C.",
+                 count=found["count"]) if found["count"] else
+            Text("No ice sits on ground that is comfortably above freezing."),
             found,
-            "Permanent ice needs a cold season, not merely a cold year, so a "
-            "few cells here can be legitimate; a field of them is not.",
+            Text("Permanent ice needs a cold season, not merely a cold year, so a "
+                 "few cells here can be legitimate; a field of them is not."),
             units="C",
             evidence={"ice_fraction_minimum": 0.35,
                       "annual_temperature_minimum_c": 5.0},
-            recommended_action=(
+            recommended_action=Text(
                 "Inspect the temperature and ice layers at the named cells; "
                 "compare the coldest season before changing the world."),
             layer="temperature", mask=mask, strength=temperature)
@@ -443,22 +449,22 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             fields["moisture_unresolved_fraction"], dtype=float)
         mask = land & (precipitation > 1500.0) & (unresolved > 0.15)
         found = _locations_from(mask, unresolved, shape, "fraction")
-        add("climate.rain_without_source", "Rain with unresolved moisture source",
+        add("climate.rain_without_source", Text("Rain with unresolved moisture source"),
             "warning" if found["count"] else "pass",
-            f"{found['count']} wet cells derive over 15% of their diagnosed "
-            "moisture from unresolved numerical transport."
+            Text("{count} wet cells derive over 15% of their diagnosed "
+                 "moisture from unresolved numerical transport.", count=found["count"])
             if found["count"] else
-            "Heavy rainfall is attributable to ocean or recycled moisture.",
+            Text("Heavy rainfall is attributable to ocean or recycled moisture."),
             found,
-            "Unresolved moisture is a model-accounting limitation, not proof "
-            "that the place could not be wet.",
+            Text("Unresolved moisture is a model-accounting limitation, not proof "
+                 "that the place could not be wet."),
             category="plausibility_warning", confidence="high",
             units="fraction", evidence={
                 "method": "versioned_source_tracers",
                 "annual_precipitation_minimum_mm": 1500.0,
                 "unresolved_source_fraction_minimum": 0.15,
             },
-            recommended_action=(
+            recommended_action=Text(
                 "Inspect the moisture path and source fractions; treat a broad "
                 "unresolved field as a solver-calibration issue."),
             layer="precipitation", mask=mask, strength=unresolved, explain=True)
@@ -467,21 +473,22 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
         dry_fetch = upwind["ocean_fetch_share"] < 0.02
         mask = land & dry_fetch & (precipitation > 1500.0)
         found = _locations_from(mask, precipitation, shape, "mm")
-        add("climate.rain_without_source", "Rain without nearby ocean fetch",
+        add("climate.rain_without_source", Text("Rain without nearby ocean fetch"),
             "note" if found["count"] else "pass",
-            f"{found['count']} cells receive over 1,500 mm although the air "
-            "path sampled by this diagnostic crossed almost no water."
+            Text("{count} cells receive over 1,500 mm although the air "
+                 "path sampled by this diagnostic crossed almost no water.",
+                 count=found["count"])
             if found["count"] else
-            "Heavy rainfall everywhere has an upwind moisture source.",
+            Text("Heavy rainfall everywhere has an upwind moisture source."),
             found,
-            "Recycled continental moisture is real, so this is a question "
-            "rather than an error. The diagnostic measures ocean fetch, not "
-            "all terrestrial evapotranspiration and moisture recycling.",
+            Text("Recycled continental moisture is real, so this is a question "
+                 "rather than an error. The diagnostic measures ocean fetch, not "
+                 "all terrestrial evapotranspiration and moisture recycling."),
             category="question_to_inspect", confidence="medium", units="mm/year",
             evidence={"annual_precipitation_minimum_mm": 1500.0,
                       "ocean_fetch_share_maximum": 0.02,
                       "method": "legacy_ocean_fetch"},
-            recommended_action=(
+            recommended_action=Text(
                 "Open the precipitation layer and inspect the moisture path; "
                 "look for continental recycling before treating it as a fault."),
             layer="precipitation", mask=mask, strength=precipitation, explain=True)
@@ -493,26 +500,43 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
         annual = np.asarray(fields["temp_annual"], dtype=float)
         mask = (warm < annual - 0.01) | (cold > annual + 0.01)
         found = _locations_from(mask, warm - cold, shape, "C")
-        add("climate.season_ordering", "Seasons out of order",
+        add("climate.season_ordering", Text("Seasons out of order"),
             "error" if found["count"] else "pass",
-            f"{found['count']} cells report a warmest season below the annual "
-            "mean or a coldest season above it." if found["count"] else
-            "Every cell's warmest and coldest seasons bracket its annual mean.",
+            Text("{count} cells report a warmest season below the annual "
+                 "mean or a coldest season above it.", count=found["count"])
+            if found["count"] else
+            Text("Every cell's warmest and coldest seasons bracket its annual mean."),
             found,
-            "This one has no benign reading: it would mean the seasonal "
-            "aggregation disagrees with itself.",
+            Text("This one has no benign reading: it would mean the seasonal "
+                 "aggregation disagrees with itself."),
             category="health_failure", confidence="high", score_effect=-18,
             units="C",
             evidence={"comparison": (
                 "warmest >= annual >= coldest for every cell")},
-            recommended_action=(
+            recommended_action=Text(
                 "Regenerate the climate fields and inspect seasonal aggregation "
                 "at the first named cell."),
             layer="temperature", mask=mask, strength=warm - cold)
 
-    # 4. Where this world's own explanation runs out.
-    for key, unit, label in (("temperature", "C", "Temperature"),
-                             ("precipitation", "mm", "Rainfall")):
+    # 4. Where this world's own explanation runs out. Each field's words
+    # are whole messages, so a language can inflect its own noun.
+    sigma_text = f"{RESIDUAL_SIGMA:g}"
+    residual_words = {
+        "temperature": (
+            Text("Temperature the causes do not explain"),
+            Text("Temperature everywhere is within {sigma} standard deviations "
+                 "of its explanation.", sigma=sigma_text),
+            Text("Inspect the temperature explanation at the named cells and "
+                 "compare it with neighboring terrain and moisture paths.")),
+        "precipitation": (
+            Text("Rainfall the causes do not explain"),
+            Text("Rainfall everywhere is within {sigma} standard deviations "
+                 "of its explanation.", sigma=sigma_text),
+            Text("Inspect the precipitation explanation at the named cells and "
+                 "compare it with neighboring terrain and moisture paths.")),
+    }
+    for key, unit in (("temperature", "C"), ("precipitation", "mm")):
+        title, calm, action = residual_words[key]
         residual = residual_field(world_dir, key, model=model)
         if not residual.get("available"):
             continue
@@ -525,23 +549,20 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             continue
         mask = finite & (np.abs(values) > RESIDUAL_SIGMA * sigma)
         found = _locations_from(mask, values, shape, unit)
-        add(f"climate.unexplained_{key}", f"{label} the causes do not explain",
+        add(f"climate.unexplained_{key}", title,
             "note" if found["count"] else "pass",
-            f"{found['count']} cells sit more than {RESIDUAL_SIGMA:g} standard "
-            f"deviations from what latitude, terrain and fetch predict."
-            if found["count"] else
-            f"{label} everywhere is within {RESIDUAL_SIGMA:g} standard "
-            "deviations of its explanation.",
+            Text("{count} cells sit more than {sigma} standard deviations "
+                 "from what latitude, terrain and fetch predict.",
+                 count=found["count"], sigma=sigma_text)
+            if found["count"] else calm,
             found,
-            "Not a fault. These are the places worth looking at, because "
-            "something is happening there that the named causes do not "
-            "describe.",
+            Text("Not a fault. These are the places worth looking at, because "
+                 "something is happening there that the named causes do not "
+                 "describe."),
             category="question_to_inspect", confidence="low", units=unit,
             evidence={"residual_sigma_threshold": RESIDUAL_SIGMA,
                       "named_causes": ["latitude", "terrain", "ocean fetch"]},
-            recommended_action=(
-                f"Inspect the {key} explanation at the named cells and compare "
-                "it with neighboring terrain and moisture paths."),
+            recommended_action=action,
             layer="temperature" if key == "temperature" else "precipitation",
             mask=mask, strength=values, explain=True)
 

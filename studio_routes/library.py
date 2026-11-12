@@ -260,11 +260,16 @@ def get_trash(_world_id: str | None, _world_dir: str | None, _query: Query,
 
 def _config_migration_note(world_dir: str) -> dict:
     from world.config import describe_config_migration, load_saved_config
+    from world.ui_text import messages
     saved = read_json(os.path.join(world_dir, "world_config.json"), {})
     if not isinstance(saved, dict) or not saved:
         return {"is_current": True, "no_saved_config": True}
     _cfg, report = load_saved_config(saved)
     report["summary"] = describe_config_migration(report)
+    # Said in the reader's language by the World panel (world/ui_text.py).
+    said = messages(report, ("summary",))
+    if said is not None:
+        report["i18n"] = said
     return report
 
 

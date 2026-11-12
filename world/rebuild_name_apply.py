@@ -4,6 +4,7 @@ from pathlib import Path
 from .manifest import atomic_write_json, read_json, json_safe
 from .rebuild_name_review import ID, folded
 from .name_reconciliation import FILE
+from .ui_text import Text
 from .windows_safe import remove_tree
 
 
@@ -193,8 +194,10 @@ def apply(directory, state):
         ledger['records'][key]['binding'] = binding(expected)
     atomic_write_json(str(directory/identity_file), ledger)
     manifest = read_json(str(directory/'world.json'))
-    manifest.setdefault('health', {}).update(maps_stale=True,
-        reason='Reviewed settlement names were transferred. Lore and text/vector exports are current; refresh rendered map labels.')
+    reason = Text('Reviewed settlement names were transferred. Lore and text/vector exports are current; refresh rendered map labels.')
+    # The sidecar says the reason in the reader's language (world/ui_text.py).
+    manifest.setdefault('health', {}).update(maps_stale=True, reason=reason,
+                                             i18n={'reason': reason.message()})
     atomic_write_json(str(directory/'world.json'), manifest)
 
 

@@ -12,6 +12,9 @@
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+      // A finding's title, from the message the server saved beside it.
+      const checkTitle = check => globalThis.AtlasInterfaceLanguage?.say?.(check?.i18n?.title, check?.title) ?? check?.title;
+
       function composeVoxelViewer() {
         return window.AtlasVoxels.create({
           getWorld: () => state.activeWorldData,
@@ -374,7 +377,7 @@
         if (!check) return false;
         const layer = check.layer || 'relief';
         if (check.place?.cells?.length
-            && services.mapInteractionsDomain?.focusArea?.(check.place, layer, { label: check.title })) {
+            && services.mapInteractionsDomain?.focusArea?.(check.place, layer, { label: checkTitle(check) })) {
           return true;
         }
         const worst = check.locations?.[0];
@@ -392,7 +395,7 @@
         if (!worst) return false;
         return openWorldFinding({
           place: { latitude: worst.latitude_deg, longitude: worst.longitude_deg },
-          title: check.title, map: { view: check.layer || 'relief' }, why: { kind: 'climate' },
+          title: checkTitle(check), map: { view: check.layer || 'relief' }, why: { kind: 'climate' },
         }, { why: true });
       }
 

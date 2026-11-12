@@ -1721,7 +1721,12 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
 
 
 def describe_config_migration(report: dict) -> str:
-    """One human sentence for a migration report, or "" when nothing moved."""
+    """One human sentence for a migration report, or "" when nothing moved.
+
+    The sentence is a ``Text`` (world/ui_text.py), so a reader can be told
+    it in their own language; its English is the sentence itself.
+    """
+    from .ui_text import Joined, Text
     if not report or report.get("is_current"):
         return ""
     parts = []
@@ -1730,17 +1735,18 @@ def describe_config_migration(report: dict) -> str:
     clamped = len(report.get("clamped") or {})
     rejected = len(report.get("rejected") or {})
     if filled:
-        parts.append(f"{filled} new setting{'' if filled == 1 else 's'} "
-                     "filled from current defaults")
+        parts.append(Text("1 new setting filled from current defaults") if filled == 1
+                     else Text("{count} new settings filled from current defaults", count=filled))
     if unknown:
-        parts.append(f"{unknown} setting{'' if unknown == 1 else 's'} "
-                     "no longer used")
+        parts.append(Text("1 setting no longer used") if unknown == 1
+                     else Text("{count} settings no longer used", count=unknown))
     if clamped:
-        parts.append(f"{clamped} value{'' if clamped == 1 else 's'} "
-                     "outside today's range")
+        parts.append(Text("1 value outside today's range") if clamped == 1
+                     else Text("{count} values outside today's range", count=clamped))
     if rejected:
-        parts.append(f"{rejected} unusable value{'' if rejected == 1 else 's'}")
+        parts.append(Text("1 unusable value") if rejected == 1
+                     else Text("{count} unusable values", count=rejected))
     saved_version = report.get("saved_version")
-    origin = (f"Saved with config schema v{saved_version}"
-              if saved_version else "Saved before configs recorded a version")
-    return f"{origin}: " + ", ".join(parts) + "."
+    origin = (Text("Saved with config schema v{version}", version=saved_version)
+              if saved_version else Text("Saved before configs recorded a version"))
+    return Text("{origin}: {changes}.", origin=origin, changes=Joined(parts, ", "))

@@ -181,7 +181,7 @@
         `${label}.`,
         t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
         say(data.estimate?.i18n?.text, data.estimate?.text || ''),
-        data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
+        data.generator?.title ? `${say(data.generator.i18n?.title, data.generator.title)}. ${say(data.generator.i18n?.detail, data.generator.detail || '')}` : '',
       ].filter(Boolean).join(' ');
       if (!await actions.requestConfirmation({
         eyebrow: t('Simulation health'), title: t('Apply this repair and rebuild the world?'),

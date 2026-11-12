@@ -201,6 +201,18 @@ class PlausibilityTests(Fixture):
             self.assertLessEqual(len(check["locations"]), lab.MAX_LOCATIONS)
             self.assertGreaterEqual(check["count"], len(check["locations"]))
 
+    def test_every_finding_carries_its_words_as_messages(self):
+        # The World panel says a finding in the reader's language from the
+        # sidecar beside its English; the English fields stay as they were.
+        from world.ui_text import english
+        out = lab.plausibility(self.world)
+        for check in out["checks"]:
+            said = check.get("i18n") or {}
+            for field in ("title", "summary", "caveat", "recommended_action"):
+                self.assertIn(field, said, (check["id"], field))
+                self.assertEqual(english(said[field]), check[field])
+            json.dumps(check)
+
     def test_recycled_moisture_is_a_question_not_a_health_failure(self):
         with tempfile.TemporaryDirectory() as root:
             build_world(root)

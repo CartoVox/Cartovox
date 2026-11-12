@@ -29,6 +29,12 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // A rebuild-across-generators notice (world/build_stamp.py), said from
+    // the messages saved beside its English.
+    const generatorLine = notice => {
+      const said = globalThis.AtlasInterfaceLanguage?.sayAll?.(notice) ?? notice;
+      return `${said.title}. ${said.detail || ''}`;
+    };
 
     const ZOOMS = Object.freeze([1, 2, 4, 8, 16]);
     const LANDFORM_LABELS = Object.freeze({
@@ -690,7 +696,7 @@
             // The rebuild's estimate, in the reader's language (its i18n sidecar).
             globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
               ?? (data.estimate?.text || ''),
-            data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
+            data.generator?.title ? generatorLine(data.generator) : '',
           ].filter(Boolean).join(' ');
           if (!await requestConfirmation({
             eyebrow: t('Coast Lab'),
