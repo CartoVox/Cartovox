@@ -3405,6 +3405,35 @@ This note grows as the work lands.
   along a wall's line and every cell side you pass gets a door, undone in
   one step. A click still adds or removes a single door, and any other drag
   lays floor as before.
+- On a window narrower than 1100 pixels the Campaign desk is now a drawer:
+  the "Campaign desk" button in the campaign header opens it and its × (or
+  Escape) closes it. It starts closed, so the Player atlas, its Fullscreen
+  button and the Known regions and Known journeys cards are no longer
+  covered, and it remembers whether you left it open. On a phone the open
+  desk sits above the atlas in the page.
+- A secret added to a session's Prep with Enter now appears in the list and
+  clears the field straight away; before, it was saved but stayed in the
+  field, so a second Enter saved it twice.
+- A campaign started from a template names its first session after its town
+  ("Session 1: Burnegardr") instead of "Session 1: Session 1 at Burnegardr".
+- The Campaign desk's counts read "Secrets revealed: 0 · journeys: 1 ·
+  regions: 0" rather than "1 journeys".
+- The Today card's "Heard in" town has a "Services and townsfolk" button, so
+  the inns, their bills of fare, innkeepers and rumours of the town where
+  the party stands are one click from the desk.
+- "Print the session sheet" shows that it is writing until the PDF arrives.
+- Open tabletop on the Campaign desk links the table you open to that
+  campaign, when the table has none yet, so its campaign tokens and clock
+  are there without choosing the campaign again.
+- Opening the player window on a table still all fog now says the players
+  see only fog until you reveal part of the map, and how.
+- On a table whose world has no creatures of yours, the encounter list says
+  the world's bestiary is empty and where to add one, instead of asking you
+  to link a world it is already linked to.
+- The tabletop's Scene and Map lists are as wide as their names, so a map
+  name is no longer cut off.
+- The treasure map's Download button waits until the hoards and places have
+  loaded, instead of failing with "Choose a hoard or a place".
 
 ## The living world
 
