@@ -897,7 +897,12 @@
         onFailure: () => after(t('The continent map could not be built. Show details in the build dock says why.')),
         onCancel: () => after(t('The continent map was stopped.')),
         onComplete: () => {
-          finishedInDock(worldId, 'continent_map', () => openContinent(number));
+          // Rebuilt while it is the map on screen: there is nothing to open.
+          if (open && !open.region && open.number === number && appState().activeWorldId === worldId) {
+            if (el('generation-dock')?.dataset.jobKind === 'continent_map') el('btn-dock-dismiss')?.click();
+          } else {
+            finishedInDock(worldId, 'continent_map', () => openContinent(number));
+          }
           after(t('The continent map is ready'));
         },
       });

@@ -1511,15 +1511,22 @@
           : t('The continent map could not be updated.')));
         return;
       }
+      const kind = open.region ? 'region_map' : 'continent_map';
+      let built = false;
       if (body.status !== 'ready') {
         await new Promise(resolve => {
           bridge().pollGenerationLogs?.(open.worldId, {
-            kind: open.region ? 'region_map' : 'continent_map',
-            onComplete: resolve, onFailure: resolve, onCancel: resolve,
+            kind,
+            onComplete: () => { built = true; resolve(); }, onFailure: resolve, onCancel: resolve,
           });
         });
       }
-      if (viewer.current() === open) await viewer.reload();
+      if (viewer.current() === open) {
+        await viewer.reload();
+        // The build dock's "ready · Open the map" would offer the map that
+        // is already on screen, updated; a failure stays to be read.
+        if (built && el('generation-dock')?.dataset.jobKind === kind) el('btn-dock-dismiss')?.click();
+      }
       updates += 1;
       if (panel) panel.dataset.updated = String(updates);
       viewer.stage()?.setAttribute('data-updated', String(updates));
