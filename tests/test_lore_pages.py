@@ -201,3 +201,35 @@ def test_saving_a_filing_keeps_the_infobox_and_empty_fields_go():
       return { kept: kept.note_meta.a.fields, edited: edited.note_meta.a.fields };
     """)
     assert result["kept"] == {"Born": "12"} and result["edited"] == {"Died": "40"}
+
+
+# ---------------------------------------------------------------------------
+# A page's own web of relations
+# ---------------------------------------------------------------------------
+
+def test_a_page_shows_its_neighbours_in_the_web_with_the_authors_ties_first(world):
+    from world.author_relations import update
+    from world.gazetteer import build_gazetteer_entry
+    from world.relations_graph import neighbourhood
+    update(str(world), {"action": "add", "from": "realms:C2", "to": "realms:C1", "label": "sworn to", "revision": 0})
+    realm = build_gazetteer_entry(str(world), "realms:C1")
+    web = neighbourhood(str(world), "realms:C1", realm)
+    assert web["centre"] == {"id": "realms:C1", "name": realm["name"]}
+    assert web["edges"][0] == {"to": "realms:C2", "label": "sworn to", "kind": "drawn", "out": False}
+    assert next(node for node in web["nodes"] if node["id"] == "realms:C2")["page"] == "realms:C2"
+
+    # A page of the author's lore: its tree and what it applies to.
+    write_note(world, "court", "# The Salt Court\n\nKings meet here.\n", {"scope": {"entries": ["realms:C1"]}})
+    write_note(world, "law", "# Salt Law\n\nWeights.\n", {"parent": "lore:note:court"})
+    court = ls.dossier(str(world), "lore:note:court")
+    web = neighbourhood(str(world), "lore:note:court", court)
+    kinds = {(edge["to"], edge["kind"]) for edge in web["edges"]}
+    assert ("lore:note:law", "tree") in kinds and ("realms:C1", "scope") in kinds
+    # An imported record is the web's own node, opened as its lore page.
+    saved = imported(world, [source("guild.md", GUILD)], {"1": {"type": "faction", "coordinates": False}})
+    page = f"lore:{saved['report']['id']}:1"
+    update(str(world), {"action": "add", "from": f"imported:{saved['report']['id']}:1", "to": "realms:C1",
+                        "label": "taxes", "revision": 1})
+    web = neighbourhood(str(world), "realms:C1", build_gazetteer_entry(str(world), "realms:C1"))
+    assert any(node["page"] == page for node in web["nodes"])
+    assert neighbourhood(str(world), page, ls.dossier(str(world), page))["edges"][0]["label"] == "taxes"

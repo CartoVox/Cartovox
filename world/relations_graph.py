@@ -166,6 +166,79 @@ def graph(world_dir: str) -> Dict[str, Any]:
                       {"id": "drawn", "label": "Relations you drew"}]}
 
 
+#: The most neighbours a page's own web shows: past this it is a hairball,
+#: and the whole web is a click away.
+MAX_NEIGHBOURS = 14
+
+
+def _page_id(node_id: str) -> str:
+    """The Compendium page a node of the web opens, or '' for a name with none."""
+    if node_id.startswith("imported:"):
+        return "lore:" + node_id[len("imported:"):]
+    if node_id.startswith("named:"):
+        return ""
+    return node_id
+
+
+def neighbourhood(world_dir: str, entry_id: str, dossier: Dict[str, Any]) -> Dict[str, Any]:
+    """One page's neighbours in the web of relations, as Obsidian's local
+    graph shows a note's: every tie the web records to it (the author's
+    drawn ties first), and for a page of the author's lore the page tree
+    and what it applies to. ``{"centre", "nodes", "edges", "more"}``; a page
+    tied to nothing has no nodes."""
+    centre = str(entry_id)
+    # The page as the web names it: an imported record by its batch, or the
+    # world's entry it was merged with.
+    aliases = {centre}
+    if centre.startswith("lore:lore-"):
+        aliases.add("imported:" + centre[len("lore:"):])
+    for row in dossier.get("related") or []:
+        if row.get("relation") == "is this in the world" and row.get("id"):
+            aliases.add(str(row["id"]))
+    try:
+        web = graph(world_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        web = {"nodes": [], "edges": []}
+    names = {row["id"]: row for row in web.get("nodes") or []}
+    found: List[Dict[str, Any]] = []
+    for edge in web.get("edges") or []:
+        if edge["from"] in aliases and edge["to"] not in aliases:
+            found.append({"other": edge["to"], "label": edge.get("label") or "", "kind": edge["kind"], "out": True})
+        elif edge["to"] in aliases and edge["from"] not in aliases:
+            found.append({"other": edge["from"], "label": edge.get("label") or "", "kind": edge["kind"], "out": False})
+    # A page of the author's lore is tied to the pages around it in its tree
+    # and to the entries it applies to, though the web records neither.
+    if centre.startswith("lore:"):
+        if dossier.get("ancestors"):
+            parent = dossier["ancestors"][-1]
+            found.append({"other": parent["id"], "label": "under", "kind": "tree", "out": True,
+                          "name": parent["name"], "kind_label": "Your lore"})
+        for row in dossier.get("children") or []:
+            found.append({"other": row["id"], "label": "under", "kind": "tree", "out": False,
+                          "name": row["name"], "kind_label": row.get("kind_label") or "Your lore"})
+        for row in dossier.get("related") or []:
+            if row.get("relation") == "applies to" and row.get("id") != "world:world":
+                found.append({"other": row["id"], "label": "applies to", "kind": "scope", "out": True,
+                              "name": row.get("name") or row["id"], "kind_label": row.get("kind", "")})
+    order = {"drawn": 0, "tree": 1, "imported": 2, "family": 3, "stance": 4, "vassal": 5, "scope": 6, "people": 7}
+    found.sort(key=lambda row: order.get(row["kind"], 9))
+    nodes: Dict[str, Dict[str, Any]] = {}
+    edges: List[Dict[str, Any]] = []
+    for row in found:
+        other = row["other"]
+        if other not in nodes and len(nodes) >= MAX_NEIGHBOURS:
+            continue
+        known = names.get(other) or {}
+        nodes.setdefault(other, {"id": other, "page": _page_id(other),
+                                 "name": str(known.get("name") or row.get("name") or other),
+                                 "kind_label": str(known.get("kind_label") or row.get("kind_label") or ""),
+                                 "group": str(known.get("group") or ("lore" if other.startswith("lore:") else "entry"))})
+        edges.append({"to": other, "label": row["label"], "kind": row["kind"], "out": row["out"]})
+    more = len({row["other"] for row in found}) - len(nodes)
+    return {"centre": {"id": centre, "name": str(dossier.get("name") or centre)},
+            "nodes": list(nodes.values()), "edges": edges, "more": max(0, more)}
+
+
 # ---------------------------------------------------------------------------
 # Exports: the same web for Obsidian, Gephi and print
 # ---------------------------------------------------------------------------

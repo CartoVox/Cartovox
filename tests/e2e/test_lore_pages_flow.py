@@ -61,6 +61,22 @@ def test_a_character_page_has_its_kinds_infobox(atlas_page):
     expect(infobox).to_contain_text("Gull")
 
 
+def test_a_page_draws_its_own_web_of_relations(atlas_page):
+    page, draft = composer(atlas_page)
+    write_entry(page, draft, "The Kingdoms", "Every crown of the west.")
+    page.get_by_role("button", name="Write a new entry", exact=True).click()
+    draft = page.locator("#lore-catalog-new")
+    draft.get_by_label("Parent page of the new entry", exact=True).select_option(label="The Kingdoms · Note")
+    write_entry(page, draft, "The Salt Court", "Where the kings meet.")
+    entry = page.locator("article.lore-entry", has_text="The Kingdoms").first
+    entry.get_by_role("button", name="Open the dossier of The Kingdoms", exact=True).click()
+    web = page.locator('.gazetteer-article [data-ms-section="relations"]')
+    expect(web.locator("svg.ms-web")).to_be_visible()
+    expect(web.locator(".ms-web-node.is-page")).to_have_count(1)
+    web.locator(".ms-chips").get_by_role("button", name=re.compile(r"^The Salt Court")).click()
+    expect(page.locator(".gazetteer-article h3")).to_have_text("The Salt Court")
+
+
 def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
     page, draft = composer(atlas_page)
     write_entry(page, draft, "The Salt Guild", "The guild weighs every cart.", tags="coast, #trade")

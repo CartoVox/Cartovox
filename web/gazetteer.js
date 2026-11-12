@@ -314,6 +314,54 @@
       return `<details class="ms-section" data-ms-section="roll-tables" open><summary>${esc(t('Tables to roll'))}</summary>${rows ? `<ul class="ms-roll-tables">${rows}</ul>` : ''}${make}</details>`;
     }
 
+    /* The page's neighbours in the web of relations (world/relations_graph.py
+       neighbourhood), as Obsidian's local graph draws a note's: the page in
+       the middle, each tie a line out to a name, the author's drawn ties in
+       their own colour. Every name with a page opens it, from the drawing or
+       from the list under it, which a keyboard reaches. */
+    function relationsHtml(web) {
+      const nodes = web?.nodes || [];
+      if (!nodes.length) return '';
+      const width = 440;
+      const height = 300;
+      const cx = width / 2;
+      const cy = height / 2;
+      const lines = name => {
+        const out = [];
+        for (const word of String(name || '').split(/\s+/)) {
+          const last = out.length - 1;
+          if (last >= 0 && (out[last] + ' ' + word).length <= 16) out[last] += ` ${word}`;
+          else out.push(word);
+        }
+        return out.slice(0, 3);
+      };
+      const label = (name, x, y) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">${lines(name)
+        .map((line, index) => `<tspan x="${x.toFixed(1)}" dy="${index ? '1.1em' : '0'}">${esc(line)}</tspan>`).join('')}</text>`;
+      const at = new Map(nodes.map((node, index) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * index) / nodes.length;
+        return [node.id, { x: cx + 150 * Math.cos(angle), y: cy + 92 * Math.sin(angle) }];
+      }));
+      const ties = (web.edges || []).map(edge => {
+        const point = at.get(edge.to);
+        if (!point) return '';
+        return `<line class="ms-web-tie is-${esc(edge.kind)}" x1="${cx}" y1="${cy}" x2="${point.x.toFixed(1)}" y2="${point.y.toFixed(1)}"><title>${esc(t(edge.label || ''))}</title></line>`;
+      }).join('');
+      const marks = nodes.map(node => {
+        const point = at.get(node.id);
+        const open = node.page ? ` data-gazetteer-id="${esc(node.page)}"` : '';
+        return `<g class="ms-web-node is-${esc(node.group)}${node.page ? ' is-page' : ''}"${open}><circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="6"></circle>${label(node.name, point.x, point.y + 18)}<title>${esc(node.name)}${node.kind_label ? ` · ${esc(t(node.kind_label))}` : ''}</title></g>`;
+      }).join('');
+      const centre = `<g class="ms-web-node is-centre"><circle cx="${cx}" cy="${cy}" r="9"></circle>${label(web.centre?.name, cx, cy + 22)}</g>`;
+      const list = nodes.map(node => {
+        const ties = (web.edges || []).filter(edge => edge.to === node.id).map(edge => t(edge.label || '')).filter(Boolean);
+        const note = [...new Set(ties)].join(', ');
+        return node.page ? chipHtml({ id: node.page, name: node.name }, note)
+          : `<span class="ms-chip is-unwritten" title="${esc(t('No page yet'))}">${esc(node.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>`;
+      }).join('');
+      const more = web.more ? `<p class="ms-note">${esc(t('{count} more ties are in the whole web of relations.', { count: web.more }))}</p>` : '';
+      return `<details class="ms-section" data-ms-section="relations" open><summary>${esc(t('In the web of relations'))}</summary><svg class="ms-web" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(t('{name} and the names tied to it', { name: web.centre?.name || '' }))}">${ties}${centre}${marks}</svg><div class="ms-chips">${list}</div>${more}</details>`;
+    }
+
     function lexiconHtml(lexicon) {
       if (!lexicon?.length) return '';
       return `<details class="ms-section" data-ms-section="lexicon"><summary>${esc(t('Lexicon'))} <small>${esc(t('{count} roots', { count: lexicon.length }))}</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
@@ -456,6 +504,7 @@
       parts.push(chipsSectionHtml('reach', t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
       parts.push(chipsSectionHtml('children', t('Pages under this one'), dossier.children, row => row.kind_label || '', true));
       parts.push(chipsSectionHtml('connected', t('Connected'), dossier.related, row => row.relation || '', true));
+      parts.push(relationsHtml(dossier.relation_graph));
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
       parts.push(sayHtml(dossier));

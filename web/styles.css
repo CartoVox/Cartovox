@@ -12031,6 +12031,17 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 /* Your lore: the places an unfiled page names, offered as its scope (web/lore-catalog.js). */
 .lore-entry-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); }
 .lore-entry-suggest-label { color: var(--ink-3); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; }
+/* A page's own web of relations (web/gazetteer.js relationsHtml). */
+.ms-web { display: block; width: 100%; max-width: 30rem; height: auto; margin: 0 auto var(--space-2); }
+.ms-web-tie { stroke: var(--line-strong); stroke-width: 1.4; }
+.ms-web-tie.is-drawn { stroke: var(--plate); stroke-width: 2; }
+.ms-web-tie.is-tree, .ms-web-tie.is-scope { stroke-dasharray: 4 3; }
+.ms-web-node circle { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.5; }
+.ms-web-node.is-centre circle { fill: var(--accent); }
+.ms-web-node.is-page { cursor: pointer; }
+.ms-web-node.is-page:hover circle { fill: var(--accent-dim); }
+.ms-web-node text { fill: var(--ink-2); font-size: var(--text-2xs); }
+.ms-chip.is-unwritten { cursor: default; color: var(--ink-3); }
 /* A chosen tag, and the page tree of the author's lore (web/lore-catalog.js). */
 .ms-chip.lore-tag[aria-pressed="true"], .ms-chip[data-lore-tag][aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
 .lore-catalog-tags { align-items: center; margin: 0 0 var(--space-2); }
