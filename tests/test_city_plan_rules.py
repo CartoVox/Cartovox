@@ -468,3 +468,24 @@ out({far});
     # A walk that missed its end's cell ran on across the whole grid (30 of these 20,000
     # segments), cutting a city of a million with empty strips where no road ran.
     assert result['far'] == 0, result
+
+
+def test_a_port_at_a_rivers_mouth_on_a_long_coast_has_its_harbour():
+    result = run("""
+const input={version:1,recipe:{...recipeFor(9000),seed:52,settlement:{name:'Estmouth',population:9000,temple:true,plaza:true,port:true,trade:true}},
+ intent:{terrainEdits:[{op:'water',kind:'sea',polygon:[[500,-3000],[3000,-3000],[3000,3000],[500,3000],[420,1000],[460,0],[420,-1000]]},
+  {op:'river',line:[[-3000,-200],[-1200,-60],[0,0],[520,20]],width_m:45}]}};
+const g=await city.generateCity(input);
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const h=g.header.plan.harbours[0];
+const river=field.water.find(w=>w.kind==='river');
+// A quay segment whose middle stands in the river.
+const across=(h?.quays||[]).flatMap(q=>q.slice(1).map((p,k)=>[(p[0]+q[k][0])/2,(p[1]+q[k][1])/2])).filter(m=>Math.abs(m[1])<15&&field.isWet(m)).length;
+out({harbours:g.header.plan.harbours.length,shore:h?.shore,moles:h?.moles.length,piers:h?.piers.length,light:!!h?.light,across,placed:g.header.population.placed});
+""", timeout=300)
+    # Its coast runs 17 km; the forty most sheltered harbour sites along it were all
+    # kilometres from the town, so a port of 9,000 at a river's mouth had none.
+    assert result['harbours'] == 1 and abs(result['shore'][1]) < 300, result
+    assert result['moles'] == 2 and result['piers'] >= 1 and result['light'], result
+    # Its quay breaks at the river's mouth rather than running across it.
+    assert result['across'] == 0 and result['placed'] == 9000, result

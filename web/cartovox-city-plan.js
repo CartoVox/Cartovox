@@ -566,10 +566,18 @@ function harbourWorks(field,site,population,port){
   const edge=waterline(field,at(u,0),n,40,reach*.6);
   if(edge)edges.push(edge);
  }
- const quay=edges.map((p,k)=>{
-  const a=edges[Math.max(0,k-1)],b=edges[Math.min(edges.length-1,k+1)];
-  return [round2((a[0]+2*p[0]+b[0])/4),round2((a[1]+2*p[1]+b[1])/4)];
+ // It breaks where the shore does: across a river's mouth (its middle in the water, or
+ // the edge stepping up the river), so no quay runs over the river it lets out.
+ const runs=[[]];
+ edges.forEach((p,k)=>{
+  const q=edges[k-1];
+  if(q&&(Det.hypot(p[0]-q[0],p[1]-q[1])>14||field.isWet([(p[0]+q[0])/2,(p[1]+q[1])/2])))runs.push([]);
+  runs.at(-1).push(p);
  });
+ const quays=runs.filter(run=>run.length>=2).map(run=>run.map((p,k)=>{
+  const a=run[Math.max(0,k-1)],b=run[Math.min(run.length-1,k+1)];
+  return [round2((a[0]+2*p[0]+b[0])/4),round2((a[1]+2*p[1]+b[1])/4)];
+ }));
  // Piers out from the quay into the basin, evenly along its middle three quarters, as
  // far out as a third of the basin's depth and clear of the moles.
  const piers=[],want=Math.max(2,Math.min(8,Math.round(population/12000)));
@@ -584,7 +592,7 @@ function harbourWorks(field,site,population,port){
  // The lighthouse on the head of the longer mole, where a ship coming in sees it first.
  const lengthOf=m=>m.reduce((sum,q,j)=>j?sum+Det.hypot(q[0]-m[j-1][0],q[1]-m[j-1][1]):0,0);
  const longest=moles.reduce((best,m)=>!best||lengthOf(m)>lengthOf(best)?m:best,null);
- return {span,mole_m:width,moles,...(quay.length>=2?{quays:[quay]}:{}),piers,...(longest?{light:longest.at(-1)}:{})};
+ return {span,mole_m:width,moles,...(quays.length?{quays}:{}),piers,...(longest?{light:longest.at(-1)}:{})};
 }
 
 /**
@@ -596,18 +604,24 @@ function harbourWorks(field,site,population,port){
  */
 function planHarbours(field,grid,foot,population,port=false){
  if(!field.water.some(b=>b.kind==='sea'||b.kind==='lake'))return [];
+ // Within a few cells of the built ground, and at least 60 m: a river's mouth, where a
+ // port's harbour lies, is the river's width from either bank.
+ const k=Math.max(3,Math.ceil(60/grid.cell));
  const near=p=>{
   const i=cellOf(grid,p);
   if(i<0)return false;
   const c=i%grid.cols,r=(i-c)/grid.cols;
-  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+  for(let dy=-k;dy<=k;dy++)for(let dx=-k;dx<=k;dx++){
    const cc=c+dx,rr=r+dy;
    if(cc>=0&&rr>=0&&cc<grid.cols&&rr<grid.rows&&foot.inside[rr*grid.cols+cc])return true;
   }
   return false;
  };
  const want=Math.min(3,1+Math.floor(population/400000));
- const sites=harbourSites(field,{count:40}).filter(site=>near(site.shore)).slice(0,want);
+ // Every site along the shore, the most sheltered first, then those by the town: on a
+ // long coast the forty most sheltered were all kilometres off, and a port of 9,000 at a
+ // river's mouth had no harbour.
+ const sites=harbourSites(field,{count:400}).filter(site=>near(site.shore)).slice(0,want);
  return sites.map((site,k)=>({id:`harbour-${k+1}`,point:[round2(site.water[0]),round2(site.water[1])],shore:[round2(site.shore[0]),round2(site.shore[1])],
   heading_rad:Math.round(site.heading_rad*1000)/1000,shelter:site.shelter,body:site.body,...harbourWorks(field,site,population,port)}));
 }
