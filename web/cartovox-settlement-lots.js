@@ -455,8 +455,10 @@ export function subdivideBlock(block,streams,options={}){
  // on its best street, and the rest is built up with houses round its streets.
  const special=SPECIAL_USE_M2[block.ward]&&!block.special?specialPart(block,SPECIAL_USE_M2[block.ward]):null;
  if(special){
+  // The side the block was cut along is no street: a plot along it alone faced the
+  // other part's yard, and its house stood off every street. Its ground is backland.
   return [...subdivideBlock({...special.use,special:true},streams,options),...subdivideBlock({...special.rest,special:true},streams,options)]
-   .map((lot,k)=>({...lot,index:k}));
+   .filter(lot=>lot.frontage).map((lot,k)=>({...lot,index:k}));
  }
  // A ward that sets its plots' frontage (`width`, the burgage's) keeps to it.
  const params={
