@@ -157,6 +157,8 @@ def test_opening_loads_the_year_fills_the_layers_and_preloads_every_frame():
     assert result["sliderMax"] == "11"
     assert "Day 1" in result["date"] and "southern autumn" in result["date"]
     assert "new moon" in result["date"]
+    # The date says the season in plain words, not the solver's.
+    assert "the weather of spring" in result["date"] and "solved" not in result["date"]
     assert "linear-gradient" in result["legend"] and "rain note" in result["legend"]
     assert result["note"] == "seed 4242, never a forecast", "the storms note replaces the year note"
     assert result["frames"] == 12, "every step of a moving layer is preloaded"
@@ -266,7 +268,7 @@ def test_dispose_releases_every_listener_and_helpers_are_pure():
     assert result["remaining"] == 0
     assert result["sample"] == 15
     assert result["wrap"] == 5, "longitude wraps round the seam"
-    assert result["moon"] == ["new moon", "first quarter", "full moon", "last quarter"]
+    assert result["moon"] == ["new moon", "half moon, growing", "full moon", "half moon, shrinking"]
     assert result["compass"] == ["N", "E", "S"]
     assert result["next"] == [0, 4]
 

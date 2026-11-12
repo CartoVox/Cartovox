@@ -69,17 +69,19 @@
       }),
     });
 
+    /* The moon as the sky shows it, in plain words: "first quarter" read
+       as the year's first quarter on a date line. */
     function moonPhaseName(phase) {
       if (phase === null || phase === undefined || Number.isNaN(Number(phase))) return '';
       const value = ((Number(phase) % 1) + 1) % 1;
       if (value < 0.04 || value > 0.96) return t('new moon');
-      if (value < 0.21) return t('waxing crescent');
-      if (value < 0.29) return t('first quarter');
-      if (value < 0.46) return t('waxing gibbous');
+      if (value < 0.21) return t('thin moon, growing');
+      if (value < 0.29) return t('half moon, growing');
+      if (value < 0.46) return t('moon nearly full');
       if (value < 0.54) return t('full moon');
-      if (value < 0.71) return t('waning gibbous');
-      if (value < 0.79) return t('last quarter');
-      return t('waning crescent');
+      if (value < 0.71) return t('moon just past full');
+      if (value < 0.79) return t('half moon, shrinking');
+      return t('thin moon, shrinking');
     }
 
     /* Bilinear sample of a rows x cols field at fractional grid coordinates.
@@ -1656,10 +1658,12 @@
         if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season)));
         const moon = moonPhaseName(date.moon_phase);
         if (moon) parts.push(escapeHtml(moon));
+        // Which of the climate's four worked-out moments the weather is
+        // read from, said as the season, not as the solver's word.
         const [first, second] = (date.solved_seasons || []).map(solvedSeasonWord);
         parts.push(`<em>${escapeHtml(date.solved
-          ? t('solved season: {season}', { season: first || '' })
-          : t('between {first} and {second}', { first: first || '', second: second || '' }))}</em>`);
+          ? t('the weather of {season}', { season: first || '' })
+          : t('weather between {first} and {second}', { first: first || '', second: second || '' }))}</em>`);
         host.innerHTML = parts.join(' · ');
       }
 

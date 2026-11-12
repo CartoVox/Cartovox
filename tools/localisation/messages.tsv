@@ -27469,3 +27469,11 @@ Pinned pages are listed on the Compendium’s front page	Angeheftete Seiten steh
 Unpin this page	Diese Seite lösen	Désépingler cette page	Desfijar esta página	Desafixar esta página	Odepnij tę stronę
 Pin this page	Diese Seite anheften	Épingler cette page	Fijar esta página	Afixar esta página	Przypnij tę stronę
 From {title}	Aus {title}	Tiré de {title}	De {title}	De {title}	Z: {title}
+thin moon, growing	schmale Mondsichel, zunehmend	fin croissant de lune, croissant	luna fina, creciente	lua fina, crescente	wąski sierp księżyca, przybywa
+half moon, growing	Halbmond, zunehmend	demi-lune, croissante	media luna, creciente	meia-lua, crescente	półksiężyc, przybywa
+moon nearly full	Mond fast voll	lune presque pleine	luna casi llena	lua quase cheia	księżyc prawie w pełni
+moon just past full	Mond knapp nach Vollmond	lune juste après la pleine lune	luna recién pasada la llena	lua logo depois da cheia	księżyc tuż po pełni
+half moon, shrinking	Halbmond, abnehmend	demi-lune, décroissante	media luna, menguante	meia-lua, minguante	półksiężyc, ubywa
+thin moon, shrinking	schmale Mondsichel, abnehmend	fin croissant de lune, décroissant	luna fina, menguante	lua fina, minguante	wąski sierp księżyca, ubywa
+the weather of {season}	das Wetter von {season}	le temps de {season}	el tiempo de {season}	o tempo de {season}	pogoda pory: {season}
+weather between {first} and {second}	Wetter zwischen {first} und {second}	temps entre {first} et {second}	tiempo entre {first} y {second}	tempo entre {first} e {second}	pogoda między {first} a {second}
