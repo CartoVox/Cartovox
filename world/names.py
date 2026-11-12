@@ -368,6 +368,10 @@ def _compose_gloss(parts):
     head, mod = senses[-1], senses[0]
     if head == mod:
         return head
+    # A head that is already a relation ("throne of", "the way of") takes its
+    # modifier straight after: "way of the life", not "way of of the life".
+    if head.endswith(" of"):
+        return f"{head} the {mod}"
     return f"{head} of the {mod}"
 
 
