@@ -122,7 +122,8 @@ import numpy as np
 #: 25: a flat along the shore gathers its water to a few outlets on it
 #: (channel_wander.flat_courses ``waters``).
 #: 26: a relief plate's edge row and column are not darkened as coast.
-SCHEMA_VERSION = 26
+#: 27: a window beside a pole reports the rows up to it (``_pole_margins``).
+SCHEMA_VERSION = 27
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen is asked
@@ -1537,21 +1538,27 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # routing crossed the filled bed, ruled along the steps of its cells.
     rivers = fine_land & ~fine_built & ~fine_lake & (accumulation >= channel_threshold)
 
-    # Trim the margin so nothing edge-affected is reported.
+    # Trim the margin so nothing edge-affected is reported. Beside a pole
+    # there is no margin to trim, only the pole: the rows up to it are
+    # reported (``_pole_margins``), or the cells nearest each pole were
+    # never sharpened.
     trim = margin * scale
-    inner = (slice(trim, -trim or None), slice(trim, -trim or None))
+    top, bottom = _pole_margins(bounds, height, lat_step, margin)
+    inner = (slice(top * scale, (row1 - row0 - bottom) * scale),
+             slice(trim, -trim or None))
 
     def crop(field):
         return None if field is None else field[inner]
 
     reported_elevation = crop(fine_elevation)
     reported_land = crop(fine_land)
-    coarse_inner = platform_z[margin:-margin or None,
+    coarse_inner = platform_z[top:row1 - row0 - bottom,
                               margin:-margin or None]
 
     network = strahler_orders(flow["receiver"], rivers, accumulation)
     reported_orders = crop(network["orders"])
-    reported_receiver = _crop_receiver(flow["receiver"], trim)
+    reported_receiver = _crop_receiver(flow["receiver"], trim,
+                                       top * scale, bottom * scale)
 
     result = {
         "schema_version": SCHEMA_VERSION,
@@ -1563,7 +1570,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "bounds": list(bounds),
         # The raster's own rectangle: the window grown to whole saved cells,
         # less the margin (north, south, west, east).
-        "extent": [90.0 - (row0 + margin) * lat_step, 90.0 - (row1 - margin) * lat_step,
+        "extent": [90.0 - (row0 + top) * lat_step, 90.0 - (row1 - bottom) * lat_step,
                    (col0 + margin) * lon_step - 180.0, (col1 - margin) * lon_step - 180.0],
         "km_per_cell": round(km_per_cell, 3),
         "shape": list(reported_elevation.shape),
@@ -1609,7 +1616,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "crisp_edges": None if crisp is None else list(edges),
         "crisp_use": None if crisp is None else crop(crisp["use"]),
         "crisp_frame": None if crisp is None else {
-            "north": 90.0 - (row0 + margin) * lat_step,
+            "north": 90.0 - (row0 + top) * lat_step,
             "west": -180.0 + (col0 + margin) * lon_step,
             "dlat": lat_step / scale, "dlon": lon_step / scale,
             "cell_km": km_per_cell, "radius_km": float(planet_radius_km)},
@@ -1885,17 +1892,30 @@ MAX_DRAWN_WIDTH = 4096
 MAX_DRAWN_FACTOR = 8
 
 
-def _crop_receiver(receiver: np.ndarray, trim: int) -> np.ndarray:
+def _crop_receiver(receiver: np.ndarray, trim: int, top: Optional[int] = None,
+                   bottom: Optional[int] = None) -> np.ndarray:
     """Each reported cell's downstream cell as a flat index into the
-    reported (trimmed) window, -1 where the water leaves it or stops."""
+    reported (trimmed) window, -1 where the water leaves it or stops.
+    ``top`` and ``bottom`` are the rows trimmed there (``trim`` when None):
+    fewer beside a pole."""
     receiver = np.asarray(receiver)
     height, width = receiver.shape
-    inner_h, inner_w = height - 2 * trim, width - 2 * trim
+    top = trim if top is None else top
+    bottom = trim if bottom is None else bottom
+    inner_h, inner_w = height - top - bottom, width - 2 * trim
     flat = receiver.reshape(-1)
-    rows, columns = flat // width - trim, flat % width - trim
+    rows, columns = flat // width - top, flat % width - trim
     kept = (flat >= 0) & (rows >= 0) & (rows < inner_h) & (columns >= 0) & (columns < inner_w)
     out = np.where(kept, rows * inner_w + columns, -1).reshape(height, width)
-    return out[trim:height - trim, trim:width - trim]
+    return out[top:height - bottom, trim:width - trim]
+
+
+def _pole_margins(bounds, height: int, lat_step: float, margin: int) -> Tuple[int, int]:
+    """The saved rows of margin a window has north and south of what it
+    reports: ``margin``, or as many as there are before a pole."""
+    first = max(0, int(math.floor((90.0 - bounds[0]) / lat_step)))
+    last = min(height, int(math.ceil((90.0 - bounds[1]) / lat_step)))
+    return min(margin, first), min(margin, height - last)
 
 
 #: A river cell on ground flatter than this (metres a fine cell, on the

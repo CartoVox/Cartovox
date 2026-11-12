@@ -838,3 +838,21 @@ def test_a_trunk_along_a_straight_held_course_is_drawn_meandering():
     held[12, :] = 1.0
     meandering = drawn({"held_sinuosity": held * 1.6, "held_width_m": held * 400.0})
     assert meandering > plain + 0.2
+
+
+def test_a_window_beside_a_pole_reaches_the_pole():
+    # The window keeps six saved cells of margin round what it reports;
+    # beside a pole there is none to keep, and the rows up to the pole are
+    # reported rather than left unsharpened.
+    elevation = np.full((90, 180), -1500.0)
+    elevation[:12, 40:140] = 300.0
+    elevation[-12:, 40:140] = 300.0
+    for bounds, north, south in (((90.0, 70.0, 0.0, 20.0), 90.0, 70.0),
+                                 ((-74.0, -90.0, 0.0, 20.0), -74.0, -90.0)):
+        result = ds.downscale_window({"elevation": elevation}, bounds=bounds, scale=2, seed=3)
+        assert result["extent"][:2] == [north, south]
+        rows = round((north - south) / 2.0) * 2
+        assert result["elevation"].shape[0] == rows
+        assert result["receiver"].shape == result["elevation"].shape
+        # Every downstream cell named is a cell of the reported window.
+        assert result["receiver"].max() < result["receiver"].size

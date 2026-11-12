@@ -86,7 +86,6 @@
   // studio_routes/world_map_reads.py: the widest sheet a curved window is
   // warped for.
   const MAX_SHEET = 1 << 20;
-  const MARGIN_CELLS = 6;
   // The map is at rest once it has not moved for this long; moving, the
   // tiles are chosen again this often.
   const SETTLE_MS = 150;
@@ -213,17 +212,17 @@
   }
 
   /* Where a window's raster lies (world/downscale.py ``extent``): the
-     window grown to whole saved cells of a `size` grid, its margin kept
-     inside the poles. For a plate drawn before its lines say so. */
+     window grown to whole saved cells of a `size` grid, up to the pole
+     beside one. For a plate drawn before its lines say so. */
   function cellExtent(bounds, size) {
     if (!(size?.width > 0 && size?.height > 0)) return bounds;
     const latStep = 180 / size.height, lonStep = 360 / size.width;
-    const row0 = Math.max(0, Math.floor((90 - bounds.north) / latStep) - MARGIN_CELLS);
-    const row1 = Math.min(size.height, Math.ceil((90 - bounds.south) / latStep) + MARGIN_CELLS);
-    const col0 = Math.floor((bounds.west + 180) / lonStep) - MARGIN_CELLS;
-    const col1 = Math.ceil((bounds.east + 180) / lonStep) + MARGIN_CELLS;
-    return { north: 90 - (row0 + MARGIN_CELLS) * latStep, south: 90 - (row1 - MARGIN_CELLS) * latStep,
-      west: (col0 + MARGIN_CELLS) * lonStep - 180, east: (col1 - MARGIN_CELLS) * lonStep - 180 };
+    const row0 = Math.max(0, Math.floor((90 - bounds.north) / latStep));
+    const row1 = Math.min(size.height, Math.ceil((90 - bounds.south) / latStep));
+    const col0 = Math.floor((bounds.west + 180) / lonStep);
+    const col1 = Math.ceil((bounds.east + 180) / lonStep);
+    return { north: 90 - row0 * latStep, south: 90 - row1 * latStep,
+      west: col0 * lonStep - 180, east: col1 * lonStep - 180 };
   }
 
   function contains(outer, inner) {
