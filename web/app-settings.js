@@ -1050,7 +1050,7 @@
       const browser = !appInfo || appInfo.mode === 'Browser';
       const support = doc.getElementById('desktop-support');
       if (support) support.classList.toggle('hidden', browser);
-      ['settings-updates-browser-note', 'settings-data-browser-note']
+      ['settings-updates-browser-note', 'settings-data-browser-note', 'settings-downloads-browser-note']
         .forEach(id => { const note = doc.getElementById(id);
           if (note) note.hidden = !browser; });
       const paths = doc.getElementById('settings-data-paths');

@@ -247,8 +247,13 @@
           // Revoked later: the save may still be reading it after click returns.
           setTimeout(() => URL.revokeObjectURL(href), 60000);
           working?.remove?.();
-          announceInteraction('completed', t('Saved {name}', { name: filename }),
-            'It is in your Downloads folder, or wherever your system saves downloads.');
+          // The installed app says where the file went once it is saved, in
+          // the folder the author chose (desktop/downloads.py); this would
+          // claim Downloads before the save dialog had been answered.
+          if (!window.pywebview?.api) {
+            announceInteraction('completed', t('Saved {name}', { name: filename }),
+              'It is in your Downloads folder, or wherever your system saves downloads.');
+          }
           return true;
         } catch (error) {
           working?.remove?.();

@@ -17,19 +17,40 @@ save dialog itself on each platform, and each of its dialogs could lose it:
 backend, with ones that start from the name the page or server gave (made
 whole by world/download_names.py), offer that file type in the dialog, and
 add its extension when the author types a name without one.
+
+Where a download goes is the author's choice (Settings › Data & privacy ›
+Where downloads go, kept in ``downloads.json`` in the app's state folder):
+asked each time, in a dialog that opens in the last folder they saved to,
+or saved straight into one folder they chose, never over a file already
+there. Either way the page is told where the file went. On a Mac the panel
+also opens expanded, with its folder browser and New Folder button: its
+collapsed form showed only a "Where: Downloads" pop-up, and an author
+who never saw the browser could not find where to choose a folder.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
+import threading
 import urllib.parse
 from dataclasses import dataclass
-from typing import Any, Optional
+from pathlib import Path
+from typing import Any, Callable, Optional
 
 from desktop.lifecycle import LOGGER_NAME
+from world import windows_safe
 from world.download_names import download_name, name_extension
+
+#: The author's choice of where downloads go, in the app's state folder.
+PREFERENCES_FILENAME = "downloads.json"
+#: Ask where to save each download, or save it in the chosen folder.
+ASK, FOLDER = "ask", "folder"
+#: The page event that says where a download was saved
+#: (web/desktop-shell.js shows it).
+SAVED_EVENT = "cartovox:download-saved"
 
 
 @dataclass(frozen=True)
@@ -77,29 +98,167 @@ def windows_filter(plan: SavePlan, all_files: str = "All files") -> str:
     return f"{type_pattern(plan)}|*.{plan.extension}|{every}"
 
 
+# ---- where downloads go ----------------------------------------------------
+
+@dataclass(frozen=True)
+class DownloadChoice:
+    """``mode`` is ASK or FOLDER; ``folder`` the one FOLDER saves into;
+    ``last_folder`` where the author last saved through a dialog."""
+
+    mode: str = ASK
+    folder: str = ""
+    last_folder: str = ""
+
+    def as_dict(self) -> dict:
+        return {"mode": self.mode, "folder": self.folder, "last_folder": self.last_folder}
+
+
+def read_choice(state_folder: Any) -> DownloadChoice:
+    """The saved choice; asking, with no folder remembered, when there is none."""
+    if not state_folder:
+        return DownloadChoice()
+    try:
+        data = json.loads((Path(state_folder) / PREFERENCES_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return DownloadChoice()
+    if not isinstance(data, dict):
+        return DownloadChoice()
+    text = lambda key: data.get(key) if isinstance(data.get(key), str) else ""
+    mode = FOLDER if data.get("mode") == FOLDER and text("folder") else ASK
+    return DownloadChoice(mode, text("folder"), text("last_folder"))
+
+
+def write_choice(state_folder: Any, choice: DownloadChoice) -> None:
+    folder = Path(state_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    windows_safe.atomic_write_text(folder / PREFERENCES_FILENAME,
+                                   json.dumps(choice.as_dict(), sort_keys=True))
+
+
+def unique_path(folder: str, name: str, taken: Any = ()) -> str:
+    """``folder/name``, or ``name (2)``, ``name (3)``… before its extension
+    when a file of that name is there or already promised to a download."""
+    known = name_extension(name)
+    # "Map v1.5" has no extension: its number is kept whole.
+    stem, extension = (name[:-len(known) - 1], name[-len(known) - 1:]) if known else (name, "")
+    candidate = os.path.join(folder, name)
+    count = 2
+    while os.path.exists(candidate) or candidate in taken:
+        candidate = os.path.join(folder, f"{stem} ({count}){extension}")
+        count += 1
+    return candidate
+
+
+class Destinations:
+    """Where each download is saved, by the author's choice.
+
+    ``automatic`` is the path a download takes without a dialog (the
+    author's folder, under a name no file has), or None to ask; a dialog
+    opens in ``start_folder``, and ``chosen`` remembers where the author
+    saved. The choice is read for each download, so a change in Settings
+    holds from the next one.
+    """
+
+    def __init__(self, state_folder: Any = None):
+        self.state_folder = Path(state_folder) if state_folder else None
+        self._taken: set[str] = set()
+        self._lock = threading.Lock()
+
+    def choice(self) -> DownloadChoice:
+        return read_choice(self.state_folder)
+
+    def automatic(self, plan: SavePlan) -> Optional[str]:
+        choice = self.choice()
+        if choice.mode != FOLDER or not os.path.isdir(choice.folder):
+            # A folder that has gone (a drive unplugged) is asked about.
+            return None
+        with self._lock:
+            path = unique_path(choice.folder, plan.name, self._taken)
+            self._taken.add(path)
+        return path
+
+    def start_folder(self, default: str = "") -> str:
+        last = self.choice().last_folder
+        return last if last and os.path.isdir(last) else default
+
+    def chosen(self, path: str) -> None:
+        if not self.state_folder or not path:
+            return
+        choice = self.choice()
+        folder = os.path.dirname(str(path))
+        if folder == choice.last_folder:
+            return
+        try:
+            write_choice(self.state_folder, DownloadChoice(choice.mode, choice.folder, folder))
+        except OSError:
+            logging.getLogger(LOGGER_NAME).warning("Could not remember the download folder")
+
+
+#: The window's choice, set by :func:`install`; it remembers nothing until then.
+_destinations = Destinations()
+
+
+def saved_script(path: str, automatic: bool) -> str:
+    """The page call that says where a download went."""
+    detail = {"name": os.path.basename(str(path)), "folder": os.path.dirname(str(path)),
+              "automatic": bool(automatic)}
+    return (f"window.dispatchEvent(new CustomEvent({json.dumps(SAVED_EVENT)}, "
+            f"{{detail: {json.dumps(detail)}}}))")
+
+
+def tell_page(window: Any, path: str, automatic: bool) -> None:
+    """Say where a download went, off the UI thread: a script that waits on
+    the window must never run on the thread the window draws on."""
+    run = getattr(window, "run_js", None) or getattr(window, "evaluate_js", None)
+    if run is None or not path:
+        return
+
+    def send():
+        try:
+            run(saved_script(path, automatic))
+        except Exception:
+            logging.getLogger(LOGGER_NAME).warning("The page was not told where a download went")
+
+    threading.Thread(target=send, name="cartovox-download-saved", daemon=True).start()
+
+
 # ---- Windows: WebView2 -----------------------------------------------------
 
-def edge_download_starting(view: Any, sender: Any, args: Any, *, winforms: Any) -> None:
-    """``EdgeChrome.on_download_starting``: one save dialog per download."""
+def edge_download_starting(view: Any, sender: Any, args: Any, *, winforms: Any,
+                           destinations: Optional[Destinations] = None) -> None:
+    """``EdgeChrome.on_download_starting``: one save dialog per download,
+    or none when the author saves into one folder."""
+    destinations = destinations or _destinations
+    window = getattr(view, "pywebview_window", None)
     operation = getattr(args, "DownloadOperation", None)
     default = str(args.ResultFilePath or "")
     plan = save_plan(os.path.basename(default), str(getattr(operation, "MimeType", "") or ""),
                      str(getattr(operation, "Uri", "") or ""))
+    automatic = destinations.automatic(plan)
+    if automatic:
+        args.ResultFilePath = automatic
+        tell_page(window, automatic, True)
+        return
     dialog = winforms.SaveFileDialog()
-    if os.path.dirname(default):
-        dialog.InitialDirectory = os.path.dirname(default)
-    localization = getattr(getattr(view, "pywebview_window", None), "localization", {}) or {}
+    folder = destinations.start_folder(os.path.dirname(default))
+    if folder:
+        dialog.InitialDirectory = folder
+    localization = getattr(window, "localization", {}) or {}
     dialog.Filter = windows_filter(plan, localization.get("windows.fileFilter.allFiles", "All files"))
     dialog.FilterIndex = 1
     # The dialog adds the extension itself when the author types none, and
-    # asks before it replaces a file of that name.
+    # asks before it replaces a file of that name. Its New folder button
+    # is there by default.
     dialog.AddExtension = True
     dialog.DefaultExt = plan.extension or ""
     dialog.OverwritePrompt = True
     dialog.RestoreDirectory = True
     dialog.FileName = plan.name
     if dialog.ShowDialog(getattr(view, "form", None)) == winforms.DialogResult.OK:
-        args.ResultFilePath = chosen_path(str(dialog.FileName), plan)
+        path = chosen_path(str(dialog.FileName), plan)
+        args.ResultFilePath = path
+        destinations.chosen(path)
+        tell_page(window, path, False)
     else:
         args.Cancel = True
 
@@ -107,12 +266,23 @@ def edge_download_starting(view: Any, sender: Any, args: Any, *, winforms: Any) 
 # ---- Linux: Qt WebEngine ---------------------------------------------------
 
 def qt_download_requested(view: Any, download: Any, *, file_dialog: Any,
-                          downloads_folder: str = "") -> None:
+                          downloads_folder: str = "",
+                          destinations: Optional[Destinations] = None) -> None:
     """``BrowserView.on_download_requested`` for a Qt 6 download request."""
+    destinations = destinations or _destinations
+    window = getattr(view, "pywebview_window", None)
     url = download.url()
     plan = save_plan(download.suggestedFileName() or download.downloadFileName(),
                      download.mimeType(), url.toString() if hasattr(url, "toString") else str(url))
-    folder = download.downloadDirectory() or downloads_folder or os.path.expanduser("~")
+    automatic = destinations.automatic(plan)
+    if automatic:
+        download.setDownloadDirectory(os.path.dirname(automatic))
+        download.setDownloadFileName(os.path.basename(automatic))
+        download.accept()
+        tell_page(window, automatic, True)
+        return
+    folder = destinations.start_folder(
+        download.downloadDirectory() or downloads_folder or os.path.expanduser("~"))
     localization = getattr(view, "localization", {}) or {}
     dialog = file_dialog(view, localization.get("global.saveFile", "Save file"),
                          os.path.join(folder, plan.name), type_pattern(plan))
@@ -129,6 +299,8 @@ def qt_download_requested(view: Any, download: Any, *, file_dialog: Any,
     download.setDownloadDirectory(os.path.dirname(path))
     download.setDownloadFileName(os.path.basename(path))
     download.accept()
+    destinations.chosen(path)
+    tell_page(window, path, False)
 
 
 # ---- macOS: WKWebView ------------------------------------------------------
@@ -147,6 +319,7 @@ def cocoa_save_path(panel: Any, plan: SavePlan, *, folder_url: Any = None,
     """
     if folder_url is not None:
         panel.setDirectoryURL_(folder_url)
+    panel.setCanCreateDirectories_(True)
     panel.setNameFieldStringValue_(plan.name)
     if content_type is not None:
         panel.setAllowedContentTypes_([content_type])
@@ -154,6 +327,25 @@ def cocoa_save_path(panel: Any, plan: SavePlan, *, folder_url: Any = None,
     if panel.runModal() != _PANEL_OK:
         return None
     return chosen_path(str(panel.URL().path()), plan)
+
+
+#: The save panel opens expanded, its folder browser and New Folder button
+#: showing, until the author collapses one. The panel is drawn by a system
+#: service that reads only the app's saved preferences (a registered default
+#: stays in this process and was not seen), so these are saved, once, when
+#: the app has none; the author's own collapse is saved over them.
+EXPANDED_SAVE_PANEL = ("NSNavPanelExpandedStateForSaveMode", "NSNavPanelExpandedStateForSaveMode2")
+
+
+def expand_save_panels(defaults: Any) -> list[str]:
+    """Save the expanded state in ``defaults`` (NSUserDefaults) where the
+    app has no state of its own; the keys it saved."""
+    saved = []
+    for key in EXPANDED_SAVE_PANEL:
+        if defaults.objectForKey_(key) is None:
+            defaults.setBool_forKey_(True, key)
+            saved.append(key)
+    return saved
 
 
 def _cocoa_backend(cocoa: Any) -> None:
@@ -165,13 +357,18 @@ def _cocoa_backend(cocoa: Any) -> None:
         from UniformTypeIdentifiers import UTType
     except ImportError:  # pragma: no cover - present on every supported macOS
         UTType = None
+    expand_save_panels(Foundation.NSUserDefaults.standardUserDefaults())
 
-    def ask(suggested, response) -> Optional[str]:
+    def ask(suggested, response) -> tuple[Optional[str], bool]:
+        """Where to save, and whether it was saved without asking."""
         content_type = str(response.MIMEType() or "") if response is not None else ""
         url = str(response.URL().absoluteString() or "") if response is not None and response.URL() else ""
         plan = save_plan(str(suggested or ""), content_type, url)
-        folder = Foundation.NSSearchPathForDirectoriesInDomains(
-            Foundation.NSDownloadsDirectory, Foundation.NSUserDomainMask, True)[0]
+        automatic = _destinations.automatic(plan)
+        if automatic:
+            return automatic, True
+        folder = _destinations.start_folder(Foundation.NSSearchPathForDirectoriesInDomains(
+            Foundation.NSDownloadsDirectory, Foundation.NSUserDomainMask, True)[0])
         kind = UTType.typeWithFilenameExtension_(plan.extension) if UTType and plan.extension else None
         path = cocoa_save_path(AppKit.NSSavePanel.savePanel(), plan,
                                folder_url=Foundation.NSURL.fileURLWithPath_(folder),
@@ -180,13 +377,22 @@ def _cocoa_backend(cocoa: Any) -> None:
             # The panel has asked the author to replace it; a WKDownload
             # fails rather than write over a file that is there.
             os.remove(path)
-        return path
+        if path:
+            _destinations.chosen(path)
+        return path, False
+
+    def window_of(download) -> Any:
+        view = download.webView() if hasattr(download, "webView") else None
+        instance = BrowserView.get_instance("webview", view) if view is not None else None
+        return getattr(instance, "pywebview_window", None)
 
     class CartoVoxDownloadDelegate(BrowserView.DownloadDelegate):
         def download_decideDestinationUsingResponse_suggestedFilename_completionHandler_(
                 self, download, response, suggested, handler):
-            path = ask(suggested, response)
+            path, automatic = ask(suggested, response)
             handler(Foundation.NSURL.fileURLWithPath_(path) if path else None)
+            if path:
+                tell_page(window_of(download), path, automatic)
 
     class CartoVoxBrowserDelegate(BrowserView.BrowserDelegate):
         def webView_decidePolicyForNavigationResponse_decisionHandler_(
@@ -253,14 +459,18 @@ def patch_backend(guilib: Any) -> Optional[str]:
     return backend
 
 
-def install(webview: Any) -> None:
+def install(webview: Any, state_folder: Any = None) -> None:
     """Patch the backend as pywebview loads it, before any window exists.
 
     ``webview.start`` loads the backend through ``webview.initialize``; the
     handlers are replaced on the classes then, before the window's own
     objects are made from them. A pywebview whose backends no longer have
-    these handlers keeps its own, and the log says so.
+    these handlers keeps its own, and the log says so. ``state_folder``
+    keeps where downloads go (:class:`Destinations`).
     """
+    global _destinations
+    if state_folder:
+        _destinations = Destinations(state_folder)
     original = webview.initialize
     if getattr(original, "_cartovox_downloads", False):
         return

@@ -317,6 +317,47 @@ class DesktopApi:
             logging.getLogger(LOGGER_NAME).exception("Could not open the players' view")
             return {"ok": False, "error": f"The players' view did not open: {exc}"}
 
+    def download_settings(self) -> dict:
+        """Where downloads go (desktop/downloads.py): ``ask`` each time, or
+        ``folder``, saved there without a dialog."""
+        from desktop.downloads import read_choice
+        choice = read_choice(self._session.app_data_dir)
+        return {"ok": True, "mode": choice.mode, "folder": choice.folder,
+                "folder_exists": bool(choice.folder) and os.path.isdir(choice.folder)}
+
+    def set_download_mode(self, mode: str) -> dict:
+        """Ask each time, or save into the folder already chosen."""
+        from desktop.downloads import ASK, FOLDER, DownloadChoice, read_choice, write_choice
+        if mode not in (ASK, FOLDER):
+            return {"ok": False, "error": "Unknown download choice."}
+        choice = read_choice(self._session.app_data_dir)
+        if mode == FOLDER and not choice.folder:
+            return {**self.download_settings(), "ok": False, "needs_folder": True}
+        try:
+            write_choice(self._session.app_data_dir,
+                         DownloadChoice(mode, choice.folder, choice.last_folder))
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        return self.download_settings()
+
+    def choose_download_folder(self) -> dict:
+        """Pick the folder downloads are saved into, in a native dialog;
+        choosing one turns saving into it on."""
+        from desktop.downloads import FOLDER, DownloadChoice, read_choice, write_choice
+        try:
+            selected = self._folder_picker()
+            if selected is None:
+                return {**self.download_settings(), "ok": False, "cancelled": True}
+            folder = Path(selected)
+            if not folder.is_dir():
+                return {"ok": False, "error": "Choose a folder that exists."}
+            choice = read_choice(self._session.app_data_dir)
+            write_choice(self._session.app_data_dir,
+                         DownloadChoice(FOLDER, str(folder), choice.last_folder))
+        except (OSError, RuntimeError) as exc:
+            return {"ok": False, "error": str(exc)}
+        return self.download_settings()
+
     def choose_notes_inbox(self) -> dict:
         """Grant read access only to a folder the author picked in a native dialog."""
         try:

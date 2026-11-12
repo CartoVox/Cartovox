@@ -2,7 +2,7 @@
 
    Loaded only in the installed app, once the native bridge has answered
    (desktop-integration.js), so a browser and the Library's first paint
-   never carry it. It does five things, each through controls that exist:
+   never carry it. It does six things, each through controls that exist:
 
      * tells the shell what the page shows -- the open world, any build in
        it, the recent worlds and the menu bar's words in the reader's
@@ -16,7 +16,9 @@
        .svg, GeoJSON or shapefile starts an import, a .cartovox project
        opens. Without this, WebKit showed a dropped picture in place of
        the app. A drop zone of a tool's own (a guide card, the canvas)
-       still takes its drop first. */
+       still takes its drop first;
+     * runs Settings' Where downloads go and says where each download
+       was saved. */
 (function attachDesktopShell(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -297,7 +299,61 @@
       }
     }
 
+    /* --- where downloads go ------------------------------------------------ */
+    /* Settings › Data & privacy › Where downloads go (desktop/downloads.py):
+       asked each time, or saved straight into one chosen folder. Each save
+       is announced here with the folder it went to. */
+    function onSaved(event) {
+      const detail = event?.detail || {};
+      if (!detail.name) return;
+      notify({ kind: 'completed', title: fill(t('Saved {name}'), { name: detail.name }),
+        detail: fill(t('In {folder}'), { folder: detail.folder || '' }) });
+    }
+    function showDownloads(answer, message = '') {
+      const box = doc.getElementById('settings-downloads');
+      if (!box || !answer || !('mode' in answer)) return;
+      box.hidden = false;
+      for (const radio of box.querySelectorAll('input[name="settings-downloads-mode"]')) {
+        radio.checked = radio.value === answer.mode;
+      }
+      const row = doc.getElementById('settings-downloads-folder-row');
+      if (row) row.hidden = !answer.folder;
+      const folder = doc.getElementById('settings-downloads-folder');
+      if (folder) folder.textContent = answer.folder || '';
+      const status = doc.getElementById('settings-downloads-status');
+      if (status) {
+        status.textContent = message || (answer.folder && !answer.folder_exists
+          ? t('That folder is not there now; CartoVox asks where to save until it is.') : '');
+      }
+    }
+    async function onDownloadsInput(event) {
+      const radio = event.target?.closest?.('input[name="settings-downloads-mode"]');
+      if (!radio?.checked) return;
+      let answer = await call('set_download_mode', radio.value);
+      // Saving into a folder starts by choosing it.
+      if (answer?.needs_folder) answer = await call('choose_download_folder');
+      showDownloads(answer, answer?.ok || answer?.cancelled ? '' : t(answer?.error || ''));
+    }
+    async function onDownloadsClick(event) {
+      if (!event.target?.closest?.('#btn-settings-downloads-choose')) return;
+      const answer = await call('choose_download_folder');
+      showDownloads(answer, answer?.ok || answer?.cancelled ? '' : t(answer?.error || ''));
+    }
+    async function mountDownloads() {
+      const box = doc.getElementById('settings-downloads');
+      if (!box || box.dataset.bound) return;
+      const answer = await call('download_settings');
+      if (!answer?.ok) return;
+      box.dataset.bound = 'true';
+      box.addEventListener('change', onDownloadsInput);
+      box.addEventListener('click', onDownloadsClick);
+      showDownloads(answer);
+    }
+
     async function start() {
+      win.addEventListener('cartovox:download-saved', onSaved);
+      win.addEventListener('atlas:settings-mounted', mountDownloads);
+      mountDownloads();
       const answer = await call('menu_labels');
       english = answer?.ok && answer.menu ? answer.labels || [] : [];
       win.addEventListener('dragover', onDragOver);
@@ -312,6 +368,8 @@
       await offerRecovery();
     }
     function dispose() {
+      win.removeEventListener('cartovox:download-saved', onSaved);
+      win.removeEventListener('atlas:settings-mounted', mountDownloads);
       win.clearInterval(syncTimer);
       win.removeEventListener('dragover', onDragOver);
       win.removeEventListener('drop', onDrop);

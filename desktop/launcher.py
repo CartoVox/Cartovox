@@ -1447,7 +1447,7 @@ def main() -> int:
         # CartoVox handles downloads itself through explicit API responses,
         # saved through dialogs that keep each file's extension.
         webview.settings["ALLOW_DOWNLOADS"] = True
-        install_save_dialogs(webview)
+        install_save_dialogs(webview, session.app_data_dir)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = DeltaDesktopApi(session, access, telemetry)
         # It opens as large and where it was last closed, within the screens

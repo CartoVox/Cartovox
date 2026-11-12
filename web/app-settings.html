@@ -496,6 +496,31 @@
               Folder locations are shown in the installed app.
             </p>
 
+            <fieldset class="settings-field" id="settings-downloads" hidden>
+              <legend data-i18n="Where downloads go">Where downloads go</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="settings-downloads-mode" value="ask">
+                  <span data-i18n="Ask where to save each time">Ask where to save each time</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="settings-downloads-mode" value="folder">
+                  <span data-i18n="Always save to this folder">Always save to this folder</span>
+                </label>
+              </div>
+              <div class="settings-paths" id="settings-downloads-folder-row" hidden>
+                <div class="settings-path-row"><code id="settings-downloads-folder"></code></div>
+              </div>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-downloads-choose"
+                        data-i18n="Choose folder…">Choose folder…</button>
+              </div>
+              <p class="settings-hint" id="settings-downloads-status" role="status" aria-live="polite"></p>
+            </fieldset>
+            <p class="settings-hint" id="settings-downloads-browser-note" hidden data-i18n="In a browser, its own download settings decide where files are saved.">
+              In a browser, its own download settings decide where files are saved.
+            </p>
+
             <details id="storage-disclosure" class="settings-field storage-disclosure">
               <summary data-i18n="Storage and display cache">Storage and display cache</summary>
               <p class="settings-hint" data-keep-note data-i18n="Only the rebuildable display cache can be removed.">Only the rebuildable display cache can be removed.</p>

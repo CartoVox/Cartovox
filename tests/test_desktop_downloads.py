@@ -201,6 +201,7 @@ class FakePanel:
     def setNameFieldStringValue_(self, name): self.name = name
     def setAllowedContentTypes_(self, types): self.calls.append(("types", types))
     def setAllowsOtherFileTypes_(self, allowed): self.calls.append(("others", allowed))
+    def setCanCreateDirectories_(self, allowed): self.calls.append(("new folder", allowed))
     def runModal(self): return 1 if self.ok else 0
 
     def URL(self):
@@ -214,6 +215,7 @@ def test_the_save_panel_offers_the_type_and_keeps_its_extension():
         FOLDER, "Ashen Reach - Relief.png")
     assert panel.name == "Ashen Reach - Relief.png"
     assert ("types", ["public.png"]) in panel.calls and ("others", True) in panel.calls
+    assert ("new folder", True) in panel.calls
     typed = FakePanel(typed="my map")
     assert cocoa_save_path(typed, plan) == os.path.join(FOLDER, "my map.png")
     assert cocoa_save_path(FakePanel(ok=False), plan) is None
@@ -286,7 +288,8 @@ def test_a_backend_that_cannot_be_patched_keeps_pywebviews_dialogs(caplog):
 def test_the_launcher_installs_the_save_dialogs_before_the_window_starts():
     source = (ROOT / "desktop" / "launcher.py").read_text(encoding="utf-8")
     allow = source.index('webview.settings["ALLOW_DOWNLOADS"] = True')
-    assert allow < source.index("install_save_dialogs(webview)", allow) < source.index("webview.create_window", allow)
+    assert allow < source.index("install_save_dialogs(webview, session.app_data_dir)", allow) \
+        < source.index("webview.create_window", allow)
 
 
 def test_pywebview_still_has_the_handlers_cartovox_replaces():
