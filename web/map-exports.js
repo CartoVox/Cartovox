@@ -1995,18 +1995,30 @@
         status.setAttribute('role', 'status');
         const download = doc.createElement('button');
         download.type = 'button';
-        download.className = 'btn btn-primary';
+        download.className = 'btn btn-primary btn-sm';
         download.id = 'treasure-map-download';
         download.textContent = t('Download treasure map');
+        /* The app's dialog shape, as the game engine pack's beside it: a
+           head with its × in the corner, a body and a foot. Appended to the
+           body with no head, the dialog drew in the browser's own white
+           frame and native controls (fresh-eyes walk, Delta V16). */
         const close = doc.createElement('button');
         close.type = 'button';
-        close.className = 'btn btn-ghost';
-        close.textContent = t('Close');
+        close.className = 'close-modal';
+        close.textContent = '×';
         close.setAttribute('data-panel-close', '');
         close.setAttribute('aria-label', t('Close Treasure map'));
+        const head = doc.createElement('div');
+        head.className = 'modal-head';
+        const titles = doc.createElement('div');
+        const eyebrow = doc.createElement('span');
+        eyebrow.className = 'eyebrow';
+        eyebrow.textContent = t('Export');
+        titles.append(eyebrow, heading);
+        head.append(titles, close);
         const row = doc.createElement('div');
-        row.className = 'btn-row';
-        row.append(download, close);
+        row.className = 'modal-foot treasure-map-foot';
+        row.append(download, status);
         const fields = doc.createElement('div');
         fields.className = 'treasure-map-fields';
         fields.append(
@@ -2018,7 +2030,10 @@
           treasureCheck('treasure-map-stains', t('Stains'), true),
           treasureCheck('treasure-map-script', t('Title in a tongue\'s script'), true),
           treasureCheck('treasure-map-players', t('Players\' copy'), false));
-        dialog.append(heading, intro, fields, status, row);
+        const body = doc.createElement('div');
+        body.className = 'modal-body treasure-map-body';
+        body.append(intro, fields);
+        dialog.append(head, body, row);
         close.addEventListener('click', () => dialog.close());
         // The Export menu item that opened it went with the menu: the focus
         // goes back to the Export button.
@@ -2028,7 +2043,7 @@
           }
         });
         download.addEventListener('click', downloadTreasureMap);
-        doc.body.append(dialog);
+        (doc.getElementById?.('app') || doc.body).append(dialog);
         return dialog;
       }
       async function showTreasureSetup(event) {
