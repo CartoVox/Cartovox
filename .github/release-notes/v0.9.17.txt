@@ -3898,6 +3898,25 @@ This note grows as the work lands.
 - At 1440 × 900 and other desktop sizes, a tutorial or tour card in a
   bottom-left or top-left corner now stands beside the left-hand rail
   instead of covering its Layout, Review, Settings and Help buttons.
+- A realm's government (Confederacy, Assembly of Estates, Merchant League
+  and every other kind the generator names, including the alternatives a
+  realm is offered) is said in your interface language in the Compendium,
+  the index and a realm's page; your saved lore keeps the English, and a
+  government you wrote yourself stays as you wrote it.
+- A town's line in the Compendium's A to Z and in search results (Town · its
+  realm · its biome) is said in your interface language.
+- Version names with a name or a number in them ("Updated to 0.9.17", "Drew
+  3 city plans", "Restored r0004") are said in your interface language in
+  the World panel's history and the Compendium's Recent changes, whose dates
+  are now written the way your language writes them.
+- The Compendium's page headings, captions, table headings, author
+  questions, page buttons and side panel are all in your interface language,
+  and they follow a language change made while the Compendium is open.
+- When a tutorial or tour step has nothing to point at, its card no longer
+  covers the map's Tools button; it moves to a corner clear of the map's
+  bottom bar.
+- The World panel's opening lines and its Realms & settlements summary are
+  in your interface language.
 
 ## Known limits
 
