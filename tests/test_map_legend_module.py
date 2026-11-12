@@ -273,6 +273,35 @@ def test_the_species_browser_draws_search_groups_card_and_key():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_species_card_reads_its_note_uses_and_native_realms_in_the_readers_language():
+    # The catalogue's German for the note, a use and the native line; the
+    # realms' names are the world's own and stay; a search still finds the
+    # species by its English use.
+    result = _run(SPECIES_VIEW + """
+      const ui=require('./web/interface-language.js');
+      const messages={'Crocus of dry-summer uplands.':'Krokus trockener Sommerhochländer.','dye':'Farbstoff',
+        'Native here to the {realms}':'Hier heimisch in: {realms}','above {value}':'über {value}'};
+      globalThis.__atlasInterfaceLanguage={t:(key,values)=>ui.message(messages,key,values),language:()=>'de'};
+      globalThis.AtlasInterfaceLanguage=ui;
+      const saffron=view.dynamic.parameters[0].options.find(row=>row.key==='saffron');
+      saffron.habits=[...saffron.habits,'Native here to the Ember Wilds'];
+      saffron.i18n={habits:[...saffron.habits.slice(0,-1).map(()=>null),
+        {key:'Native here to the {realms}',values:{realms:'Ember Wilds'}}]};
+      const controller=legendModule.create(base);
+      filters.set('species_ranges',{variant:'suitability',parameters:{species:'saffron'},
+        browse:{species:{query:'dye',group:''}}});
+      controller.render(view);
+      process.stdout.write(JSON.stringify({card:target.innerHTML}));
+    """)
+    card = result["card"]
+    assert "Krokus trockener Sommerhochländer." in card and "Crocus of dry-summer" not in card
+    assert "spice, Farbstoff" in card
+    assert "Hier heimisch in: Ember Wilds" in card
+    assert 'value="saffron"' in card[card.index('<select'):card.index('</select>')], \
+        "the English use still finds it"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_redraw_keeps_the_keyboard_where_it_was():
     result = _run(SPECIES_VIEW + """
       // A minimal document: the legend knows which control had focus and

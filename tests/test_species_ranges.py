@@ -377,6 +377,22 @@ def test_river_reach_is_measured_in_kilometres_not_cells():
         assert reach(width) <= sr.WATER_REACH_KM[1] + 1, width
 
 
+def test_the_native_line_keeps_its_english_and_sends_its_message(monkeypatch):
+    # The realms' names are the world's own; the sentence round them is a
+    # message the client says in the reader's language.
+    monkeypatch.setattr(sr, "world_summary", lambda _directory: {
+        "saffron": {"thrives": 0.1, "lives": 0.2, "native_realms": ("Ash", "Brine", "Cinder", "Dusk")},
+        "cattle": {"thrives": 0.1, "lives": 0.2, "native_realms": ("Ash",)}})
+    options = {row["key"]: row for row in sr.species_parameter("unused")["options"]}
+    saffron, cattle = options["saffron"], options["cattle"]
+    assert saffron["habits"][-1] == "Native here to the Ash, Brine, Cinder and 1 more"
+    assert saffron["i18n"]["habits"][-1] == {"key": "Native here to the {realms} and {count} more",
+                                             "values": {"realms": "Ash, Brine, Cinder", "count": 1}}
+    assert all(message is None for message in saffron["i18n"]["habits"][:-1])
+    assert cattle["habits"][-1] == "Native here to the Ash"
+    assert "i18n" not in options["wheat"], "a species without native realms sends no sidecar"
+
+
 def test_the_picker_carries_groups_uses_needs_and_a_key_for_both_domains(tmp_path):
     world = tmp_path / "world"
     world.mkdir()

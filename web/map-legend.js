@@ -65,7 +65,7 @@
         if (wanted && String(row.group_key || row.group || '') !== wanted) return false;
         if (!words.length) return true;
         const haystack = foldText([
-          row.label, row.english, row.key, row.group, ...(row.uses || []),
+          row.label, row.english, row.key, row.group, ...(row.uses || []), ...(row.english_uses || []),
         ].join(' '));
         return words.every(word => haystack.includes(word));
       });
@@ -255,11 +255,14 @@
         const high = row.high == null ? null : Number(row.high);
         // "−12 to 8 °C", not "-12–8 °C", which reads as one number.
         if (low != null && high != null) {
-          return `${shown(low)}${low < 0 || high < 0 ? ' to ' : '–'}${shown(high)}${tail}`;
+          return low < 0 || high < 0
+            ? t('{low} to {high}', { low: shown(low), high: shown(high) }) + tail
+            : `${shown(low)}–${shown(high)}${tail}`;
         }
-        if (low != null) return `${row.key === 'depth' ? 'deeper than' : 'above'} ${shown(low)}${tail}`;
-        if (high != null) return `${row.key === 'depth' ? 'shallower than' : 'below'} ${shown(high)}${tail}`;
-        return 'any';
+        const value = shown(low != null ? low : high) + tail;
+        if (low != null) return row.key === 'depth' ? t('deeper than {value}', { value }) : t('above {value}', { value });
+        if (high != null) return row.key === 'depth' ? t('shallower than {value}', { value }) : t('below {value}', { value });
+        return t('any');
       }
 
       function browseGroups(parameter) {
@@ -296,8 +299,14 @@
             english: row.label,
             label: say(row.label),
             group: say(row.group),
+            note: say(row.note),
+            english_uses: row.uses || [],
+            uses: (row.uses || []).map(say),
             needs: (row.needs || []).map(need => ({ ...need, label: say(need.label) })),
-            habits: (row.habits || []).map(say),
+            // A habit naming the world's realms comes with its message.
+            habits: (row.habits || []).map((habit, index) => (row.i18n?.habits?.[index]
+              ? globalThis.AtlasInterfaceLanguage?.say?.(row.i18n.habits[index], habit) ?? habit
+              : say(habit))),
             metrics: (row.metrics || []).map(metric => ({ ...metric, label: say(metric.label), unit: say(metric.unit) })),
           })),
         };

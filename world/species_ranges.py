@@ -1131,12 +1131,15 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
         unit = "% of sea" if sea else "% of land"
         counts[row["group"]] = counts.get(row["group"], 0) + 1
         native = shares.get("native_realms")
-        found = habits(row)
+        found: List[Any] = habits(row)
         if native:
+            # The realms' names are the world's own; the sentence round
+            # them is said in the reader's language (world/ui_text.py).
             more = len(native) - 3
-            found.append("Native here to the " + ", ".join(native[:3])
-                         + (f" and {more} more" if more > 0 else ""))
-        options.append({
+            names = ", ".join(native[:3])
+            found.append(Text("Native here to the {realms} and {count} more", realms=names, count=more)
+                         if more > 0 else Text("Native here to the {realms}", realms=names))
+        options.append(sidecars({
             "key": row["id"], "label": row["name"],
             "group": GROUP_LABELS[row["group"]],
             "group_key": row["group"],
@@ -1152,7 +1155,7 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
                  "unit": unit},
             ],
             **({"native_realms": list(native)} if native is not None else {}),
-        })
+        }))
     return {
         "key": "species", "label": "Species", "default": DEFAULT_SPECIES,
         "note": "Where it would thrive from this world's climate, soil, relief and water; "
