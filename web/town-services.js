@@ -78,11 +78,12 @@
   }
 
   function personRow(person, key) {
-    return `<li><span class="society-person">${escape(person.name)}</span>
+    // Every row's button reads the same; each is described by its person's name.
+    return `<li><span class="society-person" id="town-person-${escape(key)}">${escape(person.name)}</span>
       <span>${escape(person.role)}</span>
       <span class="side-note">${escape(person.faith)} · ${escape(person.trait)}</span>
       ${person.meaning ? `<span class="side-note">${escape(t('“{meaning}”', { meaning: person.meaning }))}</span>` : ''}
-      <button type="button" class="btn btn-ghost btn-sm" data-town-person="${escape(key)}" title="${escape(t('Make a character page for this person in the Compendium'))}">${escape(t('Make a character page'))}</button></li>`;
+      <button type="button" class="btn btn-ghost btn-sm" data-town-person="${escape(key)}" aria-describedby="town-person-${escape(key)}" title="${escape(t('Make a character page for this person in the Compendium'))}">${escape(t('Make a character page'))}</button></li>`;
   }
 
   function render() {
@@ -103,9 +104,9 @@
       <div class="society-table"><table><tbody>${sheet.services.map(line).join('')}</tbody></table></div>
       ${faith}
       ${sheet.inns?.length ? `<h3 data-i18n="Inns and taverns">${escape(t('Inns and taverns'))}</h3>
-        <ul class="society-people">${sheet.inns.map((inn, index) => `<li><span class="society-person">${escape(inn.name)}</span>
+        <ul class="society-people">${sheet.inns.map((inn, index) => `<li><span class="society-person" id="town-inn-${index}">${escape(inn.name)}</span>
           <span class="side-note">${escape(inn.native)} · “${escape(inn.meaning)}”</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-town-inn="${index}" title="${escape(t('Its bill of fare, rooms, prices, people and rumours'))}">${escape(t('Open the inn’s card'))}</button></li>`).join('')}</ul>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-town-inn="${index}" aria-describedby="town-inn-${index}" title="${escape(t('Its bill of fare, rooms, prices, people and rumours'))}">${escape(t('Open the inn’s card'))}</button></li>`).join('')}</ul>` : ''}
       ${sheet.smithies?.length ? `<h3 data-i18n="Smithies">${escape(t('Smithies'))}</h3><p>${escape(sheet.smithies.join(' · '))}</p>` : ''}
       <h3 data-i18n="Notable people">${escape(t('Notable people'))}</h3>
       <ul class="society-people">${(sheet.notables || []).map((person, index) => personRow(person, `n${index}`)).join('')}</ul>
@@ -137,12 +138,15 @@
 
   function showInn(card) {
     if (!view) return;
+    const left = view.inn;
     view.inn = card;
     node('town-services-back').hidden = !card;
     node('town-services-roll').hidden = Boolean(card);
     if (card) renderInn();
     else render();
-    node('town-services-body')?.focus?.();
+    // Back to the town returns to the inn's own button on the sheet.
+    const opener = !card && left ? host.querySelector(`[data-town-inn="${Number(left.inn)}"]`) : null;
+    (opener || node('town-services-body'))?.focus?.();
   }
 
   async function loadInn(index) {
