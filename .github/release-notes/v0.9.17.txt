@@ -2468,6 +2468,29 @@ This note grows as the work lands.
   come first.
 - The name forge's CSV download has a form column, saying which given names
   are feminine, masculine or neutral.
+- The Markdown export now carries each chapter's and Part's heading picture
+  above its title, and ends with the book's character arcs: each character's
+  wants, needs, turning points and where they stand, in chapter order, with
+  the chapter and scene each belongs to.
+- Renaming a picture on the research shelf keeps it as the heading or Part
+  picture of every chapter that opens under it. Removing one says beforehand
+  which chapters open under it, and tells you afterwards which chapters lost
+  their picture.
+- Write sits still when you do: an open chapter that names places from the
+  world no longer keeps redrawing those names in the background, which used
+  about a seventh of a processor core while nothing was typed.
+- Split view fits beside the panel: each pane's page uses narrower margins,
+  so two chapters side by side show full lines of text rather than two or
+  three words a line, and each pane's word count and save state move under
+  the chapter's name instead of squeezing it.
+- In a long book the chapter list shows only the open chapter's scenes, so
+  forty chapters are forty rows to scroll, not 160. The Outline's Arcs view
+  narrows chapters no arc touches, so a whole book's arcs fit far fewer
+  screens.
+- Suggest a name on a character's page now finds the tongue of the
+  character's culture from the world itself: a culture's name or its
+  people's name (Hill Clans, Hillish) draws names in the tongue its realms
+  speak, not only a culture written as a tongue or realm name.
 
 ## Campaigns and the tabletop
 
