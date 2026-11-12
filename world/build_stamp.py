@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 174
+GENERATOR_EPOCH = 175
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -542,6 +542,8 @@ GENERATOR_CHANGES = (
      "Planets tilted past 90° wobble the other way: worlds with a set wobble and year move their closest approach."),
     (174, "Delta V16",
      "Described or placed volcanic areas are volcanic ground; only fire or magic words make them Firelands."),
+    (175, "Delta V16",
+     "Windward slopes rain where the air climbs, held back only by broad descent: wetter coastal ranges in the westerlies."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
