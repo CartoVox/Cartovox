@@ -42,7 +42,8 @@ def test_dated_views_open_the_event_editor_and_keep_the_saved_day(atlas_page, tm
     page.locator('#chronicle-event-day').fill('3')
     page.locator('#chronicle-save-event').click()
     expect(page.locator('#chronicle-status')).to_contain_text('Historical event saved')
-    assert json.loads((folder/'historical_map.json').read_text())['eras'][0]['events'][0]['id'] == 'war'
+    # An edited event keeps its place in the era (4a07a8805).
+    assert json.loads((folder/'historical_map.json').read_text())['eras'][0]['events'][0]['id'] == 'fair'
     saved = next(e for e in json.loads((folder/'historical_map.json').read_text())['eras'][0]['events'] if e['id']=='fair')
     assert saved['day_of_year'] == 3
     content.locator('[data-chronicle-edit-event="fair"]').click()
