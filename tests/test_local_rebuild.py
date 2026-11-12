@@ -240,6 +240,50 @@ def test_a_stamped_volcano_rebuilds_locally_as_a_full_rebuild_does(worlds):
         shutil.rmtree(full)
 
 
+GROUND_READING = {
+    "flatten": {"tool": "flatten", "radius_km": 200.0, "target_m": 600.0, "hardness": 0.5,
+                "strength": 0.8},
+    "replace": {"tool": "stamp", "radius_km": 250.0, "delta_m": 800.0, "bearing_deg": 30.0,
+                "hardness": 0.8, "strength": 1.0, "stamp_shape": "mesa",
+                "stamp_blend": "replace"},
+    "raise_to": {"tool": "stamp", "radius_km": 250.0, "delta_m": 800.0, "bearing_deg": 30.0,
+                 "hardness": 0.8, "strength": 1.0, "stamp_shape": "volcano",
+                 "stamp_blend": "raise"},
+}
+
+
+@pytest.mark.parametrize("name", sorted(GROUND_READING))
+def test_an_edit_that_reads_the_ground_rebuilds_locally_as_a_full_rebuild_does(worlds, name):
+    """A Flatten pulls the ground towards its level by a share, and a stamp
+    raised or replaced to its surface stands on the ground's own level: the
+    heights they set depend on the ground under them. A full rebuild lays
+    them on the ground the tectonics left, before the ice and the rivers
+    wear it; the local rebuild measures them on that ground too
+    (world/local_rebuild.sculpted_ground), not on the worn ground the
+    Sculptor shows, which lay some tens of metres away. Inside the edit the
+    two agree to the ridge's tolerance."""
+    lat, lon = _ridge_site(worlds.built)
+    path = ([{"lat": lat, "lon": lon - 1.0}, {"lat": lat, "lon": lon + 1.0}]
+            if name == "flatten" else [{"lat": lat, "lon": lon}])
+    edit = {"id": f"edit_local_{name}", "mode": "stroke", "path": path, **GROUND_READING[name]}
+    edits = {"elevation_nudges": [edit]}
+    local, log, captured = _rebuild(worlds.built, worlds.root / f"{name}-local", edits, True)
+    full, _log, _captured = _rebuild(worlds.built, worlds.root / f"{name}-full", edits, False)
+    try:
+        assert "solves that area again" in log and "not possible" not in log, log[-2000:]
+        influence = _footprint(worlds.built, edits, captured)
+        land = _fields(worlds.built, "land")["land"].astype(bool)
+        moved = influence.masks["height"] & land
+        assert moved.sum() >= 3
+        before, after, whole = (_fields(world, "elevation")["elevation"].astype(float)[moved]
+                                for world in (worlds.built, local, full))
+        assert np.abs(after - before).max() > 200.0
+        assert np.abs(after - whole).max() < 1.0
+    finally:
+        shutil.rmtree(local)
+        shutil.rmtree(full)
+
+
 def _line_points(world: Path, cells: int = 7):
     """Two points a straight run of ``cells`` land cells apart, away from ice
     and well inland, on the saved grid."""

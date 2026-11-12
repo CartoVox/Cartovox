@@ -304,10 +304,15 @@ class Influence:
     """The analysis: masks for the rebuild, and a report for the author."""
 
     def __init__(self, report: Dict[str, Any], masks: Dict[str, np.ndarray],
-                 delta: Optional[np.ndarray] = None):
+                 delta: Optional[np.ndarray] = None,
+                 operations: Optional[List[Dict[str, Any]]] = None):
         self.report = report
         self.masks = masks
         self.delta = delta
+        # The pending terrain operations ``delta`` measures, for a local
+        # rebuild to measure again on the ground a full rebuild sculpts
+        # (world/local_rebuild.sculpted_ground).
+        self.operations = list(operations or [])
 
     @property
     def local(self) -> bool:
@@ -628,7 +633,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     }
     masks = {"water": water, "climate": climate, "ground": ground, "height": height,
              "built": built}
-    return Influence(report, masks, delta)
+    return Influence(report, masks, delta, pending_nudges + region_terrain)
 
 
 def saved_ground_reason(world_dir: str, stored: Mapping[str, Any]) -> str:

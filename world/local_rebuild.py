@@ -4,8 +4,10 @@
 a small part of the land, :func:`rebuild_ground` starts from the saved ground
 (the terrain checkpoint, world/stage_checkpoint.py) instead of tectonics:
 
-1. **Terrain.** The saved ground plus the edit's height change, measured on it
-   exactly as the Sculptor's preview measures it (world/sculpt_preview.py).
+1. **Terrain.** The saved ground plus the edit's height change, measured as
+   the Sculptor's preview measures it (world/sculpt_preview.py) but on the
+   ground a full rebuild applies its edits to (:func:`sculpted_ground`), so
+   a Flatten or a stamp raised to its level sets the heights it sets there.
    The erosion passes wear the edit inside the water footprint, as a full
    rebuild would (:func:`wear`): they run again on the ground the last full
    rebuild eroded, with and without the edit, and the saved ground takes the
@@ -832,6 +834,68 @@ def deposits_report(grid, saved: Optional[Mapping[str, Any]], again: Mapping[str
     return out
 
 
+def sculpted_ground(cfg, saved: SimpleNamespace, layer: np.ndarray) -> np.ndarray:
+    """The ground the last full rebuild applied its edits to, read back.
+
+    A full rebuild applies the edits to the ground the tectonics left
+    (world/override.py), then takes the strokes painted on finer maps out
+    again (``layer``, world/continent_sculpt.py world_layer) and lets the
+    ice age and the erosion passes wear it. The ground entering the passes
+    is saved (``erosion_before_m``); the ice age's own wear is taken back
+    out of it as :func:`glaciate_again` takes it, and the finer maps'
+    strokes are put back."""
+    hyd_saved = saved.hyd
+    unworn = getattr(hyd_saved, "erosion_before_m", None)
+    if unworn is None:
+        if int(getattr(cfg, "erosion_passes", 0) or 0) > 0:
+            raise LocalUnavailable("the saved ground does not hold the ground before erosion")
+        unworn = hyd_saved.terrain_repair_before_m
+    ground = np.asarray(unworn, dtype=np.float64) + layer
+    glacial = getattr(saved, "glacial", None)
+    if getattr(glacial, "erosion_m", None) is not None:
+        ground = (ground + np.asarray(glacial.erosion_m, dtype=np.float64)
+                  - np.asarray(glacial.deposition_m, dtype=np.float64))
+    return ground
+
+
+def sculpted_delta(cfg, grid, saved: SimpleNamespace, influence, layer: np.ndarray,
+                   delta: np.ndarray) -> np.ndarray:
+    """The edit's height change measured on :func:`sculpted_ground`.
+
+    The analysis (world/edit_influence.py) measures the edit on the saved
+    ground, as the Sculptor shows it. An edit that only adds -- a raise, a
+    ridge, a stamp added to the ground -- changes the same metres on either
+    ground; one that reads the ground under it does not. A Flatten pulls
+    the ground towards its level by a share, a stamp raised, lowered or
+    replaced to its surface stands on the ground's own level, and a smooth
+    reads its neighbours: on ground that the ice and rivers wore some tens
+    of metres, they set different heights. Measured here, the local rebuild
+    lays the edit as the full rebuild lays it. A change that reaches cells
+    the analysis did not count changed (a raise to a stamp's surface, which
+    lifts only ground below it, can take in a cell more) is taken in when
+    the water and climate footprints already hold it; past them the rebuild
+    runs in full."""
+    from .edit_influence import CHANGE_EPSILON_M
+    from .override import apply_elevation_nudges
+    from .sculpt_preview import _saved_holds
+    operations = list(getattr(influence, "operations", None) or [])
+    if not operations:
+        return delta
+    ground = sculpted_ground(cfg, saved, layer)
+    stored = getattr(saved, "stored_overrides", None) or {}
+    sculpted = apply_elevation_nudges(grid, ground, _saved_holds(stored) + operations,
+                                      gravity_ms2=getattr(cfg, "gravity", None))
+    measured = np.asarray(sculpted - ground, dtype=np.float64)
+    masks = influence.masks
+    moved = np.abs(measured) > CHANGE_EPSILON_M
+    beyond = moved & ~masks["height"]
+    if np.any(beyond & ~(masks["water"] & masks["climate"])):
+        raise LocalUnavailable("on the ground a full rebuild sculpts, the edit reaches past "
+                               "the area the analysis of the saved ground found")
+    masks["height"] = masks["height"] | moved
+    return measured
+
+
 def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> SimpleNamespace:
     """The ground of the edited world, solved again where the edit reaches."""
     from .basin_outlets import incise as incise_outlets
@@ -882,8 +946,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     layer_old = world_layer(grid, list(stored_edits.get("elevation_nudges", []))
                             + terrain_operations(stored_edits.get("region_briefs", [])),
                             old_elev, sea_level, protected=kept)
-    layer_new = world_layer(grid, nudges, old_elev + delta, sea_level, protected=kept)
     layer_old = np.zeros(old_elev.shape) if layer_old is None else layer_old
+    # Measured on the ground a full rebuild sculpts, not on the saved ground
+    # its ice and rivers then wore: a Flatten, a stamp raised to its level
+    # or any tool that reads the ground under it sets the same heights in both.
+    delta = sculpted_delta(cfg, grid, saved, influence, layer_old, delta)
+    layer_new = world_layer(grid, nudges, old_elev + delta, sea_level, protected=kept)
     layer_new = np.zeros(old_elev.shape) if layer_new is None else layer_new
     moved_layer = layer_new != layer_old
     worn_delta = delta
