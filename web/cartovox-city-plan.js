@@ -11,7 +11,8 @@ import {validateRecipe} from './cartovox-settlement.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {LIMITS} from './cartovox-city-doc.js';
-import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm,SALT_KIND,SALT_REGIME} from './cartovox-city-terrain.js';
+import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm,scanRing,SALT_KIND,SALT_REGIME} from './cartovox-city-terrain.js';
+import {flankShape} from './cartovox-settlement-terrain.js';
 import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
 import {siteRecipe,harbourSites,bridgeSites,shoreSegments,riverWidth} from './cartovox-city-water.js';
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
@@ -323,6 +324,54 @@ function townGround(input,edits,blank){
  const half=blank.extent[2]/2,flat=siteWater(input.recipe,half,radius*.9).filter(body=>body.kind===SALT_KIND);
  // The ground under any terrain edits holds it too, so a replan from there keeps it.
  return {...ground,field:withWater(ground.field,flat),base:ground.base?withWater(ground.base,flat):null};
+}
+
+/* Squared distance (in cells) from each cell to the nearest marked one: Felzenszwalb and
+   Huttenlocher's transform, a column pass then a row pass. Float64Array, Infinity with
+   none marked. */
+function distanceCells2(mark,cols,rows){
+ const INF=1e20,out=new Float64Array(cols*rows),n=Math.max(cols,rows);
+ const f=new Float64Array(n),d=new Float64Array(n),v=new Int32Array(n),z=new Float64Array(n+1);
+ const pass=(len,get,set)=>{
+  for(let q=0;q<len;q++)f[q]=get(q);
+  let k=0;v[0]=0;z[0]=-INF;z[1]=INF;
+  for(let q=1;q<len;q++){
+   let sx=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);
+   while(sx<=z[k]){k--;sx=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);}
+   k++;v[k]=q;z[k]=sx;z[k+1]=INF;
+  }
+  k=0;
+  for(let q=0;q<len;q++){while(z[k+1]<q)k++;d[q]=(q-v[k])*(q-v[k])+f[v[k]];}
+  for(let q=0;q<len;q++)set(q,d[q]);
+ };
+ for(let c=0;c<cols;c++)pass(rows,r=>mark[r*cols+c]?0:INF,(r,value)=>{out[r*cols+c]=value;});
+ for(let r=0;r<rows;r++)pass(cols,c=>out[r*cols+c],(c,value)=>{out[r*cols+c]=value;});
+ for(let i=0;i<out.length;i++)if(out[i]>=INF/2)out[i]=Infinity;
+ return out;
+}
+
+/* A city's field with the mountain sides of an upland place risen round its footprint
+   (cartovox-settlement-terrain.js flankShape), or null for a place that is not upland:
+   the distances past its edge and from its water read from grids of the field's cells, so
+   a city of a million is shaped in one pass. A new field; the given one is unchanged. */
+function flankField(field,recipe,footprint){
+ const shape=flankShape(recipe,footprint);
+ if(!shape)return null;
+ const {cols,rows,cellM,origin:[ox,oy]}=field,inside=new Uint8Array(cols*rows);
+ for(const ring of shape.rings){const cells=scanRing(ring,cols,rows,ox,oy,cellM);for(let i=0;i<cells.length;i++)if(cells[i])inside[i]=1;}
+ const town=distanceCells2(inside,cols,rows),wet=field.waterGrid(),hasWater=field.water.length>0;
+ const water=hasWater?distanceCells2(Uint8Array.from(wet,k=>k>=0?1:0),cols,rows):null;
+ const height=Int16Array.from(field.height);
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  const i=r*cols+c;
+  // Cell centres to the nearest cell of the town or the water, less half a cell: about
+  // the distance to their edge.
+  const d=inside[i]?0:Math.max(0,Math.sqrt(town[i])*cellM-cellM/2);
+  const rise=shape.rise(ox+(c+.5)*cellM,oy+(r+.5)*cellM,d,water?(wet[i]>=0?0:Math.max(0,Math.sqrt(water[i])*cellM-cellM/2)):null);
+  if(rise)height[i]=Math.max(-32768,Math.min(32767,Math.round(height[i]+rise*10)));
+ }
+ return new TerrainField({cellM,cols,rows,origin:field.origin,height,water:field.water,salt:field.salt,cliffs:field.cliffs,
+  provenance:[...field.provenance,{layer:'height',source:'model',basis:'mountain sides rising round an upland town'}]});
 }
 
 /* How far p stands from a water body's edge: 0 inside it. */
@@ -1019,6 +1068,17 @@ export function planCity(raw){
   // Whether the footprint holds everyone (a world city asked to grow reads wider ground until it does).
   reached:!!foot.reached,diagnostics:[...ground.notes,...diagnostics],plan_ms:Date.now()-started,
  };
+ // A city high in the mountains stands among them as a town planned whole does
+ // (cartovox-city.js shapeGround): the mountain sides rise past its footprint. Laid once
+ // the plan is made, so the plan is the one its level ground gave; on its first plan only,
+ // since a replan stands on the ground it saved (and the ground under its edits holds them).
+ if(!given){
+  const flanked=flankField(field,recipe,footprint);
+  if(flanked){
+   field=flanked;
+   if(ground.base)ground={...ground,base:flankField(ground.base,recipe,footprint)};
+  }
+ }
  const files=groundFiles(field,ground.base);
  return {input,intent,districts:specs,terrain:files.terrain,terrainBase:files.terrainBase,layout};
 }

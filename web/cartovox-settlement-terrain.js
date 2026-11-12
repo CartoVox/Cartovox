@@ -594,6 +594,29 @@ const FLANK_GAP_M=40,FLANK_RUN_M=550;
  * Heights from the town's own: a world town's relief, else its height above 600 m.
  */
 export function uplandFlanks(recipe,footprint,water=[]){
+ const shape=flankShape(recipe,footprint,water);
+ if(!shape)return null;
+ const {rings,segs,wet,halfWidths}=shape;
+ return (x,y)=>{
+  let d2=Infinity;
+  for(let k=0;k<segs.length;k+=4){const g=segmentGap2(segs,k,x,y);if(g<d2)d2=g;}
+  let d=Math.sqrt(d2);
+  if(rings.some(r=>insideRing(x,y,r)))d=0;
+  if(d<=FLANK_GAP_M)return 0;
+  let w2=Infinity;
+  if(wet.length)for(let k=0,i=0;k<wet.length;k+=4,i++){const g=Math.sqrt(segmentGap2(wet,k,x,y))-halfWidths[i];if(g<w2)w2=g;}
+  return shape.rise(x,y,d,wet.length?w2:null);
+ };
+}
+
+/**
+ * What uplandFlanks needs of a town, or null for a town that is not upland: its outline's
+ * rings and segments, its water's segments and half widths, and `rise(x, y, d, w)`, the
+ * mountain sides' height at (x, y), `d` metres past the town's edge and `w` from its water
+ * (null without water). A city planned by districts reads d and w from grids instead
+ * (cartovox-city-plan.js flankField).
+ */
+export function flankShape(recipe,footprint,water=[]){
  const s=recipe?.settlement||{};
  if(!uplandPlace(s))return null;
  const rings=(footprint||[]).filter(r=>Array.isArray(r)&&r.length>=3);
@@ -610,11 +633,7 @@ export function uplandFlanks(recipe,footprint,water=[]){
  const wet=segmentsOf((water||[]).map(b=>b.polygon||b.centreline).filter(l=>Array.isArray(l)&&l.length>=2),false);
  const halfWidths=[];
  for(const b of water||[]){const l=b.polygon||b.centreline;if(!Array.isArray(l)||l.length<2)continue;for(let k=0;k<l.length-1;k++)halfWidths.push(b.centreline?(b.width_m||0)/2:0);}
- return (x,y)=>{
-  let d2=Infinity;
-  for(let k=0;k<segs.length;k+=4){const g=segmentGap2(segs,k,x,y);if(g<d2)d2=g;}
-  let d=Math.sqrt(d2);
-  if(rings.some(r=>insideRing(x,y,r)))d=0;
+ const rise=(x,y,d,w2)=>{
   if(d<=FLANK_GAP_M)return 0;
   const u=(d-FLANK_GAP_M)/FLANK_RUN_M,ramp=u<1?smooth(u):1+.35*(u-1);
   const a=Det.atan2(y-cy,x-cx);
@@ -625,13 +644,10 @@ export function uplandFlanks(recipe,footprint,water=[]){
    if(off>Math.PI)off=2*Math.PI-off;
    side*=.2+.8*smooth(off/.6);
   }
-  if(wet.length){
-   let w2=Infinity;
-   for(let k=0,i=0;k<wet.length;k+=4,i++){const g=Math.sqrt(segmentGap2(wet,k,x,y))-halfWidths[i];if(g<w2)w2=g;}
-   side*=smooth((w2-20)/180);
-  }
+  if(w2!==null)side*=smooth((w2-20)/180);
   // Spurs and gullies down the sides.
   const rough=1+.18*valueNoise(salt^0x51,x/180,y/180)+.08*valueNoise(salt^0x52,x/60,y/60);
   return H*side*rough*ramp;
  };
+ return {rings,segs,wet,halfWidths,rise};
 }

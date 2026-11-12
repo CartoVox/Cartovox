@@ -359,6 +359,31 @@ out({farming:veg.farmingFor(mine.header),townSpread:Math.max(...town)-Math.min(.
     assert result['farmWorks'] is None, result
 
 
+def test_a_mountain_city_planned_by_districts_stands_among_mountains_too():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const make=elevation=>city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:61,settlement:{name:'Highhold',population:40000,
+ goods:['silver','wool'],elevation,temperature:5,biome:'mountain',roadBearings:[30,200]}}});
+const look=g=>{
+ const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+ const foot=g.header.plan.footprint,[ex,ey,ew,eh]=g.header.frame.extent,base=g.header.recipe.settlement.elevation;
+ const town=[],rim=[];
+ for(let y=ey+25;y<ey+eh;y+=50)for(let x=ex+25;x<ex+ew;x+=50)(foot.some(r=>veg.pointInRing(x,y,r))?town:rim).push(field.heightAt([x,y])-base);
+ return {districts:g.header.plan.districts.length,plan:g.header.plan.districts.map(d=>d.sha256),footprint:g.header.plan.footprint,
+  townSpread:Math.max(...town)-Math.min(...town),rise:Math.max(...rim)};
+};
+// 1,100 m in the mountains is below the upland line: the same plan on level ground.
+out({high:look(await make(1700)),low:look(await make(1100))});
+""", timeout=300)
+    high, low = result['high'], result['low']
+    # A city of 40,000 at 1,700 m, planned district by district, stood on a level plain to
+    # its sheet's edge. Its plan reads its ground, so the mountain sides are laid past its
+    # footprint once it is planned: the plan is the one level ground gave, the town's own
+    # ground stays level, and the sides rise round it.
+    assert high['districts'] > 1 and high['plan'] == low['plan'] and high['footprint'] == low['footprint']
+    assert high['townSpread'] < 1 and high['rise'] > 100 and low['rise'] < 1, (high['rise'], low['rise'])
+
+
 def test_a_walled_mining_towns_tracks_go_round_to_its_gates():
     result = run("""
 const veg=await import('./web/cartovox-city-art-vegetation.js');
