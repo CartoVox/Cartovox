@@ -194,16 +194,24 @@ function offsetRing(ring,distances,ccw){
    const d=distances[idx]??0;
    return {p:[a[0]+nrm[0]*d,a[1]+nrm[1]*d],e};
   });
-  const out=[];
+  const out=[],drop=[];
   for(let k=0;k<lines.length;k++){
    const prev=lines[(k-1+lines.length)%lines.length],cur=lines[k];
    if(!prev||!cur){out.push(null);continue;}
    const den=cross(prev.e,cur.e);
-   if(Math.abs(den)<1e-7){out.push([(prev.p[0]+cur.p[0])/2,(prev.p[1]+cur.p[1])/2]);continue;}
+   if(Math.abs(den)<1e-7){
+    // Two sides of one street meet at their midpoint. Two opposite sides (the edges
+    // between them collapsed: a strip narrower than its streets) never meet, and the
+    // midpoint put a corner off both offset lines, so a block's side was tagged with a
+    // street it did not run along: the earlier of the two goes, and the next pass
+    // meets the later one with the side before it.
+    if(dot(prev.e,cur.e)<0)drop.push((k-1+lines.length)%lines.length);
+    out.push([(prev.p[0]+cur.p[0])/2,(prev.p[1]+cur.p[1])/2]);
+    continue;
+   }
    const t=cross(sub(cur.p,prev.p),cur.e)/den;
    out.push([prev.p[0]+prev.e[0]*t,prev.p[1]+prev.e[1]*t]);
   }
-  const drop=[];
   for(let k=0;k<out.length;k++){
    const a=out[k],b=out[(k+1)%out.length];
    if(!a||!b){drop.push(k);continue;}

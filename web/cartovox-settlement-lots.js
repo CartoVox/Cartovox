@@ -113,6 +113,17 @@ function straightened(ring){
  return out;
 }
 
+/* A ring without the sides too short to hold a plot's corner (under STUB_M): where two
+   streets meet at a block's corner its ring can turn twice within a metre, and the inset
+   of a ring with such a stub fails, so a three-sided block's houses were cut from one
+   side only (a smithy block's rest: three plots of 400 to 700 m2). The corner that
+   starts the stub goes, so the side before it runs on to the next and keeps its street. */
+const STUB_M=1.5;
+function withoutStubs(ring){
+ const out=ring.filter((p,i)=>dist(p,ring[(i+1)%ring.length])>=STUB_M);
+ return out.length>=3?out:ring;
+}
+
 /* Twice the signed area of a ring (positive when counter-clockwise). */
 function area2(ring){let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-b[0]*a[1];}return s;}
 
@@ -143,7 +154,7 @@ function perimeterSubdivide(block,ward,params,rng){
  // built along every lane, a village was a town's grid of little rows. Their street's
  // pieces are one frontage too: taken one by one, most were too short for a plot.
  const choosy=params.village&&!rows;
- const ring=rows||choosy?straightened(block.ring):block.ring,n=ring.length;
+ const ring=withoutStubs(rows||choosy?straightened(block.ring):block.ring),n=ring.length;
  const best=Math.min(3,Math.max(0,...block.streets.map(s=>s?.cls||0)));
  // A block whose streets in front are only its short ends (a block between the back lane
  // and the next lane in, with no street of its own along it) faces its back lane too: a
@@ -164,7 +175,14 @@ function perimeterSubdivide(block,ward,params,rng){
  if(base<params.minWidth*1.6)return null;
  // Shallower bands where the full depth folds the block's inset: a narrow or pointed
  // block was otherwise cut from one street only and stood blank on its other sides.
- for(const depth of [base,base*.8,base*.62,base*.48].filter((d,i)=>i<2||rows&&d>=Math.max(7,params.minWidth*1.6))){
+ // A three-cornered or pointed block's inset closes up long before four tenths of its
+ // short side: an equilateral block of 1,800 m2 has no inset 18 m in, so it was cut by
+ // the comb into four plots of up to 680 m2. Its last tries are as deep as its own
+ // inscribed circle allows (twice its area over its perimeter, exact for a triangle).
+ let perimeter=0;for(let k=0;k<n;k++)perimeter+=dist(ring[k],ring[(k+1)%n]);
+ const inscribed=Math.abs(area2(ring))/Math.max(1e-9,perimeter);
+ const narrow=[inscribed*.7,inscribed*.55].filter(d=>d<base*.8&&d>=Math.max(7,params.minWidth*1.2));
+ for(const depth of [...[base,base*.8,base*.62,base*.48].filter((d,i)=>i<2||rows&&d>=Math.max(7,params.minWidth*1.6)),...narrow]){
   const offset=insetVariable(ring,ring.map(()=>depth),Math.max(12,params.minArea*.3));
   if(!offset)continue;
   // A clean band: each inner edge runs along one street edge, in the ring's own order.

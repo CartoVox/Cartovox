@@ -230,6 +230,9 @@ const wallOps=works.paintWorks(wallDoc,styles.styleFor('engraved'),'buildings',[
 const gates=works.inferGates(works.wallLines(header)[0],[...view.chunks.values()]);
 const vtt=tiles.areaFeatures({...view,header},[-500,-500,500,500],{doors:true,classes:['buildings']});
 const kinds={};for(const f of vtt.features)kinds[f.properties.kind]=(kinds[f.properties.kind]||0)+1;
+// The doors of the houses alone: a church and a market hall have theirs too.
+const houseIds=new Set(vtt.features.filter(f=>f.properties.kind==='house').map(f=>f.properties.id));
+kinds.houseDoor=vtt.features.filter(f=>f.properties.kind==='door'&&houseIds.has(f.properties.of)).length;
 out({flat:flatOps.some(o=>o.kind==='image'),hill:hillOps.some(o=>o.kind==='image'),contours:hillOps.filter(o=>o.layer===styles.LAYERS.contours).length,
  interval,segments:seg.minor.length+seg.index.length,leftEnds:ends([...left.minor,...left.index]),rightEnds:ends([...right.minor,...right.index]),
  wallKinds:wallOps.map(o=>o.legend).filter(Boolean),gates:gates.length,bridges:works.bridgeList(generated.header).length,
@@ -242,7 +245,8 @@ out({flat:flatOps.some(o=>o.kind==='image'),hill:hillOps.some(o=>o.kind==='image
     assert result['gates'] >= 2
     assert result['bridges'] >= 1
     k = result['vtt']
-    assert k['door'] == k['house'] > 50 and k['gate'] == result['gates'] and k['wall'] >= 1
+    assert k['house'] > 50 and k['house'] - k['houseDoor'] <= k['house'] * .01, k
+    assert k['door'] >= k['houseDoor'] and k['gate'] == result['gates'] and k['wall'] >= 1
 
 
 def test_contours_follow_the_grounds_own_shape_not_a_long_even_slope():

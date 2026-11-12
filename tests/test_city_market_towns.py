@@ -464,6 +464,33 @@ out({rows,placed:g.header.population.placed});
     assert result['placed'] == 3000, result
 
 
+def test_a_three_cornered_block_is_built_round_all_its_streets():
+    """The rest of a market town's smithy block, a three-cornered block of 1,800 m2 with a
+    stub of a side where two lanes met, came out as three house plots of 400 to 700 m2:
+    the all-sides cut found no inset (none exists 18 m into such a block, and the stub
+    broke it at any depth), so the comb cut it from one side. Triangles and stubbed
+    blocks are cut round every street now, and the town's smithy block with them."""
+    result = run("""
+const lots=await import('./web/cartovox-settlement-lots.js'),rng=await import('./web/cartovox-settlement-rng.js'),geom=await import('./web/cartovox-settlement-geom.js');
+const shapes={equilateral:[[0,0],[64,0],[32,55.4]],right:[[0,0],[70,0],[0,52]],stubbed:[[0,0],[64,0],[64.6,.5],[32,55.4]]};
+const rows={};
+for(const [name,ring] of Object.entries(shapes)){
+ const block={id:7,ring,ward:'residential',area:geom.area(ring),streets:ring.map(()=>({cls:2,role:'lane'})),box:geom.orientedBox(ring),dCore:.8};
+ const cut=lots.subdivideBlock(block,rng.streams(11),{});
+ rows[name]={plots:cut.length,fronting:cut.filter(l=>l.frontage).length,largest:Math.max(...cut.map(l=>l.area))};
+}
+const town=await import('./web/cartovox-settlement-town.js');
+const recipe=recipeFor(3000,{seed:15});
+recipe.settlement.walls=false;
+const made=town.planTown(recipe,fill.townOptions(recipe));
+const smithy=made.blocks.filter(b=>b.ward==='smithy'&&b.area>3000).map(b=>made.lots.filter(l=>l.block===b.id&&l.ward==='residential'));
+out({rows,smithy:smithy.map(list=>({houses:list.length,largest:Math.max(...list.map(l=>l.area))}))});
+""", timeout=300)
+    for name, row in result['rows'].items():
+        assert row['plots'] >= 9 and row['fronting'] == row['plots'] and row['largest'] <= 350, (name, row)
+    assert result['smithy'] and all(r['houses'] >= 8 and r['largest'] <= 300 for r in result['smithy']), result
+
+
 def test_a_city_park_is_a_few_hectares_not_a_whole_outer_district():
     result = run("""
 const districts=await import('./web/cartovox-city-districts.js');
