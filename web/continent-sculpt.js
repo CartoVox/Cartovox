@@ -133,6 +133,12 @@
     return Math.max(simulated.step, Math.min(resolving.step, viewed.step));
   }
 
+  /* A disc world's own map: the disc is the world, so its panel never
+     speaks of a region or of the world's edit (docs/design/one-map-shell.md). */
+  function isDisc(open) {
+    return Boolean(open?.info?.disc);
+  }
+
   /* A region's finest simulated cell, km: where its brush starts. */
   function simulatedCellKm(info) {
     const simulated = (info?.steps || []).filter(step => step.kind === 'simulated').pop();
@@ -338,8 +344,22 @@
       if (chip && chip.hidden === shown) chip.hidden = !shown;
     }
 
-    /* What this map is called in the panel's words. */
+    /* What this map is called in the panel's words. A disc is the world:
+       its hidden globe and the region it is are never named. */
     function words(open = current()) {
+      if (isDisc(open)) {
+        return { title: t('Sculpt the disc'), close: t('Close Sculpt the disc'),
+          pending: t('Pending edits to the disc'),
+          measuring: t('Measuring the stroke on the disc…'),
+          staged: t('Staged; Apply rebuilds the disc.'),
+          drawn: t('Drawn here and simulated again with the whole disc.'),
+          updating: t('Updating the disc’s tiles the edit reaches…'),
+          done: t('The disc is up to date.'),
+          move: t('Pick up an island and move it on the disc; Apply simulates the disc again with it.'),
+          moveStaged: t('Staged; Apply moves the land and brings the disc up to date.'),
+          moveMeasuring: t('Measuring the move on the disc…'),
+          drawGroup: t('Draw on the disc') };
+      }
       return open?.region
         ? { title: t('Sculpt the region'), close: t('Close Sculpt the region'),
           pending: t('Pending region edits'),
@@ -350,7 +370,7 @@
           done: t('Both maps are up to date.'),
           move: t('An island the world holds moves as on the World map; one only the region holds moves on the region’s own ground, and its average over each world cell becomes the world’s edit.'),
           moveStaged: t('Staged; Apply moves the land on the world and brings this region up to date.'),
-          moveMeasuring: t('Measuring the move on the region…') }
+          moveMeasuring: t('Measuring the move on the region…'), drawGroup: t('Draw at the world’s detail') }
         : { title: t('Sculpt the continent'), close: t('Close Sculpt the continent'),
           pending: t('Pending continent edits'),
           measuring: t('Measuring the stroke on the continent…'),
@@ -360,7 +380,7 @@
           done: t('Both maps are up to date.'),
           move: t('An island the world holds moves as on the World map; one only the continent holds moves on the continent’s own ground, and its average over each world cell becomes the world’s edit.'),
           moveStaged: t('Staged; Apply moves the land on the world and brings this continent up to date.'),
-          moveMeasuring: t('Measuring the move on the continent…') };
+          moveMeasuring: t('Measuring the move on the continent…'), drawGroup: t('Draw at the world’s detail') };
     }
 
     /* Whether an edit of the world's list was made on the open map. A
@@ -420,7 +440,6 @@
       panel.hidden = true;
       panel.setAttribute('aria-labelledby', 'continent-sculpt-title');
       // The bar's Sculpt button names the panel once there is one to name.
-      el('continent-sculpt-toggle')?.setAttribute('aria-controls', panel.id);
       panel.innerHTML = `
         <div class="continent-sculpt-head">
           <h3 id="continent-sculpt-title">${escapeHtml(t('Sculpt the continent'))}</h3>
@@ -433,7 +452,7 @@
           <div class="continent-sculpt-tools">${toolButtons(PAINT_TOOLS, 'paint')}${unavailableButtons()}</div>
         </fieldset>
         <fieldset class="continent-sculpt-group">
-          <legend>${escapeHtml(t('Draw at the world’s detail'))}</legend>
+          <legend id="continent-sculpt-draw-legend">${escapeHtml(t('Draw at the world’s detail'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons(DRAW_TOOLS, 'draw')}</div>
           <p class="continent-sculpt-hint" id="continent-sculpt-draw-note" hidden></p>
         </fieldset>
@@ -639,12 +658,23 @@
       el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
       if (open) {
         const named = words(open);
+        // A disc has no equator; its middle meridian is a line through the hub.
+        const mirror = el('continent-sculpt-mirror');
+        if (isDisc(open) && settings.mirror === 'equator') settings.mirror = 'off';
+        mirror.querySelector('option[value="equator"]').hidden = isDisc(open);
+        mirror.querySelector('option[value="meridian"]').textContent = isDisc(open)
+          ? t('Across a line through the hub') : t("Across the map's middle meridian");
+        mirror.value = settings.mirror;
         el('continent-sculpt-title').textContent = named.title;
+        el('continent-sculpt-draw-legend').textContent = named.drawGroup;
         panel.querySelector('[data-panel-close]')?.setAttribute('aria-label', named.close);
         el('continent-sculpt-note').textContent = isMove()
           ? named.move
           : isDraw()
           ? named.drawn
+          : isDisc(open)
+          ? t('Painted on the disc’s {cell} cells; Apply simulates the disc again with it.', {
+            cell: cellText(simulatedCellKm(open.info)) })
           : (open.region
             ? t('Painted on the region’s {cell} cells. Its average over each cell above it, and over each world cell, becomes the world’s edit; its full shape stays on the region.', {
               cell: cellText(simulatedCellKm(open.info)) })
@@ -677,6 +707,7 @@
       const record = row.record;
       if (row.island) {
         const area = grouped(row.island.pick.area_km2 || 0, row.island.pick.area_km2 < 100 ? 1 : 0);
+        if (isDisc(current())) return t('Move island: {area} km² on the disc', { area });
         if (row.island.kind === 'world') return t('Move island: {area} km² of the world’s land', { area });
         return row.island.kind === 'continent'
           ? t('Move island: {area} km² on the continent', { area })
@@ -695,6 +726,7 @@
           world: grouped(Math.max(summary.world_raised_m || 0, summary.world_lowered_m || 0), 1),
           cells: grouped(summary.world_cells || 0) };
         const one = summary.world_cells === 1;
+        if (isDisc(current())) return t('{tool}: {fine} m on the disc', values);
         if (record.made_on?.map === 'region') {
           return one ? t('{tool}: {fine} m on the region, {world} m on 1 world cell', values)
             : t('{tool}: {fine} m on the region, {world} m on {cells} world cells', values);
@@ -703,7 +735,8 @@
           : t('{tool}: {fine} m on the continent, {world} m on {cells} world cells', values);
       }
       const spec = DRAW_TOOLS.find(item => item.id === (record.mode || record.feature_type));
-      return t('{tool}, at the world’s detail', { tool: t(spec?.label || 'Edit') });
+      return isDisc(current()) ? t('{tool}, on the disc', { tool: t(spec?.label || 'Edit') })
+        : t('{tool}, at the world’s detail', { tool: t(spec?.label || 'Edit') });
     }
 
     function onInput(event) {
@@ -810,7 +843,7 @@
       // A drawn island's reach is measured on this planet.
       settings.planetRadiusKm = Number(open.info?.frame?.radius_km) || 6371;
       panel.hidden = false;
-      el('continent-sculpt-toggle')?.setAttribute('aria-pressed', 'true');
+      doc.querySelector('[data-world-edit-map]')?.setAttribute('aria-expanded', 'true');
       viewer.stage()?.setAttribute('data-sculpt', 'on');
       sync();
       viewer.draw();
@@ -819,7 +852,7 @@
     function hide() {
       if (panel) panel.hidden = true;
       dropGesture();
-      el('continent-sculpt-toggle')?.setAttribute('aria-pressed', 'false');
+      doc.querySelector('[data-world-edit-map]')?.setAttribute('aria-expanded', 'false');
       viewer.stage()?.removeAttribute('data-sculpt');
       viewer.draw();
     }
@@ -1033,7 +1066,8 @@
           world: grouped(Math.max(body.summary.world_raised_m, body.summary.world_lowered_m), 1),
           cells: grouped(body.summary.world_cells) };
         const one = body.summary.world_cells === 1;
-        say(open.region
+        say(isDisc(open) ? t('{fine} m on the disc when applied', counts)
+          : open.region
           ? (one ? t('{fine} m on the region; {world} m on 1 world cell when applied', counts)
             : t('{fine} m on the region; {world} m on {cells} world cells when applied', counts))
           : (one ? t('{fine} m on the continent; {world} m on 1 world cell when applied', counts)
@@ -1185,7 +1219,10 @@
       held = { kind: body.kind, pick: body, source, target: { ...source }, turn: 0, row: -1,
         ref: body.kind === 'world' ? { lat: at.lat, lon: at.lon } : source,
         sea: seaInk(body.outline_cells) };
-      say(wraps(held)
+      say(isDisc(open)
+        ? t('Picked up an island of {area} km²; drag it to move it', {
+          area: grouped(body.area_km2, body.area_km2 < 100 ? 1 : 0) })
+        : wraps(held)
         ? t('Picked up {area} km² of land that reaches all the way round the world; drag it north, south, east or west, it cannot be turned', { area: grouped(body.area_km2) })
         : body.kind === 'world'
         ? t('Picked up {area} km² of the world’s land; drag it to move it', { area: grouped(body.area_km2) })
@@ -1433,12 +1470,15 @@
         .map(kind => t(`{count} ${kind}`, { count: counts[kind] })).join(' · ') || '—']);
       const made = (review.made_on || []).filter(row => row.map === 'continent' || row.map === 'region');
       if (made.length) {
-        rows.push([t('Made on'), [...new Set(made.map(row => row.name || (row.map === 'region'
-          ? t('Region') : t('Continent {number}', { number: row.number }))))]
-          .map(name => t('the {name} map', { name })).join(' · ')]);
+        // A disc's edits are all made on the disc.
+        rows.push([t('Made on'), isDisc(current()) ? t('the disc')
+          : [...new Set(made.map(row => row.name || (row.map === 'region'
+            ? t('Region') : t('Continent {number}', { number: row.number }))))]
+            .map(name => t('the {name} map', { name })).join(' · ')]);
       }
-      rows.push([t('Maps updated'), (review.maps || [{ map: 'world' }]).map(row => (row.map === 'world'
-        ? t('The world') : t('the {name} map', { name: row.name }))).join(' · ')]);
+      rows.push([t('Maps updated'), isDisc(current()) ? t('the disc')
+        : (review.maps || [{ map: 'world' }]).map(row => (row.map === 'world'
+          ? t('The world') : t('the {name} map', { name: row.name }))).join(' · ')]);
       for (const [label, value] of rows) {
         const line = doc.createElement('div');
         const term = doc.createElement('dt'); term.textContent = label;
@@ -1468,7 +1508,7 @@
         preset: appState().activePreset, active_revision: revision, override_strategy: strategy,
         overrides, rebuild_scope: local && answer !== 'alternative' ? 'local' : 'whole' });
       if (!started.ok) { say(started.body.error || t('The rebuild could not start.')); return false; }
-      say(t('Rebuilding the world with the edit…'));
+      say(isDisc(open) ? t('Rebuilding the disc with the edit…') : t('Rebuilding the world with the edit…'));
       const finished = await new Promise(resolve => {
         if (!bridge().pollGenerationLogs) { resolve(false); return; }
         bridge().pollGenerationLogs(open.worldId, {
@@ -1507,7 +1547,7 @@
         ? post(`${world}/region-maps/${encodeURIComponent(open.region)}/generate`, { level: open.level })
         : post(`${world}/continents/${open.number}/generate`, {}));
       if (!ok) {
-        say(body.error || (open.region ? t('The region map could not be updated.')
+        say(body.error || (isDisc(open) ? t('The disc could not be updated.') : open.region ? t('The region map could not be updated.')
           : t('The continent map could not be updated.')));
         return;
       }
@@ -1542,7 +1582,9 @@
       sync();
       try {
         const many = { count: pending.length };
-        const question = open.region
+        const question = isDisc(open)
+          ? (pending.length === 1 ? t('Apply 1 edit to the disc?') : t('Apply {count} edits to the disc?', many))
+          : open.region
           ? (pending.length === 1 ? t('Apply 1 region edit?') : t('Apply {count} region edits?', many))
           : (pending.length === 1 ? t('Apply 1 continent edit?') : t('Apply {count} continent edits?', many));
         const done = await rebuild(open, overridesOf(pending), 'append', question);
@@ -1590,7 +1632,10 @@
       sync();
       try {
         const { ok, body } = await json(route(open, 'edits'));
-        if (!ok) { say(body.error || t('The world’s edits could not be read.')); return; }
+        if (!ok) {
+          say(body.error || (isDisc(open) ? t('The disc’s edits could not be read.') : t('The world’s edits could not be read.')));
+          return;
+        }
         const overrides = body.overrides || {};
         const nudges = overrides.elevation_nudges || [];
         let last = -1;
@@ -1598,12 +1643,14 @@
           if (madeHere(row, open)) last = index;
         });
         if (last < 0) {
-          say(open.region ? t('No edit made on this region is left to undo.')
+          say(isDisc(open) ? t('No edit made on this disc is left to undo.')
+            : open.region ? t('No edit made on this region is left to undo.')
             : t('No edit made on this continent is left to undo.'));
           return;
         }
         const kept = { ...overrides, elevation_nudges: nudges.filter((_row, index) => index !== last) };
-        await rebuild(open, kept, 'replace', open.region ? t('Undo the last edit made on this region?')
+        await rebuild(open, kept, 'replace', isDisc(open) ? t('Undo the last edit made on this disc?')
+          : open.region ? t('Undo the last edit made on this region?')
           : t('Undo the last edit made on this continent?'));
       } finally {
         busy = false;
