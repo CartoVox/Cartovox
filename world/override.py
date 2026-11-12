@@ -2066,6 +2066,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         clim, climate_zone_report, sand_air_report = solve_climate(
             elev, warm_start=warm_start, land_evaporation=land_evaporation)
         warm_start = land_evaporation = None
+        # Nothing solves from the final climate again: its seasons' moisture
+        # accounting goes before the water is routed on it.
+        clim.release_moisture_accounting()
         round_ground(grid, clim)
         # The final climate returns the soil's evaporation as rain, so it can
         # fill basins the first climate left dry; their overflow, and that of
@@ -2108,6 +2111,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         hyd.elev = final
     else:
         round_ground(grid, clim)
+    clim.release_moisture_accounting()
     climate_coupling = coupling_report(
         grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
     late_cuts = (terrain_repair.get("outlet_incision_after_climate") or {}).get("cut_cells", 0)

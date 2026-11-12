@@ -142,3 +142,20 @@ def test_a_first_solve_is_not_stepped_ahead(first, monkeypatch):
     plain = _solve(grid, cfg, elevation, land)
     for name in cold.seasons:
         assert cold.seasons[name]["precip_raw"].tobytes() == plain.seasons[name]["precip_raw"].tobytes()
+
+
+def test_released_accounting_leaves_every_season_field_the_world_reads():
+    """Once nothing solves from a climate again its moisture accounting goes;
+    what the peoples and the publishing half read of a season stays."""
+    from world.stage_checkpoint import SEASON_READ
+    grid, cfg, elevation, land = _world(iterations=40)
+    climate = _solve(grid, cfg, elevation, land)
+    kept = {name: {key: season[key] for key in SEASON_READ if key in season}
+            for name, season in climate.seasons.items()}
+    assert all(season.get("moisture_state") for season in climate.seasons.values())
+    climate.release_moisture_accounting()
+    for name, season in climate.seasons.items():
+        assert not set(Climate.MOISTURE_ACCOUNTING) & set(season)
+        assert {key: season[key] for key in SEASON_READ if key in season} == kept[name]
+    assert climate._last_moisture_diagnostic is None
+    assert not hasattr(climate, "_last_moisture_state")

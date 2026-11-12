@@ -2535,6 +2535,16 @@ class Climate:
         extrapolate = _initial is not None
         reference_tracers = None
         last_drift = None
+        # The forcing's intermediates are done with: the steps read only the
+        # planes the fused step and the transports were prepared from. Held to
+        # the end of the solve they were some thirty planes a season, about
+        # 0.9 GiB over a Full world's four seasons at once.
+        alat = conv = conv_n = convective = dhe = dhn = div = eddies = None
+        eddy_weight = exchange = front_keep = ice_uptake = mixing = None
+        qsat_air = qsat_column = qsat_ice = recycle = sea_ice = sea_wind = None
+        share = storm = subs = subs_n = suppress = unstable = upslope = None
+        waves = westerly = sunlight = temp = sst = sst_anomaly = pressure = None
+        surface_u = barrier = None
         for it in range(max(0, int(cfg.moisture_iterations))):
             if counting_from is None and (settled_at is not None
                                           or it >= settle_by):
@@ -3358,6 +3368,7 @@ class Climate:
                     _monsoon=season_monsoon(si), _ridge_weakening=ridge_weakening)
                 uu, vv = worker.winds(p, _constants=wind_constants, _barrier=barrier)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
+                uu = vv = None
                 # The moisture rides its own, less turned wind.
                 cu, cv = worker.winds(p, carrier=True, _constants=wind_constants,
                                       _barrier=barrier)
@@ -3695,6 +3706,22 @@ class Climate:
         moisture planes and the storm wander's next state."""
         return {name: list(season.get("moisture_state") or ())
                 for name, season in self.seasons.items()}
+
+    #: Each season's moisture accounting: read by ``run`` and by a later
+    #: solve warm-started from this one (``moisture_states``), never by the
+    #: world built on it (``stage_checkpoint.SEASON_READ``).
+    MOISTURE_ACCOUNTING = ("moisture_state", "precip_source_raw",
+                           "evaporation_raw", "evapotranspiration_raw")
+
+    def release_moisture_accounting(self):
+        """Let go of the seasons' moisture accounting once nothing will solve
+        from this climate again: eight planes a season, held otherwise to the
+        end of the build (256 MiB at Full)."""
+        for season in self.seasons.values():
+            for key in self.MOISTURE_ACCOUNTING:
+                season.pop(key, None)
+        self._last_moisture_diagnostic = None
+        vars(self).pop("_last_moisture_state", None)
 
 
 # ---------------------------------------------------------------------------
