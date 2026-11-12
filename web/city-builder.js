@@ -880,6 +880,15 @@ function offerWorld(){
 function setPopulation(people){
  node('city-population').value=String(people);
  node('city-population-scale').value=String(sliderFromPopulation(people));
+ markPreset();
+}
+/* The size the population is, marked among the presets: a fresh page read
+   3000 beside seven alike buttons, none saying it was a Market town
+   (fresh-eyes walk, Delta V16). */
+function markPreset(){
+ const people=Number(node('city-population').value);
+ const buttons=node('city-population-presets').children;
+ POPULATION_PRESETS.forEach((preset,index)=>buttons[index]?.setAttribute('aria-pressed',String(preset.people===people)));
 }
 for(const preset of POPULATION_PRESETS){
  const button=document.createElement('button');
@@ -898,8 +907,8 @@ for(const preset of POPULATION_PRESETS.filter(p=>p.people<=60000)){
  button.addEventListener('click',()=>{setPopulation(preset.people);node('city-new').requestSubmit();});
  node('city-welcome-sizes').append(button);
 }
-node('city-population-scale').addEventListener('input',()=>{node('city-population').value=String(populationFromSlider(node('city-population-scale').value));});
-node('city-population').addEventListener('input',()=>{node('city-population-scale').value=String(sliderFromPopulation(node('city-population').value));});
+node('city-population-scale').addEventListener('input',()=>{node('city-population').value=String(populationFromSlider(node('city-population-scale').value));markPreset();});
+node('city-population').addEventListener('input',()=>{node('city-population-scale').value=String(sliderFromPopulation(node('city-population').value));markPreset();});
 setPopulation(Number(node('city-population').value));
 
 /* ---- depth: Essentials hides the specialist tools, never the city ------- */

@@ -355,7 +355,8 @@ export function openExportDialog(view,{opener=null}={}){
    if(added.choice)choice.value=added.choice;
   }
   const styleNote=dialog.querySelector('#city-export-style');
-  styleNote.hidden=!!added;
+  // A model or a data file is not drawn in any style (fresh-eyes walk, Delta V16).
+  styleNote.hidden=!!added||kind==='glb'||kind==='geojson';
   styleNote.textContent=t('Drawn in the {style} style, as the map shows it.',{style:t(styleFor(view.style).label)});
   if(added){
    note.textContent=added.note();
