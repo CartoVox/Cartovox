@@ -114,10 +114,10 @@
   text-decoration-color: color-mix(in srgb, var(--warning) 45%, transparent);
   text-decoration-thickness: 1px;
 }
-}
 /* The full word list (web/manuscript-insights.js renderWordList): every
    word with its uses and its spread over the chapters as small bars. */
 .ms-word-controls input[type="search"] { min-width: 180px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; }
 .ms-word-list { max-height: 520px; overflow: auto; }
 .ms-word-table td:nth-child(2) { overflow-wrap: anywhere; }
 .ms-word-spread { display: block; fill: var(--accent); }
+}
