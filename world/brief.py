@@ -366,10 +366,10 @@ DEFAULT_BRIEF: Dict[str, Any] = _default_brief()
 EXAMPLE_THESES = {
     "balanced": (
         "Three continents share one temperate world, divided by a wide "
-        "ocean that only the western peoples have learned to cross. The "
-        "east is an old, dense heartland of river kingdoms; the west is a "
-        "sparse frontier under towering young mountains. The map must show "
-        "the one strait that joins them."),
+        "ocean that only seafarers cross. The east is an old, dense "
+        "heartland of river kingdoms; the west is a wild land under "
+        "towering young mountains. The map must show the one strait that "
+        "joins them."),
     "pangaea": (
         "One great continent, ancient and eroded, with a vast arid interior "
         "that no empire has ever held. Life clings to the fjorded coasts "
@@ -700,7 +700,9 @@ THESIS_CUES = (
      r"rare (?:ocean )?voyages?|half-?legendary (?:lands?|shores?|peoples?)|"
      r"distant cousins across|far-?off peoples?)\b",
      "civilisation.overseas_contact", "distant", Text("distant peoples known by rumour")),
-    (r"\b(empires?|crowded|dense (cities|heartland|old world|river|population)|"
+    # "an old, dense heartland" is one request: the "old," before it is
+    # its evidence too, or the clause before the comma read as not understood.
+    (r"\b(empires?|crowded|(?:old,? )?dense (cities|heartland|old world|river|population)|"
      r"densely (?:populated|settled|peopled)|"
      r"old kingdoms|ancient cities|teeming|packed with cities|"
      r"city-?states?|old and settled|long-?settled|one empire|"
@@ -2173,6 +2175,15 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             unsupported.append(note)
             unsupported_rows.append({"at": found.start(), "evidence": found.group(0),
                                      "label": "", "note": note})
+    # "The map must show ..." is what the advice asks every description to
+    # end on, and the ledger then called it not understood. It is read as
+    # what it is: the author's own test of the finished map. In the ledger
+    # only; it is not a limit of CartoVox's to list among the notes.
+    shown = re.search(r"\b(?:the )?map (?:must|should) show\b", lowered)
+    if shown:
+        unsupported_rows.append({"at": shown.start(), "evidence": shown.group(0), "label": "",
+                                 "note": Text("What the map must show is yours to judge "
+                                              "on the finished map; nothing is set from it.")})
     unsupported.extend(refused_silhouettes)
     unsupported.extend(group_notes)
     unsupported.extend(tilt_notes)
