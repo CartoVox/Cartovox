@@ -1279,6 +1279,25 @@ This note grows as the work lands.
 - After you rename a place or the whole world, its names on the atlas plates
   are redrawn in the background, even if you close the window straight after
   saving, and the redraw finishes on its own.
+- New Overwrite option in Sculpt for Paint land, Paint sea and Add island
+  (also on continent and region maps, for Island). With it on, new land
+  replaces the ground instead of building on it: Paint land and Paint sea
+  set the ground to their Target both ways, so painting land over mountains
+  leaves lowland at the height you chose, and an island is exactly its own
+  shape and heights, with old coast just outside it sunk under the sea and
+  blended back into the old ground further out. Replacing a coast is now one
+  step and one Undo instead of sinking it first and drawing again. Islands
+  placed together from one SVG drawing leave each other standing. It is off
+  unless you tick it, and saved brushes remember it.
+- An island drawn as a polygon, by its corners or from an SVG drawing now
+  starts with Exact shape ticked (this was called Crisp edge), so its coast
+  follows the straight sides and sharp corners you drew. Round islands and
+  rings keep their natural coast unless you tick it. The live preview now
+  draws an exact-shape island's coast along the drawn line at any zoom,
+  instead of a soft round blob, until you Apply.
+- The bar under pending Sculpt edits now has a key for the lines it draws on
+  the map: orange rings ground the edits raise, blue rings ground they
+  lower, and dashed lines are the paths of painted strokes.
 
 ## Render Studio
 
