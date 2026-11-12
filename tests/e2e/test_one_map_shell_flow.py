@@ -117,10 +117,75 @@ def _acts_on_the_map(atlas_page, kind):
         page.locator("#map-view-menu > summary").click()
     page.locator("#btn-map-split").click()
     page.locator("#continent-swipe-grip").wait_for(state="hidden")
-    # The World sheet's own detail and time strip wait on the World map.
-    for name in ("#map-detail-control", "#btn-map-timeline", "#btn-map-hd", "#map-political-layers"):
+    # The World sheet's own detail, time strip and symbols wait on the World map.
+    for name in ("#map-detail-control", "#btn-map-timeline", "#btn-map-hd", "#map-political-layers",
+                 ".map-symbols-control", ".map-symbols-drawing-control"):
         assert page.locator(name).is_hidden(), (kind, name)
     page.locator("#map-view-menu > summary").click()
+
+    # The world's own exports open over the map, which stays open; a disc,
+    # whose world is the disc, does not offer them.
+    page.locator("#btn-export-dropdown").click()
+    world_exports = page.locator('#continent-export-items [data-continent-export="world"]')
+    if kind == "disc":
+        assert world_exports.is_hidden()
+        page.locator("#btn-export-dropdown").click()
+    else:
+        world_exports.click()
+        page.locator("#export-dropdown-menu").wait_for(state="visible")
+        assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()"), kind
+        page.keyboard.press("Escape")
+        page.locator("#export-dropdown-menu").wait_for(state="hidden")
+        assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()"), kind
+    page.locator("#continent-export-items").wait_for(state="hidden")
+
+    # Render Studio draws this map's own sheet, with a live preview.
+    atlas_page.open_world_tool("#btn-open-render")
+    sheet = page.locator("#continent-export")
+    sheet.wait_for(state="visible")
+    assert page.locator("#large-map-start").inner_text() == "Render this sheet", kind
+    assert not page.evaluate("() => document.getElementById('render-studio').open"), kind
+    page.wait_for_function("() => document.getElementById('large-map-preview')?.dataset.state === 'ready'",
+                           timeout=120_000)
+    assert page.locator("#large-map-round").count() == (1 if kind == "disc" else 0), kind
+    page.locator("#large-map-style").select_option("night")
+    page.wait_for_function("() => document.getElementById('large-map-preview')?.dataset.state === 'ready'"
+                           " && document.getElementById('large-map-style').value === 'night'", timeout=120_000)
+    page.locator("[data-large-map-close]").click()
+    sheet.wait_for(state="hidden")
+    assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()"), kind
+
+
+def _shown_on_the_open_map(atlas_page, world_dir, number):
+    """Show on map from the place finder moves the continent map that is open
+    when the place lies on it; the World map behind keeps its camera."""
+    from world import continents as cn
+    from world.continent_features import frame_cell
+    from world.lore_map import build_lore_overlay
+    page = atlas_page.page
+    frame = next(row for row in cn.analyse(str(world_dir))["continents"]
+                 if row["number"] == number)["frames"]["standard"].frame
+    towns = [f for f in build_lore_overlay(str(world_dir), prepare=False)["features"]
+             if f.get("category") in ("capitals", "cities", "settlements", "ports")
+             and frame_cell(frame, float(f["lat"]), float(f["lon"])) is not None]
+    if not towns:
+        return
+    world_zoom = page.evaluate("() => state.mapZoom")
+    before = page.evaluate("() => AtlasContinentMaps.instance.camera()")
+    page.locator("#btn-place-finder").click()
+    page.locator("#continent-find-world").click()
+    page.locator("#place-finder[open]").wait_for(state="visible")
+    page.locator("#finder-query").fill(towns[0]["name"])
+    page.locator("#finder-search").click()
+    row = page.locator("#finder-results .finder-place").first
+    row.wait_for(state="visible", timeout=30_000)
+    row.locator('[data-place-action="map"]').click()
+    page.wait_for_function("""before => {
+      const camera = AtlasContinentMaps.instance.camera();
+      return camera && (camera.cx !== before.cx || camera.scale !== before.scale);
+    }""", arg=before)
+    assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()")
+    assert page.evaluate("() => state.mapZoom") == world_zoom
 
 
 @pytest.mark.viewports('desktop', reason='the four maps are the point; one viewport is enough')
@@ -170,6 +235,7 @@ def _journey(atlas_page):
     assert page.locator("#continent-scope").is_visible()
     assert page.locator("#continent-cells").is_visible()
     _acts_on_the_map(atlas_page, "continent")
+    _shown_on_the_open_map(atlas_page, world_dir, number)
 
     # A region, the same.
     assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", region)
