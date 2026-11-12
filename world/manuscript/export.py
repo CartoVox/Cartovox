@@ -32,6 +32,7 @@ from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
 from .figures import figure_file, figure_options, is_figure_path
 from .book_language import book_language, book_parts, chapter_heading, copyright_text, words
 from . import storage
+from .scenes import split_scenes
 from .suggestions import as_written
 from .storage import _book_dir, _inside, _load_manifest, _novels_root
 
@@ -105,7 +106,8 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
         if manifest["style"].get("chapter_numbers"):
             title = chapter_heading(title, index, book_language(manifest["style"]))
         text = without_title_heading(text.strip(), (row["title"], title))
-        page = {"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n"}
+        page = {"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n",
+                "file": row["file"], "scene_ids": [segment["id"] for segment in split_scenes(text)]}
         # A chapter that opens a Part carries it: every export prints the
         # Part's title page before the chapter, and lists it in Contents.
         if parts[index - 1]:
@@ -724,8 +726,13 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
             parts.append(f"{index}. {page['title']}")
     for page in pages:
         if page.get("part"):
-            parts.extend(["", f"# {_part_line(page['part'])}"])
+            parts.append("")
+            if page["part"].get("image"):
+                parts.extend([_markdown_art(page["part"]["image"]), ""])
+            parts.append(f"# {_part_line(page['part'])}")
         parts.append("")
+        if page.get("image"):
+            parts.extend([_markdown_art(page["image"]), ""])
         parts.append(f"## {page['title']}")
         parts.append("")
         # Chapters are `##`, so a chapter's own headings sit two levels down.
@@ -733,7 +740,44 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
                             _portable(page["markdown"]).rstrip(), flags=re.M))
     for _key, heading, text in _matter(style, "back"):
         parts.extend(["", f"## {heading}", "", text])
+    parts.extend(_arcs_markdown(manifest, pages, code))
     return "\n".join(parts).rstrip() + "\n"
+
+
+def _markdown_art(path: str) -> str:
+    """A heading picture as a Markdown image, relative to the export's folder
+    (renders/manuscript/), in angle brackets so a book folder's spaces hold."""
+    return f"![](<../../{path}>)"
+
+
+#: An arc beat's kind as the Markdown export names it.
+_ARC_KIND_WORDS = {"want": "Want", "need": "Need", "turn": "Turning point", "state": "Where they stand"}
+
+
+def _arcs_markdown(manifest: dict[str, Any], pages: list[dict[str, Any]], code: str) -> list[str]:
+    """The book's character arcs after its last page: a heading per
+    character, then their beats in chapter order, each naming its chapter
+    and scene. The Markdown export is the author's working copy, so the
+    plan travels with the text; the printed formats leave it out."""
+    order = {page.get("file"): index for index, page in enumerate(pages)}
+    people: dict[str, list[tuple[int, int, dict[str, Any]]]] = {}
+    for position, beat in enumerate(manifest.get("character_arcs") or []):
+        if beat.get("chapter") in order:
+            people.setdefault(beat["character"], []).append((order[beat["chapter"]], position, beat))
+    if not people:
+        return []
+    lines = ["", "## " + words("Character arcs", code)]
+    for name, rows in people.items():
+        lines.extend(["", f"### {name}", ""])
+        for at, _position, beat in sorted(rows, key=lambda row: row[:2]):
+            page = pages[at]
+            where = page["title"]
+            if beat.get("scene") in page["scene_ids"]:
+                number = page["scene_ids"].index(beat["scene"]) + 1
+                where = f"{where}, {words('Scene {number}', code, number=number)}"
+            kind = words(_ARC_KIND_WORDS[beat["kind"]], code)
+            lines.append(f"- **{kind}** ({where}): {beat['text']}")
+    return lines
 
 
 # --------------------------------------------------------------------------

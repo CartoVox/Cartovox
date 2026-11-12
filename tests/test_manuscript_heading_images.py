@@ -87,6 +87,33 @@ def test_a_picture_taken_off_the_shelf_is_left_out_not_broken(tmp_path):
     assert "heading-art" not in epub.read("OEBPS/chapter-001.xhtml").decode()
 
 
+def test_the_markdown_export_carries_the_pictures_and_the_character_arcs(tmp_path):
+    world = _world(tmp_path)
+    create_chapter(world, "Book", "Three", markdown="Dawn.\n\n<!-- atlas:scene id=s1 -->\n\nThe ford.\n")
+    _details(world, "One", heading_image="research/Crest.png")
+    _details(world, "Two", part="The Road", part_image="01_relief.png")
+    update_manuscript(world, {"action": "set_planning", "book": "Book", "planning": {"character_arcs": [
+        {"character": "Ilse", "kind": "turn", "text": "She crosses", "chapter": "Three", "scene": "s1"},
+        {"character": "Ilse", "kind": "want", "text": "To find the ferry", "chapter": "One"},
+        {"character": "Oren", "kind": "need", "text": "A home", "chapter": "Two"},
+    ]}})
+    text = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    # Pictures sit above their titles, relative to renders/manuscript/.
+    assert text.index("![](<../../codex/novels/Book/research/Crest.png>)") < text.index("## Chapter 1: One")
+    assert text.index("![](<../../01_relief.png>)") < text.index("# Part I: The Road")
+    # Arcs follow the book, a character at a time, beats in chapter order.
+    arcs = text[text.index("## Character arcs"):]
+    assert arcs.index("### Ilse") < arcs.index("### Oren")
+    assert arcs.index("**Want** (Chapter 1: One): To find the ferry") < arcs.index(
+        "**Turning point** (Chapter 3: Three, Scene 2): She crosses")
+    assert "**Need** (Chapter 2: Two): A home" in arcs
+    # A book without arcs prints no empty section; a picture taken off the shelf is left out.
+    update_manuscript(world, {"action": "set_planning", "book": "Book", "planning": {"character_arcs": []}})
+    update_manuscript(world, {"action": "delete_research", "book": "Book", "file": "Crest.png"})
+    text = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    assert "Character arcs" not in text and "Crest.png" not in text
+
+
 def test_read_and_the_plan_tab_offer_the_pictures():
     read = (ROOT / "web" / "manuscript-read.js").read_text(encoding="utf-8")
     panels = (ROOT / "web" / "manuscript-panels.js").read_text(encoding="utf-8")
