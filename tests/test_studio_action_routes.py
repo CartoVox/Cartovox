@@ -59,8 +59,11 @@ def test_registries_are_unique_governed_and_match_examples():
     # of saved views (4b906d548) is 49; the Sculptor's Erode measure
     # (sculpt-measure) 50; a journey's road rolls and stops on the way
     # (travel/roll, travel/itinerary) 52; Render Studio's Decorate the seas 53;
-    # its live preview's layers (render-studio/preview-layers) 54.
-    assert len(world_patterns) == len(set(world_patterns)) == 54
+    # its live preview's layers (render-studio/preview-layers) 54; the
+    # author's deposit edits (deposits, 6633fe3c8) 55; Render Studio's sheet of
+    # a continent, region or disc map (large-map/preview, 44c30166d) 56.
+    assert len(world_patterns) == len(set(world_patterns)) == 56
+    assert "/api/worlds/{world_id}/deposits" in world_patterns
     assert "/api/worlds/{world_id}/world-tour" in world_patterns
     assert "/api/worlds/{world_id}/city-names" in world_patterns
     assert "/api/worlds/{world_id}/city-ground" in world_patterns
