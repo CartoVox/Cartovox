@@ -1101,11 +1101,14 @@ function frontAngle(boundary,edges){
 }
 
 /* Two families of straight streets, `along` apart one way and `across` the other. */
-function gridLines(centre,angle,R,along,across,rng,{mainEvery=4}={}){
+function gridLines(centre,angle,R,along,across,rng,{mainEvery=4,vary=.22}={}){
  const u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]],out=[];
+ // A planned quarter was laid out by line but let and built in lots of every size: the
+ // gap to the next street is the step give or take `vary` of it (a Roman grid's insulae
+ // stay one size), so its blocks are rectangles of a few sizes rather than one.
  const family=(dir,normal,step,width)=>{
   let k=0;
-  for(let t=-R+rng()*step;t<=R;t+=step,k++){
+  for(let t=-R+rng()*step;t<=R;t+=step*(vary?1-vary+2*vary*rng():1),k++){
    const j=t+(rng()-.5)*step*.08,main=k%mainEvery===0;
    const p=[centre[0]+normal[0]*j,centre[1]+normal[1]*j];
    out.push({pts:[[p[0]-dir[0]*R,p[1]-dir[1]*R],[p[0]+dir[0]*R,p[1]+dir[1]*R]],cls:main?CLASS.TOWN:CLASS.LOCAL,width:main?8:width,role:'street'});
@@ -1115,6 +1118,13 @@ function gridLines(centre,angle,R,along,across,rng,{mainEvery=4}={}){
  family(v,u,along,5);
  return out;
 }
+
+/* How a district's oversize blocks are cut (cartovox-settlement-blocks.js chooseChord):
+   an old quarter's lanes off the middle and off square, so its blocks are of every size
+   and few are rectangles; a planned quarter's square to its streets but off the middle,
+   so its blocks run in rectangles of a few sizes rather than one. */
+const BLOCK_CUT={organic:{offset:.2,skew:1},radial:{offset:.18,skew:.8},mixed:{offset:.16,skew:.6},contour:{offset:.14,skew:.4},
+ grid:{offset:.14,skew:0},insulae:{offset:.08,skew:0},linear:{offset:.14,skew:0},suburb:{offset:.12,skew:.2}};
 
 /* A planSeed archetype's skeleton laid about the district's centre. */
 function seedLines(archetype,centre,angle,R,block,rng){
@@ -1130,7 +1140,7 @@ function patternLines(pattern,{centre,angle,R,blockM2,rng,uphill}){
   case 'organic':return seedLines('organic',centre,angle,R,side*.9,rng);
   case 'radial':return seedLines('radial',centre,angle,R*.95,side*.9,rng);
   case 'linear':return gridLines(centre,angle,R,side*4.2,side*.8,rng,{mainEvery:6});
-  case 'insulae':return gridLines(centre,angle,R,side*1.05,side*1.05,rng,{mainEvery:5});
+  case 'insulae':return gridLines(centre,angle,R,side*1.05,side*1.05,rng,{mainEvery:5,vary:0});
   case 'suburb':return gridLines(centre,angle,R,side*3.4,side*.95,rng,{mainEvery:5});
   case 'contour':{
    const a=Number.isFinite(uphill)?uphill+Math.PI/2:angle;
@@ -1276,6 +1286,11 @@ function housePeople(buildings,spec){
 
 /* The district types that open a market square where their streets meet. */
 const SQUARED=new Set(['old-town','market']);
+/* The patterns laid out by line, whose squares were laid out with them, and the types
+   of district that open one in its middle when laid out so: a civic or a college square,
+   a wealthy quarter's garden square, and one planned residential quarter in two. */
+const PLANNED=new Set(['grid','insulae','linear']);
+const FORMAL=new Set(['market','civic','university','wealthy','residential']);
 
 /**
  * A square's outline: an irregular five to seven sided place about `point`, `half`
@@ -1291,6 +1306,35 @@ export function squareRing(point,half,rng,angle=0){
  return ring;
 }
 
+/*
+ * An old town's place where its streets meet, in one of the shapes such places took: the
+ * many-sided place round a crossing (squareRing), a wedge where a street forks, widest
+ * where the two go their ways, or a street market, the main street widened along its
+ * length for the stalls. Each about the area of a squareRing `half` metres to its sides.
+ */
+export function oldPlace(point,half,rng,angle){
+ const form=rng();
+ if(form<.45)return squareRing(point,half,rng,angle);
+ const u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]];
+ const at=(a,b)=>[Math.round((point[0]+u[0]*a+v[0]*b)*100)/100,Math.round((point[1]+u[1]*a+v[1]*b)*100)/100];
+ if(form<.75){
+  // A wedge: its point up the street the fork leaves, its wide side where the two ways part.
+  const L=half*(1.5+rng()*.3),W=half*(1.15+rng()*.25),lean=(rng()-.5)*.3*W;
+  return [at(-L*.66,lean*.3),at(L*.34,-W),at(L*.4,lean),at(L*.34,W)];
+ }
+ // A street market: long and narrow, its sides bowed out a little at the middle.
+ const L=half*(2.1+rng()*.4),W=half*(.42+rng()*.1),bow=1.12+rng()*.12;
+ return [at(-L,-W*.7),at(0,-W*bow),at(L,-W*.7),at(L,W*.7),at(0,W*bow),at(-L,W*.7)];
+}
+
+/* A planned square: a rectangle square to the quarter's streets, its sides 1 to 1.5 to
+   each other, the area of a square `half` metres to its sides. */
+export function formalSquare(point,half,rng,angle){
+ const aspect=1+rng()*.5,a=half*Math.sqrt(aspect),b=half/Math.sqrt(aspect);
+ const u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]];
+ return [[-a,-b],[a,-b],[a,b],[-a,b]].map(([x,y])=>[Math.round((point[0]+u[0]*x+v[0]*y)*100)/100,Math.round((point[1]+u[1]*x+v[1]*y)*100)/100]);
+}
+
 /**
  * The squares a district opens: the author's (each `size` across) and, in an old town or
  * a market quarter the author gave none, a market square at the district's centre where
@@ -1298,13 +1342,18 @@ export function squareRing(point,half,rng,angle=0){
  * across. Each is {id, point, size, ring}.
  */
 function districtSquares(spec,boundary,centre,angle,s){
- const out=(spec.plazas||[]).map(p=>({...p,ring:squareRing(p.point,p.size/2,s.stream('district.square:'+p.id),angle)}));
- if(out.length||!SQUARED.has(spec.type)||!pointInRing(centre,boundary))return out;
+ // A quarter laid out by line has its squares laid out with it, square to its streets.
+ const planned=PLANNED.has(spec.pattern||'grid');
+ const shape=planned?formalSquare:squareRing;
+ const out=(spec.plazas||[]).map(p=>({...p,ring:shape(p.point,p.size/2,s.stream('district.square:'+p.id),angle)}));
+ const formal=planned&&FORMAL.has(spec.type)&&(spec.type!=='residential'||rngHash(spec.seed>>>0)%2===0);
+ if(out.length||!(SQUARED.has(spec.type)||formal)||!pointInRing(centre,boundary))return out;
  if((spec.water||[]).some(ring=>pointInRing(centre,ring)))return out;
  const population=spec.recipe?.settlement?.population||spec.people||1000;
  const half=Math.min(Math.max(14,10+3.2*Det.log2(Math.max(1,population/1000))),36,Math.sqrt(area(boundary))/6);
  if(half<12)return out;
- const ring=squareRing(centre,half,s.stream('district.square'),angle);
+ const rng=s.stream('district.square');
+ const ring=planned?formalSquare(centre,half,rng,angle):oldPlace(centre,half,rng,angle);
  // Clear of the district's edge, so the square opens on its own streets.
  if(!ring.every(p=>pointInRing(p,boundary)))return out;
  return [{id:'market',point:centre,size:half*2,ring}];
@@ -1404,7 +1453,7 @@ function fillBounded(spec){
  const core=pruneToCore(graph);
  graph=dropEnclosed(core.graph,core.spurs).graph;
  const skip=wet.length?face=>isWetFace(face.ring,wet):null;
- const {faces,diagnostics}=densifyBlocks(graph,blockM2,s.stream('street.densify'),open?2:9,{skip});
+ const {faces,diagnostics}=densifyBlocks(graph,blockM2,s.stream('street.densify'),open?2:9,{skip,cut:BLOCK_CUT[spec.pattern]||BLOCK_CUT.grid});
  const blocks=buildBlocks(graph,faces,{skip}).blocks;
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,{...spec,plazas:squares},centre,shore);

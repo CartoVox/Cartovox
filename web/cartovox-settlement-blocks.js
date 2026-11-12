@@ -10,6 +10,7 @@ import {area, centroid, orientedBox, insetVariable, segmentIntersect, dist, sub,
 import {extractFaces} from './cartovox-settlement-faces.js';
 import {vary, qid} from './cartovox-settlement-rng.js';
 import {CLASS} from './cartovox-settlement-graph.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /**
  * Ward parameters. This table is the visible difference between quarters.
@@ -219,16 +220,21 @@ function splitEdge(graph,e,point){
  * leaves and re-enters the face; joining its first crossing to its last would run
  * outside the face and across other streets, and the blocks either side would overlap.
  */
-function chooseChord(graph,face,rng){
+function chooseChord(graph,face,rng,{offset=0,skew=0}={}){
  const ring=face.ring;
  if(ring.length<4)return null;
  const box=orientedBox(ring),c=centroid(ring);
- const axis=box.axis,cut=[-axis[1],axis[0]];
+ // A cut may land off the middle (`offset`, up to that share of the block's length
+ // either side) and off square (`skew`, up to 14 degrees at 1), so a block is not halved
+ // into two of a size again and again: an old quarter's lanes ran where its owners'
+ // boundaries did, and even a planned quarter's blocks were let in lots of every size.
+ const turn=skew?(rng()-.5)*.5*skew:0;
+ const axis=box.axis,cut=turn?[-(axis[1]*Det.cos(turn)+axis[0]*Det.sin(turn)),axis[0]*Det.cos(turn)-axis[1]*Det.sin(turn)]:[-axis[1],axis[0]];
  const far=Math.max(box.long,box.short)*2;
  // Retry across offsets. A single attempt often lands both hits within a few metres
  // of a corner, and rejecting those outright leaves long blocks undivided.
  for(let attempt=0;attempt<7;attempt++){
-  const spread=attempt===0?0:(rng()-.5)*box.long*.5;
+  const spread=attempt===0?(offset?(rng()-.5)*2*offset*box.long:0):(rng()-.5)*box.long*.5;
   const origin=[c[0]+axis[0]*spread,c[1]+axis[1]*spread];
   const p0=[origin[0]-cut[0]*far,origin[1]-cut[1]*far],p1=[origin[0]+cut[0]*far,origin[1]+cut[1]*far];
   const hits=[];
@@ -267,7 +273,7 @@ function chooseChord(graph,face,rng){
  * Rounds rather than one-at-a-time: face extraction is O(E) and a handful of rounds
  * is far cheaper than re-extracting after every single cut.
  */
-export function densifyBlocks(graph,targetArea,rng,rounds=9,{skip=null}={}){
+export function densifyBlocks(graph,targetArea,rng,rounds=9,{skip=null,cut={}}={}){
  for(let round=0;round<rounds;round++){
   const {faces,diagnostics}=extractFaces(graph);
   if(diagnostics.length)return {faces,diagnostics};
@@ -278,7 +284,7 @@ export function densifyBlocks(graph,targetArea,rng,rounds=9,{skip=null}={}){
   const touched=new Set();
   let cuts=0;
   for(const face of oversize){
-   const chord=chooseChord(graph,face,rng);
+   const chord=chooseChord(graph,face,rng,cut);
    if(!chord)continue;
    if(touched.has(chord.a.edge)||touched.has(chord.b.edge))continue;
    touched.add(chord.a.edge);touched.add(chord.b.edge);
