@@ -87,6 +87,16 @@ def test_finished_job_card_retains_atlas_completeness_without_the_full_output():
     assert 'outputs' not in card
 
 
+def test_a_disc_maps_job_card_says_it_is_the_disc():
+    # The dock reads the subject: "Disc map ready", and no pointer to the
+    # Tools' closer maps a disc world puts away.
+    job = jobs.new_job('world_a', 1, 'balanced', 'start', 'render', kind='region_map')
+    job.update(status='completed', subject='disc')
+    assert jobs.job_card('world_a', job)['subject'] == 'disc'
+    assert 'subject' not in jobs.job_card('world_a', jobs.new_job(
+        'world_a', 1, 'balanced', 'start', 'render', kind='generation'))
+
+
 def _launch(registry, world_id, runner, **overrides):
     spec = JobLaunch(
         world_id=world_id, seed=1, preset="balanced",

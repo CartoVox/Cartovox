@@ -128,6 +128,11 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     }
     if job.get("kind"):
         card["kind"] = job["kind"]
+    # A disc world's map build says "Disc map ready", not "Region map", and
+    # sends no one to the Tools' closer maps a disc does not have
+    # (web/job-presentation.js reads it).
+    if job.get("subject"):
+        card["subject"] = job["subject"]
     atlas_render = (job.get("outputs") or {}).get("atlas_render") or {}
     if "deferred" in atlas_render:
         card["atlas_deferred_count"] = len(atlas_render["deferred"] or [])
