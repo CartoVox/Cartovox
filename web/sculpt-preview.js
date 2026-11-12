@@ -314,6 +314,15 @@
       instruction: 'Click the centre, or hold and drag out to the rim. A caldera moves onto the highest ground within its rim. Keep a lake holds the bowl as it is placed, so the rain can fill it.',
       defaults: {},
     },
+    // A heightmap stamp (world/sculpt_stamp.py): a whole landform, or the
+    // author's own grayscale image, set down on a square round one centre.
+    stamp: {
+      name: 'Stamp', kind: 'shape', controls: ['radius', 'intensity', 'strength', 'hardness', 'stamp'],
+      description: 'Sets down a whole landform at once: a volcano, a caldera, a crater, a mesa, a butte, a fjord, a rift valley, an atoll, a meteor scar, a ridge spur, a dune field or a cirque, or your own grayscale image, where white is the full height and black none. Blend says how it meets the ground: added to it, raised or lowered to its surface, replacing it, or only its raising or cutting part.',
+      instruction: 'Click to set it down, or hold and drag out its size and turn, then move up or down for its height. It shows on the map at once.',
+      intensityLabel: 'Height',
+      defaults: { intensity: 1500, strength: 1, hardness: 0.8 },
+    },
     land: {
       name: 'Add island', kind: 'shape',
       controls: ['island-shape', 'radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
@@ -504,7 +513,8 @@
     return {
       size: controls.includes('radius'),
       height: controls.includes('intensity'),
-      direction: controls.includes('bearing') && !profile.path,
+      // A stamp's drag turns it, a whole turn round (its own Turn control).
+      direction: (controls.includes('bearing') || controls.includes('stamp')) && !profile.path,
       path: Boolean(profile.path),
     };
   }
@@ -584,6 +594,75 @@
     return Number(operation?.radius_km || 0) / CRATER_REACH;
   }
 
+  /* Heightmap stamps (world/sculpt_stamp.py): the built-in shapes and the
+     blends, in the order the Sculptor lists them. */
+  const STAMP_SHAPES = Object.freeze(['volcano', 'caldera', 'crater', 'mesa', 'butte', 'fjord',
+    'rift', 'atoll', 'meteor_scar', 'ridge_spur', 'dune_field', 'cirque']);
+  const STAMP_BLENDS = Object.freeze(['add', 'raise', 'lower', 'replace', 'max', 'min']);
+
+  function isStamp(operation) {
+    return operation?.mode === 'stroke' && operation?.tool === 'stamp';
+  }
+
+  /* An image is kept in a stamp's record at most this many pixels a side
+     (world/sculpt_stamp.MAX_IMAGE_SIDE allows twice it). */
+  const STAMP_IMAGE_SIDE = 128;
+
+  /* The author's own image is refused over these before it is decoded. */
+  const STAMP_IMAGE_MAX_BYTES = 16 * 1024 * 1024;
+  const STAMP_IMAGE_MAX_PX = 8192;
+
+  /** A stamp's `stamp_image` from an image file the author chose: decoded
+      by the browser, reduced to at most STAMP_IMAGE_SIDE pixels a side and
+      read as gray (stampImageRecord). Throws an Error saying why not. */
+  async function readStampImageFile(file, doc) {
+    const say = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+    if (file.size > STAMP_IMAGE_MAX_BYTES) {
+      throw new Error(say('This image is too large to stamp (over 16 MB).'));
+    }
+    let bitmap;
+    try {
+      bitmap = await globalThis.createImageBitmap(file);
+    } catch (error) {
+      throw new Error(say('This file is not an image CartoVox can read.'));
+    }
+    if (Math.max(bitmap.width, bitmap.height) > STAMP_IMAGE_MAX_PX) {
+      bitmap.close?.();
+      throw new Error(say('This image is too large to stamp (over 8,192 pixels a side).'));
+    }
+    const scale = Math.min(1, STAMP_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(2, Math.round(bitmap.width * scale));
+    const height = Math.max(2, Math.round(bitmap.height * scale));
+    const canvas = doc.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    return stampImageRecord(context.getImageData(0, 0, width, height).data, width, height,
+      file.name);
+  }
+
+  /** A stamp's `stamp_image` from canvas pixels (RGBA, `width` x `height`):
+      each pixel's brightness, laid over black where it is transparent, as
+      one byte, top row first. */
+  function stampImageRecord(rgba, width, height, name = '') {
+    const bytes = new Uint8Array(width * height);
+    for (let i = 0; i < bytes.length; i += 1) {
+      const o = i * 4;
+      const light = 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2];
+      bytes[i] = Math.round(light * rgba[o + 3] / 255);
+    }
+    let binary = '';
+    for (let k = 0; k < bytes.length; k += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(k, k + 8192));
+    }
+    const record = { width, height, data: globalThis.btoa(binary) };
+    if (name) record.name = String(name).slice(0, 80);
+    return record;
+  }
+
   function operationForTool(tool, radiusKm, intensityM, bearingDeg, strengthValue,
                             aspectValue, irregularityValue, extra = {}) {
     const radius = Number(radiusKm);
@@ -632,6 +711,24 @@
             ? Math.max(0.05, Math.min(0.9, share)) : 0.3 } : {}),
           keep_lake: Boolean(crater.keepLake), label: 'crater' };
       }
+      case 'stamp': {
+        // One centre (the path is added where it is set down); the image
+        // travels in the record, so the edit stands on its own.
+        const stamp = (extra && extra.stamp) || {};
+        const shape = stamp.shape === 'image' && stamp.image ? 'image'
+          : STAMP_SHAPES.includes(stamp.shape) ? stamp.shape : 'volcano';
+        const turn = Number(stamp.turnDeg);
+        const hardness = Number(stamp.hardness);
+        return { mode: 'stroke', tool: 'stamp', stamp_shape: shape,
+          stamp_blend: STAMP_BLENDS.includes(stamp.blend) ? stamp.blend : 'add',
+          radius_km: Math.max(5, Math.min(1500, radius)),
+          delta_m: (stamp.invert ? -1 : 1) * intensity,
+          bearing_deg: Number.isFinite(turn) ? ((turn % 360) + 360) % 360 : 0,
+          hardness: Number.isFinite(hardness) ? Math.max(0, Math.min(1, hardness)) : 0.8,
+          strength: strength(1),
+          ...(shape === 'image' ? { stamp_image: { ...stamp.image } } : {}),
+          label: 'stamp' };
+      }
       case 'land': {
         // A ring and a crisp edge (world/crisp_coasts.py) are written only
         // when chosen, so a plain island's record is as it always was.
@@ -659,6 +756,7 @@
     if (mode === 'plate_motion') return 'plates';
     if (mode === 'mountain_guide') return 'guide';
     if (isCrater(operation)) return 'lower';
+    if (isStamp(operation)) return Number(operation?.delta_m || 0) >= 0 ? 'raise' : 'lower';
     // A stroke painted on a continent map: drawn as its tool is.
     if (mode === 'fold') {
       const tool = String(operation?.tool || 'raise');
@@ -1152,6 +1250,12 @@
     CRATER_REACH,
     isCrater,
     craterRimKm,
+    STAMP_SHAPES,
+    STAMP_BLENDS,
+    STAMP_IMAGE_SIDE,
+    isStamp,
+    stampImageRecord,
+    readStampImageFile,
     operationKind,
     operationGlyph,
     BUILT_ISLAND_DEFAULT_M,

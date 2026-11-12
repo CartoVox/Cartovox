@@ -3326,15 +3326,17 @@ a { color: inherit; text-decoration: none; }
 }
 .sculpt-target-control input[type=number]:disabled { opacity: .55; }
 .sculpt-target-control .sculpt-inline-check { grid-column: 2 / -1; }
-/* Islands from an SVG drawing: the file and what was read, over the size and turn. */
-.sculpt-svg-islands-file {
+/* Islands from an SVG drawing: the file and what was read, over the size and turn;
+   a stamp's own image likewise. */
+.sculpt-svg-islands-file, .sculpt-stamp-image {
   grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-2);
 }
-.sculpt-control-grid .sculpt-svg-islands-file output, .sculpt-svg-islands-file output {
+.sculpt-control-grid .sculpt-svg-islands-file output, .sculpt-svg-islands-file output,
+.sculpt-control-grid .sculpt-stamp-image output {
   flex: 1 1 100%; min-width: 0; color: var(--ink-2); font-size: var(--text-xs);
   text-align: left; overflow-wrap: anywhere;
 }
-.sculpt-svg-islands-file output:empty { display: none; }
+.sculpt-svg-islands-file output:empty, .sculpt-stamp-image output:empty { display: none; }
 .sculpt-control-grid select {
   width: 100%; min-width: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line);
   border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink);

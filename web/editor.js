@@ -19,6 +19,16 @@ function keepButtonText(feature) {
     : feature?.type === 'lake' ? 'Keep its basin' : 'Keep in place';
 }
 
+/* The stamp's shapes and blends in the Edits list (world/sculpt_stamp.py). */
+const STAMP_SHAPE_NAMES = Object.freeze({
+  volcano: 'Volcano', caldera: 'Caldera', crater: 'Crater', mesa: 'Mesa', butte: 'Butte',
+  fjord: 'Fjord trough', rift: 'Rift valley', atoll: 'Atoll ring', meteor_scar: 'Meteor scar',
+  ridge_spur: 'Ridge spur', dune_field: 'Dune field', cirque: 'Glacial cirque',
+});
+const STAMP_BLEND_NAMES = Object.freeze({
+  add: 'Add', raise: 'Raise to', lower: 'Lower to', replace: 'Replace',
+  max: 'Max (raise only)', min: 'Min (cut only)',
+});
 /* How many of the impact history's craters the Crater tool offers. */
 const CRATER_HISTORY_ROWS = 30;
 
@@ -590,6 +600,24 @@ class MapEditor {
     });
     this.listen(document.getElementById('editor-crater-history-stamp'), 'click',
       () => this.stampHistoryCrater());
+    // A heightmap stamp's shape, blend, turn and image (world/sculpt_stamp.py).
+    const stampTurn = document.getElementById('editor-stamp-turn');
+    const stampChanged = () => {
+      this.setStampTurnDeg(stampTurn?.value);
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+    };
+    ['editor-stamp-shape', 'editor-stamp-blend', 'editor-stamp-invert'].forEach(id =>
+      this.listen(document.getElementById(id), 'change', stampChanged));
+    this.listen(stampTurn, 'input', stampChanged);
+    this.listen(document.getElementById('editor-stamp-image-choose'), 'click', () => {
+      document.getElementById('editor-stamp-image-file')?.click();
+    });
+    this.listen(document.getElementById('editor-stamp-image-file'), 'change', event => {
+      const file = event.target.files?.[0];
+      if (file) this.readStampImage(file);
+      event.target.value = '';
+    });
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
@@ -1187,6 +1215,7 @@ class MapEditor {
     this.toolMemory[tool] = {
       intensity: this.brushIntensityM,
       strength: this.brushStrength,
+      hardness: this.brushHardness,
       target: this.brushTargetM,
       targetAuto: this.brushTargetAuto,
     };
@@ -1202,6 +1231,11 @@ class MapEditor {
     if (intensity !== undefined) this.setBrushIntensityM(intensity, { quiet: true });
     if (strength !== undefined) this.setBrushStrength(strength, { quiet: true });
     if (target !== undefined) this.setBrushTargetM(target, { quiet: true });
+    // A stamp's edge starts nearly hard, so its shape is not faded away;
+    // the other brushes share the Hardness they always have.
+    if (defaults.hardness !== undefined) {
+      this.setBrushHardness(memory.hardness ?? defaults.hardness);
+    }
     // Flatten levels to the Target height unless the author asks for the
     // height where each stroke starts. Defaulting to the start height meant
     // a stroke begun on a range flattened the range to its own height -- a
@@ -1372,6 +1406,8 @@ class MapEditor {
     const craterDepth = document.getElementById('editor-crater-depth-row');
     if (craterDepth) craterDepth.hidden = !controls.has('crater') || this.craterSettings().kind !== 'caldera';
     if (controls.has('crater')) this.loadCraterHistory();
+    const imageOption = document.querySelector('#editor-stamp-shape option[value="image"]');
+    if (imageOption) imageOption.disabled = !this.stampImage;
     const autoTarget = document.getElementById('editor-target-auto')
       ?.closest('.sculpt-inline-check');
     if (autoTarget) autoTarget.hidden = this.activeTool !== 'flatten';
@@ -1518,6 +1554,7 @@ class MapEditor {
       this.brushBearingDeg, this.brushStrength, this.brushAspect,
       this.brushIrregularity, { blend_km: this.brushBlendKm,
         crater: this.craterSettings(),
+        stamp: this.stampSettings(),
         island: { shape: this.islandShape(), crisp: this.islandCrisp() } }) || null;
   }
 
@@ -1548,6 +1585,54 @@ class MapEditor {
       depthShare: Number.isFinite(share) ? share / 100 : 0.3,
       keepLake: document.getElementById('editor-crater-keep-lake')?.checked !== false,
     };
+  }
+
+  /** The Stamp tool's shape, blend, turn, whether it digs, its image and
+      its edge, as its controls stand. */
+  stampSettings() {
+    const turn = Number(document.getElementById('editor-stamp-turn')?.value);
+    return {
+      shape: document.getElementById('editor-stamp-shape')?.value || 'volcano',
+      blend: document.getElementById('editor-stamp-blend')?.value || 'add',
+      turnDeg: Number.isFinite(turn) ? turn : 0,
+      invert: document.getElementById('editor-stamp-invert')?.checked === true,
+      image: this.stampImage || null,
+      hardness: this.brushHardness,
+    };
+  }
+
+  /** The stamp's turn, clockwise from north, a whole turn round. */
+  setStampTurnDeg(value) {
+    const input = document.getElementById('editor-stamp-turn');
+    const number = Number(value);
+    const step = Number(input?.step) || 5;
+    const turn = Number.isFinite(number) ? ((Math.round(number / step) * step) % 360 + 360) % 360 : 0;
+    if (input) input.value = String(turn);
+    const output = document.getElementById('editor-stamp-turn-val');
+    if (output) output.textContent = `${turn}°`;
+    return turn;
+  }
+
+  /** The author's own image for the Stamp tool (AtlasSculptPreview
+      readStampImageFile): kept as gray in the record, so the edit stands
+      on its own. */
+  async readStampImage(file) {
+    const status = document.getElementById('editor-stamp-image-name');
+    const say = text => { if (status) status.textContent = text; };
+    try {
+      this.stampImage = await window.AtlasSculptPreview.readStampImageFile(file, document);
+      this.updateToolControls();
+      const shape = document.getElementById('editor-stamp-shape');
+      if (shape) shape.value = 'image';
+      say(editorText('{name} · {width} × {height} pixels', { name: file.name,
+        width: this.stampImage.width, height: this.stampImage.height }));
+      this.flashFeedback(editorText('Click the map where the image goes'));
+    } catch (error) {
+      say(error.message);
+      this.flashProblem(error.message);
+    }
+    this.updateToolControls();
+    this.refreshImmediatePreview();
   }
 
   /** The world's impact history (world/impact_history.py), read once per
@@ -4299,7 +4384,8 @@ class MapEditor {
           const bearing = geometry.initialBearingDegrees(gesture.anchor, point);
           // The brushes describe an axis, so a drag south-west and a drag
           // north-east mean the same range.
-          if (bearing != null) this.setBrushBearingDeg(((bearing % 180) + 180) % 180);
+          if (bearing != null && this.activeTool === 'stamp') this.setStampTurnDeg(bearing);
+          else if (bearing != null) this.setBrushBearingDeg(((bearing % 180) + 180) % 180);
         }
       }
     } else if (this.gesture.phase === 'node' || this.gesture.phase === 'height') {
@@ -7416,6 +7502,7 @@ class MapEditor {
               : operation.mode === 'island_move'
                 ? `${editorText('Moved island')} · ${this.islandMoveSummary(operation)}`
               : window.AtlasSculptPreview?.isCrater?.(operation) ? this.craterLabel(operation)
+              : window.AtlasSculptPreview?.isStamp?.(operation) ? this.stampLabel(operation)
                 : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
@@ -7833,6 +7920,13 @@ class MapEditor {
       operation.lon = centre.lon;
       operation.path = [{ lat: centre.lat, lon: centre.lon }];
     }
+    if (window.AtlasSculptPreview?.isStamp?.(operation)) {
+      // A stamp is a stroke of one centre too. Its draft gives way to the
+      // edit, and stays away until the pointer moves on.
+      operation.path = [{ lat: operation.lat, lon: operation.lon }];
+      this._stampHeldAt = this._pointerClient ? { ...this._pointerClient } : null;
+      this.live?.dropDraft?.();
+    }
     const label = operation.label || operation.mode || 'terrain edit';
     delete operation.label;
     const prepared = this.recordOperation('elevation_nudges', operation);
@@ -7978,6 +8072,9 @@ class MapEditor {
       } else if (preview.isCrater?.(operation)) {
         button.textContent = `${index + 1} · ${this.craterLabel(operation)}`;
         button.title = editorText('Show the crater');
+      } else if (preview.isStamp?.(operation)) {
+        button.textContent = `${index + 1} · ${this.stampLabel(operation)}`;
+        button.title = editorText('Show the stamp');
       } else if (operation.mode === 'stroke') {
         const toolName = editorText(this.strokeToolName(operation.tool));
         const length = planet && operation.path?.length > 1
@@ -8123,7 +8220,7 @@ class MapEditor {
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
       forest: 'Forest', clearing: 'Clearing', move_island: 'Move island',
-      crater: 'Crater',
+      crater: 'Crater', stamp: 'Stamp',
     })[stroke] || 'Stroke';
   }
 
@@ -8213,6 +8310,51 @@ class MapEditor {
       + this.pathMarkup(preview.footprintSegments(rim, planet, preview.CRATER_REACH), plate,
         'sculpt-footprint is-affected')
       + this.pathMarkup(preview.footprintSegments(rim, planet, 1), plate,
+        'sculpt-footprint is-nominal')
+      + this.markerMarkup(centre, label) + '</g>';
+  }
+
+  /** A stamp's shape, size, blend and height, in the Edits list's words. */
+  stampLabel(operation) {
+    const shape = operation.stamp_shape === 'image'
+      ? (operation.stamp_image?.name || editorText('Your image'))
+      : editorText(STAMP_SHAPE_NAMES[operation.stamp_shape] || 'Volcano');
+    const across = editorDisplayUnit('distance-km', 2 * Number(operation.radius_km || 0), 0);
+    return [editorText('Stamp'), shape, editorText('{size} across', { size: across }),
+      editorText(STAMP_BLEND_NAMES[operation.stamp_blend] || 'Add'),
+      editorDisplayUnit('length-m', Number(operation.delta_m || 0), 0, { sign: true })].join(' · ');
+  }
+
+  /** A stamp: the square it is laid on, turned as it is, and its centre. */
+  stampMarkup(operation, index, plate, options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const geometry = window.AtlasMapGeometry;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const lat = Number(operation.path?.[0]?.lat ?? operation.lat);
+    const lon = Number(operation.path?.[0]?.lon ?? operation.lon);
+    if (!planet || !Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    const image = operation.stamp_shape === 'image' ? operation.stamp_image : null;
+    const longer = image ? Math.max(image.width, image.height) : 1;
+    const ex = image ? image.width / longer : 1;
+    const ey = image ? image.height / longer : 1;
+    const reach = Number(operation.radius_km || 0) * Math.hypot(ex, ey) / planet * 180 / Math.PI;
+    const corner = Math.atan2(ex, ey) * 180 / Math.PI;
+    const turn = Number(operation.bearing_deg || 0);
+    const corners = [corner, 180 - corner, 180 + corner, 360 - corner].map(angle => {
+      const point = geometry.destinationPoint({ lat, lon }, turn + angle, reach);
+      return { lat: point.lat, lon: point.lon };
+    });
+    const classes = ['sculpt-operation', Number(operation.delta_m || 0) >= 0 ? 'is-raise' : 'is-lower',
+      'is-stamp'];
+    if (options.prospective) classes.push('is-prospective');
+    if (operation.enabled === false) classes.push('is-disabled');
+    if (!options.prospective && (this.selectedOperationIndex === index
+        || this.hoverOperationIndex === index)) classes.push('is-selected');
+    const centre = geometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height }, lat, lon);
+    const label = options.prospective ? 'S' : String(index + 1);
+    return `<g class="${classes.join(' ')}">`
+      + this.pathMarkup(preview.footprintSegments({ polygon: corners }, planet, 1), plate,
         'sculpt-footprint is-nominal')
       + this.markerMarkup(centre, label) + '</g>';
   }
@@ -8358,6 +8500,9 @@ class MapEditor {
     operation = this.keptAreaWhereItStands(operation);
     if (preview.isCrater?.(operation)) {
       return this.craterMarkup(operation, index, plate, options);
+    }
+    if (preview.isStamp?.(operation)) {
+      return options.applied ? '' : this.stampMarkup(operation, index, plate, options);
     }
     if (operation.mode === 'stroke') {
       return options.prospective || options.applied ? ''
@@ -8603,6 +8748,37 @@ class MapEditor {
   refreshImmediatePreview() {
     this.syncPreviewOverlay();
     this.renderPreviewSummary();
+    this.scheduleStampDraft();
+  }
+
+  /* A stamp shows on the live ground where it would land, under the
+     pointer and while it is dragged out, before it is set down: the same
+     record the click adds (sculpt-live showDraft). */
+  scheduleStampDraft() {
+    if (this._stampDraftFrame || (!this.live?.draft && this.activeTool !== 'stamp')) return;
+    this._stampDraftFrame = requestAnimationFrame(() => {
+      this._stampDraftFrame = 0;
+      this.syncStampDraft();
+    });
+  }
+
+  syncStampDraft() {
+    if (!this.live?.ready) return;
+    // A stamp just set down: no draft over it until the pointer moves on.
+    const held = this._stampHeldAt;
+    const client = this._pointerClient;
+    if (held && client && Math.hypot(client.x - held.x, client.y - held.y) > GESTURE_MOVE_PX) {
+      this._stampHeldAt = null;
+    }
+    const placing = this.activeTool === 'stamp' && !this._liveHeld
+      && (this.gesture ? ['press', 'sizing', 'height'].includes(this.gesture.phase)
+        : Boolean(this.pointerCoordinate) && !this._stampHeldAt);
+    const draft = placing ? this.prospectiveOperation() : null;
+    if (!draft) {
+      this.live.dropDraft?.();
+      return;
+    }
+    this.live.showDraft?.({ ...draft, path: [{ lat: draft.lat, lon: draft.lon }] });
   }
 
   renderPreviewSummary() {

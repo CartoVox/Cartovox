@@ -56,6 +56,10 @@
     // One centre, measured on the map's own cells like a stroke
     // (world/craters.py); Size is its rim's radius.
     { id: 'crater', label: 'Crater', crater: true },
+    // A heightmap stamp (world/sculpt_stamp.py): one centre, a whole
+    // landform or the author's image on a square round it; Size is from its
+    // middle to each side.
+    { id: 'stamp', label: 'Stamp', stamp: true, height: true },
     // Words for an area, read by the World map's described regions'
     // vocabulary (POST /api/region-brief/reading): its ground words make
     // one dab of the brush they stand for (region_briefs.brush_for), at
@@ -76,6 +80,20 @@
      are shapes of the ground; a wall, a river and a built island are one
      named thing each. */
   const MIRRORED_DRAWINGS = Object.freeze(['range', 'island']);
+  /* The stamp's shapes and blends (world/sculpt_stamp.py), as the World
+     map's Sculptor names them. */
+  const STAMP_SHAPES = Object.freeze([
+    ['volcano', 'Volcano'], ['caldera', 'Caldera'], ['crater', 'Crater'], ['mesa', 'Mesa'],
+    ['butte', 'Butte'], ['fjord', 'Fjord trough'], ['rift', 'Rift valley'],
+    ['atoll', 'Atoll ring'], ['meteor_scar', 'Meteor scar'], ['ridge_spur', 'Ridge spur'],
+    ['dune_field', 'Dune field'], ['cirque', 'Glacial cirque'], ['image', 'Your image'],
+  ]);
+  const STAMP_BLENDS = Object.freeze([
+    ['add', 'Add'], ['raise', 'Raise to'], ['lower', 'Lower to'], ['replace', 'Replace'],
+    ['max', 'Max (raise only)'], ['min', 'Min (cut only)'],
+  ]);
+  /* A stamp's edge: nearly hard, so its own shape is not faded away. */
+  const STAMP_HARDNESS = 0.8;
   /* How far past its rim a crater reaches (world/craters.py REACH). */
   const CRATER_REACH = 1.6;
   /* The world's own records, placed from the continent: points to click
@@ -265,6 +283,7 @@
     let tool = 'raise';
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
+      stampShape: 'volcano', stampBlend: 'add', stampTurn: 0, stampDig: false, stampImage: null,
       islandShape: 'round', crisp: false, planetRadiusKm: 6371,
       // Mirror (the World map's Sculptor's): off, the equator, or the
       // meridian through the middle of the map when it was chosen.
@@ -487,6 +506,21 @@
             <output id="continent-sculpt-depth-value"></output></label>
           <label class="sculpt-inline-check" id="continent-sculpt-lake-field" hidden>
             <input type="checkbox" id="continent-sculpt-keep-lake" checked> <span>${escapeHtml(t('Keep a lake'))}</span></label>
+          <label class="continent-field" id="continent-sculpt-stamp-field" hidden><span>${escapeHtml(t('Shape'))}</span>
+            <select id="continent-sculpt-stamp-shape">${STAMP_SHAPES.map(([id, label]) =>
+              `<option value="${id}">${escapeHtml(t(label))}</option>`).join('')}</select></label>
+          <div class="continent-field" id="continent-sculpt-stamp-image-field" hidden>
+            <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="stamp-image"
+                    title="${escapeHtml(t('A grayscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side.'))}">${escapeHtml(t('Choose an image'))}</button>
+            <input type="file" id="continent-sculpt-stamp-file" accept="image/png,image/*" hidden>
+            <output id="continent-sculpt-stamp-image-name" aria-live="polite"></output></div>
+          <label class="continent-field" id="continent-sculpt-stamp-blend-field" hidden><span>${escapeHtml(t('Blend'))}</span>
+            <select id="continent-sculpt-stamp-blend">${STAMP_BLENDS.map(([id, label]) =>
+              `<option value="${id}">${escapeHtml(t(label))}</option>`).join('')}</select></label>
+          <label class="continent-field" id="continent-sculpt-stamp-turn-field" hidden><span>${escapeHtml(t('Turn (°)'))}</span>
+            <input type="number" id="continent-sculpt-stamp-turn" min="0" max="359" step="5"></label>
+          <label class="sculpt-inline-check" id="continent-sculpt-stamp-dig-field" hidden>
+            <input type="checkbox" id="continent-sculpt-stamp-dig"> <span>${escapeHtml(t('Dig instead'))}</span></label>
           <label class="continent-field" id="continent-sculpt-island-field" hidden><span>${escapeHtml(t('Shape'))}</span>
             <select id="continent-sculpt-island-shape">${Object.entries(ISLAND_SHAPES).map(([id, shape]) =>
               `<option value="${id}">${escapeHtml(t(shape.label))}</option>`).join('')}</select></label>
@@ -648,6 +682,14 @@
       el('continent-sculpt-depth').value = String(Math.round(settings.depthShare * 100));
       el('continent-sculpt-depth-value').textContent = `${Math.round(settings.depthShare * 100)}%`;
       el('continent-sculpt-keep-lake').checked = settings.keepLake;
+      for (const id of ['stamp', 'stamp-image', 'stamp-blend', 'stamp-turn', 'stamp-dig']) {
+        el(`continent-sculpt-${id}-field`).hidden = !spec?.stamp;
+      }
+      el('continent-sculpt-stamp-shape').querySelector('option[value="image"]').disabled = !settings.stampImage;
+      el('continent-sculpt-stamp-shape').value = settings.stampShape;
+      el('continent-sculpt-stamp-blend').value = settings.stampBlend;
+      el('continent-sculpt-stamp-turn').value = String(settings.stampTurn);
+      el('continent-sculpt-stamp-dig').checked = settings.stampDig;
       el('continent-sculpt-island-field').hidden = tool !== 'island';
       el('continent-sculpt-crisp-field').hidden = tool !== 'island';
       el('continent-sculpt-island-shape').value = settings.islandShape;
@@ -694,6 +736,8 @@
             : t('Click the points, then Finish (or press Enter).'))
         : spec?.crater
         ? t('Click the centre; Size is the rim’s radius. A caldera moves onto the highest ground within its rim.')
+        : spec?.stamp
+        ? t('Click where it goes; Size is from its middle to each side. It shows on the map at once.')
         : spec?.describe
         ? ''
 
@@ -756,6 +800,15 @@
         return;
       }
       if (id === 'continent-sculpt-keep-lake') { settings.keepLake = event.target.checked; return; }
+      if (id === 'continent-sculpt-stamp-shape') { settings.stampShape = event.target.value; return; }
+      if (id === 'continent-sculpt-stamp-blend') { settings.stampBlend = event.target.value; return; }
+      if (id === 'continent-sculpt-stamp-dig') { settings.stampDig = event.target.checked; return; }
+      if (id === 'continent-sculpt-stamp-file') {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) readStampImage(file);
+        return;
+      }
       if (id === 'continent-sculpt-island-shape') {
         settings.islandShape = ISLAND_SHAPES[event.target.value] ? event.target.value : 'round';
         gesture = null;
@@ -770,6 +823,10 @@
       if (id === 'continent-sculpt-depth') {
         settings.depthShare = clamp(value, 5, 90) / 100;
         el('continent-sculpt-depth-value').textContent = `${Math.round(value)}%`;
+        return;
+      }
+      if (id === 'continent-sculpt-stamp-turn') {
+        settings.stampTurn = ((Math.round(value) % 360) + 360) % 360;
         return;
       }
       if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
@@ -831,6 +888,24 @@
       else if (action === 'discard') discard();
       else if (action === 'finish') finishDrawing();
       else if (action === 'cancel') { gesture = null; sync(); viewer.draw(); }
+      else if (action === 'stamp-image') el('continent-sculpt-stamp-file')?.click();
+    }
+
+    /* The author's own image for a stamp, read as the World map's Sculptor
+       reads it (AtlasSculptPreview readStampImageFile). */
+    async function readStampImage(file) {
+      const said = el('continent-sculpt-stamp-image-name');
+      try {
+        settings.stampImage = await win.AtlasSculptPreview.readStampImageFile(file, doc);
+        settings.stampShape = 'image';
+        if (said) {
+          said.textContent = t('{name} · {width} × {height} pixels', { name: file.name,
+            width: settings.stampImage.width, height: settings.stampImage.height });
+        }
+      } catch (error) {
+        if (said) said.textContent = error.message;
+      }
+      sync();
     }
 
     function show() {
@@ -931,8 +1006,9 @@
         return true;
       }
       if (!gesture?.paint) return false;
-      // A crater, or a described area, is placed at the one point pressed.
-      if (toolSpec(gesture.tool)?.crater || toolSpec(gesture.tool)?.describe) return true;
+      // A crater, a stamp or a described area is placed at the one point pressed.
+      const placed = toolSpec(gesture.tool);
+      if (placed?.crater || placed?.stamp || placed?.describe) return true;
       const at = point(event);
       if (!at) return true;
       const last = gesture.points[gesture.points.length - 1];
@@ -999,10 +1075,25 @@
 
     /* A painted stroke's edit, as it is measured and as it is painted. */
     function strokeEdit(strokeTool, points) {
+      if (toolSpec(strokeTool)?.stamp) return stampEdit(points[0]);
       return {
         tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
         radius_km: settings.size, hardness: 0.35, strength: settings.strength,
         delta_m: settings.height, target_m: settings.target,
+      };
+    }
+
+    /* A stamp set down at `at`: the record the World map's Stamp tool
+       makes (world/sculpt_stamp.py), its image travelling in it. */
+    function stampEdit(at) {
+      const image = settings.stampShape === 'image' ? settings.stampImage : null;
+      return {
+        tool: 'stamp', path: [{ lat: at.lat, lon: at.lon }], radius_km: settings.size,
+        hardness: STAMP_HARDNESS, strength: settings.strength,
+        delta_m: (settings.stampDig ? -1 : 1) * settings.height,
+        stamp_shape: image ? 'image' : (settings.stampShape === 'image' ? 'volcano' : settings.stampShape),
+        stamp_blend: settings.stampBlend, bearing_deg: settings.stampTurn,
+        ...(image ? { stamp_image: { ...image } } : {}),
       };
     }
 

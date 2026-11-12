@@ -203,6 +203,8 @@
       this.ops = [];
       this.opKeys = [];
       this.stroke = null;
+      // One edit shown where it would land, not yet added (showDraft).
+      this.draft = null;
       // One edit's change for the Change view (compareEdit), or null.
       this.compare = null;
       this.view = 'terrain';
@@ -275,6 +277,7 @@
       this.ops = [];
       this.opKeys = [];
       this.stroke = null;
+      this.draft = null;
       this.lut = null;
       this.colour = null;
       this.cells = null;
@@ -294,6 +297,7 @@
       this.cancelWater();
       this.committed = null;
       this.stroke = null;
+      this.draft = null;
       this.compare = null;
       this.lut = null;
       this.colour = null;
@@ -322,6 +326,8 @@
       const prefix = this.opKeys.length <= keys.length
         && this.opKeys.every((key, index) => key === keys[index]);
       if (prefix && keys.length === this.opKeys.length) return;
+      // A draft stood on the edits as they were; the pointer shows it again.
+      this.dropDraft();
       // Preserve (terrain-scope protection) restores the saved ground over
       // every brush, earlier ones included -- the rebuild gathers all of its
       // caps first -- so appending one is not an append: replay.
@@ -531,9 +537,46 @@
       };
     }
 
-    /** The field the author is looking at, stroke included. */
+    /** The field the author is looking at, stroke or draft included. */
     current() {
-      return this.stroke ? this.stroke.display : this.committed;
+      if (this.stroke) return this.stroke.display;
+      return this.draft ? this.draft.display : this.committed;
+    }
+
+    /* ----- a draft: one edit shown where it would land ----------------- */
+
+    /** Show `op`, a painted record of one centre (a stamp under the pointer
+        or being dragged out), over the pending edits without adding it:
+        only the rows it reaches are worked again. Null takes it away. */
+    showDraft(op) {
+      if (!this.ready || this.stroke) return false;
+      const { grid } = this;
+      const previous = this.draft;
+      let field = previous ? previous.display : null;
+      if (previous?.span) {
+        const [r0, r1] = previous.span;
+        field.set(this.committed.subarray(r0 * grid.w, (r1 + 1) * grid.w), r0 * grid.w);
+      }
+      let span = null;
+      if (op) {
+        if (!field) field = Float64Array.from(this.committed);
+        span = this.engine.applyStroke(grid, field, op);
+        this.engine.restoreProtection(this.sequence, field);
+        this.draft = { display: field, span };
+      } else {
+        this.draft = null;
+      }
+      const dirty = unionSpan(previous?.span || null, span);
+      this.summaryCache = null;
+      if (dirty) {
+        this.markDirty(dirty[0], dirty[1]);
+        this.fieldChanged();
+      }
+      return Boolean(span);
+    }
+
+    dropDraft() {
+      if (this.draft) this.showDraft(null);
     }
 
     /** The field drawn: the saved ground while Before is held. */
