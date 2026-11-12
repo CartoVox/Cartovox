@@ -27,6 +27,8 @@ def test_the_city_tilts_turns_and_saves_a_picture(atlas_page):
     page.wait_for_function('document.getElementById("city-status").textContent.startsWith("Planned ")', timeout=120000)
     page.evaluate(f'(()=>{{const v={BUILDER}.view;v.fit();v.zoomBy(6);}})()')
 
+    # The tilted view is in the map strip's More menu.
+    page.locator('#city-view-more').click()
     page.locator('#city-oblique-open').click()
     page.locator('#city-oblique').wait_for()
     page.wait_for_function(SETTLED, timeout=60000)
@@ -72,4 +74,4 @@ def test_the_city_tilts_turns_and_saves_a_picture(atlas_page):
 
     page.locator('#city-oblique [data-panel-close]').click()
     page.locator('#city-oblique').wait_for(state='detached')
-    assert page.evaluate('document.activeElement.id') == 'city-oblique-open'
+    assert page.evaluate('document.activeElement.id') == 'city-view-more'

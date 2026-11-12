@@ -507,9 +507,32 @@ export class CityView extends EventTarget{
   tilt.setAttribute('aria-haspopup','dialog');
   tilt.addEventListener('click',async()=>{
    const {openObliqueDialog}=await import('./city-oblique.js');
-   openObliqueDialog(this,{opener:tilt});
+   // Focus goes back to the More button: the menu the button sits in has closed.
+   openObliqueDialog(this,{opener:this.moreMenu?.button||tilt});
   });
-  bar.append(label,season,sun,key,places,tilt,exp);
+  // The less-used choices (the season, the sun, the tilted view) fold into a More menu,
+  // so the strip is one row whatever the window: in two rows over the map it hid about
+  // 110 px of the city's top.
+  const menu=document.createElement('div');
+  menu.className='city-view-more';
+  const moreButton=document.createElement('button');
+  moreButton.type='button';moreButton.id='city-view-more';moreButton.className='btn btn-ghost';
+  moreButton.textContent=t('More');moreButton.dataset.i18n='More';
+  moreButton.title=t('The season, the sun and the tilted view');moreButton.dataset.i18nAttrs='title';
+  moreButton.setAttribute('aria-expanded','false');moreButton.setAttribute('aria-controls','city-view-more-items');
+  const items=document.createElement('div');
+  items.id='city-view-more-items';items.className='city-view-more-items';items.hidden=true;
+  items.setAttribute('role','group');items.setAttribute('aria-label',t('More map choices'));items.dataset.i18nAttrs='aria-label';
+  items.append(season,sun,tilt);
+  const openMore=open=>{items.hidden=!open;moreButton.setAttribute('aria-expanded',String(open));};
+  moreButton.addEventListener('click',()=>openMore(items.hidden));
+  // Closed by a click anywhere else, by Escape, and once the tilted view opens.
+  document.addEventListener('pointerdown',event=>{if(!items.hidden&&!menu.contains(event.target))openMore(false);});
+  menu.addEventListener('keydown',event=>{if(event.key==='Escape'&&!items.hidden){openMore(false);moreButton.focus();}});
+  tilt.addEventListener('click',()=>openMore(false));
+  menu.append(moreButton,items);
+  this.moreMenu={button:moreButton,items,open:openMore};
+  bar.append(label,key,places,exp,menu);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
   if(this.toolsHost){bar.classList.add('is-docked');this.toolsHost.append(bar);}
