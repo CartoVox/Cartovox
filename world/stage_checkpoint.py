@@ -260,7 +260,9 @@ KEYS_ONLY = {("Climate", "seasons")}
 #: Never kept: inputs from the world's last output that a later rebuild reads
 #: afresh (see :func:`_fixed_point`).
 NEVER = {("Settlements", "previous_seats"), ("Settlements", "previous_seat_rows"),
-         ("Settlements", "seat_renumbering"), ("Settlements", "previous_capitals")}
+         ("Settlements", "seat_renumbering"), ("Settlements", "previous_capitals"),
+         ("Settlements", "previous_realm"), ("Settlements", "seat_successors"),
+         ("Settlements", "realms_ended"), ("Settlements", "previous_hearths")}
 
 #: Top-level values of the simulated world the second half reads.
 WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "dunes", "nation_brief",

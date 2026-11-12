@@ -494,6 +494,18 @@ class Settlements:
         self.previous_seats = None
         self.previous_seat_rows = None
         self.seat_renumbering = None
+        # The previous world's realm raster (seat index per cell, -1 for
+        # none), on this grid; a realm whose seat is gone takes a new one on
+        # its old ground (`_previous_realm_seats`). Set by the re-simulation.
+        self.previous_realm = None
+        # The previous hearths whose number another hearth now has, by id,
+        # where their capitals stood (name_continuity.fallen_hearths).
+        self.previous_hearths = {}
+        # Previous realm id -> where its new seat stands, for a realm whose
+        # capital moved to another town of its homeland; and the previous
+        # realms the rebuild could not keep, with why.
+        self.seat_successors = {}
+        self.realms_ended = []
         # Route edit id -> the two roles its line's ends resolved to in this
         # rebuild (see _place_route_changes); read by the rebuild's report.
         self.route_change_ends = {}
@@ -1164,6 +1176,9 @@ class Settlements:
         occupied = {cell_of(c) for c in cradles}
         seeds = [(c, True) for c in cradles]
         seated = set()
+        # Pool index -> previous realm id, for the seats a whole rebuild
+        # keeps, and their coarse cells, which no other town takes first.
+        kept, reserved = {}, set()
         # A local rebuild seats the saved realms, in their saved order.
         held_seats = (self.held.seat_records(self.civ) if self.held is not None else None)
 
@@ -1174,7 +1189,7 @@ class Settlements:
                     break
                 cell = cell_of(pool[index])
                 seated.add(index)
-                if cell in occupied:
+                if cell in occupied or (cell in reserved and index not in kept):
                     continue
                 occupied.add(cell)
                 seeds.append((pool[index], False))
@@ -1183,6 +1198,15 @@ class Settlements:
         if held_seats is not None:
             seeds = [(c, index < len(cradles)) for index, c in enumerate(held_seats)]
         else:
+            if self.previous_seats is not None:
+                # The previous world's seats, each still standing or moved to
+                # another town of its homeland. The solve below runs exactly
+                # as it always has -- a rebuild that changed nothing seats
+                # every one of them again and is the world it was -- and any
+                # it did not reach is seated after it.
+                kept = self._previous_realm_seats(pool, len(cradles), minor_limit,
+                                                  cell_of, occupied)
+                reserved = {cell_of(pool[index]) for index in kept}
             seat(range(len(pool)), opening)
         # The drawn-border reading below keys on the seat list, and the seat
         # list grows as the flood learns how much ground it left unruled.
@@ -1270,7 +1294,8 @@ class Settlements:
             if self.previous_seats is not None:
                 from .name_continuity import previous_seat_ids
                 found = previous_seat_ids([c for c, _ in seeds], len(cradles),
-                                          self.previous_seats, g, float(g.radius_km),
+                                          {**self.previous_seats, **self.seat_successors},
+                                          g, float(g.radius_km),
                                           previous_rows=self.previous_seat_rows)
                 for index in range(len(cradles), len(seeds)):
                     ids[index] = found.get(index)
@@ -1392,6 +1417,23 @@ class Settlements:
             reach = np.concatenate([
                 reach, np.full(len(seeds) - before,
                                walk_km * float(np.median(rates)))])
+        if kept:
+            # The previous seats the solve met its share without, seated now
+            # at a pass seat's reach: a realm the author has does not end
+            # because the land was ruled before the count reached it.
+            before = len(seeds)
+            seat([index for index in kept if index not in seated], len(kept))
+            if len(seeds) > before:
+                reach = np.concatenate([
+                    reach, np.full(len(seeds) - len(reach), walk_km * float(np.median(rates)))])
+                owner, dist, absorbed = flood(reach)
+            # A seat that shares a coarse cell with a hearth or another seat
+            # is one capital to the flood: its realm is the one already there.
+            raised = {id(c) for c, _ in seeds}
+            for index, old_id in kept.items():
+                if id(pool[index]) not in raised:
+                    self.seat_successors.pop(old_id, None)
+                    self.realms_ended.append({"id": old_id, "reason": "shared"})
         self.realm_seats = [c for c, _ in seeds]
         self.absorbed_seats = absorbed
 
@@ -1564,12 +1606,117 @@ class Settlements:
             full = np.pad(full, ((0, H - full.shape[0]), (0, W - full.shape[1])), mode="edge")
         return fit_reach(full, self.realm)
 
+    def _previous_realm_seats(self, pool, cradles, limit, cell_of=None, occupied=()):
+        """The candidates that seat the previous world's minor realms again:
+        pool index -> previous realm id, in the previous realms' order.
+
+        ``cell_of`` gives a place's coarse flood cell and ``occupied`` the
+        cells the hearths hold.
+
+        The seat solve picks the strongest towns until the land is ruled, and
+        an edit anywhere moves what "strongest" and "enough" mean: a two-stroke
+        raise over a fifth of the land re-ranked the towns, and two realms
+        holding 4.3% and 1.7% of the territory were not seated again while
+        their capitals still stood. A realm is the author's as much as a
+        name is, so each previous seat is seated whatever the solve picks --
+        the same town where it still stands (within a settlement's reach),
+        else the strongest town on the ground the realm held, where that
+        ground is still land and a town stands on it. Only a realm with
+        neither ends, and says why (``realms_ended``).
+        """
+        from .name_continuity import _cell, pair_settlements, settlement_reach_km
+        g = self.g
+        old = {key: point for key, point in (self.previous_seats or {}).items()
+               if str(key)[:1] == "C" and str(key)[1:].isdigit() and int(str(key)[1:]) > cradles}
+        # A hearth that is a hearth no longer -- its number went to another
+        # hearth's capital -- is a realm all the same, and is seated as one.
+        fallen = dict(getattr(self, "previous_hearths", None) or {})
+        old.update(fallen)
+        if not old or limit <= 0:
+            return {}
+
+        def points(prefix, places):
+            return {f"{prefix}{index}": point for index, place in enumerate(places)
+                    for point in [_cell(g, place.get("row"), place.get("col"))] if point}
+
+        now = points("p", pool)
+        # A seat that is now a hearth's capital is that hearth's city; one the
+        # author took the flag from (feature_edits.apply_realm_removals) stays
+        # down. Both are paired here so neither hands its realm to the next
+        # town along.
+        hearths = points("h", self.civ.cradles)
+        removed = points("x", [c for group in ("secondary", "towns")
+                               for c in getattr(self.civ, group, None) or [] if c.get("no_seat")])
+        reach = settlement_reach_km(g, float(g.radius_km), {"grid_rows": self.previous_seat_rows})
+        paired = pair_settlements(old, {**now, **hearths, **removed}, reach, float(g.radius_km))
+        # Two capitals in one coarse cell are one capital to the flood
+        # (`build_realms`), so a kept town whose cell a hearth or an earlier
+        # kept seat already holds is no seat at all: its realm looks for
+        # another town on its ground, as if its capital were gone.
+        used = set(occupied)
+        found, settled, crowded = {}, set(), set()
+        for new, old_id in sorted(paired.items(), key=lambda item: int(item[1][1:])):
+            if new[:1] != "p":
+                # Now a hearth's capital, a minor realm rules on as that
+                # hearth's realm and under its name (name_continuity.carry).
+                settled.add(old_id)
+                continue
+            cell = cell_of(pool[int(new[1:])]) if cell_of is not None else None
+            if cell is not None and cell in used:
+                crowded.add(old_id)
+                continue
+            used.add(cell)
+            found[old_id] = int(new[1:])
+            settled.add(old_id)
+        homeland = self.previous_realm
+        if homeland is not None and np.shape(homeland) != self.land.shape:
+            homeland = None
+        taken = set(found.values())
+        H, W = self.land.shape
+        for old_id in sorted(old, key=lambda key: int(key[1:])):
+            if old_id in settled:
+                continue
+            if homeland is None:
+                if old_id in crowded:
+                    self.realms_ended.append({"id": old_id, "reason": "shared"})
+                continue
+            ground = (homeland == int(old_id[1:]) - 1) & self.land
+            if not ground.any():
+                self.realms_ended.append({"id": old_id, "reason": "land"})
+                continue
+            # The pool is strongest first: the homeland's best town is its
+            # new capital.
+            successor = next((index for index, place in enumerate(pool) if index not in taken
+                              and ground[min(int(place["row"]), H - 1), min(int(place["col"]), W - 1)]
+                              and (cell_of is None or cell_of(place) not in used)),
+                             None)
+            if successor is None:
+                self.realms_ended.append({"id": old_id,
+                                          "reason": "shared" if old_id in crowded else "town"})
+                continue
+            taken.add(successor)
+            if cell_of is not None:
+                used.add(cell_of(pool[successor]))
+            found[old_id] = successor
+            self.seat_successors[old_id] = now[f"p{successor}"]
+        for old_id in fallen:
+            if old_id in found:
+                # A fallen hearth was never a minor seat: it pairs at its
+                # new seat as a moved one does.
+                self.seat_successors[old_id] = now[f"p{found[old_id]}"]
+        ordered = sorted(found.items(), key=lambda item: int(item[0][1:]))
+        for old_id, _index in ordered[limit:]:
+            # Past the number of realms the author asked for.
+            self.seat_successors.pop(old_id, None)
+        return {index: old_id for old_id, index in ordered[:limit]}
+
     def _keep_seat_numbers(self, realm, seeds, absorbed, cradles):
         """Renumber the minor realms so each still-same seat has its old number."""
         from .name_continuity import seat_order
         natural = [seat for seat, _ in seeds]
-        order = seat_order(natural, cradles,
-                           self.previous_seats, self.g, float(self.g.radius_km),
+        # A realm whose capital moved within its homeland stands at its new seat.
+        previous = {**self.previous_seats, **(getattr(self, "seat_successors", None) or {})}
+        order = seat_order(natural, cradles, previous, self.g, float(self.g.radius_km),
                            previous_rows=getattr(self, "previous_seat_rows", None))
         # Kept so a finished rebuild can ask whether the next one, reading the
         # seats this one saves, would number them the same way

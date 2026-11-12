@@ -2464,6 +2464,34 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         published=published)
 
 
+#: Why a whole rebuild could not seat a previous realm again
+#: (Settlements.realms_ended), as the rebuild log says it.
+REALM_ENDED_REASONS = {
+    "land": "its land is gone",
+    "town": "no town stands on its land",
+    "shared": "its capital now shares ground with another",
+}
+
+
+def _realms_ended_text(ended, names_before: Optional[Mapping[str, Any]]) -> str:
+    """The ended realms by their previous names, each with why."""
+    names = ((names_before or {}).get("names") or {}).get("realms") or {}
+    return ", ".join(f"{names.get(row['id']) or row['id']} ({REALM_ENDED_REASONS[row['reason']]})"
+                     for row in ended)
+
+
+def _saved_realms(out_dir: str, shape) -> Optional[np.ndarray]:
+    """The saved world's realm raster, or None when there is none on this grid."""
+    try:
+        with np.load(os.path.join(out_dir, "world_data.npz")) as saved:
+            if "realm" not in saved.files:
+                return None
+            realm = np.asarray(saved["realm"])
+    except (OSError, ValueError):
+        return None
+    return realm if realm.shape == tuple(shape) else None
+
+
 def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleNamespace:
     """Hearths, towns, the impossible layer, roads and realms on the ground.
 
@@ -2658,6 +2686,11 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
         # The grid they were placed on: an upgrade matches on the coarser one.
         settle.previous_seat_rows = _continuity.previous_grid_rows(names_before)
+        # And the ground each realm held, where a realm whose capital is
+        # gone seats its strongest remaining town.
+        settle.previous_realm = _saved_realms(out_dir, land.shape)
+        settle.previous_hearths = _continuity.fallen_hearths(
+            names_before, (settlement_order or {}).get("pairs") or {}, len(civ.cradles))
     from .stage_checkpoint import cache_dir
     from .transport_routing import SEA_LANE_MEMO
     settle.lane_memo_path = os.path.join(cache_dir(out_dir), SEA_LANE_MEMO)
@@ -2983,7 +3016,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km), names_before),
             settlement_pairs=settlement_order["pairs"], feature_pairs=feature_order["pairs"],
             redraw=redraw, reserve=reserve, spoken=_continuity.carried_tongues(names_before, forge),
-            retongued=_continuity.retongued(names_before, forge))
+            retongued=_continuity.retongued(names_before, forge),
+            # Read past the checkpoint's shell: a rebuild resumed after the
+            # simulation seated no realms, so none moved or ended in it.
+            seat_moves=vars(settle).get("seat_successors"))
+        ended = _realms_ended_text(vars(settle).get("realms_ended") or (), names_before)
+        if ended:
+            step(f"  realms this rebuild could not keep: {ended}")
         if region_order["of"]:
             kept["pairs"]["regions"] = dict(region_order["pairs"])
         held, total = sum(kept["carried"].values()), sum(kept["of"].values())

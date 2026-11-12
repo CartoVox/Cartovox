@@ -1103,6 +1103,29 @@ def seat_order(seats: List[Mapping[str, Any]], cradles: int, previous: Optional[
     return None if order == list(range(len(seats))) else order
 
 
+def fallen_hearths(before: Optional[Mapping[str, Any]],
+                   settlement_pairs: Mapping[str, str], hearths: int) -> Dict[str, List[float]]:
+    """The previous hearths whose number another hearth now has: id -> where its capital stood.
+
+    Capitals keep their order, so a hearth whose capital moved is still its
+    number, wherever it now stands. But when the hearths themselves change --
+    an edit re-ranks the cradles and one stops being a founding hearth -- the
+    next hearth's capital is paired to that number and the old hearth's realm
+    has no number at all: a raise ended Ghuluzbad (2.1% of the land) while its
+    capital stood. It is a realm still, and the realm builder seats it as a
+    minor realm (Settlements.previous_hearths). ``hearths`` is how many
+    there are now: a number past them is gone too.
+    """
+    cities = ((before or {}).get("sites") or {}).get("cities") or {}
+    paired = {old_id for new_id, old_id in settlement_pairs.items()
+              if new_id[:1] == "C" and old_id[:1] == "C"}
+    taken = {new_id for new_id, old_id in settlement_pairs.items()
+             if new_id[:1] == "C" and old_id[:1] == "C" and new_id != old_id}
+    return {key: point for key, point in cities.items()
+            if key[:1] == "C" and key[1:].isdigit() and key not in paired
+            and (key in taken or int(key[1:]) > hearths)}
+
+
 def previous_seat_ids(seats: List[Mapping[str, Any]], cradles: int,
                       previous: Optional[Mapping[str, Any]], grid: Any,
                       radius_km: float = EARTH_KM, *,
@@ -1225,8 +1248,17 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
           redraw: Optional[Callable[[str, str], Optional[Tuple[str, Mapping[str, Any]]]]] = None,
           reserve: Optional[Callable[[Iterable[str]], None]] = None,
           spoken: Optional[Iterable[str]] = None,
-          retongued: bool = False) -> Dict[str, Any]:
+          retongued: bool = False,
+          seat_moves: Optional[Mapping[str, List[float]]] = None) -> Dict[str, Any]:
     """Carry the previous generated names onto ``named`` in place; say what moved.
+
+    ``seat_moves`` (previous realm id -> where its seat stands now) is the
+    realm builder's for a minor realm whose capital was gone and which took
+    another town of its homeland as its seat, and for a hearth that is a
+    hearth no longer and is seated as a minor realm
+    (Settlements.seat_successors): the realm is still the one it was, and
+    pairs at its new seat. A town that seated a minor realm and is now a
+    hearth's capital gives that hearth's realm the minor realm's name.
 
     ``spoken`` is the tongues the rebuilt world names in. A name in a tongue
     it no longer speaks is not carried: an author who forbade Motu, or
@@ -1309,6 +1341,7 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     authored = set((sites.get("authored") or {}).get("cities") or ())
     authored_before = set((old_sites.get("authored") or {}).get("cities") or ())
     pairs: Dict[str, Dict[str, str]] = {"cities": dict(settlement_pairs), "realms": {}, "cultures": {}}
+    seat_at = {tuple(point): key for key, point in (old_sites.get("realm_seats") or {}).items()}
     for new_id, old_id in settlement_pairs.items():
         if new_id not in authored and old_id not in authored_before:
             take("cities", new_id, old_id)
@@ -1318,8 +1351,18 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
             pairs["realms"][new_id] = pairs["cultures"][new_id] = old_id
             for bucket in HEARTH_BUCKETS:
                 take(bucket, new_id, old_id)
+        elif new_id.startswith("C"):
+            # A town that seated a minor realm is a founding hearth's capital
+            # now: the realm rules on as the hearth's, under its own name.
+            seat_id = seat_at.get(tuple((old_sites.get("cities") or {}).get(old_id) or ()))
+            if seat_id:
+                pairs["realms"][new_id] = seat_id
+                take("realms", new_id, seat_id)
     # A minor realm is its seat's.
-    for new_id, old_id in pair_settlements(old_sites.get("realm_seats") or {}, sites.get("realm_seats") or {},
+    old_seats = {key: point for key, point in {**(old_sites.get("realm_seats") or {}),
+                                               **(seat_moves or {})}.items()
+                 if key not in pairs["realms"].values()}
+    for new_id, old_id in pair_settlements(old_seats, sites.get("realm_seats") or {},
                                            settlement_reach, radius_km).items():
         pairs["realms"][new_id] = old_id
         take("realms", new_id, old_id)
@@ -1358,6 +1401,14 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
                and isinstance(name, str)
                and isinstance((old_names.get(bucket) or {}).get(key), str)
                and old_names[bucket][key].casefold() == name.casefold()}
+    # A minor realm is named from its number too: a new seat in an ended
+    # realm's number took its name, and "Shadow of Skarnkarak" stood 6,000 km
+    # from the land it had ruled. A hearth's realm is its capital's, as above.
+    vacated |= {("realms", key) for key, name in (named.get("realms") or {}).items()
+                if key in (sites.get("realm_seats") or {}) and key not in pairs["realms"]
+                and isinstance(name, str)
+                and isinstance((old_names.get("realms") or {}).get(key), str)
+                and old_names["realms"][key].casefold() == name.casefold()}
     redrawn, repeated = 0, 0
     for bucket in ("cities", "realms", *REACH_KM):
         rows = named.get(bucket)
