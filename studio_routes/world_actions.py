@@ -650,7 +650,12 @@ def render_studio_plan(world_dir: str, body: Body
 
 def post_render_studio_plan(_world_id: str, world_dir: str, body: Body,
                             _context: Context) -> JsonResponse:
-    render_plan, error = render_studio_plan(world_dir, body)
+    from world.manifest import shared_reads
+
+    # Its readers parsed the world summary and the map's lore files some
+    # thirty times; inside shared_reads each is parsed once.
+    with shared_reads():
+        render_plan, error = render_studio_plan(world_dir, body)
     if error is not None:
         return error
     return JsonResponse({key: value for key, value in render_plan.items()
@@ -660,21 +665,25 @@ def post_render_studio_plan(_world_id: str, world_dir: str, body: Body,
 def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
                                _context: Context) -> RouteResponse:
     from world import render_studio as render_studio_mod
+    from world.manifest import shared_reads
 
-    _plan, error = render_studio_plan(world_dir, body)
-    if error is not None:
-        return error
-    # Each concurrent composition/background request owns its preview bytes.
-    # No shared file can be overwritten before the HTTP response is sent.
-    try:
-        with tempfile.TemporaryDirectory(prefix="atlas-render-preview-") as scratch:
-            target = os.path.join(scratch, "preview.png")
-            render_studio_mod.preview(world_dir, target, width=1024,
-                                      **render_studio_options(body))
-            with open(target, "rb") as handle:
-                image = handle.read()
-    except (OSError, ValueError) as exc:
-        return JsonResponse(error_body(exc), 400)
+    # The sheet is planned twice, to refuse a bad request and to draw it;
+    # inside shared_reads its files and the map's lore are read once.
+    with shared_reads():
+        _plan, error = render_studio_plan(world_dir, body)
+        if error is not None:
+            return error
+        # Each concurrent composition/background request owns its preview bytes.
+        # No shared file can be overwritten before the HTTP response is sent.
+        try:
+            with tempfile.TemporaryDirectory(prefix="atlas-render-preview-") as scratch:
+                target = os.path.join(scratch, "preview.png")
+                render_studio_mod.preview(world_dir, target, width=1024,
+                                          **render_studio_options(body))
+                with open(target, "rb") as handle:
+                    image = handle.read()
+        except (OSError, ValueError) as exc:
+            return JsonResponse(error_body(exc), 400)
     return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
@@ -691,20 +700,24 @@ def post_render_studio_preview_layers(_world_id: str, world_dir: str, body: Body
     import struct
     import zlib
     from world import render_studio as render_studio_mod
+    from world.manifest import shared_reads
 
-    _plan, error = render_studio_plan(world_dir, body)
-    if error is not None:
-        return error
-    only = body.get("only")
-    if only is not None and (not isinstance(only, list) or len(only) > 64
-                             or any(not isinstance(item, str) for item in only)):
-        return JsonResponse(error_body(Text("Name the preview layers to draw as a list.")), 400)
-    deflate = body.get("encoding") == "deflate"
-    try:
-        header, sheets = render_studio_mod.preview_layers(
-            world_dir, width=1024, only=only, **render_studio_options(body))
-    except (OSError, ValueError) as exc:
-        return JsonResponse(error_body(exc), 400)
+    # The sheet is planned twice, to refuse a bad request and to draw it;
+    # inside shared_reads its files and the map's lore are read once.
+    with shared_reads():
+        _plan, error = render_studio_plan(world_dir, body)
+        if error is not None:
+            return error
+        only = body.get("only")
+        if only is not None and (not isinstance(only, list) or len(only) > 64
+                                 or any(not isinstance(item, str) for item in only)):
+            return JsonResponse(error_body(Text("Name the preview layers to draw as a list.")), 400)
+        deflate = body.get("encoding") == "deflate"
+        try:
+            header, sheets = render_studio_mod.preview_layers(
+                world_dir, width=1024, only=only, **render_studio_options(body))
+        except (OSError, ValueError) as exc:
+            return JsonResponse(error_body(exc), 400)
     parts = []
     offset = 0
     for entry, sheet in zip(header["layers"], sheets):

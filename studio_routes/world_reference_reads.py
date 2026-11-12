@@ -325,9 +325,13 @@ def get_campaign_starters(_world_id: str, world_dir: str, _query: Query,
                           _params: Mapping[str, str]) -> JsonResponse:
     """The starter campaigns this world can make (world/campaign_starters.py)."""
     from world.campaign_starters import previews
+    from world.manifest import shared_reads
 
     try:
-        return JsonResponse(previews(world_dir))
+        # Each starter's date read the world's calendars and cultures again,
+        # parsing the summary ten times (0.5 s at Quick, on every world open).
+        with shared_reads():
+            return JsonResponse(previews(world_dir))
     except (OSError, KeyError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
 

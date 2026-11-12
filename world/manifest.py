@@ -561,6 +561,23 @@ def shared_reads(names: Optional[Iterable[str]] = None, *, frozen: bool = False)
         _shared.frozen = False
 
 
+def shared_value(key: Any, build: Any) -> Any:
+    """``build()``, made once per ``key`` inside a :func:`shared_reads` scope.
+
+    For a reading derived from many saved files that one request needs more
+    than once: Render Studio's preview plans its sheet twice, and each plan
+    gathered the map's lore (a second each at Quick). Outside a scope it is
+    built every time. Readers share the value and must only read it.
+    """
+    cache = getattr(_shared, "cache", None)
+    if cache is None:
+        return build()
+    slot = ("value", key)
+    if slot not in cache:
+        cache[slot] = build()
+    return cache[slot]
+
+
 def _read_only(*_args, **_kwargs):
     raise TypeError("This saved document is shared between requests and is "
                     "read-only; copy the part you change (dict(...), list(...) "

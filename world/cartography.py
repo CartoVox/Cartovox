@@ -6,6 +6,7 @@ All coordinates in the drawing helpers are absolute sheet pixels before tiling.
 from __future__ import annotations
 
 import math
+import os
 import re
 
 import numpy as np
@@ -1055,8 +1056,12 @@ def lore_overlay(source):
     """Reuse the authoring catalogue; do not infer roads or landmark locations."""
     if not hasattr(source, "cartography_lore"):
         from .lore_map import build_lore_overlay
+        from .manifest import shared_value
         try:
-            source.cartography_lore = build_lore_overlay(source.world_dir)
+            # Once per request: a preview plans its sheet twice.
+            source.cartography_lore = shared_value(
+                ("lore_overlay", os.path.realpath(source.world_dir)),
+                lambda: build_lore_overlay(source.world_dir))
         except FileNotFoundError:
             source.cartography_lore = {"features": [], "routes": []}
     return source.cartography_lore
