@@ -751,7 +751,9 @@
       fill();
       if (calendars.worldId === state.activeWorldId || calendars.pending === state.activeWorldId || !state.activeWorldId) return;
       const worldId = calendars.pending = state.activeWorldId;
-      request(`/api/worlds/${encodeURIComponent(worldId)}/calendars`).then(response => response.json()).then(body => {
+      // After the opening world's map picture (app-library.js worldMapShown).
+      Promise.resolve(state.worldMapShown).then(() => request(`/api/worlds/${encodeURIComponent(worldId)}/calendars`))
+        .then(response => response.json()).then(body => {
         if (calendars.pending !== worldId) return;
         const say = globalThis.AtlasInterfaceLanguage?.say;
         Object.assign(calendars, {worldId, pending: null, rows: (body.calendars || []).map(row => {

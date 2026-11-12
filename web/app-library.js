@@ -166,6 +166,23 @@
         return open.promise;
       }
 
+      /* Resolves once the open world's map picture is decoded, or after
+         ``limit`` ms (a region world opens on its region; a picture can
+         fail). */
+      function mapPictureShown(worldId, limit) {
+        const image = document.getElementById('active-map-img');
+        const source = image?.getAttribute('src') || '';
+        if (!image || !source.includes(`/worlds/${worldId}/`)
+            || (image.complete && image.naturalWidth > 0)) return Promise.resolve();
+        return new Promise(resolve => {
+          const heard = new AbortController();
+          const done = () => { heard.abort(); clearTimeout(timer); resolve(); };
+          const timer = setTimeout(done, limit);
+          image.addEventListener('load', done, { signal: heard.signal });
+          image.addEventListener('error', done, { signal: heard.signal });
+        });
+      }
+
       async function openWorldNow(worldId, options = {}) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
@@ -182,6 +199,11 @@
         const grid = listed?.manifest?.resolved_config || {};
         const large = Number(grid.width) * Number(grid.height) >= LARGE_WORLD_CELLS;
         let opened = false;
+        // Reads for panels out of sight (the Campaign tab's starters and
+        // calendars) wait for this, so the map picture is not queued
+        // behind them on the server's one interpreter.
+        let mapShown = () => {};
+        state.worldMapShown = new Promise(resolve => { mapShown = resolve; });
         return actions.trackWork(async () => {
           try {
             // The world's own record is asked for while its workspace's
@@ -270,6 +292,10 @@
               state.activeLayer = null;
             }
             await actions.loadMapCatalog();
+            // The map picture first. Asked for beside the panels' reads it
+            // waited on them: a Full world's first map took 6-11 s cold.
+            await mapPictureShown(world.id, 2500);
+            mapShown();
             // Each panel reads its own route and renders only itself, so they
             // are asked for together: one after another, a world opened in
             // the sum of five server answers rather than the longest of them.
@@ -320,6 +346,7 @@
             }
             actions.renderCapabilityTour();
           } catch (err) {
+            mapShown();
             console.error('Failed to load world into studio:', err);
             // Say so where the author is looking. The world switcher and the
             // command palette close as they call this, so a refusal ("still

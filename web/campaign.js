@@ -1510,7 +1510,10 @@ function loadCampaignStarters(force = false) {
   // and asking again from there asked again forever (55 requests a minute).
   if (!force && campaignStarters.worldId === worldId
       && (campaignStarters.rows || campaignStarters.pending || campaignStarters.error)) return;
-  const job = request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns/starters`).then(async response => {
+  // Drawn under the hidden Campaign tab as a world opens: asked for once
+  // its map is on screen (app-library.js), not beside the map's picture.
+  const job = Promise.resolve(state.worldMapShown).then(() =>
+    request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns/starters`)).then(async response => {
     const result = await response.json();
     if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error) ?? result.error);
     return result.starters || [];
