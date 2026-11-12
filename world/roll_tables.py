@@ -14,6 +14,9 @@ from .manifest import atomic_write_json, read_json
 from .roll_table_templates import KINDS, SEASONS, WORLD_KINDS, prompts, world_prompts
 
 FILE = 'roll_tables.json'
+#: A table of names sent from the name forge (web/name-forge.js): its scope
+#: is the tongue the names were made in, with no ground under it.
+NAMES_KIND = 'names'
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TABLES = 100
 MAX_ROWS = 100
@@ -89,11 +92,14 @@ def read(world_dir):
         row['title'] = text(row.get('title'), 160, 'Table title')
         row['notes'] = text(row.get('notes', ''), 4000, 'Table notes', False)
         row['entries'] = entries(row.get('entries'))
-        if row.get('kind') not in KINDS or not isinstance(row.get('scope'), dict) or not isinstance(row['scope'].get('name'), str):
+        if (row.get('kind') not in KINDS and row.get('kind') != NAMES_KIND) or not isinstance(row.get('scope'), dict) \
+                or not isinstance(row['scope'].get('name'), str):
             raise ValueError('Roll tables need a valid kind and saved scope')
         scope = row['scope']
         text(scope.get('id'), 120, 'Scope identity')
         text(scope['name'], 200, 'Scope name')
+        if row['kind'] == NAMES_KIND:
+            continue
         biomes = scope.get('biomes')
         places = scope.get('places')
         if not isinstance(biomes, list) or not 1 <= len(biomes) <= len(BIOMES) or type(scope.get('cells')) is not int or scope['cells'] < 1:
@@ -197,10 +203,31 @@ def describe(world_dir, include_scopes=True):
 def update(world_dir, command):
     with LOCK:
         value = read(world_dir)
-        if type(command.get('revision')) is not int or command['revision'] != value['revision']:
-            raise Conflict('Roll tables changed in another window. Your draft is kept; reload before saving again.')
         action = command.get('action')
-        if action == 'generate':
+        # A table of forged names is only ever added, so it needs no revision:
+        # it cannot write over a table another window changed.
+        if action != 'from_names' and (type(command.get('revision')) is not int or command['revision'] != value['revision']):
+            raise Conflict('Roll tables changed in another window. Your draft is kept; reload before saving again.')
+        if action == 'from_names':
+            if len(value['tables']) >= MAX_TABLES:
+                raise ValueError('A world supports up to 100 roll tables')
+            names = command.get('names')
+            if not isinstance(names, list) or not names:
+                raise ValueError('Send at least one name')
+            rows = []
+            for row in names[:MAX_ROWS]:
+                name = text(row.get('name') if isinstance(row, dict) else row, 200, 'Name')
+                meaning = text(row.get('meaning') or '', 200, 'Meaning', False) if isinstance(row, dict) else ''
+                rows.append({'text': f'{name} — “{meaning}”' if meaning else name, 'weight': 1})
+            label = text(command.get('tongue_label') or 'Names', 120, 'Tongue')
+            value['tables'].append({
+                'id': secrets.token_hex(8), 'kind': NAMES_KIND,
+                'title': text(command.get('title') or f'{label} names', 160, 'Table title'),
+                'scope': {'id': text(f"tongue:{command.get('tongue') or 'any'}", 120, 'Scope identity'), 'name': label,
+                          'biomes': [], 'places': [], 'cells': 0},
+                'notes': '', 'entries': entries(rows),
+                'source_revision': (read_json(str(Path(world_dir) / 'world.json'), {}) or {}).get('active_revision')})
+        elif action == 'generate':
             if len(value['tables']) >= MAX_TABLES:
                 raise ValueError('A world supports up to 100 roll tables')
             kind = command.get('kind')
@@ -237,7 +264,7 @@ def update(world_dir, command):
                 table['notes'] = text(command.get('notes', ''), 4000, 'Table notes', False)
                 table['entries'] = entries(command.get('entries'))
         else:
-            raise ValueError('Choose generate, save or delete')
+            raise ValueError('Choose generate, from_names, save or delete')
         value['revision'] += 1
         if len((json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode('utf-8')) > MAX_BYTES:
             raise ValueError('Roll tables exceed 8 MiB')

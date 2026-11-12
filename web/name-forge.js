@@ -114,6 +114,7 @@
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-again" data-i18n="New batch, keep locked">${escape(t('New batch, keep locked'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-copy" data-i18n="Copy">${escape(t('Copy'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-csv" data-i18n="Download CSV">${escape(t('Download CSV'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="name-forge-table" title="${escape(t('Make a roll table of these names, one result each, for the campaign'))}" data-i18n="Send to a roll table">${escape(t('Send to a roll table'))}</button>
         </div>
         <ol class="name-forge-list" id="name-forge-list"></ol>
       </div>
@@ -124,6 +125,7 @@
     node('name-forge-again').addEventListener('click', () => run({ fresh: false }));
     node('name-forge-copy').addEventListener('click', copy);
     node('name-forge-csv').addEventListener('click', download);
+    node('name-forge-table').addEventListener('click', event => sendToTable(event.currentTarget));
     node('name-forge-list').addEventListener('click', event => {
       const lock = event.target.closest?.('[data-forge-lock]');
       if (lock) { toggleLock(Number(lock.dataset.forgeLock)); return; }
@@ -297,6 +299,32 @@
     }
   }
 
+  /* The batch on screen as a roll table (world/roll_tables.py), each name
+     one result with its meaning, titled for its tongue and kind. */
+  async function sendToTable(button) {
+    if (!view?.rows.length) return null;
+    const label = view.result?.tongue_label || '';
+    const title = `${label} ${t(view.result?.kind_label || 'Names')}`.trim();
+    if (button) button.disabled = true;
+    status(t('Making the roll table…'));
+    try {
+      const response = await view.fetch(`/api/worlds/${encodeURIComponent(view.worldId)}/roll-tables`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'from_names', title, tongue: view.result?.tongue || '', tongue_label: label,
+          names: view.rows.map(row => ({ name: row.name, meaning: row.meaning || '' })) }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || t('The roll table could not be made.'));
+      status(t('“{title}” is a roll table of {count} names now, under Campaign → Roll tables.', { title, count: view.rows.length }));
+      return body;
+    } catch (error) {
+      status(error.message);
+      return null;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function makePage(index, button) {
     const row = view?.rows[index];
     if (!row) return;
@@ -350,5 +378,5 @@
     } else install(globalThis.document);
   }
 
-  return { open, install, forgeUrl, fileUrl, queryFor, merge, plainText };
+  return { open, install, forgeUrl, fileUrl, queryFor, merge, plainText, sendToTable };
 }));

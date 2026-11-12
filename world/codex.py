@@ -277,7 +277,8 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     # 5. Trade_and_Economy.md
     _write_trade(generated_dir, world_name, lore.get("trade", {}), lore.get("markets") or [],
                  cities=(stats.get("names") or {}).get("cities") or {},
-                 town_specialties=lore.get("town_specialties") or {})
+                 town_specialties=lore.get("town_specialties") or {},
+                 coins=_realm_coins(out_dir, lore, stats, presentation["detailed_realms"]))
 
     # 6. Story_Hooks.md
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []),
@@ -1174,8 +1175,34 @@ def _write_religions(codex_dir: str, world_name: str, religions: list,
         f.write("\n".join(lines))
 
 
+#: The realms whose coins the Trade page names, at most (each is forged in its tongue).
+CODEX_COIN_REALMS = 24
+
+
+def _realm_coins(world_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
+                 realms: list) -> list:
+    """Each detailed realm's coins (world/coinage.py), highest first:
+    ``[{"realm", "coins": [{"name", "metal", "of_next", "next"}]}]``."""
+    from .coinage import coinage
+    out = []
+    for realm in realms[:CODEX_COIN_REALMS]:
+        if not isinstance(realm, dict) or not realm.get("id"):
+            continue
+        try:
+            struck = coinage(world_dir, str(realm["id"]), summary=stats, lore=lore)
+        except (LookupError, OSError, ValueError, KeyError, TypeError):
+            continue
+        coins = struck.get("coins") or []
+        out.append({"realm": realm.get("name") or realm["id"], "coins": [
+            {"name": coin["name"], "metal": coin["metal"], "of_next": coin.get("of_next"),
+             "next": coins[index + 1]["name"] if index + 1 < len(coins) else None}
+            for index, coin in enumerate(coins)]})
+    return out
+
+
 def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | None = None,
-                 cities: dict | None = None, town_specialties: dict | None = None):
+                 cities: dict | None = None, town_specialties: dict | None = None,
+                 coins: list | None = None):
     lines = [f"# Trade, Resources, and Economy", ""]
     currency = lore_value(trade, "currency_system")
     if currency is not None:
@@ -1186,6 +1213,16 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
             "connections and goods?",
             "",
         ])
+    # The coins each realm strikes, by name, from its own metals.
+    if coins:
+        lines.append("**Coins**:")
+        for row in coins:
+            said = " · ".join(
+                f"{coin['name']} ({coin['metal']}"
+                + (f", {coin['of_next']} {coin['next']}" if coin.get("of_next") and coin.get("next") else "")
+                + ")" for coin in row["coins"])
+            lines.append(f"- **{row['realm']}**: {said}")
+        lines.append("")
 
     resources = trade.get("resources", [])
     if resources:
