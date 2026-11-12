@@ -139,10 +139,11 @@
      of 6.65 km cells at 48 S); it is looked for from HANDOFF_CELL_PX, where
      the 16x refinement starts, and taken at HANDOFF_LATEST_CELL_PX (where
      the 32x one starts) if the continent's description has not come. The
-     map fades in (and out on the way back) over this long, laid into the
-     World map's projection by a mesh of cells about HANDOFF_MESH_PX wide,
-     and eases into its own projection over HANDOFF_RELAX_MS; zoomed out
-     this much past where it took over, the
+     map fades in at once (and out on the way back) over this long, laid
+     into the World map's projection by a mesh of cells about
+     HANDOFF_MESH_PX wide with the World map showing through until its
+     tiles are in, and then eases into its own projection over
+     HANDOFF_RELAX_MS; zoomed out this much past where it took over, the
      World map takes over again. The continent's description is read ahead
      from HANDOFF_AHEAD of the zoom, however the World map is zoomed. */
   const HANDOFF_CELL_PX = 40;
@@ -1975,18 +1976,25 @@
       const halfH = box.height / 2 / scale;
       // The middle ones only: the browser fetches six at a time from the
       // app, and a flood of them held back the map's own when it opened.
-      const tiles = byCentre(tilesFor(body, level, now.cx - halfW, now.cy - halfH, now.cx + halfW, now.cy + halfH),
-        now.cx, now.cy).slice(0, HANDOFF_WARM_TILES);
+      const rect = [now.cx - halfW, now.cy - halfH, now.cx + halfW, now.cy + halfH];
+      const tiles = byCentre(tilesFor(body, level, ...rect), now.cx, now.cy).slice(0, HANDOFF_WARM_TILES);
+      // ... and the next level up's over the whole view, a quarter as many,
+      // which cover it the moment it takes over while the rest come.
+      const parents = level > 0 ? byCentre(tilesFor(body, level - 1, ...rect), now.cx, now.cy) : [];
       const key = `${ahead.world}|${body.number}|${catalogue.view}|${level}|${tiles.map(tile => `${tile.x},${tile.y}`).join(';')}`;
       if (!tiles.length || key === warmed) return;
       warmed = key;
       const base = `/api/worlds/${encodeURIComponent(ahead.world)}/continent-tile?number=${body.number}`;
       const look = appearanceQuery();
+      const picture = `&view=${encodeURIComponent(catalogue.view)}${catalogue.season ? `&season=${catalogue.season}` : ''}${look}`;
       for (const tile of tiles) {
         const at = `${base}&level=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${body.revision}`;
-        win.fetch(`${at}&view=${encodeURIComponent(catalogue.view)}${catalogue.season ? `&season=${catalogue.season}` : ''}${look}`,
-          { priority: 'low' }).catch(() => {});
+        win.fetch(`${at}${picture}`, { priority: 'low' }).catch(() => {});
         win.fetch(`${at}&kind=geography${look}`, { priority: 'low' }).catch(() => {});
+      }
+      for (const tile of parents) {
+        win.fetch(`${base}&level=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${body.revision}${picture}`,
+          { priority: 'low' }).catch(() => {});
       }
     }
 
@@ -2097,8 +2105,9 @@
 
     /* The map taking over from the World map: laid over its place there,
        warped into the World map's projection (handoffWarp), and faded in
-       over it once its tiles at that place are drawn; then it eases into
-       its own projection. */
+       at once, the World map showing through wherever its tiles have not
+       come, so they refine it in place; once they are in (or DIVE_WAIT_MS
+       has passed) it eases into its own projection. */
     function takeOver() {
       const start = handoffCamera();
       if (!start) {
@@ -2119,20 +2128,23 @@
       // unwarped, and how far it is left warped (pixels), for the journeys.
       stage.setAttribute('data-handoff-shift', warp ? String(Math.round(warp.unwarped * 10) / 10) : '');
       stage.setAttribute('data-handoff-warp', warp ? String(Math.round(warp.residual * 10) / 10) : '');
+      stage.removeAttribute('data-handoff-first');
+      // The World map shows through until the map's own tiles are in.
+      stage.setAttribute('data-handoff-under', 'true');
       stage.style.opacity = '0';
       const go = () => {
         if (open !== opened) {
           stage.style.opacity = '';
-          return;
-        }
-        if (tilesWaiting && clock() - began < DIVE_WAIT_MS) {
-          frameLater(go);
+          stage.removeAttribute('data-handoff-under');
           return;
         }
         stage.style.opacity = '';
         stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
         if (open.warp) open.warp.shown = clock();
+        // How long the fade waited after taking over (ms), for the journeys.
+        stage.setAttribute('data-handoff-wait', String(Math.round(clock() - began)));
         showHandoffChip();
+        if (!open.warp) stage.removeAttribute('data-handoff-under');
         draw();
       };
       draw();
@@ -2140,11 +2152,15 @@
     }
 
     /* While the hand-off's warp lasts: how strongly it is laid into the
-       World map's projection this frame (1 whole, 0 its own). It holds
-       until the fade is over, then eases off over HANDOFF_RELAX_MS. */
-    function warpStrength(now) {
+       World map's projection this frame (1 whole, 0 its own), and whether
+       it is done. It holds until the fade is over and the view's tiles are
+       in (or DIVE_WAIT_MS has passed), then eases off over HANDOFF_RELAX_MS. */
+    function warpStrength(now, tilesIn) {
       const warp = open.warp;
-      if (!warp.relaxFrom && warp.shown && now - warp.shown >= HANDOFF_FADE_MS) warp.relaxFrom = now;
+      if (!warp.relaxFrom && warp.shown && now - warp.shown >= HANDOFF_FADE_MS
+          && (tilesIn || now - warp.began >= DIVE_WAIT_MS)) {
+        warp.relaxFrom = now;
+      }
       if (!warp.relaxFrom) return 1;
       const t = Math.min(1, (now - warp.relaxFrom) / HANDOFF_RELAX_MS);
       // Ease in and out.
@@ -2309,6 +2325,7 @@
       showDrawing(false);
       releaseOver();
       hideHandoffChip();
+      stage?.removeAttribute('data-handoff-under');
       const wasHome = open.home;
       dropTiles(open);
       open = null;
@@ -2878,10 +2895,12 @@
       if (!entry.ready || fade < 1) {
         const coarser = paintStandIn(ctx, tile, side, rect, view);
         // Nothing coarser held a few levels up: the parent is fetched
-        // first, a quarter as many tiles to cover the view.
+        // first, a quarter as many tiles to cover the view. Taking over from
+        // the World map (which stands in under it meanwhile), just after the
+        // middle tiles asked for ahead with the parents (warmAhead).
         if (!entry.ready && tile.level > 0 && (!coarser || tile.level - coarser.level > 2)) {
           image({ level: tile.level - 1, x: Math.floor(tile.x / 2), y: Math.floor(tile.y / 2) },
-            side, order - 1000);
+            side, open.warp ? HANDOFF_WARM_TILES - 0.5 + order / 1000 : order - 1000);
         }
       }
       if (entry.ready) {
@@ -3036,10 +3055,12 @@
       const view = { camera, width, height, ratio, now, level };
       let waiting = 0;
       let fading = false;
+      let pictures = 0;
       const tiles = byCentre(tilesFor(info, level, left, top, right, bottom), camera.cx, camera.cy);
       tiles.forEach((tile, order) => {
         const drawn = paintTile(ctx, tile, null, order, view);
         waiting += drawn.waiting;
+        pictures += drawn.waiting ? 0 : 1;
         fading = fading || drawn.fading;
       });
       // Compare: right of the divider, the second view's tiles.
@@ -3065,6 +3086,7 @@
       // Fading in, drawn again next frame; done fading, once more at its best.
       if (fading || (resting && !best)) drawTiles();
       lastFading = fading;
+      const tilesIn = !waiting;
       placeSwipe(width);
       // The weather year's frame (continent-weather.js), under the coast.
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -3083,7 +3105,7 @@
         waiting += 1;
       }
       if (over?.waiting) waiting += 1;
-      if (warped) setWarped(shown, ratio, now);
+      if (warped) setWarped(shown, ratio, now, tilesIn, pictures);
       placeBar();
       distanceScale()?.schedule();
       // A flight (flyTo) is busy until the map comes to rest.
@@ -3116,16 +3138,22 @@
 
     /* The frame drawn on the scratch canvas set on the map's through the
        hand-off's mesh, at this frame's strength; the warp let go once it
-       has eased off. */
-    function setWarped(shown, ratio, now) {
+       has eased off, and the World map no longer shown through. When the
+       first of the map's own tile pictures shows after taking over is kept
+       (ms, for the journeys). */
+    function setWarped(shown, ratio, now, tilesIn, pictures) {
       const warp = open.warp;
-      const strength = warpStrength(now);
+      if (pictures && warp.shown && !stage.hasAttribute('data-handoff-first')) {
+        stage.setAttribute('data-handoff-first', String(Math.round(now - warp.began)));
+      }
+      const strength = warpStrength(now, tilesIn);
       drawWarped(shown, scratch, warp.mesh, strength, ratio);
       if (warp.relaxFrom && strength <= 0) {
         open.warp = null;
         scratch.width = 0;
         scratch.height = 0;
         scratch = null;
+        stage.removeAttribute('data-handoff-under');
         draw();
       } else {
         drawTiles();

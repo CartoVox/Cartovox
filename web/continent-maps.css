@@ -59,6 +59,11 @@
   background: var(--dock-bg-sunken);
 }
 #app .continent-stage[hidden] { display: none; }
+/* Taking over from the World map, the World map shows through wherever the
+   map's own tiles have not come yet (continent-maps.js takeOver). */
+#app .continent-stage[data-handoff-under] { background: transparent; }
+/* ... its ground only: the World map's own resolution line stays behind. */
+#app #map-viewport:has(> .continent-stage[data-handoff-under]) > .map-dock-resolution { visibility: hidden; }
 #app .continent-canvas {
   display: block; width: 100%; height: 100%;
   cursor: grab; touch-action: none;
