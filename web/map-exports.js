@@ -1662,7 +1662,10 @@
         if (node('hexcrawl-world-material-option')) node('hexcrawl-world-material-option').hidden = node('hexcrawl-format')?.value !== 'atlas';
         if (node('hexcrawl-world-material')) node('hexcrawl-world-material').disabled = Boolean(node('hexcrawl-players')?.checked);
         if (summary) {
-          const counted = { hexes: localeNumber(plan.hexes), columns: plan.columns, rows: plan.rows };
+          // A refused size has no count to write (and localeNumber would
+          // throw on it, leaving the old count standing beside the error).
+          const counted = plan.error ? {}
+            : { hexes: localeNumber(plan.hexes), columns: plan.columns, rows: plan.rows };
           let text = plan.error ? plan.error
             : (region
               ? t('{hexes} hexes, {columns} × {rows}, over {north}° to {south}° latitude and {west}° to {east}° longitude.', {
