@@ -592,9 +592,11 @@ assert.equal(pinned.source.svg,plain.source.svg,'a pinned radius must reproduce 
 // A drawn quarter changes its own blocks and leaves the street network alone.
 // Sixty metres square: towns are built round their blocks now and are denser for it,
 // so the old 120 m square took in a third of this town rather than one quarter of it.
-// It is drawn round the first house: a market town's own market place now stands in its
-// middle, so a market drawn on the middle changed nothing.
-const home=plain.semantic.features.find(f=>f.properties.kind==='house'&&f.properties.roof).geometry.coordinates[0];
+// It is drawn round the first town house: a market town's own market place now stands in
+// its middle, so a market drawn on the middle changed nothing. (Not a smith's: a trade's
+// yard takes only the end of a big block, so a square round its forge may reach neither
+// the block's middle nor half of it.)
+const home=plain.semantic.features.find(f=>f.properties.kind==='house'&&f.properties.roof&&['townhouse','residential','slum'].includes(f.properties.ward)).geometry.coordinates[0];
 const [hx,hy]=[home.reduce((s,p)=>s+p[0],0)/home.length,home.reduce((s,p)=>s+p[1],0)/home.length];
 recipe.townPlan={radius,districts:[{ward:'market',ring:[[hx-30,hy-30],[hx+30,hy-30],[hx+30,hy+30],[hx-30,hy+30]]}]};
 const drawn=await generate();

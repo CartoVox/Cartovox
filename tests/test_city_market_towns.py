@@ -439,3 +439,26 @@ out({houses:back.length,near:back.filter(x=>x<=1).length,square:turn.filter(x=>x
     assert result['houses'] >= 250, result
     assert result['near'] >= .9 * result['houses'], result
     assert result['square'] >= .97 * result['houses'], result
+
+
+def test_a_market_towns_manor_and_smithy_blocks_are_built_up_round_their_use():
+    result = run("""
+const town=await import('./web/cartovox-settlement-town.js');
+const recipe=recipeFor(3000,{seed:15});
+recipe.settlement.walls=false;
+const made=town.planTown(recipe,fill.townOptions(recipe));
+const rows=made.blocks.filter(b=>b.ward==='manor'||b.ward==='smithy').map(b=>{
+ const lots=made.lots.filter(l=>l.block===b.id);
+ return {ward:b.ward,area:Math.round(b.area),use:lots.filter(l=>l.ward===b.ward).reduce((s,l)=>s+l.area,0),
+  houses:lots.filter(l=>l.ward==='residential').length,biggest:Math.max(...lots.map(l=>l.area))};
+});
+const g=await city.generateCity({version:1,recipe});
+out({rows,placed:g.header.population.placed});
+""", timeout=300)
+    # Its manor's block of 3,838 m2 held two manor houses, and a smithy block of 3,101 m2
+    # five plots, one of 2,650 m2 round a 122 m2 forge, and the town placed 2,616 of its
+    # 3,000 people. A big block's manor or smithy now takes the end of it on its best
+    # street and houses are built round the rest.
+    big = [r for r in result['rows'] if r['area'] >= 3000]
+    assert big and all(r['houses'] >= 3 and r['use'] <= .6 * r['area'] and r['biggest'] <= 2400 for r in big), result
+    assert result['placed'] == 3000, result

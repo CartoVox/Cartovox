@@ -1024,10 +1024,19 @@ export function fillDistrict(spec){
    walls.unshift(wall);
   }
  }
- const density=recipe.settlement.urbanDensity||(town.hamlet?FARMSTEAD_PEOPLE:village?4:8);
+ // People to a house: the planner's own (its town's people over the houses it aimed
+ // for: more at a crossroads, where it planned more to a plot).
+ const population=recipe.settlement.population,density=Number.isFinite(town.target)&&town.target>0?population/town.target
+  :recipe.settlement.urbanDensity||(town.hamlet?FARMSTEAD_PEOPLE:village?4:8);
+ // The planner stops within a band of the houses a town needs (from 85%), so a plan keeps
+ // its own shape rather than being stretched to a count; a plan a little short has its
+ // houses a little fuller, up to a sixth more each, rather than leaving the rest of the
+ // town's people out (a market town of 3,000 placed 2,744). A plan the ground held well
+ // short still says so.
+ const fuller=Number.isFinite(town.target)&&homes>0?Math.max(1,Math.min(7/6,town.target/homes)):1;
  return {
   chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),...(walls.length?{walls}:{}),
-  people:Math.min(recipe.settlement.population,Math.round(homes*density)),
+  people:Math.min(population,Math.round(homes*density*fuller)),
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),
    calibration:town.calibration,notes:town.notes||[],gardened_blocks:town.gardened||0},
  };

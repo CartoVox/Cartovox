@@ -291,6 +291,46 @@ function burgageBack(block){
  return {line,back:{...block,ring:back,streets,area:area(back),box:orientedBox(back),burgage:null}};
 }
 
+/* The ground a trade's yard or a manor and its grounds use, square metres: a block of
+   much more is cut in two (specialPart), the use at its best street's end, houses round
+   the rest. A 3,000 market town's manor block of 3,838 m2 held two manor houses and a
+   smithy block of 3,101 m2 five plots, one of them 2,650 m2 round a 122 m2 forge. */
+const SPECIAL_USE_M2={manor:2000,smithy:1300,tannery:1800,guild:1300};
+
+/* A special block cut across its long axis into the part its use takes (about
+   SPECIAL_USE_M2) and the rest, {use, rest}, each a block whose sides along the block's
+   own sides front its streets; null for a block too small to cut. */
+function specialPart(block,want){
+ const ring=block.ring,n=ring.length,box=block.box||orientedBox(ring),u=box.axis;
+ if(block.area<want*1.6||block.area-want<500)return null;
+ const along=ring.map(p=>dot(sub(p,box.centre),u)),lo=Math.min(...along),hi=Math.max(...along);
+ const streetsOf=part=>part.map((p,i)=>{
+  const q=part[(i+1)%part.length],m=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+  for(let j=0;j<n;j++)if(pointToSegment(m,ring[j],ring[(j+1)%n])<.5)return block.streets[j];
+  return null;
+ });
+ const best=streets=>Math.max(0,...streets.map(st=>st&&st.cls>0?(st.role==='back'?0:10000)+st.cls*1000:0));
+ let pick=null;
+ for(const end of [1,-1]){
+  // The cut that leaves the use about `want`, found by halving along the axis.
+  let a=0,b=hi-lo,cut=null;
+  for(let k=0;k<24;k++){
+   const t=(a+b)/2,p=add(box.centre,[u[0]*(end>0?hi-t:lo+t),u[1]*(end>0?hi-t:lo+t)]);
+   const [pos,neg]=clipByLine(ring,{p,n:[u[0]*end,u[1]*end]});
+   if(!pos||!neg){if(!pos)a=t;else b=t;continue;}
+   cut={use:pos,rest:neg};
+   if(area(pos)<want)a=t;else b=t;
+  }
+  if(!cut||area(cut.rest)<500)continue;
+  const streets=streetsOf(cut.use),score=best(streets);
+  if(!score)continue;
+  if(!pick||score>pick.score)pick={score,cut,streets};
+ }
+ if(!pick)return null;
+ const part=(r,streets,ward)=>({...block,ring:r,streets,area:area(r),box:orientedBox(r),burgage:null,ward});
+ return {use:part(pick.cut.use,pick.streets,block.ward),rest:part(pick.cut.rest,streetsOf(pick.cut.rest),'residential')};
+}
+
 /* A village churchyard: the block cut along its best street about 45 m back, {front,
    back}; null for a block too small to cut. */
 function churchyardOf(block){
@@ -385,6 +425,13 @@ export function subdivideBlock(block,streams,options={}){
   const g=centroid(yard.back),glebe={ring:yard.back,block:block.id,ward:'toft',id:lotId(block.id,g[0],g[1]),area:area(yard.back),index:1,glebe:true};
   glebe.frontage=designateFrontage(glebe.ring,block);
   return [church,glebe];
+ }
+ // A manor or a trade's yard in a block much bigger than its use takes the end of it
+ // on its best street, and the rest is built up with houses round its streets.
+ const special=SPECIAL_USE_M2[block.ward]&&!block.special?specialPart(block,SPECIAL_USE_M2[block.ward]):null;
+ if(special){
+  return [...subdivideBlock({...special.use,special:true},streams,options),...subdivideBlock({...special.rest,special:true},streams,options)]
+   .map((lot,k)=>({...lot,index:k}));
  }
  // A ward that sets its plots' frontage (`width`, the burgage's) keeps to it.
  const params={
