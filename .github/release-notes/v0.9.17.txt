@@ -2452,6 +2452,22 @@ This note grows as the work lands.
   feminine, masculine or neutral name: inn keepers and regulars, town
   notables, the writer's bible characters and quick NPCs. Until you turn it
   on, they keep the names they already had.
+- A new world gives the people it makes for you (inn keepers and regulars,
+  town notables, the writer's bible characters and quick NPCs) a feminine,
+  masculine or neutral given name from the start. A world made before keeps
+  the switch off, and its people keep their names, until you turn it on in
+  the name forge.
+- The Lexicon has a Given names by form box for every built-in tongue: write
+  the endings its feminine, masculine and neutral given names take, or say
+  it makes no distinction, and the name forge, Suggest a name, Quick NPC and
+  the people the world makes all follow. Use the tongue's own endings puts
+  its own back.
+- A daughter tongue's feminine, masculine and neutral given names end the
+  way its parent's do, changed by the daughter's own sound changes, so the
+  two tongues' names sound related. Endings you write for the daughter still
+  come first.
+- The name forge's CSV download has a form column, saying which given names
+  are feminine, masculine or neutral.
 
 ## Campaigns and the tabletop
 
