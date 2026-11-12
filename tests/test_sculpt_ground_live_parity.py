@@ -207,3 +207,32 @@ def test_a_stroke_painted_segment_by_segment_is_the_whole_stroke(tool):
     python = stroke_ground(params, z32, lat32, lon32, CELL_KM, reached=reached)
     assert np.abs(python - z32).max() > 1.0
     assert np.max(np.abs(painted - python)) <= TOLERANCE_M
+
+
+def test_a_mountains_drag_is_textured_with_the_seed_its_record_keeps():
+    """A Mountains brush's texture is seeded by its first point and its
+    point count (sculpt_stroke.detail_seed). Painted point by point, the
+    drag was textured as its one-point beginning and came out of the
+    measurement another range. The continent Sculptor pins the seed where
+    the drag begins (continent-sculpt.js) and the record carries it: the
+    drag under the pointer is then the stroke measured."""
+    z, lat, lon, reached = _ground()
+    z32 = np.where(reached, z.astype("<f4").astype(float), 0.0)
+    lat32, lon32 = lat.astype("<f4").astype(float), lon.astype("<f4").astype(float)
+    cells = [(10, 12), (18, 25), (24, 40), (30, 52)]
+    points = [{"lat": float(lat32[r, c]), "lon": float(lon32[r, c]), "x": c + 0.5, "y": r + 0.5}
+              for r, c in cells]
+    path = [{"lat": p["lat"], "lon": p["lon"]} for p in points]
+
+    def measured(operation):
+        params = stroke_params({**operation, "mode": "stroke", "path": path}, PLANET_KM)
+        return stroke_ground(params, z32, lat32, lon32, CELL_KM, reached=reached)
+
+    unpinned = {"tool": "mountains", "radius_km": 50, "delta_m": 900, "strength": 0.8}
+    painted = _painted_live(z, lat, lon, reached, unpinned, points)
+    assert np.max(np.abs(painted - measured(unpinned))) > 1.0
+    pinned = {**unpinned, "detail_seed": 123456789}
+    painted = _painted_live(z, lat, lon, reached, pinned, points)
+    python = measured(pinned)
+    assert np.abs(python - z32).max() > 1.0
+    assert np.max(np.abs(painted - python)) <= TOLERANCE_M

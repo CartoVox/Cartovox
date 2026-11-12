@@ -96,6 +96,9 @@
     ['add', 'Add'], ['raise', 'Raise to'], ['lower', 'Lower to'], ['replace', 'Replace'],
     ['max', 'Max (raise only)'], ['min', 'Min (cut only)'],
   ]);
+  /* The brushes that texture the ground with seeded noise
+     (world/sculpt_stroke.py PortableNoise). */
+  const TEXTURED_TOOLS = Object.freeze(['noise', 'mountains']);
   /* A stamp's edge to begin with: nearly hard, so its own shape is not
      faded away. Hardness softens or sharpens it, as on the World map. */
   const STAMP_HARDNESS = 0.8;
@@ -1011,10 +1014,17 @@
         say(readingText());
         return true;
       }
-      gesture = { paint: true, tool, points: [at] };
+      // A textured brush's seed counts the stroke's points
+      // (sculpt_stroke.detail_seed), so the texture under the pointer was
+      // the one-point stroke's and changed when it was measured. It is
+      // pinned where the stroke begins, as the World map's live stroke pins
+      // it, and the record carries it.
+      const seed = TEXTURED_TOOLS.includes(tool) ? Math.floor(Math.random() * 2147483647) : undefined;
+      gesture = { paint: true, tool, points: [at], seed };
       // The stroke repaints the ground under it from here on, before it
       // is measured, where the brush moves ground and the ground is held.
-      gesture.live = paintsLive(tool) && ground.begin(strokeEdit(tool, [at]), at, minRadius(current()));
+      gesture.live = paintsLive(tool)
+        && ground.begin(strokeEdit(tool, [at], false, seed), at, minRadius(current()));
       viewer.draw();
       return true;
     }
@@ -1059,7 +1069,7 @@
       if (!gesture?.paint) return Boolean(gesture?.draw && active());
       const stroke = gesture;
       gesture = null;
-      paintStroke(stroke.tool, stroke.points);
+      paintStroke(stroke.tool, stroke.points, false, stroke.seed);
       return true;
     }
 
@@ -1099,13 +1109,15 @@
     }
 
     /* A painted stroke's edit, as it is measured and as it is painted;
-       ``twin``: the mirror image of the one just painted. */
-    function strokeEdit(strokeTool, points, twin = false) {
+       ``twin``: the mirror image of the one just painted; ``seed``: a
+       textured brush's pinned seed. */
+    function strokeEdit(strokeTool, points, twin = false, seed = undefined) {
       if (toolSpec(strokeTool)?.stamp) return stampEdit(points[0], twin);
       return {
         tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
         radius_km: settings.size, hardness: 0.35, strength: settings.strength,
         delta_m: settings.height, target_m: settings.target,
+        ...(seed !== undefined ? { detail_seed: seed } : {}),
       };
     }
 
@@ -1127,7 +1139,7 @@
 
     /* ``twin``: this is the mirror image of the stroke just measured; it
        joins that stroke's undo step, and falling off the map only says so. */
-    async function paintStroke(strokeTool, points, twin = false) {
+    async function paintStroke(strokeTool, points, twin = false, seed = undefined) {
       const open = current();
       if (!open) return;
       if (toolSpec(strokeTool)?.describe) {
@@ -1140,12 +1152,12 @@
         // A caldera's depth, as the World map's Crater tool records it.
         ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
         keep_lake: settings.keepLake,
-      } : strokeEdit(strokeTool, points, twin);
+      } : strokeEdit(strokeTool, points, twin, seed);
       const measured = await measure(edit, { twin });
       // The reflection runs backwards, as on the World map, so a stroke's
       // left and right are the mirror image's own.
       const reflected = measured && !twin && mirrorPoints(points);
-      if (reflected) await paintStroke(strokeTool, reflected.reverse(), true);
+      if (reflected) await paintStroke(strokeTool, reflected.reverse(), true, seed);
     }
 
     /* A stroke measured on the map's own ground and staged, labelled with
