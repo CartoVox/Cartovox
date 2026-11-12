@@ -4,6 +4,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import pytest
+from playwright.sync_api import expect
 
 from test_cartography_flow import _open_render
 
@@ -288,10 +289,17 @@ def test_keyboard_edits_the_decoration_canvas(atlas_page):
     assert abs(float(page.locator('#render-object-y').input_value())-52)<.01
     page.locator('#btn-object-undo').click()
     assert abs(float(page.locator('#render-object-y').input_value())-50)<.01
-    # Escape with nothing to cancel leaves the selection alone; Delete removes it.
+    # The canvas owns Escape while it has something to let go: Escape with
+    # nothing being drawn lets the selection go, and Render Studio stays.
     canvas.focus()
     page.keyboard.press('Escape')
-    assert '1 selected' in page.locator('#render-object-count').inner_text()
+    assert '0 selected' in page.locator('#render-object-count').inner_text()
+    expect(page.locator('#render-studio')).to_be_visible()
+    page.keyboard.press('Delete')
+    assert page.locator('#render-object-list option').count()==2
+    # Chosen again, Delete removes it.
+    page.locator('#render-object-list').select_option(page.locator('#render-object-list option').first.get_attribute('value'))
+    canvas.focus()
     page.keyboard.press('Delete')
     assert page.locator('#render-object-list option').count()==1
     # A locked object ignores the keyboard.
@@ -314,6 +322,14 @@ def test_keyboard_edits_the_decoration_canvas(atlas_page):
     page.keyboard.press('Escape')
     page.keyboard.press('Enter')
     assert page.locator('#render-object-list option').count()==2
+    # Then Escape lets the selection go, and only an Escape with nothing
+    # left to let go puts Render Studio away, on every screen.
+    canvas.focus()
+    page.keyboard.press('Escape')
+    expect(page.locator('#render-object-count')).to_contain_text('0 selected')
+    expect(page.locator('#render-studio')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('#render-studio')).to_be_hidden()
 
 
 def test_a_vertex_lands_on_another_shapes_vertex_and_a_caption_sits_above_artwork(atlas_page):

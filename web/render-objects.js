@@ -2476,6 +2476,15 @@
       revealSelected();
     }
 
+    function deselect() {
+      selection.clear();
+      selected = '';
+      activeVertex = 0; activeRing = 0;
+      revealSelected();
+      fields();
+      draw();
+    }
+
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
     function confirmThen(options, action) {
@@ -3974,8 +3983,11 @@
       const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -rise], ArrowDown: [0, rise]};
       if (event.key === 'Escape') {
         if (mode() === 'structure') { node('render-object-mode').value = 'select'; structureStatus(); event.preventDefault(); event.stopPropagation(); return; }
-        if (!draft.length && !drawing && !maskDrag && !layerMaskDrag && !lightDrag) return;
-        cancelDrawing();
+        if (draft.length || drawing || maskDrag || layerMaskDrag || lightDrag) cancelDrawing();
+        // Nothing being drawn: Escape lets the selection go first. Only an
+        // Escape with nothing to let go reaches the panel, which it puts away.
+        else if (selection.size) deselect();
+        else return;
       } else if (event.key === 'Enter') {
         if (!draft.length) return;
         finishDrawing();
