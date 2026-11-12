@@ -116,8 +116,11 @@ async function perform(data) {
   for (let offset = 0; offset < missing.length; offset += 25) {
     gm();
     const batch = missing.slice(offset, offset + 25);
+    // A journal the author shared with the players (a lore page, a shown
+    // tabletop note) arrives open to them as observers; everything else is
+    // GM only. No other level is ever granted.
     const added = await foundry.documents.JournalEntry.createDocuments(batch.map(row => ({
-      name: row.name, pages: journalPages(row), ownership: { default: 0 },
+      name: row.name, pages: journalPages(row), ownership: { default: row.ownership?.default === 2 ? 2 : 0 },
       folder: journalFolder, flags: flags(row.key),
     })));
     for (const entry of added) journals.set(source(entry), entry);
@@ -187,8 +190,9 @@ Hooks.once('init', () => {
     constructor() {
       super({ window: { title: IMPORT_TITLE },
         content: '<p>__CARTOVOX_COUNTS__.</p><p>Import saved maps, gazetteer journals, roll tables and map pins for the GM. '
-          + 'This may include story material and hotspot notes. Existing Foundry edits are preserved '
-          + 'on retry. Player access stays under your control. Keep this module installed for its map images.</p>'
+          + 'This may include story material and hotspot notes. Pages you shared with your players arrive '
+          + 'open to them, without their secrets. Existing Foundry edits are preserved '
+          + 'on retry. Other player access stays under your control. Keep this module installed for its map images.</p>'
           + '<p>World and town reference maps are gridless; hexcrawl map bundles retain their native hex grid. Hotspot destinations refer back to CartoVox. '
           + 'Manuscripts and imported attachments are excluded. Native Foundry qualification is pending.</p>',
         buttons: [{ action: 'import', label: IMPORT_ACTION, callback: async () => {
@@ -206,7 +210,7 @@ Hooks.once('init', () => {
   }
   game.settings.registerMenu(MODULE, 'import', {
     name: IMPORT_TITLE, label: 'Review / import',
-    hint: 'Maps, gazetteer journals and pins. GM only; preserves existing edits.',
+    hint: 'Maps, gazetteer journals and pins. GM only, except pages shared with players; preserves existing edits.',
     icon: 'fas fa-atlas', type: ImportMenu, restricted: true,
   });
   game.modules.get(MODULE).api = Object.freeze({ importWorld });

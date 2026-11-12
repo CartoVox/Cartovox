@@ -68,8 +68,10 @@ def test_gm_module_includes_complete_written_and_accepted_lore_without_attachmen
     from test_lore_import import source
     overrides = get_lore_overrides(str(saved))
     full = '# Long secret\n\n' + '\n\n'.join('Paragraph ' + str(i) for i in range(9)) + '\n<script>secret</script>'
-    overrides['notes'] = {'secret': full}
-    overrides['note_meta'] = {'secret': {'category': 'era', 'scope': {'world': True}}}
+    shared = '# Harbour song\n\nSailors sing it.\n\n> [!secret]\n> The song names the smugglers.'
+    overrides['notes'] = {'secret': full, 'song': shared}
+    overrides['note_meta'] = {'secret': {'category': 'era', 'scope': {'world': True}},
+                              'song': {'category': 'era', 'scope': {'world': True}, 'players': True}}
     save_lore_overrides(str(saved), overrides)
     reapply_to_world(str(saved))
     files = [source('church.md', '# Hidden church\n\nThe priest guards a secret.')]
@@ -80,11 +82,16 @@ def test_gm_module_includes_complete_written_and_accepted_lore_without_attachmen
     archive, value = content(built)
     authored = {row['id']: row for row in lore_scope.catalog(str(saved))['entries']}
     notes = [row for row in value['journals'] if row['key'] in authored]
-    assert {row['name'] for row in notes} == {'Long secret', 'Hidden church'}
+    assert {row['name'] for row in notes} == {'Long secret', 'Hidden church', 'Harbour song'}
     text = next(row for row in notes if row['name'] == 'Long secret')['pages'][0]['text']['content']
     assert 'Paragraph 8' in text and '&lt;script&gt;secret&lt;/script&gt;' in text
     assert '<script>' not in text
-    assert all(row['ownership'] == {'default': 0} for row in notes)
+    # The page shared with the players is open to them, and its secret stays out.
+    song = next(row for row in notes if row['name'] == 'Harbour song')
+    assert song['ownership'] == {'default': 2}
+    assert 'Sailors sing it' in song['pages'][0]['text']['content']
+    assert 'smugglers' not in json.dumps(song)
+    assert all(row['ownership'] == {'default': 0} for row in notes if row is not song)
     assert not any(name.endswith(('.md', '.pdf', '.docx')) for name in archive.namelist())
 
 
@@ -211,7 +218,9 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
       const make=(data)=>({...structuredClone(data),id:data._id||String(++sequence),
         getFlag:(module,key)=>data.flags?.[module]?.[key]});
       const data={schema:1,module:id,name:'Saved world',journals:[{key:'place',name:'Place',
-        pages:[{name:'Place',type:'text',text:{format:1,content:'original'}}],sceneLinks:['world']}],
+        pages:[{name:'Place',type:'text',text:{format:1,content:'original'}}],sceneLinks:['world']},
+        {key:'shared',name:'Shared',ownership:{default:2},pages:[{name:'Shared',type:'text',text:{format:1,content:'song'}}]},
+        {key:'owned',name:'Owned',ownership:{default:3},pages:[{name:'Owned',type:'text',text:{format:1,content:'x'}}]}],
         scenes:[{key:'world',document:{_id:'1234567890abcdef',name:'World',width:200,height:100,
           background:{src:'modules/'+id+'/map.png'},grid:{type:0},
           regions:[{name:'Mud',behaviors:[{type:'modifyMovementCost'},{type:'executeMacro'}]}],
@@ -242,12 +251,14 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         game.user.isGM=false;await assert.rejects(api.importWorld(),/Only a GM/);
         game.user.isGM=true;game.users.activeGM.id='other';await assert.rejects(api.importWorld(),/active GM/);
         game.users.activeGM.id='gm';await assert.rejects(api.importWorld(),/interrupted/);
-        assert.equal(game.journal.contents.length,1);assert.equal(game.scenes.contents.length,1);
+        assert.equal(game.journal.contents.length,3);assert.equal(game.scenes.contents.length,1);
+        // Shared with the players: observers. Any other level asked for is GM only.
+        assert.equal(game.journal.contents[1].ownership.default,2);assert.equal(game.journal.contents[2].ownership.default,0);
         const journal=game.journal.contents[0];journal.name='GM edited';
         const scene=game.scenes.contents[0];scene.name='My map';
         assert.deepEqual(scene.regions[0].behaviors.map(row=>row.type),['executeMacro']);
         const results=await Promise.all([api.importWorld(),api.importWorld()]);
-        assert.equal(game.journal.contents.length,1);assert.equal(game.scenes.contents.length,1);
+        assert.equal(game.journal.contents.length,3);assert.equal(game.scenes.contents.length,1);
         assert.equal(scene.notes.contents.length,1);assert.equal(journal.name,'GM edited');
         assert.equal(scene.name,'My map');assert.equal(scene.notes.contents[0].entryId,journal.id);
         assert.ok(journal.pages.contents[0].text.content.includes('@UUID[Scene.1234567890abcdef]'));
@@ -263,16 +274,16 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         for(let i=0;i<60;i++)data.journals.push({key:'extra:'+i,name:'Extra '+i,pages:[{name:'Extra',type:'text'}]});
         batches.length=0;changeGM=true;
         await assert.rejects(api.importWorld(),/active GM/);
-        assert.equal(game.journal.contents.length,26);assert.deepEqual(batches,[25]);
+        assert.equal(game.journal.contents.length,28);assert.deepEqual(batches,[25]);
         game.users.activeGM.id='gm';await api.importWorld();
-        assert.equal(game.journal.contents.length,61);assert.deepEqual(batches,[25,25,10]);
+        assert.equal(game.journal.contents.length,63);assert.deepEqual(batches,[25,25,10]);
         assert.equal(journal.name,'GM edited');
         const originalFlag=scene.getFlag;scene.getFlag=()=> 'unrelated';
         await assert.rejects(api.importWorld(),/already in use/);
         assert.equal(game.scenes.contents.length,1);scene.getFlag=originalFlag;
         data.rollTables[0].document.results[0].range=[2,4];
         await assert.rejects(api.importWorld(),/weights or ranges/);
-        assert.equal(game.tables.contents.length,1);assert.equal(game.journal.contents.length,61);
+        assert.equal(game.tables.contents.length,1);assert.equal(game.journal.contents.length,63);
         console.log('passed');
       })().catch(error=>{console.error(error);process.exit(1);});
     '''

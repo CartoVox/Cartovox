@@ -107,6 +107,10 @@ def _world_stamp(root):
     return _stamp(root, names)
 
 
+#: Foundry's ownership level that lets a player read a journal.
+OBSERVER = 2
+
+
 def _journal(key, name, content):
     return dict(key=key, name=str(name), pages=[dict(name=str(name), type='text',
                 text=dict(format=1, content=content))], ownership={'default': 0})
@@ -289,7 +293,7 @@ def _calendars(world_dir, world_name, journals):
 
 def build(world_dir):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
-    from .lore_scope import with_lore, catalog
+    from .lore_scope import with_lore, catalog, without_secrets
     from .regional_projects import load_regional_projects
     from .regional_art import ART_VIEWS
     from .world_hotspots import read_file
@@ -333,11 +337,17 @@ def build(world_dir):
                 row = authored[entry['id']]
                 # Export the complete accepted/written note, not the six-paragraph
                 # gazetteer preview. Treat its source as text, never executable HTML.
+                # A page shared with the players arrives open to them (an
+                # observer journal), without its secret blocks.
+                shared = row.get('players') is True
+                text = without_secrets(row.get('text') or '') if shared else row.get('text') or ''
                 body = '<h1>' + _text(row['title']) + '</h1><p>' + _text(
                     row['category_label'] + ' · ' + row['scope']['label']) + '</p>'
                 body += '<p>' + _text('Imported note' if row['source'] == 'imported' else 'Your note') + '</p>'
-                body += '<pre style="white-space:pre-wrap">' + _text(row.get('text') or '') + '</pre>'
+                body += '<pre style="white-space:pre-wrap">' + _text(text) + '</pre>'
                 journals.append(_journal(entry['id'], entry['name'], body))
+                if shared:
+                    journals[-1]['ownership'] = {'default': OBSERVER}
                 continue
             journals.append(_journal(entry['id'], entry['name'], _dossier_html(
                 build_gazetteer_entry(str(root), entry['id'], world=world))))
@@ -569,7 +579,8 @@ def build(world_dir):
     assets['README.txt'] = (f'CartoVox: {name}\n\nExtract {module_id} into Foundry Data/modules/. '
         'Restart Foundry, enable this module in your game, then Configure Settings > Module Settings '
         '> Import CartoVox world. Only a GM can import. Enabling never imports automatically.\n\n'
-        'All imported scenes, journals and roll tables are GM-only. Grant player access in Foundry when ready. '
+        'Lore pages you shared with the players arrive open to them, without their secrets; every other '
+        'imported scene, journal and roll table is GM-only. Grant player access in Foundry when ready. '
         'Roll tables are editable story suggestions, not simulated events. Their weights and ranges match the author edition. '
         'Gazetteer story material, Your lore (including accepted imported note text) and hotspot notes may contain spoilers. Manuscripts, books and '
         'imported attachments are excluded. Hotspot destinations remain CartoVox references.\n\n'
