@@ -1041,6 +1041,18 @@ This note grows as the work lands.
 - The cell inspector's "Map cell" heading stays on one line: Keep open now
   ends the place name's row instead of squeezing between it and Report this
   place.
+- Adding a deposit in the open ocean is refused as you click, with the rule
+  the world follows (only oil and gas lie under the shallow shelf sea,
+  everything else on land), and you can click again nearer the coast. On the
+  shelf, the new deposit starts as oil, and a refused save now says why next
+  to the Save button.
+- Deposit Grade and Size options read in sentence case (Rich, Large), like
+  Status beside them.
+- On a continent or region map, painting the same stroke again (after an
+  Apply, or twice before one) no longer stops Apply with "Review requires
+  unique edit identities".
+- The "Preview of your edits" note on a continent or region being sculpted
+  now stands above the map key and scale instead of running under them.
 
 ## Render Studio
 
@@ -1224,6 +1236,14 @@ This note grows as the work lands.
   on the picture straight away.
 - The Symbol pack choice's hint names where packs are imported: Artwork ›
   Draw and arrange › Custom art library › Your symbol packs.
+- The composition preview now stays at the top of Render Studio while you
+  scroll the Look, Layers and Export controls under it, so a colour or style
+  changed far down the layer list is seen at once; Hide folds it to one
+  line, and Larger preview is there in every tab.
+- History now sits beside Undo, Redo and Save, leaving the controls more
+  room on smaller windows.
+- The Visual direction menu lists its three directions the moment Render
+  Studio opens, instead of staying blank for a few seconds.
 
 ## Maps and exports
 
@@ -1883,6 +1903,12 @@ This note grows as the work lands.
 - Zoomed all the way in on a Retina screen, the sharpened relief, biomes,
   temperature and rainfall now keep a pixel of detail for every pixel of the
   screen, where the deepest zooms used to show them at about half that.
+- Landmarks & routes has Keep open like the other tool panels, so it can
+  stay beside Deposits, the Climate lab or any other tool.
+- Find places now narrows the matches as you type a name or change a filter;
+  pressing Find places is no longer needed.
+- A journey's legs read as one line per leg, with its travel, distance, days
+  and rest underneath, rather than squeezed into six narrow columns.
 
 ## Writing, lore and history
 
@@ -2546,6 +2572,8 @@ This note grows as the work lands.
   cut off, and its switch for giving the world's people feminine, masculine
   or neutral names stands with the choices instead of under twenty forged
   names.
+- In the Lexicon, a button waiting on a change being saved now says to wait,
+  instead of "Complete the required information before saving."
 
 ## Campaigns and the tabletop
 
@@ -3635,6 +3663,8 @@ This note grows as the work lands.
   capital.
 - Escape now closes Trade flows, which is shown beside the map; while it
   stood open, Escape closed no tool panel at all.
+- A small world that takes a moment to open no longer says "A large world
+  has many panels to fill"; only worlds of the Full detail or finer say so.
 
 ## Known limits
 
