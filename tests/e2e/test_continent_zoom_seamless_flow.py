@@ -110,6 +110,30 @@ WORLD_CELL_PX = """() => {
   return AtlasMapGeometry.geoRectInLayout(image, null).width * state.mapZoom / columns;
 }"""
 
+# While the map moves, the scales its held names and lines are shown at,
+# frame by frame (1 their size at rest), until the map rests.
+HELD_SCALES = """() => new Promise(done => {
+  const rows = [];
+  let rest = 0;
+  let frames = 0;
+  const tick = () => {
+    const held = AtlasContinentMaps.instance.heldScales();
+    if (held) { rows.push(held); rest = 0; } else if (rows.length) rest += 1;
+    frames += 1;
+    if (rest > 30 || frames > 3000) done(rows); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})"""
+
+# The title and data-tip attributes rewritten on the map's stage over 3 s.
+REWRITES = """() => new Promise(done => {
+  let count = 0;
+  const observer = new MutationObserver(list => { count += list.length; });
+  observer.observe(document.getElementById('continent-stage'),
+    { subtree: true, attributes: true, attributeFilter: ['title', 'data-tip'] });
+  setTimeout(() => { observer.disconnect(); done(count); }, 3000);
+})"""
+
 # A steady wheel zoom on the continent's canvas, one event a frame.
 WHEEL_ON_MAP = """(direction) => {
   const canvas = document.getElementById('continent-canvas');
@@ -127,6 +151,11 @@ WHEEL_ON_MAP = """(direction) => {
 
 @pytest.mark.viewports('desktop', reason='one large screen is enough for the hand-off')
 def test_the_world_map_hands_over_in_its_projection_and_the_moving_map_holds_its_names(atlas_page):
+    """The continent's map takes over from the World map the frame it is
+    asked to, laid into the World map's projection to within 3 px, and eases
+    into its own once its tiles are in; zooming it, its names keep their
+    screen size and its lines nearly theirs; at rest nothing on it rewrites
+    its tooltips."""
     from world import continent_generation as gen
     from world import continents as cn
     page = atlas_page.page
@@ -167,16 +196,33 @@ def test_the_world_map_hands_over_in_its_projection_and_the_moving_map_holds_its
     stage = page.locator("#continent-stage")
     shift, warp = stage.get_attribute("data-handoff-shift"), stage.get_attribute("data-handoff-warp")
     if shift:
-        assert float(warp) < float(shift)
+        # The mesh leaves no point of the view more than 3 px off its place.
+        assert float(warp) <= 3 < float(shift)
+        # It faded in at once, without waiting for the server's tiles.
+        assert int(stage.get_attribute("data-handoff-wait")) < 500
+    # Its tiles in, it eases into its own projection; the World map no
+    # longer shows through.
+    page.wait_for_function("() => !document.getElementById('continent-stage').hasAttribute('data-handoff-under')",
+                           timeout=60_000)
+    page.wait_for_function(SETTLED, timeout=180_000)
 
-    # Zooming, the names and lines ride on their own layer, moved with the
-    # map; at rest they are drawn on the map again.
+    # Zooming, the lines ride on their own layer moved with the map, laid
+    # out again before their widths drift far; the names are set down
+    # every frame at their own size. At rest both are drawn on the map.
     page.evaluate(WHEEL_ON_MAP, -1)
-    page.wait_for_function("""() => { const over = document.getElementById('continent-over');
-      return !over.hidden && /matrix/.test(over.style.transform); }""", timeout=30_000)
+    scales = page.evaluate(HELD_SCALES)
+    assert scales
+    assert all(row["names"] is None or abs(row["names"] - 1) < 1e-6 for row in scales)
+    assert all(0.8 <= row["lines"] <= 1.25 for row in scales)
+    # Between layouts the lines' layer is scaled by the compositor.
+    assert any(abs(row["lines"] - 1) > 1e-3 for row in scales)
     page.wait_for_function(SETTLED, timeout=180_000)
     assert page.locator("#continent-over").is_hidden()
+    assert page.locator("#continent-names").is_hidden()
     assert stage.get_attribute("data-labels") == "ready"
+
+    # At rest, nothing on the map rewrites its tooltips.
+    assert page.evaluate(REWRITES) == 0
 
     # A still Planet is not drawn again.
     if page.evaluate("() => Boolean(window.planetGlobe?.renderer && document.getElementById('globe-canvas')?.offsetParent)"):
