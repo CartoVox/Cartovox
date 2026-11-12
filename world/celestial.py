@@ -67,7 +67,8 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
                      eccentricity: float, periapsis_flux: float,
                      apoapsis_flux: float, distance_au: float,
                      star_mass: float, precession_years: float,
-                     fixed_light: bool) -> list[str]:
+                     fixed_light: bool, periapsis_longitude_deg: float = 270.0
+                     ) -> list[str]:
     """Plain warnings for numbers that make a strange world. None refuses
     the numbers: the build runs with whatever is entered."""
     warnings = []
@@ -91,14 +92,33 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
             "of the habitable zone: a real world would freeze over without "
             "a very thick greenhouse.")
     if eccentricity >= 0.2:
-        warnings.append(
-            f"The closest approach brings {periapsis_flux / max(apoapsis_flux, 1e-12):.1f}× "
-            "the sunlight of the farthest point: one hemisphere's summers are "
-            "far harsher than the other's.")
+        # Which seasons the near pass sharpens follows where it falls: near
+        # a solstice one hemisphere's summers, near an equinox the springs
+        # against the autumns.
+        ratio = f"{periapsis_flux / max(apoapsis_flux, 1e-12):.1f}×"
+        toward_north = math.cos(math.radians(periapsis_longitude_deg - 90.0))
+        if abs(toward_north) >= 0.5:
+            near, far = (("northern", "southern") if toward_north > 0.0
+                         else ("southern", "northern"))
+            warnings.append(
+                f"The closest approach brings {ratio} the sunlight of the "
+                f"farthest point: {near} summers are far harsher than "
+                f"{far} ones.")
+        else:
+            warnings.append(
+                f"The closest approach brings {ratio} the sunlight of the "
+                "farthest point, near an equinox: the springs and autumns "
+                "differ more than the two hemispheres' summers do.")
     if not fixed_light and distance_au < 0.2 * max(star_mass, 0.01) ** (1.0 / 3.0):
         warnings.append(
             "An orbit this close to its star would likely be tidally locked: "
             "turn on Permanent day/night for one face always lit.")
+    if precession_years > 0.0 and (eccentricity < 0.005 or fixed_light):
+        warnings.append(
+            "Under a star that stands still, precession moves no season."
+            if fixed_light else
+            "On a circular orbit precession moves no season, because every "
+            "point of the orbit is as near the star.")
     if 0.0 < precession_years < FAST_PRECESSION_YEARS:
         warnings.append(
             "A precession this fast is a wobble within a few years. The build "
@@ -291,7 +311,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     warnings = _system_warnings(
         flux_ratio_to_earth, temperature_offset_c, eccentricity,
         periapsis_flux, apoapsis_flux, distance_au, star_mass,
-        precession_years, fixed_light)
+        precession_years, fixed_light, approach["solar_longitude_deg"])
 
     planet_mass_earth = max(
         gravity / EARTH_GRAVITY_MS2 * (radius_km / EARTH_RADIUS_KM) ** 2,

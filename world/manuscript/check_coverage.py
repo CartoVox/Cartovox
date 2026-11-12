@@ -169,10 +169,10 @@ class CheckedWorld(gz._World):
 
     @cached_property
     def calendar(self) -> dict:
-        from ..calendar import build_calendar
+        from ..calendar import world_calendar
         from ..config import load_saved_config
         config, _report = load_saved_config(self.config)
-        return build_calendar(config)
+        return world_calendar(self.dir, config)
 
     @cached_property
     def seasonal_fields(self):

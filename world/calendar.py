@@ -324,6 +324,42 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     return calendar
 
 
+def climate_orbit_overrides(world_dir: str) -> Dict[str, Any]:
+    """The orbit a saved world's climate ran under, as calendar settings.
+
+    A world built on a Deep Time era simulated that era's tilt,
+    eccentricity and closest approach, which its config does not carry;
+    read from the config alone, its calendar put the short seasons and the
+    closest approach where the climate did not. The phase saved is the one
+    the climate simulated, precession and all, so the year of the cycle
+    reads 0 beside it. Empty when the record is missing: the config is
+    then all there is.
+    """
+    import json
+    import os
+    try:
+        with open(os.path.join(world_dir, "orbital_forcing.json"),
+                  encoding="utf-8") as handle:
+            state = (json.load(handle) or {}).get("orbital_state") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    out: Dict[str, Any] = {}
+    for key, name in (("obliquity_deg", "axial_tilt_deg"),
+                      ("eccentricity", "orbital_eccentricity"),
+                      ("precession_deg", "periapsis_phase_deg")):
+        value = state.get(key)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            out[name] = float(value)
+    if "periapsis_phase_deg" in out:
+        out["precession_year"] = 0.0
+    return out
+
+
+def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
+    """A saved world's calendar, on the orbit its climate ran under."""
+    return build_calendar(cfg, **climate_orbit_overrides(world_dir))
+
+
 def _intercalation(year: float, synodic: float, whole_months: int,
                    remainder: float) -> Dict[str, Any]:
     """What is left over when whole months are laid against the year.

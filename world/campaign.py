@@ -632,10 +632,10 @@ def date_for(calendar: Mapping[str, Any], design: Mapping[str, Any], day: Any,
 def world_calendar(world_dir: str) -> Dict[str, Any] | None:
     """The world's calendar, from its saved configuration; None if it cannot be read."""
     try:
-        from .calendar import build_calendar
+        from .calendar import world_calendar
         from .config import load_saved_config
         cfg, _migration = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
-        return build_calendar(cfg)
+        return world_calendar(world_dir, cfg)
     except Exception:  # noqa: BLE001 - a date label is a convenience
         return None
 

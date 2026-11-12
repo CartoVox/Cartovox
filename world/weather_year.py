@@ -397,13 +397,22 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     top = float(np.percentile(land_elevation[land], 98.0)) if land.any() else 1.0
     shade = np.clip(land_elevation / max(top, 1.0), 0.0, 1.0)
 
-    calendar = build_calendar(cfg)
+    # The orbit the climate simulated: precession moves the phase on, and a
+    # Deep Time era brings its own eccentricity and phase, which the config
+    # does not carry (calendar.climate_orbit_overrides).
+    simulated = {"orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
+                 "periapsis_phase_deg": precessed_periapsis_phase_deg(cfg)}
+    if "eccentricity" in climate_orbit:
+        simulated["orbital_eccentricity"] = climate_orbit["eccentricity"]
+    if "precession_deg" in climate_orbit:
+        simulated["periapsis_phase_deg"] = climate_orbit["precession_deg"]
+    calendar = build_calendar(cfg, **simulated, precession_year=0.0,
+                              **({"axial_tilt_deg": climate_orbit["obliquity_deg"]}
+                                 if "obliquity_deg" in climate_orbit else {}))
     orbit = {
         **illumination,
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
-        "orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
-        # The phase the climate simulated: precession moves it on.
-        "periapsis_phase_deg": precessed_periapsis_phase_deg(cfg),
+        **simulated,
         # Storm tracks move a day's wind on this planet's day and size.
         "day_length_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
         # How much bigger the spring tides are than the neaps here (the tide

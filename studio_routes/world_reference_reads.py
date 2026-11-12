@@ -36,12 +36,12 @@ def get_calendar(_world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     """Derive the world's calendar from its saved orbital configuration."""
 
-    from world.calendar import build_calendar, date_for_day, describe
+    from world.calendar import date_for_day, describe, world_calendar
     from world.config import load_saved_config
 
     cfg, _migration = load_saved_config(
         read_json(os.path.join(world_dir, "world_config.json"), {}))
-    calendar = build_calendar(cfg)
+    calendar = world_calendar(world_dir, cfg)
     calendar["summary"] = describe(calendar)
     day = query_value(query, "day", "")
     if day:

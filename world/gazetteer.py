@@ -886,10 +886,10 @@ class _World:
     @cached_property
     def calendar(self) -> dict:
         try:
-            from .calendar import build_calendar
+            from .calendar import world_calendar
             from .config import load_saved_config
             cfg, _report = load_saved_config(self.config)
-            return build_calendar(cfg)
+            return world_calendar(self.dir, cfg)
         except Exception:  # noqa: BLE001 - a fixture world may lack the orbit
             return {}
 
