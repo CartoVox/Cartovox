@@ -347,8 +347,10 @@
       }
       const current = family();
       const rows = filterRoots(current.roots, { query: ui.query, usedOnly: ui.usedOnly });
+      // A button held while a change saves said "Complete the required
+      // information before saving." (fresh-eyes walk, Delta V16).
       target.innerHTML = `
-        <div class="lexicon" data-lexicon>
+        <div class="lexicon" data-lexicon data-disabled-hint="${escapeHtml(t('Wait for the current operation.'))}">
           <h1 data-i18n="Lexicon">Lexicon</h1>
           <p class="lexicon-intro" data-hint data-i18n="Every name is built from roots; respell a root and its names follow.">Every name is built from roots; respell a root and its names follow.</p>
           ${rulesMarkup()}

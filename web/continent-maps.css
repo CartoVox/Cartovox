@@ -164,8 +164,10 @@
 #app .continent-drawing[hidden] { display: none; }
 /* Pending strokes drawn on the map's own ground before Apply
    (sculpt-ground-live.js): the chip says the hatched relief is a preview. */
+/* It stands over the map's note, which stands on the dock: at the stage's
+   foot it ran under the map key and scale (fresh-eyes walk, Delta V16). */
 #app .continent-sculpt-provisional {
-  position: absolute; left: 50%; bottom: calc(var(--space-4) * 2);
+  position: absolute; left: 50%; bottom: calc(var(--world-dock-clearance, 0px) + var(--space-4) * 2);
   transform: translateX(-50%);
   max-width: calc(100% - var(--space-4) * 2);
   margin: 0; padding: 2px var(--space-2);

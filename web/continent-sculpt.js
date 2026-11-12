@@ -1013,7 +1013,12 @@
           return;
         }
         if (!ok) { say(body.error || t('The stroke could not be measured.')); return; }
-        const record = prepare('elevation_nudges', body.record);
+        /* Each stroke its own edit: the server names a stroke by what it
+           does, so the same dab made again (after an Apply, or twice in one
+           batch) came back with the saved one's id and Apply refused with
+           "Review requires unique edit identities" (fresh-eyes walk,
+           Delta V16). An id the stroke already carried is kept. */
+        const record = prepare('elevation_nudges', edit.id ? body.record : { ...body.record, id: '' });
         const preview = { ...body.preview, delta: decodeDelta(body.preview.delta_f32, body.preview.rows * body.preview.cols) };
         const inks = changes()?.INKS || { raised: '#f3a24f', lowered: '#54b7df', casing: 'rgba(10,12,16,0.78)' };
         const contours = changes()?.changeContours && win.AtlasSculptFinePatch
