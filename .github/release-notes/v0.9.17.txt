@@ -3229,6 +3229,14 @@ This note grows as the work lands.
 - Greyed-out buttons in the Write tab's suggestions, outline filter and
   research shelf, and in Render Studio's shared artwork, symbol pack and
   structure libraries, now say what they are waiting for.
+- Working from the keyboard no longer sends you back to the top of the page.
+  A button you press stays where your focus is while it works, showing that
+  it is busy, and a second press while it works does nothing, just as
+  before. Panels that redraw themselves as you work keep your place on the
+  same button or box: the Compendium, Your lore, the gazetteer, the campaign
+  panel, Nations, Render Studio's layers, the World map's list of maps and
+  the tabletop. The Blank city page moves the focus to Cancel while a city
+  is drawn and back when it is done.
 
 ## Known limits
 
