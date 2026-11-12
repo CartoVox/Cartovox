@@ -411,6 +411,31 @@ def test_upstream_first_puts_every_cell_before_its_receiver():
     assert np.all(position[has] < position[down[has]])
 
 
+def test_a_receiver_loop_is_opened_and_never_spins():
+    """Turned receivers can close a loop: ordering them returned, and
+    opening loops leaves a forest, each loop's least cell keeping its
+    water; a forest is returned as it came."""
+    from world.channel_wander import open_loops, upstream_first
+    rng = np.random.default_rng(4)
+    forest = np.full(500, -1, dtype=np.int64)
+    for cell in range(1, 500):
+        forest[cell] = int(rng.integers(0, cell))
+    assert np.array_equal(open_loops(forest), forest)
+    looped = forest.copy()
+    # A loop of three and one of two, with cells draining into each.
+    looped[[10, 20, 30]] = [20, 30, 10]
+    looped[[40, 41]] = [41, 40]
+    looped[[50, 51]] = [30, 41]
+    assert sorted(upstream_first(looped).tolist()) == list(range(500))
+    opened = open_loops(looped)
+    assert opened[10] == -1 and opened[40] == -1
+    assert opened[20] == 30 and opened[30] == 10 and opened[41] == 40
+    position = np.empty(500, dtype=np.int64)
+    position[upstream_first(opened)] = np.arange(500)
+    has = opened >= 0
+    assert np.all(position[has] < position[opened[has]])
+
+
 def test_the_dither_is_even_and_the_same_for_the_same_cells():
     from world.channel_wander import cell_dither
     rows, cols = np.mgrid[:200, :200]

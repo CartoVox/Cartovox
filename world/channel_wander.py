@@ -482,12 +482,48 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
 
 def upstream_first(down) -> np.ndarray:
     """The cells of a receiver forest (``down``, -1 for a root) with every
-    cell before its receiver: farthest from its root first."""
+    cell before its receiver: farthest from its root first.
+
+    Doubling reaches every root within log2(n) rounds; a receiver loop
+    never reaches one, so the rounds are bounded and a loop's cells come
+    wherever their count left them (open loops first with
+    :func:`open_loops`). Unbounded, one loop spun a server thread for ever
+    on a World map window."""
     down = np.asarray(down, dtype=np.int64).ravel()
     steps = (down >= 0).astype(np.int64)
     ahead = down.copy()
-    while (ahead >= 0).any():
+    for _ in range(int(down.size).bit_length() + 1):
         going = ahead >= 0
+        if not going.any():
+            break
         steps = steps + np.where(going, steps[np.maximum(ahead, 0)], 0)
         ahead = np.where(going, ahead[np.maximum(ahead, 0)], -1)
     return np.argsort(-steps, kind="stable")
+
+
+def open_loops(down) -> np.ndarray:
+    """``down`` with each receiver loop opened at one of its cells, which
+    keeps its water (-1). Routing that turns receivers (:func:`flat_courses`
+    and the wandering) can close a loop of two or more cells; followed
+    downstream, water went round it for ever. A forest is returned as it
+    came."""
+    down = np.asarray(down, dtype=np.int64).ravel().copy()
+    ahead = down.copy()
+    for _ in range(int(down.size).bit_length() + 1):
+        going = ahead >= 0
+        if not going.any():
+            return down
+        ahead = np.where(going, ahead[np.maximum(ahead, 0)], -1)
+    # After at least n steps a cell still going stands on a loop.
+    seen = set()
+    for cell in np.unique(ahead[ahead >= 0]).tolist():
+        if cell in seen:
+            continue
+        loop = [cell]
+        follow = int(down[cell])
+        while follow != cell:
+            loop.append(follow)
+            follow = int(down[follow])
+        seen.update(loop)
+        down[min(loop)] = -1
+    return down

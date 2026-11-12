@@ -514,7 +514,8 @@ def accumulate_flow(filled: np.ndarray, land: np.ndarray,
     if turn is not None:
         turned = (turn(filled, receiver.reshape(-1)) if ground is None
                   else turn(filled, receiver.reshape(-1), ground))
-        receiver = np.asarray(turned, dtype=np.int64).reshape(filled.shape)
+        from .channel_wander import open_loops
+        receiver = open_loops(turned).reshape(filled.shape)
 
     if turn is not None and ground is not None:
         from .channel_wander import upstream_first
