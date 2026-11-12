@@ -1384,8 +1384,8 @@
         const yours = (counts.brief || 0) + (counts.advanced || 0);
         const planet = counts.planet || 0;
         const summary = [
-          planet && composition.planet ? `${planet} from ${composition.planet}` : '',
-          yours ? `${yours} from your choices` : '',
+          planet && composition.planet ? t('{count} from {planet}', { count: planet, planet: composition.planet }) : '',
+          yours ? t('{count} from your choices', { count: yours }) : '',
         ].filter(Boolean).join(' · ');
         return `
           <details class="thesis-composition"${foldAttr('composition', false)}>

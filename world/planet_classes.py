@@ -125,10 +125,10 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "terrestrial_habitable",
         "code": "T",
-        "name": "Habitable terrestrial",
-        "familiar": "Earth-like",
-        "summary": "A rocky world with a substantial atmosphere and standing "
-                   "liquid water. The regime CartoVox was built for.",
+        "name": Text("Habitable terrestrial"),
+        "familiar": Text("Earth-like"),
+        "summary": Text("A rocky world with a substantial atmosphere and standing "
+                        "liquid water. The regime CartoVox was built for."),
         "supported": True,
         "model_profile_id": "atlas.terrestrial.v1",
         "model_profile_version": 1,
@@ -156,10 +156,10 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "terrestrial_greenhouse",
         "code": "Tg",
-        "name": "Greenhouse terrestrial",
-        "familiar": "Hothouse ocean world",
-        "summary": "A warm, ice-free, ocean-dominated rocky world under a "
-                   "thicker atmosphere.",
+        "name": Text("Greenhouse terrestrial"),
+        "familiar": Text("Hothouse ocean world"),
+        "summary": Text("A warm, ice-free, ocean-dominated rocky world under a "
+                        "thicker atmosphere."),
         "supported": True,
         "model_profile_id": "atlas.terrestrial.v1",
         "model_profile_version": 1,
@@ -188,10 +188,10 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "terrestrial_marginal",
         "code": "Tm",
-        "name": "Marginal terrestrial",
-        "familiar": "Cold desert world",
-        "summary": "A small rocky world holding a thin atmosphere, with water "
-                   "present but scarce.",
+        "name": Text("Marginal terrestrial"),
+        "familiar": Text("Cold desert world"),
+        "summary": Text("A small rocky world holding a thin atmosphere, with water "
+                        "present but scarce."),
         "supported": True,
         "model_profile_id": "atlas.terrestrial.v1",
         "model_profile_version": 1,
@@ -219,10 +219,10 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "tidally_locked_terrestrial",
         "code": "Tl",
-        "name": "Tidally locked terrestrial",
-        "familiar": "Eyeball world",
-        "summary": "A rocky world with one face permanently lit: a substellar "
-                   "ocean or desert, a terminator ring, a frozen night side.",
+        "name": Text("Tidally locked terrestrial"),
+        "familiar": Text("Eyeball world"),
+        "summary": Text("A rocky world with one face permanently lit: a substellar "
+                        "ocean or desert, a terminator ring, a frozen night side."),
         "supported": False,
         "unsupported_reason": (
             "The permanent day/night control offers stationary stellar forcing "
@@ -248,9 +248,9 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "airless_body",
         "code": "A",
-        "name": "Airless body",
-        "familiar": "Moon or large asteroid",
-        "summary": "A rocky or icy surface with no meaningful atmosphere.",
+        "name": Text("Airless body"),
+        "familiar": Text("Moon or large asteroid"),
+        "summary": Text("A rocky or icy surface with no meaningful atmosphere."),
         "supported": False,
         "unsupported_reason": (
             "With no atmosphere there are no winds, no rain, no rivers and no "
@@ -278,10 +278,10 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "subsurface_ocean",
         "code": "So",
-        "name": "Subsurface ocean world",
-        "familiar": "Europa-like",
-        "summary": "A global ocean beneath an ice shell, with no exposed "
-                   "coastline at all.",
+        "name": Text("Subsurface ocean world"),
+        "familiar": Text("Europa-like"),
+        "summary": Text("A global ocean beneath an ice shell, with no exposed "
+                        "coastline at all."),
         "supported": False,
         "unsupported_reason": (
             "The interesting surface is the ice shell — ridges, chaos "
@@ -312,9 +312,9 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "gas_giant",
         "code": "G",
-        "name": "Gas giant",
-        "familiar": "Jupiter-like",
-        "summary": "A deep hydrogen–helium envelope with no solid surface.",
+        "name": Text("Gas giant"),
+        "familiar": Text("Jupiter-like"),
+        "summary": Text("A deep hydrogen–helium envelope with no solid surface."),
         "supported": False,
         "unsupported_reason": (
             "There is no surface to put terrain on. Bands, storms and "
@@ -342,9 +342,9 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
     {
         "class_id": "non_aqueous",
         "code": "X",
-        "name": "Non-aqueous surface liquid",
-        "familiar": "Titan-like",
-        "summary": "Rivers, lakes and rain of something other than water.",
+        "name": Text("Non-aqueous surface liquid"),
+        "familiar": Text("Titan-like"),
+        "summary": Text("Rivers, lakes and rain of something other than water."),
         "supported": False,
         "unsupported_reason": (
             "Hydrology assumes water throughout — its phase diagram, its "
@@ -392,43 +392,43 @@ def planet_class(class_id: str) -> Dict[str, Any]:
 PLANET_PROFILES: Tuple[Dict[str, Any], ...] = (
     {"profile_id": "earthlike", "preset": None,
      "class_id": "terrestrial_habitable", "subclass_id": "temperate",
-     "name": Text("Earth-like"), "summary": "Nothing unusual about the planet.",
+     "name": Text("Earth-like"), "summary": Text("Nothing unusual about the planet."),
      # No preset stands behind the default planet, so it says itself.
      "tip": Text("A planet like ours: Earth's sun, moon, day, year and seasons.")},
     {"profile_id": "glaciated", "preset": "ice_age",
      "class_id": "terrestrial_habitable", "subclass_id": "glaciated",
-     "name": Text("Ice age"), "summary": "A cold phase with wide ice sheets."},
+     "name": Text("Ice age"), "summary": Text("A cold phase with wide ice sheets.")},
     {"profile_id": "tropical", "preset": "tropical",
      "class_id": "terrestrial_habitable", "subclass_id": "tropical",
-     "name": Text("Lush and warm"), "summary": "Low tilt, wet, forested."},
+     "name": Text("Lush and warm"), "summary": Text("Low tilt, wet, forested.")},
     {"profile_id": "high_obliquity", "preset": "high_obliquity",
      "class_id": "terrestrial_habitable", "subclass_id": "high_obliquity",
-     "name": Text("Tilted world"), "summary": "Obliquity past 60°: the poles are "
-                                        "the warm places in summer."},
+     "name": Text("Tilted world"), "summary": Text("Obliquity past 60°: the poles are "
+                                        "the warm places in summer.")},
     {"profile_id": "slow_rotator", "preset": "slow_rotator",
      "class_id": "terrestrial_habitable", "subclass_id": "slow_rotator",
-     "name": Text("The long day"), "summary": "A month-long day and weak Coriolis."},
+     "name": Text("The long day"), "summary": Text("A month-long day and weak Coriolis.")},
     {"profile_id": "eccentric", "preset": "eccentric_orbit",
      "class_id": "terrestrial_habitable", "subclass_id": "eccentric",
-     "name": Text("The long winter"), "summary": "A strongly elliptical orbit."},
+     "name": Text("The long winter"), "summary": Text("A strongly elliptical orbit.")},
     {"profile_id": "macrotidal", "preset": "great_moon",
      "class_id": "terrestrial_habitable", "subclass_id": "macrotidal",
-     "name": Text("Great moon"), "summary": "A heavy satellite and enormous tides."},
+     "name": Text("Great moon"), "summary": Text("A heavy satellite and enormous tides.")},
     {"profile_id": "young_violent", "preset": "young_violent",
      "class_id": "terrestrial_habitable", "subclass_id": "young",
-     "name": Text("Young and violent"), "summary": "Fast plates, high relief, "
-                                             "abundant volcanism."},
+     "name": Text("Young and violent"), "summary": Text("Fast plates, high relief, "
+                                             "abundant volcanism.")},
     {"profile_id": "greenhouse", "preset": "greenhouse_ocean",
      "class_id": "terrestrial_greenhouse", "subclass_id": "hothouse_ocean",
-     "name": Text("Greenhouse ocean"), "summary": "Ice-free and ocean-dominated."},
+     "name": Text("Greenhouse ocean"), "summary": Text("Ice-free and ocean-dominated.")},
     {"profile_id": "thin_cold", "preset": "thin_cold",
      "class_id": "terrestrial_marginal", "subclass_id": "cold_desert",
-     "name": Text("Thin air, cold desert"), "summary": "A small world holding a "
-                                                 "thin atmosphere."},
+     "name": Text("Thin air, cold desert"), "summary": Text("A small world holding a "
+                                                 "thin atmosphere.")},
     {"profile_id": "dim_star", "preset": "dim_star",
      "class_id": "terrestrial_habitable", "subclass_id": "dim_star",
-     "name": Text("Dim star"), "summary": "A small red star, a close orbit and a "
-                                    "year that lasts a season."},
+     "name": Text("Dim star"), "summary": Text("A small red star, a close orbit and a "
+                                    "year that lasts a season.")},
 )
 
 PROFILE_IDS = tuple(entry["profile_id"] for entry in PLANET_PROFILES)

@@ -195,8 +195,10 @@ def test_the_advanced_sheet_starts_from_the_composed_values():
     assert values["equator_sst_c"] == 28.5 and values["target_land_fraction"] == 0.52
     assert body["sources"]["equator_sst_c"]["text"] == \
         "Climate: Warm, on top of Thin air, cold desert"
-    assert body["sources"]["radius_km"] == {"layer": "planet",
-                                            "text": "set by Thin air, cold desert"}
+    radius = body["sources"]["radius_km"]
+    assert (radius["layer"], radius["text"]) == ("planet", "set by Thin air, cold desert")
+    # The sheet says it in the reader's language from the message beside it.
+    assert radius["i18n"]["text"]["key"] == "set by {origin}"
     sources = setting_sources(compose(_brief(), None, {"n_plates": 9}))
     assert sources["n_plates"]["text"] == "set in Advanced"
 

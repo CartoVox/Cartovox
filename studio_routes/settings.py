@@ -81,7 +81,9 @@ def post_config(body: Mapping[str, Any]) -> JsonResponse:
         "groups": config_schema(composed["config"]),
         "preset": composed["archetype"],
         "planet_profile": composed["planet_profile"],
-        "sources": setting_sources(composed),
+        # Who set each field is interface text (world/composition.py): each
+        # carries its message, which the Advanced sheet says.
+        "sources": sidecars(setting_sources(composed)),
     })
 
 

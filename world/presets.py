@@ -39,7 +39,7 @@ PRESETS = {
     "balanced": {
         "name": Text("Balanced Earth-like"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "Diverse mix of 4-6 continents, island chains, varying mountain ranges and varied climate zones.",
+        "description": Text("Diverse mix of 4-6 continents, island chains, varying mountain ranges and varied climate zones."),
         "tip": Text("Four to six mixed continents, island chains and every climate."),
         # Deliberately empty: this *is* the default planet, and the row the
         # other geographies are measured against.
@@ -48,7 +48,7 @@ PRESETS = {
     "pangaea": {
         "name": Text("Pangaea / Supercontinent"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "A single gargantuan landmass surrounded by a planetary ocean, with vast arid interior deserts.",
+        "description": Text("A single gargantuan landmass surrounded by a planetary ocean, with vast arid interior deserts."),
         "tip": Text("One giant continent in a world ocean, with dry deserts inland."),
         "config": {
             "n_cratons": 14,
@@ -71,7 +71,7 @@ PRESETS = {
     "archipelago": {
         "name": Text("Shattered Archipelago"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "Fragmented microcontinents, extensive island arcs, and shallow seas for seafaring empires.",
+        "description": Text("Fragmented microcontinents, extensive island arcs, and shallow seas for seafaring empires."),
         "tip": Text("Small landmasses and island arcs across shallow seas: a sailor's world."),
         "config": {
             "n_cratons": 18,
@@ -95,7 +95,7 @@ PRESETS = {
     "inland_sea": {
         "name": Text("Inland Sea / Mediterranean"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "Clustered continents encircling a warm, navigable central inland sea with rich trade routes.",
+        "description": Text("Clustered continents encircling a warm, navigable central inland sea with rich trade routes."),
         "tip": Text("Continents round a warm, sheltered inner sea that carries their trade."),
         "config": {
             "n_cratons": 14,
@@ -116,7 +116,7 @@ PRESETS = {
     "twin_hemispheres": {
         "name": Text("Twin Hemispheres"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "Two distinct major continental landmasses separated by grand oceans on opposite sides of the globe.",
+        "description": Text("Two distinct major continental landmasses separated by grand oceans on opposite sides of the globe."),
         "tip": Text("Two great continents on opposite sides of the globe."),
         "config": {
             # Fewer, larger nuclei per assembly: two masses that read as
@@ -144,7 +144,7 @@ PRESETS = {
     "rifted": {
         "name": Text("Rifted Continent / Great Rift"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "A landmass tearing itself apart along deep rift valleys, with escarpment walls, chains of long finger lakes and flooded grabens reaching inland as narrow seas.",
+        "description": Text("A landmass tearing itself apart along deep rift valleys, with escarpment walls, chains of long finger lakes and flooded grabens reaching inland as narrow seas."),
         "tip": Text("A continent splitting: rift valleys, long lakes and narrow inland seas."),
         "config": {
             # One assembly, so there is something substantial for the rifts to
@@ -178,7 +178,7 @@ PRESETS = {
     "drowned": {
         "name": Text("Drowned Interior / Flooded Lowlands"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "Broad continents whose hearts are shallow seas. Hudson Bay and the Baltic written large: far more continental crust than usual, and much of it under water, so every realm is a coastal realm.",
+        "description": Text("Broad continents whose hearts are shallow seas. Hudson Bay and the Baltic written large: far more continental crust than usual, and much of it under water, so every realm is a coastal realm."),
         "tip": Text("Shallow seas flood the continents' hearts; nearly every realm has a coast."),
         "config": {
             "n_cratons": 10,
@@ -216,7 +216,7 @@ PRESETS = {
     "fjordland": {
         "name": Text("Fjordland / Long Coasts"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "The most coastline a world can carry: continents pulled into long reaching arms, gulfs cut deep between them, and low necks of land broken into island chains.",
+        "description": Text("The most coastline a world can carry: continents pulled into long reaching arms, gulfs cut deep between them, and low necks of land broken into island chains."),
         "tip": Text("As much coastline as possible: long arms, deep gulfs, island chains."),
         "config": {
             # The lobe and gulf levers exist precisely for this and nothing
@@ -247,7 +247,7 @@ PRESETS = {
     "equatorial_belt": {
         "name": Text("Equatorial Belt"),
         "family": GEOGRAPHY_FAMILY,
-        "description": "A girdle of land around the middle of the world and open ocean from there to both poles: no polar continents, no land bridges, and a single circumnavigable southern and northern sea.",
+        "description": Text("A girdle of land around the middle of the world and open ocean from there to both poles: no polar continents, no land bridges, and a single circumnavigable southern and northern sea."),
         "tip": Text("A ring of land round the middle; open ocean to both poles."),
         "config": {
             # The craton limit is the whole archetype, and land still reaches
@@ -273,7 +273,7 @@ PRESETS = {
     "ice_age": {
         "name": Text("Glaciated / Ice Age"),
         "family": PLANET_FAMILY,
-        "description": "Harsh cold world with massive polar ice sheets, expanded land bridges, and vast tundra steppes.",
+        "description": Text("Harsh cold world with massive polar ice sheets, expanded land bridges, and vast tundra steppes."),
         "tip": Text("An ice age: huge polar ice sheets, land bridges and wide tundra."),
         # Earth's last glacial maximum is the yardstick (packet
         # docs/scientific-evidence/ice-age-preset-2026-10-15): on 8 balanced
@@ -318,7 +318,7 @@ PRESETS = {
     "tropical": {
         "name": Text("Lush Tropical World"),
         "family": PLANET_FAMILY,
-        "description": "Warm greenhouse planet with minimal polar ice, widespread rainforests, and vibrant shallow coral seas.",
+        "description": Text("Warm greenhouse planet with minimal polar ice, widespread rainforests, and vibrant shallow coral seas."),
         "tip": Text("Little polar ice, lowland rainforest and shallow coral seas."),
         "config": {
             "axial_tilt_deg": 18.0,
@@ -348,7 +348,7 @@ PRESETS = {
     "high_obliquity": {
         "name": Text("Tilted World / Inverted Seasons"),
         "family": PLANET_FAMILY,
-        "description": "A planet lying far over on its axis. Past roughly 54 degrees the poles collect more sunlight across the year than the equator does, so the climate bands turn inside out: warm poles, a cold band around the middle, and a savage seasonal swing everywhere.",
+        "description": Text("A planet lying far over on its axis. Past roughly 54 degrees the poles collect more sunlight across the year than the equator does, so the climate bands turn inside out: warm poles, a cold band around the middle, and a savage seasonal swing everywhere."),
         "tip": Text("Tipped far over: warm poles, a cold middle and fierce seasons."),
         "config": {
             "axial_tilt_deg": 62.0,
@@ -367,7 +367,7 @@ PRESETS = {
     "slow_rotator": {
         "name": Text("Slow Rotator / The Long Day"),
         "family": PLANET_FAMILY,
-        "description": "A world that turns once a month. Coriolis force nearly vanishes, so the tidy three-cell circulation collapses into enormous overturning bands, winds run almost straight down the pressure gradient, and rainfall organises into a few broad belts instead of many.",
+        "description": Text("A world that turns once a month. Coriolis force nearly vanishes, so the tidy three-cell circulation collapses into enormous overturning bands, winds run almost straight down the pressure gradient, and rainfall organises into a few broad belts instead of many."),
         "tip": Text("Turns once a month, so winds and rain gather into broad belts."),
         "config": {
             "day_length_hours": 760.0,
@@ -384,7 +384,7 @@ PRESETS = {
     "eccentric_orbit": {
         "name": Text("Eccentric Orbit / The Long Winter"),
         "family": PLANET_FAMILY,
-        "description": "A markedly elliptical orbit. Kepler's second law does the storytelling: the planet loiters through its distant, cold season and hurries past its close one, so winter is both harder and far longer than summer.",
+        "description": Text("A markedly elliptical orbit. Kepler's second law does the storytelling: the planet loiters through its distant, cold season and hurries past its close one, so winter is both harder and far longer than summer."),
         "tip": Text("A stretched orbit: winters are harder and far longer than summers."),
         "config": {
             "orbital_eccentricity": 0.52,
@@ -400,7 +400,7 @@ PRESETS = {
     "greenhouse_ocean": {
         "name": Text("Greenhouse Ocean"),
         "family": PLANET_FAMILY,
-        "description": "A hot, heavy-aired water world with no ice at all. Thick atmosphere carries heat to the poles, the sea covers most of the planet, and what land there is sits in permanent humid warmth with enormous rainfall.",
+        "description": Text("A hot, heavy-aired water world with no ice at all. Thick atmosphere carries heat to the poles, the sea covers most of the planet, and what land there is sits in permanent humid warmth with enormous rainfall."),
         "tip": Text("A hot water world: ocean almost everywhere, land drenched in rain."),
         "config": {
             # Greenhouse and pressure both add to the temperature *on top of*
@@ -428,7 +428,7 @@ PRESETS = {
     "thin_cold": {
         "name": Text("Thin Air / Cold Desert World"),
         "family": PLANET_FAMILY,
-        "description": "A small, dry planet with a quarter of Earth's surface pressure. Little atmosphere means little heat transport and little rain: a cold, high, largely desert world where water is the whole story and the few rivers matter enormously.",
+        "description": Text("A small, dry planet with a quarter of Earth's surface pressure. Little atmosphere means little heat transport and little rain: a cold, high, largely desert world where water is the whole story and the few rivers matter enormously."),
         "tip": Text("Thin air: cold, high and mostly desert; every river matters."),
         "config": {
             # A quarter-bar atmosphere already subtracts about 11 C through
@@ -453,7 +453,7 @@ PRESETS = {
     "great_moon": {
         "name": Text("Great Moon / Macrotidal Coasts"),
         "family": PLANET_FAMILY,
-        "description": "A moon several times the mass of ours, orbiting closer. Tidal range becomes a defining feature of the coast: broad intertidal flats, tidal races through every strait, and ports that only work for part of the day.",
+        "description": Text("A moon several times the mass of ours, orbiting closer. Tidal range becomes a defining feature of the coast: broad intertidal flats, tidal races through every strait, and ports that only work for part of the day."),
         "tip": Text("A bigger, closer moon: huge tides, wide flats, part-time harbours."),
         "config": {
             "moon_mass_lunar": 4.6,
@@ -470,7 +470,7 @@ PRESETS = {
     "young_violent": {
         "name": Text("Young Violent Planet"),
         "family": PLANET_FAMILY,
-        "description": "A world still assembling itself. Many small fast plates, doubled relief and volcanism, towering young ranges and volcanic island arcs everywhere, with erosion nowhere near catching up.",
+        "description": Text("A world still assembling itself. Many small fast plates, doubled relief and volcanism, towering young ranges and volcanic island arcs everywhere, with erosion nowhere near catching up."),
         "tip": Text("Still forming: fast plates, young mountains and volcanoes everywhere."),
         "config": {
             "n_plates": 26,
@@ -491,7 +491,7 @@ PRESETS = {
     "dim_star": {
         "name": Text("Dim Star / Orange Dwarf"),
         "family": PLANET_FAMILY,
-        "description": "A world huddled close to a small, cool, ember-coloured star. The whole year passes in about four months, the star's disc hangs half again the size of our Sun's, and the habitable ground is a temperate girdle with deep ice reaching down from both poles.",
+        "description": Text("A world huddled close to a small, cool, ember-coloured star. The whole year passes in about four months, the star's disc hangs half again the size of our Sun's, and the habitable ground is a temperate girdle with deep ice reaching down from both poles."),
         "tip": Text("Close to a small, cool star: four-month years, ice from both poles."),
         "config": {
             # The luminosity lever spans three orders of magnitude in LIMITS

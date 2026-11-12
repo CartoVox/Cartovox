@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PLANET_FAMILY, PRESETS, get_preset_config
+from .ui_text import Figure, Text
 
 #: The layers, in the order they are applied; a later one wins.
 LAYERS = ("default", "preset", "planet", "brief", "advanced")
@@ -198,92 +199,103 @@ def _choice(brief: Mapping[str, Any], path: str) -> Any:
 
 
 # --- saying it back -----------------------------------------------------------
+#
+# Interface text (world/ui_text.py): the English the reading and the sheet
+# always wrote, with the message the client says in the reader's language.
 
-def _origin_text(record: Optional[Mapping[str, Any]]) -> str:
+def _words(label: Any) -> Any:
+    """A brief control's or option's own words, as a catalogue message."""
+    return label if isinstance(label, Text) or not label else Text(str(label))
+
+
+def _origin_text(record: Optional[Mapping[str, Any]]) -> Any:
     """Who a value belongs to before the brief moved it."""
     if not record:
-        return "CartoVox's default"
+        return Text("CartoVox's default")
     if record["layer"] == "planet":
-        return str(record["by"])
+        return record["by"]
     if record["layer"] == "preset":
         if record.get("family") == PLANET_FAMILY:
-            return f"the {record['by']} preset"
-        return str(record["by"])
+            return Text("the {name} preset", name=record["by"])
+        return record["by"]
     return _origin_text(record.get("over"))
 
 
-def source_text(record: Optional[Mapping[str, Any]], *, named: bool = False) -> str:
+def source_text(record: Optional[Mapping[str, Any]], *, named: bool = False) -> Any:
     """One field's source, in the words the reading and the sheet use.
 
     ``named`` puts the brief control's name first, for the Advanced sheet,
     where the row is a setting rather than the control.
     """
     if not record:
-        return "CartoVox's default"
+        return Text("CartoVox's default")
     layer = record["layer"]
     if layer == "advanced":
-        return "set in Advanced"
+        return Text("set in Advanced")
     if layer != "brief":
-        return f"set by {_origin_text(record)}"
+        return Text("set by {origin}", origin=_origin_text(record))
     from .brief import BRIEF_FIELDS
     field = BRIEF_FIELDS.get(record.get("control") or "")
     if field is None:
-        return "set in your brief"
+        return Text("set in your brief")
     if field.kind == "rules":
-        return f"from your {field.label} words"
+        return Text("from your {label} words", label=_words(field.label))
     choice = record.get("choice")
     words = (field.option_label(choice)
              if field.kind in ("enum", "land_range") and choice is not None
              else "")
-    lead = f"{field.label}: {words}" if named and words else (words or field.label)
+    lead = (Text("{label}: {choice}", label=_words(field.label), choice=_words(words))
+            if named and words else _words(words or field.label))
+    origin = _origin_text(record.get("over"))
     if record.get("grade_effect") == "supplied":
-        return f"{lead}, already supplied by {_origin_text(record.get('over'))}"
+        return Text("{choice}, already supplied by {origin}", choice=lead, origin=origin)
     if record.get("grade_effect") == "completed":
-        return f"{lead}, completes the grade from {_origin_text(record.get('over'))}"
+        return Text("{choice}, completes the grade from {origin}", choice=lead, origin=origin)
     if field.graded and field.path != "topology.land_fraction":
-        return f"{lead}, on top of {_origin_text(record.get('over'))}"
-    return f"{lead}, set in your brief"
+        return Text("{choice}, on top of {origin}", choice=lead, origin=origin)
+    return Text("{choice}, set in your brief", choice=lead)
 
 
-def setting_sources(composed: Mapping[str, Any]) -> Dict[str, Dict[str, str]]:
+def setting_sources(composed: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Every field a layer set, with who set it, for the Advanced sheet."""
     return {name: {"layer": record["layer"],
                    "text": source_text(record, named=True)}
             for name, record in composed["sources"].items()}
 
 
-def _number(value: float, digits: int = 1) -> str:
+def _number(value: float, digits: int = 1) -> Figure:
     text = f"{value:,.{digits}f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return text.replace("-", "−")
+    return Figure(value, text=text.replace("-", "−"))
 
 
-def _headline(path: str, cfg: Any) -> str:
+def _headline(path: str, cfg: Any) -> Any:
     if path == "topology.land_fraction":
-        return f"Land {round(cfg.target_land_fraction * 100):.0f}% of the surface"
+        return Text("Land {percent}% of the surface",
+                    percent=Figure(round(cfg.target_land_fraction * 100), ".0f"))
     if path == "climate.temperature":
-        return (f"Climate: seas {_number(cfg.equator_sst_c)} °C at the equator, "
-                f"{_number(cfg.polar_sst_c)} °C at the poles")
+        return Text("Climate: seas {equator} °C at the equator, {poles} °C at the poles",
+                    equator=_number(cfg.equator_sst_c), poles=_number(cfg.polar_sst_c))
     if path == "climate.wetness":
-        return f"Rainfall {_number(cfg.global_mean_precip_mm, 0)} mm a year"
+        return Text("Rainfall {amount} mm a year", amount=_number(cfg.global_mean_precip_mm, 0))
     if path == "climate.seasonality":
-        return f"Seasons: axial tilt {_number(cfg.axial_tilt_deg)}°"
+        return Text("Seasons: axial tilt {degrees}°", degrees=_number(cfg.axial_tilt_deg))
     if path == "climate.forests":
-        return f"Forests: cover ×{_number(cfg.forest_cover, 2)}"
+        return Text("Forests: cover ×{factor}", factor=_number(cfg.forest_cover, 2))
     if path == "geology.mountains":
         if getattr(cfg, "land_relief", "") == "flat":
-            return "Mountains: none, flat land"
-        return f"Mountains: relief ×{_number(cfg.relief_scale, 2)}"
+            return Text("Mountains: none, flat land")
+        return Text("Mountains: relief ×{factor}", factor=_number(cfg.relief_scale, 2))
     if path == "geology.age":
-        return (f"Geological age: volcanism ×{_number(cfg.volcanism, 2)}, "
-                f"erosion ×{_number(cfg.erosion_strength, 2)}")
+        return Text("Geological age: volcanism ×{volcanism}, erosion ×{erosion}",
+                    volcanism=_number(cfg.volcanism, 2), erosion=_number(cfg.erosion_strength, 2))
     if path == "geology.coasts":
-        return (f"Coasts: {_number(cfg.land_break_m, 0)} m coastline break, "
-                f"{_number(cfg.shelf_outer_km, 0)} km shelf")
+        return Text("Coasts: {metres} m coastline break, {km} km shelf",
+                    metres=_number(cfg.land_break_m, 0), km=_number(cfg.shelf_outer_km, 0))
     if path == "hydrology.great_rivers":
-        return (f"Great rivers: a river from "
-                f"{_number(cfg.river_threshold_km2, 0)} km² of drainage")
+        return Text("Great rivers: a river from {area} km² of drainage",
+                    area=_number(cfg.river_threshold_km2, 0))
     return path
 
 
@@ -316,21 +328,21 @@ def describe(composed: Mapping[str, Any]) -> List[Dict[str, Any]]:
         if layer == "advanced":
             # What the Advanced change replaced still matters to the author.
             under = record.get("over")
-            text = "set in Advanced" + (
-                f", over {source_text(under)}" if under else "")
+            text = (Text("set in Advanced, over {origin}", origin=source_text(under))
+                    if under else Text("set in Advanced"))
         else:
             text = source_text(record)
         choice = _choice(brief, path) if brief else None
         rows.append({
             "field": path,
             "control": field.control,
-            "label": field.label,
+            "label": _words(field.label),
             "choice": choice,
-            "choice_label": field.option_label(choice) if choice is not None else "",
+            "choice_label": _words(field.option_label(choice)) if choice is not None else "",
             "layer": layer,
             "values": {name: getattr(cfg, name) for name in names},
             "source": text,
-            "text": f"{_headline(path, cfg)} — {text}",
+            "text": Text("{reading} — {source}", reading=_headline(path, cfg), source=text),
         })
     return rows
 

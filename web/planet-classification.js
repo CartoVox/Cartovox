@@ -149,8 +149,9 @@
 
       function renderPlanetClassCard(data) {
         const card = doc.getElementById('planet-class-card');
-        const entry = (taxonomy.catalog?.classes || [])
+        const found = (taxonomy.catalog?.classes || [])
           .find(row => row.class_id === data.class_id);
+        const entry = found ? said(found) : null;
         card.innerHTML = '';
 
         const head = doc.createElement('div');

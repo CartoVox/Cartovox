@@ -1051,13 +1051,22 @@
       /* Who set a value: "Set in Advanced" once the author has moved it,
          else the land shape, planet or brief choice it starts from. A value
          nothing set (CartoVox's own default) says nothing. */
+      /* Who set a field, as POST /api/config wrote it: interface text
+         (world/composition.py) said in the reader's language at display,
+         so a language switch needs no new request. */
+      function sourceText(name) {
+        const source = state.settingsSources?.[name];
+        if (!source) return '';
+        return (globalThis.AtlasInterfaceLanguage?.sayAll?.(source) ?? source).text || '';
+      }
+
       function settingSourceText(name) {
         const baseline = state.settingsBaseline?.[name];
         if (baseline !== undefined
             && String(state.settingsValues?.[name]) !== String(baseline)) {
-          return 'Set in Advanced';
+          return t('Set in Advanced');
         }
-        const text = state.settingsSources?.[name]?.text || '';
+        const text = sourceText(name);
         return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
       }
 
@@ -1237,7 +1246,7 @@
           && String(live) !== String(provenance.preset);
         /* Where the starting value came from, when a land shape, planet or
            brief choice set it (POST /api/config). */
-        const source = state.settingsSources?.[help.field]?.text;
+        const source = sourceText(help.field);
         if (source) {
           const start = `<strong>${escapeHtml(String(provenance.preset))}</strong>`;
           return changed
