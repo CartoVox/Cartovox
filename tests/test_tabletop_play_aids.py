@@ -182,6 +182,12 @@ def test_a_held_screen_and_the_shown_place_survive_a_restart(library, monkeypatc
     url = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
     held = act(identifier, 'hold', caption='Back in five minutes', picture=url)['display']['hold']
     revision = table.read(identifier)['revision']
+    # The picture is a file of its own beside the display file, which names it.
+    folder = scenes.resolve(identifier)
+    saved = json.loads((folder / table.DISPLAY_FILENAME).read_text())
+    [row] = saved['maps'].values()
+    assert 'picture' not in row and row['picture_type'] == 'image/png'
+    assert (folder / table.HOLD_FOLDER / row['picture_file']).read_bytes() == picture.getvalue()
     # A restarted app has nothing in memory; the folder's display file has it.
     monkeypatch.setattr(table, '_DISPLAY', {})
     monkeypatch.setattr(table, '_HOLD_PICTURES', {})
@@ -191,9 +197,34 @@ def test_a_held_screen_and_the_shown_place_survive_a_restart(library, monkeypatc
     # It is kept beside the table, never as a table edit.
     assert table.read(identifier)['revision'] == revision
     act(identifier, 'release')
+    # A released screen leaves no picture behind.
+    assert not (folder / table.HOLD_FOLDER).exists()
     monkeypatch.setattr(table, '_DISPLAY', {})
     monkeypatch.setattr(table, '_DISPLAY_READ', set())
     assert table.read(identifier, player=True)['display'] == dict(view=view, hold=None)
+
+
+def test_a_picture_kept_inline_in_the_display_file_moves_beside_it(library, monkeypatch):
+    import base64
+    import io
+    from PIL import Image
+    identifier = everything_revealed()
+    folder = scenes.resolve(identifier)
+    key = 'composition@' + str(table.read(identifier)['floor'])
+    picture = io.BytesIO()
+    Image.new('RGB', (8, 8), '#663399').save(picture, 'PNG')
+    (folder / table.DISPLAY_FILENAME).write_text(json.dumps(dict(version=1, maps={key: dict(
+        hold=dict(caption='Intermission', picture='x'), picture_type='image/png',
+        picture=base64.b64encode(picture.getvalue()).decode())})))
+    monkeypatch.setattr(table, '_DISPLAY', {})
+    monkeypatch.setattr(table, '_HOLD_PICTURES', {})
+    monkeypatch.setattr(table, '_DISPLAY_READ', set())
+    held = table.read(identifier, player=True)['display']['hold']
+    assert held['caption'] == 'Intermission' and len(held['picture']) == 16
+    assert table.hold_picture(identifier, 'composition', None) == (picture.getvalue(), 'image/png')
+    [row] = json.loads((folder / table.DISPLAY_FILENAME).read_text())['maps'].values()
+    assert 'picture' not in row
+    assert (folder / table.HOLD_FOLDER / row['picture_file']).read_bytes() == picture.getvalue()
 
 
 def test_auras_elevation_and_facing_reach_the_players_and_foundry(library):

@@ -486,6 +486,9 @@ def point(identifier, document, floor, x, y):
 #: table in a small file of its own (no revision, never a conflict) and
 #: survives a restart of the app.
 DISPLAY_FILENAME = 'tabletop-display.json'
+#: A held screen's picture is a file of its own in this folder beside the
+#: display file, named for its contents; the display file names it.
+HOLD_FOLDER = 'tabletop-hold'
 _DISPLAY = {}
 #: A held screen's picture, kept apart so the projection names it only.
 _HOLD_PICTURES = {}
@@ -493,18 +496,45 @@ _HOLD_PICTURES = {}
 _DISPLAY_READ = set()
 MAX_HOLD_PICTURE = 3 * 1024 * 1024
 HOLD_PICTURE_TYPES = {'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff', 'image/webp': b'RIFF'}
+HOLD_PICTURE_ENDINGS = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
+HOLD_PICTURE_NAME = re.compile(r'[0-9a-f]{16}\.(?:png|jpg|webp)')
+
+
+def _hold_name(data, kind):
+    return hashlib.sha256(data).hexdigest()[:16] + '.' + HOLD_PICTURE_ENDINGS[kind]
+
+
+def _saved_picture(folder, row):
+    """A held picture the display file names, or (an older display file)
+    carries inline; None when it is missing, damaged or not a picture."""
+    import base64
+    kind, name, encoded = row.get('picture_type'), row.get('picture_file'), row.get('picture')
+    if kind not in HOLD_PICTURE_TYPES:
+        return None
+    if isinstance(name, str) and HOLD_PICTURE_NAME.fullmatch(name):
+        path = folder / HOLD_FOLDER / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_HOLD_PICTURE:
+            return None
+        data = path.read_bytes()
+    elif isinstance(encoded, str):
+        data = base64.b64decode(encoded, validate=True)
+    else:
+        return None
+    return data if len(data) <= MAX_HOLD_PICTURE and data.startswith(HOLD_PICTURE_TYPES[kind]) else None
 
 
 def _read_display(folder):
     """Read a folder's saved display once (call holding _POINTERS_LOCK).
-    A damaged or foreign file is ignored: the screen is simply not held."""
-    import base64
+    A damaged or foreign file is ignored: the screen is simply not held.
+    A picture still kept inline in the display file moves to a file of its
+    own beside it."""
     if str(folder) in _DISPLAY_READ:
         return
     _DISPLAY_READ.add(str(folder))
     path = folder / DISPLAY_FILENAME
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES * 2:
         return
+    inline = False
     try:
         saved = json.loads(path.read_text(encoding='utf-8'))
         for key, row in (saved.get('maps') or {}).items():
@@ -518,36 +548,55 @@ def _read_display(folder):
                                      span=round(_number(view.get('span'), 1, 400), 3))
             if isinstance(hold, dict):
                 entry['hold'] = dict(caption=_text(hold.get('caption') or '', 200).strip(), picture='')
-                kind, encoded = row.get('picture_type'), row.get('picture')
-                if kind in HOLD_PICTURE_TYPES and isinstance(encoded, str):
-                    data = base64.b64decode(encoded, validate=True)
-                    if len(data) <= MAX_HOLD_PICTURE and data.startswith(HOLD_PICTURE_TYPES[kind]):
-                        _HOLD_PICTURES[(str(folder), key)] = (data, kind)
-                        entry['hold']['picture'] = hashlib.sha256(data).hexdigest()[:16]
+                data = _saved_picture(folder, row)
+                if data is not None:
+                    _HOLD_PICTURES[(str(folder), key)] = (data, row['picture_type'])
+                    entry['hold']['picture'] = hashlib.sha256(data).hexdigest()[:16]
+                    inline = inline or 'picture' in row
             if entry:
                 _DISPLAY[(str(folder), key)] = entry
     except (ValueError, TypeError, OSError):
         return
+    if inline:
+        try:
+            _write_display(folder)
+        except (ValueError, OSError):
+            pass  # still held from memory; the move is tried at the next save
 
 
 def _write_display(folder):
-    """Save a folder's display (call holding _POINTERS_LOCK)."""
-    import base64
-    maps = {}
+    """Save a folder's display (call holding _POINTERS_LOCK): the display
+    file, each held picture as a file beside it, and no picture no longer held."""
+    from .windows_safe import atomic_write_bytes
+    maps, kept = {}, set()
+    pictures = folder / HOLD_FOLDER
+    if pictures.is_symlink():
+        raise ValueError('Tabletop saves cannot be symbolic links')
     for (where, key), row in _DISPLAY.items():
         if where != str(folder) or not (row.get('view') or row.get('hold')):
             continue
         maps[key] = {name: row[name] for name in ('view', 'hold') if row.get(name)}
         picture = _HOLD_PICTURES.get((where, key)) if row.get('hold') else None
         if picture:
-            maps[key].update(picture=base64.b64encode(picture[0]).decode('ascii'), picture_type=picture[1])
+            name = _hold_name(*picture)
+            if not (pictures / name).is_file():
+                pictures.mkdir(exist_ok=True)
+                atomic_write_bytes(pictures / name, picture[0])
+            kept.add(name)
+            maps[key].update(picture_file=name, picture_type=picture[1])
     path = folder / DISPLAY_FILENAME
     if path.is_symlink():
         raise ValueError('Tabletop saves cannot be symbolic links')
     if maps:
-        atomic_write_json(str(path), dict(version=1, maps=maps))
+        atomic_write_json(str(path), dict(version=2, maps=maps))
     else:
         path.unlink(missing_ok=True)
+    if pictures.is_dir():
+        for stale in pictures.iterdir():
+            if HOLD_PICTURE_NAME.fullmatch(stale.name) and stale.name not in kept:
+                stale.unlink(missing_ok=True)
+        if not any(pictures.iterdir()):
+            pictures.rmdir()
 
 
 def display(folder, key):
