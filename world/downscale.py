@@ -126,7 +126,10 @@ import numpy as np
 #: 28: neighbouring windows meet: the cut, the runoff, the rain's budget,
 #: the river threshold, the courses' hold and the lakes are read off the
 #: world round each cell, not off the window.
-SCHEMA_VERSION = 28
+#: 29: a hollow the world fills holds its water at the world's level in
+#: every window (``world_pool_floor``), not at whichever edge cell of a
+#: window it reached first.
+SCHEMA_VERSION = 29
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -729,7 +732,7 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
           cell_area: np.ndarray, km_per_cell: float, *,
           passes: int = EROSION_PASSES,
           strength: float = EROSION_STRENGTH, turn=None,
-          rise=1e-3, hold=None, relief=None) -> Dict[str, np.ndarray]:
+          rise=1e-3, hold=None, relief=None, floor=None) -> Dict[str, np.ndarray]:
     """Cut valleys into generated terrain with stream-power incision.
 
     This is the step that turns noise into a landscape. Fractal relief has
@@ -754,6 +757,11 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     never more than INCISION_CEILING times its share: a cut set by the
     patch's own most active channels differed from one window to the next
     over the same ground.
+
+    ``floor`` (a window's ``world_pool_floor``) gives the level the world
+    holds water at over its filled hollows: each pass routes the water over
+    the ground raised to it, so a hollow fills to the world's level
+    wherever the patch's edge cuts it.
     """
     elevation = np.asarray(elevation, dtype=float).copy()
     land = np.asarray(land, dtype=bool)
@@ -775,6 +783,8 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     receiver = np.full(elevation.shape, -1, dtype=np.int64)
     for step in range(int(passes)):
         routed = elevation if hold is None else elevation - hold(elevation, land)
+        if floor is not None:
+            routed = np.maximum(routed, floor(routed))
         filled = fill_depressions(routed, drains, epsilon=rise, settled=True)
         flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0), turn=turn)
         accumulation = flow["accumulation"]
@@ -888,6 +898,58 @@ LAKE_SHORE_CELLS = 0.5
 LAKE_SHORE_LEVEL = 0.15
 #: A window's lake colour.
 LAKE_RGB = np.array([86.0, 140.0, 186.0])
+
+
+#: A world cell stands this far below its own filled surface before a
+#: window holds water over it at the world's level (``world_pool_floor``).
+WORLD_POOL_MIN_M = 1.0
+
+
+def world_pool_floor(surface, coarse_elevation: np.ndarray, coarse_land: np.ndarray,
+                     scale: int):
+    """The level the world holds water at over the hollows it fills, as a
+    function of a window's ground: the floor its water is routed over
+    (-inf where it is the ground's own), or None where the world fills no
+    hollow in the window.
+
+    ``surface`` is the world's filled hydrology surface on the window's
+    cells (``hydrology_filled_elevation_m``). A window's own fill drains
+    every hollow through its nearest way out, and its edge is a way out at
+    whatever height its edge cell has: a wide hollow cut by one tile's edge
+    drained there and filled no higher, while the tile beside it filled the
+    same hollow to its real outlet, tens of metres apart. The world solved
+    the hollow whole, so its level is every window's: the fine ground below
+    it in the world's pooled cells, and the ground joined to that below it
+    within a cell of them, is raised to it, and the window's fill settles
+    the rest. Raised only within the pooled cells, a fine dip in the cell
+    beside one was a cliff the height of the hollow's water, and the cut
+    below it differed from tile to tile.
+    """
+    if surface is None:
+        return None
+    import cv2
+
+    surface = np.asarray(surface, dtype=float)
+    pooled = (np.asarray(coarse_land, dtype=bool)
+              & (surface - np.asarray(coarse_elevation, dtype=float) > WORLD_POOL_MIN_M))
+    if not pooled.any():
+        return None
+    level = np.where(pooled, surface, -np.inf).astype(np.float32)
+    # The cells round a hollow take the highest level beside them.
+    beside = cv2.dilate(level, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_REPLICATE)
+    reach = _expand(np.where(pooled, level, beside), scale).astype(float)
+    core = _expand(pooled, scale).astype(bool)
+    known = np.isfinite(reach)
+
+    def floor(ground):
+        under = known & (np.asarray(ground, dtype=float) < reach)
+        count, labels = cv2.connectedComponents(under.astype(np.uint8), connectivity=4)
+        joined = np.zeros(count, dtype=bool)
+        joined[np.unique(labels[under & core])] = True
+        joined[0] = False
+        return np.where(joined[labels], reach, -np.inf)
+
+    return floor
 
 
 def standing_lakes(coarse_lake, elevation: np.ndarray, filled: np.ndarray,
@@ -1606,9 +1668,13 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     world_land = (elevation > sea) if fields.get("land") is None \
         else np.asarray(fields["land"]) > 0.5
     relief = local_relief(elevation, world_land, (row0, row1), (col0, col1), scale)
+    # The world's level over the hollows it fills, so a hollow a tile's
+    # edge cuts fills as it does in the tile beside it.
+    floor = world_pool_floor(take("hydrology_filled_elevation_m"), coarse_elevation, coarse_land,
+                             scale)
     carved = erode(fine_elevation, fine_land, drains, cell_area + inflow, km_per_cell,
                    turn=_wandering(window_grid, fine_land, seed), rise=flat_rise, hold=hold,
-                   relief=relief)
+                   relief=relief, floor=floor)
     # Rivers cut their valleys down to the sea, not below it, as a child
     # map's do: a channel steeper than the most active one would otherwise
     # be cut without bound.
@@ -1672,7 +1738,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         coarse_precip, fine_elevation, scale, take("wind_u"), take("wind_v"),
         km_per_cell))
 
-    filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise, settled=True)
+    pooled = fine_elevation
+    if floor is not None:
+        pooled = np.maximum(fine_elevation, floor(fine_elevation))
+    filled = fill_depressions(pooled, drains, epsilon=flat_rise, settled=True)
     fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale,
                                surface=take("hydrology_filled_elevation_m"))
     coarse_biome = take("biome_id") if biomes else None
@@ -1698,7 +1767,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     routing = filled
     if hold is not None:
         held_ground = fine_elevation - hold(fine_elevation, fine_land)
-        routing = fill_depressions(held_ground, drains, epsilon=flat_rise, settled=True)
+        routed = held_ground
+        if floor is not None:
+            routed = np.maximum(held_ground, floor(held_ground))
+        routing = fill_depressions(routed, drains, epsilon=flat_rise, settled=True)
     # Paving is sealed: no river rises on it, and one reaching it runs on in
     # culverts, unseen.
     flow = accumulate_flow(routing, fine_land,

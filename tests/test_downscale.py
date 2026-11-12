@@ -784,6 +784,44 @@ def test_neighbouring_windows_cut_route_and_flood_the_ground_they_share_alike():
                           np.asarray(east["is_river"])[:, b:b + width])
 
 
+def test_a_hollow_a_windows_edge_cuts_fills_to_the_worlds_level_in_every_window():
+    # A wide basin on a plateau, its outlet a channel running east to the
+    # sea. One window holds the whole basin and its outlet; the other's
+    # edge runs across the basin's floor. A window's edge drains, so the
+    # second drained the basin there and filled none of it, while the first
+    # filled it to its outlet: their filled surfaces parted by the basin's
+    # depth. The world solved the basin whole (its filled surface), and
+    # both windows now hold its water at the world's level.
+    # 1.5-degree cells: the basin runs from 30 W to 6 E, the cut window's
+    # edge (with its margin of six cells) still on its floor.
+    elevation = np.full((120, 240), -2000.0)
+    elevation[40:90, 40:200] = 600.0
+    elevation[56:72, 100:124] = 200.0
+    elevation[64, 124:200] = np.linspace(450.0, 60.0, 76)
+    fields = fields_for(elevation)
+    fields["hydrology_filled_elevation_m"] = ds.fill_depressions(
+        elevation, elevation <= 0.0, epsilon=0.0, settled=True)
+    assert fields["hydrology_filled_elevation_m"][64, 110] > 440.0
+    bounds = {"cut": (15.0, -27.0, -12.0, 30.0), "whole": (15.0, -27.0, -36.0, 30.0)}
+
+    def overlap(with_world):
+        given = fields if with_world else {name: value for name, value in fields.items()
+                                           if name != "hydrology_filled_elevation_m"}
+        out = {key: ds.downscale_window(given, bounds=box, scale=4, seed=5, biomes=False)
+               for key, box in bounds.items()}
+        step = 1.5 / 4
+        a = int(round((-12.0 - out["cut"]["extent"][2]) / step))
+        b = int(round((-12.0 - out["whole"]["extent"][2]) / step))
+        width = int(round(12.0 / step))
+        filled = [np.asarray(out[key]["filled_elevation"])[:, start:start + width]
+                  for key, start in (("cut", a), ("whole", b))]
+        return np.abs(filled[0] - filled[1])
+
+    before, after = overlap(False), overlap(True)
+    assert np.percentile(before, 95) > 100.0
+    assert np.percentile(after, 95) < 10.0 and np.median(after) < 1.0
+
+
 def test_the_relief_and_runoff_a_window_reads_are_the_worlds_round_each_cell():
     rng = np.random.default_rng(8)
     elevation = rng.normal(500.0, 400.0, (40, 80))
