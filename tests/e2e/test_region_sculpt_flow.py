@@ -82,9 +82,11 @@ def test_a_stroke_painted_on_a_region_reaches_the_world_and_undo_brings_both_bac
 #: A coast of islands, so the region holds islands of its own to move.
 BRIEF = "a rocky coast of small islands and fishing villages"
 #: The host planet is pinned: a fresh seed each run sometimes gave a coast
-#: with no island too small for the planet's cells (8 to 22% land, the land
-#: one mass), so none was the region's own to move.
-SEED = 555
+#: with no island too small for the planet's cells (8 to 61% land, the land
+#: one mass), so none was the region's own to move. A generator epoch can
+#: take this seed's islands too (555 held one at epoch 176, not at 177):
+#: then find another that fails no sooner than Move island.
+SEED = 101
 
 
 def _journey(atlas_page, worlds, before):
