@@ -117,7 +117,7 @@
     for (const direction of directions) {
       const button = doc.createElement('button'); button.type = 'button';
       button.className = 'map-direction-card'; button.dataset.direction = direction.id;
-      button.setAttribute('aria-label', direction.label);
+      button.setAttribute('aria-label', t(direction.label));
       button.title = `${direction.note} ${t('Illustrative palette sample.')}`;
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 160 85'); svg.setAttribute('aria-hidden', 'true');
@@ -149,7 +149,7 @@
       }
       shape('path', {d: 'M138 55v21m-7-10h14m-7-11l-3 8 3-2 3 2Z', fill: land, stroke: land, 'stroke-width': .8});
       shape('path', {d: 'M12 77h23m-23-2v4m23-4v4', fill: 'none', stroke: ink, 'stroke-width': 1});
-      const label = doc.createElement('span'); label.textContent = names[direction.id] || direction.label;
+      const label = doc.createElement('span'); label.textContent = t(names[direction.id] || direction.label);
       button.append(svg, label);
       button.addEventListener('click', () => choose(direction.id));
       container.append(button); buttons.set(direction.id, button);
@@ -178,17 +178,18 @@
       const direction = selected(); if (!direction) return;
       if (chosen && chosen !== direction.id) {
         node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
-        node('render-art-direction-status').textContent = t('{direction} selected. Preview or apply it.', {direction: direction.label});
+        node('render-art-direction-status').textContent = t('{direction} selected. Preview or apply it.', {direction: t(direction.label)});
       }
       chosen = direction.id;
-      node('render-art-direction-name').textContent = direction.label;
-      node('render-art-direction-note').textContent = direction.note;
+      // The catalogue's English words, said in the reader's language.
+      node('render-art-direction-name').textContent = t(direction.label);
+      node('render-art-direction-note').textContent = t(direction.note);
       picker?.select(direction.id);
-      node('render-art-direction-best').textContent = t('Best for: {use}.', {use: direction.best_for});
+      node('render-art-direction-best').textContent = t('Best for: {use}.', {use: t(direction.best_for)});
       const swatches = node('render-art-direction-swatches'); swatches.replaceChildren();
       direction.swatches.forEach((color, index) => {
         const item = doc.createElement('span'); item.style.backgroundColor = color;
-        item.title = t('{direction} color {number}: {color}', {direction: direction.label, number: index + 1, color}); swatches.append(item);
+        item.title = t('{direction} color {number}: {color}', {direction: t(direction.label), number: index + 1, color}); swatches.append(item);
       });
       const local = context() === 'local';
       node('render-art-direction-scope').textContent = local
@@ -218,7 +219,7 @@
       describe();
       const current = definitions.find(item => item.id === applied);
       node('render-art-direction-status').textContent = current
-        ? t('Last applied direction: {direction}. Individual controls may refine it.', {direction: current.label})
+        ? t('Last applied direction: {direction}. Individual controls may refine it.', {direction: t(current.label)})
         : t('No coordinated direction has been applied to this composition yet.');
     }
     function proposal(direction) {
@@ -235,7 +236,7 @@
           node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
           return;
         }
-        node('render-art-direction-status').textContent = t('Temporary preview: {direction}. Apply it to keep these settings.', {direction: direction.label});
+        node('render-art-direction-status').textContent = t('Temporary preview: {direction}. Apply it to keep these settings.', {direction: t(direction.label)});
       } catch (error) { message(error.message); }
     }
     function applySelected() {
@@ -244,7 +245,7 @@
         apply(proposal(direction), `apply ${direction.label.toLowerCase()}`);
         chosen = direction.id;
         render();
-        message(t('{direction} applied. Undo restores the previous composition.', {direction: direction.label}));
+        message(t('{direction} applied. Undo restores the previous composition.', {direction: t(direction.label)}));
       } catch (error) { message(error.message); }
     }
     /* The three directions in the menu, by the short names the cards

@@ -457,11 +457,11 @@
       }
       const select = node('render-recipe'); select.replaceChildren();
       option(select, 'custom', t('Custom composition'));
-      catalog.recipes.forEach(x => option(select, x.id, x.label));
+      catalog.recipes.forEach(x => option(select, x.id, t(x.label)));
       recipes.forEach((x, i) => option(select, `saved:${i}`, x.name)); select.value = current;
       const palette = node('render-palette'); palette.replaceChildren();
       option(palette, 'world', t("Use world's palette"));
-      catalog.map_styles.forEach(x => option(palette, x.id, x.label));
+      catalog.map_styles.forEach(x => option(palette, x.id, t(x.label)));
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
         ['render-relief-depth', 'relief_depth'], ['render-stamp-style', 'stamp_style'],
@@ -470,7 +470,7 @@
       // The packs are listed by the symbol pack panel (render-artwork-library.js).
       if (node('render-symbol-pack')) node('render-symbol-pack').value = studio.appearance.symbol_pack || '';
       node('render-base').value = studio.base;
-      node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
+      node('render-base-note').textContent = t(catalog.bases.find(x => x.id === studio.base)?.note || '');
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? t('{value} — invented grain', {value: studio.detail.toFixed(2)}) : t('off');
       directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();

@@ -10,6 +10,8 @@
   // Exports and saved records stay English.
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // Server text said from the message beside its English.
+  const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
 
   /* --- a journey's weather, as the campaign keeps it -----------------------
      The Travel tab reads the weather day by day; the campaign keeps a
@@ -1535,7 +1537,8 @@ function starterCard(row) {
     : t('Starts at {town}', { town: row.start.name });
   const season = t(STARTER_SEASONS[row.season] || row.season);
   const when = row.date
-    ? t('First day: {date} in the {calendar}, {season}', { date: row.date, calendar: row.calendar_name, season })
+    ? t('First day: {date} in the {calendar}, {season}', {
+      date: say(row.i18n?.date, row.date), calendar: say(row.i18n?.calendar_name, row.calendar_name), season })
     : t('First day: the first of {season}', { season });
   const bound = row.destination ? `<li>${escapeHtml(t('Bound for {place}', { place: row.destination.name }))}</li>` : '';
   const hooks = (row.hooks || []).length

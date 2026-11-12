@@ -20,7 +20,7 @@
     const EDITION_VALUES = Object.freeze(['none', 'a4', 'a3', 'letter']);
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
-      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      ?? String(key).replace(/\|[a-z][a-z0-9-]*$/, '').replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -244,7 +244,7 @@
         if (!host) return '';
         // The world shape is two decisions; both are part of what is built.
         const geography = elements.headerPresetSelect?.selectedOptions?.[0]
-          ?.textContent?.trim() || state.activePreset || 'World shape';
+          ?.textContent?.trim() || state.activePreset || t('World shape');
         renderImportSummary(foundation, geography);
         const planet = context.planetProfileName?.() || '';
         const thesis = (node('brief-thesis')?.value || '').replace(/\s+/g, ' ').trim();
@@ -261,17 +261,18 @@
           ? `${thesis.slice(0, BRIEF_LIMIT - 1).trimEnd()}…` : thesis;
         // With a map attached the land shape is the map's; the summary above
         // says what the recipe still sets.
-        const parts = [clipped ? `“${clipped}”` : 'No brief yet', foundation ? '' : geography]
+        const parts = [clipped ? `“${clipped}”` : t('No brief yet'), foundation ? '' : geography]
           .filter(Boolean);
         if (planet) parts.push(planet);
         if (must || avoid || prefer) {
-          parts.push(`${must} must-have${must === 1 ? '' : 's'}${
-            prefer ? ` · ${prefer} prefer` : ''} · ${avoid} avoid`);
+          parts.push([must === 1 ? t('1 must-have') : t('{count} must-haves', { count: must }),
+            prefer ? t('{count} prefer', { count: prefer }) : '',
+            t('{count} avoid', { count: avoid })].filter(Boolean).join(' · '));
         }
         if (overrides) {
-          parts.push(`${overrides} advanced change${overrides === 1 ? '' : 's'}`);
+          parts.push(overrides === 1 ? t('1 advanced change') : t('{count} advanced changes', { count: overrides }));
         }
-        if (state.briefSaveFailed) parts.push('autosave unavailable');
+        if (state.briefSaveFailed) parts.push(t('autosave unavailable'));
         host.textContent = parts.join(' · ');
         // The whole brief on hover when the line had to cut it.
         if (host.dataset) {
@@ -464,7 +465,7 @@
          telling folders stay on one line; the whole path is on hover. */
       function libraryLocation(limit = 34) {
         const full = String(state.createPreflight?.storage?.location || '');
-        if (!full) return { text: 'Your World Library', full: '' };
+        if (!full) return { text: t('Your World Library'), full: '' };
         if (full.length <= limit) return { text: full, full };
         const parts = full.split(/[\\/]/);
         let tail = parts.pop() || '';
@@ -477,25 +478,24 @@
       function selectedOutputs() {
         const action = actionModel();
         const consequence = action.consequence
-          || 'A saved world you can rebuild exactly';
+          || t('A saved world you can rebuild exactly');
         if (!node('header-atlas')?.checked) return consequence;
-        const sheets = [
-          ['header-atlas-world', 'world'],
-          ['header-atlas-continents', 'continent'],
-          ['header-atlas-regions', 'regional'],
-        ].filter(([id]) => node(id)?.checked).map(([, name]) => name);
-        const sheetText = sheets.length
-          ? `${sheets.length > 1
-            ? `${sheets.slice(0, -1).join(', ')} and ${sheets[sheets.length - 1]}`
-            : sheets[0]} plates`.replace(/^./, letter => letter.toUpperCase())
-          : 'No plates picked';
+        // Each set of plates is its own message, so a language words the
+        // list as it needs.
+        const picked = ['header-atlas-world', 'header-atlas-continents', 'header-atlas-regions']
+          .map(id => (node(id)?.checked ? '1' : '0')).join('');
+        const sheetText = {
+          100: t('World plates'), '010': t('Continent plates'), '001': t('Regional plates'),
+          110: t('World and continent plates'), 101: t('World and regional plates'),
+          '011': t('Continent and regional plates'), 111: t('World, continent and regional plates'),
+        }[picked] || t('No plates picked');
         const lettering = {
-          named: 'labelled', unlabelled: 'unlabelled',
-          both: 'labelled and unlabelled',
+          named: t('labelled|plates'), unlabelled: t('unlabelled|plates'),
+          both: t('labelled and unlabelled|plates'),
         }[node('header-atlas-label-output')?.value || 'both'] || '';
         const paper = { a4: 'A4', a3: 'A3', letter: 'Letter' }[editionValue()];
-        return ['Saved world', `${sheetText}${lettering ? `, ${lettering}` : ''}`,
-          paper ? `bound ${paper} atlas` : ''].filter(Boolean).join(' · ');
+        return [t('Saved world'), `${sheetText}${lettering ? `, ${lettering}` : ''}`,
+          paper ? t('bound {paper} atlas', { paper }) : ''].filter(Boolean).join(' · ');
       }
 
       /* The Build sheet's head: the world it builds -- the candidate chosen
@@ -503,14 +503,14 @@
          seed shown beside the preview. */
       function buildLead(seed, foundation) {
         if (foundation) {
-          const own = foundation.drawn ? 'Your drawing' : 'Your map';
+          const own = foundation.drawn ? t('Your drawing') : t('Your map');
           // A version chosen on the Candidates step is named beside it.
           const card = seed === null || seed === undefined ? '' : context.chosenImportName?.(seed);
           return card ? `${own} · ${card}` : own;
         }
         const chosen = chosenSeed();
-        if (chosen !== null) return context.chosenName?.(chosen) || 'This world';
-        return state.createSeedShortcut ? 'Your world' : 'This world';
+        if (chosen !== null) return context.chosenName?.(chosen) || t('This world');
+        return state.createSeedShortcut ? t('Your world') : t('This world');
       }
 
       /* What to make is one choice of four. The tier radios and the atlas

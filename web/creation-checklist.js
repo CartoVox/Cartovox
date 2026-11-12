@@ -360,20 +360,22 @@
         const host = node('create-generation-preflight');
         if (!host || !preflight) return;
         const performanceNote = node('header-memory-profile-note');
-        if (performanceNote) performanceNote.textContent = preflight.performance?.text || t('Climate seasons run side by side when this machine has spare memory; the world comes out the same.');
+        if (performanceNote) performanceNote.textContent = (preflight.performance?.text
+          && (globalThis.AtlasInterfaceLanguage?.say?.(preflight.performance.i18n?.text, preflight.performance.text)
+            ?? preflight.performance.text)) || t('Climate seasons run side by side when this machine has spare memory; the world comes out the same.');
         const shape = preflight.shape || {};
         const timing = preflight.time || {};
         const storageInfo = preflight.storage || {};
         const free = storageInfo.free || {};
         const memory = preflight.memory || {};
         const lettering = {
-          named: 'Labeled', unlabelled: 'No labels', both: 'Both versions',
+          named: t('Labeled'), unlabelled: t('No labels'), both: t('Both versions'),
         }[shape.label_output] || '';
         const atlasDetail = shape.atlas
-          ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${
-            lettering} · ${shape.supersample}× edges · ${
+          ? `${shape.quality === 'draft' ? t('Draft') : t('Publication')} · ${
+            lettering} · ${t('{count}× edges', { count: shape.supersample })} · ${
             shape.plate_count?.text || ''} · ${shape.output_count?.text || ''}`
-          : 'No illustrated plates in this run';
+          : t('No illustrated plates in this run');
         const all = preflight.warnings || [];
         const standing = all.filter(
           warning => !TRANSIENT_PREFLIGHT_WARNINGS.has(warning.id));

@@ -656,7 +656,18 @@
       measure = el('btn-map-measure');
       fullscreen = tools.querySelector('.map-fullscreen-toggle');
       for (const button of [...tools.querySelectorAll(':scope > button')]) {
-        if (!button.getAttribute('aria-label')) button.setAttribute('aria-label', button.textContent.trim());
+        if (!button.getAttribute('aria-label')) {
+          // Named by the button's own message, so its label follows the
+          // interface language as its words do (data-i18n-aria-label).
+          const key = button.dataset.i18n;
+          button.setAttribute('aria-label', key ? key.replace(/\|[a-z][a-z0-9-]*$/, '') : button.textContent.trim());
+          if (key) {
+            button.dataset.i18nAriaLabel = key;
+            const attrs = new Set((button.dataset.i18nAttrs || '').split(' ').filter(Boolean));
+            attrs.add('aria-label');
+            button.dataset.i18nAttrs = [...attrs].join(' ');
+          }
+        }
         if (![measure, fullscreen].includes(button)) toolList.appendChild(button);
       }
       tools.insertBefore(toolMenu, fullscreen && fullscreen.parentElement === tools ? fullscreen : null);

@@ -102,8 +102,10 @@
         favourite.disabled = !active;
         favourite.setAttribute('aria-pressed', String(on));
         favourite.textContent = on ? '★' : '☆';
-        const label = active
-          ? `${on ? 'Remove' : 'Add'} ${active.title} ${on ? 'from' : 'to'} favourites` : 'Favourite this map layer';
+        // The map's title as the key says it (map-legend.js).
+        const title = active ? t(active.title) : '';
+        const label = !active ? t('Favourite this map layer')
+          : on ? t('Remove {map} from favourites', { map: title }) : t('Add {map} to favourites', { map: title });
         favourite.setAttribute('aria-label', label);
         favourite.title = label;
       }

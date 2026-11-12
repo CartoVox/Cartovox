@@ -95,7 +95,7 @@
         const recipes = context.readRecipes?.() || [];
         const named = recipes.find(entry => entry.id === id)
           || geographies().find(preset => preset.id === id);
-        return named?.name || 'World shape';
+        return named?.name || t('World shape');
       }
 
       /* What the sheet is working from, which is the recipe when one is
@@ -128,7 +128,7 @@
         select.appendChild?.(currentShapeOption());
         if (recipes.length) {
           const mine = doc.createElement('optgroup');
-          mine.label = 'Your recipes';
+          mine.label = t('Your recipes');
           recipes.forEach(recipe => {
             const option = doc.createElement('option');
             option.value = recipe.id;

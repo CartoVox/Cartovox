@@ -958,8 +958,12 @@ def local_date(world_dir: str, lat: Optional[float], lon: Optional[float], day_o
     if apart(design) == math.inf:
         return None
     date = civil_date(design, world_cal, float(day_of_year))
-    return {"calendar": str(design.get("id")), "culture": str(design.get("name") or ""),
-            "text": f"{date['day_of_month']} {date['month_name']}",
+    # A generated calendar's name and a default month name stay messages
+    # (Text), so a reader's sidecar can say them in its language.
+    name = design.get("name") or ""
+    return {"calendar": str(design.get("id")), "culture": name if isinstance(name, Text) else str(name),
+            "text": Text("{day} {month}", day=date["day_of_month"], month=date["month_name"])
+            if isinstance(date["month_name"], Text) else f"{date['day_of_month']} {date['month_name']}",
             "festivals": list(date.get("festivals") or [])}
 
 

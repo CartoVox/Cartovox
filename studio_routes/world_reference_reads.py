@@ -331,7 +331,8 @@ def get_campaign_starters(_world_id: str, world_dir: str, _query: Query,
         # Each starter's date read the world's calendars and cultures again,
         # parsing the summary ten times (0.5 s at Quick, on every world open).
         with shared_reads():
-            return JsonResponse(previews(world_dir))
+            # A generated calendar's name and date are said from sidecars.
+            return JsonResponse(sidecars(previews(world_dir)))
     except (OSError, KeyError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
 

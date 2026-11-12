@@ -128,13 +128,16 @@ def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
 
 def describe(cfg, workers, *, serial=False):
     """What Create says about how this run's climate seasons will be solved."""
+    from .ui_text import Text
     workers = int(workers)
     if serial:
-        text = 'Low memory solves the climate seasons one at a time.'
+        text = Text('Low memory solves the climate seasons one at a time.')
     elif workers > 1:
-        text = (f'Climate seasons: {workers} at once on this machine now, in its spare memory. '
-                'The world comes out the same as one at a time.')
+        text = Text('Climate seasons: {count} at once on this machine now, in its spare memory. '
+                    'The world comes out the same as one at a time.', count=workers)
     else:
-        text = ('Climate seasons: one at a time on this machine now — not enough spare memory, '
-                'or the graphics processor runs them. The world comes out the same.')
-    return {'workers': workers, 'extra_memory_bytes': extra_memory(cfg, workers), 'text': text}
+        text = Text('Climate seasons: one at a time on this machine now — not enough spare memory, '
+                    'or the graphics processor runs them. The world comes out the same.')
+    # Said in the reader's language from the message beside the English.
+    return {'workers': workers, 'extra_memory_bytes': extra_memory(cfg, workers), 'text': text,
+            'i18n': {'text': text.message()}}

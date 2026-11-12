@@ -227,12 +227,13 @@
         // no orphaned fifth card on a row of its own.
         elements.start.dataset.createQuestion = question.backVisible
           ? 'purpose' : 'path';
+        // Marked, so a language chosen after they are drawn says them too.
         elements.choices.innerHTML = question.rows.map(row => `
           <button type="button" class="create-choice" data-route-choice="${
             escapeHtml(row.id)}">
-            <strong>${escapeHtml(t(row.name))}</strong>
-            <span>${escapeHtml(t(row.summary))}</span>
-            <em>${escapeHtml(t(row.detail))}</em>
+            <strong data-i18n="${escapeHtml(row.name)}">${escapeHtml(t(row.name))}</strong>
+            <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
+            <em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>
           </button>`).join('');
       }
 
