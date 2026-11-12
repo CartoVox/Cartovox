@@ -55,7 +55,9 @@ def test_turn_the_polyhedral_map_then_export_the_whole_world(atlas_page):
     panel = page.locator("#world-large-map")
     panel.wait_for(state="visible")
     assert page.locator("#large-map-projection").input_value() == turned
-    assert page.locator("[data-large-map-layer][value='labels']").count() == 0
+    # The whole world carries the World map's names through its projection,
+    # the turned polyhedral one too (a9b6987af).
+    assert page.locator("[data-large-map-layer][value='labels']").count() == 1
     page.locator("#large-map-size").select_option("custom")
     page.locator("#large-map-custom").fill("1024")
     page.wait_for_function("""() => document.getElementById('world-large-map')?.dataset.plan === 'fits'
