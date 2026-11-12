@@ -169,3 +169,20 @@ def test_the_game_master_shows_the_players_a_place_and_holds_their_screen(librar
     act(identifier, 'release')
     assert table.read(identifier, player=True)['display']['hold'] is None
     assert table.hold_picture(identifier, 'composition', None) is None
+
+
+def test_auras_elevation_and_facing_reach_the_players_and_foundry(library):
+    identifier = everything_revealed()
+    act(identifier, 'token', token=dict(name='Sir Brannoc', label='Brannoc', kind='party', visible=True, x=50, y=50,
+                                        aura=10, aura_color='#ffcc00', elevation=30, facing=90))
+    act(identifier, 'token', token=dict(name='Rat', label='Rat', visible=True, x=20, y=20))
+    brannoc, rat = table.read(identifier, player=True)['state']['tokens']
+    assert (brannoc['aura'], brannoc['aura_color'], brannoc['elevation'], brannoc['facing']) == (10, '#ffcc00', 30, 90)
+    assert not {'aura', 'elevation', 'facing'} & set(rat)
+    tokens = table.foundry_pieces(identifier, 1000, 1000, 50, 5)['tokens']
+    assert (tokens[0]['elevation'], tokens[0]['rotation']) == (30, 90)
+    assert tokens[0]['flags']['cartovox']['aura'] == {'radius': 10, 'color': '#ffcc00'}
+    assert (tokens[1]['elevation'], tokens[1]['rotation']) == (0, 0) and 'aura' not in tokens[1]['flags']['cartovox']
+    for bad in (dict(aura=-1), dict(aura_color='gold'), dict(facing=360), dict(elevation='high')):
+        with pytest.raises(ValueError):
+            act(identifier, 'token', token=dict(name='Bad', label='Bad', **bad))

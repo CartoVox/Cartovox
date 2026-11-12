@@ -27,6 +27,8 @@ MAX_VISION = 12
 MAX_TEMPLATES = 30
 TEMPLATE_SHAPES = ('circle', 'cone', 'line', 'square')
 TEMPLATE_COLOUR = '#f08a5d'
+#: A token's aura ring (a paladin's aura, a torch's glow) unless coloured otherwise.
+AURA_COLOUR = '#f6ce74'
 #: Conditions on one token; each may count down a number of rounds.
 MAX_CONDITIONS = 12
 #: Pen strokes drawn on one map, and the points one stroke keeps.
@@ -84,7 +86,8 @@ def token(value):
     defaults = dict(id=uuid4().hex, name='Token', label='Token', kind='npc', color='#ae7857',
                     x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
                     initiative=None, initiative_bonus=0, defeated=False, conditions=[], notes='', source='',
-                    source_world=None, temp_hp=None, group='', show_health=False)
+                    source_world=None, temp_hp=None, group='', show_health=False,
+                    aura=0, aura_color=AURA_COLOUR, elevation=None, facing=None)
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop token')
     result = {**defaults, **value}
@@ -96,13 +99,14 @@ def token(value):
     result['conditions'] = conditions(result['conditions'])
     if result['kind'] not in ('party', 'npc', 'marker') or type(result['visible']) is not bool \
             or type(result['defeated']) is not bool or type(result['show_health']) is not bool \
-            or not isinstance(result['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', result['color']):
+            or not all(isinstance(result[key], str) and re.fullmatch(r'#[0-9a-fA-F]{6}', result[key])
+                       for key in ('color', 'aura_color')):
         raise ValueError('Invalid token kind, visibility or colour')
     for key, low, high in [('x', 0, 100), ('y', 0, 100), ('size', .25, 10), ('vision', 0, 1000),
-                           ('initiative_bonus', -50, 50)]:
+                           ('initiative_bonus', -50, 50), ('aura', 0, 1000)]:
         _number(result[key], low, high)
     for key, low, high in [('hp', -100000, 100000), ('max_hp', 0, 100000), ('initiative', -1000, 1000),
-                           ('temp_hp', 0, 100000)]:
+                           ('temp_hp', 0, 100000), ('elevation', -100000, 100000), ('facing', 0, 359.99)]:
         if result[key] is not None:
             _number(result[key], low, high)
     return result
@@ -439,6 +443,13 @@ def _player_token(row):
     shares carries its share of its maximum (a whole percent), never the
     hit points themselves."""
     result = {k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions', 'defeated')}
+    # What the players can see on the map: its aura, how high it stands
+    # and the way it faces.
+    if row['aura']:
+        result.update(aura=row['aura'], aura_color=row['aura_color'])
+    for key in ('elevation', 'facing'):
+        if row[key] is not None:
+            result[key] = row[key]
     if row['show_health'] and row['hp'] is not None and row['max_hp']:
         result['health'] = max(0, min(100, round(row['hp'] / row['max_hp'] * 100)))
     return result
@@ -570,7 +581,11 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         "disposition": {"party": 1, "npc": -1}.get(row["kind"], 0),
         "texture": {"src": "icons/svg/mystery-man.svg", "tint": row["color"]},
         "sight": {"enabled": row["vision"] > 0, "range": row["vision"]},
-        "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"], "group": row["group"]}},
+        # Foundry's own elevation (in the scene's units) and rotation (degrees
+        # clockwise from up, as the facing is); an aura has no Foundry field.
+        "elevation": row["elevation"] or 0, "rotation": row["facing"] or 0, "lockRotation": False,
+        "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"], "group": row["group"],
+                               **({"aura": {"radius": row["aura"], "color": row["aura_color"]}} if row["aura"] else {})}},
     } for row in state['tokens']]
     templates = []
     for row in state['templates']:

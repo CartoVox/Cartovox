@@ -85,7 +85,7 @@
 </script>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css">
 <script src="embedded-page.js" defer></script><script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
-<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop.js" defer></script>
+<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="tabletop.js" defer></script>
 </head><body class="tabletop-page">
 <header class="tabletop-head" id="tabletop-gm-head">
   <div class="tabletop-brand"><span class="eyebrow" data-i18n="CartoVox · at the table">CartoVox · at the table</span><h1 data-i18n="Tabletop">Tabletop</h1></div>
@@ -144,6 +144,8 @@
 <details class="tabletop-form-section"><summary data-i18n="Position &amp; vision">Position &amp; vision</summary>
         <div class="tabletop-fields"><label data-i18n="Left (%)">Left (%)<input id="tabletop-token-x" type="number" min="0" max="100" step="any" value="50" required></label><label data-i18n="Top (%)">Top (%)<input id="tabletop-token-y" type="number" min="0" max="100" step="any" value="50" required></label></div>
         <div class="tabletop-fields"><label data-i18n="Size (cells)">Size (cells)<input id="tabletop-token-size" type="number" min="0.25" max="10" step="0.25" value="1" required></label><label><span data-i18n="Vision">Vision</span> (<span class="tabletop-unit">ft</span>)<input id="tabletop-token-vision" type="number" min="0" max="1000" step="any" value="0" required></label></div>
+        <div class="tabletop-fields"><label><span data-i18n="Aura">Aura</span> (<span class="tabletop-unit">ft</span>)<input id="tabletop-token-aura" type="number" min="0" max="1000" step="any" value="0" title="A ring round the token, such as a paladin's aura or a torch's glow; the players see it too" data-i18n-attrs="title"></label><label data-i18n="Aura colour">Aura colour<input id="tabletop-token-aura-color" type="color" value="#f6ce74"></label></div>
+        <div class="tabletop-fields"><label><span data-i18n="Elevation">Elevation</span> (<span class="tabletop-unit">ft</span>)<input id="tabletop-token-elevation" type="number" min="-100000" max="100000" step="any" title="How high it flies or how deep it stands; leave empty for the ground" data-i18n-attrs="title"></label><label data-i18n="Facing (degrees)">Facing (degrees)<input id="tabletop-token-facing" type="number" min="0" max="359" step="1" title="0 faces up the map, 90 to the right; leave empty for none" data-i18n-attrs="title"></label></div>
 </details>
         <label class="tabletop-check" data-i18n="Share with players when revealed"><input id="tabletop-token-visible" type="checkbox"> Share with players when revealed</label>
         <label class="tabletop-check" title="Players see a bar for its share of its maximum hit points, never the numbers" data-i18n="Players see its health bar" data-i18n-attrs="title"><input id="tabletop-token-show-health" type="checkbox"> Players see its health bar</label>

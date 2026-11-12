@@ -64,6 +64,7 @@
     const layer = node('tabletop-tokens'); layer.replaceChildren();
     const table = view.table;
     for (const row of table.state.tokens) {
+      window.CartoVoxTokenMarks?.under(layer, row, table.grid, row.id === table.state.active);
       const mine = row.id === view.you.token, el = document.createElement('div');
       el.className = 'tabletop-token'; el.dataset.token = row.id;
       el.classList.toggle('is-active', row.id === table.state.active); el.classList.toggle('is-mine', mine);
@@ -75,6 +76,7 @@
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = row.label;
       el.classList.toggle('is-defeated', Boolean(row.defeated));
       el.append(label);
+      window.CartoVoxTokenMarks?.on(el, row, table.grid);
       // A health bar only for a token whose health the game master shares,
       // as a share of its maximum (world/tabletop.py _player_token).
       if (row.health !== undefined) {

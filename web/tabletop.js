@@ -413,6 +413,7 @@
     if (!data) return;
     const layer = node('tabletop-tokens'); layer.replaceChildren();
     for (const row of data.state.tokens) {
+      window.CartoVoxTokenMarks?.under(layer, row, data.grid, activeSlot(row));
       const el = document.createElement(player ? 'div' : 'button');
       if (!player) el.type = 'button';
       el.className = 'tabletop-token'; el.dataset.token = row.id;
@@ -425,6 +426,7 @@
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = name;
       el.classList.toggle('is-defeated', Boolean(row.defeated));
       el.append(label);
+      window.CartoVoxTokenMarks?.on(el, row, data.grid);
       // The game master's health bar; players see one only for a token whose
       // health is shared, as a share of its maximum, never its hit points.
       const share = player ? row.health : health(row) && Math.max(0, Math.min(1, row.hp / row.max_hp)) * 100;
@@ -666,8 +668,9 @@
   function fillToken(row) {
     draft = {...row}; selected = row.id || null;
     node('tabletop-token-heading').textContent = t(selected ? 'Edit token' : 'New token');
-    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'temp_hp', 'initiative', 'initiative_bonus', 'group', 'notes'];
+    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'temp_hp', 'initiative', 'initiative_bonus', 'group', 'notes', 'aura', 'aura_color', 'elevation', 'facing'];
     keys.forEach(key => {node('tabletop-token-' + key.replaceAll('_', '-')).value = row[key] ?? '';});
+    node('tabletop-token-aura').value = row.aura || 0; node('tabletop-token-aura-color').value = row.aura_color || '#f6ce74';
     node('tabletop-token-conditions').value = conditionText(row.conditions || [], true);
     node('tabletop-token-visible').checked = row.visible || false;
     node('tabletop-token-show-health').checked = row.show_health || false;
@@ -1001,8 +1004,10 @@
     draft.id = row.id;
     ['name', 'label', 'kind', 'color', 'conditions', 'notes', 'group'].forEach(key => {row[key] = node('tabletop-token-' + key).value;});
     row.group = row.group.trim();
-    ['x', 'y', 'size', 'vision'].forEach(key => {row[key] = Number(node('tabletop-token-' + key).value);});
-    ['hp', 'max_hp', 'temp_hp', 'initiative'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
+    ['x', 'y', 'size', 'vision', 'aura'].forEach(key => {row[key] = Number(node('tabletop-token-' + key).value);});
+    row.aura_color = node('tabletop-token-aura-color').value;
+    ['hp', 'max_hp', 'temp_hp', 'initiative', 'elevation', 'facing'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
+    if (row.facing !== null) row.facing = ((row.facing % 360) + 360) % 360;
     if (row.temp_hp === 0) row.temp_hp = null;
     row.initiative_bonus = Number(node('tabletop-token-initiative-bonus').value) || 0;
     row.visible = node('tabletop-token-visible').checked;

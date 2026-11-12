@@ -35,6 +35,7 @@ HOST_ENV, PORT_ENV = 'CARTOVOX_TABLE_HOST', 'CARTOVOX_TABLE_PORT'
 COOKIE = 'cvx_table'
 ROUTE = re.compile(r'/t/([A-Za-z0-9_-]{32})/(.*)')
 ASSETS = {'table-player.js': 'application/javascript; charset=utf-8',
+          'tabletop-marks.js': 'application/javascript; charset=utf-8',
           'campaign-player.js': 'application/javascript; charset=utf-8',
           'campaign-player.css': 'text/css; charset=utf-8',
           'table-player.css': 'text/css; charset=utf-8',
