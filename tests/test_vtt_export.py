@@ -407,7 +407,57 @@ def test_a_foundry_scene_carries_the_tables_tokens_and_areas(tmp_path, monkeypat
     circle, cone = scene["templates"]
     assert circle["t"] == "circle" and circle["distance"] == pytest.approx(scene["width"] / 10 / size * scene["grid"]["distance"])
     assert cone["t"] == "cone" and cone["direction"] == pytest.approx(90)
-    assert tabletop.foundry_pieces(scenes.create("Empty")["id"], 100, 100, 10, 5) == ([], [])
+    assert not any(tabletop.foundry_pieces(scenes.create("Empty")["id"], 100, 100, 10, 5).values())
+
+
+def test_a_foundry_scene_carries_the_tables_drawings_notes_and_marked_areas(tmp_path, monkeypatch):
+    import base64
+    import io
+    import json as jsonlib
+    import zipfile
+    from PIL import Image
+    from studio_routes.actions import post_vtt_export
+    from world import scene_projects as scenes
+    from world.vtt_export import for_foundry_v12
+    from test_tabletop import act
+    monkeypatch.setattr(scenes, "data_root", lambda: tmp_path)
+    identifier = scenes.create("Ambush")["id"]
+    act(identifier, "options", snap=False)
+    act(identifier, "draw", drawing=dict(points=[[10, 10], [20, 30]], color="#ff0000", width=4))
+    act(identifier, "pin", pin=dict(title="Carved warning", text="Turn back", x=40, y=60, shown=True))
+    act(identifier, "pin", pin=dict(title="Trapdoor", text="The GM's secret", x=70, y=20))
+    act(identifier, "template", template=dict(shape="circle", x=50, y=50, to_x=60, to_y=50, label="Difficult terrain"))
+    act(identifier, "template", template=dict(shape="line", x=20, y=80, to_x=40, to_y=80, label="Fire"))
+    act(identifier, "template", template=dict(shape="cone", x=20, y=20, to_x=30, to_y=20))
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
+    scene = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
+    width, height = scene["width"], scene["height"]
+    (stroke,) = scene["drawings"]
+    assert stroke["shape"]["type"] == "p" and stroke["strokeColor"] == "#ff0000"
+    assert (stroke["x"], stroke["y"]) == (pytest.approx(width / 10), pytest.approx(height / 10))
+    assert stroke["shape"]["points"][:2] == [0, 0] and stroke["shape"]["points"][2] == pytest.approx(width / 10, abs=.01)
+    titles = [note["text"] for note in scene["notes"]]
+    assert "Carved warning" in titles and "Trapdoor" in titles
+    # Every area keeps its measured template; the marked ones are Regions too.
+    assert len(scene["templates"]) == 3
+    terrain, fire = scene["regions"][-2:]
+    assert terrain["name"] == "Difficult terrain" and terrain["shapes"][0]["type"] == "circle"
+    assert terrain["shapes"][0]["radius"] == pytest.approx(width / 10)
+    assert terrain["behaviors"][0]["type"] == "modifyMovementCost"
+    assert fire["name"] == "Fire" and fire["behaviors"] == [] and fire["shapes"][0]["type"] == "polygon"
+    assert all(row["behaviors"] == [] for row in for_foundry_v12(scene)["regions"])
+    # In the module, a note shown to the players opens a journal they may read.
+    picture = io.BytesIO()
+    Image.new("RGB", (64, 32), "#806040").save(picture, "PNG")
+    image_url = "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode()
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "image_data_url": image_url}, {}, {})
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
+    content = jsonlib.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
+    journals = {row["name"]: row for row in content["journals"]}
+    assert journals["Carved warning"]["ownership"] == {"default": 2}
+    assert "Turn back" in journals["Carved warning"]["pages"][0]["text"]["content"]
+    assert journals["Trapdoor"]["ownership"] == {"default": 0}
+    assert len(content["scenes"][0]["document"]["drawings"]) == 1
 
 
 def test_a_scene_door_is_exported_across_its_opening_in_its_state():

@@ -138,7 +138,7 @@ def test_an_area_carries_its_mark_to_the_players_foundry_and_the_recap(library):
     assert area['label'] == 'Difficult terrain'
     last = table.read(identifier)['state']['events'][-1]
     assert (last['kind'], last['name'], last['value']) == ('area', 'Difficult terrain', 'circle')
-    _, templates = table.foundry_pieces(identifier, 1000, 1000, 50, 5)
+    templates = table.foundry_pieces(identifier, 1000, 1000, 50, 5)['templates']
     assert templates[0]['flags'] == {'cartovox': {'label': 'Difficult terrain'}}
     with pytest.raises(ValueError):
         act(identifier, 'template', template=dict(shape='line', x=1, y=1, to_x=9, to_y=9, label='x' * 41))

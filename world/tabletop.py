@@ -469,18 +469,24 @@ def point(identifier, document, floor, x, y):
 
 
 def foundry_pieces(identifier, width, height, grid_px, distance, document='composition'):
-    """The table's tokens and areas as Foundry VTT tokens and measured templates.
+    """The table as Foundry VTT documents, in the scene's pixels.
 
     ``width`` and ``height`` are the Foundry scene's pixels, ``grid_px`` one
-    square and ``distance`` the units one square stands for. A token kept for
-    the game master goes in hidden; the party is friendly, other creatures
-    hostile and markers neutral. Tokens carry no actor: the game master links
-    them to their own system's actors in Foundry.
+    square and ``distance`` the units one square stands for. Answers
+    ``tokens``, measured ``templates``, pen ``drawings``, pinned ``notes``
+    (``foundry_scene`` map notes; a note shown to the players carries
+    ``shown`` so its journal opens to them) and ``regions`` for the areas
+    the game master marked, difficult terrain where the mark says so.
+
+    A token kept for the game master goes in hidden; the party is friendly,
+    other creatures hostile and markers neutral. Tokens carry no actor: the
+    game master links them to their own system's actors in Foundry.
     """
     try:
         state = read(identifier, document)['state']
     except (ValueError, FileNotFoundError):
-        return [], []  # a scene never set up for play has no table to carry
+        # a scene never set up for play has no table to carry
+        return dict(tokens=[], templates=[], drawings=[], notes=[], regions=[])
     tokens = [{
         "name": row["name"], "x": round(row["x"] / 100 * width - row["size"] * grid_px / 2, 2),
         "y": round(row["y"] / 100 * height - row["size"] * grid_px / 2, 2),
@@ -510,7 +516,83 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
             item.update(t='rect', distance=round(side * math.sqrt(2) / grid_px * distance, 2),
                         direction=round(math.degrees(math.atan2(math.copysign(side, dy), math.copysign(side, dx))) % 360, 2))
         templates.append(item)
-    return tokens, templates
+    return dict(tokens=tokens, templates=templates, drawings=_foundry_drawings(state, width, height),
+                notes=[dict(id='table-note-' + row['id'], label=row['title'], x=row['x'], y=row['y'],
+                            text='', body=row['text'], shown=row['shown']) for row in state['pins']],
+                regions=_foundry_marked_regions(state, width, height, grid_px))
+
+
+def _foundry_drawings(state, width, height):
+    """Pen strokes as Foundry freehand drawings: a polygon shape whose points
+    are offsets from the drawing's own corner, the pen as wide as on the
+    table (a 400th of the sheet's width a step, web/tabletop.js strokePath)."""
+    out = []
+    for row in state['drawings']:
+        points = [(x / 100 * width, y / 100 * height) for x, y in row['points']]
+        if len(points) == 1:
+            points.append((points[0][0] + 1, points[0][1]))
+        left, top = min(p[0] for p in points), min(p[1] for p in points)
+        flat = [round(n, 2) for x, y in points for n in (x - left, y - top)]
+        out.append({
+            "x": round(left, 2), "y": round(top, 2),
+            "shape": {"type": "p", "points": flat,
+                      "width": round(max(p[0] for p in points) - left, 2),
+                      "height": round(max(p[1] for p in points) - top, 2)},
+            "bezierFactor": 0.5, "fillType": 0, "strokeWidth": max(1, round(row['width'] * width / 400)),
+            "strokeColor": row['color'], "strokeAlpha": 1, "hidden": False, "locked": False,
+            "flags": {"cartovox": {"drawing": row['id']}},
+        })
+    return out
+
+
+def _area_outline(row, width, height, grid_px):
+    """An area's outline in pixels, as the desk draws it (web/tabletop.js areaPath)."""
+    ax, ay = row['x'] / 100 * width, row['y'] / 100 * height
+    bx, by = row['to_x'] / 100 * width, row['to_y'] / 100 * height
+    dx, dy = bx - ax, by - ay
+    length = math.hypot(dx, dy)
+    if row['shape'] == 'circle':
+        return {"type": "circle", "x": round(ax, 2), "y": round(ay, 2), "radius": round(length, 2), "hole": False}
+    if row['shape'] == 'square':
+        side = max(abs(dx), abs(dy))
+        return {"type": "rectangle", "x": round(ax - side if dx < 0 else ax, 2), "y": round(ay - side if dy < 0 else ay, 2),
+                "width": round(side, 2), "height": round(side, 2), "rotation": 0, "hole": False}
+    if not length:
+        return None
+    ux, uy = dx / length, dy / length
+    half = length / 2 if row['shape'] == 'cone' else grid_px / 2
+    start = 0 if row['shape'] == 'cone' else half
+    corners = [(ax - uy * start, ay + ux * start), (bx - uy * half, by + ux * half),
+               (bx + uy * half, by - ux * half), (ax + uy * start, ay - ux * start)]
+    return {"type": "polygon", "hole": False,
+            "points": [round(min(limit, max(0.0, n)), 2) for x, y in corners for n, limit in ((x, width), (y, height))]}
+
+
+def _foundry_marked_regions(state, width, height, grid_px):
+    """The areas the game master marked ("Difficult terrain", "Deep water",
+    "Fire") as Foundry Regions under their mark. A mark naming ground that
+    slows a walker carries V13's difficult terrain, as a scene's own
+    difficult ground does (world/vtt_export.py foundry_regions); Foundry V12
+    gets the same Regions without it (``for_foundry_v12``)."""
+    from .vtt_export import DIFFICULT_COST, DIFFICULT_WORDS, REGION_COLOURS
+    out = []
+    for row in state['templates']:
+        shape = _area_outline(row, width, height, grid_px) if row['label'] else None
+        if not shape:
+            continue
+        found = DIFFICULT_WORDS.search(row['label'])
+        terrain = found.group(1).lower() if found else ''
+        cost = DIFFICULT_COST if terrain else 1
+        out.append({
+            "name": row['label'][:80],
+            "color": REGION_COLOURS["water" if terrain == "water" else "difficult" if terrain else "named"],
+            "shapes": [shape], "elevation": {"bottom": None, "top": None},
+            "behaviors": [{"name": "Difficult terrain", "type": "modifyMovementCost", "disabled": False,
+                           "system": {"difficulties": {"walk": cost, "crawl": cost}}}] if terrain else [],
+            "visibility": 0, "locked": False,
+            "flags": {"cartovox": {"terrain": terrain, "movement_cost": cost, "area": row['id']}},
+        })
+    return out
 
 
 @documents.synchronized

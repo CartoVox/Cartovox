@@ -101,7 +101,7 @@ DIFFICULT_FILLS = {"#8cb7c2": "water", "#4f7f95": "water", "#6f5a43": "mud"}
 #: is how an author marks it.
 DIFFICULT_WORDS = re.compile(
     r"\b(water|shallows?|ford|pools?|mud|bog|marsh|swamp|mire|rubble|scree|debris|undergrowth|"
-    r"brambles?|briars?|thickets?|brush|snow|ice|difficult)\b", re.I)
+    r"brambles?|briars?|thickets?|brush|webs?|snow|ice|difficult)\b", re.I)
 
 #: Stamps that stand for difficult ground under their own footprint.
 DIFFICULT_STAMPS = {"rubble": "rubble", "web": "webs", "bush": "undergrowth", "marsh_reeds": "marsh"}
@@ -390,7 +390,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
 
     ``table`` is a callable given the scene's width, height, square size in
     pixels and the units one square stands for, answering the tabletop's
-    tokens and measured templates (world/tabletop.py foundry_pieces).
+    tokens, measured templates, drawings, pinned notes and the Regions of
+    its marked areas (world/tabletop.py foundry_pieces).
     ``pins`` are the scene's hotspots (``label``, ``x`` and ``y`` in percent
     of the sheet, ``text``): each becomes a map note under its label. A scene
     file carries no journal of its own, so what the hotspot leads to is kept
@@ -445,8 +446,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
             },
         })
 
-    tokens, templates = table(squares["x"] * scale, squares["y"] * scale, scale,
-                              round(metres if metric else feet, 3)) if table else ([], [])
+    pieces = table(squares["x"] * scale, squares["y"] * scale, scale,
+                   round(metres if metric else feet, 3)) if table else {}
     width, height = squares["x"] * scale, squares["y"] * scale
     notes = [{
         "x": round(min(width - 1, pin["x"] / 100 * width), 2),
@@ -454,10 +455,12 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "text": str(pin["label"])[:80], "entryId": None,
         "texture": {"src": "icons/svg/book.svg"}, "iconSize": 32, "fontSize": 24,
         "flags": {"cartovox": {"hotspot": pin.get("id", ""), "leads_to": str(pin.get("text") or ""),
-                               **({"body": str(pin["body"])} if pin.get("body") else {})}},
-    } for pin in pins]
+                               **({"body": str(pin["body"])} if pin.get("body") else {}),
+                               **({"shown": True} if pin.get("shown") else {})}},
+    } for pin in [*pins, *pieces.get("notes", [])]]
     origin = extent if extent is not None else _extent(_features(geojson))
     regions = foundry_regions(regions_m, _shift(None, metres, origin[0], origin[1]), scale, width, height)
+    regions += pieces.get("regions", [])
     return {
         "name": (name or "CartoVox settlement")[:120],
         "width": squares["x"] * scale,
@@ -469,8 +472,9 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "background": {"src": background} if background else {},
         "walls": walls,
         "lights": lights,
-        "tokens": tokens,
-        "templates": templates,
+        "tokens": pieces.get("tokens", []),
+        "templates": pieces.get("templates", []),
+        "drawings": pieces.get("drawings", []),
         "notes": notes,
         "regions": regions,
         "tokenVision": True,
@@ -808,12 +812,19 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         if any(row["key"] == key for row in journals):
             key += f"-{index}"
         leads = flags.get("leads_to") or ""
-        if flags.get("body"):
+        if str(flags.get("hotspot") or "").startswith("table-note-"):
+            # A note pinned on the tabletop: what it says, open to the
+            # players once the game master has shown it to them.
+            page = "".join("<p>" + _text(part) + "</p>" for part in str(flags.get("body") or "").split("\n\n")
+                           if part.strip()) or "<p></p>"
+        elif flags.get("body"):
             # A room of the room key: its entry, a paragraph at a time.
             page = "".join("<p>" + _text(part) + "</p>" for part in str(flags["body"]).split("\n\n"))
         else:
             page = "<p>" + _text(f"Leads to {leads} in CartoVox." if leads else "A hotspot on this map.") + "</p>"
         journals.append(_journal(key, note["text"] or "Hotspot", page))
+        if flags.get("shown"):
+            journals[-1]["ownership"] = {"default": 2}
         notes.append({"key": key, "journal": key, "x": note["x"], "y": note["y"], "text": note["text"],
                       "texture": note["texture"], "iconSize": note["iconSize"], "fontSize": note["fontSize"]})
     scene["notes"] = notes
@@ -844,7 +855,7 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         "3. As the game master, open Configure Settings > Module Settings > Import CartoVox scene and "
         "press Import.\n\n"
         "The scene arrives in the Scenes directory with its picture as its background, and its walls, "
-        "doors, lights, tokens, areas and map notes in place. Keep the module enabled: it holds the "
+        "doors, lights, tokens, areas, drawings and map notes in place. Keep the module enabled: it holds the "
         "picture. Importing again adds only what is missing and keeps your edits in Foundry.\n\n"
         "Or, without importing: create a scene, right-click it, choose Import Data and pick "
         f"{module_id}/scene.json (the module must still be installed for its picture). On Foundry V12 "
@@ -852,7 +863,9 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         "which Foundry V12 does not have.\n\n"
         "Water, mud, rubble and areas named for undergrowth, snow and the like are Regions with "
         "Foundry V13's difficult terrain (twice the movement on foot); other named areas are plain "
-        "Regions.\n")
+        "Regions. Areas you marked on the tabletop (difficult terrain, deep water, ice, webs) arrive as "
+        "Regions too, under their mark. Notes you pinned on the tabletop open their own journals; the "
+        "ones you showed the players are open to them, the rest stay yours.\n")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         files = {
