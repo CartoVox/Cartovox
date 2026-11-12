@@ -5344,6 +5344,9 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
                     dossier.setdefault("related", []).append({"id": f"characters:{key}", "name": people[key]["name"],
                                                               "kind": "characters", "relation": relation})
     dossier["pages"] = [{"path": person["path"], "title": person["name"]}]
+    # The tongue and realm the character's page names, as written, so Write's
+    # Suggest a name draws names their people would give.
+    dossier["naming"] = {key: str(fields.get(key) or "") for key in ("tongue", "realm", "culture")}
     return _finish(world, dossier)
 
 

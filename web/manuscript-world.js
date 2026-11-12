@@ -320,6 +320,8 @@
       if (pin) pin.disabled = !dossier?.brief_markdown || !view.chapter;
       const map = el(ids.sideMap);
       if (map) map.disabled = !dossier?.location || typeof focusMap !== 'function';
+      // Suggest a name sits on a character's page.
+      el('manuscript-side-names')?.classList?.toggle?.('hidden', dossier?.kind !== 'characters');
       const dossierBox = el(ids.sideDossier);
       if (dossierBox) dossierBox.innerHTML = dossier ? dossierHtml(dossier) : '';
       const body = el(ids.sideBody);
@@ -340,6 +342,197 @@
         } catch (error) { /* fall through to plain text */ }
       }
       body.textContent = page.markdown;
+    }
+
+    /* --- Suggest a name (world/name_forge.py, the name-forge route) -----------
+       A small picker of names drawn from the world's own tongues, for a
+       person, a family, a place, a river, an inn or a ship, spoken by a
+       tongue or by a realm's people. The forge already passes over every
+       name the world holds (its places and character pages); the book's
+       own cast and every name shown so far are passed over too, so a
+       name is never offered twice. Picking a name runs the caller's
+       action: the editor puts it in place of the selected words, a
+       character's page copies it or makes it a page. Nothing is saved
+       until the author picks. */
+    const NAME_KINDS = Object.freeze([['person', 'Person'], ['family', 'Family or house'], ['town', 'Place'],
+      ['river', 'River'], ['inn', 'Inn or tavern'], ['ship', 'Ship']]);
+    const NAME_BATCH = 8;
+    const picker = { node: null, choice: null, catalog: null, shown: [], actions: [], sequence: 0, back: null };
+
+    function bookCast() {
+      const names = new Set();
+      const book = hub.currentBook?.();
+      for (const chapter of book?.chapters || []) {
+        for (const scene of chapter.scenes || []) {
+          for (const name of [scene.pov, ...(scene.characters || [])]) if (String(name || '').trim()) names.add(String(name).trim());
+        }
+      }
+      for (const row of [...(book?.character_arcs || []), ...(book?.character_facts || [])]) names.add(String(row.character || '').trim());
+      names.delete('');
+      return [...names];
+    }
+
+    function speakersOptions(catalog, chosen) {
+      const tongues = (catalog?.tongues || []).map(row => `<option value="tongue:${escapeHtml(row.id)}"${chosen === `tongue:${row.id}` ? ' selected' : ''}>${escapeHtml(row.label)}</option>`);
+      const realms = (catalog?.realms || []).filter(row => row.tongue).map(row => `<option value="realm:${escapeHtml(row.id)}"${chosen === `realm:${row.id}` ? ' selected' : ''}>${escapeHtml(t('People of {realm}', { realm: row.name }))}</option>`);
+      return `<option value=""${chosen ? '' : ' selected'}>${escapeHtml(t('The world’s first tongue'))}</option>${tongues.join('')}${realms.length ? `<optgroup label="${escapeHtml(t('Realms'))}">${realms.join('')}</optgroup>` : ''}`;
+    }
+
+    /* Which speakers a character's page asks for: its tongue (an id or a
+       label), else its realm (an id or a name), else its culture read as
+       either. */
+    function speakersFor(catalog, wanted) {
+      const fold = value => String(value || '').trim().toLocaleLowerCase();
+      for (const value of [wanted.tongue, wanted.realm, wanted.culture].map(fold).filter(Boolean)) {
+        const tongue = (catalog?.tongues || []).find(row => fold(row.id) === value || fold(row.label) === value);
+        if (tongue) return `tongue:${tongue.id}`;
+        const realm = (catalog?.realms || []).find(row => row.tongue && (fold(row.id) === value || fold(row.name) === value));
+        if (realm) return `realm:${realm.id}`;
+      }
+      return '';
+    }
+
+    function closeNamePicker() {
+      if (!picker.node) return;
+      picker.node.remove();
+      picker.node = null;
+      picker.sequence += 1;
+      deps.document?.removeEventListener?.('mousedown', dismissNamePicker, true);
+      const back = picker.back;
+      picker.back = null;
+      back?.focus?.();
+    }
+
+    function dismissNamePicker(event) {
+      if (picker.node && !picker.node.contains(event.target)) closeNamePicker();
+    }
+
+    function renderNameRows(rows, note = '') {
+      const list = picker.node?.querySelector('.ms-name-list');
+      if (!list) return;
+      list.innerHTML = rows.length ? rows.map((row, index) => `<li>
+          <button type="button" class="ms-name-pick" data-name-pick="${index}"><b>${escapeHtml(row.name)}</b>
+            <small>${escapeHtml([row.say, row.meaning ? `“${row.meaning}”` : ''].filter(Boolean).join(' · '))}</small></button>
+          ${picker.actions.slice(1).map(([label], action) => `<button type="button" class="btn btn-ghost btn-sm" data-name-action="${action + 1}" data-name-row="${index}">${escapeHtml(label)}</button>`).join('')}
+        </li>`).join('') : `<li class="ms-name-note">${escapeHtml(note || t('No more names in this tongue for that kind.'))}</li>`;
+    }
+
+    async function drawNames() {
+      if (!picker.node || !view.worldId) return;
+      const choice = picker.choice;
+      const params = new URLSearchParams({ kind: choice.kind, count: String(NAME_BATCH), batch: String(choice.batch) });
+      if (choice.speakers.startsWith('tongue:')) params.set('tongue', choice.speakers.slice(7));
+      if (choice.speakers.startsWith('realm:')) params.set('realm', choice.speakers.slice(6));
+      [...bookCast(), ...picker.shown.map(row => row.name)].slice(0, 200).forEach(name => params.append('exclude', name));
+      const sequence = ++picker.sequence;
+      renderNameRows([], t('Drawing names…'));
+      const result = await api(`/api/worlds/${encodeURIComponent(view.worldId)}/name-forge?${params}`);
+      if (sequence !== picker.sequence || !picker.node) return;
+      if (!result.ok) { renderNameRows([], result.body?.error || t('No names could be drawn.')); return; }
+      if (!picker.catalog && result.body.catalog) {
+        picker.catalog = result.body.catalog;
+        const speakers = picker.node.querySelector('[data-name-speakers]');
+        if (speakers) speakers.innerHTML = speakersOptions(picker.catalog, choice.speakers);
+      }
+      picker.rows = result.body.names || [];
+      picker.shown.push(...picker.rows);
+      renderNameRows(picker.rows);
+    }
+
+    /* Open the picker at (x, y). `wanted` names the character's tongue,
+       realm or culture; `actions` are [label, act(name, row)] pairs, the
+       first run by a click on the name itself. */
+    async function openNamePicker({ x = 0, y = 0, kind = 'person', wanted = {}, actions = [], title = '' } = {}) {
+      closeNamePicker();
+      const doc = deps.document;
+      if (!doc || !view.worldId || !actions.length) return null;
+      picker.back = doc.activeElement;
+      picker.actions = actions;
+      picker.shown = [];
+      picker.choice = { kind, batch: 0, speakers: '' };
+      const node = doc.createElement('div');
+      node.className = 'ms-name-picker';
+      node.setAttribute('role', 'dialog');
+      node.setAttribute('aria-label', t('Suggest a name'));
+      node.innerHTML = `<div class="ms-name-head"><strong>${escapeHtml(title || t('Suggest a name'))}</strong>
+          <button type="button" class="btn btn-ghost btn-sm" data-panel-close data-name-close aria-label="${escapeHtml(t('Close name suggestions'))}">×</button></div>
+        <div class="ms-name-choices">
+          <label><span>${escapeHtml(t('Kind'))}</span><select data-name-kind>${NAME_KINDS.map(([id, label]) => `<option value="${id}"${id === kind ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
+          <label><span>${escapeHtml(t('Spoken by'))}</span><select data-name-speakers>${speakersOptions(null, '')}</select></label>
+        </div>
+        <ul class="ms-name-list" aria-live="polite"></ul>
+        <div class="ms-name-foot"><button type="button" class="btn btn-ghost btn-sm" data-name-more>${escapeHtml(t('More names'))}</button>
+          <small>${escapeHtml(t('Never a name the world or this book already holds.'))}</small></div>`;
+      node.style.position = 'fixed';
+      doc.body.append(node);
+      picker.node = node;
+      const box = node.getBoundingClientRect();
+      const width = doc.documentElement.clientWidth || 0;
+      const height = doc.documentElement.clientHeight || 0;
+      node.style.left = `${Math.max(4, Math.min(x, width - box.width - 4))}px`;
+      node.style.top = `${Math.max(4, Math.min(y, height - box.height - 4))}px`;
+      node.addEventListener('click', event => {
+        if (event.target.closest('[data-name-close]')) { closeNamePicker(); return; }
+        if (event.target.closest('[data-name-more]')) { picker.choice.batch += 1; drawNames(); return; }
+        const pick = event.target.closest('[data-name-pick]');
+        const action = event.target.closest('[data-name-action]');
+        const index = Number((pick || action)?.dataset.namePick ?? action?.dataset.nameRow);
+        const row = picker.rows?.[index];
+        if (!row) return;
+        const [, act] = picker.actions[action ? Number(action.dataset.nameAction) : 0] || [];
+        closeNamePicker();
+        act?.(row.name, row);
+      });
+      node.addEventListener('change', event => {
+        if (event.target.matches('[data-name-kind]')) picker.choice.kind = event.target.value;
+        if (event.target.matches('[data-name-speakers]')) picker.choice.speakers = event.target.value;
+        picker.choice.batch = 0;
+        drawNames();
+      });
+      node.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); closeNamePicker(); }
+      });
+      doc.addEventListener('mousedown', dismissNamePicker, true);
+      // The first batch tells the picker which tongues and realms there are;
+      // a character's own speakers are chosen from them and drawn again.
+      await drawNames();
+      const speakers = speakersFor(picker.catalog, wanted);
+      if (picker.node === node && speakers) {
+        picker.choice.speakers = speakers;
+        const select = node.querySelector('[data-name-speakers]');
+        if (select) select.value = speakers;
+        await drawNames();
+      }
+      if (picker.node === node) node.querySelector('[data-name-pick]')?.focus?.();
+      return node;
+    }
+
+    /* Suggest a name on a character's page: names their people would give,
+       each copied, or made a character page of its own. */
+    function suggestFromPage(button) {
+      const dossier = view.sideDossier;
+      const wanted = dossier?.naming || {};
+      const at = button?.getBoundingClientRect?.() || { left: 0, bottom: 0 };
+      return openNamePicker({ x: at.left, y: at.bottom + 4, kind: 'person', wanted,
+        title: t('Names {name}’s people would give', { name: dossier?.name || '' }),
+        actions: [
+          [t('Copy'), async name => {
+            try {
+              if (typeof copyText !== 'function') throw new Error(t('No clipboard'));
+              await copyText(name);
+              announceInteraction('completed', t('Name copied'), t('{name} is on the clipboard.', { name }));
+            } catch (error) {
+              announceInteraction('failed', t('Name not copied'), error.message || t('The clipboard is not available.'));
+            }
+          }],
+          [t('Add as character'), name => {
+            const tongue = picker.catalog && speakersFor(picker.catalog, wanted).startsWith('tongue:')
+              ? speakersFor(picker.catalog, wanted).slice(7) : '';
+            return hub.createCharacter(name, tongue ? { tongue } : {}).then(made => {
+              if (made) openGazetteerEntry(`characters:${made.id}`);
+            });
+          }],
+        ] });
     }
 
     /* --- Paths through the book (world/manuscript/book_paths.py) -----------
@@ -567,6 +760,7 @@
         }
       });
       listen(el(ids.sideBrief), 'click', () => { copyBrief(); });
+      listen(el('manuscript-side-names'), 'click', event => { suggestFromPage(event?.currentTarget || el('manuscript-side-names')); });
       listen(el(ids.sidePin), 'click', () => { pinBriefToNotes(); });
       listen(el(ids.sideMap), 'click', () => { showDossierOnMap(); });
       listen(el(ids.sideBody), 'click', event => {
@@ -597,7 +791,7 @@
 
     const world = {
       openLinkTarget, openGazetteerEntry, openWorldRow,
-      copyBrief, pinBriefToNotes, showDossierOnMap, renderWorld,
+      copyBrief, pinBriefToNotes, showDossierOnMap, renderWorld, openNamePicker, closeNamePicker,
       openBookPaths, bindWorld: bind,
     };
     Object.assign(hub, world);

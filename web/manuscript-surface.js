@@ -471,20 +471,47 @@
         }]);
         return actions;
       }
+      /* A selected name or placeholder (one to three capitalised words, or
+         TK) right-clicked: the menu offers names in its place from the
+         world's tongues. Any other right-click keeps the browser's menu. */
+      const NAME_LIKE = /^(?:TK|XX+|\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2})$/u;
+      function openNameMenu(editorViewRef, at, event) {
+        const { from, to, empty } = editorViewRef.state.selection;
+        if (empty || !at || at.pos < from || at.pos > to || !hub.openNamePicker) return false;
+        const original = editorViewRef.state.doc.textBetween(from, to);
+        if (original.length > 60 || !NAME_LIKE.test(original.trim())) return false;
+        event.preventDefault();
+        openMentionMenu(editorViewRef, { name: original, from, to, nameOnly: true }, event.clientX, event.clientY);
+        return true;
+      }
+      function suggestInPlace(editorViewRef, selected, x, y) {
+        hub.openNamePicker({ x, y, kind: 'person', title: t('A name in place of “{name}”', { name: selected.name }),
+          actions: [[t('Use this name'), name => {
+            const state = editorViewRef.state;
+            // The words may have moved while the picker was open: replace
+            // them only where they still stand, else at the caret.
+            const still = selected.to <= state.doc.content.size && state.doc.textBetween(selected.from, selected.to) === selected.name;
+            const { from, to } = still ? selected : state.selection;
+            editorViewRef.dispatch(state.tr.insertText(name, from, to));
+            editorViewRef.focus();
+          }]] });
+      }
       function openMentionMenu(editorViewRef, mention, x, y) {
         closeMentionMenu(false);
         const menu = document.createElement('div');
         menu.className = 'manuscript-link-menu ms-mention-menu';
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', mention.name);
-        const buttons = mentionActions(editorViewRef, mention).map(([id, label, act]) => {
+        const actions = mention.nameOnly ? [] : mentionActions(editorViewRef, mention);
+        actions.push(['name', t('Suggest a name in its place'), () => suggestInPlace(editorViewRef, mention, x, y)]);
+        const buttons = actions.map(([id, label, act]) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'manuscript-link-item';
           button.setAttribute('role', 'menuitem');
           button.dataset.mentionAction = id;
           button.textContent = label;
-          button.addEventListener('click', () => { closeMentionMenu(id !== 'open' && id !== 'find'); act(); });
+          button.addEventListener('click', () => { closeMentionMenu(id !== 'open' && id !== 'find' && id !== 'name'); act(); });
           menu.append(button);
           return button;
         });
@@ -529,7 +556,12 @@
           handleKeyDown(editorViewRef, event) {
             if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return false;
             const mention = mentionAt(editorViewRef.state, editorViewRef.state.selection.from);
-            if (!mention) return false;
+            if (!mention) {
+              const { from } = editorViewRef.state.selection;
+              const near = editorViewRef.coordsAtPos(from);
+              return openNameMenu(editorViewRef, { pos: from },
+                { clientX: near.left, clientY: near.bottom + 4, preventDefault: () => event.preventDefault() });
+            }
             const at = editorViewRef.coordsAtPos(mention.from);
             openMentionMenu(editorViewRef, mention, at.left, at.bottom + 4);
             return true;
@@ -541,7 +573,7 @@
             contextmenu(editorViewRef, event) {
               const at = editorViewRef.posAtCoords({ left: event.clientX, top: event.clientY });
               const mention = at && mentionAt(editorViewRef.state, at.pos);
-              if (!mention) return false;
+              if (!mention) return openNameMenu(editorViewRef, at, event);
               event.preventDefault();
               openMentionMenu(editorViewRef, mention, event.clientX, event.clientY);
               return true;
