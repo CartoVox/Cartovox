@@ -369,7 +369,22 @@
       const rows = dossier.person_names || [];
       if (!rows.length) return '';
       const tongue = dossier.tongue_label || dossier.name || '';
-      return `<details class="ms-section" data-ms-section="person-names" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}" data-i18n="Add as character">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
+      const item = (row, pronouns = '') => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}"${pronouns ? ` data-character-pronouns="${esc(pronouns)}"` : ''} data-i18n="Add as character">Add as character</button>` : ''}</li>`;
+      return `<details class="ms-section" data-ms-section="person-names" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => item(row)).join('')}</ul>${namesByFormHtml(dossier.person_names_by_form, item)}<p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
+    }
+
+    /* The tongue's given names by form (world/given_forms.py): each form's
+       endings and a few names in it, or that it makes no distinction. */
+    const NAME_FORMS = Object.freeze([['feminine', 'Feminine', 'she/her'], ['masculine', 'Masculine', 'he/him'],
+      ['neutral', 'Neutral', 'they/them']]);
+    function namesByFormHtml(byForm, item) {
+      if (!byForm) return '';
+      if (!byForm.marks) return `<p class="ms-note" data-person-forms="none">${esc(t('This tongue gives the same given names to everyone: it makes no distinction between feminine, masculine and neutral names.'))}</p>`;
+      return `<div class="ms-person-forms" data-person-forms="marked">${NAME_FORMS.map(([form, label, pronouns]) => {
+        const endings = (byForm.endings?.[form] || []).map(ending => `-${ending}`).join(', ');
+        const names = byForm.names?.[form] || [];
+        return `<div data-person-form="${form}"><h4>${esc(t(label))}${endings ? ` <small>${esc(t('ends in {endings}', { endings }))}</small>` : ''}</h4><ul class="ms-person-names">${names.map(row => item(row, pronouns)).join('')}</ul></div>`;
+      }).join('')}</div>`;
     }
 
     function pagesHtml(pages) {
@@ -1369,7 +1384,7 @@
       }
       const character = event.target?.closest?.('[data-add-character]');
       if (character && target?.contains?.(character)) {
-        addCharacter(character.dataset.addCharacter, character.dataset.characterTongue, character);
+        addCharacter(character.dataset.addCharacter, character.dataset.characterTongue, character, character.dataset.characterPronouns);
         return true;
       }
       const action = event.target?.closest?.('[data-gazetteer-action]');
@@ -1800,7 +1815,7 @@
 
     /* A name from a tongue's dossier becomes a character page (the book's
        own create_character), then its dossier opens. */
-    async function addCharacter(name, tongue, button) {
+    async function addCharacter(name, tongue, button, pronouns = '') {
       const worldId = forWorld();
       if (!worldId || !name) return;
       try {
@@ -1808,7 +1823,7 @@
         const { response, body } = await trackWork(async () => {
           const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/manuscript`, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'create_character', name, fields: tongue ? { tongue } : {} }),
+            body: JSON.stringify({ action: 'create_character', name, fields: { ...(tongue ? { tongue } : {}), ...(pronouns ? { pronouns } : {}) } }),
           });
           return { response: answer, body: await answer.json().catch(() => ({})) };
         }, { control: button, working: t('Making the page…'),

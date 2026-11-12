@@ -33,6 +33,8 @@ MAX_COUNT = 60
 #: How many drafts a batch may spend per name it keeps, before giving up on
 #: filters nothing in the tongue can meet.
 DRAFTS_PER_NAME = 30
+#: Keeps the draw of a name's form ending apart from the draw of the name.
+FORM_DRAW = 31
 
 #: Words a root's tags lend an inn sign when it has one meaning to show.
 _SIGN_ADJECTIVES = {
@@ -153,7 +155,8 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
           count: int = DEFAULT_COUNT, batch: int = 0, starts: str = "", contains: str = "",
           max_letters: int = 0, meaning: str = "", exclude: Iterable[str] = (),
           seed: Optional[int] = None, salt: str = "", summary: Optional[Mapping[str, Any]] = None,
-          lore: Optional[Mapping[str, Any]] = None, taken: Optional[set] = None) -> Dict[str, Any]:
+          lore: Optional[Mapping[str, Any]] = None, taken: Optional[set] = None,
+          gender: str = "") -> Dict[str, Any]:
     """A batch of ``count`` names of ``kind`` in a tongue.
 
     ``realm`` (a lore realm id) gives its people's tongue when ``tongue`` is
@@ -162,12 +165,17 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
     ``batch`` is the reroll: batch 1 is a new set, batch 0 again the first.
     ``salt`` keeps one caller's names apart from another's (a town's
     townsfolk are its own); ``summary``, ``lore`` and ``taken`` spare a caller
-    that forges many batches reading the world each time."""
+    that forges many batches reading the world each time. ``gender``
+    (feminine, masculine or neutral; world/given_forms.py) asks for given
+    names in that form; "" is any form, the tongue's names as they always
+    were, and so is any form in a tongue that makes no distinction."""
     import numpy as np
+    from .given_forms import clean_form, forms_of, in_form
     from .names import Language, _stable_hash, family_label, installed_tongues
     from .tongues import specs_from_world_dir
     if kind not in KINDS:
         raise ValueError(f"A name is one of: {', '.join(KINDS)}")
+    gender = clean_form(gender) if kind == "person" else ""
     count = max(1, min(MAX_COUNT, int(count or DEFAULT_COUNT)))
     summary = summary if summary is not None else _read(world_dir, "world_summary.json")
     realms = realm_tongues(world_dir, summary=summary, lore=lore)
@@ -196,9 +204,21 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
         except KeyError as exc:
             raise LookupError(f"This world has no tongue {tongue!r}") from exc
         tongue_label = str(family_label(tongue))
+        forms = forms_of(tongue, speaker.spec)
+        if not forms.get("marks"):
+            gender = ""
         for index in range(count * DRAFTS_PER_NAME):
             rng = np.random.default_rng(base + index * 7919)
-            if kind in ("person", "town", "river"):
+            if gender:
+                # The ending is drawn apart from the name, so a name in a
+                # form is the same name with its form's ending.
+                made = in_form(speaker, np.random.default_rng([base, index, FORM_DRAW]),
+                               speaker.draft(rng, "person"), gender, forms)
+                if not made:
+                    continue
+                record = speaker.record("person", made)
+                parts = None
+            elif kind in ("person", "town", "river"):
                 record = speaker.compose(rng, {"town": "city"}.get(kind, kind))
                 parts = None
             else:
@@ -238,11 +258,14 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
                 row["name"] = stem
             if record.get("meaning_scope") == "invented":
                 row["meaning_scope"] = "invented"
+            if gender:
+                row["form"] = gender
             rows.append(row)
             if len(rows) >= count:
                 break
     return {"schema_version": 1, "tongue": tongue, "tongue_label": tongue_label, "kind": kind,
-            "kind_label": label, "batch": int(batch), "names": rows,
+            "kind_label": label, "batch": int(batch), "names": rows, "gender": gender,
+            "marks_gender": bool(forms.get("marks")),
             "short": len(rows) < count,
             "realms": [row for row in realms if row["tongue"] == tongue]}
 
@@ -250,11 +273,21 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
 def catalog(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
             lore: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """What the forge can be asked for in this world."""
+    from .given_forms import FORMS, cast_on, forms_of
+    from .names import family_specs, installed_tongues
+    from .tongues import specs_from_world_dir
     summary = summary if summary is not None else _read(world_dir, "world_summary.json")
     lore = lore if lore is not None else _read(world_dir, "world_lore.json")
+    tongues = world_tongues(world_dir, summary, lore)
+    # Which tongues tell a feminine, masculine and neutral given name apart.
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        specs = family_specs()
+        for row in tongues:
+            row["marks_gender"] = bool(forms_of(row["id"], specs.get(row["id"])).get("marks"))
     return {"kinds": [{"id": key, "label": value[0]} for key, value in KINDS.items()],
-            "tongues": world_tongues(world_dir, summary, lore),
-            "realms": realm_tongues(world_dir, summary, lore), "max_count": MAX_COUNT}
+            "tongues": tongues,
+            "realms": realm_tongues(world_dir, summary, lore), "max_count": MAX_COUNT,
+            "forms": list(FORMS), "cast_forms": cast_on(world_dir)}
 
 
 def names_csv(result: Mapping[str, Any]) -> str:

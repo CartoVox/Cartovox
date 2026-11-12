@@ -357,6 +357,10 @@
     const NAME_KINDS = Object.freeze([['person', 'Person'], ['family', 'Family or house'], ['town', 'Place'],
       ['river', 'River'], ['inn', 'Inn or tavern'], ['ship', 'Ship']]);
     const NAME_BATCH = 8;
+    // A given name's forms (world/given_forms.py), and the pronouns a page
+    // made from a name in one opens with.
+    const NAME_FORMS = Object.freeze([['', 'Any'], ['feminine', 'Feminine'], ['masculine', 'Masculine'], ['neutral', 'Neutral']]);
+    const FORM_PRONOUNS = Object.freeze({ feminine: 'she/her', masculine: 'he/him', neutral: 'they/them' });
     const picker = { node: null, choice: null, catalog: null, shown: [], actions: [], sequence: 0, back: null };
 
     function bookCast() {
@@ -421,6 +425,7 @@
       if (!picker.node || !view.worldId) return;
       const choice = picker.choice;
       const params = new URLSearchParams({ kind: choice.kind, count: String(NAME_BATCH), batch: String(choice.batch) });
+      if (choice.gender && choice.kind === 'person') params.set('gender', choice.gender);
       if (choice.speakers.startsWith('tongue:')) params.set('tongue', choice.speakers.slice(7));
       if (choice.speakers.startsWith('realm:')) params.set('realm', choice.speakers.slice(6));
       [...bookCast(), ...picker.shown.map(row => row.name)].slice(0, 200).forEach(name => params.append('exclude', name));
@@ -449,7 +454,8 @@
       picker.back = doc.activeElement;
       picker.actions = actions;
       picker.shown = [];
-      picker.choice = { kind, batch: 0, speakers: '' };
+      // A character's pronouns choose the form of the names offered.
+      picker.choice = { kind, batch: 0, speakers: '', gender: NAME_FORMS.some(([id]) => id && id === wanted.gender) ? wanted.gender : '' };
       const node = doc.createElement('div');
       node.className = 'ms-name-picker';
       node.setAttribute('role', 'dialog');
@@ -459,6 +465,7 @@
         <div class="ms-name-choices">
           <label><span>${escapeHtml(t('Kind'))}</span><select data-name-kind>${NAME_KINDS.map(([id, label]) => `<option value="${id}"${id === kind ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
           <label><span>${escapeHtml(t('Spoken by'))}</span><select data-name-speakers>${speakersOptions(null, '')}</select></label>
+          <label data-name-gender-field${kind === 'person' ? '' : ' class="hidden"'}><span>${escapeHtml(t('Form'))}</span><select data-name-gender>${NAME_FORMS.map(([id, label]) => `<option value="${id}"${id === picker.choice.gender ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
         </div>
         <ul class="ms-name-list" aria-live="polite"></ul>
         <div class="ms-name-foot"><button type="button" class="btn btn-ghost btn-sm" data-name-more>${escapeHtml(t('More names'))}</button>
@@ -484,8 +491,12 @@
         act?.(row.name, row);
       });
       node.addEventListener('change', event => {
-        if (event.target.matches('[data-name-kind]')) picker.choice.kind = event.target.value;
+        if (event.target.matches('[data-name-kind]')) {
+          picker.choice.kind = event.target.value;
+          node.querySelector('[data-name-gender-field]')?.classList.toggle('hidden', picker.choice.kind !== 'person');
+        }
         if (event.target.matches('[data-name-speakers]')) picker.choice.speakers = event.target.value;
+        if (event.target.matches('[data-name-gender]')) picker.choice.gender = event.target.value;
         picker.choice.batch = 0;
         drawNames();
       });
@@ -525,10 +536,11 @@
               announceInteraction('failed', t('Name not copied'), error.message || t('The clipboard is not available.'));
             }
           }],
-          [t('Add as character'), name => {
+          [t('Add as character'), (name, row) => {
             const tongue = picker.catalog && speakersFor(picker.catalog, wanted).startsWith('tongue:')
               ? speakersFor(picker.catalog, wanted).slice(7) : '';
-            return hub.createCharacter(name, tongue ? { tongue } : {}).then(made => {
+            const pronouns = FORM_PRONOUNS[row?.form];
+            return hub.createCharacter(name, { ...(tongue ? { tongue } : {}), ...(pronouns ? { pronouns } : {}) }).then(made => {
               if (made) openGazetteerEntry(`characters:${made.id}`);
             });
           }],
@@ -752,7 +764,8 @@
           const tongue = character.dataset.characterTongue || '';
           const name = character.dataset.addCharacter;
           // The button says it is working; on success the dossier replaces it.
-          trackWork(() => hub.createCharacter(name, tongue ? { tongue } : {}), {
+          const pronouns = character.dataset.characterPronouns || '';
+          trackWork(() => hub.createCharacter(name, { ...(tongue ? { tongue } : {}), ...(pronouns ? { pronouns } : {}) }), {
             control: character, working: t('Making the page…'),
             notice: { title: t('Still making a page for {name}', { name }),
                       detail: t('The character page is being written into the world’s Compendium.') },

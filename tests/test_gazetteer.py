@@ -707,6 +707,14 @@ def test_a_tongue_offers_names_for_a_character_and_passes_over_taken_ones(world:
     # A tongue the naming engine does not know offers none.
     tongue = build_gazetteer_entry(str(world), "tongues:seatongue")
     assert tongue["person_names"] == [] and tongue["tongue_label"] == ""
+    assert tongue["person_names_by_form"] is None
+    # Its page shows a few names in each form, none of them another's.
+    by_form = gz._person_names_by_form(gz._World(str(world)), "vahlen", again)
+    assert by_form["marks"] and set(by_form["names"]) == {"feminine", "masculine", "neutral"}
+    shown = [row["name"] for rows in by_form["names"].values() for row in rows]
+    assert len(shown) == 12 and len(set(shown)) == 12
+    assert not set(shown) & {row["name"] for row in again}
+    assert all(by_form["endings"][form] for form in ("feminine", "masculine"))
 
 
 def test_atlas_summary_bookkeeping_reuses_the_canonical_gazetteer_index(world):

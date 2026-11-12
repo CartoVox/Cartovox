@@ -17,6 +17,8 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  // The form a person's given name is in, once the world gives its people one.
+  const FORM_WORDS = Object.freeze({ feminine: 'Feminine', masculine: 'Masculine', neutral: 'Neutral' });
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
@@ -81,7 +83,7 @@
     // Every row's button reads the same; each is described by its person's name.
     return `<li><span class="society-person" id="town-person-${escape(key)}">${escape(person.name)}</span>
       <span>${escape(person.role)}</span>
-      <span class="side-note">${escape(person.faith)} · ${escape(person.trait)}</span>
+      <span class="side-note">${escape(person.faith)} · ${escape(person.trait)}${FORM_WORDS[person.form] ? ` · ${escape(t(FORM_WORDS[person.form]))}` : ''}</span>
       ${person.meaning ? `<span class="side-note">${escape(t('“{meaning}”', { meaning: person.meaning }))}</span>` : ''}
       <button type="button" class="btn btn-ghost btn-sm" data-town-person="${escape(key)}" aria-describedby="town-person-${escape(key)}" title="${escape(t('Make a character page for this person in the Compendium'))}">${escape(t('Make a character page'))}</button></li>`;
   }
@@ -195,7 +197,9 @@
     if (!person) return;
     button.disabled = true;
     const sheet = view.sheet;
-    const fields = { home: sheet.name, role: person.role, house: person.house,
+    // A person given a form (world/given_forms.py) has the pronouns it says.
+    const pronouns = ({ feminine: 'she/her', masculine: 'he/him', neutral: 'they/them' })[person.form];
+    const fields = { home: sheet.name, role: person.role, house: person.house, ...(pronouns ? { pronouns } : {}),
       ...(sheet.realm ? { realm: sheet.realm.name } : {}), ...(sheet.tongue_label ? { tongue: sheet.tongue_label } : {}) };
     try {
       const response = await view.fetch(`/api/worlds/${encodeURIComponent(view.worldId)}/manuscript`, {

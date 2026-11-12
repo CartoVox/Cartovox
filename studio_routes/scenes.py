@@ -121,7 +121,7 @@ def dispatch_scene_route(
             if suffix == 'tabletop/npc' and method == 'GET':
                 # Someone the party meets, named in the place's own tongue.
                 from world import quick_npc
-                return JsonResponse(quick_npc.make(identifier))
+                return JsonResponse(quick_npc.make(identifier, gender=(query.get('gender') or [''])[0]))
             if suffix == 'tabletop/npc' and method == 'POST':
                 # Keep the quick NPC as a character page in the linked world.
                 from world import quick_npc

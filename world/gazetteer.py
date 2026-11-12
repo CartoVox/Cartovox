@@ -1477,6 +1477,36 @@ def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[di
     return rows, label
 
 
+def _person_names_by_form(world: _World, language: str, shown: Sequence[Mapping[str, Any]],
+                          count: int = 4) -> Optional[dict]:
+    """A few given names in each of the tongue's forms (world/given_forms.py),
+    with the endings each form takes, or that it makes no distinction:
+    ``{"marks", "endings": {form: [...]}, "names": {form: [...]}}``. Names
+    the world, its character pages or the page's other names hold are
+    passed over."""
+    from .given_forms import FORMS, samples
+    from .names import family_specs, installed_tongues
+    from .tongues import specs_from_world_dir
+    taken = {str(value).casefold() for bucket in world.names.values() if isinstance(bucket, Mapping)
+             for value in bucket.values() if isinstance(value, str)}
+    taken |= {str(row.get("name") or "").casefold() for row in shown}
+    try:
+        from .manuscript.characters import list_characters
+        taken |= {str(row.get("name") or "").casefold() for row in list_characters(world.dir)}
+    except Exception:  # noqa: BLE001 - a world with no character pages yet
+        pass
+    with installed_tongues(specs_from_world_dir(world.dir)):
+        spec = family_specs().get(language)
+        if not spec:
+            return None
+        made = samples(language, spec, seed=int(world.config.get("seed") or 0), count=count, taken=taken)
+    forms = made["forms"]
+    if not forms.get("marks"):
+        return {"marks": False, "endings": {}, "names": {}}
+    return {"marks": True, "endings": {form: list(forms.get(form) or []) for form in FORMS},
+            "names": {form: made["names"].get(form) or [] for form in FORMS}}
+
+
 def _tongue_name(names: Mapping[str, Any], language: str) -> str:
     """A tongue as its page is titled: the author's name for one they
     defined ("Low Ostrevic", not "Tongue:Low-Ostrevic")."""
@@ -4180,6 +4210,7 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["sections"].append(_phrasebook_section(spec, fid, tongue, world.tongue_specs))
     dossier["tongue_figures"] = _tongue_figures(world, fid, tongue) if spec else []
     dossier["person_names"], dossier["tongue_label"] = _person_names(world, fid)
+    dossier["person_names_by_form"] = _person_names_by_form(world, fid, dossier["person_names"])
     page = world.page_for("root", "Tongues")
     if page:
         dossier["pages"].append(page)
@@ -5347,6 +5378,9 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     # The tongue and realm the character's page names, as written, so Write's
     # Suggest a name draws names their people would give.
     dossier["naming"] = {key: str(fields.get(key) or "") for key in ("tongue", "realm", "culture")}
+    # And the form their pronouns ask for (world/given_forms.py), "" for any.
+    from .given_forms import form_from_pronouns
+    dossier["naming"]["gender"] = form_from_pronouns(fields.get("pronouns"))
     return _finish(world, dossier)
 
 

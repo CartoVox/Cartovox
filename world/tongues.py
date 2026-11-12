@@ -23,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from .given_forms import normalise as normalise_given_forms, samples as given_samples
 from .names import _parse_lex
 from . import sound_changes
 from .tongue_sounds import (describe as describe_sounds, guide as sound_guide,
@@ -815,6 +816,11 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
     order = str(raw.get("word_order") or "").upper()
     if order in ("SVO", "SOV", "VSO"):
         out["word_order"] = order
+    # Its given names' feminine, masculine and neutral endings, or that it
+    # makes no distinction (world/given_forms.py); unset, it derives its own.
+    forms = normalise_given_forms(raw.get("given_forms"))
+    if forms:
+        out["given_forms"] = forms
     return out
 
 
@@ -1238,6 +1244,8 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
             "cognates": [{"meaning": m.get("meaning"), "from": m["was"], "to": m["form"]}
                          for bank in ("stems", "prefixes", "suffixes") for m in spec[bank]
                          if m.get("was")][:COGNATES_SHOWN],
+            # Its given names in each form, and the endings each form takes.
+            "given": given_samples(key, spec, seed=int(seed), count=3),
         },
         "warnings": warnings,
     }

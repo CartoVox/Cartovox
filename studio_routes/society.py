@@ -49,7 +49,7 @@ def _forge(world_dir: str, query: Query, summary=None, lore=None):
                  contains=(query_value(query, "contains", "") or "")[:12],
                  max_letters=_int(query, "max_letters", 0),
                  meaning=(query_value(query, "meaning", "") or "")[:40], exclude=exclude,
-                 summary=summary, lore=lore)
+                 summary=summary, lore=lore, gender=(query_value(query, "gender", "") or "").strip())
 
 
 def get_name_forge(_world_id: str, world_dir: str, query: Query,
@@ -217,6 +217,17 @@ def patch_family_gedcom(_world_id: str, world_dir: str, body: Mapping,
         result = gedcom.apply(world_dir, text) if body.get("apply") is True else gedcom.plan(world_dir, text)
         return JsonResponse(result)
     except (OSError, LookupError, ValueError, KeyError, ManuscriptError) as exc:
+        return _error(exc)
+
+
+def patch_given_names(_world_id: str, world_dir: str, body: Mapping,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """Turn on or off a feminine, masculine or neutral given name for the
+    people the world generates (world/given_forms.py ``set_cast``)."""
+    from world.given_forms import set_cast
+    try:
+        return JsonResponse(set_cast(world_dir, (body or {}).get("on")))
+    except (OSError, ValueError) as exc:
         return _error(exc)
 
 

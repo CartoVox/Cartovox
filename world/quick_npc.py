@@ -60,14 +60,21 @@ def keep(identifier: str, npc: Any) -> Dict[str, Any]:
     folder, manifest = scene_links.world(link["world_id"])
     if manifest.get("created_at") != link.get("world_created_at"):
         raise ValueError("The linked world has changed; link the scene again.")
+    from .given_forms import PRONOUNS, clean_form
     field = lambda key: str(npc.get(key) or "")[:200]
-    row = create_character(str(folder), npc.get("name"), {
-        "home": field("home"), "realm": field("realm"), "culture": field("people"), "role": field("role")},
-        str(npc.get("notes") or "")[:4000])
+    fields = {"home": field("home"), "realm": field("realm"), "culture": field("people"), "role": field("role")}
+    form = clean_form(npc.get("form"))
+    if form:
+        fields["pronouns"] = PRONOUNS[form]
+    row = create_character(str(folder), npc.get("name"), fields, str(npc.get("notes") or "")[:4000])
     return {**row, "world_id": link["world_id"], "world_created_at": link["world_created_at"]}
 
 
-def make(identifier: str, pick: Any = secrets.SystemRandom()) -> Dict[str, Any]:
+def make(identifier: str, pick: Any = secrets.SystemRandom(), gender: str = "") -> Dict[str, Any]:
+    """Someone the party meets. ``gender`` (feminine, masculine or neutral)
+    asks for a given name in that form, where the tongue marks one; ""
+    gives any, or a form drawn for them when the world gives its people
+    one (world/given_forms.py)."""
     from . import scene_links
     from .gazetteer import _World
     from .lore_map import build_lore_overlay
@@ -89,9 +96,29 @@ def make(identifier: str, pick: Any = secrets.SystemRandom()) -> Dict[str, Any]:
     language = record.get("lang")
     if not language:
         raise ValueError("This world has no tongue to name people in.")
+    from .given_forms import CAST_SHARES, cast_on, clean_form, forms_of, in_form
+    from .name_forge import taken_names
+    form = clean_form(gender)
+    if not form and cast_on(str(folder)):
+        # The world gives its people a form: someone met is one of them.
+        form = pick.choices([name for name, _share in CAST_SHARES],
+                            [share for _name, share in CAST_SHARES])[0]
+    # Never someone with a name the world already holds.
+    taken = taken_names(str(folder))
     with installed_tongues(specs_from_world_dir(str(folder))):
-        made = Language(language, pick.randrange(2 ** 31)).compose(
-            np.random.default_rng(pick.randrange(2 ** 31)), "person")
+        speaker = Language(language, pick.randrange(2 ** 31))
+        forms = forms_of(language, speaker.spec)
+        form = form if forms.get("marks") else ""
+        made = None
+        for _attempt in range(40):
+            rng = np.random.default_rng(pick.randrange(2 ** 31))
+            drafted = in_form(speaker, rng, speaker.draft(rng, "person"), form, forms)
+            if drafted and drafted[1].casefold() not in taken:
+                made = speaker.record("person", drafted)
+                break
+        if made is None:
+            form = ""
+            made = speaker.compose(np.random.default_rng(pick.randrange(2 ** 31)), "person")
     # The realm whose settlements include this one (world_lore.json
     # realm_settlements: realm id -> [{id, name}]).
     held = world.lore.get("realm_settlements") or {}
@@ -115,4 +142,5 @@ def make(identifier: str, pick: Any = secrets.SystemRandom()) -> Dict[str, Any]:
         "role": pick.choice(roles),
         "manner": pick.choice(MANNERS),
         "want": pick.choice(WANTS),
+        "form": form,
     }

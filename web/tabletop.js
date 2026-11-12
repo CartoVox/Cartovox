@@ -729,7 +729,8 @@
     if (!data || busy || loading) return;
     if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
     try {
-      const npc = await json(`${base()}/npc`);
+      const form = node('tabletop-quick-npc-form')?.value || '';
+      const npc = await json(`${base()}/npc${form ? `?gender=${encodeURIComponent(form)}` : ''}`);
       const role = t(npc.role), label = role[0].toUpperCase() + role.slice(1), who = [];
       who.push(t('{name} ({say}), “{meaning}”.', npc));
       if (npc.people || npc.realm) who.push(t('{people} of {realm}, from {home}.', {people: npc.people || t('A stranger'), realm: npc.realm || t('no realm'), home: npc.home}));

@@ -1,0 +1,166 @@
+"""Given-name forms: feminine, masculine and neutral given names per tongue.
+
+world/given_forms.py derives each tongue's endings from its own sounds,
+or reads the author's; the name forge asks for a form with ``gender``.
+Asking for no form gives every name the forge gave before forms existed.
+"""
+import json
+
+import pytest
+
+from world import given_forms as gf
+from world import name_forge
+from world import tongues as tg
+from world.names import family_specs
+
+FORMS = ("feminine", "masculine", "neutral")
+
+
+def small_world(tmp_path, brief_tongues=None, **names):
+    summary = {"seed": 77, "names": {
+        "languages": {"C1": "vahlen", "C2": "motu"},
+        "tongues": {"vahlen": {"label": "Vahlen"}, "motu": {"label": "Motu"}},
+        "cities": {"C1": "Nattoheimr"},
+        "etymology": {"realms": {"C2": {"stem": "Maraariki", "lang": "motu"}}},
+        **names}}
+    lore = {"realms": [{"id": "realm_1", "name": "Hold of Mearhawald", "provenance": {"realm_owner_id": 0}},
+                       {"id": "realm_2", "name": "Confederacy of Maraariki", "provenance": {"realm_owner_id": 1}}]}
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    (tmp_path / "world_lore.json").write_text(json.dumps(lore))
+    (tmp_path / "world_config.json").write_text(json.dumps({"seed": 77}))
+    if brief_tongues:
+        (tmp_path / "world_brief.json").write_text(json.dumps({"naming": {"tongues": brief_tongues}}))
+    return str(tmp_path)
+
+
+def names(result):
+    return [row["name"] for row in result["names"]]
+
+
+def test_any_form_gives_the_names_the_forge_always_gave(tmp_path):
+    # Pinned before forms existed: a world's given names stay as they were
+    # until the author asks for a form.
+    world = small_world(tmp_path)
+    assert names(name_forge.forge(world, tongue="vahlen", kind="person", count=6)) == [
+        "Jarnawald", "Mearherik", "Garrik", "Mearheblod", "Bjornawald", "Vargosig"]
+    assert names(name_forge.forge(world, tongue="motu", kind="person", count=6, gender="")) == [
+        "Manarangatira", "Ratohunganui", "Whenuariki", "Whenuakupenui", "Tapumanariki", "Tapora"]
+    # A form asked of a kind that is not a given name is ignored.
+    assert names(name_forge.forge(world, tongue="vahlen", kind="family", count=6, gender="feminine")) == \
+        names(name_forge.forge(world, tongue="vahlen", kind="family", count=6))
+
+
+@pytest.mark.parametrize("key", sorted(family_specs()))
+def test_every_family_derives_the_same_endings_each_time_and_its_forms_are_apart(key):
+    spec = family_specs()[key]
+    forms = gf.derive(key, spec)
+    assert forms == gf.derive(key, spec)
+    if not forms["marks"]:
+        return
+    endings = {form: forms[form] for form in FORMS}
+    assert all(endings["feminine"]) and all(endings["masculine"])
+    # No ending of one form is the end of another form's ending.
+    for form, own in endings.items():
+        for other, theirs in endings.items():
+            if form != other:
+                assert not any(a.endswith(b) or b.endswith(a) for a in own for b in theirs)
+
+
+def test_a_form_gives_reproducible_names_that_say_their_form_and_never_share_one(tmp_path):
+    world = small_world(tmp_path)
+    pools = {}
+    for form in FORMS:
+        result = name_forge.forge(world, tongue="vahlen", kind="person", count=12, gender=form)
+        assert result["gender"] == form and len(result["names"]) == 12
+        assert result == name_forge.forge(world, tongue="vahlen", kind="person", count=12, gender=form)
+        assert all(row["form"] == form for row in result["names"])
+        forms = gf.forms_of("vahlen", family_specs()["vahlen"])
+        assert all(gf.classify(name, forms) == form for name in names(result))
+        pools[form] = set(names(result))
+    assert not (pools["feminine"] & pools["masculine"]) and not (pools["feminine"] & pools["neutral"])
+    assert not (pools["masculine"] & pools["neutral"])
+    # The name keeps its roots, so it keeps its meaning.
+    assert all(row["meaning"] for row in name_forge.forge(world, tongue="vahlen", kind="person", count=6,
+                                                          gender="feminine")["names"])
+
+
+def test_a_name_the_world_holds_is_never_offered_in_a_form(tmp_path):
+    first = names(name_forge.forge(small_world(tmp_path), tongue="vahlen", kind="person", count=8,
+                                   gender="masculine"))
+    held = small_world(tmp_path, cities={"C1": "Nattoheimr", "C2": first[0]})
+    again = names(name_forge.forge(held, tongue="vahlen", kind="person", count=8, gender="masculine"))
+    assert first[0] not in again and first[1] in again
+
+
+def test_a_tongue_with_no_distinction_gives_one_pool(tmp_path):
+    tongue = {"name": "Valoric", "flavours": {"latin": 2, "french": 1}, "given_forms": {"marks": False}}
+    key = tg.key_for("valoric")
+    world = small_world(tmp_path, brief_tongues=[tongue], tongues={key: {"label": "Valoric"}})
+    plain = names(name_forge.forge(world, tongue=key, kind="person", count=10))
+    for form in FORMS:
+        result = name_forge.forge(world, tongue=key, kind="person", count=10, gender=form)
+        assert names(result) == plain and result["gender"] == "" and not result["marks_gender"]
+    catalog = name_forge.catalog(world)
+    assert [row["marks_gender"] for row in catalog["tongues"] if row["id"] == key] == [False]
+    assert not catalog["cast_forms"]
+    sample = tg.preview(tongue, seed=3)["family"]["given"]
+    assert sample["forms"]["marks"] is False and list(sample["names"]) == [""]
+
+
+def test_a_tongue_too_poor_in_sounds_to_tell_forms_apart_makes_no_distinction():
+    spec = tg.build_family({"name": "Aa", "flavours": {"latin": 1},
+                            "sounds": {"consonants": "k t", "vowels": "a", "syllables": "CV"}})
+    assert gf.derive("tongue:aa", spec)["marks"] is False
+
+
+def test_the_authors_endings_are_kept_and_used(tmp_path):
+    tongue = {"name": "Valoric", "flavours": {"latin": 2},
+              "given_forms": {"feminine": "-ella, ine", "masculine": ["or"], "neutral": "?!"}}
+    normal = tg.normalise_tongue(tongue)
+    assert normal["given_forms"] == {"marks": True, "feminine": ["ella", "ine"], "masculine": ["or"]}
+    world = small_world(tmp_path, brief_tongues=[tongue])
+    key = tg.key_for("valoric")
+    feminine = names(name_forge.forge(world, tongue=key, kind="person", count=8, gender="feminine"))
+    assert feminine and all(name.endswith(("ella", "ine")) for name in feminine)
+    masculine = names(name_forge.forge(world, tongue=key, kind="person", count=8, gender="masculine"))
+    assert masculine and all(name.endswith("or") for name in masculine)
+    # The neutral form the author left empty takes the derived endings.
+    spec = tg.build_family(normal)
+    assert gf.forms_of(key, spec)["neutral"] == gf.derive(key, spec)["neutral"]
+    # A tongue the author said nothing about stores nothing.
+    assert "given_forms" not in tg.normalise_tongue({"name": "Plain", "flavours": {"latin": 1}})
+
+
+def test_a_preview_and_samples_show_names_in_each_form():
+    preview = tg.preview({"name": "Valoric", "flavours": {"latin": 2, "norse": 1}}, seed=2)
+    given = preview["family"]["given"]
+    assert given["forms"]["marks"] is True
+    assert set(given["names"]) == set(FORMS) and all(given["names"][form] for form in FORMS)
+    assert given == tg.preview({"name": "Valoric", "flavours": {"latin": 2, "norse": 1}}, seed=2)["family"]["given"]
+
+
+def test_pronouns_say_a_form_and_the_world_switch_is_kept(tmp_path):
+    assert gf.form_from_pronouns("she/her") == "feminine"
+    assert gf.form_from_pronouns("He/Him") == "masculine"
+    assert gf.form_from_pronouns("they/them") == "neutral"
+    assert gf.form_from_pronouns("she/they") == "" and gf.form_from_pronouns("") == ""
+    assert not gf.cast_on(str(tmp_path))
+    gf.set_cast(str(tmp_path), True)
+    assert gf.cast_on(str(tmp_path))
+    with pytest.raises(ValueError):
+        gf.set_cast(str(tmp_path), "yes")
+    assert gf.cast_forms("town:C1", 6) == gf.cast_forms("town:C1", 6)
+    assert set(gf.cast_forms("town:C1", 60)) <= set(FORMS)
+
+
+def test_town_people_take_forms_only_once_the_world_gives_them(tmp_path):
+    from world import town_services
+    world = small_world(tmp_path)
+    taken = name_forge.taken_names(world)
+    plain = town_services._given_names(world, None, None, set(taken), "vahlen", 6, "town:C1", 0)
+    assert plain == town_services._forge_batch(world, None, None, set(taken), "vahlen", "person", 6, "town:C1", 0)
+    assert all("form" not in row for row in plain)
+    gf.set_cast(world, True)
+    formed = town_services._given_names(world, None, None, set(taken), "vahlen", 6, "town:C1", 0)
+    assert [row["form"] for row in formed] == gf.cast_forms("town:C1:0", 6)
+    assert len({row["name"] for row in formed}) == 6

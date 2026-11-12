@@ -115,6 +115,31 @@
     return ruleList + letters;
   }
 
+  /* A given name's forms (world/given_forms.py), each with the label of its
+     endings field and the heading its sample names sit under. */
+  const GIVEN_FORMS = Object.freeze([['feminine', 'Feminine endings', 'Feminine'],
+    ['masculine', 'Masculine endings', 'Masculine'], ['neutral', 'Neutral endings', 'Neutral']]);
+
+  /* The endings the tongue derives for a form, shown where the author has
+     written none of their own. */
+  function givenPlaceholder(family, form) {
+    const forms = family?.given?.forms || {};
+    return forms.marks === false ? '' : (forms[form] || []).join(' ');
+  }
+
+  /* A few given names in each form from the last preview, or one line for
+     a tongue that makes no distinction. */
+  function givenNames(family, escapeHtml = value => String(value)) {
+    const given = family?.given;
+    if (!given) return '';
+    if (given.forms?.marks === false) {
+      const names = (given.names?.[''] || []).map(row => row.name).join(', ');
+      return `<p class="side-note">${escapeHtml(t('One pool of given names for everyone: {names}', { names }))}</p>`;
+    }
+    return `<ul class="tongue-given-list">${GIVEN_FORMS.map(([form, , heading]) => `<li data-given-form="${form}"><b>${escapeHtml(t(heading))}</b> ${
+      (given.names?.[form] || []).map(row => `<span title="${escapeHtml(row.meaning || '')}" data-i18n-ignore>${escapeHtml(row.name)}</span>`).join(', ')}</li>`).join('')}</ul>`;
+  }
+
   const SIDE_WORDS = Object.freeze(['a vowel', 'a consonant']);
   const sideWord = piece => (SIDE_WORDS.includes(piece) ? t(piece) : piece);
 
@@ -375,6 +400,23 @@
             </div>
             <div class="tongue-sound-notes" data-tongue-sound-notes>${soundNotes(preview.family, escapeHtml)}</div>
           </details>
+          <details class="tongue-line tongue-given"${tongue.given_forms ? ' open' : ''}>
+            <summary data-i18n="Given names by form">Given names by form</summary>
+            <div class="tongue-sounds-grid">
+              <label class="tongue-sound-field"><span data-i18n="Forms">Forms</span>
+                <select data-tongue-given="marks" aria-label="Given-name forms of this tongue" data-i18n-attrs="aria-label">
+                  <option value=""${tongue.given_forms?.marks === false ? '' : ' selected'} data-i18n="Feminine, masculine and neutral">Feminine, masculine and neutral</option>
+                  <option value="none"${tongue.given_forms?.marks === false ? ' selected' : ''} data-i18n="No distinction">No distinction</option>
+                </select></label>
+              ${GIVEN_FORMS.map(([form, label]) => `
+              <label class="tongue-sound-field"><span>${escapeHtml(t(label))}</span>
+                <input data-tongue-given="${form}" value="${escapeHtml((tongue.given_forms?.[form] || []).join(' '))}"
+                       placeholder="${escapeHtml(givenPlaceholder(preview.family, form))}" maxlength="60" autocomplete="off" spellcheck="false"
+                       ${tongue.given_forms?.marks === false ? 'disabled ' : ''}aria-label="${escapeHtml(t('{label} of this tongue', { label: t(label) }))}"></label>`).join('')}
+            </div>
+            <p class="side-note" data-keep-note data-i18n="Endings a given name takes in each form, from the tongue's own sounds; write your own to change them. Family and place names never take one.">Endings a given name takes in each form, from the tongue's own sounds; write your own to change them. Family and place names never take one.</p>
+            <div class="tongue-given-names" data-tongue-given-names>${givenNames(preview.family, escapeHtml)}</div>
+          </details>
           <div class="tongue-preview">
             <div class="tongue-preview-head">
               <span class="side-note">${escapeHtml(describeWeights(tongue, flavours, tongues()))}</span>
@@ -489,6 +531,12 @@
       if (notes) notes.innerHTML = soundNotes(entry.family, escapeHtml);
       const line = host.querySelector('[data-tongue-line-notes]');
       if (line) line.innerHTML = lineNotes(entry.family, escapeHtml);
+      const given = host.querySelector('[data-tongue-given-names]');
+      if (given) given.innerHTML = givenNames(entry.family, escapeHtml);
+      GIVEN_FORMS.forEach(([form]) => {
+        const input = host.querySelector(`[data-tongue-given="${form}"]`);
+        if (input) input.placeholder = givenPlaceholder(entry.family, form);
+      });
     }
 
     function paintStressLine(id) {
@@ -632,9 +680,29 @@
       if (field === 'stress') paintStressLine(tongue.id);
     }
 
+    /* The tongue's given-name forms: no distinction, or each form's endings.
+       Nothing written is nothing stored, and the tongue derives its own. */
+    function onGivenInput(target) {
+      const cardNode = target.closest('.tongue-card');
+      const tongue = tongueById(cardNode?.dataset.tongueId);
+      if (!tongue) return;
+      const none = cardNode.querySelector('[data-tongue-given="marks"]')?.value === 'none';
+      const forms = { marks: !none };
+      GIVEN_FORMS.forEach(([form]) => {
+        const input = cardNode.querySelector(`[data-tongue-given="${form}"]`);
+        if (!input) return;
+        input.disabled = none;
+        const endings = input.value.split(/[\s,;/]+/).map(item => item.trim().replace(/^-+/, '')).filter(Boolean);
+        if (!none && endings.length) forms[form] = endings;
+      });
+      if (none || Object.keys(forms).length > 1) tongue.given_forms = forms; else delete tongue.given_forms;
+      commit(tongue);
+    }
+
     function onInput(event) {
       const target = event.target;
       if (target?.dataset?.tongueSound) { onSoundInput(target); return; }
+      if (target?.dataset?.tongueGiven) { onGivenInput(target); return; }
       const field = target?.dataset?.tongueField;
       if (!field) return;
       const tongue = tongueById(target.closest('.tongue-card')?.dataset.tongueId);

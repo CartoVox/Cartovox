@@ -50,3 +50,22 @@ def test_a_quick_npc_is_kept_as_a_character_page_in_the_linked_world(linked_scen
     assert "Wants the strangers gone." in (world / row["path"]).read_text()
     with pytest.raises(ValueError, match="already exists"):
         quick_npc.keep(identifier, npc)  # never overwrites a page
+
+
+def test_a_quick_npc_may_be_asked_for_in_a_form_and_kept_with_its_pronouns(linked_scene):
+    from world.given_forms import classify, forms_of, set_cast
+    from world.manuscript.characters import list_characters
+    from world.names import family_specs
+    world, identifier = linked_scene
+    forms = forms_of("motu", family_specs()["motu"])
+    # Any form is the quick NPC it always was, and has no form.
+    assert quick_npc.make(identifier, random.Random(5))["form"] == ""
+    npc = quick_npc.make(identifier, random.Random(5), gender="feminine")
+    assert npc["form"] == "feminine" and classify(npc["name"], forms) == "feminine"
+    page = quick_npc.keep(identifier, npc)
+    row, = [row for row in list_characters(str(world)) if row["id"] == page["id"]]
+    assert row["fields"]["pronouns"] == "she/her"
+    # Once the world gives its people a form, everyone met has one.
+    set_cast(str(world), True)
+    drawn = {quick_npc.make(identifier, random.Random(seed))["form"] for seed in range(12)}
+    assert drawn and "" not in drawn

@@ -18,6 +18,11 @@
   }[c]));
   // Kinds a person can be made from: a given name, or a house's founder.
   const CHARACTER_KINDS = new Set(['person']);
+  // A given name's forms (world/given_forms.py), and the pronouns a page
+  // made from a name in one opens with.
+  const GENDER_CHOICES = Object.freeze([['', 'Any'], ['feminine', 'Feminine'], ['masculine', 'Masculine'],
+    ['neutral', 'Neutral']]);
+  const PRONOUNS = Object.freeze({ feminine: 'she/her', masculine: 'he/him', neutral: 'they/them' });
 
   // The app's state is a script-level binding in app.js, not a property of
   // the window; a test page may set it on globalThis instead.
@@ -34,6 +39,8 @@
     const values = { kind: choice.kind || 'person', count: choice.count || 20, batch: choice.batch || 0, ...extra };
     if (choice.tongue) values.tongue = choice.tongue;
     for (const key of ['starts', 'contains', 'meaning']) if (choice[key]) values[key] = choice[key];
+    // A given name's form (world/given_forms.py); any form when unset.
+    if (choice.gender && (choice.kind || 'person') === 'person') values.gender = choice.gender;
     if (Number(choice.maxLetters) > 0) values.max_letters = Number(choice.maxLetters);
     Object.entries(values).forEach(([key, value]) => params.append(key, String(value)));
     (choice.exclude || []).forEach(name => params.append('exclude', name));
@@ -91,6 +98,8 @@
         <div class="society-controls">
           <label><span data-i18n="Tongue">${escape(t('Tongue'))}</span><select id="name-forge-tongue"></select></label>
           <label><span data-i18n="Kind">${escape(t('Kind'))}</span><select id="name-forge-kind"></select></label>
+          <label id="name-forge-gender-field"><span data-i18n="Form">${escape(t('Form'))}</span><select id="name-forge-gender">
+            ${GENDER_CHOICES.map(([value, label]) => `<option value="${value}" data-i18n="${label}">${escape(t(label))}</option>`).join('')}</select></label>
           <label><span data-i18n="Starts with">${escape(t('Starts with'))}</span><input id="name-forge-starts" maxlength="12" autocomplete="off"></label>
           <label><span data-i18n="Contains">${escape(t('Contains'))}</span><input id="name-forge-contains" maxlength="12" autocomplete="off"></label>
           <label><span data-i18n="Meaning holds">${escape(t('Meaning holds'))}</span><input id="name-forge-meaning" maxlength="40" autocomplete="off"></label>
@@ -105,6 +114,8 @@
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-csv" data-i18n="Download CSV">${escape(t('Download CSV'))}</button>
         </div>
         <ol class="name-forge-list" id="name-forge-list"></ol>
+        <label class="name-forge-cast" title="${escape(t('Inn cards, town notables, starter characters and quick NPCs get a feminine, masculine or neutral given name, where their tongue tells them apart. Off, they keep the names they have.'))}" data-i18n-attrs="title"><input type="checkbox" id="name-forge-cast">
+          <span data-i18n="Give the people this world makes a feminine, masculine or neutral name">${escape(t('Give the people this world makes a feminine, masculine or neutral name'))}</span></label>
       </div>
       <div class="modal-foot"><p id="name-forge-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(host);
@@ -119,7 +130,42 @@
       const page = event.target.closest?.('[data-forge-page]');
       if (page) makePage(Number(page.dataset.forgePage), page);
     });
+    node('name-forge-kind').addEventListener('change', showGender);
+    node('name-forge-tongue').addEventListener('change', showGender);
+    node('name-forge-cast').addEventListener('change', event => setCast(event.target));
     return host;
+  }
+
+  /* The Form choice is for a given name in a tongue that tells the forms
+     apart; elsewhere it is any form. */
+  function showGender() {
+    const field = node('name-forge-gender-field');
+    if (!field) return;
+    const tongue = (view?.catalog?.tongues || []).find(row => row.id === node('name-forge-tongue')?.value);
+    const shown = (node('name-forge-kind')?.value || 'person') === 'person' && tongue?.marks_gender !== false;
+    field.classList.toggle('hidden', !shown);
+    if (!shown && node('name-forge-gender')) node('name-forge-gender').value = '';
+  }
+
+  /* The world switch: whether the people the world makes are given a form. */
+  async function setCast(box) {
+    if (!view) return;
+    box.disabled = true;
+    try {
+      const response = await view.fetch(`/api/worlds/${encodeURIComponent(view.worldId)}/given-names`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ on: Boolean(box.checked) }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || t('The setting could not be saved.'));
+      status(body.on ? t('The people this world makes now have a feminine, masculine or neutral name.')
+        : t('The people this world makes keep the names they had.'));
+    } catch (error) {
+      box.checked = !box.checked;
+      status(error.message);
+    } finally {
+      box.disabled = false;
+    }
   }
 
   function choice() {
@@ -129,6 +175,7 @@
       starts: node('name-forge-starts')?.value.trim() || '',
       contains: node('name-forge-contains')?.value.trim() || '',
       meaning: node('name-forge-meaning')?.value.trim() || '',
+      gender: node('name-forge-gender')?.value || '',
       maxLetters: Number(node('name-forge-length')?.value || 0),
       count: 20,
     };
@@ -137,6 +184,9 @@
   function fillChoices(catalog) {
     const tongue = node('name-forge-tongue');
     const kind = node('name-forge-kind');
+    if (catalog.tongues) view.catalog = catalog;
+    const cast = node('name-forge-cast');
+    if (cast && 'cast_forms' in catalog) cast.checked = Boolean(catalog.cast_forms);
     if (tongue && !tongue.options.length) {
       tongue.innerHTML = (catalog.tongues || []).map(row => {
         const realms = (row.realms || []).slice(0, 3).map(realm => realm.name).join(', ');
@@ -160,10 +210,12 @@
       const locked = view.locked.has(row.name);
       const native = row.native && row.native !== row.name ? `<span class="name-forge-native">${escape(row.native)}</span>` : '';
       const house = row.house ? `<span class="name-forge-native">${escape(row.house)}</span>` : '';
+      const formLabel = GENDER_CHOICES.find(([value]) => value && value === row.form)?.[1];
+      const form = formLabel ? `<span class="name-forge-native">${escape(t(formLabel))}</span>` : '';
       return `<li${locked ? ' class="is-locked"' : ''}>
         <button type="button" class="btn btn-ghost btn-sm" data-forge-lock="${index}" aria-pressed="${locked}"
           title="${escape(t('Keep this name when drawing a new batch'))}">${escape(locked ? t('Kept') : t('Keep'))}<span class="sr-only"> ${escape(row.name)}</span></button>
-        <span class="name-forge-name">${escape(row.name)}</span>${native}${house}
+        <span class="name-forge-name">${escape(row.name)}</span>${native}${house}${form}
         <span class="name-forge-say">${escape(row.say || '')}${row.ipa ? ` <span class="side-note">${escape(row.ipa)}</span>` : ''}</span>
         <span class="name-forge-meaning">${row.meaning ? `“${escape(row.meaning)}”` : ''}</span>
         ${pages ? `<button type="button" class="btn btn-ghost btn-sm" data-forge-page="${index}" title="${escape(t('Make a character page with this name in the Compendium'))}">${escape(t('Make a character page'))}<span class="sr-only"> ${escape(row.name)}</span></button>` : ''}
@@ -177,7 +229,8 @@
     const chosen = choice();
     view.tongue = chosen.tongue;
     view.kind = chosen.kind;
-    const sameShape = view.result && view.result.kind === chosen.kind && view.result.tongue === chosen.tongue;
+    const sameShape = view.result && view.result.kind === chosen.kind && view.result.tongue === chosen.tongue
+      && (view.result.gender || '') === chosen.gender;
     const kept = fresh || !sameShape ? [] : view.rows.filter(row => view.locked.has(row.name));
     if (fresh || !sameShape) view.locked = new Set();
     view.batch = fresh ? 0 : view.batch + 1;
@@ -190,6 +243,7 @@
       if (!response.ok) throw new Error(body.error || t('The names could not be made'));
       fillChoices(body.catalog || {});
       if (!chosen.tongue && body.tongue && node('name-forge-tongue')) node('name-forge-tongue').value = body.tongue;
+      showGender();
       view.result = body;
       view.rows = merge(kept, body.names || [], chosen.count);
       render();
@@ -243,7 +297,8 @@
     if (!row) return;
     button.disabled = true;
     const realm = (view.result?.realms || [])[0];
-    const fields = { tongue: view.result?.tongue_label || '', ...(realm ? { realm: realm.name } : {}) };
+    const fields = { tongue: view.result?.tongue_label || '', ...(realm ? { realm: realm.name } : {}),
+      ...(PRONOUNS[row.form] ? { pronouns: PRONOUNS[row.form] } : {}) };
     try {
       const response = await view.fetch(`/api/worlds/${encodeURIComponent(view.worldId)}/manuscript`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },

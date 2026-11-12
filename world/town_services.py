@@ -335,7 +335,7 @@ def _people(world_dir, summary, lore, taken, tongue, out, salt, *, notable: bool
         rng = random.Random(f"{salt}:{roll}:trades")
         roles = [(trade, trade) for trade in rng.sample(trades, min(TOWNSFOLK, len(trades)))]
     batch = roll if not notable else 0
-    given = _forge_batch(world_dir, summary, lore, taken, tongue, "person", len(roles), salt, batch)
+    given = _given_names(world_dir, summary, lore, taken, tongue, len(roles), salt, batch)
     houses = _forge_batch(world_dir, summary, lore, taken, tongue, "family", len(roles), salt, batch)
     rng = random.Random(f"{salt}:{roll}:traits")
     traits = rng.sample(TRAITS, min(len(TRAITS), len(roles)))
@@ -348,18 +348,33 @@ def _people(world_dir, summary, lore, taken, tongue, out, salt, *, notable: bool
             break
         people.append({"given": name["name"], "say": name.get("say") or "", "meaning": name.get("meaning") or "",
                        "house": house["stem"] if house else "", "name": f"{name['name']} {house['stem']}" if house else name["name"],
-                       "role": role, "trade": trade, "faith": faith, "trait": traits[index % len(traits)]})
+                       "role": role, "trade": trade, "faith": faith, "trait": traits[index % len(traits)],
+                       **({"form": name["form"]} if name.get("form") else {})})
     return people
 
 
-def _forge_batch(world_dir, summary, lore, taken, tongue, kind, count, salt, batch):
+def _forge_batch(world_dir, summary, lore, taken, tongue, kind, count, salt, batch, gender=""):
     from .name_forge import forge
     if not tongue or count <= 0:
         return []
     rows = forge(world_dir, tongue=tongue, kind=kind, count=count, salt=salt, batch=batch,
-                 summary=summary, lore=lore, taken=taken)["names"]
+                 summary=summary, lore=lore, taken=taken, gender=gender)["names"]
     taken.update(row["stem"].casefold() for row in rows)
     return rows
+
+
+def _given_names(world_dir, summary, lore, taken, tongue, count, salt, batch):
+    """``count`` given names for townsfolk: any form, as they always were,
+    until the author gives the world's people a form (world/given_forms.py);
+    then each person's form is drawn from ``salt`` and their name is in it."""
+    from .given_forms import cast_forms, cast_on
+    if not cast_on(world_dir):
+        return _forge_batch(world_dir, summary, lore, taken, tongue, "person", count, salt, batch)
+    forms = cast_forms(f"{salt}:{batch}", count)
+    pools = {form: iter(_forge_batch(world_dir, summary, lore, taken, tongue, "person", forms.count(form),
+                                     f"{salt}:{form}", batch, gender=form))
+             for form in dict.fromkeys(forms)}
+    return [row for row in (next(pools[form], None) for form in forms) if row]
 
 
 # ---------------------------------------------------------------------------

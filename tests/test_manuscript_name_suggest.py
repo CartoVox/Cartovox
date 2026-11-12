@@ -18,7 +18,10 @@ def test_a_characters_dossier_names_its_tongue_realm_and_culture(tmp_path):
     world = build_professionalization_world(tmp_path)
     create_character(str(world), "Ilse Varrow", {"tongue": "nordic", "realm": "The North", "culture": "Fjordfolk"})
     dossier = build_gazetteer_entry(str(world), "characters:Ilse Varrow")
-    assert dossier["naming"] == {"tongue": "nordic", "realm": "The North", "culture": "Fjordfolk"}
+    assert dossier["naming"] == {"tongue": "nordic", "realm": "The North", "culture": "Fjordfolk", "gender": ""}
+    # Their pronouns choose the form of the given names Suggest a name offers.
+    create_character(str(world), "Aud Varrow", {"tongue": "nordic", "pronouns": "she/her"})
+    assert build_gazetteer_entry(str(world), "characters:Aud Varrow")["naming"]["gender"] == "feminine"
 
 
 def test_the_forge_passes_over_the_worlds_names_and_the_ones_the_book_sends(tmp_path):

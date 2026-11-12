@@ -12021,6 +12021,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-person-names li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
 .ms-person-names small { color: var(--ink-3); }
 .ms-person-names .btn { margin-left: auto; }
+.ms-person-forms h4 { margin: var(--space-2) 10px var(--space-1); font-size: var(--text-base); }
+.ms-person-forms h4 small { color: var(--ink-3); font-weight: normal; }
 .ms-figure { margin: 0 10px 10px; display: grid; gap: 6px; }
 .ms-figure img { width: 100%; height: auto; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg-raised); }
 .ms-figure figcaption { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }

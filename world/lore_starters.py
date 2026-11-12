@@ -76,7 +76,7 @@ class _World:
         return [str(row.get("name")) for row in self.settlements.get(str(realm.get("id"))) or []
                 if isinstance(row, Mapping) and row.get("name")]
 
-    def names(self, realm: Mapping[str, Any], count: int, salt: str) -> List[str]:
+    def names(self, realm: Mapping[str, Any], count: int, salt: str, gender: str = "") -> List[str]:
         """Person names in the realm's people's tongue (world/name_forge.py)."""
         from .manuscript.characters import list_characters
         from .name_forge import forge, taken_names
@@ -86,10 +86,16 @@ class _World:
             # which then shows it as already there.
             taken = taken_names(self.dir) - {str(row["name"]).casefold() for row in list_characters(self.dir)}
             rows = forge(self.dir, realm=str(realm.get("id") or ""), kind="person", count=count,
-                         salt=salt, lore=self.lore, taken=taken)["names"]
+                         salt=salt, lore=self.lore, taken=taken, gender=gender)["names"]
         except (LookupError, OSError, ValueError, KeyError):
             return []
         return [str(row["name"]) for row in rows if row.get("name")]
+
+    def form(self, salt: str) -> str:
+        """The form a starter character's name is given in: none until the
+        author gives the world's people one (world/given_forms.py)."""
+        from .given_forms import cast_forms, cast_on
+        return cast_forms(salt, 1)[0] if cast_on(self.dir) else ""
 
 
 def _existing(world_dir: str) -> set:
@@ -128,15 +134,19 @@ def _writers_bible(world: _World) -> List[Dict[str, Any]]:
     for index, ((key, role, prompt), realm) in enumerate(zip(roles, homes)):
         towns = world.towns(realm)
         home = towns[min(len(towns) - 1, 1 if key == "mentor" else 0)] if towns else str(realm.get("capital") or "")
-        names = world.names(realm, 3, f"writers-bible-{index}")
+        form = world.form(f"writers-bible-{index}")
+        names = world.names(realm, 3, f"writers-bible-{index}", gender=form)
         name = names[index % len(names)] if names else f"{role} of {home}"
         culture = str(realm.get("culture_name") or "")
+        fields = {"home": home, "realm": str(realm["name"]), "culture": culture, "role": role}
+        if form and names:
+            from .given_forms import PRONOUNS
+            fields["pronouns"] = PRONOUNS[form]
         summary = "\n".join([
             f"*{role} (a placeholder: rename them, or keep the name).* {prompt}", "",
             f"Born in {_link(home)}, in {_link(realm['name'])}" + (f", one of {_link(culture)}." if culture else "."),
         ])
-        items.append(_item(f"character:{key}", name, "character",
-                           fields={"home": home, "realm": str(realm["name"]), "culture": culture, "role": role},
+        items.append(_item(f"character:{key}", name, "character", fields=fields,
                            summary=summary, about=f"{role} · {home}"))
     for index, era in enumerate((world.lore.get("timeline") or [])[:MAX_ERAS]):
         if not isinstance(era, Mapping) or not era.get("era"):

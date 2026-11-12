@@ -127,3 +127,19 @@ def test_a_preview_older_than_the_vault_is_refused_with_409(world):
     assert lore_import.list_batches(world)['batches'] == []
     fresh = post_lore_import('w', world, {'action': 'set-preview', 'set': 'gm_world_book'}, {})
     assert fresh.status == 200 and [row['exists'] for row in fresh.body['items']][-1] is True
+
+
+def test_the_bibles_characters_take_a_form_and_pronouns_once_the_world_gives_them(world):
+    from pathlib import Path
+    from world.given_forms import PRONOUNS, cast_forms, set_cast
+    (Path(world) / 'world_summary.json').write_text(json.dumps({'seed': 7, 'names': {
+        'languages': {'C1': 'vahlen', 'C2': 'motu'}, 'tongues': {'vahlen': {}, 'motu': {}}}}))
+    characters = lambda: [row for row in starters.plan_set(world, 'writers_bible')['items']
+                          if row['kind'] == 'character']
+    before = characters()
+    assert all('pronouns' not in row['fields'] for row in before)
+    set_cast(world, True)
+    after = characters()
+    for index, row in enumerate(after):
+        assert row['fields']['pronouns'] == PRONOUNS[cast_forms(f'writers-bible-{index}', 1)[0]]
+    assert [row['title'] for row in after] != [row['title'] for row in before]
