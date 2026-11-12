@@ -667,6 +667,16 @@ This note grows as the work lands.
   or tidally locked with one face always to its star. The panel also says
   how far the moon makes the axis nod and how often its eclipse seasons come
   round.
+- The Planet panel has seven one-click orbit presets: Earth-like, Mars-like,
+  a Mercury-like 3:2 spin lock, Tidally locked (an eyeball world), Uranus-
+  like on its side, Highly eccentric with comet-like seasons, and a Fast
+  wobble whose seasons drift within recorded history. Each fills only the
+  orbit settings, says exactly what it set, leaves your star, distance and
+  moon alone, and can be undone like any other edit.
+- For a world whose axis wobbles on an oval orbit, the Planet panel now
+  draws a small chart of how strong each hemisphere's summers are over the
+  whole cycle of the seasons, marks the year you are building, and says in
+  how many years each hemisphere's summers will be strongest.
 
 ## Imported and drawn worlds
 
@@ -2877,6 +2887,16 @@ This note grows as the work lands.
   closest approach sharpens (northern or southern summers, or the springs
   against the autumns near an equinox), and says when precession on a
   circular orbit or under a star that stands still moves no season at all.
+- The Deep Time viewer now says which orbit a history ran on: its tilt and
+  the range it swung or wandered through, its eccentricity, how often the
+  closest approach came round the seasons, and whether the tilt wandered
+  chaotically. When your world's orbit has changed since, it says so and
+  offers Run again with this orbit.
+- A planet tilted past 90° now wobbles the other way round, as a turned-over
+  planet really does: its pole star moves through the sky in the opposite
+  direction, its closest approach walks the other way through the seasons,
+  and the orbit's own slow turn shortens that walk instead of lengthening
+  it. The Planet panel's gyroscope turns the same way.
 
 ## Speed and memory
 
