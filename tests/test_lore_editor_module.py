@@ -61,8 +61,9 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     # Realms & settlements is a line and a way to the world dashboard here,
     # filled and listened to by realms-control.js, so it adds none.
     # Choosing a realm fills its quick edit's motto and ruler; the recorded
-    # events and hooks lists each take a Remove click; the body keeps typed drafts.
-    assert len(result["added"]) == 22
+    # events and hooks lists each take a Remove click; the body keeps typed drafts;
+    # Faiths of the realms: faith, ticks, tick all, clear, pick and apply.
+    assert len(result["added"]) == 28
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

@@ -859,6 +859,12 @@
           return;
         }
         if (!currentMapIsInspectable() || !point) return;
+        // A tool picking places on the map (the Lore editor's faiths, say)
+        // takes the click instead of the cell inspector.
+        if (typeof state.mapPickHandler === 'function') {
+          state.mapPickHandler(point);
+          return;
+        }
         if (context.hotspotsArmed?.()) {
           context.placeHotspot?.(point.lat, point.lon);
           return;

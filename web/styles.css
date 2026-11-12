@@ -5180,6 +5180,13 @@ g.plate-mark * { vector-effect: none; }
 /* A row of actions wraps rather than pushing its last one out of the panel. */
 .le-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .le-row input { flex: 1 1 8rem; min-width: 0; }
+/* Faiths of the realms: a column of ticks, scrolling past a dozen realms. */
+.le-faith-realms {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 2px var(--space-2);
+  max-height: 16rem; overflow-y: auto; padding: var(--space-1) 0;
+}
+.le-faith-realms label { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+#le-faith-pick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .le-group > label.le-check {
   display: flex; align-items: center; gap: 6px;
   font-size: var(--text-sm); font-weight: 400; letter-spacing: 0;

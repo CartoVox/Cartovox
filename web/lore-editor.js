@@ -408,6 +408,7 @@ function populateLoreEditor() {
     + '<option value="__last__" data-i18n="(append to last era)">(append to last era)</option>';
   if ([...eraSelect.options].some(o => o.value === previousEra)) eraSelect.value = previousEra;
   renderLoreRecords();
+  fillFaithTool();
 
   fillField(document.getElementById('le-json'), JSON.stringify(state.loreOverrides, null, 2));
   syncJsonApply();
@@ -415,6 +416,119 @@ function populateLoreEditor() {
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
   globalThis.AtlasEditorBridge?.realms?.render?.();
+}
+
+/* Faiths of the realms: one faith given to many realms at once. A faith's
+   followers are realms (the gazetteer, the codex and a town's temple read
+   them), so ticking realms here, or clicking them on the World map, and
+   applying writes the faith's followers; a realm ticked for this faith is
+   taken off any other faith's list, since the tool says it follows this
+   one. The ticks are the author's until applied: a redraw keeps them. */
+let faithTicks = null;
+
+function faithRows() {
+  return (leLore()?.religions || []).filter(row => row && (row.id || row.name) && row.name);
+}
+
+const faithKey = row => String(row.id || row.name);
+
+function faithRealmNames() {
+  return [...new Set((leLore()?.realms || []).map(row => String(row?.name || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function chosenFaith() {
+  const value = document.getElementById('le-faith-select')?.value;
+  return faithRows().find(row => faithKey(row) === value) || null;
+}
+
+function fillFaithTool(force = false) {
+  const select = document.getElementById('le-faith-select');
+  const list = document.getElementById('le-faith-realms');
+  if (!select || !list) return;
+  const faiths = faithRows();
+  const prior = select.value;
+  select.innerHTML = faiths.map(row =>
+    `<option value="${escapeHtml(faithKey(row))}">${escapeHtml(row.name)}</option>`).join('');
+  if (faiths.some(row => faithKey(row) === prior)) select.value = prior;
+  const faith = chosenFaith();
+  if (force || !faithTicks || faithTicks.world !== state.activeWorldId || faithTicks.faith !== select.value) {
+    faithTicks = { world: state.activeWorldId, faith: select.value, realms: new Set((faith?.followers || []).map(String)) };
+  }
+  const realms = faithRealmNames();
+  list.innerHTML = realms.length ? realms.map(name =>
+    `<label><input type="checkbox" data-faith-realm="${escapeHtml(name)}"${faithTicks.realms.has(name) ? ' checked' : ''}>${escapeHtml(name)}</label>`).join('')
+    : `<p class="side-note">${escapeHtml(t('This world has no realms yet.'))}</p>`;
+  const apply = document.getElementById('le-apply-faith');
+  if (apply) apply.disabled = !faith || !state.activeWorldId;
+}
+
+function tickFaithRealm(name, on) {
+  if (!faithTicks || !name) return;
+  if (on) faithTicks.realms.add(name);
+  else faithTicks.realms.delete(name);
+}
+
+/* A click on the World map while picking: the realm under it is ticked,
+   or unticked when it already was. */
+async function pickFaithRealm(point) {
+  const worldId = state.activeWorldId;
+  const faith = chosenFaith();
+  if (!worldId || !faith || !point) return null;
+  let name = '';
+  try {
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/cell`
+      + `?lat=${encodeURIComponent(point.lat)}&lon=${encodeURIComponent(point.lon)}`);
+    const data = await response.json();
+    if (response.ok) name = String(data?.civilization?.realm || '').trim();
+  } catch (error) { name = ''; }
+  if (state.activeWorldId !== worldId) return null;
+  if (!name || !faithRealmNames().includes(name)) {
+    announceInteraction('unavailable', t('No realm there'), t('Click inside a realm’s borders.'));
+    return null;
+  }
+  const on = !faithTicks.realms.has(name);
+  tickFaithRealm(name, on);
+  fillFaithTool();
+  announceInteraction('completed', on ? t('{realm} ticked', { realm: name }) : t('{realm} unticked', { realm: name }),
+    t('Apply the faith in the Lore editor to save it.'));
+  return name;
+}
+
+function setFaithPicking(on) {
+  const button = document.getElementById('le-faith-pick');
+  if (on) state.mapPickHandler = pickFaithRealm;
+  else if (state.mapPickHandler === pickFaithRealm) state.mapPickHandler = null;
+  button?.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (on) {
+    announceInteraction('completed', t('Picking realms on the map'),
+      t('Click realms on the World map to tick or untick them, then come back and apply the faith.'));
+  }
+}
+
+async function applyFaith(control) {
+  const faith = chosenFaith();
+  if (!faith || !faithTicks) return null;
+  const chosen = faithRealmNames().filter(name => faithTicks.realms.has(name));
+  state.loreOverrides.religions = state.loreOverrides.religions || {};
+  const give = (row, followers) => {
+    const key = faithKey(row);
+    state.loreOverrides.religions[key] = { ...(state.loreOverrides.religions[key] || {}), followers };
+  };
+  give(faith, chosen);
+  for (const other of faithRows()) {
+    if (other === faith) continue;
+    const before = (other.followers || []).map(String);
+    const kept = before.filter(name => !faithTicks.realms.has(name));
+    if (kept.length !== before.length) give(other, kept);
+  }
+  setFaithPicking(false);
+  const saved = await saveLoreOverrides(`the realms that follow ${faith.name}`, { control });
+  if (saved) {
+    announceInteraction('completed', t('{faith} applied', { faith: faith.name }),
+      chosen.length === 1 ? t('1 realm follows it.') : t('{count} realms follow it.', { count: chosen.length }));
+  }
+  return saved;
 }
 
 /* The realm quick edit shows the chosen realm's motto and ruler as they
@@ -825,6 +939,23 @@ function setupLoreEditor() {
   initialized = true;
 
   listen(el('le-rename-kind'), 'change', populateLoreEditor);
+  listen(el('le-faith-select'), 'change', () => fillFaithTool(true));
+  listen(el('le-faith-realms'), 'change', event => {
+    const box = event?.target;
+    if (box?.dataset?.faithRealm) tickFaithRealm(box.dataset.faithRealm, box.checked);
+  });
+  listen(el('le-faith-all'), 'click', () => {
+    for (const name of faithRealmNames()) tickFaithRealm(name, true);
+    fillFaithTool();
+  });
+  listen(el('le-faith-none'), 'click', () => {
+    faithTicks?.realms.clear();
+    fillFaithTool();
+  });
+  listen(el('le-faith-pick'), 'click', () => {
+    setFaithPicking(state.mapPickHandler !== pickFaithRealm);
+  });
+  listen(el('le-apply-faith'), 'click', () => { applyFaith(el('le-apply-faith')); });
   listen(el('lore-editor-body'), 'input', event => { keepLoreDraft(event?.target); });
   listen(el('le-realm-select'), 'change', () => fillRealmFields(true));
   listen(el('le-generated-lore-toggle'), 'click', toggleGeneratedLore);
@@ -1033,6 +1164,7 @@ function setupLoreEditor() {
 // ==========================================================================
 
     function dispose() {
+      if (state.mapPickHandler === pickFaithRealm) state.mapPickHandler = null;
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(
@@ -1052,6 +1184,10 @@ function setupLoreEditor() {
       redo: () => stepHistory('redo'),
       history: () => ({ undo: history.undo.map(row => row.label), redo: history.redo.map(row => row.label) }),
       saveNote,
+      applyFaith,
+      pickFaithRealm,
+      tickFaithRealm,
+      fillFaithTool,
       rename: renameEntity,
       renameWorld,
       emptyOverrides,

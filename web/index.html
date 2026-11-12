@@ -7356,6 +7356,19 @@
                   </details>
                 </div>
 
+                <div class="le-group lore-record-editor">
+                  <h3 class="lore-desk-section-title" data-i18n="Faiths of the realms">Faiths of the realms</h3>
+                  <p class="side-note" data-i18n="Choose a faith and tick every realm that follows it, here or by clicking the realms on the World map. A ticked realm follows this faith and no other.">Choose a faith and tick every realm that follows it, here or by clicking the realms on the World map. A ticked realm follows this faith and no other.</p>
+                  <label data-i18n="Faith">Faith <select id="le-faith-select" aria-label="Faith" data-i18n-attrs="aria-label"></select></label>
+                  <div class="btn-row">
+                    <button id="le-faith-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Tick every realm">Tick every realm</button>
+                    <button id="le-faith-none" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear the ticks">Clear the ticks</button>
+                    <button id="le-faith-pick" type="button" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Pick on the map">Pick on the map</button>
+                  </div>
+                  <div id="le-faith-realms" class="le-faith-realms" role="group" aria-label="Realms that follow this faith" data-i18n-attrs="aria-label"></div>
+                  <div class="btn-row"><button id="le-apply-faith" type="button" class="btn btn-primary btn-sm" data-i18n="Apply the faith">Apply the faith</button></div>
+                </div>
+
                 <div class="le-group">
                   <label data-i18n="Author note">Author note</label>
                   <div class="lore-record-form">

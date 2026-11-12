@@ -131,16 +131,17 @@ def faith_of(lore: Mapping[str, Any], realm: Optional[Mapping[str, Any]]) -> Dic
     """The realm's faith: its name when the author has written one, and
     whether it is still only the world's question."""
     name = str((realm or {}).get("name") or "")
-    for religion in lore.get("religions") or []:
-        if not isinstance(religion, Mapping):
-            continue
-        followed = bool(name) and name in (religion.get("followers") or [])
-        if followed or (name and name in str(religion.get("name") or "")):
-            written = bool(religion.get("primary_doctrine") or religion.get("clergy_title")
-                           or religion.get("canon_status") == "author_canon")
-            return {"id": religion.get("id"), "name": religion.get("name") if written else "",
-                    "clergy": religion.get("clergy_title") or "", "written": written,
-                    "sacred_site": religion.get("sacred_site") or ""}
+    religions = [row for row in lore.get("religions") or [] if isinstance(row, Mapping)]
+    # A faith the realm is listed as following comes before the generated
+    # question named after the realm, so a faith the author gave it wins.
+    followed = [row for row in religions if name and name in (row.get("followers") or [])]
+    named = [row for row in religions if name and name in str(row.get("name") or "")]
+    for religion in followed + named:
+        written = bool(religion.get("primary_doctrine") or religion.get("clergy_title")
+                       or religion.get("canon_status") == "author_canon")
+        return {"id": religion.get("id"), "name": religion.get("name") if written else "",
+                "clergy": religion.get("clergy_title") or "", "written": written,
+                "sacred_site": religion.get("sacred_site") or ""}
     return {"id": None, "name": "", "clergy": "", "written": False, "sacred_site": ""}
 
 

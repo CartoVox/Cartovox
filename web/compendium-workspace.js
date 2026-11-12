@@ -193,6 +193,7 @@
         ['Records', 'Timeline events', 'le-era-select'],
         ['Records', 'Story hooks', 'le-hook-title'], ['Records', 'Author notes', 'le-note-slug'],
         ['Records', 'Religion & language trees', 'le-lineages'],
+        ['Records', 'Faiths of the realms', 'le-faith-select'],
         ['Advanced', 'Raw JSON overrides', 'le-json'],
       ];
       const targets = new Map();
