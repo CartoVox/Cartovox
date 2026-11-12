@@ -273,8 +273,9 @@ def test_returning_to_tools_while_preview_loads_keeps_the_canvas_active(atlas_pa
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     held = []
-    page.route('**/render-studio/preview', lambda route: held.append(route))
-    with page.expect_request('**/render-studio/preview'):
+    # The scene's own composition is drawn live from its layers (4efbdc147).
+    page.route('**/render-studio/preview-layers', lambda route: held.append(route))
+    with page.expect_request('**/render-studio/preview-layers'):
         page.locator('#btn-render-preview').click()
     assert len(held) == 1
     assert page.locator('#render-object-viewport').evaluate('el => el.inert')
@@ -286,7 +287,7 @@ def test_returning_to_tools_while_preview_loads_keeps_the_canvas_active(atlas_pa
     page.locator('[data-scene-mode="place"]').click()
     page.locator('#btn-object-add').click()
     assert page.locator('#render-object-list option').count() == 1
-    page.unroute('**/render-studio/preview')
+    page.unroute('**/render-studio/preview-layers')
     page.locator('#btn-render-preview').click()
     page.locator('.scene-preview-surface').wait_for(state='visible')
     page.get_by_role('button', name='Back to scene tools', exact=True).press('Escape')
