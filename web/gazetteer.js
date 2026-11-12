@@ -454,6 +454,7 @@
       parts.push(familyHtml(dossier.family_tree));
       parts.push(neighboursHtml(dossier.neighbours));
       parts.push(chipsSectionHtml('reach', t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
+      parts.push(chipsSectionHtml('children', t('Pages under this one'), dossier.children, row => row.kind_label || '', true));
       parts.push(chipsSectionHtml('connected', t('Connected'), dossier.related, row => row.relation || '', true));
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
@@ -564,6 +565,10 @@
       }
       if (kind.id) {
         steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-kind="${esc(kind.id)}">${esc(t(kind.label || dossier.kind_label || ''))}</button>`);
+      }
+      // A page of the author's lore under others: the pages above it, top first.
+      for (const row of dossier.ancestors || []) {
+        steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-open="${esc(row.id)}">${esc(row.name)}</button>`);
       }
       steps.push(`<span class="gazetteer-crumb-here" aria-current="page">${esc(dossier.name)}</span>`);
       return `<nav class="gazetteer-crumbs" aria-label="${esc(t('Where this page sits'))}">${steps.join('<span class="gazetteer-crumb-sep" aria-hidden="true">›</span>')}</nav>`;

@@ -105,7 +105,7 @@
 
   /** A note and its filing folded into the overrides document on the server,
       so saving one never erases the renames and notes beside it. */
-  function withNote(overrides, slug, { text, category, scope, players, tags } = {}) {
+  function withNote(overrides, slug, { text, category, scope, players, tags, parent } = {}) {
     const out = { ...(overrides || {}) };
     if (text !== undefined) out.notes = { ...(out.notes || {}), [slug]: text };
     const meta = { ...(out.note_meta || {}) };
@@ -121,6 +121,11 @@
     if (tags !== undefined) {
       if (tags.length) row.tags = [...tags];
       else delete row.tags;
+    }
+    // The page it sits under in the page tree (world/lore_scope.py), or none.
+    if (parent !== undefined) {
+      if (parent) row.parent = parent;
+      else delete row.parent;
     }
     if (Object.keys(row).length) meta[slug] = row;
     else delete meta[slug];
@@ -394,11 +399,11 @@
     }
 
     /* Moving an entry: its category, what it applies to, or both. */
-    function saveFiling(row, category, scope, control, tags = row.tags || []) {
+    function saveFiling(row, category, scope, control, { tags = row.tags || [], parent = row.saved_parent ?? row.parent ?? null } = {}) {
       return run(async () => {
         if (row.source === 'imported') {
           let saved = await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
-                                  type: category, scope });
+                                  type: category, scope, parent });
           // An imported page's tags are its own front matter's, saved on the
           // revision the record edit left.
           if (!sameTags(tags, row.tags)) {
@@ -407,7 +412,7 @@
           context.importChanged?.();
         } else {
           const world = state.activeWorldId;
-          await updateOverrides(world, held => withNote(held, row.slug, { category, scope, tags }));
+          await updateOverrides(world, held => withNote(held, row.slug, { category, scope, tags, parent }));
           await context.refreshWorldData?.();
         }
         editing = '';
@@ -443,7 +448,8 @@
         let slug = '';
         await updateOverrides(world, held => {
           slug = slugFor(title, held.notes || {});
-          return withNote(held, slug, { text, category: draft.category, scope: draft.scope, tags: draft.tags || [] });
+          return withNote(held, slug, { text, category: draft.category, scope: draft.scope, tags: draft.tags || [],
+                                        parent: draft.parent || null });
         });
         composing = null;
         highlight = `lore:note:${slug}`;
@@ -458,6 +464,28 @@
         select.append(element('option', key === 'note' ? t('Note (no category)') : t(text), { value: key }));
       }
       select.value = CATEGORY_LABELS[value] ? value : 'note';
+      select.disabled = busy;
+      return select;
+    }
+
+    /* The page another sits under: any page of the author's lore but this
+       one and the pages already under it, which would make a loop. */
+    function parentSelect(value, label, id, own = '') {
+      const select = element('select', null, { id, 'aria-label': `Parent page of ${label}` });
+      select.append(element('option', t('None: a page at the top'), { value: '' }));
+      const rows = current()?.entries || [];
+      const below = new Set(own ? [own] : []);
+      for (let grown = true; grown;) {
+        grown = false;
+        for (const row of rows) {
+          if (row.parent && below.has(row.parent) && !below.has(row.id)) { below.add(row.id); grown = true; }
+        }
+      }
+      for (const row of [...rows].sort((a, b) => String(a.title).localeCompare(String(b.title)))) {
+        if (below.has(row.id)) continue;
+        select.append(element('option', `${row.title} · ${row.category_label}`, { value: row.id }));
+      }
+      select.value = value && [...select.options].some(option => option.value === value) ? value : '';
       select.disabled = busy;
       return select;
     }
@@ -513,8 +541,10 @@
       cancel.addEventListener('click', () => { composing = null; render(); });
       const tags = tagsInput(draft.tagsText || '', 'the new entry', 'lore-new-tags');
       tags.addEventListener('input', () => { draft.tagsText = tags.value; });
+      const parent = parentSelect(draft.parent, 'the new entry', 'lore-new-parent');
+      parent.addEventListener('change', () => { draft.parent = parent.value; });
       box.append(field(t('Title'), title), suggest, field(t('Category'), category), field(t('Tags'), tags),
-                 scope, field(t('Text'), text));
+                 field(t('Under'), parent), scope, field(t('Text'), text));
       const world = state.activeWorldId;
       const templates = globalThis.AtlasLoreWritingTools?.templates;
       if (templates) box.append(templates({document: doc, text, category,
@@ -565,6 +595,16 @@
       if (reach) card.append(element('p', reach, { class: 'lore-entry-meta lore-entry-reach' }));
       if (row.excerpt) card.append(element('p', row.excerpt, { class: 'lore-entry-excerpt' }));
       const links = element('div', null, { class: 'ms-chips' });
+      // Where it sits in the page tree, and the pages under it.
+      const above = (row.ancestors || []).at(-1);
+      if (above) {
+        links.append(element('button', t('Under {title}', { title: above.title }), { type: 'button', class: 'ms-chip',
+                                                                                      'data-lore-open-entry': above.id }));
+      }
+      if ((row.children || []).length) {
+        links.append(element('span', row.children.length === 1 ? t('1 page under it') : t('{count} pages under it', { count: row.children.length }),
+                             { class: 'lore-entry-suggest-label' }));
+      }
       for (const entry of row.scope?.entries || []) {
         const chip = element('button', entry.name, { type: 'button', class: 'ms-chip',
                                                      'data-lore-open-entry': entry.id });
@@ -646,13 +686,19 @@
       const tags = tagsInput((row.tags || []).join(', '), row.title, 'lore-filing-tags');
       const tagsLabel = element('label', null, { class: 'lore-catalog-field' });
       tagsLabel.append(element('span', t('Tags')), tags);
+      const parent = parentSelect(row.parent, row.title, 'lore-filing-parent', row.id);
+      const initialParent = parent.value;
+      const parentLabel = element('label', null, { class: 'lore-catalog-field' });
+      parentLabel.append(element('span', t('Under')), parent);
       const save = element('button', t('Save'), { type: 'button', class: 'btn btn-primary btn-sm',
                                                 'aria-label': `Save the category and scope of ${row.title}` });
       save.disabled = busy;
       save.addEventListener('click', () => {
         let chosen;
         try { chosen = cleanTags(tags.value); } catch (error) { message = error.message; render(); return; }
-        saveFiling(row, category.value, scope, save, chosen);
+        // A parent left as it was keeps the saved one, even one in the trash.
+        saveFiling(row, category.value, scope, save, { tags: chosen,
+          parent: parent.value === initialParent ? (row.saved_parent ?? null) : (parent.value || null) });
       });
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { editing = ''; render(); });
@@ -660,7 +706,7 @@
         box.append(element('p', row.pins === 1 ? t('Its 1 pin on the map stays as well.') : t('Its {count} pins on the map stay as well.', { count: row.pins }),
                            { class: 'side-note' }));
       }
-      box.append(label, tagsLabel, control, save, cancel);
+      box.append(label, tagsLabel, parentLabel, control, save, cancel);
       return box;
     }
 
@@ -670,6 +716,39 @@
       // A button (Start from a template, Add several, an entry's own) keeps
       // the focus through the redraw as a box being typed in does.
       Helpers.keepFocus(host() || doc, draw);
+    }
+
+    /* The pages that sit under others, nested as the tree they make
+       (world/lore_scope.py _page_tree); pages with no place in it are left
+       to their categories above. */
+    function pageTree(rows) {
+      const shown = new Set(rows.map(row => row.id));
+      const children = new Map();
+      for (const row of rows) {
+        if (!row.parent || !shown.has(row.parent)) continue;
+        children.set(row.parent, [...(children.get(row.parent) || []), row]);
+      }
+      if (!children.size) return null;
+      const branch = row => {
+        const item = element('li', null);
+        item.append(element('button', row.title, { type: 'button', class: 'lore-tree-page', 'data-lore-open-entry': row.id,
+                                                   title: row.category_label }));
+        const under = children.get(row.id) || [];
+        if (under.length) {
+          const list = element('ul', null, { role: 'list' });
+          for (const child of under) list.append(branch(child));
+          item.append(list);
+        }
+        return item;
+      };
+      const section = element('section', null, { class: 'lore-category lore-tree', id: 'lore-page-tree' });
+      section.append(element('h2', t('Page tree')));
+      const list = element('ul', null, { role: 'list' });
+      for (const row of rows) {
+        if (children.has(row.id) && !(row.parent && shown.has(row.parent))) list.append(branch(row));
+      }
+      section.append(list);
+      return section;
     }
 
     /* Every tag in use, each narrowing the page to the pages that carry it. */
@@ -772,6 +851,8 @@
         for (const row of group) section.append(entryCard(row));
         page.append(section);
       }
+      const tree = pageTree(rows);
+      if (tree) page.append(tree);
       if (highlight && reveal) {
         reveal = false;
         const card = target.querySelector?.(`[data-lore-entry="${CSS_ESCAPE(highlight)}"]`);

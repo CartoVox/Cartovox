@@ -12031,6 +12031,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 /* Your lore: the places an unfiled page names, offered as its scope (web/lore-catalog.js). */
 .lore-entry-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); }
 .lore-entry-suggest-label { color: var(--ink-3); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; }
+/* A chosen tag, and the page tree of the author's lore (web/lore-catalog.js). */
+.ms-chip.lore-tag[aria-pressed="true"], .ms-chip[data-lore-tag][aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+.lore-catalog-tags { align-items: center; margin: 0 0 var(--space-2); }
+.lore-tree ul { list-style: none; margin: 0; padding-left: var(--space-3); border-left: 1px solid var(--line); }
+.lore-tree > ul { padding-left: 0; border-left: 0; }
+.lore-tree-page { background: none; border: 0; padding: var(--space-1) 0; color: var(--accent); font: inherit; text-align: left; cursor: pointer; }
+.lore-tree-page:hover { text-decoration: underline; }
 .ms-chip small { color: var(--ink-3); font-size: var(--text-2xs); }
 .ms-neigh { list-style: none; margin: 0 10px var(--space-2); padding: 0; display: grid; gap: 6px; }
 .ms-neigh li { display: grid; gap: 2px; }

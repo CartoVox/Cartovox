@@ -144,6 +144,19 @@ _FRONT = re.compile(r"\A(\ufeff?)---[ \t]*\r?\n(.*?)\r?\n?---[ \t]*(?:\r?\n|\Z)"
 _FRONT_TAGS = re.compile(r"^(?:tags|tag)[ \t]*:", re.I)
 
 
+#: A page's parent: another page of the author's lore, by its catalog id.
+_PARENT = re.compile(r"lore:(?:note:[^\s:]{1,120}|lore-[a-f0-9]{32}:[1-9][0-9]{0,2})")
+
+
+def clean_parent(value: Any) -> Optional[str]:
+    """A page's parent as it is saved, or None for a page at the top."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or not _PARENT.fullmatch(value):
+        raise ValueError("A page's parent is another page of your lore")
+    return value
+
+
 def front_tags(text: Any) -> List[str]:
     """The tags an imported page's own front matter gives it."""
     from .lore_import import front_matter
@@ -306,6 +319,12 @@ def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
             tags = []
         if tags:
             row["tags"] = tags
+        try:
+            parent = clean_parent(meta.get("parent"))
+        except ValueError:
+            parent = None
+        if parent and parent != f"lore:note:{slug}":
+            row["parent"] = parent
         if row:
             out[str(slug)] = row
     return out
@@ -421,6 +440,7 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
                 "fields": {key: value for key, value in (page.get("fields") or {}).items()
                            if str(key).casefold() not in ("tags", "tag")} if category != "note" else {},
                 "tags": front_tags(text),
+                "saved_parent": page.get("parent"),
                 "players": page.get("players") is True,
                 "secrets": len(split_secrets(text)[1]),
                 "pictures": pictures.get(page["id"], [])[:MAX_PICTURES],
@@ -457,6 +477,7 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             "path": "codex/_generated/Author_Notes.md",
             "fields": {},
             "tags": list(row.get("tags") or []),
+            "saved_parent": row.get("parent"),
             "players": row.get("players") is True,
             "secrets": len(split_secrets(text)[1]),
             "excerpt": _excerpt(re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", text, count=1)),
@@ -480,6 +501,7 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
         row["scope"] = _scope_view(row.get("saved_scope"), row.get("pins", 0), known)
     order = {key: index for index, key in enumerate(CATEGORIES)}
     rows.sort(key=lambda row: (order.get(row["category"], 99), row["title"].casefold()))
+    _page_tree(rows)
     if not text:
         for row in rows:
             row.pop("text", None)
@@ -497,6 +519,38 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
                         "count": counts.get(key, 0)} for key in CATEGORIES],
         "scope_kinds": sorted(SCOPE_KINDS),
     }
+
+
+def _page_tree(rows: List[Dict[str, Any]]) -> None:
+    """Each page's parent, ancestors and children, as LegendKeeper's and
+    World Anvil's page trees nest them. A parent that is gone (trashed,
+    merged, deleted) or that would make a loop leaves the page at the top;
+    the saved choice is kept, so it comes back with the page."""
+    by_id = {row["id"]: row for row in rows}
+    for row in rows:
+        row["parent"] = None
+        row["ancestors"] = []
+        row["children"] = []
+    for row in rows:
+        chain: List[Dict[str, Any]] = []
+        seen = {row["id"]}
+        at = by_id.get(row.get("saved_parent") or "")
+        while at is not None and at["id"] not in seen and len(chain) < 12:
+            chain.append(at)
+            seen.add(at["id"])
+            at = by_id.get(at.get("saved_parent") or "")
+        if at is not None:
+            # A loop: the page stays at the top until the author breaks it.
+            chain = []
+        if chain:
+            row["parent"] = chain[0]["id"]
+            row["ancestors"] = [{"id": item["id"], "title": item["title"]} for item in reversed(chain)]
+    for row in rows:
+        if row["parent"]:
+            by_id[row["parent"]]["children"].append({"id": row["id"], "title": row["title"],
+                                                     "category_label": row["category_label"]})
+    for row in rows:
+        row["children"].sort(key=lambda item: item["title"].casefold())
 
 
 #: How many of the places a page names it offers to file it under.
@@ -637,6 +691,8 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         facts.append(_fact(str(key), str(value), AUTHORED))
     if row.get("is"):
         facts.append(_fact("In the world", f"{row['is'].get('name')} ({row['is'].get('kind_label')})", AUTHORED))
+    if row.get("ancestors"):
+        facts.append(_fact(Text("Under"), row["ancestors"][-1]["title"], AUTHORED))
     related = []
     if scope["kind"] == "world":
         related.append({"id": "world:world", "name": "The whole world", "kind": "world", "relation": "applies to"})
@@ -647,6 +703,10 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
     if row.get("is") and row["is"].get("id"):
         related.append({"id": row["is"]["id"], "name": row["is"].get("name"), "kind": row["is"]["id"].split(":")[0],
                         "relation": "is this in the world"})
+    if row.get("ancestors"):
+        parent = row["ancestors"][-1]
+        related.append({"id": parent["id"], "name": parent["title"], "kind": GAZETTEER_KIND,
+                        "relation": Text("is under it")})
     label = "Imported note" if row["source"] == "imported" else "Your note"
     if row.get("players"):
         facts.append(_fact(Text("Players"), Text("Shared with players, without its secrets"), AUTHORED))
@@ -671,6 +731,11 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         "figures": _picture_figures(row, row["title"]), "lexicon": [],
         "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Compendium."],
         "statuses": STATUS_LABELS,
+        # The page tree: the pages above it, for the breadcrumbs, and the
+        # pages under it (web/gazetteer.js).
+        "ancestors": [{"id": item["id"], "name": item["title"]} for item in row.get("ancestors") or []],
+        "children": [{"id": item["id"], "name": item["title"], "kind_label": item["category_label"]}
+                     for item in row.get("children") or []],
         "edit": {"lore": row["id"]},
         "brief_markdown": "\n\n".join([f"# {row['title']}", f"*{subtitle}*", *paragraphs]),
     }

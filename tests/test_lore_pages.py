@@ -128,3 +128,37 @@ def test_written_and_imported_pages_carry_tags_to_the_catalog_search_and_vault(w
     head = index.split("\n---\n", 1)[0]
     assert head.startswith("---\ntags:") and '  - "cartovox/lore"' in head and '  - "Plague"' in head
     assert "## By tag" in index and "- #coast: " in index
+
+
+# ---------------------------------------------------------------------------
+# The page tree
+# ---------------------------------------------------------------------------
+
+def test_pages_nest_under_parents_with_breadcrumbs_and_children(world):
+    from world import lore_records as lrec
+    saved = imported(world, [source("guild.md", GUILD)], {"1": {"type": "faction", "coordinates": False}})
+    guild = f"lore:{saved['report']['id']}:1"
+    write_note(world, "kingdoms", "# The Kingdoms\n\nAll of them.\n")
+    write_note(world, "salt", "# Salt Law\n\nWeights.\n", {"category": "magic", "parent": guild})
+    # The imported guild sits under a written page; a stale revision is refused.
+    read = lrec.edit_record(world, saved["report"]["id"], saved["revision"], page_id="1", parent="lore:note:kingdoms")
+    with pytest.raises(li.Conflict):
+        lrec.edit_record(world, saved["report"]["id"], saved["revision"], page_id="1", parent=None)
+    with pytest.raises(ValueError):
+        lrec.edit_record(world, saved["report"]["id"], read["revision"], page_id="1", parent=guild)
+    salt = by_title(world, "Salt Law")
+    assert salt["parent"] == guild
+    assert [row["title"] for row in salt["ancestors"]] == ["The Kingdoms", "The Salt Guild"]
+    assert by_title(world, "The Kingdoms")["children"][0]["title"] == "The Salt Guild"
+    dossier = ls.dossier(str(world), salt["id"])
+    assert [row["name"] for row in dossier["ancestors"]] == ["The Kingdoms", "The Salt Guild"]
+    top = ls.dossier(str(world), "lore:note:kingdoms")
+    assert [row["name"] for row in top["children"]] == ["The Salt Guild"]
+
+    # A loop leaves its pages at the top, their saved choice kept.
+    write_note(world, "kingdoms", "# The Kingdoms\n\nAll of them.\n", {"parent": "lore:note:salt"})
+    assert by_title(world, "The Kingdoms")["parent"] is None
+    assert by_title(world, "The Kingdoms")["saved_parent"] == "lore:note:salt"
+    # Undo takes the guild back to the top.
+    lrec.edit_record(world, saved["report"]["id"], read["revision"], operation="undo")
+    assert by_title(world, "The Salt Guild")["saved_parent"] is None

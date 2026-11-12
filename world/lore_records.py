@@ -42,13 +42,19 @@ def _empty() -> dict:
 
 def _clean_record(page_id: str, value: Any) -> dict:
     if not isinstance(value, dict) or set(value) - {"entity_type", "aliases", "fields", "scope", "players",
-                                                     "merged_into", "merge"}:
+                                                     "parent", "merged_into", "merge"}:
         raise ValueError("Invalid record edit")
     out = {}
     if "players" in value:
         if value["players"] is not True:
             raise ValueError("Invalid record edit")
         out["players"] = True
+    if "parent" in value:
+        # The page this one sits under in the page tree (world/lore_scope.py).
+        from .lore_scope import clean_parent
+        parent = clean_parent(value["parent"])
+        if parent:
+            out["parent"] = parent
     if "entity_type" in value:
         if value["entity_type"] not in li.ENTITY_TYPES:
             raise ValueError("Unsupported record type")
@@ -132,6 +138,10 @@ def apply_records(report: dict, records: Dict[str, dict]) -> dict:
                 page["scope"] = copy.deepcopy(edit["scope"])
             else:
                 page.pop("scope", None)
+        if edit.get("parent"):
+            page["parent"] = edit["parent"]
+        else:
+            page.pop("parent", None)
         # Shared with the players (world/player_vault.py); never by the import.
         if edit.get("players"):
             page["players"] = True
@@ -324,7 +334,7 @@ _KEEP = object()
 
 @synchronized
 def edit_record(root, identifier, expected, *, page_id=None, entity_type=None, aliases=None, fields=None,
-                scope=_KEEP, players=None, operation="set"):
+                scope=_KEEP, players=None, parent=_KEEP, operation="set"):
     """Change a record's category (type), aliases, custom fields, what it
     applies to or whether the players see it, or undo/redo the last change."""
     folder = li.batch_folder(root, identifier)
@@ -360,6 +370,15 @@ def edit_record(root, identifier, expected, *, page_id=None, entity_type=None, a
                 edit["players"] = True
             else:
                 edit.pop("players", None)
+        if parent is not _KEEP:
+            from .lore_scope import clean_parent
+            parent = clean_parent(parent)
+            if parent == f"lore:{identifier}:{page_id}":
+                raise ValueError("A page cannot sit under itself")
+            if parent:
+                edit["parent"] = parent
+            else:
+                edit.pop("parent", None)
         # A value set back to what the import wrote is no edit at all.
         for key in ("entity_type", "aliases", "fields"):
             imported = page.get(key) if key != "entity_type" else page.get("entity_type", "note")

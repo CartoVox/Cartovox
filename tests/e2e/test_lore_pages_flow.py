@@ -23,6 +23,27 @@ def write_entry(page, draft, title, text, *, tags="", category=None):
     expect(page.locator("#lore-catalog-status")).to_contain_text(f"{title} is written.")
 
 
+def test_a_page_sits_under_another_in_the_page_tree(atlas_page):
+    page, draft = composer(atlas_page)
+    write_entry(page, draft, "The Kingdoms", "Every crown of the west.")
+    page.get_by_role("button", name="Write a new entry", exact=True).click()
+    draft = page.locator("#lore-catalog-new")
+    draft.get_by_label("Parent page of the new entry", exact=True).select_option(label="The Kingdoms · Note")
+    write_entry(page, draft, "The Salt Court", "Where the kings meet.")
+    entry = page.locator("article.lore-entry", has_text="The Salt Court")
+    expect(entry.get_by_role("button", name="Under The Kingdoms", exact=True)).to_be_visible()
+    tree = page.locator("#lore-page-tree")
+    expect(tree.locator("li li")).to_contain_text("The Salt Court")
+
+    # Its page has breadcrumbs up the tree; its parent lists it.
+    tree.get_by_role("button", name="The Salt Court", exact=True).click()
+    crumbs = page.locator(".gazetteer-article .gazetteer-crumbs")
+    crumbs.get_by_role("button", name="The Kingdoms", exact=True).click()
+    expect(page.locator(".gazetteer-article h3")).to_have_text("The Kingdoms")
+    under = page.locator('.gazetteer-article [data-ms-section="children"]')
+    expect(under).to_contain_text("The Salt Court")
+
+
 def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
     page, draft = composer(atlas_page)
     write_entry(page, draft, "The Salt Guild", "The guild weighs every cart.", tags="coast, #trade")

@@ -156,7 +156,9 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
                     page_id=body.get('page_id'), entity_type=body.get('type'), aliases=body.get('aliases'),
                     fields=body.get('fields'), players=body.get('players'), operation=body.get('operation', 'set'),
                     # Absent keeps what it applies to; null is "a point on the map".
-                    **({'scope': body.get('scope')} if 'scope' in body else {}))
+                    **({'scope': body.get('scope')} if 'scope' in body else {}),
+                    # Absent keeps its place in the page tree; null is the top.
+                    **({'parent': body.get('parent')} if 'parent' in body else {}))
             elif action == 'merge-record':
                 result = lore_records.merge_record(world_dir, body.get('id'), body.get('revision'),
                     page_id=body.get('page_id'), target_batch=body.get('target_batch'),
