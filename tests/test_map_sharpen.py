@@ -587,6 +587,24 @@ def test_a_windows_seasons_move_with_the_lapse_its_annual_mean_took(tmp_path):
     assert np.isfinite(fields["aridity"]).all()
 
 
+def test_a_window_reaching_a_pole_reads_the_worlds_fields_on_its_own_cells(tmp_path):
+    """Beside a pole a window has no margin rows to trim there: the world's
+    fields carried onto it are cut as its own are, so a land view drawn
+    over a polar tile (a phone's view zoomed in near the top) is drawn,
+    not refused."""
+    from world import sharpen_views as sv
+
+    world = _land_world(tmp_path)
+    ds._RECENT.clear()
+    for north, south in ((90, 60), (-60, -90)):
+        result = ds.resimulate_bounds(str(world), north, south, -36, 0, 2, biomes=True)
+        fields = sv.window_fields(result, str(world), sv.WORLD_INPUTS["vegetation_types"])
+        assert all(np.shape(fields[name]) == np.shape(result["land"])
+                   for name in fields if np.ndim(fields[name]) == 2), (north, south)
+        lat = sv.WindowCells(result, sv._world_shape(str(world))).fine_lat()
+        assert abs(max(abs(lat[0]), abs(lat[-1])) - 90) < 2.0, (north, south)
+
+
 def test_a_windows_soil_follows_its_finer_ground(tmp_path):
     """The world's soil is read again where the window's ground differs:
     the classes are the world's own, rock where the fine ground is steep

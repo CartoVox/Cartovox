@@ -104,12 +104,16 @@ class WindowCells:
         self.cols = np.arange(col0, col1) % width
         self.row0 = row0
         self.trim = ds.MARGIN_CELLS * self.scale
+        # Beside a pole the window has no margin rows there to trim, only
+        # the pole (downscale ``_pole_margins``), as its own fields have.
+        top, bottom = ds._pole_margins(result["bounds"], height, self.lat_step, ds.MARGIN_CELLS)
+        self.top, self.bottom = top * self.scale, bottom * self.scale
         self.shape = tuple(np.shape(result["elevation"]))
         self.world_shape = (height, width)
 
     def _crop(self, field: np.ndarray) -> np.ndarray:
         trim = self.trim
-        return field[trim:-trim or None, trim:-trim or None]
+        return field[self.top:-self.bottom or None, trim:-trim or None]
 
     def smooth(self, field) -> np.ndarray:
         """A measure between cell centres (downscale._bilinear)."""
@@ -136,7 +140,7 @@ class WindowCells:
     def fine_lat(self) -> np.ndarray:
         """Each reported fine row's latitude, in degrees."""
         from . import downscale as ds
-        first = self.row0 + ds.MARGIN_CELLS
+        first = self.row0 + self.top / self.scale
         return 90.0 - (first + (np.arange(self.shape[0]) + 0.5) / self.scale) * self.lat_step
 
 
