@@ -1328,6 +1328,13 @@ This note grows as the work lands.
   Studio opens, instead of staying blank for a few seconds.
 - On the decoration canvas, Escape first lets go of what you have selected;
   a second Escape puts Render Studio away, the same on phones and desks.
+- On a continent, region or disc map, Render Studio draws that map's own
+  sheet: its ground, water, borders, places, roads, names and symbols at the
+  map's own detail, with a live preview, a map look for this picture alone,
+  a title of your own, the layers to draw, the lettering size, and Render
+  this sheet at 4K, 8K, 16K or any size as PNG, PDF or SVG. A disc's sheet
+  can be cut round, the disc on paper. Art direction, painting, artwork and
+  the tilted camera still draw the World map only.
 
 ## Maps and exports
 
@@ -2008,6 +2015,22 @@ This note grows as the work lands.
 - A disc world's Sculpt panel now speaks of the disc throughout, never of a
   region or of the world's edit, and no longer offers a mirror across the
   equator.
+- On a continent or region map, Export › Exports of the whole world opens
+  the world's exports over the map instead of closing it; a disc, whose
+  world is the disc, no longer offers them.
+- On a continent, region or disc map, Map symbols and Symbol drawing step
+  aside with the other World-only controls; the map's own symbols are drawn
+  on its Large map and its Render Studio sheet.
+- Show on map, from the place finder or any other place list, moves the
+  continent, region or disc map you have open when the place lies on it; a
+  place off a continent or region map closes it and is shown on the World
+  map, and a disc is never left for the globe behind it.
+- Choosing a name in a closer map's Find places now puts the search away, as
+  the place finder does.
+- A river town whose city you have built is drawn on continent and region
+  maps where its city stands on the river, as on the World map.
+- A disc world's map build says "Disc map" from the moment it is queued,
+  never "Region map" or the Tools' continents and regions.
 
 ## Writing, lore and history
 
