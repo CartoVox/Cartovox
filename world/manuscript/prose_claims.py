@@ -171,6 +171,7 @@ _WORDNUM = rf"(?:(?:{_NUMWORD})[\s-]+(?:and\s+)?)*(?:{_NUMWORD})"
 _DISTANCE = re.compile(
     rf"(?<![\w.,])(?:(?P<digits>\d{{1,3}}(?:,\d{{3}})+|\d+(?:\.\d+)?)\s*|\b(?P<words>{_WORDNUM})\s+)"
     r"(?P<unit>miles?|leagues?|km|kilomet(?:re|er)s?)\b", re.I)
+_DISTANCE_UNIT = re.compile(r"(?:miles?|leagues?|km|kilomet(?:re|er)s?)\b", re.I)
 _UNIT_KM = {"mile": 1.609, "league": 4.828, "km": 1.0, "kilometre": 1.0, "kilometer": 1.0}
 _TOWARD = re.compile(r"\s+(?:away|off|distant|from|to|beyond|past|inland|upriver|downriver|upstream|downstream|"
                      r"(?:north|south|east|west)(?:-?(?:east|west))?(?:wards?)?)\b", re.I)
@@ -217,7 +218,7 @@ def distance_claim_issues(scenes: list[dict[str, Any]], segments: list[dict[str,
     names and the scene's own place when the number is followed by "from",
     "away", "north"... -- that second reading is low confidence."""
     from ..gazetteer import _haversine_km
-    places = _Places(entries)
+    places = _Places.of(entries)
     by_id = {str(entry["id"]): entry for entry in entries}
     text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     issues: list[dict[str, Any]] = []
@@ -225,7 +226,9 @@ def distance_claim_issues(scenes: list[dict[str, Any]], segments: list[dict[str,
         here = by_id.get(str(scene.get("location_id") or ""))
         if here is not None and here.get("lat") is None:
             here = None
-        for sentence in _SENTENCE.split(text_of.get(scene["id"], "")):
+        text = text_of.get(scene["id"], "")
+        # No unit of distance in the scene, no distance claim in a sentence.
+        for sentence in _SENTENCE.split(text) if _DISTANCE_UNIT.search(text) else ():
             for match in _DISTANCE.finditer(sentence):
                 if _MANY.search(sentence[max(0, match.start() - 12):match.start()]):
                     continue
@@ -298,9 +301,9 @@ _KIND_WORDS = {"rivers": "a river", "lakes": "a lake", "waters": "a sea or bay",
 
 
 def _chronicle_text(world_dir: str) -> str:
-    from ..historical_maps import load_historical_map
+    from ..historical_maps import chronicle_eras
     parts = []
-    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+    for era in chronicle_eras(world_dir, branch="canon")[1]:
         for event in era.get("events") or []:
             if event.get("canon_status") != "generated_proposal":
                 parts.append(" ".join(str(event.get(key) or "") for key in ("title", "summary", "description")))
@@ -383,13 +386,14 @@ def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
         (re.compile(rf"(?<![\w'’])(?P<place>{places})(?:{weak})(?i:the\s+)?(?P<realm>{realms})(?!\w)"), "low"),
     )
     text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
+    named = re.compile(rf"(?<![\w'’])(?:{realms})(?!\w)")
     issues: list[dict[str, Any]] = []
     said: set[tuple[str, str]] = set()
     for scene in scenes:
         text = text_of.get(scene["id"], "")
         dated = facts.history_states.get((scene.get('year'), scene.get('history_branch', 'canon')))
         for pattern, confidence in patterns:
-            for match in pattern.finditer(text):
+            for match in _in_paragraphs(pattern, text, named):
                 row = facts.settlements.get(" ".join(match.group("place").split()).casefold())
                 claimed_fid = facts.realm_by_name.get(" ".join(match.group("realm").split()).casefold())
                 if row is None or claimed_fid is None:
@@ -419,6 +423,26 @@ def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
     return issues
 
 
+def _in_paragraphs(pattern: re.Pattern, text: str, needed: re.Pattern):
+    """``pattern``'s matches in the paragraphs of ``text`` where ``needed``
+    is found. Every claim pattern runs an alternation of all the world's
+    settlements from each letter of the text; a paragraph without the word
+    a claim must hold cannot make one, and is passed over. Positions are
+    the whole text's."""
+    last = -1
+    for hit in needed.finditer(text):
+        start = text.rfind("\n", 0, hit.start()) + 1
+        if start == last:
+            continue
+        last = start
+        end = text.find("\n", hit.end())
+        yield from pattern.finditer(text, start, len(text) if end < 0 else end)
+
+
+#: A word a settlement's kind claim always holds (_settlement_forms).
+_SETTLEMENT_WORDS = re.compile(r"(?i:\b(?:city|town|village|hamlet|capital|port)\b)")
+
+
 def _settlement_forms(facts: PlaceFacts) -> list[re.Pattern]:
     places = _alternation(row["name"] for row in facts.settlements.values())
     if not places:
@@ -438,7 +462,7 @@ def _settlement_kind_issues(scene_id: str, label: str, text: str, facts: PlaceFa
                             forms: list[re.Pattern], said: set[tuple[str, str]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for form in forms:
-        for match in form.finditer(text):
+        for match in _in_paragraphs(form, text, _SETTLEMENT_WORDS):
             adjective_words = [w.casefold() for w in (match.groupdict().get("adj") or "").split()]
             called = match.group("word").casefold()
             if any(w in _NOT_ADJECTIVES for w in adjective_words):

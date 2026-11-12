@@ -33,3 +33,18 @@ def test_world_names_and_even_splits_stay_quiet():
     # An ordinary word at a sentence's start is not a name.
     plain = ["Rivers ran. The rivers were high. " * 4, "Rives ran."]
     assert _found(plain, "Rivers were high.") == []
+
+
+def test_a_possessive_comes_off_as_the_old_pattern_took_it():
+    from world.manuscript.continuity_checks import _POSSESSIVE, _bare
+    for word in ("Kaela's", "Kaela’s", "KAELA'S", "Kaelas", "s's", "Kaela", "Bess", "is", "'s"):
+        assert _bare(word) == _POSSESSIVE.sub("", word), word
+
+
+def test_claims_are_read_only_in_paragraphs_holding_their_word():
+    import re
+    from world.manuscript.prose_claims import _in_paragraphs
+    text = "Highport, the village, slept.\nNothing here.\nThe city of Vale.\n\nVale, a town"
+    form = re.compile(r"(?P<place>Highport|Vale)(?:,\s+(?:an?|the)\s+(?P<word>village|town))")
+    found = [m.group(0) for m in _in_paragraphs(form, text, re.compile(r"village|town|city"))]
+    assert found == [m.group(0) for m in form.finditer(text)] == ["Highport, the village", "Vale, a town"]

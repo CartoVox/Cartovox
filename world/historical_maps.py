@@ -407,6 +407,20 @@ def _summary(line: Mapping[str, Any]) -> Dict[str, Any]:
             "eras": line["eras"]}
 
 
+def chronicle_eras(world_dir: str, branch: str | None = None) -> tuple[str, list]:
+    """The chosen line's id and its eras in order, as :func:`load_historical_map`
+    reads them, without the map targets, undo and other furniture the
+    Chronicle panel needs: what the manuscript's Checks read, three times a
+    report, where the targets alone cost a third of a second on a Quick world."""
+    raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
+    lines, _skipped = _lines(raw)
+    wanted = branch or _text(raw.get("active_branch_id"), 100) or CANON
+    line = next((row for row in lines if row["id"] == wanted), lines[0])
+    eras = _payload(world_dir, copy.deepcopy(line["eras"]), line["active_era_id"],
+                    raw.get("base_map_view") or "style_realms")["eras"]
+    return line["id"], eras
+
+
 def load_historical_map(world_dir: str, branch: str | None = None) -> Dict[str, Any]:
     """The chronicle as the author works on it: the chosen line's eras as
     ``eras`` (the active branch unless ``branch`` names one, "canon" for

@@ -35,6 +35,7 @@ claim whose places were inferred from the scene card, a town called a city.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 from collections import Counter
@@ -151,7 +152,11 @@ def _clean(markdown: str) -> str:
 
 
 def _bare(word: str) -> str:
-    return _POSSESSIVE.sub("", word)
+    """A word without its possessive 's (_POSSESSIVE, read without a regex:
+    every word of a book passes through here, a million on a long one)."""
+    if len(word) >= 2 and word[-1] in "sS" and word[-2] in "'’":
+        return word[:-2]
+    return word
 
 
 def lower_vocabulary(texts: Iterable[str]) -> set[str]:
@@ -339,6 +344,7 @@ _SOUND_CLASSES = tuple((re.compile(pattern), sound) for pattern, sound in (
     ("c(?=[eiy])", "s"), ("c", "k"), ("(?<=[^aeiou])y(?=[^aeiou]|$)", "i")))
 
 
+@functools.lru_cache(maxsize=8192)
 def romanised(name: str) -> str:
     """A name in lower-case Latin letters without marks: Élise is elise and
     Кайла is kaila. Letters of other scripts are kept as they are."""
@@ -387,9 +393,16 @@ class NameReader:
         self.family_forms = dict(family_forms or {})
         self.spoken = [key for key in dict.fromkeys(spoken) if key in specs]
         self._forms: dict[str, Mapping[str, Any]] = {}
+        self._letters: dict[str, tuple[str, ...]] = {}
 
     def letters(self, name: str) -> tuple[str, ...]:
-        """The name as the letters a reader hears, one spelling per sound."""
+        """The name as the letters a reader hears, one spelling per sound;
+        each name read once, as every pair of a cast compares it again."""
+        if name not in self._letters:
+            self._letters[name] = self._read_letters(name)
+        return self._letters[name]
+
+    def _read_letters(self, name: str) -> tuple[str, ...]:
         text = romanised(name)
         out: list[str] = []
         index = 0
@@ -696,8 +709,24 @@ def _pace(match: re.Match) -> str:
     return _MODE_OF.get(word.casefold().split()[0], "")
 
 
+#: The last report's places (_Places.of): one report reads at a time per list.
+_PLACES_HELD: dict[str, tuple[Any, int, Any]] = {}
+
+
 class _Places:
     """Point places by name, for spotting them in a sentence."""
+
+    @classmethod
+    def of(cls, entries: list[Mapping[str, Any]]) -> "_Places":
+        """The places of ``entries``, read once for a report's every chapter
+        and both the journey and distance checks (the list is the report's
+        own, so it is the same list each time)."""
+        held = _PLACES_HELD.get("places")
+        if held is not None and held[0] is entries and held[1] == len(entries):
+            return held[2]
+        places = cls(entries)
+        _PLACES_HELD["places"] = (entries, len(entries), places)
+        return places
 
     def __init__(self, entries: Iterable[Mapping[str, Any]]):
         self.by_name: dict[str, Mapping[str, Any]] = {}
@@ -735,7 +764,7 @@ def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                    previous_scenes=None) -> tuple[list[dict[str, Any]], Mapping[str, Any] | None]:
     """Stated journey times against the map. Returns the issues and the last
     scene place, so the next chapter's opening can read from it."""
-    places = _Places(entries)
+    places = _Places.of(entries)
     by_id = {str(entry["id"]): entry for entry in entries}
     text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     issues: list[dict[str, Any]] = []
@@ -747,7 +776,8 @@ def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
             here = None
         text = text_of.get(scene["id"], "")
         offset = 0
-        for sentence in _SENTENCE.split(text):
+        # A scene that states no journey time anywhere states none in a sentence.
+        for sentence in _SENTENCE.split(text) if _CLAIM.search(text) else ():
             start = text.find(sentence, offset)
             offset = max(offset, start + len(sentence)) if start >= 0 else offset
             for match in _CLAIM.finditer(sentence):
@@ -833,8 +863,29 @@ def book_context(world_dir: str, texts: list[str], entries: list[Mapping[str, An
             "book_names": WorldNames(frequent, vocabulary), "name_counts": name_counts}
 
 
+_VAULT_WORDS: dict[str, tuple[Any, set[str]]] = {}
+
+
 def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set[str]:
-    """Lower-case words of the generated vault: the world's own ordinary English."""
+    """Lower-case words of the generated vault: the world's own ordinary English.
+
+    Read again only when a rebuild writes the vault afresh (its folder's
+    stamp, as the gazetteer index reads it): some 2,500 pages on a Quick
+    world, read for every run of Checks before."""
+    from ..freshness import input_stamp
+    key = os.path.realpath(world_dir)
+    stamp = (input_stamp(key, ("codex/_generated",)), limit_bytes)
+    held = _VAULT_WORDS.get(key)
+    if held and held[0] == stamp:
+        return set(held[1])
+    words = _read_vault_vocabulary(world_dir, limit_bytes)
+    while len(_VAULT_WORDS) >= 4:
+        _VAULT_WORDS.pop(next(iter(_VAULT_WORDS)))
+    _VAULT_WORDS[key] = (stamp, words)
+    return set(words)
+
+
+def _read_vault_vocabulary(world_dir: str, limit_bytes: int) -> set[str]:
     root = os.path.join(world_dir, "codex", "_generated")
     texts: list[str] = []
     total = 0

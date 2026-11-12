@@ -625,12 +625,12 @@ def _renamings(world_dir: str, *, branch='canon') -> list[dict[str, Any]]:
     """Names the canon Chronicle changes (an event's ``renames``), each with its year.
 
     A name given more than once counts from the first year it was given."""
-    from ..historical_maps import load_historical_map
+    from ..historical_maps import chronicle_eras
     first: dict[str, dict[str, Any]] = {}
-    data = load_historical_map(world_dir, branch=branch)
-    if data['branch_id'] != branch:
+    line, eras = chronicle_eras(world_dir, branch=branch)
+    if line != branch:
         raise ValueError('This scene history branch no longer exists')
-    for era in data.get("eras") or []:
+    for era in eras:
         for event in era.get("events") or []:
             year = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
             if not isinstance(year, int) or event.get("canon_status") in ("generated_proposal", "generated_suggestion"):
@@ -674,12 +674,12 @@ def _dated_names(world_dir: str) -> list[dict[str, Any]]:
 
 def _endings(world_dir: str, *, branch='canon') -> dict[str, dict[str, Any]]:
     """Places the canon Chronicle ends (an event's ``ends``), by folded name, with the year."""
-    from ..historical_maps import load_historical_map
+    from ..historical_maps import chronicle_eras
     out: dict[str, dict[str, Any]] = {}
-    data = load_historical_map(world_dir, branch=branch)
-    if data['branch_id'] != branch:
+    line, eras = chronicle_eras(world_dir, branch=branch)
+    if line != branch:
         raise ValueError('This scene history branch no longer exists')
-    for era in data.get("eras") or []:
+    for era in eras:
         for event in era.get("events") or []:
             year = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
             if not isinstance(year, int) or event.get("canon_status") in ("generated_proposal", "generated_suggestion"):
