@@ -631,6 +631,19 @@ def test_frozen_app_collects_the_pdf_import_runtime():
     assert 'collect_submodules("pypdf")' in spec
 
 
+def test_frozen_app_collects_the_lazily_imported_route_modules():
+    """The server imports a route module on its first request
+    (studio_routes/registry.py): a frozen build that only follows static
+    imports shipped without studio_routes.read and never became ready."""
+    root = Path(__file__).resolve().parents[1]
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
+        encoding="utf-8")
+    registry = (root / "studio_routes" / "registry.py").read_text(
+        encoding="utf-8")
+    assert 'import_module(f"studio_routes.' in registry
+    assert 'collect_submodules("studio_routes")' in spec
+
+
 def test_frozen_app_bundles_the_delta_code_list_and_service_address():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(

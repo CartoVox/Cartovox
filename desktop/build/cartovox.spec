@@ -125,7 +125,9 @@ analysis = Analysis(
         (str(STAGE / "desktop" / "delta_access" / "service.json"),
          "desktop/delta_access"),
     ] + PLATFORM_DATA,
-    hiddenimports=(collect_submodules("world") + collect_submodules("pypdf") + collect_submodules("uharfbuzz") + collect_submodules("bidi")
+    # The local server imports each route module on its first request
+    # (studio_routes/registry.py), so the analysis cannot see them.
+    hiddenimports=(collect_submodules("world") + collect_submodules("studio_routes") + collect_submodules("pypdf") + collect_submodules("uharfbuzz") + collect_submodules("bidi")
                    + PLATFORM_IMPORTS),
     hookspath=[],
     hooksconfig={},
