@@ -105,7 +105,10 @@
       const dots = touches(person).map(row => `<i class="lifeline-event" style="left:${at(row.start)}%" title="${esc(t('{name}, aged {age}', {name: row.event.title, age: ageIn(person, row.start) ?? '—'}))}"></i>`)
         .concat(scenes(person).map(scene => `<i class="lifeline-scene" style="left:${at(scene.year)}%" title="${esc(t('{name}, aged {age}', {name: scene.title || scene.chapter_title, age: ageIn(person, scene.year) ?? '—'}))}"></i>`)).join('');
       const span = Number.isInteger(person.died) ? t('Year {start}–{end}', {start: person.born, end: person.died}) : t('Born year {year}', {year: person.born});
-      return `<li><div class="lifeline-who"><strong>${esc(person.name)}</strong><small>${esc(span)}${person.house ? ` · ${esc(person.house)}` : ''}</small></div><div class="gantt-track lifeline-track" aria-hidden="true"><i class="gantt-bar${Number.isInteger(person.died) ? '' : ' lifeline-living'}" style="left:${at(person.born)}%;width:${Math.max(0, at(end) - at(person.born))}%"></i>${dots}</div></li>`;
+      // The bar is drawn for the eye; a screen reader hears its dots' words.
+      const heard = touches(person).map(row => t('{name}, aged {age}', {name: row.event.title, age: ageIn(person, row.start) ?? '—'}))
+        .concat(scenes(person).map(scene => t('{name}, aged {age}', {name: scene.title || scene.chapter_title, age: ageIn(person, scene.year) ?? '—'})));
+      return `<li><div class="lifeline-who"><strong>${esc(person.name)}</strong><small>${esc(span)}${person.house ? ` · ${esc(person.house)}` : ''}</small>${heard.length ? `<span class="sr-only">${esc(heard.join('; '))}</span>` : ''}</div><div class="gantt-track lifeline-track" aria-hidden="true"><i class="gantt-bar${Number.isInteger(person.died) ? '' : ' lifeline-living'}" style="left:${at(person.born)}%;width:${Math.max(0, at(end) - at(person.born))}%"></i>${dots}</div></li>`;
     }).join('');
     return `${filter}<p class="side-note">${esc(t('Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.', {min, max}))}</p><ol class="date-gantt date-lifelines">${plotted}</ol>`;
   }
@@ -217,8 +220,9 @@
       listen(el('chronicle-date-search'),'input',render);
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
       listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}
-        if(event.target.matches('[data-calendar-culture]')){culture=event.target.value;render();}
-        if(event.target.matches('[data-lifelines-house]')){house=event.target.value;render();}});
+        // The select is drawn again with the view: the focus goes back to it.
+        if(event.target.matches('[data-calendar-culture]')){culture=event.target.value;render();el('chronicle-date-content')?.querySelector('[data-calendar-culture]')?.focus();}
+        if(event.target.matches('[data-lifelines-house]')){house=event.target.value;render();el('chronicle-date-content')?.querySelector('[data-lifelines-house]')?.focus();}});
       // A calendar saved in the designer is read again.
       listen(doc,'atlas:calendars-changed',()=>{if(world)loadDesigns(world);});
       listen(el('chronicle-date-content'),'click',event=>{

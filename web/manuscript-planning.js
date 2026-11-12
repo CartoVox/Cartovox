@@ -538,15 +538,16 @@
       }
       const at = index => ((index + 0.5) / count) * 100;
       const states = { open: t('Never paid off'), early: t('Paid off before its setup'), kept: t('Set up and paid off') };
-      const rows = lanes.map(lane => {
+      const rows = lanes.map((lane, laneIndex) => {
         const indexes = lane.marks.map(mark => mark.index);
+        const nameId = `ms-thread-name-${laneIndex}`;
         const from = at(Math.min(...indexes)), to = at(Math.max(...indexes));
         const dots = lane.marks.map(mark => {
           const label = mark.role === 'setup' ? t('Setup in {chapter}', { chapter: mark.title }) : t('Payoff in {chapter}', { chapter: mark.title });
-          return `<button type="button" class="ms-thread-mark ms-thread-${mark.role}" style="left:${at(mark.index)}%" data-outline-chapter="${escapeHtml(mark.chapter)}" data-thread-note="${escapeHtml(mark.note)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"></button>`;
+          return `<button type="button" class="ms-thread-mark ms-thread-${mark.role}" style="left:${at(mark.index)}%" data-outline-chapter="${escapeHtml(mark.chapter)}" data-thread-note="${escapeHtml(mark.note)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-describedby="${nameId}"></button>`;
         }).join('');
         return `<li class="ms-thread-lane" data-thread-state="${lane.state}">
-          <div class="ms-thread-name"><strong>${escapeHtml(lane.name)}</strong><small>${escapeHtml(states[lane.state])}</small></div>
+          <div class="ms-thread-name"><strong id="${nameId}">${escapeHtml(lane.name)}</strong><small>${escapeHtml(states[lane.state])}</small></div>
           <div class="ms-thread-track"><i class="ms-thread-span" style="left:${from}%;width:${Math.max(0, to - from)}%"></i>${dots}</div>
         </li>`;
       }).join('');

@@ -77,14 +77,22 @@
       const list = box.querySelector('[data-research-list]');
       if (!list) return;
       const rows = book?.research || [];
-      list.innerHTML = rows.length ? rows.map(row => `<li class="ms-research-item${view.research?.file === row.file ? ' active' : ''}">
-          <button type="button" class="ms-research-open" data-research-open="${escapeHtml(row.file)}"><strong>${escapeHtml(row.title)}</strong><small>${escapeHtml(kindLabel(row.kind))}</small></button>
+      const held = list.contains?.(doc.activeElement) ? doc.activeElement : null;
+      const mark = held ? [...held.attributes].find(({ name }) => name.startsWith('data-research-')) : null;
+      // Link, Rename and Remove read the same on every row: each is described by its item's title.
+      list.innerHTML = rows.length ? rows.map((row, index) => `<li class="ms-research-item${view.research?.file === row.file ? ' active' : ''}">
+          <button type="button" class="ms-research-open" data-research-open="${escapeHtml(row.file)}"><strong id="ms-research-title-${index}">${escapeHtml(row.title)}</strong><small>${escapeHtml(kindLabel(row.kind))}</small></button>
           <span class="ms-research-tools">
-            <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}" title="${escapeHtml(t('Link it from the chapter at the cursor, as [[its title]]'))}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-research-rename="${escapeHtml(row.file)}">${escapeHtml(t('Rename'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-research-remove="${escapeHtml(row.file)}">${escapeHtml(t('Remove'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}" aria-describedby="ms-research-title-${index}" title="${escapeHtml(t('Link it from the chapter at the cursor, as [[its title]]'))}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-research-rename="${escapeHtml(row.file)}" aria-describedby="ms-research-title-${index}">${escapeHtml(t('Rename'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-research-remove="${escapeHtml(row.file)}" aria-describedby="ms-research-title-${index}">${escapeHtml(t('Remove'))}</button>
           </span></li>`).join('')
         : `<li class="manuscript-scene-empty">${escapeHtml(t('No research yet. Add a picture, a PDF or a clipping.'))}</li>`;
+      // The same button again, else (an item removed) the shelf's first item or its ＋ File.
+      if (held && !held.isConnected) {
+        const twin = mark && [...list.querySelectorAll(`[${mark.name}]`)].find(node => node.getAttribute(mark.name) === mark.value);
+        (twin || list.querySelector('[data-research-open]') || box.querySelector('[data-research-file]'))?.focus?.();
+      }
       renderViewer();
     }
 
@@ -157,10 +165,17 @@
     function closeResearch() {
       if (!view.research) return;
       flushClipping();
-      view.research = null;
+      const { file } = view.research;
       const box = el('manuscript-research-viewer');
+      const inside = Boolean(box?.contains?.(doc.activeElement));
+      view.research = null;
       if (box) delete box.dataset.shown;
       renderResearch();
+      // Closed from the item beside: back to it on the shelf.
+      if (inside) {
+        [...(section()?.querySelectorAll?.('[data-research-open]') || [])]
+          .find(node => node.dataset.researchOpen === file)?.focus?.();
+      }
     }
 
     const researchOpen = () => Boolean(view.research);

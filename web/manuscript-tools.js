@@ -527,8 +527,16 @@
       const box = list?.querySelector?.(`[data-note-text="${id}"]`);
       const body = noteBodies().find(row => row.id === id);
       if (noteTimers.has(id)) { cancel(noteTimers.get(id)); noteTimers.delete(id); }
+      // The comments are drawn afresh: a select or name of theirs (a thread
+      // mark's, or the next one Tab reached) keeps the focus.
+      const focused = list?.contains?.(document?.activeElement) ? document.activeElement : null;
+      const held = focused && ['data-note-role', 'data-note-thread'].find(name => focused.hasAttribute?.(name));
+      const heldId = held ? focused.getAttribute(held) : '';
       const result = await noteCommand({ action: 'set_note', note: id, text: box ? box.value : (body?.text || ''), thread: name, role });
       renderNotes();
+      if (held && (!document?.activeElement || document.activeElement === document.body)) {
+        [...(el(ids.notesList)?.querySelectorAll?.(`[${held}]`) || [])].find(node => node.getAttribute(held) === heldId)?.focus?.();
+      }
       return result;
     }
 
