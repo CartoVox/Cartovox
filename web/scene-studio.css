@@ -480,6 +480,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
 }
 /* The room key (scene-studio.js): one entry per numbered room. */
 .scene-room-key { display: grid; gap: var(--space-3); margin: var(--space-3) 0; padding-inline-start: var(--space-5); }
-.scene-room-key li { display: grid; gap: var(--space-2); }
+.scene-room-key li, .scene-room-key-room { display: grid; gap: var(--space-2); }
+.scene-room-key-room { min-width: 0; margin: 0; padding: 0; border: 0; }
 .scene-room-key input[type="text"], .scene-room-key textarea { width: 100%; }
 .scene-room-key-toggle { display: inline-flex; align-items: center; gap: var(--space-2); }

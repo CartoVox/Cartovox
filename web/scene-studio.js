@@ -736,6 +736,11 @@ let renderStudioDomain;
        its fires flickering and its water shimmering, filmed as one loop.
        The last one filmed of this scene goes with its Foundry module. */
     let lastAnimation = null;
+    // A button disabled while it works drops the focus to the page; it gets
+    // it back when the work is done, unless the author has moved on.
+    const regainFocus = control => {
+      if (!document.activeElement || document.activeElement === document.body) control.focus();
+    };
     async function exportAnimation() {
       const identifier = state.activeWorldId, control = node('scene-vtt-animate');
       control.disabled = true;
@@ -760,7 +765,7 @@ let renderStudioDomain;
           ? 'Animated battle map downloaded. Export the Foundry module now and it plays as the scene\'s background.'
           : 'Animated battle map downloaded as MP4, which is what this window can film. Foundry wants WebM, so its module keeps the still picture.');
       } catch (e) { vttStatus(e.message); }
-      finally { control.disabled = false; }
+      finally { control.disabled = false; regainFocus(control); }
     }
     node('scene-vtt-animate').addEventListener('click', exportAnimation);
     async function exportTabletop(format) {
@@ -803,10 +808,23 @@ let renderStudioDomain;
       roomKey = value;
       node('scene-room-key-numbers').checked = value.numbers_shown;
       const list = node('scene-room-key-rooms');
+      // The list is drawn afresh: a room's Save or field keeps the focus.
+      const held = list.contains(document.activeElement) ? document.activeElement : null;
+      const heldRoom = held?.closest('li')?.dataset.room;
+      const heldMark = held && (held.dataset.field ? `[data-field="${held.dataset.field}"]`
+        : held.dataset.roomRevert ? '[data-room-save]' : held.dataset.roomSave ? '[data-room-save]' : '');
       list.replaceChildren();
       for (const room of value.rooms) {
         const item = document.createElement('li');
         item.dataset.room = room.id;
+        // Every room asks the same three things: its fields are grouped
+        // under its number, so "What the players see" says which room.
+        const group = document.createElement('fieldset');
+        group.className = 'scene-room-key-room';
+        const legend = document.createElement('legend');
+        legend.className = 'sr-only';
+        legend.textContent = t('Room {number}', {number: room.number});
+        group.append(legend);
         const field = (kind, label, text) => {
           const wrap = document.createElement('label'), caption = document.createElement('span');
           caption.textContent = label;
@@ -829,9 +847,13 @@ let renderStudioDomain;
           revert.textContent = t('Back to the drawn entry');
           row.append(revert);
         }
-        item.append(field('title', t('Room {number}', {number: room.number}), room.title),
+        group.append(field('title', t('Room {number}', {number: room.number}), room.title),
           field('text', t('What the players see'), room.text), field('gm', t('Game master only'), room.gm), row);
+        item.append(group);
         list.append(item);
+      }
+      if (heldRoom && heldMark && !held.isConnected) {
+        [...list.children].find(item => item.dataset.room === heldRoom)?.querySelector(heldMark)?.focus();
       }
       if (!value.rooms.length) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
       else if (value.tables.length) roomKeyStatus('{count} rooms. Game-master lines are drawn from {tables}.', {count: value.rooms.length, tables: value.tables.join(', ')});
@@ -850,6 +872,7 @@ let renderStudioDomain;
         if (command?.action === 'numbers') await renderStudioDomain.open();
         showRoomKey(value);
       } catch (e) { roomKeyStatus(e.message); }
+      finally { if (command?.action === 'reroll') regainFocus(node('scene-room-key-reroll')); }
     }
     node('scene-room-key').addEventListener('toggle', () => { if (node('scene-room-key').open) roomKeyCommand(); });
     node('scene-room-key-numbers').addEventListener('change', event => roomKeyCommand({action: 'numbers', show: event.target.checked}));
