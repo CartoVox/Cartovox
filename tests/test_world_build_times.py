@@ -75,7 +75,8 @@ def test_the_library_and_the_build_record_carry_the_builds(tmp_path, monkeypatch
 
 def test_updates_and_upgrades_name_their_build():
     source = (ROOT / "world" / "world_update_job_runners.py").read_text(encoding="utf-8")
-    assert 'migrate_legacy_datum=True, build_kind="update")' in source
+    # The build's provisional pictures (126db7b8a) follow its kind in the call.
+    assert 'migrate_legacy_datum=True, build_kind="update",' in source
     assert 'build_kind="resolution_upgrade")' in source
 
 
