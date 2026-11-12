@@ -340,6 +340,31 @@ def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
 # Reading every piece of the author's lore
 # ---------------------------------------------------------------------------
 
+_FAITH_NAMES: Dict[str, Tuple[Tuple[int, int], List[str]]] = {}
+
+
+def world_faith_names(world_dir: str) -> List[str]:
+    """The names of the world's faiths (world_lore.json religions), A to Z,
+    the generated questions left out: what a character's Faith field offers
+    beside the author's own words. Read again only when the file changes."""
+    path = os.path.join(world_dir, "world_lore.json")
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return []
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    held = _FAITH_NAMES.get(path)
+    if held and held[0] == stamp:
+        return list(held[1])
+    from .manifest import read_json
+    lore = read_json(path, {}) or {}
+    names = sorted({str(row["name"]) for row in lore.get("religions") or []
+                    if isinstance(row, dict) and row.get("name")
+                    and not str(row["name"]).startswith("Faith question")}, key=str.casefold)
+    _FAITH_NAMES[path] = (stamp, names)
+    return list(names)
+
+
 def _entries_by_id(world_dir: str) -> Dict[str, Mapping[str, Any]]:
     try:
         from .gazetteer import build_gazetteer_index
@@ -546,6 +571,8 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
                         "count": counts.get(key, 0)} for key in CATEGORIES],
         # The infobox fields each kind of page is written with.
         "kind_fields": {key: kind_fields(key) for key in CATEGORIES if kind_fields(key)},
+        # The world's own answers a field offers, beside the author's words.
+        "kind_choices": {"character": {"Faith": world_faith_names(world_dir)}},
         "scope_kinds": sorted(SCOPE_KINDS),
     }
 

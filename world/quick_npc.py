@@ -68,7 +68,7 @@ def keep(identifier: str, npc: Any) -> Dict[str, Any]:
 
     ``npc`` is what :func:`make` answered (the role, manner and want as the
     reader's own words) with the token's GM notes as ``notes``. The page
-    takes their home, realm, people and role, and the notes as its summary;
+    takes their home, realm, people, faith and role, and the notes as its summary;
     an existing page of the same name is never overwritten.
     """
     from . import scene_links
@@ -83,7 +83,8 @@ def keep(identifier: str, npc: Any) -> Dict[str, Any]:
         raise ValueError("The linked world has changed; link the scene again.")
     from .given_forms import PRONOUNS, clean_form
     field = lambda key: str(npc.get(key) or "")[:200]
-    fields = {"home": field("home"), "realm": field("realm"), "culture": field("people"), "role": field("role")}
+    fields = {"home": field("home"), "realm": field("realm"), "culture": field("people"), "faith": field("faith"),
+              "role": field("role")}
     form = clean_form(npc.get("form"))
     if form:
         fields["pronouns"] = PRONOUNS[form]

@@ -5493,6 +5493,28 @@ def _culture_tongue(world: _World, value: Any) -> str:
     return ""
 
 
+def _world_faith(world: _World, value: Any) -> Optional[dict]:
+    """The world's faith a character page names, by its id or name; None
+    for a faith in the author's own words."""
+    wanted = str(value or "").strip().casefold().removeprefix("religions:")
+    if not wanted:
+        return None
+    return next((row for row in _faiths(world)
+                 if wanted in {str(row.get(key) or "").strip().casefold() for key in ("id", "name")}), None)
+
+
+def _faith_tongue(world: _World, value: Any) -> str:
+    """The tongue the realms keeping a faith a character page names speak,
+    the first of them that speaks one; "" when the world holds no such
+    faith or none of its realms speaks a tongue."""
+    faith = _world_faith(world, value)
+    languages = world.names.get("languages") or {}
+    for realm_fid in _faith_realm_fids(world, faith) if faith else ():
+        if languages.get(realm_fid):
+            return str(languages[realm_fid])
+    return ""
+
+
 def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .manuscript.characters import list_characters
     person = next((row for row in list_characters(world.dir) if row["id"] == fid), None)
@@ -5516,12 +5538,21 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
                        ("tongue", Text("Tongue"))):
         if fields.get(key):
             facts.append(_fact(label, fields[key], "authored"))
+    # A faith of the world's own is shown by its name and opens its dossier;
+    # one in the author's words is shown as written.
+    faith = _world_faith(world, fields.get("faith")) if fields.get("faith") else None
+    if fields.get("faith"):
+        facts.append(_fact(Text("Faith"), str(faith["name"]) if faith else fields["faith"], "authored"))
+    related_faith = ({"id": f"religions:{faith['id']}", "name": str(faith["name"]), "kind": "religions",
+                      "relation": Text("faith")} if faith else None)
     if home_entry:
         facts.append(_fact(Text("Home"), home_entry["name"], "authored"))
         dossier["related"] = [{"id": home_entry["id"], "name": home_entry["name"], "kind": home_entry["kind"],
                                "kind_label": _said(home_entry.get("kind_label"))}]
     elif fields.get("home"):
         facts.append(_fact(Text("Home"), fields["home"], "authored"))
+    if related_faith:
+        dossier.setdefault("related", []).append(related_faith)
     dossier["sections"].append(_section("person", Text("The person"), facts))
     # The family the character pages write down (world/family.py).
     from .family import graph, relatives, tree
@@ -5556,10 +5587,12 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["pages"] = [{"path": person["path"], "title": person["name"]}]
     # The tongue and realm the character's page names, as written, so Write's
     # Suggest a name draws names their people would give.
-    dossier["naming"] = {key: str(fields.get(key) or "") for key in ("tongue", "realm", "culture")}
+    dossier["naming"] = {key: str(fields.get(key) or "") for key in ("tongue", "realm", "culture", "faith")}
     # A culture is rarely a tongue's label or a realm's name: the world's
-    # culture records say which tongue it speaks.
-    dossier["naming"]["culture_tongue"] = _culture_tongue(world, fields.get("culture"))
+    # culture records say which tongue it speaks, and failing a culture, the
+    # realms keeping the character's faith speak theirs.
+    dossier["naming"]["culture_tongue"] = (_culture_tongue(world, fields.get("culture"))
+                                           or _faith_tongue(world, fields.get("faith")))
     # And the form their pronouns ask for (world/given_forms.py), "" for any.
     from .given_forms import form_from_pronouns
     dossier["naming"]["gender"] = form_from_pronouns(fields.get("pronouns"))

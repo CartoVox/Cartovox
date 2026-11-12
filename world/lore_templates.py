@@ -43,7 +43,7 @@ BUILTINS = (
 #: field left empty is not shown; the author may add others of their own.
 #: Imported records keep the fields they came with.
 KIND_FIELDS = {
-    "character": ("Born", "Died", "People", "Home", "Allegiance", "Role"),
+    "character": ("Born", "Died", "People", "Faith", "Home", "Allegiance", "Role"),
     "place": ("Kind of place", "Region", "Population", "Ruled by", "Founded"),
     "faction": ("Kind of faction", "Leader", "Seat", "Founded", "Members", "Aims"),
     "event": ("Date", "Place", "Sides", "Outcome"),

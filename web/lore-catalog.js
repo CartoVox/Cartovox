@@ -517,11 +517,21 @@
       function draw() {
         list.replaceChildren();
         const own = (current()?.kind_fields || {})[kind] || [];
+        // A field the world has answers for (a character's Faith: the
+        // world's faiths) offers them, and still takes the author's words.
+        const choices = (current()?.kind_choices || {})[kind] || {};
         const names = [...own, ...Object.keys(held).filter(key => !own.includes(key) && String(held[key] || '').trim())];
         for (const key of names) {
           const row = element('label', null, { class: 'lore-catalog-field' });
           const input = element('input', null, { type: 'text', maxlength: '2000', 'data-lore-field': key,
                                                  'aria-label': `${key} of ${label}` });
+          if (own.includes(key) && (choices[key] || []).length) {
+            const id = `lore-field-choices-${kind}-${key}`.replace(/[^A-Za-z0-9_-]/g, '-');
+            const list_ = element('datalist', null, { id });
+            for (const choice of choices[key]) list_.append(element('option', null, { value: choice }));
+            input.setAttribute('list', id);
+            row.append(list_);
+          }
           input.value = held[key] || '';
           input.disabled = busy;
           input.addEventListener('input', () => { held[key] = input.value; changed(values_()); });
