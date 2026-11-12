@@ -146,8 +146,14 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     expect(gm.locator('#tabletop-measure')).to_contain_text('40.0 ft')
     assert table.read(identifier)['revision'] == before
     gm.get_by_role('button', name='Turns & dice', exact=True).click()
+    # Before the fight: one button starts it, with nothing to go back to or end.
+    expect(gm.locator('#tabletop-turn')).to_have_text('Start combat')
+    expect(gm.locator('#tabletop-turn-back')).to_be_hidden()
+    expect(gm.locator('#tabletop-end-combat')).to_be_hidden()
     gm.locator('#tabletop-turn').click()
     expect(gm.locator('#tabletop-round')).to_contain_text('round 1')
+    expect(gm.locator('#tabletop-turn')).to_have_text('Next turn')
+    expect(gm.locator('#tabletop-end-combat')).to_be_visible()
     expect(players.locator('#tabletop-player-turn')).to_contain_text("Mira's turn", timeout=10000)
     gm.locator('#tabletop-dice').fill('2d6+3'); gm.locator('#tabletop-dice-public').check()
     gm.get_by_role('button', name='Roll dice', exact=True).click()
