@@ -85,7 +85,7 @@ def test_protection_keeps_its_own_strength_and_supports_explicit_hard_edge():
 def test_zero_ground_strength_keeps_climate_vegetation_and_landmark_requests():
     from world.region_briefs import climate_masks, describe_regions
     grid=Grid(180,90,6371)
-    area=dict(AREA,text='volcanic rainforest with forest',terrain_strength=0)
+    area=dict(AREA,text='burning volcanic rainforest with forest',terrain_strength=0)
     assert not terrain_operations([area])
     assert climate_masks(grid,[area])[1]==['wet']
     assert woodland_field(grid,[area]) is not None

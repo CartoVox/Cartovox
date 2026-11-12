@@ -50,8 +50,26 @@ def test_the_two_things_the_author_actually_asked_for():
 
     volcanic = read_description("it's volcanic")
     assert volcanic["kind"] == "Volcanic country"
-    assert volcanic["fantasy"] == "firelands"
+    assert volcanic["fantasy"] == ""
     assert volcanic["terrain"] == "raise"
+
+
+def test_volcanic_is_geology_unless_fire_or_magic_is_named():
+    """"Volcanic islands" are volcanoes and their islands, raised and rough,
+    not the Firelands: a place of power needs fire or magic in the words.
+    Magic alone, away from a volcano, does not make one either."""
+    islands = read_description("volcanic islands")
+    assert (islands["kind"], islands["fantasy"], islands["terrain"]) == (
+        "Volcanic country", "", "raise")
+    for words in ("a volcanic land of fire", "volcanic and burning",
+                  "magical volcanoes", "volcanic, its fire magic alive"):
+        reading = read_description(words)
+        assert reading["fantasy"] == "firelands", words
+        assert reading["terrain"] == "raise", words
+        assert reading["kind"] == "Volcanic country", words
+        assert not {"fire", "burning", "magical", "magic"} & set(reading["unread"]), words
+    assert read_description("the firelands")["fantasy"] == "firelands"
+    assert read_description("a magic forest")["fantasy"] == ""
 
 
 def test_a_phrase_is_read_before_the_words_inside_it():
@@ -210,7 +228,8 @@ def test_a_described_region_becomes_a_place_with_the_author_s_own_words(grid):
     assert region["name"] == "The Emberhold"
     assert region["kind"] == "Volcanic country"
     assert region["custom_lore"] == "this island is volcanic"
-    assert region["fantasy_key"] == "firelands"
+    # Volcanic geology, not a place of power.
+    assert "fantasy_key" not in region
     assert region["area_km2"] > 0
     # The reading travels with it, so the studio and the codex can show what
     # was understood without reading the sentence again.
@@ -254,7 +273,7 @@ def test_a_sea_kind_stays_in_the_sea_and_a_land_kind_on_the_land(grid):
     fantasy = np.zeros((180, 360), dtype=np.int32)
     paint_fantasy(grid, fantasy, [
         {"id": "a", "shape": "circle", "lat": 0.0, "lon": 0.0,
-         "radius_km": 1500.0, "text": "volcanic"},
+         "radius_km": 1500.0, "text": "volcanic fire"},
         {"id": "b", "shape": "circle", "lat": 0.0, "lon": 0.0,
          "radius_km": 1500.0, "text": "a maelstrom"}],
         land=land)

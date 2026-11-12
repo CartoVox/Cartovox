@@ -143,9 +143,15 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "underdark", "catacomb", "catacombs"),
           kind="Cave system", terrain="rough",
           says="a cave system, with the ground above it broken"),
+    # Volcanic geology: volcanoes and their islands, raised and rough. It
+    # is the Firelands, a place of power, only with fire or magic in the
+    # words too (FIRE_MAGIC_WORDS).
     _term(("volcano", "volcanic", "volcanoes", "lava"),
-          kind="Volcanic country", fantasy="firelands", terrain="raise",
+          kind="Volcanic country", terrain="raise",
           says="volcanic country, standing higher and rougher"),
+    _term(("firelands", "fireland", "land of fire", "lands of fire"),
+          kind="Firelands", fantasy="firelands",
+          says="the Firelands, a place of power where the ground burns"),
     _term(("ashland", "ashlands", "ashen", "ash waste", "ash wastes",
            "ash wasteland", "ash wastelands", "cinder",
            "ashen waste", "ashen wastes", "ashen wasteland", "ashen wastelands"),
@@ -478,6 +484,17 @@ def _normalise(text: Any) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+#: Words that make volcanic country the Firelands, a place of power: the
+#: fire in it, or magic. Read only beside a volcanic word, so "a magic
+#: forest" stays a forest and "volcanic islands" stay plain geology.
+FIRE_MAGIC_WORDS = re.compile(
+    r"(?<![a-z])(?:fire|fires|fiery|flame|flames|flaming|burning|blazing|ember|embers|"
+    r"inferno|infernal|hellfire|magic|magical|arcane|sorcery|sorcerous|eldritch|"
+    r"enchanted fire)(?![a-z])")
+VOLCANIC_FIRE = _term((), fantasy="firelands",
+                      says="fire or magic in volcanic country: the Firelands, a place of power")
+
+
 def _find(word: str, lowered: str, consumed: List[Tuple[int, int]]):
     """The first free occurrence of ``word``, or None."""
     for found in re.finditer(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])",
@@ -526,6 +543,16 @@ def read_description(text: Any) -> Dict[str, Any]:
         # second instruction.
         if not any(term is row["term"] for row in matched):
             matched.append({"term": term, "word": word, "at": span[0]})
+
+    # Volcanic words with fire or magic beside them: the Firelands.
+    if any(row["term"]["kind"] == "Volcanic country" for row in matched):
+        for found in FIRE_MAGIC_WORDS.finditer(lowered):
+            span = found.span()
+            if any(start < span[1] and span[0] < end for start, end in consumed + rejected):
+                continue
+            consumed.append(span)
+            if not any(row["term"] is VOLCANIC_FIRE for row in matched):
+                matched.append({"term": VOLCANIC_FIRE, "word": found.group(0), "at": span[0]})
 
     from .mineral_requests import read_requests
     minerals = read_requests(lowered)
