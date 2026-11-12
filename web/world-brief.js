@@ -357,9 +357,10 @@
         const planet = rows.find(item => item.planet_profile
           === context.planetProfile?.());
         const balanced = rows.find(item => item.id === 'balanced');
-        if (!planet || !balanced) return geography;
+        // The shape's name in the reader's language (its sidecar).
+        if (!planet || !balanced) return { ...geography, name: sayField(geography, 'name') };
         const composed = copy(geography);
-        composed.name = `${geography.name || archetype} · ${planet.name}`;
+        composed.name = `${sayField(geography, 'name') || archetype} · ${sayField(planet, 'name')}`;
         // Planet starters contain only additions their physical profile does
         // not already supply. Overlay those differences, retaining the land
         // shape's own description choices and its archetype.

@@ -10,6 +10,10 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // The presets' names and tips as the reader's language says them: the
+    // catalogue carries each one's message beside its English
+    // (world/ui_text.py sidecars).
+    const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -24,6 +28,7 @@
       let loadVersion = 0;
       let interactionVersion = 0;
       let selectionBeforeChange = null;
+      let catalog = [];
 
       function listen(target, type, handler) {
         if (!target?.addEventListener) return;
@@ -172,7 +177,8 @@
           if (!response.ok) {
             throw new Error(data.error || t('preset catalog failed'));
           }
-          state.presets = data.presets || [];
+          catalog = data.presets || [];
+          state.presets = sayAll(catalog);
           try {
             // Before the options, not after: the taxonomy is what says which
             // presets are geographies, and a list rendered without it holds
@@ -253,9 +259,21 @@
           ?.focus?.({ preventScroll: true });
       }
 
+      /* A language switch says the names again: every reader of
+         state.presets (the pills, the strip, a recipe's suggested name)
+         then reads them in the new language. */
+      function sayAgain() {
+        if (!catalog.length) return;
+        state.presets = sayAll(catalog);
+        renderOptions();
+        renderPills();
+        renderComposedName();
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
+        listen(doc.defaultView, 'atlas:interface-language-changed', sayAgain);
         listen(elements.presetPills, 'click', choosePill);
         listen(elements.headerPresetSelect, 'focus', rememberSelection);
         listen(elements.headerPresetSelect, 'change', chooseSelect);

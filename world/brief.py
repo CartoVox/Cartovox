@@ -35,13 +35,13 @@ LANGUAGE_RELATIONS = ("one_family", "related_cluster", "varied_world")
 OCEAN_DIVIDE_GAP_KM = 2600.0
 
 ARCHETYPE_NAMES = {
-    "balanced": "Balanced Continents",
-    "pangaea": "One Great Continent",
-    "archipelago": "Shattered Archipelago",
-    "inland_sea": "The Inner Sea",
-    "twin_hemispheres": "Twin Worlds",
-    "ice_age": "Glacial Age",
-    "tropical": "Verdant Tropics",
+    "balanced": Text("Balanced Continents"),
+    "pangaea": Text("One Great Continent"),
+    "archipelago": Text("Shattered Archipelago"),
+    "inland_sea": Text("The Inner Sea"),
+    "twin_hemispheres": Text("Twin Worlds"),
+    "ice_age": Text("Glacial Age"),
+    "tropical": Text("Verdant Tropics"),
 }
 
 #: The three bands the Land coverage control offers, and two without a world

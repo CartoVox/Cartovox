@@ -27,6 +27,11 @@
       // Interface text in the reader's language (web/interface-language.js).
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      // A profile's name and tip as the reader's language says them: the
+      // catalogue carries each one's message beside its English
+      // (world/ui_text.py sidecars), said at display so a language switch
+      // only has to draw the pills again.
+      const said = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
       const taxonomy = {
         catalog: null,
         profile: 'earthlike',
@@ -80,7 +85,7 @@
         if (!id || id === 'earthlike') return '';
         const entry = (taxonomy.catalog?.planet_profiles || [])
           .find(profile => profile.profile_id === id);
-        return entry ? entry.name : '';
+        return entry ? said(entry).name : '';
       }
 
       /* Whatever else is showing the current planet — today the strip's
@@ -93,7 +98,7 @@
         const host = doc.getElementById('planet-pills');
         const catalog = taxonomy.catalog;
         if (!host || !catalog) return;
-        host.innerHTML = catalog.planet_profiles.map(profile =>
+        host.innerHTML = catalog.planet_profiles.map(said).map(profile =>
           `<button class="pill-btn ${profile.profile_id === taxonomy.profile ? 'active' : ''}"`
           + ` data-profile="${escapeHtml(profile.profile_id)}" title="${
             escapeHtml(profile.tip || profile.summary)}">`
@@ -268,6 +273,7 @@
           if (!pill || !host.contains(pill)) return;
           select(pill.dataset.profile);
         });
+        listen(doc.defaultView, 'atlas:interface-language-changed', renderPlanetPills);
         readyPromise = initializePlanetClassification().catch(error => {
           const card = doc.getElementById('planet-class-card');
           if (card && initialized) card.textContent = error.message;

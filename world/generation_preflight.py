@@ -421,7 +421,7 @@ def _morphology_name(cfg: Any) -> str:
             return entry['name']
     from .config import CONFIG
     return Text('Custom land shape') if any(getattr(cfg, key, None) != getattr(CONFIG, key) for key in
-        ('n_assemblies', 'n_cratons', 'craton_radius_km', 'coast_raggedness', 'land_break_m')) else 'Balanced Earth-like'
+        ('n_assemblies', 'n_cratons', 'craton_radius_km', 'coast_raggedness', 'land_break_m')) else Text('Balanced Earth-like')
 
 
 def _same_timing_work(row: Mapping[str, Any], shape: Mapping[str, Any]) -> bool:

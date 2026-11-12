@@ -55,6 +55,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .ui_text import Text
+
 CLASSIFICATION_SCHEMA_VERSION = 1
 
 ONTOLOGY_NOTE = (
@@ -390,42 +392,42 @@ def planet_class(class_id: str) -> Dict[str, Any]:
 PLANET_PROFILES: Tuple[Dict[str, Any], ...] = (
     {"profile_id": "earthlike", "preset": None,
      "class_id": "terrestrial_habitable", "subclass_id": "temperate",
-     "name": "Earth-like", "summary": "Nothing unusual about the planet.",
+     "name": Text("Earth-like"), "summary": "Nothing unusual about the planet.",
      # No preset stands behind the default planet, so it says itself.
-     "tip": "A planet like ours: Earth's sun, moon, day, year and seasons."},
+     "tip": Text("A planet like ours: Earth's sun, moon, day, year and seasons.")},
     {"profile_id": "glaciated", "preset": "ice_age",
      "class_id": "terrestrial_habitable", "subclass_id": "glaciated",
-     "name": "Ice age", "summary": "A cold phase with wide ice sheets."},
+     "name": Text("Ice age"), "summary": "A cold phase with wide ice sheets."},
     {"profile_id": "tropical", "preset": "tropical",
      "class_id": "terrestrial_habitable", "subclass_id": "tropical",
-     "name": "Lush and warm", "summary": "Low tilt, wet, forested."},
+     "name": Text("Lush and warm"), "summary": "Low tilt, wet, forested."},
     {"profile_id": "high_obliquity", "preset": "high_obliquity",
      "class_id": "terrestrial_habitable", "subclass_id": "high_obliquity",
-     "name": "Tilted world", "summary": "Obliquity past 60°: the poles are "
+     "name": Text("Tilted world"), "summary": "Obliquity past 60°: the poles are "
                                         "the warm places in summer."},
     {"profile_id": "slow_rotator", "preset": "slow_rotator",
      "class_id": "terrestrial_habitable", "subclass_id": "slow_rotator",
-     "name": "The long day", "summary": "A month-long day and weak Coriolis."},
+     "name": Text("The long day"), "summary": "A month-long day and weak Coriolis."},
     {"profile_id": "eccentric", "preset": "eccentric_orbit",
      "class_id": "terrestrial_habitable", "subclass_id": "eccentric",
-     "name": "The long winter", "summary": "A strongly elliptical orbit."},
+     "name": Text("The long winter"), "summary": "A strongly elliptical orbit."},
     {"profile_id": "macrotidal", "preset": "great_moon",
      "class_id": "terrestrial_habitable", "subclass_id": "macrotidal",
-     "name": "Great moon", "summary": "A heavy satellite and enormous tides."},
+     "name": Text("Great moon"), "summary": "A heavy satellite and enormous tides."},
     {"profile_id": "young_violent", "preset": "young_violent",
      "class_id": "terrestrial_habitable", "subclass_id": "young",
-     "name": "Young and violent", "summary": "Fast plates, high relief, "
+     "name": Text("Young and violent"), "summary": "Fast plates, high relief, "
                                              "abundant volcanism."},
     {"profile_id": "greenhouse", "preset": "greenhouse_ocean",
      "class_id": "terrestrial_greenhouse", "subclass_id": "hothouse_ocean",
-     "name": "Greenhouse ocean", "summary": "Ice-free and ocean-dominated."},
+     "name": Text("Greenhouse ocean"), "summary": "Ice-free and ocean-dominated."},
     {"profile_id": "thin_cold", "preset": "thin_cold",
      "class_id": "terrestrial_marginal", "subclass_id": "cold_desert",
-     "name": "Thin air, cold desert", "summary": "A small world holding a "
+     "name": Text("Thin air, cold desert"), "summary": "A small world holding a "
                                                  "thin atmosphere."},
     {"profile_id": "dim_star", "preset": "dim_star",
      "class_id": "terrestrial_habitable", "subclass_id": "dim_star",
-     "name": "Dim star", "summary": "A small red star, a close orbit and a "
+     "name": Text("Dim star"), "summary": "A small red star, a close orbit and a "
                                     "year that lasts a season."},
 )
 

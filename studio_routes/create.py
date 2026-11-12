@@ -40,13 +40,15 @@ def get_workflows(query: QueryParams) -> JsonResponse:
 def get_planet_classes() -> JsonResponse:
     """Return supported and documented planet classes and capabilities."""
 
-    return JsonResponse(planet_catalog())
+    # Profile and land-shape names are interface text (world/ui_text.py):
+    # each carries its message, which Create says in the reader's language.
+    return JsonResponse(sidecars(planet_catalog()))
 
 
 def get_presets() -> JsonResponse:
     """Return every stable generation preset without changing its envelope."""
 
-    return JsonResponse({"presets": list_presets()})
+    return JsonResponse({"presets": sidecars(list_presets())})
 
 
 def get_briefs() -> JsonResponse:
@@ -54,7 +56,7 @@ def get_briefs() -> JsonResponse:
 
     from world.region_effects import catalog as effect_catalog
     from world.brief import GENRE_STARTS
-    return JsonResponse({"briefs": list_starter_briefs(), "area_effects": effect_catalog(),
+    return JsonResponse({"briefs": sidecars(list_starter_briefs()), "area_effects": effect_catalog(),
                          "genres": [dict(row) for row in GENRE_STARTS]})
 
 

@@ -93,7 +93,8 @@ def planet_layer(profile_id: Optional[str], archetype: str
 
 
 def _preset_name(archetype: str) -> str:
-    return str(PRESETS.get(archetype, PRESETS["balanced"])["name"])
+    # The preset's name is a Text, so the reading says it in the reader's language.
+    return PRESETS.get(archetype, PRESETS["balanced"])["name"]
 
 
 def compose(raw_brief: Any = None, planet_profile: Optional[str] = None,
