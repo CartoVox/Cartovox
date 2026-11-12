@@ -762,6 +762,10 @@ This note grows as the work lands.
   the previous era, the era counter, the line that narrates each era during
   playback, the phase above the frame, Play and Pause and the foundation
   button are translated too.
+- Deep Time's ocean plates now keep their own sizes through the history,
+  from one great ocean plate to a few small ones, as Earth's do, while each
+  continent's plate keeps its continent and the sea at its edge. Plate sizes
+  vary as much as Earth's, and fewer coasts lie on a plate boundary.
 
 ## Imported and drawn worlds
 
@@ -3479,6 +3483,11 @@ This note grows as the work lands.
   The subtropical deserts stay as dry as before; the lands behind a second
   inland range get a little more rain, and the far north and south a little
   less.
+- Land the last ice age's great ice sheets covered now lies a little lower,
+  because the ground they pressed down is still rising back, as Hudson Bay
+  and the Baltic are: up to about a hundred metres under the thickest old
+  ice. Those lowlands hold more lakes, and their rivers find new courses
+  through them.
 
 ## Speed and memory
 
