@@ -4012,6 +4012,32 @@ This note grows as the work lands.
   bottom bar.
 - The World panel's opening lines and its Realms & settlements summary are
   in your interface language.
+- The World panel's project findings (climate questions such as "Temperature
+  the causes do not explain", stale map labels after a name change, a world
+  made by another build, settings an older world lacked) are said in your
+  interface language, along with the same rebuild notice in the labs and the
+  Sculptor.
+- A people's way of life (river-valley farmers, upland rain-fed farmers,
+  coastal traders and the rest) and the country they came from are said in
+  your interface language in the Compendium, its A to Z, a culture's page
+  and World facts; a way of life you wrote stays as you wrote it.
+- Market goods are called by their names in your interface language, never
+  by an internal id such as dyed_cloth, and price words (cheap, fair, dear,
+  rare) are translated too, in the Compendium's markets, the lore editor's
+  markets and the coins and prices sheet.
+- A government built from your own design choices ("Clan and Temple
+  Council", "Trading Republic") is said in your interface language in the
+  Compendium, a realm's page and the government preview, worded the way your
+  language orders it ("Rat der Clans und des Tempels"); once you rename it,
+  your name is kept as written.
+- Restore points named for a Climate, Erosion or Coast Lab change ("Climate:
+  global rainfall +10%", "Erosion: river incision x1 → x1.5") are said in
+  your interface language in the World panel's history, the Compendium's
+  Recent changes and the labs' confirmations.
+- The Weather year can write its dates in any culture's own calendar, chosen
+  beside the layer, in the year you pick: each step shows that calendar's
+  date, its festivals and, in a leap year, its leap month, with the world's
+  own day after it.
 
 ## Known limits
 
