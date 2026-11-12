@@ -127,6 +127,22 @@ class ReconcileTests(unittest.TestCase):
         self.assertTrue(finding["remedy"])
         self.assertFalse(report["settled"])
 
+    def test_findings_are_said_in_the_readers_language_from_their_messages(self):
+        # The English stays the field; the message beside it says it again
+        # in German, the identity and its need translated inside it.
+        from world.ui_text import say
+        lat, lon = latlon(64, 120)
+        report = nb.reconcile(self._brief(
+            identity="maritime", allies=["Nowhere"],
+            homeland={"lat": lat, "lon": lon, "radius_km": 200}), self.ground)
+        finding = {f["request"]: f for f in report["realms"][0]["findings"]}["identity:maritime"]
+        detail = say(finding["detail"], "de")
+        self.assertTrue(detail.startswith("Die Identität „Maritim“ braucht offenes Wasser"), detail)
+        self.assertEqual(finding["i18n"]["detail"]["values"]["identity"], {"key": "Maritime", "values": {}})
+        ally = report["brief_findings"][0]
+        self.assertIn("Nowhere", say(ally["detail"], "fr"))
+        self.assertEqual(say(ally["remedy"], "es"), "Añádelo a la lista o corrige la ortografía.")
+
     def test_a_seafaring_people_on_a_coast_is_satisfied(self):
         lat, lon = latlon(37, 51)
         report = nb.reconcile(self._brief(

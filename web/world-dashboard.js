@@ -426,7 +426,7 @@
           for (const finding of impossible.slice(0, 4)) {
             warnings.push({
               title: finding.realm ? t('Realm roster — {realm}', { realm: finding.realm }) : t('Realm roster'),
-              detail: `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`,
+              detail: `${checkText(finding, 'detail')}${finding.remedy ? ` ${checkText(finding, 'remedy')}` : ''}`,
             });
           }
         }

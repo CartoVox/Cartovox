@@ -2925,7 +2925,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             fantasy=getattr(fant, "intensity", None)),
             founded=[record.get("nation_realm_id") for record in civ.cradles
                      if record.get("nation_realm_id")],
-            unfounded_reason=("Realms & settlements is set to no peoples at all"
+            unfounded_reason=(Text("Realms & settlements is set to no peoples at all")
                               if getattr(cfg, "civilisation", "full") == "none" else ""))
         atomic_write_json(os.path.join(out_dir, "nation_brief_report.json"), brief_report)
         step(f"  realm roster checked: {brief_report['counts']['satisfied']} satisfied, "

@@ -45,6 +45,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import annotations as anno
+from .ui_text import Joined, Text, messages
 
 SCHEMA_VERSION = 3
 
@@ -55,33 +56,33 @@ ROSTER_FILE = "nation_brief.json"
 #: answerable rather than decorative.
 IDENTITIES: Dict[str, Dict[str, Any]] = {
     "maritime": {
-        "label": "Maritime",
-        "needs": "open water within reach of the homeland",
+        "label": Text("Maritime"),
+        "needs": Text("open water within reach of the homeland"),
         "max_coast_km": 220.0,
     },
     "agrarian": {
-        "label": "Agrarian",
-        "needs": "ground that will carry a harvest",
+        "label": Text("Agrarian"),
+        "needs": Text("ground that will carry a harvest"),
         "min_suitability": 0.35,
     },
     "pastoral": {
-        "label": "Pastoral",
-        "needs": "open grazing rather than forest or desert",
+        "label": Text("Pastoral"),
+        "needs": Text("open grazing rather than forest or desert"),
         "min_suitability": 0.12,
     },
     "mercantile": {
-        "label": "Mercantile",
-        "needs": "a coast or a navigable river to trade along",
+        "label": Text("Mercantile"),
+        "needs": Text("a coast or a navigable river to trade along"),
         "max_coast_km": 400.0,
     },
     "industrial": {
-        "label": "Industrial",
-        "needs": "worked minerals within the homeland",
+        "label": Text("Industrial"),
+        "needs": Text("worked minerals within the homeland"),
         "min_resource": 0.30,
     },
     "magical": {
-        "label": "Magical",
-        "needs": "a place of power near enough to matter",
+        "label": Text("Magical"),
+        "needs": Text("a place of power near enough to matter"),
         "max_wonder_km": 900.0,
     },
 }
@@ -542,8 +543,20 @@ def _finding(request: str, verdict: str, detail: str,
              remedy: str = "") -> Dict[str, Any]:
     if verdict not in VERDICTS:
         raise ValueError(f"Unknown verdict {verdict!r}")
-    return {"request": request, "verdict": verdict, "detail": detail,
-            "remedy": remedy}
+    finding = {"request": request, "verdict": verdict, "detail": detail,
+               "remedy": remedy}
+    # The detail and remedy are said in the reader's language from the
+    # message saved beside them (world/ui_text.py).
+    said = messages(finding, ("detail", "remedy"))
+    if said:
+        finding["i18n"] = said
+    return finding
+
+
+def _biome(name: str) -> str:
+    """A measured biome by its catalogue name; an author's own word as written."""
+    from .biomes import BIOME_NAMES
+    return Text(name) if name in BIOME_NAMES else name
 
 
 def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
@@ -555,24 +568,24 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
     if not homeland:
         findings.append(_finding(
             "homeland", "compromised",
-            "No homeland was given, so this realm is placed wherever the "
-            "settlement model prefers.",
-            "Choose Pin homeland on map, then click where this realm should begin."))
+            Text("No homeland was given, so this realm is placed wherever the "
+                 "settlement model prefers."),
+            Text("Choose Pin homeland on map, then click where this realm should begin.")))
     else:
         measured = ground.describe(homeland, border=realm.get("border"))
         if not measured.get("land_cells"):
             findings.append(_finding(
                 "homeland", "impossible",
-                "The homeland covers no land at all — it is open water.",
-                "Move it, or widen the radius until it reaches a shore."))
+                Text("The homeland covers no land at all — it is open water."),
+                Text("Move it, or widen the radius until it reaches a shore.")))
         else:
             share = measured.get("land_share", 0.0)
             findings.append(_finding(
                 "homeland", "satisfied" if share > 0.25 else "compromised",
-                f"{measured['land_cells']} land cells inside the homeland "
-                f"({share * 100:.0f}% of it).",
+                Text("{cells} land cells inside the homeland ({share}% of it).",
+                     cells=measured["land_cells"], share=f"{share * 100:.0f}"),
                 "" if share > 0.25 else
-                "Mostly water; the realm will crowd onto what land there is."))
+                Text("Mostly water; the realm will crowd onto what land there is.")))
 
     identity = realm.get("identity")
     if identity and measured.get("land_cells"):
@@ -580,17 +593,17 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
     elif identity and homeland:
         findings.append(_finding(
             f"identity:{identity}", "impossible",
-            "The homeland covers no land, so this identity cannot be judged.",
-            "Move it onto land, or widen it until it reaches some."))
+            Text("The homeland covers no land, so this identity cannot be judged."),
+            Text("Move it onto land, or widen it until it reaches some.")))
     elif identity:
         # No homeland at all is a different thing from a homeland at sea, and
         # saying "there is no land in the homeland" when none was given reads
         # as a contradiction of the finding directly above it.
         findings.append(_finding(
             f"identity:{identity}", "compromised",
-            f"{IDENTITIES[identity]['label']} cannot be checked without a "
-            "homeland, so it is taken on trust.",
-            "Use Pin homeland on map to choose its starting area, then check again."))
+            Text("{identity} cannot be checked without a homeland, so it is taken on trust.",
+                 identity=IDENTITIES[identity]["label"]),
+            Text("Use Pin homeland on map to choose its starting area, then check again.")))
 
     language_family = realm.get("language_family")
     language_mode = realm.get("language_family_mode")
@@ -599,34 +612,38 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
         if language_mode == "lock":
             findings.append(_finding(
                 f"language_family:{language_family}", "satisfied",
-                f"{label} is locked to this realm's founding hearth.",
-                "A realm lock overrides broader World Brief exclusions; "
-                "review any conflict in the language-intent report."))
+                Text("{family} is locked to this realm's founding hearth.", family=label),
+                Text("A realm lock overrides broader World Brief exclusions; "
+                     "review any conflict in the language-intent report.")))
         else:
             findings.append(_finding(
                 f"language_family:{language_family}", "satisfied",
-                f"{label} is preferred for this realm. Nearby hearths may "
-                "still share a family and borrow words geographically.",
-                "Use Lock when this family must be exact."))
+                Text("{family} is preferred for this realm. Nearby hearths may "
+                     "still share a family and borrow words geographically.", family=label),
+                Text("Use Lock when this family must be exact.")))
 
     for biome in realm.get("prefer_biomes") or []:
         present = biome.lower() in [name.lower()
                                     for name in measured.get("biomes") or []]
         findings.append(_finding(
             f"prefer:{biome}", "satisfied" if present else "compromised",
-            f"{biome} is {'among' if present else 'not among'} the dominant "
-            "biomes of this homeland.",
+            Text("{biome} is among the dominant biomes of this homeland.", biome=_biome(biome))
+            if present else
+            Text("{biome} is not among the dominant biomes of this homeland.", biome=_biome(biome)),
             "" if present else
-            f"The homeland is mostly {', '.join(measured.get('biomes') or ['unmeasured'])}."))
+            Text("The homeland is mostly {biomes}.", biomes=Joined(
+                [_biome(name) for name in measured.get("biomes") or []] or [Text("unmeasured|biomes")],
+                ", "))))
 
     for biome in realm.get("avoid_biomes") or []:
         present = biome.lower() in [name.lower()
                                     for name in measured.get("biomes") or []]
         findings.append(_finding(
             f"avoid:{biome}", "impossible" if present else "satisfied",
-            f"{biome} {'dominates' if present else 'does not dominate'} this "
-            "homeland.",
-            "Move the homeland or drop the restriction." if present else ""))
+            Text("{biome} dominates this homeland.", biome=_biome(biome))
+            if present else
+            Text("{biome} does not dominate this homeland.", biome=_biome(biome)),
+            Text("Move the homeland or drop the restriction.") if present else ""))
 
     from .government import design as government_design
     authored = government_design(realm.get("government"))
@@ -644,67 +661,71 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
         distance = measured.get("nearest_coast_km")
         if distance is None:
             return _finding(request, "compromised",
-                            "The distance to open water could not be measured.")
+                            Text("The distance to open water could not be measured."))
         if distance <= spec["max_coast_km"]:
             return _finding(request, "satisfied",
-                            f"{label} suits this ground: open water is "
-                            f"{distance:.0f} km away.")
+                            Text("{identity} suits this ground: open water is {km} km away.",
+                                 identity=label, km=f"{distance:.0f}"))
         return _finding(
             request, "impossible",
-            f"{label} needs {spec['needs']}, and the nearest open water is "
-            f"{distance:.0f} km from this homeland.",
-            "Move the homeland toward a coast, widen it until it reaches "
-            "one, or choose an inland identity.")
+            Text("{identity} needs {needs}, and the nearest open water is "
+                 "{km} km from this homeland.",
+                 identity=label, needs=spec["needs"], km=f"{distance:.0f}"),
+            Text("Move the homeland toward a coast, widen it until it reaches "
+                 "one, or choose an inland identity."))
 
     if "min_suitability" in spec:
         value = measured.get("best_settlement_suitability")
         if value is None:
             return _finding(request, "compromised",
-                            "Settlement suitability was not measured here.")
+                            Text("Settlement suitability was not measured here."))
         if value >= spec["min_suitability"]:
             return _finding(request, "satisfied",
-                            f"{label} suits this ground: it will carry "
-                            f"settlement at {value:.2f}.")
+                            Text("{identity} suits this ground: it will carry settlement at {value}.",
+                                 identity=label, value=f"{value:.2f}"))
         return _finding(
             request, "impossible",
-            f"{label} needs {spec['needs']}, and the best ground in this "
-            f"homeland scores {value:.2f}.",
-            "Move the homeland to better country, or choose an identity that "
-            "does not depend on the harvest.")
+            Text("{identity} needs {needs}, and the best ground in this "
+                 "homeland scores {value}.",
+                 identity=label, needs=spec["needs"], value=f"{value:.2f}"),
+            Text("Move the homeland to better country, or choose an identity that "
+                 "does not depend on the harvest."))
 
     if "min_resource" in spec:
         value = measured.get("resource_prospectivity")
         if value is None:
             return _finding(request, "compromised",
-                            "This world has no resource survey to check.")
+                            Text("This world has no resource survey to check."))
         if value >= spec["min_resource"]:
             return _finding(request, "satisfied",
-                            f"{label} suits this ground: prospectivity is "
-                            f"{value:.2f}.")
+                            Text("{identity} suits this ground: prospectivity is {value}.",
+                                 identity=label, value=f"{value:.2f}"))
         return _finding(
             request, "impossible",
-            f"{label} needs {spec['needs']}, and this homeland's "
-            f"prospectivity is {value:.2f}.",
-            "Move the homeland onto worked ground, or choose another "
-            "identity.")
+            Text("{identity} needs {needs}, and this homeland's "
+                 "prospectivity is {value}.",
+                 identity=label, needs=spec["needs"], value=f"{value:.2f}"),
+            Text("Move the homeland onto worked ground, or choose another "
+                 "identity."))
 
     if "max_wonder_km" in spec:
         intensity = measured.get("fantasy_intensity")
         if intensity is None:
             return _finding(request, "compromised",
-                            "This world has no fantasy layer to check.")
+                            Text("This world has no fantasy layer to check."))
         if intensity >= 0.25:
             return _finding(request, "satisfied",
-                            f"{label} suits this ground: something of power "
-                            f"reaches {intensity:.2f} here.")
+                            Text("{identity} suits this ground: something of power "
+                                 "reaches {value} here.",
+                                 identity=label, value=f"{intensity:.2f}"))
         return _finding(
             request, "compromised",
-            f"{label} wants {spec['needs']}; the strongest here is "
-            f"{intensity:.2f}.",
-            "The realm can still be magical by its own telling; the ground "
-            "simply does not supply a reason.")
+            Text("{identity} wants {needs}; the strongest here is {value}.",
+                 identity=label, needs=spec["needs"], value=f"{intensity:.2f}"),
+            Text("The realm can still be magical by its own telling; the ground "
+                 "simply does not supply a reason."))
 
-    return _finding(request, "compromised", f"{label} was not checked.")
+    return _finding(request, "compromised", Text("{identity} was not checked.", identity=label))
 
 
 def reconcile(roster: Mapping[str, Any], ground: Ground,
@@ -738,9 +759,17 @@ def reconcile(roster: Mapping[str, Any], ground: Ground,
 
     # Relationships are checked between realms rather than against ground.
     known = {realm["name"].strip().lower() for realm in realms}
-    # Chopping the plural gave "as a allie"; the singulars are spelled out.
-    singular = {"neighbours": "neighbour", "rivals": "rival",
-                "allies": "ally"}
+    # Each kind is its own sentence: chopping the plural gave "as a allie".
+    def unknown(kind: str, name: str, other: str) -> Text:
+        if kind == "allies":
+            return Text("{realm} names {other} as an ally, but no realm by that name is on this roster.",
+                        realm=name, other=other)
+        if kind == "rivals":
+            return Text("{realm} names {other} as a rival, but no realm by that name is on this roster.",
+                        realm=name, other=other)
+        return Text("{realm} names {other} as a neighbour, but no realm by that name is on this roster.",
+                    realm=name, other=other)
+
     relationship_findings = []
     for realm in realms:
         for kind in ("neighbours", "rivals", "allies"):
@@ -748,21 +777,16 @@ def reconcile(roster: Mapping[str, Any], ground: Ground,
                 if other.strip().lower() not in known:
                     relationship_findings.append(_finding(
                         f"{kind}:{other}", "impossible",
-                        f"{realm['name']} names {other} as "
-                        f"an ally, but no realm by that name is on this roster."
-                        if kind == "allies" else
-                        f"{realm['name']} names {other} as a "
-                        f"{singular[kind]}, but no realm by that name is on "
-                        "this roster.",
-                        "Add it to the roster, or correct the spelling."))
+                        unknown(kind, realm["name"], other),
+                        Text("Add it to the roster, or correct the spelling.")))
                     counts["impossible"] += 1
 
     for clash in roster.get("name_clashes") or []:
         relationship_findings.append(_finding(
             f"name:{clash['name']}", "impossible",
-            f"{clash['name']} is claimed by both {clash['claimed_by']} and "
-            f"{clash['also_claimed_by']}.",
-            "One name can only belong to one thing in the registry."))
+            Text("{name} is claimed by both {first} and {second}.", name=clash["name"],
+                 first=clash["claimed_by"], second=clash["also_claimed_by"]),
+            Text("One name can only belong to one thing in the registry.")))
         counts["impossible"] += 1
 
     desired = roster.get("desired_realm_count")
@@ -770,8 +794,9 @@ def reconcile(roster: Mapping[str, Any], ground: Ground,
         relationship_findings.append(_finding(
             "desired_realm_count",
             "compromised",
-            f"{desired} realms were asked for and {len(realms)} are described.",
-            "The rest are invented by the settlement model."))
+            Text("{desired} realms were asked for and {count} are described.",
+                 desired=desired, count=len(realms)),
+            Text("The rest are invented by the settlement model.")))
         counts["compromised"] += 1
 
     return {
@@ -790,19 +815,24 @@ def _unfounded(realm: Mapping[str, Any], report: Mapping[str, Any],
                reason: str = "") -> Tuple[str, str]:
     """Why a realm on the roster has no hearth, and what the author can do."""
     if reason:
-        return (f"No realm was founded for it: {reason}, so its border, name "
-                "and capital were left out.",
-                "Set Towns and settlements to Generated towns or Only the "
-                "places I place (Realms & settlements on the world dashboard).")
+        return (Text("No realm was founded for it: {reason}, so its border, name "
+                     "and capital were left out.", reason=reason),
+                Text("Set Towns and settlements to Generated towns or Only the "
+                     "places I place (Realms & settlements on the world dashboard)."))
     measured = report.get("measured") or {}
     if (realm.get("border") or realm.get("homeland")) and not measured.get("land_cells"):
-        where = "border" if realm.get("border") else "homeland"
-        return (f"Its {where} encloses no land — it was drawn over open water — "
-                "so no realm could be founded there, and its name and capital "
-                "are on nothing.", "Move the border or homeland onto land.")
-    return ("No hearth was left to found it, so its name and capital are on "
-            "nothing.", "Raise the number of founding hearths, or pin this "
-            "realm's homeland.")
+        if realm.get("border"):
+            detail = Text("Its border encloses no land — it was drawn over open water — "
+                          "so no realm could be founded there, and its name and capital "
+                          "are on nothing.")
+        else:
+            detail = Text("Its homeland encloses no land — it was drawn over open water — "
+                          "so no realm could be founded there, and its name and capital "
+                          "are on nothing.")
+        return (detail, Text("Move the border or homeland onto land."))
+    return (Text("No hearth was left to found it, so its name and capital are on "
+                 "nothing."), Text("Raise the number of founding hearths, or pin this "
+                                   "realm's homeland."))
 
 
 # ---------------------------------------------------------------------------

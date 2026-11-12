@@ -29,7 +29,7 @@ from studio_routes.world_read_common import (
 )
 from world import geosite_specs
 from world.manifest import UnreadableProjectFile, load_manifest, read_json
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 
 
 def get_calendar(_world_id: str, world_dir: str, query: Query,
@@ -1030,13 +1030,14 @@ def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
         "brief": load_roster(world_dir),
         "revision": revision,
         "report": report,
-        "identities": [
+        # Each identity's label and need, said from the messages beside them.
+        "identities": sidecars([
             {"id": key, **{
                 item: value for item, value in spec.items()
                 if item in ("label", "needs")
             }}
             for key, spec in IDENTITIES.items()
-        ],
+        ]),
         "language_families": families,
     })
 

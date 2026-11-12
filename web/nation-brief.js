@@ -32,6 +32,12 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
+    const VERDICT_WORDS = {
+      satisfied: () => t('satisfied|verdict'),
+      compromised: () => t('compromised|verdict'),
+      impossible: () => t('impossible|verdict'),
+    };
 
     /* A realm's claim parameter as it is sent: clamped to its range, or
        undefined at the default, which the roster does not keep. */
@@ -49,13 +55,16 @@
       if (key === 'naval_reach' && number <= 0) return translate('none');
       return `×${Number.isFinite(number) ? Number(number.toFixed(2)) : 1}`;
     }
+    // Each label is said from its message, as the server's identities are
+    // (world/nation_brief.py IDENTITIES).
+    const identity = (id, label) => ({ id, label, i18n: { label: { key: label, values: {} } } });
     const DEFAULT_IDENTITIES = Object.freeze([
-      { id: 'maritime', label: 'Maritime' },
-      { id: 'agrarian', label: 'Agrarian' },
-      { id: 'pastoral', label: 'Pastoral' },
-      { id: 'mercantile', label: 'Mercantile' },
-      { id: 'industrial', label: 'Industrial' },
-      { id: 'magical', label: 'Magical' },
+      identity('maritime', 'Maritime'),
+      identity('agrarian', 'Agrarian'),
+      identity('pastoral', 'Pastoral'),
+      identity('mercantile', 'Mercantile'),
+      identity('industrial', 'Industrial'),
+      identity('magical', 'Magical'),
     ]);
     const DEFAULT_LANGUAGE_FAMILIES = Object.freeze([
       ['vahlen', 'Vahlen'], ['aeloria', 'Aeloria'], ['qadir', 'Qadir'],
@@ -370,7 +379,7 @@
                 ${roster.identities.map(row => `
                   <option value="${escapeHtml(row.id)}"
                     ${realm.identity === row.id ? 'selected' : ''}
-                    title="${escapeHtml(row.needs || '')}">${escapeHtml(row.label)}</option>`).join('')}
+                    title="${escapeHtml(say(row.i18n?.needs, row.needs || ''))}">${escapeHtml(say(row.i18n?.label, row.label))}</option>`).join('')}
               </select>
             </div>
             <div class="nation-homeland">
@@ -480,13 +489,15 @@
         const order = { impossible: 0, compromised: 1, satisfied: 2 };
         rows.sort((first, second) =>
           (order[first.verdict] ?? 3) - (order[second.verdict] ?? 3));
+        // A finding is said from the message saved beside its English.
+        const said = (row, field) => say(row.i18n?.[field], row[field]);
         host.innerHTML = rows.map(row => `
           <div class="verdict verdict-${escapeHtml(row.verdict)}">
-            <span class="verdict-tag">${escapeHtml(row.verdict)}</span>
+            <span class="verdict-tag">${escapeHtml(VERDICT_WORDS[row.verdict]?.() ?? row.verdict)}</span>
             <span>${row.realm ? `<strong>${escapeHtml(row.realm)}</strong> — ` : ''}
-              ${escapeHtml(row.detail)}
+              ${escapeHtml(said(row, 'detail'))}
               ${row.remedy
-                ? `<em class="verdict-remedy">${escapeHtml(row.remedy)}</em>`
+                ? `<em class="verdict-remedy">${escapeHtml(said(row, 'remedy'))}</em>`
                 : ''}
             </span>
           </div>`).join('');
