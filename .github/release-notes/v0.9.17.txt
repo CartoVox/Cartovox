@@ -1777,6 +1777,27 @@ This note grows as the work lands.
   own toolbar, including Show the planet.
 - The World map's names still appear when a named sea or lake was saved with
   only its latitude and longitude.
+- Zooming into the World map stays sharp the whole way in. The finer ground
+  now comes in pieces that fill the screen, the middle first, fetched while
+  you zoom and pan rather than only once the map stops, so it is sharp
+  sooner and a pan brings in only the new ground. A view that used to stay
+  blurry until you zoomed in a little more (a Quick world between about 3x
+  and 5x) is sharpened too. While finer ground is coming, the last sharp
+  ground stays on screen and the new ground fades in over it, so the map
+  never drops back to blocks or blur, and the pieces blend into one another
+  without a line where they meet.
+- Zoomed very far in, the ground keeps getting finer, to sixteen times the
+  world's own grid instead of stopping at eight, and it is drawn at your
+  screen's real sharpness on Retina displays.
+- Zooming is smoother: on a Retina screen a zoom over a sharpened map runs
+  at about 55 frames a second, where it could drop to about 15.
+- The names of seas, rivers, ranges and peaks on the World map keep their
+  size while you zoom instead of swelling and shrinking back when the zoom
+  lands.
+- Natural colour, zoomed far in, shows its forests and grasslands as patches
+  rather than a grid of little squares.
+- A rare stretch of flat ground no longer makes the finer ground there (or
+  an HD region over it) wait for ever without appearing.
 
 ## Writing, lore and history
 
@@ -3393,3 +3414,8 @@ This note grows as the work lands.
   project backup opened elsewhere does not bring them along.
 - The full list, with what to do instead, is the Known limits page of the
   reference guide.
+- Zoom sharpening covers the ground maps (relief, biomes, temperature,
+  rainfall, Settlement and the land views). The realm, state and county
+  maps, the planet's winds, currents, storms and ice, and illustrated sheets
+  still soften when zoomed far in. Where two pieces of finer ground meet, a
+  small river can end at the edge.
