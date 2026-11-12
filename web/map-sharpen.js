@@ -415,7 +415,14 @@
         item.node.remove();
         item.labels?.remove();
       };
-      if (later) win.setTimeout(remove, FADE_MS + 40); else remove();
+      // A plate let go once the newer one has faded in over it stays a
+      // moment under it, marked as going.
+      if (later) {
+        item.node.dataset.leaving = '';
+        win.setTimeout(remove, FADE_MS + 40);
+      } else {
+        remove();
+      }
     }
 
     function hide(state, reason = '') {

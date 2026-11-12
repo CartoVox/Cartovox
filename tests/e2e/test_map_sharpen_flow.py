@@ -56,6 +56,10 @@ COVERS = """() => {
 
 STATS = "() => AtlasMapSharpen.instance.stats()"
 
+# The tiles shown and staying, by refinement and place.
+SHOWN_TILES = """() => [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate:not([data-leaving])')]
+  .map(plate => [plate.dataset.scale, plate.dataset.row, plate.dataset.column, plate.dataset.part || ''].join(':'))"""
+
 
 def _saved(world_dir):
     """Every saved file's hash, less the caches the map draws into and the
@@ -174,7 +178,9 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     assert page.evaluate('AtlasMapSharpen.instance.status().scale') >= 4
     assert deeper['plates'] > first['plates']
     assert page.evaluate(COVERS)
-    density = page.evaluate("""() => [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate')]
+    # A coarser-pixelled plate fetched ahead may still be fading out under
+    # its replacement: only the plates staying count.
+    density = page.evaluate("""() => [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate:not([data-leaving])')]
       .filter(plate => Number(plate.dataset.scale) === AtlasMapSharpen.instance.status().scale)
       .map(plate => Number(plate.dataset.pixels) / (plate.getBoundingClientRect().width * devicePixelRatio))""")
     assert density and min(density) > 0.6, density
@@ -183,8 +189,15 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
     assert page.evaluate(COVERS)
     # A pan to other ground asks for its tiles; a pan back finds the first
-    # ones kept.
-    _aim(page, 0.52, 0.45, zoom)
+    # ones kept. A phone's narrow view still holds a tile it is panned a
+    # little way off, so it pans on until the first tiles are off screen.
+    first_tiles = page.evaluate(SHOWN_TILES)
+    fx = 0.52
+    _aim(page, fx, 0.45, zoom)
+    while set(page.evaluate(SHOWN_TILES)) & set(first_tiles) and fx < 0.8:
+        fx += 0.08
+        _aim(page, fx, 0.45, zoom)
+    assert not set(page.evaluate(SHOWN_TILES)) & set(first_tiles)
     moved = page.evaluate(STATS)
     assert moved['plates'] > deeper['plates']
     _aim(page, 0.42, 0.45, zoom)
