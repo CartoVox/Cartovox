@@ -1644,7 +1644,8 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
                                       history=load_build_history()))
         except (TypeError, ValueError):
             estimate = None
-        return JsonResponse({"label": label, "current": current, "estimate": estimate,
+        return JsonResponse({"label": label, "i18n": {"label": label.message()},
+                             "current": current, "estimate": estimate,
                              "unchanged": label == revision_label(current, current),
                              "generator": world_generator_notice(world_dir)})
     manifest = load_manifest(world_dir) or {}
@@ -1665,7 +1666,7 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
         runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
         kind="erosion", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
-        started_response={"label": label,
+        started_response={"label": label, "i18n": {"label": label.message()},
                           "settings": overrides_for(settings)}))
 
 
@@ -1721,8 +1722,9 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
                                   history=load_build_history()))
     except (TypeError, ValueError):
         estimate = None
-    described = {"label": label, "changed": plan["changed"], "estimate": estimate,
-                 "keeps_terrain": keeps_terrain}
+    # The change's name with its message beside it (world/ui_text.py).
+    described = {"label": label, "i18n": {"label": label.message()}, "changed": plan["changed"],
+                 "estimate": estimate, "keeps_terrain": keeps_terrain}
     if body.get("preview"):
         return JsonResponse({**described,
                              "generator": world_generator_notice(world_dir)})
@@ -1789,7 +1791,8 @@ def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
                                   history=load_build_history()))
     except (TypeError, ValueError):
         estimate = None
-    described = {"label": label, "changed": plan["changed"], "estimate": estimate}
+    described = {"label": label, "i18n": {"label": label.message()}, "changed": plan["changed"],
+                 "estimate": estimate}
     if body.get("preview"):
         return JsonResponse({**described,
                              "generator": world_generator_notice(world_dir)})

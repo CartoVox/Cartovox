@@ -267,7 +267,7 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
     bad, _ = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/erosion-lab/accept",
                        {"settings": "loud"})
     assert bad.status == 400
-    with patch("world.erosion_lab.revision_label", return_value="Erosion x"), \
+    with patch("world.erosion_lab.revision_label", return_value=Text("Erosion x")), \
             patch("world.erosion_lab.overrides_for",
                   return_value={"erosion_strength": 2.0}):
         response, launcher = _dispatch(
@@ -298,6 +298,8 @@ def test_an_erosion_change_is_named_from_the_world_and_priced_before_it_runs(tmp
     assert preview.status == 200 and launcher.launches == []
     assert preview.body["current"]["passes"] == 3
     assert preview.body["label"] == "Erosion: river incision x1 → x2"
+    # The name's message rides beside it, for the reader's language.
+    assert preview.body["i18n"]["label"]["key"] == "Erosion: {changes}"
     assert preview.body["unchanged"] is False
     assert preview.body["estimate"]["text"]
     same, _ = _dispatch(tmp_path, path, {"settings": {"passes": 3}, "preview": True})
@@ -327,6 +329,7 @@ def test_a_climate_change_is_previewed_then_applied_as_a_whole_rebuild(tmp_path)
         tmp_path, path, {"changes": {"global_temperature_change_c": 5}, "preview": True})
     assert preview.status == 200 and launcher.launches == []
     assert preview.body["label"] == "Climate: global temperature +5 °C"
+    assert preview.body["i18n"]["label"]["key"] == "Climate: {changes}"
     changed = preview.body["changed"]["global_temperature_change_c"]
     assert (changed["field"], changed["from"], changed["to"]) == (
         "atmospheric_greenhouse_c", 0.0, 5.0)

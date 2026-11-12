@@ -1082,8 +1082,39 @@ def _number(value: Any) -> str:
     return f"{value:g}" if isinstance(value, (int, float)) else str(value)
 
 
+#: Each setting's name inside a restore point's name, lowercase as the
+#: name has it ("Climate: axial tilt 23° → 30°"): COMPARABLE's labels and
+#: the disc rings' (world/disc_worlds.py RING_CHANGES).
+_SETTING_WORDS = {
+    "axial_tilt_deg": Text("axial tilt"), "day_length_hours": Text("day length"),
+    "rotation_direction": Text("spin direction"), "year_length_days": Text("year length"),
+    "surface_pressure_bar": Text("surface pressure"), "solar_constant": Text("stellar flux"),
+    "orbital_eccentricity": Text("orbital eccentricity"),
+    "atmospheric_greenhouse_c": Text("greenhouse warming"),
+    "global_mean_precip_mm": Text("planetary rainfall"), "target_ice_fraction": Text("ice target"),
+    "climate_samples_per_year": Text("climate samples a year"),
+    "disc_warm": Text("the warmest ring"), "disc_band": Text("the warm band"),
+}
+#: Words a setting's value may be (a spin, a disc ring's place).
+_VALUE_WORDS = {"prograde", "retrograde", "toward the rim", "two-thirds of the way out",
+                "halfway out", "at the hub", "usual", "narrow", "wide"}
+
+
+def _value_text(value: Any, unit: str) -> Any:
+    """A setting's value with its unit, as a message where it has words."""
+    if unit == " days":
+        return Text("{count} days", count=_number(value))
+    if isinstance(value, str) and value in _VALUE_WORDS:
+        return Text(value)
+    return f"{_number(value)}{unit}"
+
+
 def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
-    """What a restore point is called: the change, not merely that one was made."""
+    """What a restore point is called: the change, not merely that one was made.
+
+    A message composed of its parts (world/ui_text.py), so the World panel's
+    history says it in the reader's language; its English is the name.
+    """
     parts = []
     for name, row in changed.items():
         unit = UNITS.get(name, "")
@@ -1091,13 +1122,14 @@ def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
             step = float(row.get("change") or 0.0)
             if name == RAINFALL_CHANGE:
                 step = round(step, 1)
-            what = "global temperature" if name == TEMPERATURE_CHANGE else "global rainfall"
-            parts.append(f"{what} {'+' if step >= 0 else '−'}"
-                         f"{_number(abs(step))}{unit}")
+            amount = f"{'+' if step >= 0 else '−'}{_number(abs(step))}{unit}"
+            parts.append(Text("global temperature {change}", change=amount) if name == TEMPERATURE_CHANGE
+                         else Text("global rainfall {change}", change=amount))
         else:
-            parts.append(f"{str(row['label']).lower()} {_number(row['from'])}{unit} "
-                         f"→ {_number(row['to'])}{unit}")
-    return "Climate: " + ", ".join(parts)
+            setting = _SETTING_WORDS.get(name) or str(row['label']).lower()
+            parts.append(Text("{setting} {before} → {after}", setting=setting,
+                              before=_value_text(row['from'], unit), after=_value_text(row['to'], unit)))
+    return Text("Climate: {changes}", changes=Joined(parts, ", "))
 
 
 def apply_plan(world_dir: str, changes: Mapping[str, Any]) -> Dict[str, Any]:

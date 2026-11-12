@@ -31,6 +31,9 @@
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     // A rebuild-across-generators notice (world/build_stamp.py), said from
     // the messages saved beside its English.
+    // The change's name ("Climate: global rainfall +10%"), said from the
+    // message the server sent beside it.
+    const changeName = data => globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.label, data.label) ?? data.label;
     const generatorLine = notice => {
       const said = globalThis.AtlasInterfaceLanguage?.sayAll?.(notice) ?? notice;
       return `${said.title}. ${said.detail || ''}`;
@@ -226,7 +229,7 @@
           if (!answer.ok) throw new Error(data.error || t('the rebuild could not be planned'));
           if (!current()) return;
           const description = [
-            `${data.label}.`,
+            `${changeName(data)}.`,
             data.keeps_terrain
               ? t('The terrain stays exactly as it is. The climate, rivers, lakes, biomes, soils and towns are solved again on it; places keep their names where they are still there, and the world as it is now stays in its history as a restore point.')
               : t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
@@ -245,12 +248,12 @@
           const result = await started.json();
           if (!started.ok) throw new Error(result.error || t('the rebuild could not start'));
           if (!current()) return;
-          if (status) status.textContent = t('Rebuilding: {label}.', { label: result.label });
+          if (status) status.textContent = t('Rebuilding: {label}.', { label: changeName(result) });
           review = null;
           renderReview();
-          startJob(worldId, { kind: 'climate', startText: result.label,
+          startJob(worldId, { kind: 'climate', startText: changeName(result),
             subtitle: t('Climate · rebuild'),
-            doneText: t('{label}. A restore point is in this world’s history.', { label: result.label }),
+            doneText: t('{label}. A restore point is in this world’s history.', { label: changeName(result) }),
             onComplete: job => {
               const made = job?.outputs?.climate_review;
               if (made) review = { worldId, data: made };

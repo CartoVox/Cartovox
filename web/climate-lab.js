@@ -63,6 +63,9 @@
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     // A rebuild-across-generators notice (world/build_stamp.py), said from
     // the messages saved beside its English.
+    // The change's name ("Climate: global rainfall +10%"), said from the
+    // message the server sent beside it.
+    const changeName = data => globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.label, data.label) ?? data.label;
     const generatorLine = notice => {
       const said = globalThis.AtlasInterfaceLanguage?.sayAll?.(notice) ?? notice;
       return `${said.title}. ${said.detail || ''}`;
@@ -431,7 +434,7 @@
           if (!response.ok) throw new Error(data.error || t('the rebuild could not be planned'));
           if (!currentWorld(version, applyVersion, worldId)) return;
           const description = [
-            `${data.label}.`,
+            `${changeName(data)}.`,
             t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
             // The rebuild's estimate, in the reader's language (its i18n sidecar).
             globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
@@ -450,10 +453,10 @@
           if (!started.ok) throw new Error(result.error || t('the rebuild could not start'));
           if (!currentWorld(version, applyVersion, worldId)) return;
           forgetComparison();
-          if (status) status.textContent = t('Rebuilding: {label}.', { label: result.label });
-          startJob(worldId, { kind: 'climate', startText: result.label,
+          if (status) status.textContent = t('Rebuilding: {label}.', { label: changeName(result) });
+          startJob(worldId, { kind: 'climate', startText: changeName(result),
             subtitle: t('Climate Lab · whole rebuild'),
-            doneText: t('{label}. A restore point is in this world’s history.', { label: result.label }),
+            doneText: t('{label}. A restore point is in this world’s history.', { label: changeName(result) }),
             onFailure: data => {
               if (currentWorld(version, applyVersion, worldId) && status) {
                 status.textContent = data?.error || t('The rebuild failed. Check the build window for details.');

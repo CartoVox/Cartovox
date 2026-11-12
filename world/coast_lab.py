@@ -1263,7 +1263,8 @@ def apply_plan(world_dir: str, settings: Mapping[str, Any]) -> Dict[str, Any]:
     cfg = _saved_config(world_dir)
     current = world_settings(cfg)
     cleaned = clean_settings(settings, current)
-    names = {"wear": "wave wear", "fjord_depth": "fjord depth"}
+    from .ui_text import Joined, Text
+    names = {"wear": Text("wave wear"), "fjord_depth": Text("fjord depth")}
     fields: Dict[str, float] = {}
     changed: Dict[str, Dict[str, Any]] = {}
     parts = []
@@ -1273,8 +1274,11 @@ def apply_plan(world_dir: str, settings: Mapping[str, Any]) -> Dict[str, Any]:
             continue
         fields[control["field"]] = cleaned[key]
         changed[key] = {"field": control["field"], "from": current[key], "to": cleaned[key]}
-        parts.append(f"{names[key]} {_shown(control, current[key])} → "
-                     f"{_shown(control, cleaned[key])}")
+        parts.append(Text("{setting} {before} → {after}", setting=names[key],
+                          before=_shown(control, current[key]), after=_shown(control, cleaned[key])))
     if not fields:
         raise ValueError("This world already has these coast settings.")
-    return {"fields": fields, "changed": changed, "label": "Coast: " + ", ".join(parts)}
+    # A message of its parts, so the World panel's history can say it in
+    # the reader's language (world/ui_text.py).
+    return {"fields": fields, "changed": changed,
+            "label": Text("Coast: {changes}", changes=Joined(parts, ", "))}

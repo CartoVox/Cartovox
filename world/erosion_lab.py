@@ -695,6 +695,13 @@ def _shown(control: Mapping[str, Any], value: float) -> str:
     return f"{int(value)}" if control["step"] == 1 else f"x{value:g}"
 
 
+#: Each control's name inside a restore point's name, lowercase as the name
+#: has it ("Erosion: river incision x1 → x1.5").
+_CONTROL_WORDS = {"passes": Text("rounds of erosion"), "fluvial": Text("river incision"),
+                  "hillslope": Text("slope creep"), "glacial": Text("glacial scour"),
+                  "age": Text("landscape age")}
+
+
 def revision_label(settings: Mapping[str, Any],
                    current: Optional[Mapping[str, Any]] = None) -> str:
     """A name that says what was changed, not merely that something was.
@@ -710,16 +717,19 @@ def revision_label(settings: Mapping[str, Any],
         was = base[control["id"]] if base is not None else control["default"]
         if value == was:
             continue
+        # A message of its parts, said in the reader's language in the
+        # World panel's history (world/ui_text.py).
+        setting = _CONTROL_WORDS.get(control["id"]) or control["label"].lower()
         if base is not None:
-            parts.append(f"{control['label'].lower()} {_shown(control, was)} → "
-                         f"{_shown(control, value)}")
+            parts.append(Text("{setting} {before} → {after}", setting=setting,
+                              before=_shown(control, was), after=_shown(control, value)))
         elif control["step"] == 1:
-            parts.append(f"{control['label'].lower()} {int(value)}")
+            parts.append(Text("{setting} {value}", setting=setting, value=str(int(value))))
         else:
-            parts.append(f"{control['label'].lower()} x{value:g}")
+            parts.append(Text("{setting} x{value}", setting=setting, value=f"{value:g}"))
     if not parts:
-        return "Erosion re-run at the world's own settings"
-    return "Erosion: " + ", ".join(parts)
+        return Text("Erosion re-run at the world's own settings")
+    return Text("Erosion: {changes}", changes=Joined(parts, ", "))
 
 
 def catalog() -> Dict[str, Any]:

@@ -31,6 +31,9 @@
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     // A rebuild-across-generators notice (world/build_stamp.py), said from
     // the messages saved beside its English.
+    // The change's name ("Climate: global rainfall +10%"), said from the
+    // message the server sent beside it.
+    const changeName = data => globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.label, data.label) ?? data.label;
     const generatorLine = notice => {
       const said = globalThis.AtlasInterfaceLanguage?.sayAll?.(notice) ?? notice;
       return `${said.title}. ${said.detail || ''}`;
@@ -691,7 +694,7 @@
           if (!response.ok) throw new Error(data.error || t('the rebuild could not be planned'));
           if (!currentWorld(version, applyVersion, worldId)) return;
           const description = [
-            `${data.label}.`,
+            `${changeName(data)}.`,
             t('The whole world is simulated again with these coast settings. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
             // The rebuild's estimate, in the reader's language (its i18n sidecar).
             globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
@@ -713,10 +716,10 @@
           // The rebuilt world's own settings are the tried ones: the next
           // open reads it afresh and starts from what happened.
           Object.assign(coast, { tried: null, mode: 'saved', settings: null });
-          setStatus(t('Rebuilding: {label}.', { label: result.label }));
-          startJob(worldId, { kind: 'coast', startText: result.label,
+          setStatus(t('Rebuilding: {label}.', { label: changeName(result) }));
+          startJob(worldId, { kind: 'coast', startText: changeName(result),
             subtitle: t('Coast Lab · whole rebuild'),
-            doneText: t('{label}. A restore point is in this world’s history.', { label: result.label }) });
+            doneText: t('{label}. A restore point is in this world’s history.', { label: changeName(result) }) });
         } catch (error) {
           if (currentWorld(version, applyVersion, worldId)) setStatus(error.message);
         }

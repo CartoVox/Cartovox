@@ -16,6 +16,9 @@
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     // A rebuild-across-generators notice (world/build_stamp.py), said from
     // the messages saved beside its English.
+    // The change's name ("Erosion: river incision x1 → x1.5"), said from
+    // the message the server sent beside it.
+    const changeName = data => globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.label, data.label) ?? data.label;
     const generatorLine = notice => {
       const said = globalThis.AtlasInterfaceLanguage?.sayAll?.(notice) ?? notice;
       return `${said.title}. ${said.detail || ''}`;
@@ -574,7 +577,7 @@
             if (!response.ok) throw new Error(data.error || t('the rebuild could not be planned'));
             if (!currentWorld(version, acceptVersion, worldId)) return;
             const description = [
-              `${data.label}.`,
+              `${changeName(data)}.`,
               t('The whole world is simulated again with these erosion settings: its terrain, then its climate, rivers, biomes, settlements and names. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
               globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
                 ?? (data.estimate?.text || ''),
@@ -602,11 +605,11 @@
           // The rebuilt world's own settings are these: the next open reads
           // them afresh.
           erosion.currentWorld = null;
-          status.textContent = t('Rebuilding: {label}. Everything downstream — climate, rivers, biomes, settlements, names — is rebuilt from the new terrain.', { label: data.label });
+          status.textContent = t('Rebuilding: {label}. Everything downstream — climate, rivers, biomes, settlements, names — is rebuilt from the new terrain.', { label: changeName(data) });
           if (startJob) {
-            startJob(worldId, { kind: 'erosion', startText: data.label,
+            startJob(worldId, { kind: 'erosion', startText: changeName(data),
               subtitle: t('Erosion Lab · whole rebuild'),
-              doneText: t('{label}. A restore point is in this world’s history.', { label: data.label }),
+              doneText: t('{label}. A restore point is in this world’s history.', { label: changeName(data) }),
               onFailure: failed => {
                 if (currentWorld(version, acceptVersion, worldId)) {
                   status.textContent = failed?.error || t('The rebuild failed. Check the build window for details.');
