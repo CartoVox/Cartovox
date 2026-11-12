@@ -53,6 +53,8 @@
     ['Civilization', 'People', 'Do settlements sit where people could actually live?'],
     ['Data integrity', 'Data', 'Are the saved fields whole and consistent?'],
   ]);
+  // A system's label as its message: "Plates" alone is the atlas's plates.
+  const SYSTEM_MESSAGES = Object.freeze({ Plates: 'Plates|tectonic' });
   /* On a disc there are no latitudes: its climate is laid in rings round
      the hub. */
   const DISC_QUESTIONS = Object.freeze({
@@ -62,7 +64,7 @@
   // Interface text and a health check's saved words in the reader's
   // language (web/interface-language.js, world/ui_text.py).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
-    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    ?? key.replace(/\|[a-z][a-z0-9-]*$/, '').replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
   const checkText = (check, field) => say(check?.i18n?.[field], check?.[field]);
 
@@ -214,8 +216,8 @@
       };
 
       const systems = groups.map(group => `<div class="advisor-system ${group.findings.length ? 'has-findings' : 'is-clear'}">
-          <div class="advisor-system-head" data-tip="${escapeHtml(group.question)}">
-            <strong>${escapeHtml(group.label)}</strong>
+          <div class="advisor-system-head" data-tip="${escapeHtml(t(group.question))}">
+            <strong>${escapeHtml(t(SYSTEM_MESSAGES[group.label] || group.label))}</strong>
             <span>${escapeHtml(group.findings.length ? t('{count} to review', { count: group.findings.length })
               : group.passed.length === 1 ? t('1 check agrees') : t('{count} checks agree', { count: group.passed.length }))}</span>
           </div>

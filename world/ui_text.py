@@ -21,6 +21,15 @@ import threading
 from typing import Any, Dict, Iterable, Mapping, Optional, Union
 
 _TOKEN = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*)\}")
+# A key may end in its context, "Plates|tectonic": one English word that
+# means two things has a message for each meaning, and its English is the
+# word without its context (web/interface-language.js has the same rule).
+_CONTEXT = re.compile(r"\|[a-z][a-z0-9-]*$")
+
+
+def plain(key: str) -> str:
+    """A message key's English: the key without its ``|context``."""
+    return _CONTEXT.sub("", key)
 
 
 class Text(str):
@@ -31,7 +40,7 @@ class Text(str):
 
     def __new__(cls, key: str, **values: Any) -> "Text":
         english = _TOKEN.sub(lambda match: str(values[match.group(1)]) if match.group(1) in values
-                             else match.group(0), key)
+                             else match.group(0), plain(key))
         text = super().__new__(cls, english)
         text.key, text.values = key, values
         return text
@@ -152,7 +161,7 @@ def english(value: Any) -> str:
     if isinstance(value, Mapping) and isinstance(value.get("key"), str):
         values = value.get("values") if isinstance(value.get("values"), Mapping) else {}
         return _TOKEN.sub(lambda match: english(values[match.group(1)]) if match.group(1) in values
-                          else match.group(0), value["key"])
+                          else match.group(0), plain(value["key"]))
     return "" if value is None else str(value)
 
 
@@ -199,7 +208,7 @@ def say(value: Any, code: str) -> str:
             return item.separator.join(said(part) for part in item.parts)
         if isinstance(item, Text):
             values = {name: said(part) for name, part in item.values.items()}
-            pattern = messages_in.get(item.key) or item.key
+            pattern = messages_in.get(item.key) or plain(item.key)
             return _TOKEN.sub(lambda match: values[match.group(1)] if match.group(1) in values
                               else match.group(0), pattern)
         return "" if item is None else str(item)

@@ -4613,7 +4613,7 @@ By world	Nach Welt	Par monde	Por mundo	Por mundo	Według świata
 By title	Nach Titel	Par titre	Por título	Por título	Według tytułu
 Bring your vault back	Hol deinen Vault zurück	Récupérez votre coffre	Recupera tu bóveda	Recupere o seu cofre	Przywróć swoje repozytorium
 Bring back	Zurückholen	Récupérer	Recuperar	Recuperar	Przywróć
-Sheet	Blatt	Planche	Lámina	Prancha	Plansza
+Sheet	Blatt	Feuille	Hoja	Folha	Arkusz
 Open in Atlas	Im Atlas öffnen	Ouvrir dans l’Atlas	Abrir en Atlas	Abrir no Atlas	Otwórz w Atlasie
 Open the world	Welt öffnen	Ouvrir le monde	Abrir el mundo	Abrir o mundo	Otwórz świat
 Make something of your world	Mach etwas aus deiner Welt	Faites quelque chose de votre monde	Haz algo con tu mundo	Faça algo com o seu mundo	Zrób coś ze swoim światem
@@ -26574,3 +26574,16 @@ large	groß	grand	grande	grande	duże
 vast	riesig	immense	vasto	vasto	ogromne
 A kind's name	Der Name einer Art	Le nom d’un type	El nombre de un tipo	O nome de um tipo	Nazwa rodzaju
 A deposit's name	Der Name einer Lagerstätte	Le nom d’un gisement	El nombre de un yacimiento	O nome de uma jazida	Nazwa złoża
+Plates|tectonic	Platten	Plaques	Placas	Placas	Płyty
+Motion|tectonic	Bewegung	Mouvement	Movimiento	Movimento	Ruch
+Plate|atlas	Tafel	Planche	Lámina	Prancha	Plansza
+Sheet|atlas	Tafel	Planche	Lámina	Prancha	Plansza
+Key|object	Schlüssel	Clé	Llave	Chave	Klucz
+Pin|history	Fixpunkt	Point fixe	Fijación	Fixação	Punkt stały
+Do the mountains, rifts and island arcs follow from the plate motions?	Folgen Gebirge, Gräben und Inselbögen aus den Plattenbewegungen?	Les montagnes, les rifts et les arcs insulaires découlent-ils des mouvements des plaques ?	¿Se siguen las montañas, los rifts y los arcos de islas de los movimientos de las placas?	As montanhas, os rifts e os arcos insulares decorrem dos movimentos das placas?	Czy góry, ryfty i łuki wysp wynikają z ruchów płyt?
+Is the relief consistent with its own history?	Passt das Relief zu seiner eigenen Geschichte?	Le relief est-il cohérent avec sa propre histoire ?	¿Es el relieve coherente con su propia historia?	O relevo é coerente com a sua própria história?	Czy rzeźba terenu zgadza się z własną historią?
+Do rivers run where the ground sends them, and do lakes sit where they can?	Fließen die Flüsse dorthin, wohin das Gelände sie schickt, und liegen die Seen dort, wo sie liegen können?	Les rivières coulent-elles là où le terrain les envoie, et les lacs se trouvent-ils là où ils le peuvent ?	¿Corren los ríos por donde los lleva el terreno y están los lagos donde pueden estar?	Os rios correm para onde o terreno os leva, e os lagos ficam onde podem ficar?	Czy rzeki płyną tam, dokąd kieruje je teren, a jeziora leżą tam, gdzie mogą?
+Do temperature, rainfall and wind agree with latitude, altitude and the sea?	Passen Temperatur, Niederschlag und Wind zu Breite, Höhe und Meer?	La température, les pluies et le vent concordent-ils avec la latitude, l’altitude et la mer ?	¿Concuerdan la temperatura, la lluvia y el viento con la latitud, la altitud y el mar?	A temperatura, a chuva e o vento condizem com a latitude, a altitude e o mar?	Czy temperatura, opady i wiatr zgadzają się z szerokością geograficzną, wysokością i morzem?
+Do the biomes fit the climate under them?	Passen die Biome zum Klima unter ihnen?	Les biomes correspondent-ils au climat qui les porte ?	¿Encajan los biomas con el clima que los sostiene?	Os biomas condizem com o clima que os sustenta?	Czy biomy pasują do klimatu, który je kształtuje?
+Do settlements sit where people could actually live?	Liegen die Siedlungen dort, wo Menschen wirklich leben könnten?	Les localités se trouvent-elles là où des gens pourraient vraiment vivre ?	¿Están los asentamientos donde la gente podría vivir de verdad?	As povoações ficam onde as pessoas poderiam realmente viver?	Czy osady leżą tam, gdzie ludzie naprawdę mogliby żyć?
+Are the saved fields whole and consistent?	Sind die gespeicherten Felder vollständig und stimmig?	Les champs enregistrés sont-ils complets et cohérents ?	¿Están los campos guardados completos y son coherentes?	Os campos guardados estão completos e coerentes?	Czy zapisane pola są kompletne i spójne?

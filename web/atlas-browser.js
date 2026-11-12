@@ -18,7 +18,7 @@
   function create(context = {}) {
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
-      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      ?? String(key).replace(/\|[a-z][a-z0-9-]*$/, '').replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const doc = context.document || {};
     const win = context.window || {};
     const state = context.state || {};
@@ -1091,7 +1091,7 @@
         };
         image.src = url;
       }
-      if (titleNode) titleNode.textContent = title || t('Plate');
+      if (titleNode) titleNode.textContent = title || t('Plate|atlas');
       if (kindNode) kindNode.textContent = KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : kind || '';
       if (fullLink) {
         fullLink.href = url;

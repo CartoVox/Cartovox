@@ -247,7 +247,8 @@
       const temperature = context.temperature || (value => `${Math.round(value)} °C`);
       const warn = context.warn || (() => {});
       const say = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
-        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+        ?? key.replace(/\|[a-z][a-z0-9-]*$/, '')
+          .replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const byId = id => doc.getElementById?.(id) || null;
       const owned = [];
       const listen = (target, type, handler) => {
@@ -599,7 +600,7 @@
 
       /* The frame said in words: which drawing, of which era. */
       const VIEW_NAMES = { climate: 'Climate', 'rock-age': 'Rock age', elevation: 'Height',
-        plates: 'Plates', 'shaped-by': 'Last shaped by', fossils: 'Fossils', ores: 'Ore belts' };
+        plates: 'Plates|tectonic', 'shaped-by': 'Last shaped by', fossils: 'Fossils', ores: 'Ore belts' };
       function describeFrame() {
         const image = frame();
         const snapshot = history?.snapshots?.[index];

@@ -21,6 +21,15 @@ LANGUAGES=('en','de','fr','es','pt','pl')
 LEAF=re.compile(r'<(h[1-6]|legend|label|summary|button|span|option|a|small|strong|p)(\s[^>]*|)>([^<>]*)</\1>',re.S)
 ATTR=re.compile(r'\b(aria-label|title|placeholder)="([^"]*)"')
 TOKENS=re.compile(r'\{([A-Za-z][A-Za-z0-9_]*)\}')
+# One English word with two meanings has a message for each, its key ending
+# in the meaning's context: "Plates|tectonic" (web/interface-language.js,
+# world/ui_text.py and docs/localisation-glossary.md).
+CONTEXT=re.compile(r'\|[a-z][a-z0-9-]*$')
+
+
+def plain(key):
+    """A key's English: the key without its |context."""
+    return CONTEXT.sub('',key)
 
 
 def utf16_units(text):
@@ -61,6 +70,9 @@ def catalogs(source_bytes=None):
             validate_row(row)
             if row[0] in result['en']:raise ValueError('Duplicate locale message: '+repr(row[0]))
             for language,text in zip(LANGUAGES,row):result[language][row[0]]=text
+            # A key with its context ("Plates|tectonic") reads in English
+            # as the word alone.
+            result['en'][row[0]]=plain(row[0])
     if len(result["en"])>40000:raise ValueError('Interface language catalog is too large')
     # Validate every locale before a normal build writes its first file.
     for language,messages in result.items():catalog_body(language,messages)
@@ -164,7 +176,7 @@ def review_packet(values, output):
     for language in LANGUAGES[1:]:
         rows=[]
         for key,text in sorted(values[language].items()):
-            rows.append({'key':key,'translation':text,'unchanged_from_english':text==key,
+            rows.append({'key':key,'translation':text,'unchanged_from_english':text==plain(key),
                 'source_references':sorted(contexts[key]),'review_status':'unreviewed',
                 'review_comment':'','entry_sha256':hashlib.sha256(
                     json.dumps([language,key,text],ensure_ascii=False).encode('utf-8')).hexdigest()})

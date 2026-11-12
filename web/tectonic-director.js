@@ -13,7 +13,7 @@
     const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
     // The plate map's words in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
-      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      ?? key.replace(/\|[a-z][a-z0-9-]*$/, '').replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     const APPLIED_STORE = 'cartovox.tectonicIntent';
     const DRAFT_STORE = 'cartovox.tectonicIntentDraft';
@@ -1362,18 +1362,17 @@
         pending.className = 'director-pending-changes';
         pending.setAttribute('role', 'status');
         host.appendChild(pending);
-        const labels = { cratons: 'Shields', plates: 'Plates', margins: 'Margins',
-          hotspots: 'Hotspots', motion: 'Motion', audit: 'Conflicts' };
+        // "Plates" and "Motion" alone are the atlas plates and animation;
+        // these tabs name their tectonic meaning.
+        const labels = { cratons: 'Shields', plates: 'Plates|tectonic', margins: 'Margins',
+          hotspots: 'Hotspots', motion: 'Motion|tectonic', audit: 'Conflicts' };
         catalog.stages.forEach((stage) => {
           const toggle = doc.createElement('button');
           toggle.type = 'button';
           toggle.className = 'director-stage-toggle';
           toggle.id = `director-stage-toggle-${stage.id}`;
           toggle.dataset.directorStage = stage.id;
-          // 'Plates' and 'Motion' already mean atlas plates and animation in the
-          // catalogue, so those two tabs keep their English names.
-          const tabLabel = labels[stage.id] || stage.label;
-          toggle.textContent = stage.id === 'plates' || stage.id === 'motion' ? tabLabel : t(tabLabel);
+          toggle.textContent = t(labels[stage.id] || stage.label);
           toggle.setAttribute('aria-controls', `director-stage-${stage.id}${
             stage.id === 'audit' ? ' director-problems' : ''}`);
           listenRendered(toggle, 'click', () => openStage(
@@ -1792,7 +1791,7 @@
               ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}
             </details>` : ''}
           <dl class="director-world-facts">
-            ${plates.length ? `<div><dt>${escapeHtml(t('Plates'))}</dt><dd>${plates.length}</dd></div>` : ''}
+            ${plates.length ? `<div><dt>${escapeHtml(t('Plates|tectonic'))}</dt><dd>${plates.length}</dd></div>` : ''}
             ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],
               ['n_cratons', 'Old continental cores asked for'], ['n_hotspots', 'Hotspots asked for']]
               .filter(([key]) => finite(settings[key])).map(([key, label]) =>

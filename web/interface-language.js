@@ -18,8 +18,13 @@
     }
     return Object.freeze(messages);
   }
+  // A key may end in its context, "Plates|tectonic": one English word that
+  // means two things has a message for each meaning, and the English shown
+  // is the word without its context (docs/localisation-glossary.md).
+  const CONTEXT=/\|[a-z][a-z0-9-]*$/;
+  const english=key=>String(key).replace(CONTEXT,'');
   function message(messages,key,values={}) {
-    const text=Object.hasOwn(messages,key)?messages[key]:key;
+    const text=Object.hasOwn(messages,key)?messages[key]:english(key);
     return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
   }
   function install(win) {
@@ -37,7 +42,7 @@
       let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
       const original=element.getAttribute('data-i18n') || trimmed;
       let key=record.text?.key || original;
-      if(record.text && current!==record.text.applied && trimmed!==key) {
+      if(record.text && current!==record.text.applied && trimmed!==english(key)) {
         if(Object.hasOwn(messages,trimmed)) key=trimmed;
         else if([...history.values()].some(values=>values[original]===trimmed)) key=original;
         else return; // Never replace a new author/data value.
@@ -207,5 +212,5 @@
     }
     return out;
   }
-  return Object.freeze({LANGUAGES,normalize,catalog,message,install,t,say,sayAll});
+  return Object.freeze({LANGUAGES,normalize,catalog,message,english,install,t,say,sayAll});
 }));

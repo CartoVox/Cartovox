@@ -166,6 +166,24 @@ def test_missing_messages_and_invalid_choices_fall_back_without_mutating_names()
                        normalized=['fr','en','en','en'],rejected=True)
 
 
+def test_a_key_with_its_context_reads_as_the_word_alone_in_english():
+    # "Plates" (atlas) and "Plates|tectonic" are two messages; English shows
+    # "Plates" for both, a '|' inside a sentence is not a context.
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const de=ui.catalog({locale:'de',messages:{'Plates':'Tafeln','Plates|tectonic':'Platten'}},'de');
+      process.stdout.write(JSON.stringify([ui.t('Plates|tectonic'),ui.message(de,'Plates|tectonic'),
+        ui.message(de,'Plates'),ui.message({},'Open {name}|atlas',{name:'X'}),
+        ui.english('Maps use ![[map.png|Caption]].')]));
+    """)
+    assert result==['Plates','Platten','Tafeln','Open X','Maps use ![[map.png|Caption]].']
+    from world.ui_text import Text, english, say
+    assert str(Text('Plates|tectonic'))=='Plates' and english(Text('Plates|tectonic').message())=='Plates'
+    assert say(Text('Plates|tectonic'),'de')=='Platten' and say(Text('Plates'),'de')=='Tafeln'
+    values=language_tool().catalogs()
+    assert values['en']['Plates|tectonic']=='Plates' and values['de']['Plates|tectonic']!=values['de']['Plates']
+
+
 def test_catalog_build_is_reproducible_and_marker_keeps_interpolated_author_data():
     spec=importlib.util.spec_from_file_location('languages',ROOT/'tools/update_interface_languages.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)

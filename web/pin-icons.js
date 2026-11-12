@@ -10,7 +10,7 @@
   if (root) root.AtlasPinIcons = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function pinIconsModule() {
   'use strict';
-  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key.replace(/\|[a-z][a-z0-9-]*$/, '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
@@ -76,12 +76,15 @@
     return /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? String(value).toLowerCase() : '';
   }
 
+  // An icon's label as its message: "Key" alone is a map's key.
+  const MESSAGES = Object.freeze({ Key: 'Key|object' });
+
   /* A row of icon choices as radio buttons named ``name``, the first one
      "no icon" (the category's own symbol), with a colour picker after it. */
   function pickerMarkup(name, chosen = '', colour = '') {
-    const option = (id, label, inner) => `<label class="pin-icon-choice" title="${escape(t(label))}">`
+    const option = (id, label, inner) => `<label class="pin-icon-choice" title="${escape(t(MESSAGES[label] || label))}">`
       + `<input type="radio" name="${escape(name)}" value="${escape(id)}"${id === (chosen || '') ? ' checked' : ''}`
-      + ` aria-label="${escape(t(label))}"><svg viewBox="-6 -6 12 12" aria-hidden="true">${inner}</svg></label>`;
+      + ` aria-label="${escape(t(MESSAGES[label] || label))}"><svg viewBox="-6 -6 12 12" aria-hidden="true">${inner}</svg></label>`;
     return `<div class="pin-icon-picker" role="radiogroup" aria-label="${escape(t('Pin icon'))}">`
       + option('', 'Category symbol', '<circle r="2"/>')
       + ICONS.map(([id, label]) => option(id, label, glyph(id))).join('')

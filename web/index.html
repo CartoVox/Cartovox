@@ -1548,7 +1548,7 @@
                       <button type="button" class="director-map-tool" data-director-map-tool="craton"
                               aria-pressed="false" data-i18n="Add shield">Add shield</button>
                       <button type="button" class="director-map-tool" data-director-map-tool="motion"
-                              aria-pressed="false" data-i18n="Motion">Motion</button>
+                              aria-pressed="false" data-i18n="Motion|tectonic">Motion</button>
                       <button type="button" class="director-map-tool" data-director-map-tool="margin"
                               aria-pressed="false" data-i18n="Margin">Margin</button>
                       <select id="director-map-margin-kind" aria-label="New margin kind" data-i18n-attrs="aria-label">
@@ -2761,7 +2761,7 @@
                   <button type="button" class="pill-btn" role="radio" data-history-view="climate" aria-checked="true" data-i18n="Climate">Climate</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="rock-age" aria-checked="false" data-i18n="Rock age">Rock age</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="elevation" aria-checked="false" data-i18n="Height">Height</button>
-                  <button type="button" class="pill-btn" role="radio" data-history-view="plates" aria-checked="false" data-i18n="Plates">Plates</button>
+                  <button type="button" class="pill-btn" role="radio" data-history-view="plates" aria-checked="false" data-i18n="Plates|tectonic">Plates</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="shaped-by" aria-checked="false" data-i18n="Last shaped by">Last shaped by</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="fossils" aria-checked="false" data-i18n="Fossils">Fossils</button>
                   <button type="button" class="pill-btn" role="radio" data-history-view="ores" aria-checked="false" data-i18n="Ore belts">Ore belts</button>
@@ -2811,7 +2811,7 @@
                 <p class="side-note" data-i18n="Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
                 <div class="animation-export-options">
                   <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
-                  <label data-i18n="Map">Map <select id="history-animation-export-view"><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates">Plates</option><option value="shaped-by" data-i18n="Last shaped by">Last shaped by</option><option value="fossils" data-i18n="Fossils">Fossils</option><option value="ores" data-i18n="Ore belts">Ore belts</option></select></label>
+                  <label data-i18n="Map">Map <select id="history-animation-export-view"><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates|tectonic">Plates</option><option value="shaped-by" data-i18n="Last shaped by">Last shaped by</option><option value="fossils" data-i18n="Fossils">Fossils</option><option value="ores" data-i18n="Ore belts">Ore belts</option></select></label>
                   <label data-i18n="Width">Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label data-i18n="Frames">Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
                   <label data-i18n="Frames / second">Frames / second <input id="history-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
@@ -6971,7 +6971,7 @@
                   <summary data-i18n="Pins · facts every run must keep">Pins · facts every run must keep</summary>
                   <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
                   <div id="chronicle-pin-form" class="chronicle-pin-form">
-                    <label class="travel-field"><span data-i18n="Pin">Pin</span><select id="chronicle-pin-kind"></select></label>
+                    <label class="travel-field"><span data-i18n="Pin|history">Pin</span><select id="chronicle-pin-kind"></select></label>
                     <label class="travel-field" data-pin-field="realm"><span data-i18n="Realm">Realm</span><select id="chronicle-pin-realm"></select></label>
                     <label class="travel-field" data-pin-field="other"><span data-i18n="Other realm">Other realm</span><select id="chronicle-pin-other"></select></label>
                     <label class="travel-field" data-pin-field="settlement"><span data-i18n="Settlement">Settlement</span><select id="chronicle-pin-settlement"></select></label>
@@ -8474,7 +8474,7 @@
       <dialog id="gallery-lightbox" class="gallery-lightbox" aria-labelledby="gallery-lightbox-title">
         <div class="gallery-lightbox-head">
           <div>
-            <h2 id="gallery-lightbox-title" data-i18n="Sheet">Sheet</h2>
+            <h2 id="gallery-lightbox-title" data-i18n="Sheet|atlas">Sheet</h2>
             <p id="gallery-lightbox-meta" class="gallery-lightbox-meta"></p>
           </div>
           <button id="btn-gallery-close" type="button" class="icon-btn" data-panel-close aria-label="Close sheet viewer" data-i18n-attrs="aria-label">&times;</button>

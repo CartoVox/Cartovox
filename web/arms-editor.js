@@ -22,14 +22,13 @@
     'per chevron': 'Per chevron', 'per saltire': 'Per saltire', plain: 'Plain field',
   };
   const tr = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
-    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    ?? key.replace(/\|[a-z][a-z0-9-]*$/, '')
+      .replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const LINE_LABELS = {plain: 'Straight line', wavy: 'Wavy line'};
-  // "Key" in the catalogue is a map's legend, so the key charge keeps its English name.
-  const UNTRANSLATED = new Set(['key']);
-  const titled = (value) => {
-    const english = LABELS[value] || String(value).charAt(0).toUpperCase() + String(value).slice(1);
-    return UNTRANSLATED.has(value) ? english : tr(english);
-  };
+  // "Key" alone is a map's key; the charge is the object.
+  const MESSAGES = {key: 'Key|object'};
+  const titled = (value) => tr(MESSAGES[value]
+    || LABELS[value] || String(value).charAt(0).toUpperCase() + String(value).slice(1));
 
   /* The design the controls describe, in world/heraldry.py's shape. */
   function specFrom(values) {
