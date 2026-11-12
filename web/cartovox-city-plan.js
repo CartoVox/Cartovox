@@ -691,6 +691,10 @@ function harbourWorks(field,site,population,port){
  * heading_rad, shelter, body, span, mole_m, moles, quays, piers, light}], the shape the
  * painter reads; moles, quays and piers are lists of polylines.
  */
+/* How often harbour sites are read along the shore again (metres), how much more
+   sheltered (0 to 1) a site so found must be, and how far apart harbours stand. */
+const HARBOUR_STEP_M=120,HARBOUR_SPACING_M=600,HARBOUR_BETTER=.025;
+
 function planHarbours(field,grid,foot,population,port=false){
  if(!field.water.some(b=>b.kind==='sea'||b.kind==='lake'))return [];
  // Within a few cells of the built ground, and at least 60 m: a river's mouth, where a
@@ -710,7 +714,20 @@ function planHarbours(field,grid,foot,population,port=false){
  // Every site along the shore, the most sheltered first, then those by the town: on a
  // long coast the forty most sheltered were all kilometres off, and a port of 9,000 at a
  // river's mouth had no harbour.
- const sites=harbourSites(field,{count:400}).filter(site=>near(site.shore)).slice(0,want);
+ // The shore read again every HARBOUR_STEP_M, not only 600 m apart: along a fjord's head
+ // the one site read there stood at the corner where the drawn shore turned, at the town's
+ // far edge, and the head's own middle, clearly the more sheltered, was never weighed. A
+ // site found so is taken only when it is clearly better (HARBOUR_BETTER); on an open
+ // coast every reading ties and the harbour stays where it was. Harbours stand
+ // HARBOUR_SPACING_M apart.
+ const coarse=harbourSites(field,{count:400}).filter(site=>near(site.shore));
+ const fine=harbourSites(field,{count:400,spacing:HARBOUR_STEP_M}).filter(site=>near(site.shore));
+ const better=fine.length>0&&(!coarse.length||fine[0].shelter>=coarse[0].shelter+HARBOUR_BETTER);
+ const sites=[];
+ for(const site of better?[fine[0],...coarse]:coarse){
+  if(sites.length>=want)break;
+  if(!sites.some(s=>Det.hypot(s.water[0]-site.water[0],s.water[1]-site.water[1])<HARBOUR_SPACING_M))sites.push(site);
+ }
  return sites.map((site,k)=>({id:`harbour-${k+1}`,point:[round2(site.water[0]),round2(site.water[1])],shore:[round2(site.shore[0]),round2(site.shore[1])],
   heading_rad:Math.round(site.heading_rad*1000)/1000,shelter:site.shelter,body:site.body,...harbourWorks(field,site,population,port)}));
 }

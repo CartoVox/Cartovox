@@ -229,6 +229,23 @@ out({harbours:made.header.plan.harbours.length,moles:made.header.plan.harbours.f
     assert 'docks' in result['types']
 
 
+def test_a_fjord_ports_harbour_lies_at_the_head_of_its_fjord():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:71,settlement:{name:'Skarvik',population:4000,port:true,temple:true,plaza:true,trade:true,roadBearings:[0]}},
+ intent:{terrainEdits:[
+  {op:'water',kind:'sea',polygon:[[-260,-120],[260,-160],[330,600],[420,1600],[600,3200],[-500,3200],[-330,1600],[-300,600]]},
+  {op:'ridge',line:[[-900,-1400],[-800,0],[-850,1600],[-1000,3200]],radius:520,amount_m:420},
+  {op:'ridge',line:[[900,-1400],[820,0],[900,1600],[1100,3200]],radius:520,amount_m:460}]}});
+out({harbours:made.header.plan.harbours.map(h=>({shore:h.shore,shelter:h.shelter})),placed:made.header.population.placed});
+""")
+    # Walk: a fjord port of 4,000 had its harbour at the corner where the drawn head of the
+    # fjord turned, 300 m from its market at the town's far edge: the shore was read for
+    # harbours only every 600 m. The head's middle, more sheltered, has it now.
+    h = result['harbours'][0]
+    assert abs(h['shore'][0]) < 120 and h['shore'][1] < 0 and h['shelter'] >= 0.94, result
+    assert result['placed'] == 4000
+
+
 def test_a_capital_port_has_a_walled_basin_with_piers_a_lighthouse_and_warehouses():
     """A coastal capital of 80,000's harbour was two moles 90 m out from its shore, read as
     two short jetties: no quays along its basin, no piers, no light and houses down to the
