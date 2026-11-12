@@ -801,6 +801,49 @@
     };
     /* Pages read in this world, newest first; kept while the app is open. */
     const HISTORY_LENGTH = 10;
+    /* Pages the author pinned in each world's Compendium, as Kanka's and
+       Obsidian's bookmarks keep the pages a game master returns to. */
+    const PINS_KEY = 'cartovox.compendiumPins.v1';
+    const MAX_PINS = 24;
+
+    function pinStore() {
+      try {
+        const value = JSON.parse((context.window || globalThis).localStorage?.getItem(PINS_KEY) || '{}');
+        return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function pinsFor(worldId) {
+      const rows = worldId ? pinStore()[worldId] : null;
+      return Array.isArray(rows) ? rows.filter(row => typeof row?.id === 'string' && typeof row.name === 'string') : [];
+    }
+
+    function togglePin(dossier) {
+      if (!view.worldId || !dossier?.id) return;
+      const rows = pinsFor(view.worldId);
+      const pinned = rows.some(row => row.id === dossier.id);
+      const kept = pinned ? rows.filter(row => row.id !== dossier.id)
+        : [...rows, { id: dossier.id, name: dossier.name || dossier.id, kind_label: dossier.kind_label || '' }].slice(-MAX_PINS);
+      const store = pinStore();
+      if (kept.length) store[view.worldId] = kept;
+      else delete store[view.worldId];
+      try {
+        (context.window || globalThis).localStorage?.setItem(PINS_KEY, JSON.stringify(store));
+      } catch (_) { /* A browser without storage keeps no pins. */ }
+      render();
+      announce('completed', pinned ? t('Page unpinned') : t('Page pinned'),
+        pinned ? t('{name} is unpinned.', { name: dossier.name || '' })
+          : t('{name} is pinned to the Compendium’s front page.', { name: dossier.name || '' }));
+    }
+
+    function pinsHtml(attribute = 'data-gazetteer-id=') {
+      const rows = pinsFor(view.worldId);
+      if (!rows.length) return '';
+      return `<section class="gazetteer-history gazetteer-pins"><h4>${escapeHtml(t('Pinned pages'))}</h4><div class="ms-chips">${rows.map(row =>
+        `<button type="button" class="ms-chip" ${attribute}"${escapeHtml(row.id)}">${escapeHtml(row.name)}${row.kind_label ? `<small>${escapeHtml(t(row.kind_label))}</small>` : ''}</button>`).join('')}</div></section>`;
+    }
     /* A link's hover card: the entry it names, then its dossier's first
        facts once read (dossiers are kept per world for the next hover). */
     const preview = { timer: 0, node: null, card: null, id: '', dossiers: new Map(), cards: new Map(), cardsKey: '' };
@@ -1083,6 +1126,7 @@
       const more = [
         dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
+        view.worldId ? `<button type="button" ${item} data-gazetteer-action="pin" title="${escapeHtml(t('Pinned pages are listed on the Compendium’s front page'))}">${escapeHtml(pinsFor(view.worldId).some(row => row.id === dossier.id) ? t('Unpin this page') : t('Pin this page'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
         `<button type="button" ${item} data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>`,
         /^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" ${item} data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : '',
@@ -1333,7 +1377,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="random"${view.index?.entries?.length ? '' : ' disabled'}>${escapeHtml(t('Random page'))}</button>
           </div>
           ${!dossier && !view.loading && !view.error && !view.kind && !view.query.trim() && !view.group
-            ? `${draw.historyHtml(view.history)}${draw.kindsHtml(view.index?.kinds)}` : ''}
+            ? `${pinsHtml()}${draw.historyHtml(view.history)}${draw.kindsHtml(view.index?.kinds)}` : ''}
           <ul id="gazetteer-results" class="manuscript-side-results"></ul>
         </div>`];
       if (view.loading) {
@@ -1454,6 +1498,7 @@
         const kind = action.dataset.gazetteerAction;
         if (kind === 'copy') copyBrief();
         else if (kind === 'make-rumours') makeRumours(action);
+        else if (kind === 'pin') togglePin(view.dossier);
         else if (kind === 'print') printArticle();
         else if (kind === 'print-list') printList();
         else if (kind === 'print-kind') printKind(action);
@@ -1775,7 +1820,7 @@
         .sort((a, b) => b.count - a.count).slice(0, 8);
       const browse = `<section class="compendium-home-browse"><h3>${escapeHtml(t('Browse'))}</h3><div class="ms-chips">${shelves.map(kind =>
         `<button type="button" class="ms-chip" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(kind.count))}</small></button>`).join('')}
-        <button type="button" class="ms-chip" data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
+        <button type="button" class="ms-chip" data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${pinsHtml('data-compendium-open=')}${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
       return `${map}<div class="compendium-home-side">${featuredHtml}${recent}${browse}</div>`;
     }
 

@@ -2,8 +2,9 @@
 page that rolls on its own rumours table.
 
 The secret block is written from the composer, kept apart on the page and
-counted on its card; sharing the page says what the players get. The realm
-makes a rumours table from its page and rolls on it there.
+counted on its card; sharing the page says what the players get, and a pinned
+page waits on the gazetteer's front page. The realm makes a rumours table from
+its page and rolls on it there.
 """
 import re
 
@@ -53,8 +54,16 @@ def test_a_secret_stays_the_authors_and_a_realm_rolls_its_rumours(atlas_page):
     expect(secrets).to_contain_text("The guildmaster sells the short weights.")
     expect(article.locator('[data-ms-section="lore-text"]')).not_to_contain_text("guildmaster")
 
-    # A realm makes a rumours table from its page and rolls on it there.
+    # Pinned, it waits on the gazetteer's front page.
+    page.locator("#gazetteer-more-button").click()
+    page.get_by_role("menuitem", name="Pin this page", exact=True).click()
+    page.locator("#gazetteer-more-button").click()
+    expect(page.get_by_role("menuitem", name="Unpin this page", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
     article.locator(".gazetteer-crumbs").get_by_role("button", name="Gazetteer", exact=True).click()
+    expect(page.locator(".gazetteer-pins")).to_contain_text("The Salt Guild")
+
+    # A realm makes a rumours table from its page and rolls on it there.
     kind = page.locator('.gazetteer-kinds .gazetteer-kind[data-gazetteer-kind="realms"]')
     kind.wait_for(state="visible")
     kind.click()

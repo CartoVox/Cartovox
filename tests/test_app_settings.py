@@ -225,6 +225,9 @@ STATE_OWNERSHIP = {
         "geologic-history.js", RETAIN, "reconnection to an authored history generation job"),
     "cartovox.travelMapView": (
         "travel.js", RETAIN, "chosen map for an authored travel draft"),
+    "cartovox.compendiumPins.v1": (
+        "gazetteer.js", RETAIN, "pages the author pinned in each world's Compendium, "
+        "their own bookmarks rather than how the app looks"),
     "fantasymap.planetProfile": (
         "planet-classification.js", CLEAR,
         "planet selected for the authored brief. " + CREATE_REMEMBERED),

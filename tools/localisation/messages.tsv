@@ -27460,3 +27460,11 @@ A shared page goes into each campaign’s player vault, without its secrets	Eine
 {title} is kept from players.	{title} bleibt den Spielern verborgen.	{title} est cachée aux joueurs.	{title} queda oculta a los jugadores.	{title} fica escondida dos jogadores.	{title}: ukryto przed graczami.
 Add a secret	Geheimnis hinzufügen	Ajouter un secret	Añadir un secreto	Adicionar um segredo	Dodaj sekret
 A block only you see: players and readers never get it	Ein Block, den nur du siehst: Spieler und Leser bekommen ihn nie	Un bloc que vous seul voyez : ni les joueurs ni les lecteurs ne le reçoivent	Un bloque que solo tú ves: ni los jugadores ni los lectores lo reciben	Um bloco que só você vê: jogadores e leitores nunca o recebem	Blok widoczny tylko dla ciebie: gracze i czytelnicy nigdy go nie dostają
+Page unpinned	Seite gelöst	Page désépinglée	Página desfijada	Página desafixada	Strona odpięta
+Page pinned	Seite angeheftet	Page épinglée	Página fijada	Página afixada	Strona przypięta
+{name} is unpinned.	{name} ist nicht mehr angeheftet.	{name} n’est plus épinglée.	{name} ya no está fijada.	{name} já não está afixada.	{name}: odpięto.
+{name} is pinned to the Compendium’s front page.	{name} ist auf der Startseite des Kompendiums angeheftet.	{name} est épinglée sur la page d’accueil du Compendium.	{name} está fijada en la portada del Compendio.	{name} está afixada na página inicial do Compêndio.	{name}: przypięto na stronie głównej Kompendium.
+Pinned pages	Angeheftete Seiten	Pages épinglées	Páginas fijadas	Páginas afixadas	Przypięte strony
+Pinned pages are listed on the Compendium’s front page	Angeheftete Seiten stehen auf der Startseite des Kompendiums	Les pages épinglées figurent sur la page d’accueil du Compendium	Las páginas fijadas aparecen en la portada del Compendio	As páginas afixadas aparecem na página inicial do Compêndio	Przypięte strony są wymienione na stronie głównej Kompendium
+Unpin this page	Diese Seite lösen	Désépingler cette page	Desfijar esta página	Desafixar esta página	Odepnij tę stronę
+Pin this page	Diese Seite anheften	Épingler cette page	Fijar esta página	Afixar esta página	Przypnij tę stronę
