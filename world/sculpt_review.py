@@ -13,6 +13,7 @@ from .generation_quality import tier_for_grid
 from .local_regeneration import review_boundary
 from .region_briefs import terrain_operations
 from .build_stamp import world_generator_notice
+from .ui_text import Text
 
 
 def _revision(world_dir):
@@ -59,7 +60,9 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
         old = {op["id"]: op for op in built[bucket]}
         new = {op["id"]: op for op in effective[bucket]}
         if len(new) != len(effective[bucket]):
-            raise ValueError("Review requires unique edit identities")
+            raise ValueError(Text(
+                "Two of your edits are saved under the same name, so the review "
+                "cannot tell them apart. Undo the latest edit and review again."))
         for key in sorted(old.keys() | new.keys()):
             if key not in old:
                 counts["added"] += 1
