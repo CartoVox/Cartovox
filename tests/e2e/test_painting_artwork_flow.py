@@ -111,7 +111,7 @@ def test_scatter_own_artwork_follow_the_look_and_export_paint_as_svg(atlas_page,
     page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=90000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')", timeout=90000)
     manifest_path = max((atlas_page.server.world_dir / 'renders').glob('*/render_manifest.json'), key=lambda p: p.stat().st_mtime)
     manifest = json.loads(manifest_path.read_text())
     assert manifest['object_svg'] == 'objects.svg'

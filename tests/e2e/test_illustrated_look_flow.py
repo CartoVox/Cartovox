@@ -25,7 +25,7 @@ def _bundle(atlas_page, page, look):
     before = {path.parent for path in (atlas_page.server.world_dir / 'renders').glob('*/render_manifest.json')}
     page.locator('#btn-render-bundle').click()
     page.wait_for_function(
-        "document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=90000)
+        "document.querySelector('#render-progress a[download]')", timeout=90000)
     made = [path.parent for path in (atlas_page.server.world_dir / 'renders').glob('*/render_manifest.json')
             if path.parent not in before]
     folder = max(made or before, key=lambda path: (path / 'render_manifest.json').stat().st_mtime)

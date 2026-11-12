@@ -93,7 +93,7 @@ def test_boolean_mask_object_group_undo_document_recipe_exports(atlas_page,tmp_p
     reach(page,'#render-resolution').select_option('1k');reach(page,'#btn-render-preview').click()
     page.locator('#render-preview-img').wait_for(state='visible');page.locator('#render-preview-img').screenshot(path=str(evidence/'preview.png'))
     reach(page,'#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     manifest_path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
     manifest=json.loads(manifest_path.read_text());assert manifest['appearance']['clip_masks']==[mask]
     svg=manifest_path.parent/manifest['object_svg'];tree=ET.parse(svg)

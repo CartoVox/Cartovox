@@ -142,7 +142,7 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=90000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')", timeout=90000)
     manifest_path = max((atlas_page.server.world_dir / 'renders').glob('*/render_manifest.json'), key=lambda p: p.stat().st_mtime)
     manifest = json.loads(manifest_path.read_text())
     assert manifest['appearance']['painting'] == painted

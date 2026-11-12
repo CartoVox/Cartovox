@@ -79,7 +79,7 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     manifest_path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
     manifest=json.loads(manifest_path.read_text())
     assert manifest['appearance']['objects']==appearance['objects']

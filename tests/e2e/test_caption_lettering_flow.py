@@ -95,7 +95,7 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-preview').click();page.locator('#render-preview-img').wait_for(state='visible')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
     manifest=json.loads(path.read_text())
     assert manifest['appearance']['page_labels']==captions

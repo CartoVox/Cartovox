@@ -42,7 +42,7 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     recipe=tmp_path/'scene.json';download.value.save_as(recipe)
     assert json.loads(recipe.read_text())['settings']['appearance']['scene']['canvas']=='tall'
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     manifest_path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
     manifest=json.loads(manifest_path.read_text())
     assert manifest['coordinates']['space']=='local'

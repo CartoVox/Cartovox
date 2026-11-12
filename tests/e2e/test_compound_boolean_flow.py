@@ -116,7 +116,7 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     page.locator('#render-preview-img').wait_for(state='visible')
     page.locator('#render-preview-img').screenshot(path=str(evidence/'preview.png'))
     reach(page,'#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     manifests=list((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'))
     manifest_path=max(manifests,key=lambda p:p.stat().st_mtime)
     manifest=json.loads(manifest_path.read_text())

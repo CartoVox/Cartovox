@@ -93,7 +93,7 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     assert page.locator('#render-object-list option').count()==4
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     manifest_path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
     manifest=json.loads(manifest_path.read_text())
     assert manifest['appearance']['objects']==objects

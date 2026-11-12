@@ -57,7 +57,7 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     # finished sheet and closes the workbench, so finish that transition before
     # exercising the retained settings in command history.
     page.wait_for_function(
-        "document.querySelector('#render-progress').textContent.includes('Written to renders/')",
+        "document.querySelector('#render-progress a[download]')",
         timeout=60_000)
     page.wait_for_function(
         "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")

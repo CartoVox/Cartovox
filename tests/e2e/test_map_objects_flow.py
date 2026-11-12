@@ -98,7 +98,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     page.get_by_role('tab', name='Export', exact=True).click()
     page.locator('#render-preview-img').wait_for(state='visible')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     manifests=list((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'))
     path=max(manifests,key=lambda p:p.stat().st_mtime)
     manifest=json.loads(path.read_text())
@@ -259,7 +259,7 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     _task(page,'Export')
     page.locator('#render-preview-img').wait_for(state='visible')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
     manifest=json.loads(path.read_text())
     assert manifest['appearance']['assets']==appearance['assets']

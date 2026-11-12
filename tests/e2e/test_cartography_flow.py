@@ -96,7 +96,7 @@ def test_cartography_recipe_roundtrip_and_export(atlas_page, tmp_path):
     page.wait_for_function("document.querySelector('#render-preview-img').naturalWidth === 1024")
 
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')", timeout=60000)
     manifests = list((atlas_page.server.world_dir / 'renders').glob('*/render_manifest.json'))
     assert manifests
     manifest = json.loads(max(manifests, key=lambda p: p.stat().st_mtime).read_text())
@@ -168,7 +168,7 @@ def test_caption_marker_and_furniture_controls(atlas_page, tmp_path):
     assert page.locator('[data-render-layer="captions"]').is_checked()
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')", timeout=60000)
     manifests = list((atlas_page.server.world_dir / 'renders').glob('*/render_manifest.json'))
     manifest = json.loads(max(manifests, key=lambda p: p.stat().st_mtime).read_text())
     assert manifest['appearance']['page_labels'] == appearance['page_labels']
@@ -192,7 +192,7 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
         page.locator('#render-recipe').select_option(recipe)
         page.locator('#render-resolution').select_option('1k')
         page.locator('#btn-render-bundle').click()
-        page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=60000)
+        page.wait_for_function("document.querySelector('#render-progress a[download]')", timeout=60000)
         page.wait_for_function('(count) => document.querySelectorAll("#render-list [data-render-view]").length === count', arg=len(saved)+1)
         names = page.locator('#render-list [data-render-view]').evaluate_all('nodes => nodes.map(n => n.dataset.renderView)')
         new = set(names) - set(saved)
@@ -285,7 +285,7 @@ def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
     assert page.locator('#render-place-text').input_value() == 'The <Silver> Capital'
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
-    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=60000)
+    page.wait_for_function("document.querySelector('#render-progress a[download]')", timeout=60000)
     manifests = list((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'))
     manifest = json.loads(max(manifests, key=lambda p:p.stat().st_mtime).read_text())
     assert manifest['appearance']['label_edits'] == edits
