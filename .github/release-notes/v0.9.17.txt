@@ -3953,6 +3953,14 @@ This note grows as the work lands.
 - Saving an edit to your lore (a description, a note, a rename) takes about
   a quarter of the time it did.
 - A realm's Compendium page and the lore layer on the map open faster.
+- The memory Create quotes before a build now matches what builds need today
+  (about 1.7–2.3 GB for Quick and 5.3–5.8 GB for Full, instead of 2.0–3.0 GB
+  and 5.6–7.1 GB), so a computer with little memory to spare solves more of
+  the climate's seasons side by side and builds sooner: an 8 GB laptop with
+  4 GB free now solves a Quick world's seasons three at a time instead of
+  one.
+- A Quick world needs up to about 250 MB less memory at its busiest, while
+  its maps are drawn; it builds no slower and comes out exactly the same.
 
 ## Saving, updating and the Library
 
