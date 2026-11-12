@@ -3063,6 +3063,67 @@
         .forEach((tile, order) => image(tile, null, AHEAD_PRIORITY + order));
     }
 
+    /* The frame's edge on screen (CSS px). */
+    function frameEdge(view) {
+      const { camera, width, height } = view;
+      const frame = open.info.frame;
+      const x = cell => (cell - camera.cx) * camera.scale + width / 2;
+      const y = cell => (cell - camera.cy) * camera.scale + height / 2;
+      return { left: x(0), top: y(0), right: x(frame.width), bottom: y(frame.height) };
+    }
+
+    /* What lies past the frame's edge: the colour the view gives the frame's
+       corners, which its sea margin makes open water (the most common of the
+       four, read off the whole frame's picture once it is held), so a map
+       narrower than the screen stands on its own sea rather than on black.
+       Null until that picture is in. */
+    function marginColour() {
+      const entry = heldImage(0, 0, 0);
+      if (!entry?.picture) return null;
+      if (open.margin?.picture === entry.picture) return open.margin.colour;
+      const info = open.info;
+      const base = info.base_pixels_per_cell;
+      const across = Math.max(1, Math.floor(info.frame.width * base));
+      const down = Math.max(1, Math.floor(info.frame.height * base));
+      let colour = null;
+      try {
+        const probe = doc.createElement('canvas');
+        probe.width = info.tile_size;
+        probe.height = info.tile_size;
+        const context = probe.getContext('2d', { willReadFrequently: true });
+        context.drawImage(entry.picture, 0, 0, info.tile_size, info.tile_size);
+        const counts = new Map();
+        for (const [cx, cy] of [[2, 2], [across - 3, 2], [2, down - 3], [across - 3, down - 3]]) {
+          const [r, g, b, a] = context.getImageData(Math.max(0, cx), Math.max(0, cy), 1, 1).data;
+          if (a < 250) continue;
+          const key = `rgb(${r}, ${g}, ${b})`;
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        colour = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+      } catch (_error) {
+        colour = null;
+      }
+      open.margin = { picture: entry.picture, colour };
+      return colour;
+    }
+
+    /* Past the frame's edge, the margin colour (marginColour). */
+    function paintMargin(ctx, view) {
+      const colour = marginColour();
+      if (!colour) return;
+      const { width, height, ratio } = view;
+      const box = frameEdge(view);
+      if (box.left <= 0 && box.top <= 0 && box.right >= width && box.bottom >= height) return;
+      ctx.save();
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.rect(0, 0, width, height);
+      ctx.rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+
     // How many tiles the last paint was still waiting for.
     let tilesWaiting = 0;
     // Whether the last paint was fading a tile in.
@@ -3133,6 +3194,12 @@
       const best = resting && !lastFading;
       ctx.imageSmoothingQuality = best ? 'high' : 'low';
       const view = { camera, width, height, ratio, now, level };
+      // Taking over from the World map, the World map shows past the frame.
+      // A continent's frame has a sea margin all round; a region's or a
+      // disc's corners may be land, and keep the stage's own ground.
+      if (!warped && !open.region && !info.disc && !stage?.hasAttribute('data-handoff-under')) {
+        paintMargin(ctx, view);
+      }
       let waiting = 0;
       let fading = false;
       let pictures = 0;
@@ -3256,6 +3323,14 @@
       // to the tile, so the coast never drops out mid-zoom.
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
+      // Traced on the tiles' pixels, which run on past the frame's edge,
+      // where the ground is the edge's own cells drawn out: a coast meeting
+      // the edge stops at it rather than running on in straight lines.
+      const edge = frameEdge(view);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(edge.left, edge.top, edge.right - edge.left, edge.bottom - edge.top);
+      ctx.clip();
       for (const tile of tiles) {
         // A tile's coast is asked for once its picture is in: asked for
         // with it, the coasts took the browser's six connections to the app
@@ -3275,6 +3350,7 @@
         }
         strokeCoast(ctx, entry, at, clip, view);
       }
+      ctx.restore();
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const toScreen = (x, y) => [(x - camera.cx) * camera.scale + width / 2,
         (y - camera.cy) * camera.scale + height / 2];
