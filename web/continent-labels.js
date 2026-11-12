@@ -181,7 +181,9 @@
     const chars = Array.from(String(label.text || ''));
     const advances = textAdvances(label.text, size, Number(style.tracking_em || 0));
     const width = advances.reduce((sum, value) => sum + value, 0);
-    const out = { id: label.id, label, size, boxes: [], glyphs: [], mark: null };
+    // `anchor`: the point on the ground the name keeps its pixels about
+    // (its mark's or its place's); a curved name's is its middle.
+    const out = { id: label.id, label, size, ppc, boxes: [], glyphs: [], mark: null, anchor: null };
     if (Array.isArray(label.glyphs) && label.glyphs.length) {
       const points = label.glyphs.map(g => view.toScreen(g[1] * frame.width, g[2] * frame.height));
       // The server sets a name `variant` of the way along its line's spare
@@ -201,6 +203,7 @@
     let box;
     if (Array.isArray(label.offset_px)) {
       const [ax, ay] = view.toScreen(label.at[0] * frame.width, label.at[1] * frame.height);
+      out.anchor = [ax, ay];
       const align = label.align || 'lm';
       const lines = Array.isArray(label.lines) && label.lines.length > 1 ? label.lines.map(String) : null;
       if (lines) {
@@ -234,10 +237,12 @@
       // the same pixels at every zoom (`slide_px`), so it never jumps.
       if (Array.isArray(label.slide_px) && Array.isArray(label.at)) {
         const [ax, ay] = view.toScreen(label.at[0] * frame.width, label.at[1] * frame.height);
+        out.anchor = [ax, ay];
         box = textBox(ax + label.slide_px[0] * shrink, ay + label.slide_px[1] * shrink, width, height, 'mm');
       } else {
         const px = label.box_px || [];
         const [sx, sy] = view.toScreen(((px[0] + px[2]) / 2) / ppc, ((px[1] + px[3]) / 2) / ppc);
+        out.anchor = [sx, sy];
         box = textBox(sx, sy, width, height, 'mm');
       }
     }
@@ -345,7 +350,8 @@
       return { labels: [...shown.values()], complete };
     }
 
-    /* Draw the names; `options`: which to show, the look, the label chosen. */
+    /* Draw the names; `options`: which to show, the look, the label chosen,
+       and `collect` to lay them out without drawing them (stamps). */
     function paint(ctx, view, options = {}) {
       last = [];
       if (!source || options.hidden) return { complete: true, zoom: null };
@@ -358,8 +364,10 @@
       for (const label of kept) {
         const shape = geometry(label, view);
         if (shape.boxes.every(box => box[2] < -40 || box[0] > view.width + 40 || box[3] < -40 || box[1] > view.height + 40)) continue;
+        shape.lettering = letteringFor(label, look);
+        shape.chosen = options.chosen === label.id;
         last.push(shape);
-        draw(ctx, shape, letteringFor(label, look), options.chosen === label.id);
+        if (!options.collect) draw(ctx, shape, shape.lettering, shape.chosen);
       }
       return { complete, zoom };
     }
@@ -453,6 +461,23 @@
       }
     }
 
+    /* The names last laid out, each as a stamp the map can letter once and
+       set down at its own size wherever its anchor moves while the map does:
+       its box with room for the halo (screen px), its anchor, the pixels a
+       cell had at the zoom it was set at (below which it shrinks with the
+       map), and how to letter it at those screen pixels. */
+    function stamps() {
+      return last.map(shape => {
+        const box = bounds(shape);
+        const pad = shape.size * 0.3 + 6;
+        const anchor = shape.anchor || [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+        return {
+          box: [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad], anchor, ppc: shape.ppc,
+          draw: ctx => draw(ctx, shape, shape.lettering, shape.chosen),
+        };
+      });
+    }
+
     /* The label under a screen point, the most important first. */
     function hit(px, py, pad = 3) {
       for (let i = last.length - 1; i >= 0; i -= 1) {
@@ -473,7 +498,7 @@
       }));
     }
 
-    return Object.freeze({ reset, paint, hit, drawn, gather });
+    return Object.freeze({ reset, paint, hit, drawn, gather, stamps });
   }
 
   function bounds(shape) {

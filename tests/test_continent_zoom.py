@@ -260,3 +260,45 @@ def test_the_hand_off_lays_the_map_into_the_world_maps_projection():
     assert result["back"] == [1.2, 0.1, 30, -0.05, 0.9, 12, 0.0002, -0.0001]
     assert result["shift"] > 100
     assert result["left"] < 0.5 * result["shift"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the viewer's policy")
+def test_a_held_name_keeps_its_screen_pixels_and_its_place_while_the_map_zooms():
+    """While the map moves its names are lettered once and set down each
+    frame: unmoved, a name covers the device pixels it was lettered on;
+    zoomed, it follows the ground under its anchor at its own size, and
+    shrinks only below the zoom it was set at, as at rest."""
+    result = _run("""
+        const ratio = 2, width = 1440, height = 900;
+        const laid = { cx: 500, cy: 400, scale: 8 };
+        const box = [700.3, 410.6, 812.9, 431.2];
+        const anchor = [702.1, 420.4];
+        const packed = viewer.packStamps([box, [0, 0, 1500, 20], [10, 10, 30, 30]], ratio, 2048);
+        const item = { ...packed.items[0], ax: anchor[0] * ratio, ay: anchor[1] * ratio, ppc: 4, shrink: 1,
+          fx: laid.cx + (anchor[0] - width / 2) / laid.scale, fy: laid.cy + (anchor[1] - height / 2) / laid.scale };
+        const still = viewer.stampRect(item, laid, width, height, ratio);
+        // Zoomed in 1.3x about the view's middle: the anchor's ground point
+        // is now 1.3x as far from the middle.
+        const zoomed = { cx: laid.cx, cy: laid.cy, scale: laid.scale * 1.3 };
+        const moved = viewer.stampRect(item, zoomed, width, height, ratio);
+        const ax = ((item.fx - zoomed.cx) * zoomed.scale + width / 2) * ratio;
+        const ay = ((item.fy - zoomed.cy) * zoomed.scale + height / 2) * ratio;
+        // Zoomed out below the zoom the name was set at (4 px a cell): it
+        // shrinks with the map, as the names are drawn at rest.
+        const below = viewer.stampRect(item, { ...laid, scale: 2 }, width, height, ratio);
+        console.log(JSON.stringify({ item: packed.items[0], second: packed.items[1], third: packed.items[2],
+          still, moved, offset: [moved.x - ax, moved.y - ay], laidOffset: [item.ox - item.ax, item.oy - item.ay],
+          below }));
+    """)
+    item = result["item"]
+    assert (item["ox"], item["oy"]) == (1400, 821)
+    assert (item["w"], item["h"]) == (226, 42)
+    # Packed in rows: one too wide for what is left of a row starts the next.
+    assert (result["second"]["sx"], result["second"]["sy"]) == (0, 42)
+    assert (result["third"]["sx"], result["third"]["sy"]) == (0, 82)
+    assert result["still"] == {"x": 1400, "y": 821, "w": 226, "h": 42, "s": 1}
+    moved = result["moved"]
+    assert (moved["w"], moved["h"], moved["s"]) == (226, 42, 1)
+    assert all(abs(a - b) <= 0.5 for a, b in zip(result["offset"], result["laidOffset"]))
+    assert result["below"]["s"] == pytest.approx(0.5)
+    assert result["below"]["w"] == pytest.approx(113)

@@ -182,6 +182,13 @@
   // edge of it has come this share of the view in from the view's edge.
   const OVER_SCALE_LIMIT = 1.45;
   const OVER_EDGE = 0.06;
+  /* Held, the names and marks keep their screen size (each lettered once
+     and set down every frame where its place has moved), and the lines are
+     laid out again once scaled past LINE_DRIFT, so their widths stay within
+     12% of their width at rest, as often as LINE_BUDGET times the last
+     layout's own time allows (a quarter of the frames' time at most). */
+  const LINE_DRIFT = 1.12;
+  const LINE_BUDGET = 3;
   /* While a finer-detail job runs, how often the map looks for tiles it
      has finished. */
   const DETAIL_WATCH_MS = 2500;
@@ -403,6 +410,49 @@
   function homographyAt(h, x, y) {
     const w = h[6] * x + h[7] * y + 1;
     return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
+  }
+
+  /* Where each stamp (a box in screen px: a name, a mark) is lettered on one
+     sheet of device pixels, in rows up to `across` wide: its place there
+     (sx, sy, w, h) and the device pixel of the screen its box starts on
+     (ox, oy), so that set down unmoved it covers the same pixels it would
+     have been drawn on. */
+  function packStamps(boxes, ratio, across) {
+    const items = [];
+    let x = 0;
+    let y = 0;
+    let row = 0;
+    for (const box of boxes) {
+      const ox = Math.floor(box[0] * ratio);
+      const oy = Math.floor(box[1] * ratio);
+      const w = Math.max(1, Math.min(across, Math.ceil(box[2] * ratio) - ox));
+      const h = Math.max(1, Math.ceil(box[3] * ratio) - oy);
+      if (x + w > across) {
+        x = 0;
+        y += row;
+        row = 0;
+      }
+      items.push({ sx: x, sy: y, w, h, ox, oy });
+      x += w;
+      row = Math.max(row, h);
+    }
+    return { items, width: across, height: y + row };
+  }
+
+  /* Where a stamp (packStamps) laid out at one camera is set down at
+     `camera` (device px): moved with the ground under its anchor (frame
+     cells item.fx, item.fy; device px item.ax, item.ay when laid out) and
+     at its own pixels, shrunk only below the zoom its name was set at
+     (`ppc`, as the names are drawn at rest; `shrink` its shrink when laid). */
+  function stampRect(item, camera, width, height, ratio) {
+    const ax = ((item.fx - camera.cx) * camera.scale + width / 2) * ratio;
+    const ay = ((item.fy - camera.cy) * camera.scale + height / 2) * ratio;
+    const s = item.ppc > 0 ? Math.min(1, camera.scale / item.ppc) / item.shrink : 1;
+    if (Math.abs(s - 1) < 1e-6) {
+      // Whole device pixels, so a name set down is as crisp as one drawn.
+      return { x: item.ox + Math.round(ax - item.ax), y: item.oy + Math.round(ay - item.ay), w: item.w, h: item.h, s: 1 };
+    }
+    return { x: ax + (item.ox - item.ax) * s, y: ay + (item.oy - item.ay) * s, w: item.w * s, h: item.h * s, s };
   }
 
   /* Tiles nearest the middle of the view (frame cells cx, cy) first. */
@@ -862,6 +912,7 @@
                   aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"
                   aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'))}"></canvas>
           <canvas class="continent-over" id="continent-over" aria-hidden="true" hidden></canvas>
+          <canvas class="continent-over continent-names" id="continent-names" aria-hidden="true" hidden></canvas>
         </div>
         <div class="continent-swipe" id="continent-swipe" hidden>
           <div class="continent-swipe-line" aria-hidden="true"></div>
@@ -2974,7 +3025,7 @@
       showDrawing(waiting > 0);
       stage?.setAttribute('data-level', String(level));
       stage?.setAttribute('data-view', open.view);
-      if (over) {
+      if (over?.names) {
         stage?.setAttribute('data-label-zoom', over.names.zoom === null ? '' : String(over.names.zoom));
         stage?.setAttribute('data-labels', over.names.complete ? 'ready' : 'loading');
       }
@@ -2987,8 +3038,10 @@
     /* Everything over the ground, in order: the coast, the lines, the
        living world's sky, the World tools' points, a sculpt, a focus, a
        region's places, the grid, the names and Measure. Returns how the
-       names came out and whether anything is still coming. */
-    function paintOverGround(ctx, view, tiles, left, top, right, bottom) {
+       names came out and whether anything is still coming. With `stamps`
+       (an array), the places and names are laid out into it rather than
+       drawn; null, they are left out. */
+    function paintOverGround(ctx, view, tiles, left, top, right, bottom, stamps) {
       const { camera, width, height, ratio } = view;
       const info = open.info;
       let waiting = 0;
@@ -3033,32 +3086,48 @@
         .reduce((sum, row) => sum + (row.drawn?.length || 0), 0)));
       sculptor?.paint(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
-      if (open.region) paintPlaces(ctx, toScreen, width, height);
+      if (open.region && stamps !== null) paintPlaces(ctx, toScreen, width, height, stamps);
       // The grid and its marked lines over the ground, under the names.
       grid()?.paintOver(ctx, look());
-      const names = layer().paint(ctx, {
-        frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
-        rect: { left, top, right, bottom },
-      }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen });
+      let names = null;
+      if (stamps !== null) {
+        names = layer().paint(ctx, {
+          frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
+          rect: { left, top, right, bottom },
+        }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen,
+          collect: Boolean(stamps) });
+        if (stamps) stamps.push(...layer().stamps());
+      }
       measurer?.paintOver(ctx);
       return { names, waiting };
     }
 
     /* While the map moves, what lies over the ground is not laid out again
        every frame: its names, halos and lines were most of the frame's
-       drawing. It is drawn once on a layer of its own over the map's
-       canvas, moved and scaled with the map by the compositor, and laid out
-       again only when it has drifted far (OVER_SCALE_LIMIT, OVER_EDGE) or,
-       at rest (`resting`), when the map has moved at all or anything over
-       the ground changed. Returns how the names came out when laid out
-       now, else null. */
+       drawing. Its lines (the coast, rivers, borders, the tools' points) are
+       drawn on a layer of their own over the map's canvas, moved and scaled
+       with the map by the compositor, and laid out again once scaled past
+       LINE_DRIFT as the frames' time allows (LINE_BUDGET), so their widths
+       hardly change, and always once drifted far (OVER_SCALE_LIMIT,
+       OVER_EDGE) or, at rest (`resting`), when the map has moved at all or
+       anything over the ground changed. The names and marks are lettered once
+       on a sheet (packStamps) and set down every frame on a layer of their
+       own, unscaled, where the ground under each has moved (stampRect), so
+       they keep their screen size as they do at rest; they are lettered
+       again on the same terms as the lines' far drift, or when the zoom the
+       names are chosen at changes. Returns how the names came out when laid
+       out now, else null. */
     let overLayer = null;
+    // The scales the held names and lines are shown at this frame (1 is
+    // their size at rest), for the journeys; null while nothing is held.
+    let heldNow = null;
 
     function holdOver(view, tiles, left, top, right, bottom, resting) {
-      const { camera, width, height, ratio } = view;
-      const layerCanvas = overLayer?.canvas || el('continent-over');
-      if (!layerCanvas) return paintOverGround(canvas.getContext('2d'), view, tiles, left, top, right, bottom);
-      overLayer = overLayer || { canvas: layerCanvas, laid: null };
+      const { camera, width, height, ratio, now } = view;
+      const layerCanvas = el('continent-over');
+      const namesCanvas = el('continent-names');
+      if (!layerCanvas || !namesCanvas) return paintOverGround(canvas.getContext('2d'), view, tiles, left, top, right, bottom);
+      overLayer = overLayer || { canvas: layerCanvas, laid: null, names: null };
       const laid = overLayer.laid;
       const k = laid ? camera.scale / laid.scale : 0;
       // Where the layer's corners fall on screen now (CSS pixels).
@@ -3070,8 +3139,15 @@
         && (resting ? exact && !overDirty
           : k < OVER_SCALE_LIMIT && k > 1 / OVER_SCALE_LIMIT
             && dx < edge && dy < edge && dx + width * k > width - edge && dy + height * k > height - edge);
+      // Scaled past LINE_DRIFT with time enough since the last layout.
+      const due = holds && !resting && Math.abs(Math.log(k)) > Math.log(LINE_DRIFT)
+        && now - laid.at >= laid.cost * LINE_BUDGET;
+      const zoom = win.AtlasContinentLabels?.labelZoom?.(camera.scale, open.info.base_pixels_per_cell) ?? null;
+      const lettered = overLayer.names;
+      const reletter = !holds || !lettered || lettered.zoom !== zoom;
       let drawn = null;
-      if (!holds) {
+      if (!holds || due || reletter) {
+        const began = clock();
         const w = Math.round(width * ratio);
         const h = Math.round(height * ratio);
         if (layerCanvas.width !== w || layerCanvas.height !== h) {
@@ -3081,26 +3157,105 @@
         const ctx = layerCanvas.getContext('2d');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, w, h);
-        drawn = paintOverGround(ctx, view, tiles, left, top, right, bottom);
+        const stamps = reletter ? [] : null;
+        drawn = paintOverGround(ctx, view, tiles, left, top, right, bottom, stamps);
+        if (stamps) letterStamps(stamps, view, zoom);
         overDirty = false;
-        overLayer.laid = { cx: camera.cx, cy: camera.cy, scale: camera.scale, width, height, ratio };
+        overLayer.laid = { cx: camera.cx, cy: camera.cy, scale: camera.scale, width, height, ratio,
+          at: clock(), cost: clock() - began };
         layerCanvas.style.transform = '';
       } else {
         layerCanvas.style.transform = `matrix(${k}, 0, 0, ${k}, ${dx}, ${dy})`;
       }
       layerCanvas.hidden = false;
+      const namesScale = setDownStamps(namesCanvas, view);
+      heldNow = { names: namesScale, lines: camera.scale / overLayer.laid.scale };
       return drawn;
     }
 
+    /* The names and marks laid out (`stamps`, paintOverGround) lettered on
+       one sheet of device pixels, each with the ground point it keeps its
+       pixels about. */
+    function letterStamps(stamps, view, zoom) {
+      const { camera, width, height, ratio } = view;
+      const across = Math.max(2048, Math.ceil(width * ratio) + 64);
+      const packed = packStamps(stamps.map(stamp => stamp.box), ratio, across);
+      const sheet = overLayer.names?.sheet || doc.createElement('canvas');
+      // A sheet past what a canvas may hold drops the rows past it.
+      const tall = Math.min(8192, Math.max(1, packed.height));
+      sheet.width = across;
+      sheet.height = tall;
+      const ctx = sheet.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, across, tall);
+      const items = [];
+      stamps.forEach((stamp, index) => {
+        const item = packed.items[index];
+        if (item.sy + item.h > tall) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(item.sx, item.sy, item.w, item.h);
+        ctx.clip();
+        ctx.setTransform(ratio, 0, 0, ratio, item.sx - item.ox, item.sy - item.oy);
+        stamp.draw(ctx);
+        ctx.restore();
+        const [ax, ay] = stamp.anchor;
+        items.push({
+          ...item, ax: ax * ratio, ay: ay * ratio, ppc: stamp.ppc || 0,
+          shrink: stamp.ppc > 0 ? Math.min(1, camera.scale / stamp.ppc) : 1,
+          fx: camera.cx + (ax - width / 2) / camera.scale, fy: camera.cy + (ay - height / 2) / camera.scale,
+        });
+      });
+      overLayer.names = { sheet, items, zoom, pose: '', scale: 1 };
+    }
+
+    /* The lettered names set down on their layer where the map now has
+       them, at their own pixels; the mean scale they are shown at (1 but
+       below the zoom they were set at). */
+    function setDownStamps(namesCanvas, view) {
+      const { camera, width, height, ratio } = view;
+      const names = overLayer.names;
+      if (!names) return null;
+      const pose = `${camera.cx}|${camera.cy}|${camera.scale}|${width}|${height}|${ratio}`;
+      namesCanvas.hidden = false;
+      if (names.pose === pose) return names.scale;
+      names.pose = pose;
+      const w = Math.round(width * ratio);
+      const h = Math.round(height * ratio);
+      if (namesCanvas.width !== w || namesCanvas.height !== h) {
+        namesCanvas.width = w;
+        namesCanvas.height = h;
+      }
+      const ctx = namesCanvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      let sum = 0;
+      for (const item of names.items) {
+        const rect = stampRect(item, camera, width, height, ratio);
+        sum += rect.s;
+        if (rect.x > w || rect.y > h || rect.x + rect.w < 0 || rect.y + rect.h < 0) continue;
+        ctx.drawImage(names.sheet, item.sx, item.sy, item.w, item.h, rect.x, rect.y, rect.w, rect.h);
+      }
+      names.scale = names.items.length ? sum / names.items.length : 1;
+      return names.scale;
+    }
+
     /* The map at rest: everything is drawn on its canvas again and the
-       held layer is let go (its memory too). */
+       held layers are let go (their memory too). */
     function releaseOver() {
+      heldNow = null;
       if (!overLayer) return;
-      const layerCanvas = overLayer.canvas;
-      layerCanvas.hidden = true;
-      layerCanvas.style.transform = '';
-      layerCanvas.width = 0;
-      layerCanvas.height = 0;
+      for (const layerCanvas of [overLayer.canvas, el('continent-names')]) {
+        if (!layerCanvas) continue;
+        layerCanvas.hidden = true;
+        layerCanvas.style.transform = '';
+        layerCanvas.width = 0;
+        layerCanvas.height = 0;
+      }
+      if (overLayer.names?.sheet) {
+        overLayer.names.sheet.width = 0;
+        overLayer.names.sheet.height = 0;
+      }
       overLayer = null;
     }
 
@@ -3527,7 +3682,9 @@
       });
     }
 
-    function paintPlaces(ctx, toScreen, width, height) {
+    /* A region's places: a mark and a name beside it. With `stamps`, each is
+       laid out into it to be lettered later (paintOverGround). */
+    function paintPlaces(ctx, toScreen, width, height, stamps) {
       if (!open.overlays.places || !open.places) return;
       const zoom = open.camera.scale / open.camera.fit;
       const shownRank = zoom >= 6 ? 3 : zoom >= 3 ? 2 : 1;
@@ -3546,23 +3703,29 @@
           : [x - 4, y - 8, x + 8 + textWidth, y + 8];
         if (!fits(box)) continue;
         taken.push(box);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(250, 247, 238, 0.9)';
-        ctx.fillStyle = realm ? 'rgba(102, 30, 48, 0.95)' : 'rgba(24, 26, 30, 0.95)';
-        if (realm) {
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.strokeText(text, x, y);
-          ctx.fillText(text, x, y);
-          continue;
-        }
-        ctx.beginPath();
-        ctx.arc(x, y, place.rank === 0 ? 3.5 : 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.strokeText(text, x + 6, y);
-        ctx.fillText(text, x + 6, y);
+        const font = ctx.font;
+        const letter = c => {
+          c.font = font;
+          c.lineWidth = 3;
+          c.strokeStyle = 'rgba(250, 247, 238, 0.9)';
+          c.fillStyle = realm ? 'rgba(102, 30, 48, 0.95)' : 'rgba(24, 26, 30, 0.95)';
+          if (realm) {
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.strokeText(text, x, y);
+            c.fillText(text, x, y);
+            return;
+          }
+          c.beginPath();
+          c.arc(x, y, place.rank === 0 ? 3.5 : 2.5, 0, Math.PI * 2);
+          c.fill();
+          c.textAlign = 'left';
+          c.textBaseline = 'middle';
+          c.strokeText(text, x + 6, y);
+          c.fillText(text, x + 6, y);
+        };
+        if (stamps) stamps.push({ box: [box[0] - 4, box[1] - 4, box[2] + 4, box[3] + 4], anchor: [x, y], ppc: 0, draw: letter });
+        else letter(ctx);
       }
     }
 
@@ -4928,6 +5091,9 @@
       /* Where a projection sheet lies on the canvas, in its CSS pixels; null on the map's own frame. */
       sheetBox: () => (open && open.projection !== 'laea' && open.sheetBox ? { ...open.sheetBox } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
+      /* While the map moves: the scales its held names and lines are shown
+         at (1 their size at rest); null at rest. */
+      heldScales: () => (heldNow ? { ...heldNow } : null),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace, setToolLayer,
       /* The open disc's own record, or null when no disc is open. */
       disc: () => (open?.info.disc || null),
@@ -4945,7 +5111,7 @@
 
   const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
     deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt,
-    discPlane, discPicture, nextDetailLevel, homographyFit, homographyAt };
+    discPlane, discPicture, nextDetailLevel, homographyFit, homographyAt, packStamps, stampRect };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;
