@@ -99,6 +99,22 @@ def test_each_dossier_says_its_english_from_catalog_messages(tmp_path):
     assert sorted(said - known) == []
 
 
+def test_the_index_says_each_town_and_realm_line_from_catalog_messages(tmp_path):
+    """A town's tier and biome and a realm's government are said in the
+    reader's language in the index; the English beside them is unchanged."""
+    from test_gazetteer import build_world
+    index = gazetteer.build_gazetteer_index(str(build_world(tmp_path)))
+    known, said = catalog(), set()
+    lines = [entry for entry in index["entries"] if entry["kind"] in ("cities", "realms")]
+    assert lines
+    for entry in lines:
+        message = entry["i18n"]["subtitle"]
+        assert english(message) == entry["subtitle"]
+        said |= keys(message)
+    assert sorted(said - known) == []
+    assert said & {"Capital", "Town", "City", "Village", "Regional centre"}
+
+
 def test_a_generated_government_is_a_message_and_an_authored_one_is_not():
     assert gazetteer._government("Pass Confederacy").key == "Pass Confederacy"
     assert not hasattr(gazetteer._government("The Grey Synod"), "key")

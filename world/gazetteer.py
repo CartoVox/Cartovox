@@ -1035,17 +1035,21 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         data = row["data"]
         realm_fid = world.settlement_realms.get(row["id"])
         realm = realm_names.get(realm_fid) if realm_fid else None
-        bits = [row["tier"]]
+        pieces = [_said(row["tier"])]
         if realm:
-            bits.append(str(realm))
+            pieces.append(str(realm))
         if data.get("biome"):
-            bits.append(str(data["biome"]))
+            pieces.append(_word(data["biome"]))
+        subtitle = Joined(pieces, " · ")
         etym = (world.etymology.get("cities") or {}).get(row["id"]) or {}
         entry = _entry(
-            "cities", row["id"], row["name"], " · ".join(bits), row["lat"], row["lon"],
+            "cities", row["id"], row["name"], str(subtitle), row["lat"], row["lon"],
             world.page_for("cities", row["name"]),
             aliases=[etym.get("exonym") or "", str(data.get("kind") or "")])
         entry["rank"] = 0 if row["tier"] == "Capital" else 1 if row["tier"] == "Regional centre" else 2
+        # The tier and the biome in the reader's language, as the realm's
+        # line below: the index keeps the English search reads.
+        entry["i18n"] = {"subtitle": subtitle.message()}
         entries.append(entry)
 
     for fid, name in realm_names.items():

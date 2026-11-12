@@ -181,7 +181,7 @@
           entry.feature_terms || []);
         if (score < 0) continue;
         rows.push({ score, rank: (GAZETTEER_RANK[entry.kind] ?? 5) * 10 + (entry.rank || 0), row: {
-          title: entry.name, subtitle: entry.subtitle || '', label: entry.kind_label || '',
+          title: entry.name, subtitle: subtitleOf(entry), label: entry.kind_label || '',
           gazetteerId: entry.id, path: entry.page || '',
         } });
       }
