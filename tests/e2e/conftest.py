@@ -611,6 +611,20 @@ def viewport(request: pytest.FixtureRequest) -> dict[str, Any]:
     return dict(request.param)
 
 
+def documented_console_error(message: Any) -> bool:
+    """A console error the app answers on purpose, which no page reports.
+
+    The documented "needs update" answer for a world made before continent
+    maps (world_reference_reads.get_continents): the fixture world is one,
+    and the World map reads the listing ahead of handing a zoom over to a
+    continent. Every window a journey opens reads it, so a second window's
+    collector excuses it too (test_lore_revision_flow._second_window).
+    """
+    location = getattr(message, "location", None) or {}
+    return ("status of 409" in message.text
+            and str(location.get("url", "")).endswith("/continents"))
+
+
 def _artifact_directory(request: pytest.FixtureRequest,
                         viewport: dict[str, Any]) -> Path:
     configured = os.environ.get("ATLAS_E2E_ARTIFACTS")
@@ -777,13 +791,7 @@ def atlas_page(
             # "Could not reconnect to updates"). The request collector
             # excuses the aborted request itself; this is its echo.
             return
-        location = getattr(message, "location", None) or {}
-        if ("status of 409" in message.text
-                and str(location.get("url", "")).endswith("/continents")):
-            # The documented "needs update" answer for a world made before
-            # continent maps (world_reference_reads.get_continents); the
-            # fixture world is one, and the World map reads the listing
-            # ahead of handing a zoom over to a continent.
+        if documented_console_error(message):
             return
         failures.console_errors.append(message.text)
 

@@ -12,6 +12,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from conftest import documented_console_error
 from test_write_flow import _open_lore_section
 
 pytestmark = pytest.mark.e2e
@@ -24,6 +25,7 @@ def _second_window(atlas_page):
     page = atlas_page.context.new_page()
     failures = type(atlas_page.failures)()
     page.on("console", lambda message: message.type == "error"
+            and not documented_console_error(message)
             and failures.console_errors.append(message.text))
     page.on("pageerror", lambda error: failures.page_errors.append(str(error)))
     other = type(atlas_page)(page=page, context=atlas_page.context, viewport=atlas_page.viewport,
