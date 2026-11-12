@@ -2271,6 +2271,25 @@ This note grows as the work lands.
 - On a phone, the Large map, Atlas plates and other panels of a region or
   continent map can be closed again: the folded Planet button no longer sits
   on their close button.
+- On continent maps and a region's coarsest detail, the sea along a coast
+  that cuts into the land no longer lies as a flat square a metre deep, and
+  a lone island no longer rises far above its world height to make up for
+  it; shallow sea patches among deeper water slope down into it.
+- The planet on the title screen and the globe beside a candidate in Create
+  can now be saved as a 4K planet picture on a starfield, as the World map's
+  Planet card could: a "Planet picture" button in the title screen's foot,
+  and a download button in the corner of Create's globe.
+- On the Realms view at whole-world zoom, a realm's name no longer prints
+  over town symbols: it moves clear where it can, the lesser towns under it
+  step aside until you zoom in, and a province's or a realm's name that
+  would cover a capital waits for a closer look.
+- A continent map opened at Fit now sits on its own sea instead of black
+  bands either side, and coastlines no longer run on past the map's edge in
+  straight lines.
+- On the World map, Köppen, soils, vegetation types, bedrock and the other
+  class maps of the ground keep smooth coasts and smooth edges between their
+  classes from 2x zoom, as biomes and realms already did, instead of a
+  staircase of squares.
 
 ## Writing, lore and history
 
