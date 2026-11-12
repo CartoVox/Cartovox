@@ -28,20 +28,23 @@ def test_a_mention_opens_a_menu_of_what_the_name_can_do(atlas_page):
 
         mention = editor.locator(".ms-mention", has_text="Westhaven")
         expect(mention).to_have_count(1, timeout=10_000)
-        assert "right-click for more" in mention.get_attribute("title")
+        # The hint is the mention's tooltip (data-tip), not a native title (69a0e30a9).
+        assert "right-click for more" in (mention.get_attribute("data-tip") or "")
 
         mention.click(button="right")
         menu = page.locator(".ms-mention-menu")
         expect(menu).to_be_visible()
         items = menu.get_by_role("menuitem")
+        # Every mention also offers a name from the world's tongues (9078a93df).
         expect(items).to_have_text([
-            "Open its dossier", "Find every mention in the book", "Make it a link"])
+            "Open its dossier", "Find every mention in the book", "Make it a link",
+            "Suggest a name in its place"])
         expect(items.first).to_be_focused()
         page.keyboard.press("ArrowDown")
         expect(items.nth(1)).to_be_focused()
         page.keyboard.press("ArrowUp")
         page.keyboard.press("ArrowUp")
-        expect(items.nth(2)).to_be_focused()
+        expect(items.last).to_be_focused()
         page.keyboard.press("Escape")
         expect(menu).to_have_count(0)
 
@@ -51,7 +54,8 @@ def test_a_mention_opens_a_menu_of_what_the_name_can_do(atlas_page):
 
         # Written as a link already, so the menu no longer offers to make one.
         editor.locator(".ms-mention", has_text="Westhaven").click(button="right")
-        expect(menu.get_by_role("menuitem")).to_have_count(2)
+        expect(menu.get_by_role("menuitem")).to_have_text([
+            "Open its dossier", "Find every mention in the book", "Suggest a name in its place"])
         menu.get_by_role("menuitem", name="Open its dossier").click()
         expect(menu).to_have_count(0)
         expect(page.locator("#manuscript-side")).to_contain_text("Westhaven", timeout=10_000)
