@@ -1,11 +1,7 @@
 /* SPDX-License-Identifier: MIT
- * CartoVox upland towns (Delta V16): the mountains round a town high up, and a mining
- * town's workings on their slopes.
- *
- * A blank town high in the mountains (cartovox-city-art-vegetation.js uplandPlace) stood
- * on a level plain: uplandFlanks gives the ground it is drawn on mountain sides that rise
- * from a little way past its edge, opening into valleys where its roads come in and
- * where its water runs. The town's own ground, and so its plan, is left as it was.
+ * CartoVox town workings (Delta V16): a mining town's workings on the slopes round it,
+ * and a salt town's pans. (The mountains round an upland town are its ground:
+ * cartovox-settlement-terrain.js uplandFlanks.)
  *
  * A town whose market sells what is dug (its recipe's goods: metals, coal, gems and the
  * like) has its workings round it (mineWorkings): adits driven into the slopes and shafts
@@ -16,19 +12,11 @@
  * ground, by the sea or a lake where it has one, with the salt house beside them.
  * The workings are drawn from the document as it is (no saved data), as the fields are.
  */
-import * as Det from './cartovox-settlement-math.js';
 import {LAYERS,hash32,seeded,mix,darker} from './cartovox-city-art-styles.js';
-import {uplandPlace,smoothNoise,pointInRing,ringArea} from './cartovox-city-art-vegetation.js';
+import {pointInRing,ringArea} from './cartovox-city-art-vegetation.js';
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-const smooth=v=>{const t=clamp(v,0,1);return t*t*(3-2*t);};
 
-/* Squared distance from (x, y) to segment k of a flat [ax, ay, bx, by, ...] list. */
-function segmentGap2(segs,k,x,y){
- const ax=segs[k],ay=segs[k+1],dx=segs[k+2]-ax,dy=segs[k+3]-ay;
- const u=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),ex=x-ax-u*dx,ey=y-ay-u*dy;
- return ex*ex+ey*ey;
-}
 function segmentsOf(lines,closed){
  const out=[];
  for(const pts of lines){
@@ -46,61 +34,6 @@ function nearestOn(segs,x,y){
   if(d<best){best=d;at=[px,py];}
  }
  return {d:Math.sqrt(best),at};
-}
-
-/* The mountains' rise: from this far past the town's edge (metres), over this run. */
-const FLANK_GAP_M=40,FLANK_RUN_M=550;
-
-/**
- * The rise of the mountain sides round an upland town, in metres over its own ground, or
- * null for a town that is not upland. `footprint` is its built outline (rings, frame
- * metres) and `water` the sheet's water bodies. The sides rise from FLANK_GAP_M past the
- * town's edge, steepest about FLANK_RUN_M/2 further out and still climbing to the sheet's
- * edge; higher on some sides than others, opening into a valley along each high road
- * (`recipe.settlement.roadBearings`) and falling to the water's level along any water.
- * Heights from the town's own: a world town's relief, else its height above 600 m.
- */
-export function uplandFlanks(recipe,footprint,water=[]){
- const s=recipe?.settlement||{};
- if(!uplandPlace(s))return null;
- const rings=(footprint||[]).filter(r=>Array.isArray(r)&&r.length>=3);
- if(!rings.length)return null;
- const relief=Number(recipe?.worldContext?.evidence?.regional_relief_m);
- const H=relief>0?clamp(relief*.5,60,300):clamp((Number(s.elevation)-600)*.2,60,260);
- const segs=segmentsOf(rings,true);
- let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
- for(const r of rings)for(const p of r){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
- const cx=(x0+x1)/2,cy=(y0+y1)/2,salt=(recipe.seed>>>0)^0x6d1e;
- const p1=(hash32(salt,1)&0xffff)/65536*2*Math.PI,p2=(hash32(salt,2)&0xffff)/65536*2*Math.PI;
- // A valley along each road in: compass bearings (x east, y south) as angles from the centre.
- const roads=(Array.isArray(s.roadBearings)?s.roadBearings:[]).filter(Number.isFinite).map(b=>Det.atan2(-Det.cos(b*Math.PI/180),Det.sin(b*Math.PI/180)));
- const wet=segmentsOf((water||[]).map(b=>b.polygon||b.centreline).filter(l=>Array.isArray(l)&&l.length>=2),false);
- const halfWidths=[];
- for(const b of water||[]){const l=b.polygon||b.centreline;if(!Array.isArray(l)||l.length<2)continue;for(let k=0;k<l.length-1;k++)halfWidths.push(b.centreline?(b.width_m||0)/2:0);}
- return (x,y)=>{
-  let d2=Infinity;
-  for(let k=0;k<segs.length;k+=4){const g=segmentGap2(segs,k,x,y);if(g<d2)d2=g;}
-  let d=Math.sqrt(d2);
-  if(rings.some(r=>pointInRing(x,y,r)))d=0;
-  if(d<=FLANK_GAP_M)return 0;
-  const u=(d-FLANK_GAP_M)/FLANK_RUN_M,ramp=u<1?smooth(u):1+.35*(u-1);
-  const a=Det.atan2(y-cy,x-cx);
-  // Higher on some sides than others (.35 to 1 of the full rise).
-  let side=.35+.65*(.5+.5*(.6*Det.sin(2*a+p1)+.4*Det.sin(3*a+p2)));
-  for(const r of roads){
-   let off=Math.abs(a-r);
-   if(off>Math.PI)off=2*Math.PI-off;
-   side*=.2+.8*smooth(off/.6);
-  }
-  if(wet.length){
-   let w2=Infinity;
-   for(let k=0,i=0;k<wet.length;k+=4,i++){const g=Math.sqrt(segmentGap2(wet,k,x,y))-halfWidths[i];if(g<w2)w2=g;}
-   side*=smooth((w2-20)/180);
-  }
-  // Spurs and gullies down the sides.
-  const rough=1+.18*smoothNoise(salt^0x51,x/180,y/180)+.08*smoothNoise(salt^0x52,x/60,y/60);
-  return H*side*rough*ramp;
- };
 }
 
 /* ---- the workings ------------------------------------------------------------- */

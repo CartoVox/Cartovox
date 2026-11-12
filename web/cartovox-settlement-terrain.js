@@ -527,3 +527,111 @@ function simplifyPath(points,eps){
  for(let i=1;i<points.length-1;i++){const d=Math.abs((points[i][0]-a[0])*dy-(points[i][1]-a[1])*dx)/len;if(d>best){best=d;index=i;}}
  return best>eps?[...simplifyPath(points.slice(0,index+1),eps).slice(0,-1),...simplifyPath(points.slice(index),eps)]:[a,b];
 }
+
+/* ---- the mountains round an upland town ---------------------------------------- */
+
+/* The height (metres) from which a place in the mountains (biome 'mountain') is upland,
+   from which any place is, and the year's mean (degrees) at which it is warm instead. */
+const UPLAND_M=1200,HIGH_M=1600,WARM_C=12;
+/**
+ * Whether a settlement stands high in the mountains: 1,200 m up in the mountains, or
+ * 1,600 m anywhere, unless it is warm. The mountains rise round it (uplandFlanks), and
+ * its country is farmed as the cold's (cartovox-city-art-vegetation.js farmingFor). A
+ * mining camp at 1,500 m stood on a level plain among a lowland's strips and orchards.
+ */
+export function uplandPlace(s){
+ const t=Number(s?.temperature),h=Number(s?.elevation);
+ return !(t>=WARM_C)&&(h>=HIGH_M||s?.biome==='mountain'&&h>=UPLAND_M);
+}
+const clampTo=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const smooth=v=>{const t=clampTo(v,0,1);return t*t*(3-2*t);};
+/* An integer hash of a lattice point, the same in every engine. */
+function latticeHash(salt,i,j){
+ let x=(Math.imul(i|0,0x27d4eb2d)^Math.imul(j|0,0x165667b1)^salt)>>>0;
+ x=Math.imul(x^(x>>>15),0x85ebca6b);x=Math.imul(x^(x>>>13),0xc2b2ae35);
+ return (x^(x>>>16))>>>0;
+}
+/* Smooth value noise, about -1 to 1, at lattice coordinates (u, v). */
+function valueNoise(salt,u,v){
+ const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,su=a*a*(3-2*a),sv=b*b*(3-2*b);
+ const at=(p,q)=>(latticeHash(salt,p,q)&0xffff)/32768-1;
+ const top=at(i,j)+(at(i+1,j)-at(i,j))*su,bottom=at(i,j+1)+(at(i+1,j+1)-at(i,j+1))*su;
+ return top+(bottom-top)*sv;
+}
+/* Squared distance from (x, y) to segment k of a flat [ax, ay, bx, by, ...] list. */
+function segmentGap2(segs,k,x,y){
+ const ax=segs[k],ay=segs[k+1],dx=segs[k+2]-ax,dy=segs[k+3]-ay;
+ const u=clampTo(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),ex=x-ax-u*dx,ey=y-ay-u*dy;
+ return ex*ex+ey*ey;
+}
+function segmentsOf(lines,closed){
+ const out=[];
+ for(const pts of lines){
+  const n=pts.length,m=closed?n:n-1;
+  for(let k=0;k<m;k++){const a=pts[k],b=pts[(k+1)%n];out.push(a[0],a[1],b[0],b[1]);}
+ }
+ return out;
+}
+function insideRing(x,y,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+
+/* The mountains' rise: from this far past the town's edge (metres), over this run. */
+const FLANK_GAP_M=40,FLANK_RUN_M=550;
+
+/**
+ * The rise of the mountain sides round an upland town, in metres over its own ground, or
+ * null for a town that is not upland. `footprint` is its built outline (rings, frame
+ * metres) and `water` the sheet's water bodies. The sides rise from FLANK_GAP_M past the
+ * town's edge, steepest about FLANK_RUN_M/2 further out and still climbing to the sheet's
+ * edge; higher on some sides than others, opening into a valley along each high road
+ * (`recipe.settlement.roadBearings`) and falling to the water's level along any water.
+ * Heights from the town's own: a world town's relief, else its height above 600 m.
+ */
+export function uplandFlanks(recipe,footprint,water=[]){
+ const s=recipe?.settlement||{};
+ if(!uplandPlace(s))return null;
+ const rings=(footprint||[]).filter(r=>Array.isArray(r)&&r.length>=3);
+ if(!rings.length)return null;
+ const relief=Number(recipe?.worldContext?.evidence?.regional_relief_m);
+ const H=relief>0?clampTo(relief*.5,60,300):clampTo((Number(s.elevation)-600)*.2,60,260);
+ const segs=segmentsOf(rings,true);
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const r of rings)for(const p of r){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+ const cx=(x0+x1)/2,cy=(y0+y1)/2,salt=(recipe.seed>>>0)^0x6d1e;
+ const p1=(latticeHash(salt,1,0)&0xffff)/65536*2*Math.PI,p2=(latticeHash(salt,2,0)&0xffff)/65536*2*Math.PI;
+ // A valley along each road in: compass bearings (x east, y south) as angles from the centre.
+ const roads=(Array.isArray(s.roadBearings)?s.roadBearings:[]).filter(Number.isFinite).map(b=>Det.atan2(-Det.cos(b*Math.PI/180),Det.sin(b*Math.PI/180)));
+ const wet=segmentsOf((water||[]).map(b=>b.polygon||b.centreline).filter(l=>Array.isArray(l)&&l.length>=2),false);
+ const halfWidths=[];
+ for(const b of water||[]){const l=b.polygon||b.centreline;if(!Array.isArray(l)||l.length<2)continue;for(let k=0;k<l.length-1;k++)halfWidths.push(b.centreline?(b.width_m||0)/2:0);}
+ return (x,y)=>{
+  let d2=Infinity;
+  for(let k=0;k<segs.length;k+=4){const g=segmentGap2(segs,k,x,y);if(g<d2)d2=g;}
+  let d=Math.sqrt(d2);
+  if(rings.some(r=>insideRing(x,y,r)))d=0;
+  if(d<=FLANK_GAP_M)return 0;
+  const u=(d-FLANK_GAP_M)/FLANK_RUN_M,ramp=u<1?smooth(u):1+.35*(u-1);
+  const a=Det.atan2(y-cy,x-cx);
+  // Higher on some sides than others (.35 to 1 of the full rise).
+  let side=.35+.65*(.5+.5*(.6*Det.sin(2*a+p1)+.4*Det.sin(3*a+p2)));
+  for(const r of roads){
+   let off=Math.abs(a-r);
+   if(off>Math.PI)off=2*Math.PI-off;
+   side*=.2+.8*smooth(off/.6);
+  }
+  if(wet.length){
+   let w2=Infinity;
+   for(let k=0,i=0;k<wet.length;k+=4,i++){const g=Math.sqrt(segmentGap2(wet,k,x,y))-halfWidths[i];if(g<w2)w2=g;}
+   side*=smooth((w2-20)/180);
+  }
+  // Spurs and gullies down the sides.
+  const rough=1+.18*valueNoise(salt^0x51,x/180,y/180)+.08*valueNoise(salt^0x52,x/60,y/60);
+  return H*side*rough*ramp;
+ };
+}

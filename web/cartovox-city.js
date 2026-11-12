@@ -9,8 +9,7 @@
  */
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
-import {siteTerrain} from './cartovox-settlement-terrain.js';
-import {uplandFlanks} from './cartovox-city-upland.js';
+import {siteTerrain,uplandFlanks} from './cartovox-settlement-terrain.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
 export const DEADLINE_MS=120000;
@@ -110,7 +109,7 @@ export async function moveShortfall(specs,fills,runner,eligible=()=>true){
 /* A blank town's ground given the height model its plan stood on (siteTerrain at the
    plan's own radius and archetype): its hill and the regional slope, laid on the flat
    field in place; and round a town high in the mountains, the mountain sides rising past
-   its edge (cartovox-city-upland.js uplandFlanks; not under a hilltop town's own hill).
+   its edge (cartovox-settlement-terrain.js uplandFlanks; not under a hilltop town's own hill).
    Level ground is left as it is. */
 function shapeGround(field,recipe,report,footprint=[]){
  const radius=Number(report?.plan_radius_m);

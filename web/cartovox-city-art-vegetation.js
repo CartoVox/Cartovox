@@ -10,6 +10,7 @@
  * and trees as props, and props win (a chunk's `props` of kind 'tree' draw as trees).
  */
 import {hash32,seeded} from './cartovox-city-art-styles.js';
+import {uplandPlace} from './cartovox-settlement-terrain.js';
 
 export function pointInRing(x,y,ring){
  let inside=false;
@@ -238,7 +239,7 @@ export function blockGreenery(chunk){
 
 /* Smooth value noise from about -1 to 1 at lattice coordinates (u, v), the same anywhere
    it is asked for: smoothstep between hashed lattice values. */
-export function smoothNoise(salt,u,v){
+function smoothNoise(salt,u,v){
  const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,su=a*a*(3-2*a),sv=b*b*(3-2*b);
  const at=(p,q)=>(hash32(salt,p,q)&0xffff)/32768-1;
  const top=at(i,j)+(at(i+1,j)-at(i,j))*su,bottom=at(i,j+1)+(at(i+1,j+1)-at(i,j+1))*su;
@@ -382,7 +383,7 @@ export function fieldRoads(header,chunkOf=()=>null){
  * Within a cell or two of a line the answer is exact; further off it is within a few
  * per cent. Returns (x, y) → metres, or null with no segments.
  */
-export function distanceField(lines,closed,extent,cell){
+function distanceField(lines,closed,extent,cell){
  const segs=[];
  for(const pts of lines){
   const n=pts.length,m=closed?n:n-1;
@@ -491,19 +492,7 @@ export function coldPlace(s){
  return s?.biome==='tundra'||Number.isFinite(t)&&t<=COLD_MEAN_C||Number(s?.elevation)>=COLD_HEIGHT_M&&!(t>=WARM_MEAN_C);
 }
 
-/* The height (metres) from which a place in the mountains (biome 'mountain') is upland. */
-const UPLAND_M=1200;
-/**
- * Whether a settlement stands high in the mountains: 1,200 m up in the mountains, or
- * 1,600 m anywhere, unless it is warm. Its country is farmed as the cold's (rough
- * grazing, a few small fields, terraces on the slopes) and the mountains rise round it
- * (cartovox-city-upland.js). A mining camp at 1,500 m stood on a level plain among a
- * lowland's strips and orchards.
- */
-export function uplandPlace(s){
- const t=Number(s?.temperature),h=Number(s?.elevation);
- return !(t>=WARM_MEAN_C)&&(h>=COLD_HEIGHT_M||s?.biome==='mountain'&&h>=UPLAND_M);
-}
+export {uplandPlace};
 /* Grades (rise over run) between which the cold country's fields are terraced. */
 const TERRACE_SLOPE=.06,TERRACE_MAX=.3;
 

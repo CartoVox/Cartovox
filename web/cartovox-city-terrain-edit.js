@@ -406,7 +406,7 @@ export function endAtShore(line,rings,width){
   if(!flags[flags.length-1])return pts;
   let k=flags.length-1;
   while(k>0&&flags[k])k--;
-  const a=pts[k],b=pts[k+1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,t=Math.min(1,firstCrossing(a,b,rings)+width/L);
+  const a=pts[k],b=pts[k+1],L=Det.hypot(b[0]-a[0],b[1]-a[1])||1,t=Math.min(1,firstCrossing(a,b,rings)+width/L);
   return [...pts.slice(0,k+1),[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]];
  };
  const tail=cut(line,wet),tailWet=tail.map((p,i)=>i<tail.length-1?wet[i]:false);
