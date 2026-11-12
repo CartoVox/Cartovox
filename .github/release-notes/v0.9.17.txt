@@ -737,6 +737,12 @@ This note grows as the work lands.
 - The pointer readout at the foot of the canvas no longer runs under the
   Geography button, and the coastline check writes its landmass count the
   way the rest of the app does ("1 532"), matching the note beside it.
+- A setting changed just before Continue to Build, such as how closely to
+  follow a drawing used as a guide, now reaches the build instead of falling
+  back to its earlier value.
+- On the drawing canvas, changing tools no longer nudges the drawing up or
+  down now that brushes have a Mirror, and on a small phone Save drawing and
+  Use this drawing stay on screen.
 
 ## Editing a built world
 
@@ -1691,6 +1697,12 @@ This note grows as the work lands.
   saved versions" no longer have their arrow printed over the first letter,
   and the Weather panel's title fits on one line, with Enlarge moved down
   beside Sky & planet.
+- On a continent or region map, Find's matches now show over an open place
+  card instead of hiding under it.
+- Reading a cell on a continent or region map no longer covers that map's
+  own toolbar, including Show the planet.
+- The World map's names still appear when a named sea or lake was saved with
+  only its latitude and longitude.
 
 ## Writing, lore and history
 
@@ -2228,6 +2240,8 @@ This note grows as the work lands.
   inside their outline, and in the Manuscript rail Add chapter and Import
   chapter stand one above the other when the rail is narrow instead of each
   breaking over two lines.
+- Deep Time's era age reads cleanly again instead of ending in a stray "i"
+  mark.
 
 ## Campaigns and the tabletop
 
@@ -2673,6 +2687,12 @@ This note grows as the work lands.
   pointcrawl names its mountain passes, places of power and the tracks to
   them in that language on the sheet, its key, its Foundry scene and the
   list of links.
+- The Campaign tab no longer keeps re-asking for starter campaigns on a
+  world that has none to offer yet.
+- Scene Studio's fog of war controls sit with the scene's connections again,
+  so they can be used without first opening a preview.
+- A scene's room key now sits under Export and backups instead of above the
+  scene's title, so the scene's status line stays on screen.
 
 ## The living world
 
@@ -2946,6 +2966,8 @@ This note grows as the work lands.
   own line; the "7 of 7 worlds" count sits on the same line as the search
   controls; and after loading a world recipe the notice says "Complete"
   instead of "Nothing here yet".
+- Opening a world while a large Compendium save is still running no longer
+  fails to load its map hotspots.
 
 ## Settings and the app
 
@@ -3194,6 +3216,9 @@ This note grows as the work lands.
   its dots stand for.
 - A Compendium page's More menu is walked with the arrow keys only, as a
   menu is; choosing from it puts the focus back on More.
+- Greyed-out buttons in the Write tab's suggestions, outline filter and
+  research shelf, and in Render Studio's shared artwork, symbol pack and
+  structure libraries, now say what they are waiting for.
 
 ## Known limits
 
