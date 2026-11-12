@@ -124,8 +124,11 @@
     const priced = row => `<tr><td>${escape(sayAll(row.what))}</td><td class="society-num">${escape(row.price)}</td></tr>`;
     const people = [card.innkeeper ? personRow(card.innkeeper, 'i0') : '',
       ...(card.regulars || []).map((person, index) => personRow(person, `r${index}`))].join('');
-    body.innerHTML = `<p><strong>${escape(card.name)}</strong> · <span class="side-note">${escape(card.native)} · “${escape(card.meaning)}”</span></p>
-      <p class="side-note">${escape(t('{count} beds to let', { count: card.rooms_to_let }))}${card.realm ? ` · ${escape(t('prices in the coins of {realm}', { realm: card.realm }))}` : ''}</p>
+    /* The sign's own words and the beds are the card's content, not notes
+       to fold behind an "i": folded, the head read "name (i) ·" and the beds
+       were gone (fresh-eyes walk, Delta V16). */
+    body.innerHTML = `<p><strong>${escape(card.name)}</strong> · <span class="side-note" data-keep-note>${escape(card.native)} · “${escape(card.meaning)}”</span></p>
+      <p class="side-note" data-keep-note>${escape(t('{count} beds to let', { count: card.rooms_to_let }))}${card.realm ? ` · ${escape(t('prices in the coins of {realm}', { realm: card.realm }))}` : ''}</p>
       <h3 data-i18n="Bill of fare">${escape(t('Bill of fare'))}</h3>
       <div class="society-table"><table><tbody>${[...card.fare, ...card.drinks].map(priced).join('')}</tbody></table></div>
       <h3 data-i18n="Rooms">${escape(t('Rooms'))}</h3>
