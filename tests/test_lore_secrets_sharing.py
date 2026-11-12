@@ -167,3 +167,25 @@ def test_a_page_carries_its_roll_tables(world):
     assert "roll_table_scope" not in place
     other = build_gazetteer_entry(str(world), "realms:C2")
     assert "roll_tables" not in other and other["roll_table_scope"]["id"] == "realm:1"
+
+
+def test_a_page_shows_its_pictures_and_so_does_the_place_it_is_filed_to(world):
+    from world.gazetteer import build_gazetteer_entry
+    from test_lore_import import _png_bytes
+    page = "# The Salt Guild\n\n![[guild hall.png]]\n\nThe guild weighs every cart.\n"
+    files = [source("guild.md", page), source("guild hall.png", _png_bytes()),
+             source("spare.png", _png_bytes((10, 10, 200)))]
+    conversion = {"1": {"type": "faction", "coordinates": False, "scope": {"entries": ["realms:C1"]}}}
+    review, _ = li.prepare(world, files, conversion)
+    saved = li.commit(world, files, review["token"], ["1"], conversion)
+    path = f"codex/Imported lore/{saved['report']['id']}/attachments/guild hall.png"
+    row = by_title(world, "The Salt Guild")
+    assert row["pictures"] == [path]
+    own = ls.dossier(str(world), row["id"])
+    assert own["figures"] == [{"kind": "picture", "path": path, "label": "The Salt Guild"}]
+    realm = build_gazetteer_entry(str(world), "realms:C1")
+    shown = [figure for figure in realm["figures"] if figure["kind"] == "picture"]
+    assert [figure["path"] for figure in shown] == [path]
+    assert str(shown[0]["label"]) == "From The Salt Guild"
+    # A picture the page does not carry is no part of its gallery.
+    assert not any("spare.png" in figure["path"] for figure in realm["figures"] + own["figures"])

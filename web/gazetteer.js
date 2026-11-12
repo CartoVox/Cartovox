@@ -56,9 +56,13 @@
 
   /* A realm's arms (world/heraldry.py): shown with the dossier, never inserted. */
   const ARMS_RE = /^arms\/[A-Za-z0-9_-]+\.svg$/;
+  /* A picture an imported page of the author's lore carries
+     (world/lore_import.py attachment_list): its gallery. */
+  const LORE_PICTURE_RE = /^codex\/Imported lore\/lore-[a-f0-9]{32}\/attachments\/[^/\\]+\.(?:png|jpe?g|gif|webp)$/i;
   function figureUrl(worldId, path) {
     const clean = String(path || '').trim();
-    if (!worldId || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean))) return null;
+    if (!worldId || clean.includes('..')
+        || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean) || LORE_PICTURE_RE.test(clean))) return null;
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
   }
 
@@ -315,7 +319,7 @@
     function figuresHtml(figures) {
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
-      return `<details class="ms-section" data-ms-section="figures" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
+      return `<details class="ms-section" data-ms-section="figures" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${(row.kind === 'arms' && !row.insert_path) || row.kind === 'picture' ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
     /* A tongue's pictures: its script, folded away until wanted, and the

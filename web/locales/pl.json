@@ -7471,6 +7471,7 @@
     "From {place} — click where to measure to.": "Od {place} — kliknij, dokąd mierzyć.",
     "From {place}.": "Start: {place}.",
     "From {source} · saved {date}.": "Z {source} · zapisano {date}.",
+    "From {title}": "Z: {title}",
     "From {title}, imported": "Z {title}, zaimportowane",
     "From {town} on {date}. A plague moves at a caravan’s pace and stops to take hold in every town it reaches.": "Z {town}, {date}. Zaraza wędruje w tempie karawany i zagnieżdża się w każdym mieście, do którego dotrze.",
     "From “{evidence}”.": "Z „{evidence}”.",

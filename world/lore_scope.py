@@ -262,6 +262,15 @@ def _scope_view(scope: Optional[Mapping[str, Any]], pins: int,
     return {"kind": "none", "label": "Not placed yet", "entries": []}
 
 
+#: The most pictures one page shows in its gallery.
+MAX_PICTURES = 12
+
+
+def _picture_figures(row: Mapping[str, Any], label: Any) -> List[Dict[str, Any]]:
+    """A page's pictures as dossier figures, captioned ``label``."""
+    return [{"kind": "picture", "path": path, "label": label} for path in row.get("pictures") or []]
+
+
 def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
     from . import lore_import as li
     from .lore_merges import for_batch
@@ -273,8 +282,15 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             report = li.report_at(folder)
             locations = li.locations_at(folder, report)
             merges = for_batch(world_dir, batch["id"])
+            files = li.attachment_list(folder, report)
         except (OSError, ValueError, KeyError):
             continue
+        # The pictures each page embeds or was given: its gallery.
+        pictures: Dict[str, List[str]] = {}
+        for row in files:
+            if row["kind"] == "image" and row["exists"]:
+                for page_id in row["pages"]:
+                    pictures.setdefault(page_id, []).append(row["path"])
         selected = set(report.get("selected") or [])
         for page in report["pages"]:
             if page.get("id") not in selected or page.get("merged_into"):
@@ -303,6 +319,7 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
                 "fields": dict(page.get("fields") or {}) if category != "note" else {},
                 "players": page.get("players") is True,
                 "secrets": len(split_secrets(text)[1]),
+                "pictures": pictures.get(page["id"], [])[:MAX_PICTURES],
                 "excerpt": _excerpt(text),
                 "text": text,
                 **({"is": {"id": merged.get("entity"), "name": merged.get("name"),
@@ -538,7 +555,7 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         "sections": [section for section in sections if section],
         "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
         "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
-        "figures": [], "lexicon": [],
+        "figures": _picture_figures(row, row["title"]), "lexicon": [],
         "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Compendium."],
         "statuses": STATUS_LABELS,
         "edit": {"lore": row["id"]},

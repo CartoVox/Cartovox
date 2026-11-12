@@ -3055,6 +3055,11 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
         dossier["related"].append({"id": row["id"], "name": row["name"], "kind": "lore",
                                    "relation": str(row["category"]).lower()})
     filed = [row["id"] for row in (scoped or {}).get("entries") or []]
+    # The pictures of the pages filed here join the place's own figures, after them.
+    pages = {row["id"]: row for row in world.author_lore if row["id"] in filed}
+    pictures = [{"kind": "picture", "path": path, "label": Text("From {title}", title=row["title"])}
+                for row in pages.values() for path in row.get("pictures") or []]
+    dossier["figures"] = [*(dossier.get("figures") or []), *pictures[:MAX_LIST]]
     # After the entry's own sections, beside "In your books": where else the
     # author has written about it.
     dossier["sections"].append(_chronicle_section(world, dossier))
