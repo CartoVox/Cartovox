@@ -555,19 +555,11 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
     # listing answers 409: the documented "needs update" reply
     # (studio_routes/world_reference_reads.get_continents, the only 409 it
     # gives), from which the drawer offers Update to this version. The
-    # browser logs every 409 as a console error; those are this journey's.
-    needs_update = []
-    atlas_page.page.on("response", lambda response: needs_update.append(response.url)
-                       if response.status == 409 and response.request.method == "GET"
-                       and response.url.endswith("/continents") else None)
-
+    # harness's collector excuses that answer for every journey since
+    # f39eafe2e (conftest.documented_console_error).
     dark = _sweep(atlas_page, "dark", everything=True)
     _set_theme(atlas_page, "parchment-light")
     light = _sweep(atlas_page, "light", everything=False)
-    refused = "Failed to load resource: the server responded with a status of 409 (Conflict)"
-    for _ in needs_update:
-        assert refused in atlas_page.failures.console_errors
-        atlas_page.failures.console_errors.remove(refused)
 
     rows = dark.rows + light.rows
     unreached = dark.unreached + light.unreached
