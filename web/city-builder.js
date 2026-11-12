@@ -896,6 +896,7 @@ function offerWorld(){
  node('city-start-world').disabled=!ok;
  node('city-start-hint').hidden=ok||choosing;
  if(fromUrl)node('city-start-world').checked=true;
+ placeAboutShown();
 }
 
 /* ---- population --------------------------------------------------------- */
@@ -1011,6 +1012,12 @@ let placeTimer=null;
 node('city-place-search').addEventListener('input',()=>{clearTimeout(placeTimer);placeTimer=setTimeout(listPlaces,250);});
 node('city-place').addEventListener('change',()=>{node('city-start-world').checked=true;describePlace();offerWorld();});
 node('city-start-world').addEventListener('change',followPlace);
+/* The chosen settlement's line ("Ankhanakhla: 248,400 people") is said only
+   while that settlement is what will be planned; beside Blank ground's
+   Westmarch of 3,000 it read as if both would be. */
+function placeAboutShown(){node('city-place-about').hidden=!node('city-start-world').checked;}
+for(const radio of document.querySelectorAll('input[name="city-start"]'))radio.addEventListener('change',placeAboutShown);
+node('city-place').addEventListener('change',placeAboutShown);
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);
 node('city-open').addEventListener('click',()=>{if(node('city-saved').value)open(node('city-saved').value);});
