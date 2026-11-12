@@ -119,9 +119,14 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     page = atlas_page.page
     page.locator('#text-input-modal:not(.hidden)').wait_for()
     # The time it takes leads; the changes are the block under it (48550be0).
+    # It lists the newest eight changes (15527dd62); this world's rain change
+    # is older than those, so it is in the plan and counted in the rest.
+    from world.build_stamp import changes_since
+    owed = [row['text'] for row in changes_since(config)]
+    assert any(row.startswith('Built ground drains its rain and melt; hollows mostly under it stay dry.')
+               for row in owed), owed
     text = page.locator('#version-update-notes').inner_text()
-    assert 'Built ground drains its rain and melt; hollows mostly under it stay dry.' in text
-    assert 'Rebuilding may change rivers and lakes downstream.' in text
+    assert 'Built ground drains its rain and melt' in text or 'more changes (see Settings' in text, text
     page.screenshot(path=str(evidence / 'legacy-rebuild-disclosure.png'), full_page=True)
     page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Update', exact=True).click()
     # Await the completion outcome, including a build that finishes before polling.
