@@ -245,6 +245,47 @@ def test_undo_gives_the_region_its_bytes_back(tmp_path, small_levels):  # noqa: 
     assert _digests(world, rid) == before
 
 
+def test_the_ground_painted_under_the_brush_is_the_step_the_fold_measures(
+        tmp_path, small_levels):  # noqa: F811
+    """The browser paints a region stroke on the painting step's ground, as
+    ground_window answers it over the viewer's (finest step's) cells, placed
+    where fold's preview places the change; painted there by the same
+    arithmetic, it is the change fold measures. Reading it writes nothing."""
+    world, rid = _built(tmp_path)
+    folded = rsc.fold(str(world), rid, "standard", _stroke())
+    preview = folded["preview"]
+    before = (world / "world_data.npz").read_bytes()
+    finest = _steps(world, rid)[-1].frame
+    window = rsc.ground_window(str(world), rid, "standard", (0, finest.h, 0, finest.w))
+    assert (world / "world_data.npz").read_bytes() == before
+    assert window["step"] == folded["summary"]["step"] and window["cells"] == preview["cells"]
+    rows, cols = window["rows"], window["cols"]
+
+    def unpack(key):
+        return np.frombuffer(base64.b64decode(window[key]), "<f4").astype(float).reshape(rows, cols)
+
+    z, lat, lon = unpack("elevation_f32"), unpack("lat_f32"), unpack("lon_f32")
+    reached = np.isfinite(z)
+    params = cs.stroke_params({**_stroke(), "mode": "stroke", "made_on": {"map": "region"}},
+                              window["planet_radius_km"])
+    ground = np.where(reached, z, 0.0)
+    painted = cs.stroke_ground(params, ground, lat, lon, window["cell_km"], reached=reached) - ground
+    span = window["cells"]
+    r0 = (preview["row0"] - window["row0"]) // span
+    c0 = (preview["col0"] - window["col0"]) // span
+    measured = np.frombuffer(base64.b64decode(preview["delta_f32"]), "<f4") \
+        .reshape(preview["rows"], preview["cols"])
+    assert measured.max() > 100.0
+    here = painted[r0:r0 + preview["rows"], c0:c0 + preview["cols"]]
+    # Places travel in float32 (about a metre), which on a 2.5 km brush
+    # moves its rim by a few centimetres of height: a thousandth of it.
+    assert np.abs(here - measured).max() < 0.3
+    # Nothing is painted outside the box the fold reported.
+    outside = painted.copy()
+    outside[r0:r0 + preview["rows"], c0:c0 + preview["cols"]] = 0.0
+    assert np.abs(outside).max() < 0.3
+
+
 def test_the_review_names_the_region_and_the_maps_it_updates(tmp_path, small_levels):  # noqa: F811
     world, rid = _built(tmp_path)
     record = rsc.fold(str(world), rid, "standard", _stroke())["record"]

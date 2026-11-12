@@ -2666,6 +2666,17 @@
     createSequence,
     restoreProtection,
     strokeParams,
+    // The per-cell rules a continent or region stroke reuses
+    // (sculpt-ground-live.js, world/continent_sculpt.stroke_ground).
+    shoreShare,
+    terraceHeight,
+    noiseFrequency,
+    cliffFace,
+    KEEP_COAST_MARGIN_M,
+    SMOOTH_LENGTH_SHARE,
+    CLIFF_FACE_SHARE,
+    MIN_PRESSURE_SIZE,
+    WEATHER_FILL,
     strokeWeights,
     strokeSide,
     strokeExtras,

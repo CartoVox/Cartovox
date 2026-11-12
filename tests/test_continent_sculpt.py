@@ -150,6 +150,62 @@ def test_a_continent_stroke_folds_back_as_its_mean_and_keeps_its_shape(tmp_path,
     assert third["generation"]["reaches"]["digest"] == first["generation"]["reaches"]["digest"]
 
 
+def _tree_digest(root):
+    import hashlib
+    return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def test_the_ground_painted_under_the_brush_is_the_ground_the_fold_measures(
+        tmp_path, small_tiles):
+    """The browser paints a stroke on the window ground_window answers
+    (web/sculpt-ground-live.js); applied there by the same arithmetic, the
+    stroke is the change fold measures and stages. Reading the ground
+    writes nothing, and the measurement is the same after it."""
+    import base64
+    world = tmp_path / "world_ground"
+    _saved_world(tmp_path, "world_ground")
+    gen.generate(str(world), 1, workers=1)
+    stroke = _stroke(8.0, 168.0, delta_m=40.0)
+    first = cs.fold(str(world), 1, stroke)
+    before = _tree_digest(world)
+    frame = cn.frame_continent(str(world), 1).frame
+    window = cs.ground_window(str(world), 1, (0, frame.h, 0, frame.w))
+    assert _tree_digest(world) == before
+    assert cs.fold(str(world), 1, stroke) == first
+    assert (window["row0"], window["col0"], window["cells"]) == (0, 0, 1)
+    assert (window["rows"], window["cols"]) == frame.shape
+
+    def unpack(key):
+        return np.frombuffer(base64.b64decode(window[key]), "<f4").astype(float) \
+            .reshape(frame.shape)
+
+    z, lat, lon = unpack("elevation_f32"), unpack("lat_f32"), unpack("lon_f32")
+    reached = np.isfinite(z)
+    stored = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    assert np.allclose(z[reached], stored[reached], atol=0.01)
+    assert np.array_equal(reached, np.isfinite(frame.lat_deg) & np.isfinite(frame.lon_deg))
+    params = cs.stroke_params({**stroke, "mode": "stroke"}, window["planet_radius_km"])
+    painted = cs.stroke_ground(params, np.where(reached, z, 0.0), lat, lon, window["cell_km"],
+                               reached=reached) - np.where(reached, z, 0.0)
+    preview = first["preview"]
+    measured = np.zeros(frame.shape)
+    measured[preview["row0"]:preview["row0"] + preview["rows"],
+             preview["col0"]:preview["col0"] + preview["cols"]] = np.frombuffer(
+        base64.b64decode(preview["delta_f32"]), "<f4").reshape(preview["rows"], preview["cols"])
+    assert measured.max() > 30.0
+    # The window travels in float32, the fold reads float64: centimetres.
+    assert np.abs(painted - measured).max() < 0.05
+
+
+def test_a_ground_window_is_clipped_to_the_map_and_kept_to_its_budget():
+    assert cs.window_bounds((-5, 40, -3, 900), 30, 500) == (0, 30, 0, 500)
+    r0, r1, c0, c1 = cs.window_bounds((0, 4000, 0, 4000), 4000, 4000, limit=1_000_000)
+    assert (r1 - r0) * (c1 - c0) <= 1_000_000 and r0 > 0 and c0 > 0
+    with pytest.raises(ValueError):
+        cs.window_bounds((10, 20, 600, 700), 30, 500)
+
+
 def test_edits_lay_on_in_the_order_they_were_made(tmp_path, small_tiles):
     world = tmp_path / "world_order"
     _saved_world(tmp_path, "world_order")

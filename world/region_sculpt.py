@@ -100,6 +100,42 @@ def world_counts(world_dir: str, rid: str, level: str, sf: rm.StepFrame, grid) -
     return cs.held_counts(grid, frame, np.bincount(every[known], minlength=grid.w * grid.h))
 
 
+def ground_window(world_dir: str, rid: str, level: str, bounds: Sequence[Any],
+                  step: Optional[int] = None) -> Dict[str, Any]:
+    """The stored ground of the step a stroke is painted at
+    (:func:`paint_step`) over ``bounds``, given in the finest step's cells
+    (the viewer's), with each cell's place and where the window lies on the
+    finest step: what the browser paints a stroke on under the pointer
+    before :func:`fold` measures it. Reads only."""
+    from .craters import world_gravity_ms2
+    from .region_generation import level_status
+    spec = rm.read_spec(world_dir, rid)
+    plan = rm.plan_level(world_dir, spec, level)
+    if level_status(world_dir, spec, level, plan)["status"] != "generated":
+        raise LookupError("Build this region map before sculpting on it")
+    steps = plan["steps"]
+    k = paint_step(steps, step)
+    sf = steps[k]
+    frame = sf.frame
+    row0, col0, span = finest_offset(steps, sf)
+    try:
+        f0, f1, g0, g1 = (float(v) for v in bounds)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Ask for the ground as row0, row1, col0 and col1") from exc
+    r0, r1, c0, c1 = cs.window_bounds(
+        ((f0 - row0) / span, math.ceil((f1 - row0) / span),
+         (g0 - col0) / span, math.ceil((g1 - col0) / span)), frame.h, frame.w)
+    z, known = stored_ground(world_dir, rid, level, sf, (r0, r1, c0, c1))
+    lat, lon = _cell_centres(frame, slice(r0, r1), slice(c0, c1))
+    reached = known & np.isfinite(lat) & np.isfinite(lon)
+    return {"row0": row0 + r0 * span, "col0": col0 + c0 * span, "rows": r1 - r0,
+            "cols": c1 - c0, "cells": int(span), "step": int(k),
+            "cell_km": float(frame.cell_km),
+            "planet_radius_km": float(plan["grid"].radius_km),
+            "gravity_ms2": world_gravity_ms2(world_dir),
+            **cs.packed_ground(z, lat, lon, reached)}
+
+
 def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
          pending: Sequence[Mapping[str, Any]] = (), step: Optional[int] = None
          ) -> Dict[str, Any]:

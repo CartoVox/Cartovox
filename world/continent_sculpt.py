@@ -680,6 +680,77 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
 
 
 # ---------------------------------------------------------------------------
+# The ground under the brush, for the browser's provisional repaint
+# ---------------------------------------------------------------------------
+
+#: Most cells one ground window holds (1,024 square): the part of the map on
+#: screen and a margin, never a whole Finest continent.
+MAX_GROUND_CELLS = 1_048_576
+
+
+def window_bounds(bounds: Sequence[Any], h: int, w: int,
+                  limit: int = MAX_GROUND_CELLS) -> Tuple[int, int, int, int]:
+    """``bounds`` (row0, row1, col0, col1) clipped to an ``h`` x ``w`` grid
+    and shrunk about their middle to at most ``limit`` cells."""
+    try:
+        r0, r1, c0, c1 = (int(math.floor(float(v))) for v in bounds)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Ask for the ground as row0, row1, col0 and col1") from exc
+    r0, r1 = max(0, min(r0, r1)), min(int(h), max(r0, r1))
+    c0, c1 = max(0, min(c0, c1)), min(int(w), max(c0, c1))
+    if r0 >= r1 or c0 >= c1:
+        raise ValueError("The ground asked for is off this map")
+    rows, cols = r1 - r0, c1 - c0
+    if rows * cols > limit:
+        shrink = math.sqrt(limit / float(rows * cols))
+        keep_rows, keep_cols = max(1, int(rows * shrink)), max(1, int(cols * shrink))
+        r0 += (rows - keep_rows) // 2
+        c0 += (cols - keep_cols) // 2
+        r1, c1 = r0 + keep_rows, c0 + keep_cols
+    return r0, r1, c0, c1
+
+
+def packed_ground(z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
+                  reached: np.ndarray) -> Dict[str, str]:
+    """A window's heights (NaN where the map holds no ground), latitudes and
+    longitudes, little-endian float32 in base64."""
+    def pack(values):
+        return base64.b64encode(np.ascontiguousarray(values, dtype="<f4").tobytes()).decode("ascii")
+    return {"elevation_f32": pack(np.where(reached, z, np.nan)),
+            "lat_f32": pack(np.nan_to_num(lat)), "lon_f32": pack(np.nan_to_num(lon))}
+
+
+def ground_window(world_dir: str, number: int, bounds: Sequence[Any]) -> Dict[str, Any]:
+    """The continent's saved fine ground over ``bounds`` (its cells), with
+    each cell's place: what the browser paints a stroke on under the pointer
+    (web/sculpt-ground-live.js, the arithmetic of :func:`stroke_ground`)
+    before :func:`fold` measures it. Pending strokes are not laid on; the
+    browser holds them. Reads only."""
+    from . import continent_generation as gen
+    from . import continents as cn
+    from .continent_views import arrays
+    from .craters import world_gravity_ms2
+    record = cn.continent_record(world_dir, number)
+    if record.get("status") != "generated":
+        raise LookupError("Update this continent map before sculpting on it"
+                          if record.get("status") == "out_of_date"
+                          else "Generate this continent map before sculpting on it")
+    analysis = cn.analyse(world_dir)
+    frame = cn._find(analysis, number)["frames"][gen.LEVEL].frame
+    r0, r1, c0, c1 = window_bounds(bounds, frame.h, frame.w)
+    z = np.asarray(arrays(world_dir, number, ["elevation"])["elevation"][r0:r1, c0:c1],
+                   dtype=np.float64)
+    lat = frame.lat_deg[r0:r1, c0:c1]
+    lon = frame.lon_deg[r0:r1, c0:c1]
+    reached = np.isfinite(lat) & np.isfinite(lon)
+    return {"row0": r0, "col0": c0, "rows": r1 - r0, "cols": c1 - c0, "cells": 1,
+            "cell_km": float(frame.cell_km),
+            "planet_radius_km": float(analysis["grid"].radius_km),
+            "gravity_ms2": world_gravity_ms2(world_dir),
+            **packed_ground(z, lat, lon, reached)}
+
+
+# ---------------------------------------------------------------------------
 # World to continent: the folds laid on a tile's fine ground
 # ---------------------------------------------------------------------------
 

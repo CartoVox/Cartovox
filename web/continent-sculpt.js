@@ -273,9 +273,69 @@
     let opened = null;
     // How many times the continent was brought up to date (a journey waits on it).
     let updates = 0;
+    // The ground under the brush, repainted as a stroke is painted and
+    // holding the measured pending changes (sculpt-ground-live.js), the
+    // pending rows it draws, and the chip that says it is a preview.
+    const ground = win.AtlasSculptGround?.createLayer({ doc, request: askGround }) || null;
+    let groundRows = new Set();
+    let chip = null;
 
     function current() {
       return viewer.current() || null;
+    }
+
+    async function askGround({ step, ...cells }) {
+      const open = current();
+      if (!open) return null;
+      const { ok, body } = await (open.region
+        ? post(route(open, 'region-sculpt'), { region: open.region, level: open.level,
+          ground: cells, step })
+        : post(route(open, 'continent-sculpt'), { number: open.number, ground: cells }));
+      if (!ok) throw new Error(body.error || t('The ground under the brush could not be read.'));
+      return body;
+    }
+
+    /* Whether the brush in hand moves ground the browser paints itself. */
+    function paintsLive(id = tool) {
+      return Boolean(ground && (win.AtlasSculptGround.LIVE_TOOLS || []).includes(id));
+    }
+
+    /* The ground under the part of the map on screen, fetched when the
+       view moves off what is held; a region's at the step it paints at. */
+    function wantGround(open) {
+      if (!open || !paintsLive() || open.projection !== 'laea') return;
+      const rect = viewer.canvas()?.getBoundingClientRect?.();
+      if (!rect?.width) return;
+      const { cx, cy, scale } = open.camera;
+      const step = open.region ? regionStep(open.info, scale, settings.size) : null;
+      const key = [open.worldId, open.region ? `${open.region}:${open.level}:${step}` : open.number,
+        open.info?.revision || ''].join(':');
+      const asked = ground.want(key, {
+        top: cy - rect.height / 2 / scale, bottom: cy + rect.height / 2 / scale,
+        left: cx - rect.width / 2 / scale, right: cx + rect.width / 2 / scale,
+      }, open.region ? { step } : {});
+      asked?.then(answer => {
+        if (!answer || current() !== open) return;
+        syncGround();
+        viewer.draw();
+      });
+    }
+
+    /* The measured pending changes laid on the held ground. */
+    function syncGround() {
+      groundRows = ground ? ground.setPending(pending) : new Set();
+    }
+
+    function showChip(shown) {
+      if (!chip && shown) {
+        chip = doc.createElement('p');
+        chip.className = 'continent-sculpt-provisional';
+        chip.id = 'continent-sculpt-provisional';
+        chip.setAttribute('role', 'status');
+        chip.textContent = t('Preview of your edits: Apply simulates the climate, rivers and map colours');
+        viewer.stage()?.appendChild(chip);
+      }
+      if (chip && chip.hidden === shown) chip.hidden = !shown;
     }
 
     /* What this map is called in the panel's words. */
@@ -758,7 +818,7 @@
 
     function hide() {
       if (panel) panel.hidden = true;
-      gesture = null;
+      dropGesture();
       el('continent-sculpt-toggle')?.setAttribute('aria-pressed', 'false');
       viewer.stage()?.removeAttribute('data-sculpt');
       viewer.draw();
@@ -775,7 +835,9 @@
     /* Closed with the continent: what is pending goes with it. */
     function reset() {
       pending = [];
-      gesture = null;
+      dropGesture();
+      ground?.drop();
+      groundRows = new Set();
       held = null;
       busy = false;
       opened = null;
@@ -812,6 +874,9 @@
         return true;
       }
       gesture = { paint: true, tool, points: [at] };
+      // The stroke repaints the ground under it from here on, before it
+      // is measured, where the brush moves ground and the ground is held.
+      gesture.live = paintsLive(tool) && ground.begin(strokeEdit(tool, [at]), at, minRadius(current()));
       viewer.draw();
       return true;
     }
@@ -837,6 +902,7 @@
       if (Math.hypot(at.px - last.px, at.py - last.py) >= Math.max(3, radiusPx * 0.25)
           && gesture.points.length < MAX_NODES) {
         gesture.points.push(at);
+        if (gesture.live) ground.extend(at, event.timeStamp || win.performance?.now?.() || 0);
         viewer.draw();
       }
       return true;
@@ -893,6 +959,15 @@
       viewer.draw();
     }
 
+    /* A painted stroke's edit, as it is measured and as it is painted. */
+    function strokeEdit(strokeTool, points) {
+      return {
+        tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
+        radius_km: settings.size, hardness: 0.35, strength: settings.strength,
+        delta_m: settings.height, target_m: settings.target,
+      };
+    }
+
     /* ``twin``: this is the mirror image of the stroke just measured; it
        joins that stroke's undo step, and falling off the map only says so. */
     async function paintStroke(strokeTool, points, twin = false) {
@@ -908,11 +983,7 @@
         // A caldera's depth, as the World map's Crater tool records it.
         ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
         keep_lake: settings.keepLake,
-      } : {
-        tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
-        radius_km: settings.size, hardness: 0.35, strength: settings.strength,
-        delta_m: settings.height, target_m: settings.target,
-      };
+      } : strokeEdit(strokeTool, points);
       const measured = await measure(edit, { twin });
       // The reflection runs backwards, as on the World map, so a stroke's
       // left and right are the mirror image's own.
@@ -966,6 +1037,10 @@
         say(String(error?.message || error));
       } finally {
         busy = false;
+        // The stroke painted under the pointer gives way to the change the
+        // server measured, which is the one Apply sends.
+        ground?.end();
+        syncGround();
         sync();
         viewer.draw();
       }
@@ -1462,6 +1537,9 @@
         if (done) {
           pending = [];
           held = null;
+          // The map's tiles hold the edits now; its ground is read again.
+          ground?.drop();
+          syncGround();
         }
       } finally {
         busy = false;
@@ -1472,7 +1550,8 @@
 
     function discard() {
       pending = [];
-      gesture = null;
+      dropGesture();
+      syncGround();
       held = null;
       say(t('The pending edits were discarded.'));
       sync();
@@ -1480,12 +1559,14 @@
     }
 
     async function undo() {
-      if (gesture) { gesture = null; sync(); viewer.draw(); return; }
+      if (gesture) { dropGesture(); sync(); viewer.draw(); return; }
       if (held && held.row < 0) { held = null; sync(); viewer.draw(); return; }
       if (pending.length) {
         // A mirrored pair is one step.
         if (pending.pop().twin && pending.length) pending.pop();
         if (held && held.row >= pending.length) held = null;
+        // The edited ground loses it at once.
+        syncGround();
         say(t('The last pending edit was taken back.'));
         sync();
         viewer.draw();
@@ -1523,9 +1604,15 @@
 
     function paint(ctx, toScreen) {
       const open = current();
-      if (!open || !panel || panel.hidden) return;
+      if (!open || !panel || panel.hidden) { showChip(false); return; }
       const inks = changes()?.INKS || { raised: '#f3a24f', lowered: '#54b7df', casing: 'rgba(10,12,16,0.78)', path: '#fff4dc' };
       const scale = open.camera.scale;
+      wantGround(open);
+      // The edited ground first, under the outlines, pins and the brush.
+      const provisional = Boolean(ground?.paint(ctx, toScreen, scale, win.devicePixelRatio || 1,
+        win.performance?.now?.() || 0));
+      showChip(provisional);
+      panel.dataset.live = provisional ? 'drawn' : ground?.state().ready ? 'ready' : 'off';
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       pending.forEach((row, index) => {
@@ -1542,11 +1629,14 @@
           // was a soft blur under its crisp outline.
           const span = Number(row.preview.cells) || 1;
           const [x, y] = toScreen(row.preview.col0, row.preview.row0);
-          ctx.globalAlpha = 0.85;
-          ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(row.picture, x, y, row.preview.cols * span * scale, row.preview.rows * span * scale);
-          ctx.imageSmoothingEnabled = true;
-          ctx.globalAlpha = 1;
+          // A change the edited ground holds is drawn there, as relief.
+          if (!groundRows.has(row)) {
+            ctx.globalAlpha = 0.85;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(row.picture, x, y, row.preview.cols * span * scale, row.preview.rows * span * scale);
+            ctx.imageSmoothingEnabled = true;
+            ctx.globalAlpha = 1;
+          }
           for (const contour of row.contours || []) {
             const path = new win.Path2D();
             const segments = contour.segments;
@@ -1612,9 +1702,15 @@
         held.target = { ...gesture.startTarget };
         if (gesture.phase === 'turn') held.turn = gesture.startTurn;
       }
-      if (gesture) { gesture = null; sync(); viewer.draw(); return true; }
+      if (gesture) { dropGesture(); sync(); viewer.draw(); return true; }
       if (held) { held = null; sync(); viewer.draw(); return true; }
       return false;
+    }
+
+    /* A stroke let go of before it was measured: its repaint goes too. */
+    function dropGesture() {
+      if (gesture?.live) ground?.end();
+      gesture = null;
     }
 
     return Object.freeze({
@@ -1625,7 +1721,11 @@
         area_km2: held.pick.area_km2 } : null),
       busy: () => busy,
       updates: () => updates,
-      setTool: id => { if (toolSpec(id)) { tool = id; gesture = null; sync(); } },
+      // The edited ground drawn before Apply, and the height under a
+      // viewer cell, saved and now (sculpt-ground-live.js), for the journeys.
+      live: () => ground?.state() || null,
+      liveHeight: (x, y) => ground?.heightAt(x, y) || null,
+      setTool: id => { if (toolSpec(id)) { tool = id; dropGesture(); sync(); } },
       settings: () => ({ ...settings }),
       configure: values => { Object.assign(settings, values || {}); sync(); },
     });

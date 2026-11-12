@@ -1108,6 +1108,14 @@ def post_sculpt_review(world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def _ground_bounds(ground: object) -> tuple:
+    """A ground window's bounds, ``{"row0", "row1", "col0", "col1"}`` in the
+    map's cells, as continent_sculpt.window_bounds reads them."""
+    if not isinstance(ground, dict):
+        raise ValueError("Ask for the ground as row0, row1, col0 and col1")
+    return tuple(ground.get(key) for key in ("row0", "row1", "col0", "col1"))
+
+
 def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
                           _context: Context) -> JsonResponse:
     """A stroke painted on a continent map, made into the world's edit.
@@ -1122,9 +1130,11 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
     {"lat", "lon"}}`` picks up the island there (the world's own landmass
     or one only the continent holds); an ``edit`` with ``mode:
     "island_move"`` (the pick, its ``target`` and ``rotation_deg``) answers a
-    continent island's record. Writes nothing."""
+    continent island's record. ``{"number", "ground": {"row0", "row1", "col0",
+    "col1"}}`` answers the saved fine ground there, which the browser paints
+    a stroke on under the pointer before it is measured. Writes nothing."""
     from world.continents import ContinentsUnavailable
-    from world.continent_sculpt import fold
+    from world.continent_sculpt import fold, ground_window
     from world import continent_island_moves
     try:
         number = int(body.get("number"))
@@ -1133,10 +1143,14 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
     edit = body.get("edit")
     pending = body.get("pending") or []
     picked = body.get("pick")
-    if picked is None and (not isinstance(edit, dict) or not isinstance(pending, list)):
+    ground = body.get("ground")
+    if picked is None and ground is None and (
+            not isinstance(edit, dict) or not isinstance(pending, list)):
         return JsonResponse(error_body(Text("Send the stroke as 'edit' and those before it as 'pending'")),
                             400)
     try:
+        if ground is not None:
+            return JsonResponse(ground_window(world_dir, number, _ground_bounds(ground)))
         if picked is not None:
             if not isinstance(picked, dict):
                 raise ValueError("Say where to pick up the island: pick.lat and pick.lon")
@@ -1171,21 +1185,28 @@ def post_region_sculpt(world_id: str, world_dir: str, body: Body,
     "pick": {"lat", "lon"}}`` picks up the island there (the world's own
     landmass or one only the region holds); an ``edit`` with ``mode:
     "island_move"`` (the pick, its ``target`` and ``rotation_deg``) answers a
-    region island's record. Writes nothing."""
+    region island's record. ``{"region", "level", "ground": {...}, "step"}``
+    answers the painting step's stored ground over those finest-step cells,
+    for the browser's repaint under the pointer. Writes nothing."""
     from world.continents import ContinentsUnavailable
     from world.region_maps import RegionError
-    from world.region_sculpt import fold
+    from world.region_sculpt import fold, ground_window
     from world import region_island_moves
     region = str(body.get("region") or "")
     level = str(body.get("level") or "standard")
     edit = body.get("edit")
     pending = body.get("pending") or []
     picked = body.get("pick")
-    if picked is None and (not isinstance(edit, dict) or not isinstance(pending, list)):
+    ground = body.get("ground")
+    if picked is None and ground is None and (
+            not isinstance(edit, dict) or not isinstance(pending, list)):
         return JsonResponse(error_body(Text("Send the stroke as 'edit' and those before it as 'pending'")),
                             400)
     step = body.get("step")
     try:
+        if ground is not None:
+            return JsonResponse(ground_window(world_dir, region, level, _ground_bounds(ground),
+                                              step=None if step is None else int(step)))
         if picked is not None:
             if not isinstance(picked, dict):
                 raise ValueError("Say where to pick up the island: pick.lat and pick.lon")

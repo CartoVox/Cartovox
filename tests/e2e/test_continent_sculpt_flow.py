@@ -302,3 +302,87 @@ def _move_an_island(page, world_dir, number, world_before, tiles_before):
     assert record["id"] not in (world_dir / "overrides.json").read_text()
     assert np.array_equal(_elevation(world_dir), world_before)
     assert _tiles(world_dir, number) == ("generated", tiles_before)
+
+
+@pytest.mark.viewports('desktop', reason='one continent stroke and its undo; no rebuild')
+def test_a_stroke_repaints_the_continent_under_the_brush_and_undo_takes_it_back(atlas_page):
+    """The relief changes as the brush moves, before the stroke is measured:
+    the ground under it rises in the browser (sculpt-ground-live.js), a chip
+    says it is a preview, and the measured stroke stays drawn as relief.
+    Undo of the pending stroke takes it off the map at once. Nothing is
+    written to the world."""
+    from world import continent_generation as gen
+    from world import continents as cn
+    page = atlas_page.page
+    world_dir = _build_world()
+    listing = cn.list_continents(str(world_dir))["continents"]
+    chosen = min((row for row in listing if row["levels"]["standard"]["tile_count"] >= 2),
+                 key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    number = chosen["number"]
+    if cn.continent_record(str(world_dir), number).get("status") != "generated":
+        gen.generate(str(world_dir), number)
+    row, col = _site(world_dir, number)
+    saved = (world_dir / "world_data.npz").read_bytes()
+
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    atlas_page.open_world_tool("#btn-continents")
+    card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
+    card.locator('[data-continent-action="open"]').click()
+    page.wait_for_function(
+        "() => { const s = document.getElementById('continent-stage');"
+        " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
+    page.locator("#continent-sculpt-toggle").click()
+    page.locator("#continent-sculpt").wait_for(state="visible")
+    page.locator("#continent-sculpt-height").fill("600")
+    page.locator("#continent-sculpt-size").fill("40")
+    for _ in range(2):
+        page.locator("#btn-zoom-in").click()
+    # The ground under the view is fetched once the panel draws.
+    page.wait_for_function("() => AtlasContinentMaps.instance.sculpt().live()?.ready === true",
+                           timeout=60_000)
+    camera = page.evaluate("() => AtlasContinentMaps.instance.camera()")
+    box = page.locator("#continent-canvas").bounding_box()
+
+    def screen(r, c):
+        return (box["x"] + (c + 0.5 - camera["cx"]) * camera["scale"] + box["width"] / 2,
+                box["y"] + (r + 0.5 - camera["cy"]) * camera["scale"] + box["height"] / 2)
+
+    height = "([r, c]) => AtlasContinentMaps.instance.sculpt().liveHeight(c + 0.5, r + 0.5)"
+    before = page.evaluate(height, [row, col])
+    assert before["now"] == before["saved"]
+    x0, y0 = screen(row, col - 3)
+    x1, y1 = screen(row, col + 3)
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    page.mouse.move(x1, y1, steps=8)
+    # Still pressed: the ground has risen and is drawn, marked a preview.
+    live = page.evaluate("() => AtlasContinentMaps.instance.sculpt().live()")
+    assert live["drawing"] and page.evaluate(height, [row, col])["now"] > before["saved"] + 300.0
+    page.wait_for_function("() => AtlasContinentMaps.instance.sculpt().live().tiles > 0")
+    chip = page.locator("#continent-sculpt-provisional")
+    chip.wait_for(state="visible")
+    assert "Preview" in chip.inner_text()
+    assert chip.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    page.mouse.up()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '1'"
+        " && document.getElementById('continent-sculpt').getAttribute('aria-busy') === 'false'",
+        timeout=60_000)
+    # Measured: the measured change is what stays drawn, as relief.
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt').dataset.live === 'drawn'")
+    measured = page.evaluate(height, [row, col])
+    assert measured["now"] > measured["saved"] + 300.0
+    assert not page.evaluate("() => AtlasContinentMaps.instance.sculpt().live().drawing")
+
+    # Undo of the pending stroke: off the map at once, chip gone.
+    page.locator("#continent-sculpt-undo").click()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt').dataset.live === 'ready'")
+    undone = page.evaluate(height, [row, col])
+    assert undone["now"] == undone["saved"]
+    chip.wait_for(state="hidden")
+    assert (world_dir / "world_data.npz").read_bytes() == saved

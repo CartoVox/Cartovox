@@ -128,6 +128,19 @@
   pointer-events: none;
 }
 #app .continent-drawing[hidden] { display: none; }
+/* Pending strokes drawn on the map's own ground before Apply
+   (sculpt-ground-live.js): the chip says the hatched relief is a preview. */
+#app .continent-sculpt-provisional {
+  position: absolute; left: 50%; bottom: calc(var(--space-4) * 2);
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--space-4) * 2);
+  margin: 0; padding: 2px var(--space-2);
+  border: 1px dashed var(--dock-accent-hi); border-radius: var(--r-sm);
+  background: var(--dock-surface); color: var(--dock-ink);
+  font: 400 var(--text-xs)/1.4 var(--sans);
+  pointer-events: none;
+}
+#app .continent-sculpt-provisional[hidden] { display: none; }
 /* Where the open map lies on the world while the Planet is put away
    (continent-maps.js paintLocator): above the zoom buttons. */
 #app .continent-locator {
