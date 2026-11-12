@@ -301,11 +301,13 @@
       cache.delete(key);
     }
 
-    /* Oldest first, never a plate on screen or on its way there. */
-    function trim() {
+    /* Oldest first, never a plate on screen or on its way there, nor
+       `fresh`, the one just fetched: evicted before the screen took it,
+       it was fetched again, and again. */
+    function trim(fresh = '') {
       for (const key of [...cache.keys()]) {
         if (cacheBytes <= CACHE_BYTES) break;
-        if (drawn.has(key) || current?.wanted.has(key)) continue;
+        if (key === fresh || drawn.has(key) || current?.wanted.has(key)) continue;
         dropEntry(key);
       }
     }
@@ -379,8 +381,9 @@
       const sample = tilesFor(seen, scale, size, { flat: !lens })[0];
       if (!sample || !host.fits(sample.bounds, scale)) return { reason: 'wide' };
       const dpr = win.devicePixelRatio || 1;
-      // A tile's width on the screen: its cells' there.
-      const pixels = tilePixels(cellPixels * sample.cells, dpr);
+      // A tile's width on the screen, with its reach under its neighbours:
+      // its cells' there.
+      const pixels = tilePixels(cellPixels * (sample.cells + 2 * OVERLAP_CELLS), dpr);
       if (!pixels) return { reason: 'coarse' };
       const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
@@ -399,7 +402,7 @@
     /* The sheet a curved tile is warped for: as wide as makes the tile
        `pixels` across at its own latitude band. */
     function sheetFor(tile, pixels, size) {
-      const share = tile.cells / size.width;
+      const share = (tile.cells + 2 * OVERLAP_CELLS) / size.width;
       return Math.min(MAX_SHEET, Math.max(256, 2 ** Math.round(Math.log2(pixels / share))));
     }
 
@@ -978,9 +981,12 @@
         return;
       }
       if (ready && restedAt && !stats.firstMs) stats.firstMs = Math.round(now() - restedAt);
-      const visibleFailed = tiles.every(tile => failed.has(want(p.base, tile, p.pixels).key));
-      if (visibleFailed && !pending.size) {
-        setStatus('unavailable', 'failed');
+      // Every tile still missing could not be drawn and nothing is on its
+      // way: what is on screen is all this view will show.
+      const lost = tiles.filter(tile => failed.has(want(p.base, tile, p.pixels).key)).length;
+      const waiting = [...pending.values()].some(job => job.visible);
+      if (lost && ready + lost === tiles.length && !waiting) {
+        if (ready) setStatus('sharp', '', middle); else setStatus('unavailable', 'failed');
         return;
       }
       setStatus('loading', '', shownAny || null);
@@ -1024,8 +1030,8 @@
         win.clearTimeout(clock);
         if (pending.get(item.key)?.controller !== controller) return;
         pending.delete(item.key);
-        trim();
         refresh();
+        trim(item.key);
       }).catch(() => {
         win.clearTimeout(clock);
         if (controller.signal.aborted && !gaveUp) return;
@@ -1078,7 +1084,9 @@
         stats.firstMs = 0;
       }
       if (resting) lastRest = restKey;
-      if (resting) {
+      // Ahead only with room in the budget: tiles fetched ahead into a
+      // full one would push each other out and be fetched again.
+      if (resting && cacheBytes < CACHE_BYTES * 0.75) {
         // Ahead: the finer tiles under the middle of the view, then the
         // ring round it, nearest first.
         const ahead = [];
