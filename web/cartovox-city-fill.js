@@ -191,6 +191,55 @@ function streetPieces(town,village){
  return out;
 }
 
+/* How near a house a quay must pass to be the town's waterfront. */
+const QUAY_REACH_M=45;
+
+/* A town's quays only where it fronts the water: a run of quay with no house within
+   QUAY_REACH_M of it (round a lake's far shore, through the fields) is not drawn, unless
+   it is the only way between two parts of the town. Returns the streets kept. */
+function frontedQuays(streets,buildings){
+ const grid=boxGrid(buildings.map(b=>b.ring),64);
+ const fronts=([a,b])=>{
+  const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],r=QUAY_REACH_M+Det.hypot(b[0]-a[0],b[1]-a[1])/2;
+  return grid.near([m[0]-r,m[1]-r],[m[0]+r,m[1]+r]).some(ring=>pointInRing(m,ring)||ring.some((q,j)=>distToSegment(m,q,ring[(j+1)%ring.length])<=r));
+ };
+ const lonely=streets.map(s=>s.role==='quay'&&s.points.length===2&&!fronts(s.points));
+ if(!lonely.some(Boolean))return streets;
+ // Which ends meet: the kept streets join into the town's parts; the lonely pieces into
+ // runs, which join through no kept street's end.
+ const key=p=>`${Math.round(p[0]*2)},${Math.round(p[1]*2)}`;
+ const sets=()=>{
+  const up=new Map();
+  const find=k=>{let r=k;while(up.has(r)&&up.get(r)!==r)r=up.get(r);up.set(k,r);return r;};
+  return {find,join(a,b){const ra=find(a),rb=find(b);up.set(ra,ra);if(ra!==rb)up.set(rb,ra);}};
+ };
+ const parts=sets(),townKeys=new Set();
+ streets.forEach((s,i)=>{
+  if(lonely[i])return;
+  const ends=s.points.map(key);
+  for(const k of ends){townKeys.add(k);parts.join(ends[0],k);}
+ });
+ const runs=sets(),touches=new Map();
+ streets.forEach((s,i)=>{
+  if(!lonely[i])return;
+  for(const k of s.points.map(key)){
+   if(townKeys.has(k)){(touches.get(i)||touches.set(i,new Set()).get(i)).add(parts.find(k));continue;}
+   runs.join(`p${i}`,k);
+  }
+  runs.join(`p${i}`,`p${i}`);
+ });
+ const byRun=new Map();
+ streets.forEach((s,i)=>{
+  if(!lonely[i])return;
+  const r=runs.find(`p${i}`),run=byRun.get(r)||byRun.set(r,{pieces:[],touches:new Set()}).get(r);
+  run.pieces.push(i);
+  for(const t of touches.get(i)||[])run.touches.add(t);
+ });
+ const drop=new Set();
+ for(const run of byRun.values())if(run.touches.size<2)for(const i of run.pieces)drop.add(i);
+ return streets.filter((s,i)=>!drop.has(i));
+}
+
 /* The roads in run on to the edge of the sheet, over dry ground: the town planner stops
    them at the edge of its own plan, which on a city's wider sheet left them ending in
    the fields. A road's loose outer end is carried on, straight; the planner's shorter
@@ -1042,7 +1091,7 @@ export function fillDistrict(spec){
  }
  const town=planTown(recipe,options);
  const village=town.village;
- let streets=streetPieces(town,village);
+ let streets=frontedQuays(streetPieces(town,village),town.buildings);
  // A hamlet's farmsteads stand in their closes off its road and a lane or two: the
  // back lanes, loops and alleys a village's plan lays round them are its closes' hedges
  // and the fields' edge, not lanes.

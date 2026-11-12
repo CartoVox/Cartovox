@@ -110,14 +110,14 @@ export class CityOverlay extends EventTarget{
    if(later.has(wall.era))continue;
    const ring=Array.isArray(wall.circuit)?wall.circuit:header.plan.walls?.find(w=>w.id===wall.id)?.ring;
    if(!ring)continue;
-   // A wall stops at a river on a tower each side, with a chain across (as the map draws
-   // it, cartovox-city-art-works.js): its outline here is its dry runs, so it does not
+   // A wall stops at a river on a tower each side, with a chain across a river or a narrow
+   // neck of a lake (as the map draws it, cartovox-city-art-works.js): its outline here is its dry runs, so it does not
    // hide the gap. The whole circuit still picks it.
    const split=this._wallRuns(ring);
    const cls='city-ov-wall'+(wall.demolished?' is-demolished':'');
    if(split)for(const run of split.runs)el('path',{d:pathOf(run.points,false),class:cls,stroke:INK.wall},this.layers.walls);
    else el('path',{d:pathOf(ring,true),class:cls,stroke:INK.wall},this.layers.walls);
-   for(const c of split?.crossings||[])el('path',{d:pathOf([c.a,c.b],false),class:'city-ov-chain',stroke:INK.wall},this.layers.walls);
+   for(const c of split?.crossings||[])if(c.chain)el('path',{d:pathOf([c.a,c.b],false),class:'city-ov-chain',stroke:INK.wall},this.layers.walls);
    for(const end of split?.runs.flatMap(run=>run.boom||[])||[])el('circle',{r:6,fill:INK.gate,stroke:INK.wall},this._marker(end,'city-ov-tower',this.layers.walls));
    el('path',{d:pathOf(ring,true),class:'city-ov-hit','data-pick':`walls:${wall.id}`},this.layers.walls);
    for(const gate of Array.isArray(wall.gates)?wall.gates:[])el('rect',{x:-5,y:-5,width:10,height:10,fill:INK.gate,stroke:INK.wall},this._marker(gate,'city-ov-gate',this.layers.walls));

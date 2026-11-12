@@ -116,11 +116,14 @@ const rect=(c,angle,l,w)=>{
  * stops on each bank at a tower, and a chain or boom hung between the two closes the
  * water (the boom towers of Norwich, the chain towers of Hull). Returns the wall's dry
  * runs, as open walls, each carrying the ends that stand on a bank (`boom`), and the
- * crossings [{a, b}] between them. A wall that keeps out of the water is returned whole.
+ * crossings [{a, b, chain}] between them (`chain` where one is hung across). A wall that
+ * keeps out of the water is returned whole.
  */
 /* How far out in the water a wall's stretch stands, metres, past which it crosses the
    water rather than tracing its bank. */
 const WALL_IN_WATER_M=15;
+/* The longest chain or boom hung between two wall towers across water, metres. */
+const CHAIN_MAX_M=160;
 export function wallOverWater(wall,field){
  if(!field?.water?.length||!field.isWet)return {runs:[wall],crossings:[]};
  const pts=wall.closed?[...wall.points,wall.points[0]]:wall.points,step=3,seq=[];
@@ -180,8 +183,10 @@ export function wallOverWater(wall,field){
  // A run's last point is the last dry sample before the water, kept as its end.
  for(const r of runs)for(const end of r.boom)if(!r.points.includes(end))r.points.push(end);
  const kept=runs.filter(r=>r.points.length>=2).map((r,k)=>({...wall,id:`${wall.id}~${k+1}`,points:r.points,closed:false,boom:r.boom,box:boxOf(r.points,10)}));
- // The chain spans no more than a broad river: wider water is the town's defence itself.
- return {runs:kept,crossings:crossings.filter(c=>Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1])<=400)};
+ // A chain spans no more than a broad river or a lake's narrow neck (`chain`): wider water
+ // is the town's defence itself, its wall ending at a tower on each shore. A lake town's
+ // chain ran 370 m down the length of its mere.
+ return {runs:kept,crossings:crossings.map(c=>({...c,chain:Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1])<=CHAIN_MAX_M}))};
 }
 
 /**
@@ -401,11 +406,13 @@ export function paintWorks(doc,style,lod,box,cache={}){
     }
    }
    if(towers.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{points:Float32Array.from(towers)}});
-   // Where a wall meets a river: a broad tower on each bank and the chain hung across.
+   // Where a wall meets the water: a broad tower on each bank and, across a river or a
+   // narrow neck of a lake, the chain hung between them.
    const booms=[],links=[],chains=[];
    for(const c of cache.waterGates||[]){
     if(!meets(boxOf([c.a,c.b],20),box))continue;
     booms.push(c.a[0],c.a[1],c.width*1.7,c.b[0],c.b[1],c.width*1.7);
+    if(!c.chain)continue;
     chains.push([c.a,c.b]);
     const l=Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1]),n=Math.max(2,Math.floor(l/2.2));
     for(let k=1;k<n;k++)links.push(c.a[0]+(c.b[0]-c.a[0])*k/n,c.a[1]+(c.b[1]-c.a[1])*k/n,.55);
@@ -413,8 +420,8 @@ export function paintWorks(doc,style,lod,box,cache={}){
    if(chains.length){
     ops.push({layer:LAYERS.walls,kind:'lines',stroke:style.wallInk,width:.3,minPx:.6,alpha:.8,legend:'watergates',source:{rings:chains}});
     if(close)ops.push({layer:LAYERS.walls,kind:'circles',stroke:style.wallInk,width:.25,minPx:.4,source:{points:Float32Array.from(links)}});
-    ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.9,minPx:1,source:{points:Float32Array.from(booms)}});
    }
+   if(booms.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.9,minPx:1,source:{points:Float32Array.from(booms)}});
    if(gates.length){
     ops.push({layer:LAYERS.walls,kind:'polygons',fill:darker(style.wall,.12),stroke:style.wallInk,width:.7,minPx:.8,legend:'gates',source:{rings:gates}});
     ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.road,source:{rings:passages}});

@@ -806,6 +806,38 @@ out({runs:crossed.runs.length,booms:crossed.runs.map(r=>r.boom.length),spans:cro
     assert result['along'] == 1 and result['alongWhole']
 
 
+def test_a_lake_towns_quay_fronts_its_houses_and_no_chain_spans_its_mere():
+    result = run("""
+const works=await import('./web/cartovox-city-art-works.js');
+const recipe={version:1,engine:'auto',seed:61,settlement:{name:'Merewick',population:6000,temple:true,plaza:true,port:true,walls:true},
+ waterSystem:{version:1,basis:'authored',surface:'lake',bearingDeg:60}};
+const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin;
+const ring=(t,k)=>{const r=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);return r;};
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const houses=[];for(let k=0;k<chunk.buildings.count;k++)houses.push(ring(chunk.buildings,k));
+const roles=chunk.enums['streets.role'];
+let quay=0,lonely=0;
+for(let k=0;k<chunk.streets.count;k++){
+ if(roles[chunk.streets.role[k]]!=='quay')continue;
+ const pts=ring(chunk.streets,k);
+ for(let i=1;i<pts.length;i++){
+  const L=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]),m=[(pts[i][0]+pts[i-1][0])/2,(pts[i][1]+pts[i-1][1])/2];
+  quay+=L;
+  if(!houses.some(r=>r.some((q,j)=>seg(m,q,r[(j+1)%r.length])<45+L/2)))lonely+=L;
+ }
+}
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const wall=g.header.plan.walls[0],points=wall.circuit||wall.points||wall.ring;
+const split=works.wallOverWater({id:'w',points,closed:true,width:4},field);
+out({quay:Math.round(quay),lonely:Math.round(lonely),crossings:split.crossings.map(c=>({chain:c.chain,span:Math.round(Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1]))}))});
+""", timeout=300)
+    # Walking a lake town of 6,000: its quay ran round the mere's far shore through the
+    # fields (about 500 m with no house within 45 m), and the chain between its wall's two
+    # shore towers ran 370 m down the length of the mere.
+    assert result['quay'] > 600 and result['lonely'] == 0, result
+    assert result['crossings'] and all(not c['chain'] and c['span'] > 160 for c in result['crossings']), result
+
+
 def test_the_fields_round_a_city_are_farmed_as_its_climate_farms_them():
     """A world gives a city its landscape and temperature; its fields follow them (Delta
     V16): vineyards and olive groves in a warm temperate land, rice paddies in the tropics,
