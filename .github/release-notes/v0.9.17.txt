@@ -3489,6 +3489,51 @@ This note grows as the work lands.
   name is no longer cut off.
 - The treasure map's Download button waits until the hoards and places have
   loaded, instead of failing with "Choose a hoard or a place".
+- The tabletop's session recap is grouped by round: each round is a heading
+  over what happened in it, instead of every line starting "Round 1 ·" and
+  the round's start repeating as "Round 1 began.". The same thing said twice
+  running is one line with a count, the recap says whether initiative was
+  rolled for every token or only for those without it, and rolling for the
+  rest when everyone has rolled no longer adds a second "Initiative rolled".
+- The Campaign tab's Player exports list the Treasure map handout beside the
+  player handout, vault, atlas and token sheet; it opens the same setup as
+  Export › Treasure map handout.
+- The Campaign desk has an End session button while a session is in play. It
+  asks what happened, the rewards and the next hooks, closes the session on
+  today's date (keeping a snapshot of what the party knows and moving the
+  clocks that tick at a session's end), and shows what you wrote in the
+  session's entry in Sessions, in its downloadable recap and under "Last
+  time" on the next session sheet. It then offers Plan the next session,
+  which puts the next session on the campaign board's Next session lane with
+  the hooks and the secrets still to find. Start the next session still ends
+  a session in play by itself, as before.
+- With a campaign open, Travel's journal reads the campaign's own calendar:
+  each day is headed with the campaign's date ("1 Holtenatt", or "2
+  Holtenatt to 3 Holtenatt"), the journey's own "Day 1" beside it, and a
+  line says when the party sets out and arrives on that calendar. A journey
+  saved to the campaign remembers the day it set out, Known journeys shows
+  "Sets out … · arrives …", and saving it (or its Arrive button later)
+  offers to move the campaign clock on by the journey's days, which uses the
+  party's rations and water as the clock always does.
+- On the tabletop, the names under tokens standing side by side no longer
+  run into one another ("Mir Bram"): a name that would touch its neighbour's
+  moves over its token or a row further, and one with no room left is tucked
+  away, its token still showing its initials and its name on hover. This
+  holds on the game master's desk, the player window and the players' own
+  devices, and again after zooming.
+- A Sandbox hexcrawl now begins as its introduction says, with the players'
+  map ending at the town: they are shown the towns, ports, markets and
+  places of power, but the fog hides everything more than 60 km from where
+  the party stands, so no name beyond the frontier reaches them (before,
+  they were shown no place at all). On your own campaign map every place is
+  still named, with the ones the players don't know yet faded, and a key
+  under the map says how many.
+- Open tabletop on a campaign's desk, in a world with no saved scene to play
+  on, offers Make a battle map here beside the link to Scene Studio. It lays
+  out the ground where the party token stands (its trees, rock, water, and a
+  town's houses when the party is in one) in the season on the campaign's
+  clock, saves it as a new scene named after the nearest town, and opens the
+  table on it for that campaign.
 
 ## The living world
 
