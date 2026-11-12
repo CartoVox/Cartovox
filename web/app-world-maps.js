@@ -169,6 +169,8 @@
           // Export › Large map… follows its job in the build dock.
           pollGenerationLogs: (worldId, options) => actions.pollGenerationLogs(worldId, options),
           flushDocuments: () => services.renderStudioDomain.flush(),
+          // Export › Large map puts the Map layers drawer away.
+          closeMapLibrary: options => closeMapLibrary(options),
           document,
           state,
           fetch: (...args) => window.fetch(...args),

@@ -1351,6 +1351,9 @@
         const exporter = globalThis.AtlasLargeMapExport;
         if (!worldId || !host || !exporter) return null;
         closeMenu();
+        // The panel stands where the Map layers drawer opens over it: the
+        // drawer goes, as it does for Render Studio.
+        context.closeMapLibrary?.();
         if (!largeMap) {
           largeMap = exporter.createPanel({
             doc, win: globalThis, host, getJson: largeMapJson, id: 'world-large-map',

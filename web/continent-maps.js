@@ -4722,9 +4722,20 @@
       if (!items.hidden) items.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     }
 
+    /* The export panels stand at the map's left edge, where the Map layers
+       drawer opens over them: the drawer is put away when one is chosen, as
+       the World map's Render Studio puts it away, so the chosen panel is on
+       top and in reach. */
+    function yieldMapLayers() {
+      const library = el('generated-map-library');
+      if (!library || library.classList.contains('is-panel-collapsed')) return;
+      win.atlasLayout?.setCollapsedPanel?.('generated-map-library', true);
+    }
+
     /* Export › Large map; with `studio`, Render Studio's sheet of the open
        map: the same panel with a live preview, a map look for the picture
-       alone, a title and, on a disc, a round sheet (large-map-export.js). */
+       alone, a title and, on a disc, a round sheet (large-map-export.js).
+       One export panel at a time: the atlas plates go. */
     function openLargeMap({ studio = false } = {}) {
       closeExportMenu();
       if (!open || !win.AtlasLargeMapExport) return;
@@ -4736,6 +4747,8 @@
         });
       }
       closeCard();
+      closePlates();
+      yieldMapLayers();
       // A region map exports with its own names, roads and divisions (R4).
       exporter.open({
         worldId: open.worldId,
@@ -4768,6 +4781,7 @@
       if (!open) return;
       closeCard();
       exporter?.close();
+      yieldMapLayers();
       const panel = el('continent-plates');
       const current = open;
       const language = win.__atlasInterfaceLanguage?.language?.() || 'en';
@@ -5236,7 +5250,7 @@
       if (doc.querySelector('dialog[open], .map-dock-menu[open], #export-dropdown-menu.continent-world-exports:not(.hidden)')) return;
       event.preventDefault();
       // Esc steps back one thing at a time: a line being drawn or the
-      // Sculpt panel, the export menu and panel, the focus, the card, the
+      // Sculpt panel, the export menu and panels, the focus, the card, the
       // continent.
       if (sculptor?.key(event)) return;
       if (gridLayer?.closeLines()) return;
@@ -5246,6 +5260,7 @@
       else if (open.compare) setCompare(false);
       else if (!el('continent-export-items')?.hidden) closeExportMenu();
       else if (exporter?.isOpen()) exporter.close();
+      else if (!el('continent-plates')?.hidden) closePlates();
       else if (open.focus) leaveFocus();
       else if (!el('continent-dossier')?.hidden) closeCard();
       // A disc world's disc is the world: Esc does not leave it for its globe.
