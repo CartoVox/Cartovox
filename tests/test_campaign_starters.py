@@ -71,6 +71,8 @@ def test_a_starter_makes_an_ordinary_campaign_seeded_from_the_world(world):
     town1 = json.loads((Path(world) / 'world_summary.json').read_text())['cradles'][0]
     assert (party['lat'], party['lon']) == (town1['lat'], town1['lon'])
     session, = made['sessions']
+    # The list says "Session 1: Town 1", not "Session 1: Session 1 at Town 1".
+    assert session['title'] == 'Town 1'
     assert 'Town 1' in session['strong_start']
     assert 'Town 1 Guard holds Town 1: 1,200 soldiers.' in [row['text'] for row in session['secrets']]
     assert {quest['title'] for quest in made['quests']} >= {'The claim on Town 1', 'War with Realm 2'}

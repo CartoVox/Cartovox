@@ -764,7 +764,11 @@
     for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · ' + t('Campaign token'), 'campaign:' + row.id));
     // The linked world's bestiary, strongest last.
     const creatures = node('tabletop-encounter-creature'), chosen = creatures.value;
-    creatures.replaceChildren(new Option(context.creatures?.length ? t('Choose a creature') : t('Link this scene to a world with a bestiary'), ''));
+    // A linked world with no creatures of the author's was told to link a
+    // world, which it already was.
+    const linked = ['linked', 'changed'].includes(context.link?.status);
+    creatures.replaceChildren(new Option(context.creatures?.length ? t('Choose a creature')
+      : linked ? t('This world’s bestiary has no creatures yet') : t('Link this scene to a world with a bestiary'), ''));
     for (const row of [...(context.creatures || [])].sort((a, b) => a.danger - b.danger || a.name.localeCompare(b.name))) {
       creatures.add(new Option(row.name + ' · ' + t('danger {danger}', {danger: row.danger}), row.id));
     }
@@ -792,9 +796,17 @@
       node('tabletop-scene').value = scene; node('tabletop-floor').value = floor;
       sync(); relatedContext(); await render(version, true); announceDisplay(); followInvite();
       status('Table ready. Changes save as you finish each action.');
-      const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel); history.replaceState(null, '', url);
+      const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel);
+      url.searchParams.delete('campaign'); history.replaceState(null, '', url);
     } catch (error) {status('{error}. Use Reload saved table to retry.', {error: error.message});}
     finally {loading = false; controls(); drawDoors();}
+    // Opened from a campaign's desk, the first table linked to no campaign
+    // takes that one: it said "No campaign selected" with the campaign open
+    // behind it, and its tokens were not offered.
+    const asked = params.get('campaign');
+    if (version !== epoch || !asked || !data || data.state.campaign || !context?.campaigns.some(row => row.id === asked)) return;
+    params.delete('campaign');
+    if (await change({action: 'options', campaign: asked}, 'Campaign linked to this table.')) relatedContext();
   }
   function measure(a, b, direct = false) {
     const across = data.grid.columns * data.grid.cell_size, aspect = image.naturalWidth / image.naturalHeight;
@@ -1039,7 +1051,15 @@
     load(scene, map, floor, {force: true});
   });
   node('tabletop-players').addEventListener('click', () => {
-    announceDisplay(); window.CartoVoxTabletop.open({scene, document: map, floor: data.floor, players: true, channel}).catch(error => status(error.message));
+    announceDisplay();
+    window.CartoVoxTabletop.open({scene, document: map, floor: data.floor, players: true, channel}).then(() => {
+      // A new table is all fog, so the player window opened black and
+      // nothing at the desk said why.
+      const fog = node('tabletop-fog');
+      if (fog.width && paint.revealed(fog.getContext('2d'), fog.width, fog.height) < 0.001) {
+        status('The players see only fog until you reveal part of the map: Reveal area, Reveal by sight, or Live token sight under Vision.');
+      }
+    }).catch(error => status(error.message));
   });
   node('tabletop-snap').addEventListener('change', () => change({action: 'options', snap: node('tabletop-snap').checked}));
   node('tabletop-visibility').addEventListener('change', () => change({action: 'options', visibility: node('tabletop-visibility').value}, t('Player visibility saved.')));
@@ -1076,7 +1096,11 @@
      round the party) or the middle of the map (world/tabletop.py encounter). */
   node('tabletop-encounter-place').addEventListener('click', () => {
     const creature = node('tabletop-encounter-creature').value;
-    if (!creature) {status('Choose a creature first. Link this scene to a world in Scene Studio to use its bestiary.'); return;}
+    if (!creature) {
+      if (context?.creatures?.length || !['linked', 'changed'].includes(context?.link?.status)) status('Choose a creature first. Link this scene to a world in Scene Studio to use its bestiary.');
+      else status('This world’s bestiary has no creatures yet: add one under Bestiary on the Campaign desk.');
+      return;
+    }
     const count = Math.round(Number(node('tabletop-encounter-count').value));
     if (!(count >= 1 && count <= 20)) {status('Place 1 to 20 creatures at a time.'); return;}
     const centre = data.state.tokens.find(row => row.id === selected) || {x: 50, y: 50};

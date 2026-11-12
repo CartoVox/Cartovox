@@ -1065,6 +1065,9 @@ function drawCampaignStudio() {
   renderCampaignTemplates();
   const recoveredDraft = renderCampaignEditor(campaign);
   el.playerControls?.classList.toggle('hidden', !campaign);
+  // Open tabletop links the table it opens to this campaign (tabletop.js).
+  const tabletop = document.getElementById('campaign-open-tabletop');
+  if (tabletop?.dataset) tabletop.dataset.tabletopCampaign = campaign?.id || '';
   el.playerSummary?.classList.toggle('hidden', !campaign);
   el.create?.classList.toggle('hidden', !campaign);
   if (!campaign) {
@@ -1106,7 +1109,8 @@ function drawCampaignStudio() {
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
   renderCampaignSnapshots(campaign);
-  const counts = t('{secrets} secrets revealed · {journeys} journeys · {regions} regions', {
+  // Labelled counts: "1 journeys" read wrong, and so would any count of one.
+  const counts = t('Secrets revealed: {secrets} · journeys: {journeys} · regions: {regions}', {
     secrets: campaign.revealed_feature_ids?.length || 0, journeys: campaign.tracks?.length || 0,
     regions: campaign.regions?.length || 0 });
   setCampaignStatus(`${counts}${skippedRecordNote(state.campaignData)}`

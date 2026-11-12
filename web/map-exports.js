@@ -2061,6 +2061,9 @@
         const spot = node('treasure-map-spot'), status = node('treasure-map-status');
         spot.replaceChildren();
         status.textContent = t('Reading the hoards and places…');
+        // Until the marks arrive the Mark list is empty: a Download pressed
+        // then asked the server for no spot and came back with an error.
+        node('treasure-map-download').disabled = true;
         if (!treasureDialog.open) treasureDialog.showModal?.();
         try {
           const response = await request(`/api/worlds/${worldId}/treasure-map?spots=1`);

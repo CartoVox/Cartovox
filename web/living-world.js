@@ -101,6 +101,11 @@
       const town = data.place?.name;
       if (!town) return `<p class="side-note" data-keep-note>${escape(data.note || '')}</p>`;
       parts.push(`<p><strong>${escape(t('Heard in {town}', {town}))}</strong></p>`);
+      // Where the party stands, its inns and townsfolk one click away: the
+      // sheet was reached only from the map, so an evening that went to the
+      // inn left the desk for the World map and a search for the town.
+      parts.push(`<button type="button" class="btn btn-ghost btn-sm" data-living-services
+        title="${escape(t('Inns, smiths, temples, guilds and notable people for this place, from its size, goods and people'))}">${escape(t('Services and townsfolk'))}</button>`);
       parts.push(data.heard.length ? folded(data.heard, row => newsItem(row, escape, true, data.day), escape)
         : `<p class="side-note" data-keep-note>${escape(t('No news has reached {town} yet.', {town}))}</p>`);
       if (data.on_the_road?.length) {
@@ -178,6 +183,12 @@
           if (!response.ok) return;
           const Helpers = globalThis.AtlasHelpers;
           Helpers?.saveBlob(await response.blob(), `${Helpers.safeFilename(shown.raw?.market?.name || 'Market')}-prices.md`, {document: doc});
+          return;
+        }
+        const services = event.target.closest('[data-living-services]');
+        if (services && !state.campaignPlayerMode) {
+          const place = shown.raw?.place;
+          if (place?.id) globalThis.AtlasTownServices?.open({document: doc, worldId: state.activeWorldId, place: {id: place.id, name: place.name}});
           return;
         }
         const write = event.target.closest('[data-living-chronicle]');

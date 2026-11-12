@@ -481,7 +481,13 @@
       const session = current.sessions.find(row => row.id === sessionId);
       if (!session) return;
       const done = await command({action: 'save_session', session: {...session, secrets: change(session.secrets || [])}}, message);
-      if (done && focus) doc.querySelector(`[data-secret-new="${CSS.escape(sessionId)}"]`)?.focus();
+      if (!done || !focus) return;
+      // Added with Enter, the field still has focus, and render() leaves the
+      // lists alone while a field in the panel is being typed in: the secret
+      // was saved but neither appeared nor left the field, so it read as
+      // not taken, and a second Enter saved it twice. Its text is saved now.
+      renderLists(active());
+      doc.querySelector(`[data-secret-new="${CSS.escape(sessionId)}"]`)?.focus();
     }
     async function addSecret(current, sessionId) {
       const input = doc.querySelector(`[data-secret-new="${CSS.escape(sessionId)}"]`);
@@ -841,14 +847,19 @@
       node('campaign-session-sheet').addEventListener('click', async () => {
         const current = active();
         if (!current || !state.activeWorldId) return;
+        const Helpers = globalThis.AtlasHelpers;
         try {
-          const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/export/session-sheet?campaign=${encodeURIComponent(current.id)}`);
-          if (!response.ok) {
-            const body = await response.json().catch(() => ({}));
-            throw new Error(body.error || t('The session sheet could not be made.'));
-          }
-          const Helpers = globalThis.AtlasHelpers;
-          Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(current.name || 'Campaign')}-session-sheet.pdf`, {document: doc});
+          // A page set as a PDF takes a second or more on a large world; the
+          // button said nothing until the download arrived.
+          const blob = await Helpers.trackWork(async () => {
+            const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/export/session-sheet?campaign=${encodeURIComponent(current.id)}`);
+            if (!response.ok) {
+              const body = await response.json().catch(() => ({}));
+              throw new Error(body.error || t('The session sheet could not be made.'));
+            }
+            return response.blob();
+          }, {control: node('campaign-session-sheet'), working: t('Writing…')});
+          Helpers.saveBlob(blob, `${Helpers.safeFilename(current.name || 'Campaign')}-session-sheet.pdf`, {document: doc});
           status(t('Session sheet downloaded, with rumours and encounters rolled for where the party stands.'));
         } catch (error) { status(error.message); }
       });

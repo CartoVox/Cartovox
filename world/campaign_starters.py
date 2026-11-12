@@ -364,7 +364,9 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
         "quests": [{"title": str(hook["title"]), "notes": str(hook["notes"]), "player_text": str(hook["player_text"]),
                     "player_visible": False, "feature_ids": [hook["place"]["id"]] if hook.get("place") else []}
                    for hook in hooks],
-        "sessions": [{"number": 1, "title": str(_say("Session 1 at {town}", town=start["name"])),
+        # The town alone: the session list already says "Session 1: ", and
+        # the board card's "Session 1 at" read twice there.
+        "sessions": [{"number": 1, "title": str(start["name"]),
                       "strong_start": str(story["strong_start"])[:600], "start_day": 0,
                       "secrets": [{"text": row[:240]} for row in secrets]}],
         "board": board,

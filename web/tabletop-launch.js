@@ -8,12 +8,14 @@
     }
     return null;
   }
-  window.CartoVoxTabletop = {async open({scene = '', document = 'composition', players = false, world = '', channel = '', floor = null, beforeOpen = null} = {}) {
+  window.CartoVoxTabletop = {async open({scene = '', document = 'composition', players = false, world = '', channel = '', floor = null, campaign = '', beforeOpen = null} = {}) {
     const query = new URLSearchParams({scene, document, players: players ? '1' : '0'});
     // A scene with no world (or no player channel yet) leaves the field out
     // rather than opening the desk on an empty world_id=.
     if (world) query.set('world_id', world);
     if (channel) query.set('channel', channel);
+    // The campaign whose desk opened it (campaign.js): a table with none takes it.
+    if (campaign) query.set('campaign', campaign);
     if (floor !== null) query.set('floor', floor);
     const address = '/tabletop.html?' + query;
     if (!players) {
@@ -56,7 +58,7 @@
     if (!button) return;
     event.preventDefault();
     const world = button.dataset.tabletopWorld || (button.hasAttribute('data-tabletop-current-world') && typeof state !== 'undefined' ? state.activeWorldId || '' : '');
-    window.CartoVoxTabletop.open({scene: button.dataset.openTabletop || '', world}).catch(error => {
+    window.CartoVoxTabletop.open({scene: button.dataset.openTabletop || '', world, campaign: button.dataset.tabletopCampaign || ''}).catch(error => {
       const status = document.getElementById('scene-status') || (button.hasAttribute('data-tabletop-current-world')
         ? document.getElementById('campaign-status') : button.dataset.tabletopWorld ? document.getElementById('region-project-status') : null);
       if (status) status.textContent = error.message;
