@@ -4159,6 +4159,17 @@ This note grows as the work lands.
 - The "first hour" walk-through now follows the example world, Bjornowold,
   as you will see it: every place, coordinate and number in its nine steps
   is the one the app shows.
+- The last English-style figures are gone: file sizes, travel days,
+  distances, coordinates, percentages and readings across Render Studio, the
+  city builder, journeys, exports, storage, the planet panel and the weather
+  now write your interface language's decimal comma and groups ("12,5 MB",
+  "3,2 km"). English is unchanged.
+- Create's land-shape descriptions, the planet types' summaries, the planet
+  class card and the "Where the numbers come from" lines ("Rainfall 340 mm a
+  year — set by Ice age") read in your interface language, as do the
+  matching "set by …" notes in Advanced.
+- A map's key view title ("Biomes · Key") and the name a new county map
+  starts with are in your interface language.
 
 ## Known limits
 
