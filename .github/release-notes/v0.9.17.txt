@@ -1390,6 +1390,13 @@ This note grows as the work lands.
 - After a rebuild, the log's realm lines name a realm that ended or began as
   gone or new, instead of reading a new realm in an old one's place as that
   realm's territory collapsing (4.3% to 0.1%).
+- Moving an island on a region map leaves open sea where it stood. Before, a
+  small islet could come back at its old place as a thin strip of land, and
+  a barrier island could grow back there while the moved copy stood at sea
+  too.
+- Barrier islands and lagoons on region maps keep sensible heights. Some
+  barrier islands used to stand hundreds of metres high beside their
+  lagoons.
 
 ## Render Studio
 
