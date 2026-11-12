@@ -3957,6 +3957,30 @@ This note grows as the work lands.
   at the foot of the map ("Click the map to add a measurement point") is no
   longer cut off and the campaign clock's Calendar picker stays inside its
   panel.
+- In French, a colon, semicolon, question mark or closing guillemet always
+  stays on the line with the word before it, everywhere in the app.
+- The realm roster's verdicts are said in your interface language: what each
+  homeland, identity, biome wish and named ally was checked against, what to
+  do about it, the verdict tags and the identity choices themselves.
+- The Rock types and Rock families maps explain themselves in your interface
+  language, including where the rocks came from and how many rock regions
+  you drew.
+- A culture's month you did not name (Days outside, Leap month) is called by
+  its name in your interface language in the Weather year and on the
+  campaign's Today card.
+- The Weather year's log gives each storm, heatwave, cold snap, iceberg and
+  bloom its first day in the calendar you chose beside the layer, as the
+  steps already were.
+- The lore editor's notes on where a coastal town's catch is landed are said
+  in your interface language.
+- Create's Build step (what will be saved, the plates and lettering, how the
+  climate seasons run on your machine), the brief summary line and the ways
+  to start a world are said in your interface language, as are Render
+  Studio's art directions, recipes and base notes, the favourite-map button
+  and a culture calendar's name on the campaign starters.
+- Switching the interface language now also re-says the ways to start a
+  world, the World map's Tools buttons and the empty and waiting messages
+  already on screen.
 
 ## Known limits
 
