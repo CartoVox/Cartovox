@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 176
+GENERATOR_EPOCH = 177
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -546,6 +546,8 @@ GENERATOR_CHANGES = (
      "Windward slopes rain where the air climbs, held back only by broad descent: wetter coastal ranges in the westerlies."),
     (176, "Delta V16",
      "Formerly glaciated ground still owes its isostatic rebound; Deep Time ocean plates hold their own shares of the ocean."),
+    (177, "Delta V16",
+     "Soil water settles cell by cell, rock permeability follows continental crust, places of power lose antipodal ghosts."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
