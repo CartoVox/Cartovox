@@ -217,6 +217,14 @@
       let loadVersion = 0;
       let tryVersion = 0;
       let sectionVersion = 0;
+      // A cross-section dragged along the coast: where the pointer is, the
+      // one asked for while another is on its way, and whether the press
+      // that just ended was a drag (its click is not asked again).
+      let probe = null;
+      let following = false;
+      let followNext = null;
+      let pressed = false;
+      let pressHandled = false;
       let applyVersion = 0;
       let imageTimer = null;
 
@@ -543,14 +551,18 @@
       function drawSectionLine() {
         const marker = el('coast-lab-marker');
         const section = coast.section;
-        const place = section && coast.view ? placeIn(coast.view, section.shore.lat, section.shore.lon) : null;
+        // While the line is dragged (or moved by the keys) it stands under
+        // the pointer, turned as the last cross-section ran, until the
+        // shore there is found.
+        const at = probe || (section ? section.shore : null);
+        const place = at && coast.view ? placeIn(coast.view, at.lat, at.lon) : null;
         if (!marker) return;
         marker.classList.toggle('hidden', !place);
         if (!place) return;
         marker.style.left = `${(place.fx * 100).toFixed(2)}%`;
         marker.style.top = `${(place.fy * 100).toFixed(2)}%`;
         // On a disc the line's bearing is the map's, not the globe's.
-        const bearing = section.disc ? section.disc.bearing_deg : section.bearing_deg;
+        const bearing = !section ? 90 : section.disc ? section.disc.bearing_deg : section.bearing_deg;
         marker.style.transform = `translate(-50%, -50%) rotate(${Number(bearing) - 90}deg)`;
       }
 
@@ -590,16 +602,87 @@
         }
       }
 
-      function onImageClick(event) {
+      /* The place under the pointer in the depth view, or null. */
+      function pointerPlace(event) {
         const image = el('coast-lab-depth');
-        if (!image || !coast.view) return;
+        if (!image || !coast.view) return null;
         const rect = image.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
+        if (!rect.width || !rect.height) return null;
         const fx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
         const fy = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-        const point = pointAt(coast.view, fx, fy);
+        return pointAt(coast.view, fx, fy);
+      }
+
+      /* The cross-section at `point`, the line moved there at once: asked
+         one at a time, the newest place waiting while one is on its way,
+         so a drag shows the coast under the pointer without a queue. */
+      async function followSection(point) {
+        probe = point;
+        coast.centre = point;
+        drawSectionLine();
+        if (following) { followNext = point; return; }
+        following = true;
+        try {
+          await showSection(point.lat, point.lon);
+        } finally {
+          following = false;
+        }
+        const next = followNext;
+        followNext = null;
+        if (next) followSection(next);
+        else { probe = null; drawSectionLine(); }
+      }
+
+      function onImageClick(event) {
+        // A press already answered on the pointer's way down is not asked again.
+        if (pressHandled) { pressHandled = false; return; }
+        const point = pointerPlace(event);
+        if (!point) return;
         coast.centre = point;
         showSection(point.lat, point.lon);
+      }
+
+      /* Pressed and dragged: the line follows the pointer along the coast. */
+      function onImagePointerDown(event) {
+        if (event.button !== 0) return;
+        const point = pointerPlace(event);
+        if (!point) return;
+        pressed = true;
+        pressHandled = true;
+        event.target.setPointerCapture?.(event.pointerId);
+        event.preventDefault();
+        followSection(point);
+      }
+
+      function onImagePointerMove(event) {
+        if (!pressed) return;
+        const point = pointerPlace(event);
+        if (point) followSection(point);
+      }
+
+      function onImagePointerUp() {
+        pressed = false;
+      }
+
+      /* The arrow keys move the line across the view (Shift: further),
+         Enter or Space asks for the cross-section where it stands. */
+      function onImageKey(event) {
+        if (!coast.view) return;
+        const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const from = coast.section?.shore || coast.centre || pointAt(coast.view, 0.5, 0.5);
+        const at = placeIn(coast.view, from.lat, from.lon) || { fx: 0.5, fy: 0.5 };
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          followSection(pointAt(coast.view, at.fx, at.fy));
+          return;
+        }
+        const step = steps[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const share = event.shiftKey ? 0.1 : 0.02;
+        const fx = Math.min(1, Math.max(0, at.fx + step[0] * share));
+        const fy = Math.min(1, Math.max(0, at.fy + step[1] * share));
+        followSection(pointAt(coast.view, fx, fy));
       }
 
       function zoomBy(step) {
@@ -755,6 +838,13 @@
           }
         });
         listen(el('coast-lab-depth'), 'click', onImageClick);
+        listen(el('coast-lab-depth'), 'pointerdown', onImagePointerDown);
+        listen(el('coast-lab-depth'), 'pointermove', onImagePointerMove);
+        listen(el('coast-lab-depth'), 'pointerup', onImagePointerUp);
+        listen(el('coast-lab-depth'), 'pointercancel', onImagePointerUp);
+        listen(el('coast-lab-depth'), 'keydown', onImageKey);
+        // A picture is not dragged out of the panel as a file.
+        listen(el('coast-lab-depth'), 'dragstart', event => event.preventDefault());
         listen(el('coast-lab-depth'), 'error', () => {
           if (el('coast-lab-panel')?.classList.contains('hidden')) return;
           setStatus(t('The depth view could not load. Change a setting to try again.'));

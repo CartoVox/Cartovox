@@ -42,6 +42,8 @@
   display: block; width: 100%; height: auto; min-height: 6rem;
   border: 1px solid var(--line); cursor: crosshair;
   background: var(--bg-sunken);
+  /* Dragged along a coast, the cross-section follows; the page does not pan. */
+  touch-action: none;
 }
 /* The cross-section's line, laid across the shore it was drawn through. */
 #app .coast-lab-marker {

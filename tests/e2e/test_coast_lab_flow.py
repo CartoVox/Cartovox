@@ -53,6 +53,22 @@ def test_the_coast_lab_reads_draws_tries_and_asks_before_rebuilding(atlas_page):
     section = page.locator('#coast-lab-section').inner_text()
     assert 'From inland out to sea' in section
 
+    # Dragged along the coast, the line follows the pointer while pressed,
+    # and the arrow keys move it once the view has the focus.
+    marker = page.locator('#coast-lab-marker')
+    left = marker.evaluate("el => el.style.left")
+    x0, y0 = box['x'] + box['width'] * (30 / 360), box['y'] + box['height'] * 0.5
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    page.mouse.move(x0 + box['width'] * 0.05, y0 + box['height'] * 0.1, steps=4)
+    assert marker.evaluate("el => el.style.left") != left
+    page.mouse.up()
+    page.locator('#coast-lab-section svg.coast-section-svg').wait_for(state='visible')
+    depth.focus()
+    with page.expect_request(lambda request: '/coast-lab/section' in request.url):
+        page.keyboard.press('ArrowDown')
+    page.locator('#coast-lab-section svg.coast-section-svg').wait_for(state='visible')
+
     # Try a harder wear: the tried column appears, and only then the apply.
     apply = page.locator('#btn-coast-lab-apply')
     assert not apply.is_visible()
