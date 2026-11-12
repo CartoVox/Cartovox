@@ -17,7 +17,7 @@ import hashlib
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .calendar_designer import civil_date, layout, year_days
+from .calendar_designer import civil_date, civil_year_start, layout, leap_month, year_days
 from .ui_text import Text, say
 
 FORMATS = ("svg", "pdf", "png")
@@ -53,19 +53,28 @@ def sheet_days(design: Mapping[str, Any], world_cal: Mapping[str, Any], year_ind
     eclipse_days = {math.floor(float(row["day"]) - 1): row for row in eclipses or []}
     months: Dict[Any, Dict[str, Any]] = {}
     year = float(world_cal["year"]["days"])
+    leap = leap_month(design, shape)
+    begins = civil_year_start(design, world_cal, year_index)
     for date in year_days(design, world_cal, year_index):
-        key = date["month_index"] if date["month_index"] is not None else "outside"
+        key = (date["month_index"] if date["month_index"] is not None
+               else "leap" if date.get("leap_month") else "outside")
         block = months.setdefault(key, {"name": date["month_name"], "index": date["month_index"], "days": []})
-        whole = math.floor(date["day_of_year"])
-        absolute = year_index * year + date["day_of_year"]
+        if key == "leap":
+            block["leap"] = True
+        absolute = begins + date["day_of_year"]
+        # The sky's marks fall on the sun's day of the year.
+        whole = math.floor(absolute - year_index * year)
         block["days"].append({
             "day": date["day_of_month"], "weekday": date.get("weekday_index"),
             "moon": _quarters(world_cal, absolute),
             "mark": marks.get(whole), "eclipse": (eclipse_days.get(whole) or {}).get("kind"),
             "festivals": date.get("festivals") or [],
         })
-    order = sorted((key for key in months if key != "outside"))
+    order = sorted((key for key in months if key not in ("outside", "leap")))
     rows = [months[key] for key in order]
+    if "leap" in months:
+        # The leap month stands after the month its rule names.
+        rows.insert(min(len(rows), leap["after"] + 1) if leap else len(rows), months["leap"])
     if "outside" in months:
         rows.append(months["outside"])
     for index, row in enumerate(rows):
@@ -197,27 +206,31 @@ def simple_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
     in the days outside the months (or the last month).
     """
     shape = layout(world_cal, (design.get("intercalation") or {}).get("rule", "outside_days"))
-    # An ordinary year's months: the first year that is not a leap year.
-    ordinary = next((index for index in range(12)
-                     if len(year_days(design, world_cal, index)) == shape["whole_days"]), 0)
-    sheet = sheet_days(design, world_cal, ordinary)
+    leap = leap_month(design, shape)
+    sheet = sheet_days(design, world_cal, _ordinary_year(design, world_cal, shape, leap))
     era = design.get("era") or {}
     sheet["year"] = int(era.get("start_year", 1))
     calendar_id = _sc_id("cartovox", world_name, design.get("id"))
     fraction = shape["leap_fraction"]
-    every = int(round(1.0 / fraction)) if fraction >= 0.01 else 0
+    # A leap month is the calendar's leap rule, in place of the leap day.
+    every = leap["every"] if leap else int(round(1.0 / fraction)) if fraction >= 0.01 else 0
+    rows = [(month["name"], len(month["days"]), month["index"] is None, month.get("meaning") or "")
+            for month in sheet["months"]]
+    if leap:
+        rows.insert(leap["after"] + 1, (leap["name"], 0, False, leap.get("meaning") or ""))
     months = []
-    for number, month in enumerate(sheet["months"]):
-        days = len(month["days"])
-        last = number == len(sheet["months"]) - 1
+    for number, (name, days, intercalary, meaning) in enumerate(rows):
+        last = number == len(rows) - 1
+        is_leap = bool(leap) and number == leap["after"] + 1
         months.append({
-            "id": _sc_id(calendar_id, "month", number), "name": month["name"],
-            "abbreviation": month["name"][:3], "numericRepresentation": number + 1,
+            "id": _sc_id(calendar_id, "month", number), "name": name,
+            "abbreviation": name[:3], "numericRepresentation": number + 1,
             "numericRepresentationOffset": 0, "numberOfDays": days,
-            "numberOfLeapYearDays": days + (1 if last and every else 0),
-            "intercalary": month["index"] is None, "intercalaryInclude": False,
-            "startingWeekday": None, "description": month.get("meaning") or "",
+            "numberOfLeapYearDays": leap["days"] if is_leap else days + (1 if last and every and not leap else 0),
+            "intercalary": intercalary, "intercalaryInclude": False,
+            "startingWeekday": None, "description": meaning,
         })
+    shift = (lambda index: index + 1 if leap and index > leap["after"] else index)
     weekdays = [{"id": _sc_id(calendar_id, "weekday", index), "name": name,
                  "abbreviation": name[:2], "numericRepresentation": index + 1, "restday": False}
                 for index, name in enumerate(sheet["weekdays"])]
@@ -249,7 +262,7 @@ def simple_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
         if mark is None:
             continue
         date = civil_date({**design, "festivals": []}, world_cal, float(mark["day_of_year"]))
-        index = date["month_index"] if date["month_index"] is not None else len(months) - 1
+        index = shift(date["month_index"]) if date["month_index"] is not None else len(months) - 1
         seasons.append({"id": _sc_id(calendar_id, "season", row), "name": icon.title() if icon != "fall" else "Autumn",
                         "startingMonth": index, "startingDay": date["day_of_month"] - 1,
                         "color": colour, "icon": icon, "sunriseTime": 0, "sunsetTime": 0})
@@ -257,7 +270,7 @@ def simple_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
     notes = []
     for row in design.get("festivals") or []:
         date = civil_date({**design, "festivals": []}, world_cal, math.floor(float(row["day_of_year"])))
-        index = date["month_index"] if date["month_index"] is not None else len(months) - 1
+        index = shift(date["month_index"]) if date["month_index"] is not None else len(months) - 1
         start = {"year": sheet["year"], "month": index, "day": date["day_of_month"] - 1,
                  "hour": 0, "minute": 0, "seconds": 0}
         notes.append({
@@ -294,6 +307,16 @@ def simple_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
     }
 
 
+def _ordinary_year(design: Mapping[str, Any], world_cal: Mapping[str, Any],
+                   shape: Mapping[str, Any], leap: Optional[Mapping[str, Any]]) -> int:
+    """The first year of the calendar that is not a leap year."""
+    if leap:
+        start = int((design.get("era") or {}).get("start_year", 1))
+        return next(index for index in range(leap["every"]) if (start + index) % leap["every"])
+    return next((index for index in range(12)
+                 if len(year_days(design, world_cal, index)) == shape["whole_days"]), 0)
+
+
 def _escape(text: Any) -> str:
     import html
     return html.escape(str(text or ""))
@@ -315,17 +338,20 @@ def fantasy_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
     world's own day and year lengths ride along under ``cartovox``.
     """
     shape = layout(world_cal, (design.get("intercalation") or {}).get("rule", "outside_days"))
-    ordinary = next((index for index in range(12)
-                     if len(year_days(design, world_cal, index)) == shape["whole_days"]), 0)
-    sheet = sheet_days(design, world_cal, ordinary)
+    leap = leap_month(design, shape)
+    sheet = sheet_days(design, world_cal, _ordinary_year(design, world_cal, shape, leap))
     era = design.get("era") or {}
     first_year = int(era.get("start_year", 1))
     fraction = shape["leap_fraction"]
-    every = int(round(1.0 / fraction)) if fraction >= 0.01 else 0
+    every = 0 if leap else int(round(1.0 / fraction)) if fraction >= 0.01 else 0
     timespans = [{"name": month["name"],
                   "type": "month" if month["index"] is not None else "intercalary",
                   "interval": 1, "offset": 0, "length": len(month["days"])}
                  for month in sheet["months"]]
+    if leap:
+        # A month of its own in the years whose number its interval divides.
+        timespans.insert(leap["after"] + 1, {"name": leap["name"], "type": "month",
+                                             "interval": leap["every"], "offset": 0, "length": leap["days"]})
     leap_days = ([{"name": "Leap day", "intercalary": False, "timespan": len(timespans) - 1,
                    "adds_week_day": False, "day": 0, "week_day": "", "interval": str(every),
                    "offset": 0}] if every else [])
@@ -339,6 +365,8 @@ def fantasy_calendar(design: Mapping[str, Any], world_cal: Mapping[str, Any],
     for number, row in enumerate(design.get("festivals") or []):
         date = civil_date({**design, "festivals": []}, world_cal, math.floor(float(row["day_of_year"])))
         index = date["month_index"] if date["month_index"] is not None else len(timespans) - 1
+        if leap and date["month_index"] is not None and index > leap["after"]:
+            index += 1
         monthly = row.get("recurrence") == "monthly"
         notes = str(row.get("notes") or row.get("meaning") or "")
         # A yearly festival repeats on its month and day; Fantasy Calendar

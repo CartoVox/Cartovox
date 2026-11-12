@@ -37,6 +37,10 @@
 .calendar-designer-grid { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .calendar-designer-grid h3 { flex-basis: 100%; }
 .calendar-designer-grid p { flex-basis: 100%; margin: 0; }
+/* The leap month's switch reads as a sentence, its box first. */
+.calendar-designer-grid label.calendar-designer-check { display: flex; flex-basis: 100%; align-items: center; gap: var(--space-2); }
+.calendar-designer-offers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.calendar-designer-offers p { margin: 0; }
 .calendar-designer-festivals { margin: 0 0 var(--space-2); padding: 0; list-style: none; display: grid; gap: var(--space-2); }
 .calendar-designer-festival { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
   padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }

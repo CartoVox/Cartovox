@@ -70,6 +70,7 @@
       if (file) { download(file.dataset.calendarFile); return; }
       const add = event.target.closest?.('[data-festival-add]');
       if (add) { addFestival(); return; }
+      if (event.target.closest?.('[data-festival-foundings]')) { addFoundings(); return; }
       const remove = event.target.closest?.('[data-festival-remove]');
       if (remove) {
         session.draft.festivals.splice(Number(remove.dataset.festivalRemove), 1);
@@ -93,6 +94,18 @@
     else if (input.dataset.era) {
       draft.era[input.dataset.era] = input.dataset.era === 'start_year' ? Math.round(Number(value) || 1) : value;
     } else if (input.dataset.leftover) draft.intercalation[input.dataset.leftover] = value;
+    else if (input.dataset.leap) {
+      // The leap month: on with its first field, its numbers whole.
+      const leap = draft.intercalation.leap_month = draft.intercalation.leap_month
+        || {every: 4, days: suggestedLeapDays(draft, 4), after: Math.max(0, draft.months.length - 1), name: t('Leap month')};
+      if (input.dataset.leap === 'on') {
+        if (!input.checked) delete draft.intercalation.leap_month;
+      } else leap[input.dataset.leap] = input.dataset.leap === 'name' ? value : Math.round(Number(value) || 0);
+      session.dirty = true;
+      status(t('Not saved yet.'));
+      render();
+      return;
+    }
     else if (input.dataset.festival != null) {
       const feast = draft.festivals[Number(input.dataset.festival)];
       const field = input.dataset.festivalField;
@@ -143,13 +156,77 @@
     </li>`;
   }
 
+  /* The leap month's length that keeps a calendar on the sun when it
+     comes every `every` years (the server works it out for a few). */
+  function suggestedLeapDays(draft, every) {
+    const known = draft.layout?.suggested_leap_days?.[String(every)];
+    if (known) return known;
+    const year = Number(draft.layout?.year_days) || 0;
+    const common = (Number(draft.layout?.months) || 0) * (Number(draft.layout?.month_days) || 0);
+    return Math.max(1, Math.min(60, Math.round(every * (year - common)))) || 30;
+  }
+
+  function leapSection(draft) {
+    const leap = draft.intercalation?.leap_month;
+    const facts = draft.layout?.leap_month;
+    const months = draft.months.map((row, index) =>
+      `<option value="${index}"${leap && Number(leap.after) === index ? ' selected' : ''}>${escape(row.name || t('Month {number}', {number: index + 1}))}</option>`).join('');
+    let drift = '';
+    if (leap && facts && Number(facts.every) === Number(leap.every)) {
+      const days = Math.abs(Number(facts.drift_days));
+      drift = days < 0.5 ? t('Over {years} years the calendar keeps to the sun.', {years: leap.every})
+        : Number(facts.drift_days) > 0
+          ? t('Over {years} years the calendar runs {days} days behind the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: days.toFixed(1), suggested: suggestedLeapDays(draft, leap.every)})
+          : t('Over {years} years the calendar runs {days} days ahead of the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: days.toFixed(1), suggested: suggestedLeapDays(draft, leap.every)});
+    } else if (leap) drift = t('Save the calendar to see how it keeps to the sun.');
+    return `<section class="calendar-designer-grid"><h3 data-i18n="Leap month">${escape(t('Leap month'))}</h3>
+        <label class="calendar-designer-check"><input type="checkbox" data-leap="on"${leap ? ' checked' : ''}>
+          <span data-i18n="Insert a month every so many years">${escape(t('Insert a month every so many years'))}</span></label>
+        ${leap ? `<label><span data-i18n="Every (years)">${escape(t('Every (years)'))}</span><input type="number" min="2" max="100" step="1" value="${escape(leap.every)}" data-leap="every"></label>
+        <label><span data-i18n="Days long">${escape(t('Days long'))}</span><input type="number" min="1" max="60" step="1" value="${escape(leap.days)}" data-leap="days"></label>
+        <label><span data-i18n="After">${escape(t('After'))}</span><select data-leap="after">${months}</select></label>
+        <label><span data-i18n="Its name">${escape(t('Its name'))}</span><input maxlength="60" value="${escape(leap.name)}" data-leap="name"></label>
+        <p class="side-note" data-keep-note>${escape(t('In a year whose number divides by it, the month is added; the year is then its months alone, with no days outside them.'))} ${escape(drift)}</p>` : ''}
+      </section>`;
+  }
+
+  /* The Chronicle's dated foundings this saved calendar does not keep yet. */
+  function foundingOffers(draft) {
+    const kept = new Set(draft.festivals.map(row => row.id));
+    const offers = (draft.founding_offers || []).filter(row => !kept.has(row.id));
+    if (!offers.length) return '';
+    return `<div class="calendar-designer-offers" role="group" aria-label="${escape(t('Foundings in the Chronicle'))}">
+        <p class="side-note" data-keep-note>${escape(offers.length === 1
+          ? t('The Chronicle dates 1 founding this calendar does not keep yet.')
+          : t('The Chronicle dates {count} foundings this calendar does not keep yet.', {count: offers.length}))}</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-festival-foundings data-i18n="Keep them as festivals">${escape(t('Keep them as festivals'))}</button></div>`;
+  }
+
+  function addFoundings() {
+    const draft = session.draft;
+    const kept = new Set(draft.festivals.map(row => row.id));
+    for (const row of draft.founding_offers || []) {
+      if (kept.has(row.id) || draft.festivals.length >= MAX_FESTIVALS) continue;
+      const feast = clone(row);
+      if (feast.i18n?.notes) feast.notes = say(feast.i18n.notes, feast.notes);
+      delete feast.i18n;
+      delete feast.generated;
+      draft.festivals.push(feast);
+    }
+    session.dirty = true;
+    status(t('Not saved yet.'));
+    render();
+  }
+
   function factsText(draft) {
     const layout = draft.layout || {};
     const parts = [layout.lunar
       ? t('{count} months, each the moon’s {days} days', {count: layout.months, days: Number(layout.month_days).toFixed(1)})
       : t('{count} months of {days} days, by agreement', {count: layout.months, days: Number(layout.month_days).toFixed(1)})];
     if (layout.outside_days) parts.push(t('{count} days outside the months', {count: layout.outside_days}));
-    if (layout.leap_fraction >= 0.01) parts.push(t('a leap day about every {years} years', {years: Math.round(1 / layout.leap_fraction)}));
+    const leap = draft.intercalation?.leap_month;
+    if (leap) parts.push(t('a leap month every {years} years', {years: leap.every}));
+    else if (layout.leap_fraction >= 0.01) parts.push(t('a leap day about every {years} years', {years: Math.round(1 / layout.leap_fraction)}));
     return parts.join(' · ');
   }
 
@@ -189,7 +266,9 @@
         <label><span data-i18n="Their name">${escape(t('Their name'))}</span><input maxlength="60" value="${escape(draft.intercalation?.name)}" data-leftover="name"></label>
         <p class="side-note" data-keep-note>${escape(t('A change here takes effect when the calendar is saved.'))}</p>
       </section>
+      ${leapSection(draft)}
       <section><h3 data-i18n="Festivals">${escape(t('Festivals'))}</h3>
+        ${foundingOffers(draft)}
         <ul class="calendar-designer-festivals">${draft.festivals.map((feast, index) => festivalRow(feast, index, draft)).join('')}</ul>
         <button type="button" class="btn btn-ghost btn-sm" data-festival-add${draft.festivals.length >= MAX_FESTIVALS ? ' disabled' : ''} data-i18n="Add a festival">${escape(t('Add a festival'))}</button>
       </section>`;
@@ -206,7 +285,7 @@
   /* The draft as the server saves it: festivals by month and day. */
   function payload(draft) {
     const out = clone(draft);
-    for (const key of ['layout', 'culture_name', 'tongue', 'i18n', 'status', 'updated_at']) delete out[key];
+    for (const key of ['layout', 'culture_name', 'tongue', 'i18n', 'status', 'updated_at', 'founding_offers']) delete out[key];
     if (draft.i18n?.name && out.name === draft.name) out.name = say(draft.i18n.name, draft.name);
     out.festivals = out.festivals.map(feast => {
       const row = {...feast, month: monthOf(feast, draft), day: feast.day ?? feast.day_of_month ?? 1};
@@ -248,7 +327,9 @@
     status(t('Saving…'));
     try {
       const response = await session.fetch(url('calendars'), {method: 'PATCH', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({calendar: payload(session.draft)})});
+        body: JSON.stringify({calendar: payload(session.draft),
+                              // The copy this draft began from, so a newer save elsewhere is not lost.
+                              base_updated_at: session.draft.status === 'authored' ? session.draft.updated_at ?? null : null})});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || t('The calendar could not be saved.'));
       await load(session.chosen);
@@ -321,5 +402,5 @@
     return host;
   }
 
-  return {open, close, payload, factsText};
+  return {open, close, payload, factsText, leapSection, suggestedLeapDays};
 }));

@@ -103,11 +103,11 @@ def patch_calendars(_world_id: str, world_dir: str, body: Mapping[str, Any] | No
                     _params: Mapping[str, str]) -> JsonResponse:
     """Save a calendar whole (``{"calendar": {...}}``) or forget one
     (``{"action": "reset", "calendar_id": "C1"}``)."""
-    from world.calendar_designer import update_calendars
+    from world.calendar_designer import CalendarConflict, update_calendars
     from world.document_lock import DocumentBusy
     try:
         return JsonResponse(update_calendars(world_dir, body or {}))
-    except DocumentBusy as exc:
+    except (DocumentBusy, CalendarConflict) as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, LookupError, TypeError, ValueError) as exc:
         return _error(exc)

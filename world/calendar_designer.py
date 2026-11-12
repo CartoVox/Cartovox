@@ -16,6 +16,15 @@ own year:
   them as days outside the months, with a name of their own, or folds them
   into the last month. The fraction of a day the year runs past its whole
   days is a leap day in the years it falls, where the left-over days go.
+* **A leap month.** The author may insert a month every so many years
+  (years whose number divides by it, as a leap year does): the year is
+  then its months alone, the leap month added in its years after the
+  month chosen, so the calendar wanders from the sun and comes back to
+  it as a lunisolar calendar does. The designer says how far it runs
+  over a cycle and the leap month's length that keeps it on the sun.
+* **Foundings.** A Chronicle event that founds a place on a day of the
+  year (its title or description says founded, founding or foundation)
+  is kept as a festival by the culture whose people or realm took part.
 * **Weekdays.** As many as the moon's quarter has days (world/calendar.py
   ``week``), seven on a moonless world; they run on without a break across
   months and years.
@@ -118,6 +127,62 @@ def _shape(design: Mapping[str, Any], world_calendar: Mapping[str, Any]) -> Dict
     return layout(world_calendar, (design.get("intercalation") or {}).get("rule", RULES[0]))
 
 
+#: Bounds of the leap-month rule: every 2 to 100 years, 1 to 60 days long.
+LEAP_EVERY = (2, 100)
+LEAP_DAYS = (1, 60)
+
+
+def leap_month(design: Mapping[str, Any], shape: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The calendar's leap month, bounded to this year's months, or None."""
+    rule = (design.get("intercalation") or {}).get("leap_month")
+    if not isinstance(rule, Mapping):
+        return None
+    try:
+        every, days, after = int(rule.get("every")), int(rule.get("days")), int(rule.get("after", shape["months"] - 1))
+    except (TypeError, ValueError):
+        return None
+    if not (LEAP_EVERY[0] <= every <= LEAP_EVERY[1] and LEAP_DAYS[0] <= days <= LEAP_DAYS[1]):
+        return None
+    common = shape["months"] * shape["month_days"]
+    return {"every": every, "days": days, "after": max(0, min(shape["months"] - 1, after)),
+            "name": _text(rule.get("name"), 60) or "Leap month", "meaning": _text(rule.get("meaning"), 120),
+            "common_days": common}
+
+
+def _is_leap(year_number: int, every: int) -> bool:
+    return year_number % every == 0
+
+
+def _leaps_before(start: int, index: int, every: int) -> int:
+    """How many leap years stand between year number ``start`` and the
+    ``index``-th year after it (counting ``start``, not the last)."""
+    return (start + index - 1) // every - (start - 1) // every
+
+
+def civil_year_start(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
+                     year_index: int) -> float:
+    """The absolute day a culture's year ``year_index`` begins on."""
+    shape = _shape(design, world_calendar)
+    leap = leap_month(design, shape)
+    if not leap:
+        return year_index * shape["year_days"]
+    start = int((design.get("era") or {}).get("start_year", 1))
+    return year_index * leap["common_days"] + leap["days"] * _leaps_before(start, year_index, leap["every"])
+
+
+def _leap_year_of(design: Mapping[str, Any], leap: Mapping[str, Any], absolute: float) -> tuple:
+    """(year index, day of that civil year, whether it is a leap year)."""
+    start = int((design.get("era") or {}).get("start_year", 1))
+    common, every, days = leap["common_days"], leap["every"], leap["days"]
+    begin = lambda index: index * common + days * _leaps_before(start, index, every)
+    index = math.floor(absolute / (common + days / every))
+    while begin(index) > absolute:
+        index -= 1
+    while begin(index + 1) <= absolute:
+        index += 1
+    return index, absolute - begin(index), _is_leap(start + index, every)
+
+
 def civil_date(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
                absolute_day: float) -> Dict[str, Any]:
     """The date a culture writes for a day counted from the world's first year.
@@ -130,16 +195,37 @@ def civil_date(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
     shape = _shape(design, world_calendar)
     year_days = shape["year_days"]
     absolute = float(absolute_day)
-    year_index = math.floor(absolute / year_days) if year_days > 0 else 0
-    day = absolute - year_index * year_days
     length, count = shape["month_days"], shape["months"]
     months = design.get("months") or []
+    leap = leap_month(design, shape)
+    in_leap_month = False
+    if leap:
+        # The year is its months, and a leap year has one more after the
+        # month the rule names; `day` is then read as an ordinary year's.
+        year_index, day, leap_year = _leap_year_of(design, leap, absolute)
+        civil_day = day
+        opens = (leap["after"] + 1) * length
+        if leap_year and day >= opens:
+            if day < opens + leap["days"]:
+                in_leap_month = True
+            else:
+                day -= leap["days"]
+    else:
+        year_index = math.floor(absolute / year_days) if year_days > 0 else 0
+        day = absolute - year_index * year_days
+        civil_day = day
+        leap_year = False
     index = int(day // length)
-    out: Dict[str, Any] = {"year_index": year_index, "day_of_year": round(day, 3)}
+    out: Dict[str, Any] = {"year_index": year_index, "day_of_year": round(civil_day, 3)}
     era = design.get("era") or {}
     year_number = int(era.get("start_year", 1)) + year_index
     out["year"] = year_number
-    if index >= count and shape["rule"] == "outside_days":
+    if leap:
+        out["leap_year"] = leap_year
+    if in_leap_month:
+        out.update(month_index=None, leap_month=True, day_of_month=int(day - opens) + 1,
+                   month_name=leap["name"])
+    elif index >= count and shape["rule"] == "outside_days" and not leap:
         out.update(month_index=None, day_of_month=int(day - count * length) + 1,
                    month_name=_text((design.get("intercalation") or {}).get("name"), 60) or "Days outside")
     else:
@@ -158,7 +244,7 @@ def civil_date(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
     short = str(era.get("short") or "").strip()
     out["text"] = f"{out['day_of_month']} {out['month_name']}, {year_number}" + (f" {short}" if short else "")
     out["long"] = (f"{out['weekday']}, " if out.get("weekday") else "") + out["text"]
-    feasts = festivals_on(design, world_calendar, day)
+    feasts = [] if in_leap_month else festivals_on(design, world_calendar, day)
     if feasts:
         out["festivals"] = [row["name"] for row in feasts]
     return out
@@ -196,9 +282,8 @@ def festivals_on(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
 def year_days(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
               year_index: int) -> List[Dict[str, Any]]:
     """Every whole day of one year of a culture's calendar, in order."""
-    year = float(world_calendar["year"]["days"])
-    first = math.ceil(year_index * year - 1e-9)
-    last = math.ceil((year_index + 1) * year - 1e-9)
+    first = math.ceil(civil_year_start(design, world_calendar, year_index) - 1e-9)
+    last = math.ceil(civil_year_start(design, world_calendar, year_index + 1) - 1e-9)
     return [civil_date(design, world_calendar, day) for day in range(first, last)]
 
 
@@ -517,6 +602,49 @@ def generate(world_dir: str, culture: Mapping[str, Any],
     return design
 
 
+_FOUNDING = re.compile(r"\bfound(?:ed|ing|ation)\b", re.IGNORECASE)
+
+
+def foundings(world_dir: str, culture: Mapping[str, Any],
+              world_cal: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Festivals for the foundings the Chronicle dates to a day: an event
+    whose title or description says founded, founding or foundation, with a
+    day of the year, kept by the culture whose people, or one of whose
+    realms, took part. Each keeps the event's id, so it is added once."""
+    from .historical_maps import load_historical_map
+    try:
+        eras = load_historical_map(world_dir).get("eras") or []
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    own = {str(culture.get("name") or "").casefold()}
+    own |= {str(row.get("name") or "").casefold() for row in lore.get("realms") or []
+            if isinstance(row, Mapping) and str(row.get("culture_name") or "") == str(culture.get("name") or "")}
+    own.discard("")
+    year = float(world_cal["year"]["days"])
+    out = []
+    for era in eras:
+        for event in era.get("events") or []:
+            day = event.get("day_of_year")
+            text = f"{event.get('title') or ''} {event.get('description') or ''}"
+            if not isinstance(day, int) or not _FOUNDING.search(text) or day > math.ceil(year):
+                continue
+            if not own & {str(name).casefold() for name in event.get("participants") or []}:
+                continue
+            when = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
+            notes = (Text("Founded in year {year}: {title}.", year=when, title=event.get("title"))
+                     if isinstance(when, int) else Text("{title}.", title=event.get("title")))
+            row = {"id": f"festival_founding_{_text(event.get('id'), 60)}", "kind": "founding",
+                   "name": _text(f"Founding Day: {event.get('title')}", 80),
+                   "meaning": "", "day_of_year": round(float(day - 1), 3), "recurrence": "yearly",
+                   "notes": notes, "generated": True, "source_event_id": _text(event.get("id"), 100)}
+            said = messages(row, ("notes",))
+            if said:
+                row["i18n"] = said
+            out.append(row)
+    return out
+
+
 def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth):
     year = float(world_cal["year"]["days"])
     rows = []
@@ -569,6 +697,7 @@ def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth)
             Text("Kept by {faith} at {place}.", faith=faith["name"], place=place) if place
             else Text("Kept by {faith}.", faith=faith["name"]), faith=faith["name"],
             others=(["sacred", "road"], ["holy"]))
+    rows += foundings(world_dir, culture, world_cal)
     rows.sort(key=lambda row: row["day_of_year"])
     return rows
 
@@ -671,6 +800,9 @@ def normalise(value: Mapping[str, Any], world_cal: Mapping[str, Any]) -> Dict[st
         "status": "authored",
         "updated_at": int(value.get("updated_at") or time.time()),
     }
+    leap = leap_month(value, shape)
+    if leap:
+        design["intercalation"]["leap_month"] = {key: leap[key] for key in ("every", "days", "after", "name", "meaning")}
     if isinstance(value.get("hearth"), Mapping):
         design["hearth"] = {key: value["hearth"][key] for key in ("sowing_day", "harvest_day", "growing_days")
                             if isinstance(value["hearth"].get(key), (int, float))}
@@ -692,18 +824,29 @@ def _saved(world_dir: str) -> Dict[str, Any]:
     return {"calendars": [row for row in rows or [] if isinstance(row, Mapping)][:MAX_CALENDARS]}
 
 
-def describe_layout(shape: Mapping[str, Any]) -> Dict[str, Any]:
-    """The facts the designer shows beside the months."""
-    return {"lunar": shape["lunar"], "months": shape["months"],
-            "month_days": round(shape["month_days"], 3), "outside_days": shape["outside_days"],
-            "leap_fraction": shape["leap_fraction"], "year_days": round(shape["year_days"], 3),
-            "rule": shape["rule"]}
+def describe_layout(shape: Mapping[str, Any], leap: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The facts the designer shows beside the months. With a leap month,
+    how far the calendar runs from the sun over one cycle of it (ahead when
+    positive) and the leap month's length that would keep it on the sun."""
+    out = {"lunar": shape["lunar"], "months": shape["months"],
+           "month_days": round(shape["month_days"], 3), "outside_days": shape["outside_days"],
+           "leap_fraction": shape["leap_fraction"], "year_days": round(shape["year_days"], 3),
+           "rule": shape["rule"]}
+    common = shape["months"] * shape["month_days"]
+    out["suggested_leap_days"] = {str(every): max(LEAP_DAYS[0], min(LEAP_DAYS[1], round(every * (shape["year_days"] - common))))
+                                  for every in (2, 3, 4, 5, 8, 19)}
+    if leap:
+        cycle = leap["every"] * common + leap["days"]
+        out["leap_month"] = {"common_days": round(common, 3), "leap_year_days": round(common + leap["days"], 3),
+                             "drift_days": round(cycle - leap["every"] * shape["year_days"], 2),
+                             "every": leap["every"]}
+    return out
 
 
 def _decorate(design: Dict[str, Any], world_cal: Mapping[str, Any]) -> Dict[str, Any]:
     """What a read adds: the layout, and each festival's date in the calendar."""
     shape = _shape(design, world_cal)
-    design["layout"] = describe_layout(shape)
+    design["layout"] = describe_layout(shape, leap_month(design, shape))
     for row in design.get("festivals") or []:
         date = civil_date({**design, "festivals": []}, world_cal, math.floor(row["day_of_year"]))
         row["month_index"] = date["month_index"]
@@ -718,7 +861,7 @@ _CACHE: Dict[tuple, Dict[str, Any]] = {}
 def _stamp(world_dir: str) -> tuple:
     parts = [os.path.realpath(world_dir)]
     for name in ("world_summary.json", "world_config.json", "world_data.npz", "world_lore.json",
-                 "world_brief.json", CALENDAR_FILE):
+                 "world_brief.json", CALENDAR_FILE, "historical_map.json"):
         try:
             parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
         except OSError:
@@ -734,6 +877,12 @@ def _design_for(world_dir: str, culture: Mapping[str, Any], saved: Optional[Mapp
     if key not in _CACHE:
         design = normalise(saved, world_cal) if saved is not None else generate(world_dir, culture, world_cal)
         design["culture_name"] = culture.get("name") or ""
+        if saved is not None and culture.get("name"):
+            # The author's calendar is theirs: the Chronicle's foundings it
+            # does not keep yet are offered beside it, to add or leave.
+            kept = {row.get("id") for row in design.get("festivals") or []}
+            design["founding_offers"] = [row for row in foundings(world_dir, culture, world_cal)
+                                         if row["id"] not in kept]
         if len(_CACHE) > 64:
             _CACHE.clear()
         _CACHE[key] = _decorate(design, world_cal)
@@ -807,6 +956,10 @@ def find(world_dir: str, calendar_id: Any,
     return _design_for(world_dir, culture or {"id": wanted, "name": ""}, saved, world_cal)
 
 
+class CalendarConflict(ValueError):
+    """A calendar saved over one another window has saved since."""
+
+
 def update_calendars(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
     """Save a calendar whole, or forget one so its culture's is generated again."""
     from .document_lock import document_lock
@@ -822,6 +975,13 @@ def update_calendars(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             if not isinstance(value, Mapping):
                 raise ValueError("Send the whole calendar")
             design = normalise({**value, "updated_at": int(time.time())}, world_cal)
+            # The calendar as the designer read it: a save made from an
+            # older copy than the one kept is refused, not written over it.
+            base = command.get("base_updated_at")
+            held = next((row for row in rows if str(row.get("id")) == design["id"]), None)
+            if base is not None and held is not None and str(held.get("updated_at")) != str(base):
+                raise CalendarConflict("This calendar was saved in another window since you opened it; "
+                                       "your changes are kept here, reopen the calendars to see theirs.")
             rows = [row for row in rows if str(row.get("id")) != design["id"]] + [design]
             if len(rows) > MAX_CALENDARS:
                 raise ValueError(f"Keep at most {MAX_CALENDARS} calendars")
