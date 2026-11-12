@@ -835,6 +835,7 @@
     const rimKm = params.radiusKm / CRATER.reach;
     const cells = [];
     const ratio = [];
+    const heights = [];
     for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
       if (!(weights[i] > 0)) continue;
       const row = Math.floor(i / grid.w);
@@ -844,16 +845,27 @@
         + cl * grid.sinLon[column] * centre[1] + grid.sinLat[row] * centre[2], -1, 1);
       cells.push(i);
       ratio.push(Math.acos(cosine) * grid.radiusKm / rimKm);
+      heights.push(field[i]);
     }
-    const next = new Float64Array(cells.length);
+    return { cells, next: craterHeights(params, heights, ratio, grid.dlatKm, grid.gravityMs2) };
+  }
+
+  /** A crater's new heights on cells of ground `heights` at `ratio` times
+      its rim's radius from its centre, on a map of `cellKm` cells (the
+      crest band is never narrower than they are) and a planet of surface
+      gravity `gravityMs2` (Earth's when not known): world/craters.py
+      crater_heights, on the World map's cells or any map's. */
+  function craterHeights(params, heights, ratio, cellKm, gravityMs2) {
+    const rimKm = params.radiusKm / CRATER.reach;
+    const next = new Float64Array(heights.length);
     if (params.craterKind === 'caldera') {
       let summit = -Infinity;
       let low = Infinity;
       let all = -Infinity;
-      cells.forEach((i, k) => {
-        if (ratio[k] <= 1 && field[i] > summit) summit = field[i];
-        if (ratio[k] >= 1.2 && field[i] < low) low = field[i];
-        if (field[i] > all) all = field[i];
+      heights.forEach((h, k) => {
+        if (ratio[k] <= 1 && h > summit) summit = h;
+        if (ratio[k] >= 1.2 && h < low) low = h;
+        if (h > all) all = h;
       });
       if (!Number.isFinite(summit)) summit = all;
       if (!Number.isFinite(low)) low = summit;
@@ -862,10 +874,9 @@
       const floor = summit - depth;
       const crest = floor + Math.max(CRATER.freeboard * depth, CRATER.freeboardM);
       // The crest band is never narrower than the map's cells (world/craters.py).
-      const band = Math.max(CRATER.rimWidth, CRATER.rimCells * grid.dlatKm / rimKm);
-      cells.forEach((i, k) => {
+      const band = Math.max(CRATER.rimWidth, CRATER.rimCells * cellKm / rimKm);
+      heights.forEach((h, k) => {
         const r = ratio[k];
-        const h = field[i];
         let value = h;
         if (r <= 1) {
           const bowl = floor + (h - floor) * smoothstep((r - CRATER.calderaFloor) / (1 - CRATER.calderaFloor));
@@ -877,24 +888,24 @@
         }
         next[k] = value;
       });
-      return { cells, next };
+      return next;
     }
     let sum = 0;
     let count = 0;
     let total = 0;
-    cells.forEach((i, k) => {
-      total += field[i];
-      if (ratio[k] >= 1) { sum += field[i]; count += 1; }
+    heights.forEach((h, k) => {
+      total += h;
+      if (ratio[k] >= 1) { sum += h; count += 1; }
     });
-    const level = count ? sum / count : total / Math.max(cells.length, 1);
-    const transition = craterTransitionKm(grid.gravityMs2);
-    cells.forEach((i, k) => {
+    const level = count ? sum / count : total / Math.max(heights.length, 1);
+    const transition = craterTransitionKm(gravityMs2);
+    heights.forEach((h, k) => {
       const r = ratio[k];
       const z = craterProfile(params.craterKind, 2 * rimKm, r, transition);
       const blend = smoothstep((r - CRATER.blendInner) / (CRATER.blendOuter - CRATER.blendInner));
-      next[k] = (1 - blend) * (level + z) + blend * (field[i] + z);
+      next[k] = (1 - blend) * (level + z) + blend * (h + z);
     });
-    return { cells, next };
+    return next;
   }
 
   /** The highest cell of `field` within `reachKm` of a point, where a
@@ -2934,6 +2945,7 @@
     woodlandField,
     rangeChange,
     craterChange,
+    craterHeights,
     craterProfile,
     craterTransitionKm,
     summitNear,

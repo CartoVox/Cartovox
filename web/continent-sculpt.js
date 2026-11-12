@@ -96,6 +96,12 @@
     ['add', 'Add'], ['raise', 'Raise to'], ['lower', 'Lower to'], ['replace', 'Replace'],
     ['max', 'Max (raise only)'], ['min', 'Min (cut only)'],
   ]);
+  /* The tools placed with one click that the live ground shows at once,
+     before the server measures them (sculpt-ground-live.js place). */
+  const PLACED_LIVE = Object.freeze(['crater', 'describe']);
+  /* The ground is held for Move island too: the land pressed is shown
+     lifted at once, while the server finds the island. */
+  const GROUND_TOOLS = Object.freeze([...PLACED_LIVE, 'move_island']);
   /* The brushes that texture the ground with seeded noise
      (world/sculpt_stroke.py PortableNoise). */
   const TEXTURED_TOOLS = Object.freeze(['noise', 'mountains']);
@@ -331,13 +337,19 @@
 
     /* Whether the brush in hand moves ground the browser paints itself. */
     function paintsLive(id = tool) {
-      return Boolean(ground && (win.AtlasSculptGround.LIVE_TOOLS || []).includes(id));
+      return Boolean(ground && ((win.AtlasSculptGround.LIVE_TOOLS || []).includes(id)
+        || PLACED_LIVE.includes(id)));
+    }
+
+    /* Whether the ground under the view is fetched for this tool. */
+    function holdsGround(id = tool) {
+      return paintsLive(id) || Boolean(ground && GROUND_TOOLS.includes(id));
     }
 
     /* The ground under the part of the map on screen, fetched when the
        view moves off what is held; a region's at the step it paints at. */
     function wantGround(open) {
-      if (!open || !paintsLive() || open.projection !== 'laea') return;
+      if (!open || !holdsGround() || open.projection !== 'laea') return;
       const rect = viewer.canvas()?.getBoundingClientRect?.();
       if (!rect?.width) return;
       const { cx, cy, scale } = open.camera;
@@ -1022,9 +1034,12 @@
       const seed = TEXTURED_TOOLS.includes(tool) ? Math.floor(Math.random() * 2147483647) : undefined;
       gesture = { paint: true, tool, points: [at], seed };
       // The stroke repaints the ground under it from here on, before it
-      // is measured, where the brush moves ground and the ground is held.
-      gesture.live = paintsLive(tool)
-        && ground.begin(strokeEdit(tool, [at], false, seed), at, minRadius(current()));
+      // is measured, where the brush moves ground and the ground is held;
+      // a crater or a described area is shown where it lands at once.
+      const spec = toolSpec(tool);
+      gesture.live = paintsLive(tool) && (spec?.crater ? ground.place([craterEdit([at])], at, minRadius(current()))
+        : spec?.describe ? ground.place(describedEdits(at), at, minRadius(current()))
+          : ground.begin(strokeEdit(tool, [at], false, seed), at, minRadius(current())));
       viewer.draw();
       return true;
     }
@@ -1078,21 +1093,28 @@
        name them; and the place they describe, kept as a story pin with the
        words as its lore, as the World map keeps a described region: a place
        of power of the kind of magic the words name, if any. */
+    /* The dabs a described area's words stand for, at `at`. */
+    function describedEdits(at) {
+      const path = [{ lat: at.lat, lon: at.lon }];
+      return (described.reading?.brushes || []).map(brush => (brush.tool === 'crater' ? {
+        tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
+        ...(brush.crater_kind === 'caldera' ? { depth_share: settings.depthShare } : {}),
+        keep_lake: Boolean(brush.keep_lake),
+      } : {
+        tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
+        strength: brush.strength ?? 0.75, delta_m: brush.delta_m ?? settings.height,
+        target_m: brush.target_m ?? settings.target,
+      }));
+    }
+
     async function paintDescribed(at) {
       const reading = described.reading;
       if (!reading) return;
       const text = described.text;
-      const path = [{ lat: at.lat, lon: at.lon }];
-      for (const brush of reading.brushes || []) {
-        const edit = brush.tool === 'crater' ? {
-          tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
-          ...(brush.crater_kind === 'caldera' ? { depth_share: settings.depthShare } : {}),
-          keep_lake: Boolean(brush.keep_lake),
-        } : {
-          tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
-          strength: brush.strength ?? 0.75, delta_m: brush.delta_m ?? settings.height,
-          target_m: brush.target_m ?? settings.target,
-        };
+      const edits = describedEdits(at);
+      for (const [index, edit] of edits.entries()) {
+        // The dabs still to be measured stay shown while this one is.
+        if (index) ground?.place(edits.slice(index), at, minRadius(current()));
         // A dab off the map stops the rest: the author moves and clicks again.
         if (!await measure(edit, { label: text })) return;
       }
@@ -1137,6 +1159,17 @@
       };
     }
 
+    /* The Crater tool's edit at the first of `points`. */
+    function craterEdit(points) {
+      return {
+        tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
+        radius_km: settings.size * CRATER_REACH, crater_kind: settings.craterKind,
+        // A caldera's depth, as the World map's Crater tool records it.
+        ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
+        keep_lake: settings.keepLake,
+      };
+    }
+
     /* ``twin``: this is the mirror image of the stroke just measured; it
        joins that stroke's undo step, and falling off the map only says so. */
     async function paintStroke(strokeTool, points, twin = false, seed = undefined) {
@@ -1146,13 +1179,8 @@
         paintDescribed(points[0]);
         return;
       }
-      const edit = toolSpec(strokeTool)?.crater ? {
-        tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
-        radius_km: settings.size * CRATER_REACH, crater_kind: settings.craterKind,
-        // A caldera's depth, as the World map's Crater tool records it.
-        ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
-        keep_lake: settings.keepLake,
-      } : strokeEdit(strokeTool, points, twin, seed);
+      const edit = toolSpec(strokeTool)?.crater ? craterEdit(points)
+        : strokeEdit(strokeTool, points, twin, seed);
       const measured = await measure(edit, { twin });
       // The reflection runs backwards, as on the World map, so a stroke's
       // left and right are the mirror image's own.
@@ -1307,7 +1335,10 @@
           held = { ...pending[index].island, row: index };
         } else {
           // Picked up from the map's ground: the server finds the island.
-          gesture = { move: true, phase: 'pick', anchor: at, last: at, moved: false };
+          // Until it answers, the land pressed is shown lifted under the
+          // pointer, from the ground held (sculpt-ground-live landmass).
+          gesture = { move: true, phase: 'pick', anchor: at, last: at, moved: false,
+            lifted: ground?.landmass?.(at.x, at.y) || null };
           pickAt(at);
           return;
         }
@@ -1822,6 +1853,7 @@
         if (row.island && !(held && held.row === index)) paintIsland(ctx, row.island, toScreen, inks, false);
       });
       if (held && isMove()) paintIsland(ctx, held, toScreen, inks, true);
+      else if (gesture?.phase === 'pick' && gesture.lifted) paintLifted(ctx, gesture, toScreen, inks);
       for (const row of pending) {
         if (row.island) continue;
         if (row.picture) {
@@ -1873,6 +1905,33 @@
           ctx.setLineDash([]);
         }
       }
+      ctx.restore();
+    }
+
+    /* The land pressed while the server finds the island: its cells
+       outlined and lightly filled, carried with the pointer. */
+    function paintLifted(ctx, picking, toScreen, inks) {
+      const lifted = picking.lifted;
+      const dx = picking.last.px - picking.anchor.px;
+      const dy = picking.last.py - picking.anchor.py;
+      const shape = new win.Path2D();
+      for (let r = 0; r < lifted.rows; r += 1) {
+        let run = -1;
+        for (let c = 0; c <= lifted.cols; c += 1) {
+          const inside = c < lifted.cols && lifted.mask[r * lifted.cols + c];
+          if (inside && run < 0) run = c;
+          if (!inside && run >= 0) {
+            const [x0, y0] = toScreen(lifted.col0 + run * lifted.cells, lifted.row0 + r * lifted.cells);
+            const [x1, y1] = toScreen(lifted.col0 + c * lifted.cells, lifted.row0 + (r + 1) * lifted.cells);
+            shape.rect(x0 + dx, y0 + dy, x1 - x0, y1 - y0);
+            run = -1;
+          }
+        }
+      }
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = inks.path;
+      ctx.fill(shape);
       ctx.restore();
     }
 

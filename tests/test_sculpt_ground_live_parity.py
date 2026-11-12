@@ -236,3 +236,47 @@ def test_a_mountains_drag_is_textured_with_the_seed_its_record_keeps():
     python = measured(pinned)
     assert np.abs(python - z32).max() > 1.0
     assert np.max(np.abs(painted - python)) <= TOLERANCE_M
+
+
+def _crater_browser(z, lat, lon, reached, operation):
+    payload = json.dumps({
+        "w": z.shape[1], "h": z.shape[0], "cellKm": CELL_KM, "planet": PLANET_KM,
+        "z": z.ravel().tolist(), "lat": lat.ravel().tolist(), "lon": lon.ravel().tolist(),
+        "reached": reached.ravel().astype(int).tolist(), "op": operation})
+    source = textwrap.dedent(f"""
+        const live = require({json.dumps(MODULE.as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const d = JSON.parse(raw);
+          const field = live.craterGround(d.op, Float64Array.from(d.z), Float64Array.from(d.lat),
+            Float64Array.from(d.lon), d.w, d.h, d.cellKm, d.planet, Uint8Array.from(d.reached));
+          process.stdout.write(JSON.stringify(field ? Array.from(field) : null));
+        }});
+    """)
+    process = subprocess.run([NODE, "-e", source], input=payload,
+                             capture_output=True, text=True, timeout=120)
+    if process.returncode:
+        raise AssertionError(process.stderr.strip() or "node failed")
+    return np.array(json.loads(process.stdout)).reshape(z.shape)
+
+
+@pytest.mark.parametrize("kind", ["impact", "maar", "caldera"])
+def test_a_crater_is_shown_where_it_lands_as_it_is_then_measured(kind):
+    """A crater on a continent or region map is measured on the server
+    (world/continent_sculpt.fold); the live ground shows it at once on the
+    map's own cells by the same arithmetic (craterGround), a caldera moved
+    onto the highest ground within its rim as the server moves it, so the
+    picture under the click is the one the measurement keeps."""
+    from world.continent_sculpt import snap_caldera
+    z, lat, lon, reached = _ground()
+    operation = {"tool": "crater", "path": STROKE[1:2], "radius_km": 64, "crater_kind": kind,
+                 "depth_share": 0.3}
+    browser = _crater_browser(z, lat, lon, reached, operation)
+    raw = {**operation, "mode": "stroke"}
+    params = stroke_params(raw, PLANET_KM)
+    _record, params = snap_caldera(raw, params, z, lat, lon, reached)
+    python = stroke_ground(params, z, lat, lon, CELL_KM, reached=reached)
+    assert np.abs(python - z).max() > 10.0
+    assert np.max(np.abs(browser - python)) <= TOLERANCE_M
+    assert np.array_equal(browser[~reached], z[~reached])

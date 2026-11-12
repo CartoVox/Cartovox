@@ -50,7 +50,9 @@
   /* The tools painted here: every continent tool but the crater, which is
      placed with one click and measured (world/craters.py), and the moved
      island, which has its own picture. A stamp (world/sculpt_stamp.py) is
-     placed with one click too, and painted at once where it lands. */
+     placed with one click too, and painted at once where it lands. A crater
+     is shown at once too, until the server's measurement replaces it
+     (craterGround, the layer's `place`). */
   const LIVE_TOOLS = Object.freeze(['raise', 'lower', 'smooth', 'weather', 'shore', 'flatten',
     'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'cliff', 'canyon', 'mesa', 'stamp']);
   /* world/continent_sculpt.REGION_MIN_RADIUS_KM and the World map's own. */
@@ -308,6 +310,55 @@
     return out;
   }
 
+  /** A crater placed on ground `z` (w x h cells at lat/lon, `reached`
+      where the map holds ground): world/continent_sculpt's crater on the
+      map's own cells (craters.crater_heights, sculpt-engine craterHeights),
+      a caldera moved onto the highest ground within its rim as
+      continent_sculpt.snap_caldera moves it. Null when it reaches nothing. */
+  function craterGround(op, z, lat, lon, w, h, cellKm, planetKm, reached = null,
+    minRadiusKm = MIN_RADIUS_KM) {
+    const engine = engineOf();
+    const params = engine.strokeParams(op);
+    if (!params.nodes.length) return null;
+    const radius = Number(op.radius_km);
+    params.radiusKm = Number.isFinite(radius) ? clip(radius, minRadiusKm, MAX_RADIUS_KM) : 100;
+    const rimKm = params.radiusKm / engine.CRATER.reach;
+    const n = w * h;
+    const distance = new Float64Array(n);
+    const measure = (centreLat, centreLon) => {
+      const [cx, cy, cz] = unit(centreLat, centreLon);
+      for (let i = 0; i < n; i += 1) {
+        const [x, y, zz] = unit(lat[i], lon[i]);
+        distance[i] = Math.acos(clip(x * cx + y * cy + zz * cz, -1, 1)) * planetKm;
+      }
+    };
+    measure(params.nodes[0][0], params.nodes[0][1]);
+    if (params.craterKind === 'caldera') {
+      let peak = -1;
+      for (let i = 0; i < n; i += 1) {
+        if ((reached && !reached[i]) || distance[i] > rimKm) continue;
+        if (peak < 0 || z[i] > z[peak]) peak = i;
+      }
+      // Rounded to the record's six places, as the server keeps the centre.
+      const round = value => Math.round(value * 1e6) / 1e6;
+      if (peak >= 0) measure(round(lat[peak]), round(lon[peak]));
+    }
+    const cells = [];
+    const heights = [];
+    const ratio = [];
+    for (let i = 0; i < n; i += 1) {
+      if ((reached && !reached[i]) || !(distance[i] < params.radiusKm)) continue;
+      cells.push(i);
+      heights.push(z[i]);
+      ratio.push(distance[i] / rimKm);
+    }
+    if (!cells.length) return null;
+    const next = engine.craterHeights(params, heights, ratio, cellKm, null);
+    const out = Float64Array.from(z);
+    cells.forEach((i, k) => { out[i] = next[k]; });
+    return out;
+  }
+
   function decodeF32(text, count) {
     const binary = globalThis.atob(String(text || ''));
     const bytes = new Uint8Array(binary.length);
@@ -532,10 +583,52 @@
       return true;
     }
 
+    /** Edits placed at one point -- a crater, a described area's dabs --
+        shown at once on the ground under them, as a stroke is while it is
+        painted, until the server's measurement comes in (end, setPending):
+        a crater or a described area used to show only once measured,
+        about a quarter of a second later. True when anything is shown. */
+    function place(edits, point, minRadiusKm) {
+      stroke = null;
+      if (!ground || !applied || !edits?.length) return false;
+      stroke = { placed: true, edits, point, minRadiusKm, box: null };
+      current = Float64Array.from(applied);
+      layPlaced();
+      if (!stroke.box) {
+        stroke = null;
+        current = applied;
+        return false;
+      }
+      return true;
+    }
+
+    /* The placed edits laid one after another on the pending ground. */
+    function layPlaced() {
+      let next = applied;
+      for (const edit of stroke.edits) {
+        const op = { ...edit, path: [{ lat: stroke.point.lat, lon: stroke.point.lon }] };
+        const out = op.tool === 'crater'
+          ? craterGround(op, next, ground.lat, ground.lon, ground.cols, ground.rows, ground.cellKm,
+            ground.planetKm, ground.reached, stroke.minRadiusKm)
+          : strokeGround(strokeParams(op, ground.planetKm, stroke.minRadiusKm), next,
+            ground.lat, ground.lon, ground.cols, ground.rows, ground.cellKm, ground.reached);
+        if (out) next = out;
+      }
+      if (next === applied) return;
+      current = next;
+      stroke.box = { r0: 0, r1: ground.rows, c0: 0, c1: ground.cols };
+      markBox(0, ground.rows, 0, ground.cols);
+    }
+
     /* The stroke laid again from its first segment (a new window, or the
        pending edits under it changed). */
     function restroke() {
       if (!stroke) return;
+      if (stroke.placed) {
+        current = Float64Array.from(applied);
+        layPlaced();
+        return;
+      }
       stroke.weights.fill(0);
       stroke.laid = 0;
       stroke.dab = false;
@@ -615,7 +708,7 @@
 
     /** The pointer moved on to `point`: the stroke's new segment painted. */
     function extend(point, now = 0) {
-      if (!stroke) return false;
+      if (!stroke || stroke.placed) return false;
       stroke.points.push(point);
       stroke.params = strokeParams({ ...stroke.edit,
         path: stroke.points.map(p => ({ lat: p.lat, lon: p.lon })) },
@@ -724,8 +817,44 @@
         step: ground?.step ?? null, cells: ground?.cells || 0, latency: latency.slice() };
     }
 
-    return Object.freeze({ want, drop, setPending, begin, extend, end, drawing, paint, state,
-      covers, heightAt(x, y) {
+    /** The land joined to the cell under viewer cell (x, y) on the ground
+        held, as Move island picks it up (land above the sea, edge to
+        edge), for the picture shown while the server finds the island:
+        `{ row0, col0, cells, rows, cols, mask }` in viewer cells, or null
+        on the sea, off the ground held, or past `limit` cells. */
+    function landmass(x, y, limit = 40000) {
+      if (!ground || !current) return null;
+      const r = Math.floor((y - ground.row0) / ground.cells);
+      const c = Math.floor((x - ground.col0) / ground.cells);
+      const w = ground.cols;
+      if (r < 0 || c < 0 || r >= ground.rows || c >= w) return null;
+      const land = i => ground.reached[i] && current[i] > 0;
+      const start = r * w + c;
+      if (!land(start)) return null;
+      const mask = new Uint8Array(ground.rows * w);
+      const stack = [start];
+      mask[start] = 1;
+      let count = 0;
+      while (stack.length) {
+        const i = stack.pop();
+        count += 1;
+        if (count > limit) return null;
+        const row = Math.floor(i / w);
+        const col = i - row * w;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const rr = row + dr;
+          const cc = col + dc;
+          if (rr < 0 || cc < 0 || rr >= ground.rows || cc >= w) continue;
+          const j = rr * w + cc;
+          if (!mask[j] && land(j)) { mask[j] = 1; stack.push(j); }
+        }
+      }
+      return { row0: ground.row0, col0: ground.col0, cells: ground.cells,
+        rows: ground.rows, cols: w, mask };
+    }
+
+    return Object.freeze({ want, drop, setPending, begin, place, extend, end, drawing, paint, state,
+      covers, landmass, heightAt(x, y) {
         if (!ground || !current) return null;
         const r = Math.floor((y - ground.row0) / ground.cells);
         const c = Math.floor((x - ground.col0) / ground.cells);
@@ -736,6 +865,6 @@
 
   return {
     LIVE_TOOLS, REGION_MIN_RADIUS_KM, MIN_RADIUS_KM,
-    strokeParams, strokeGround, boxMean, decodeWindow, createLayer,
+    strokeParams, strokeGround, craterGround, boxMean, decodeWindow, createLayer,
   };
 }));
