@@ -152,6 +152,27 @@ def test_a_world_without_the_setting_has_none_of_the_mineral():
     assert not [row for row in deposits.place(fields, seed=1) if row["mineral"] == "diamond"]
 
 
+def test_each_minerals_settings_are_made_when_it_is_read(monkeypatch):
+    """The markets' reckoning held every mineral's ninety-odd fields at once
+    (178 MiB at Quick); a mineral's are made when it is read, in the same
+    order of settings, and a placer is carried down the rivers then."""
+    ground = deposits.Ground(_fields())
+    carried = []
+    original = deposits.Ground.downstream
+    monkeypatch.setattr(deposits.Ground, "downstream",
+                        lambda self, *a, **k: carried.append(1) or original(self, *a, **k))
+    settings = deposits._settings(ground)
+    assert set(settings) == set(deposits.MINERAL_IDS) and not carried
+    tin = settings["tin"]()
+    assert list(tin) == ["collision_granite", "backarc_granite", "greisen", "placer"]
+    assert len(carried) == 1
+    assert all(value.dtype == np.float64 and 0.0 <= value.min() <= value.max() <= 1.0
+               for value in tin.values())
+    assert list(settings["coal"]()) == ["seam", "foreland", "peat"]
+    assert list(settings["petroleum"]()) == ["basin", "foreland", "salt_dome", "shelf", "delta", "rift"]
+    assert np.array_equal(settings["copper"]()["porphyry"], settings["copper"]()["porphyry"])
+
+
 def test_placement_is_deterministic_and_follows_the_seed():
     first, again = _placed(991), _placed(991)
     assert first == again

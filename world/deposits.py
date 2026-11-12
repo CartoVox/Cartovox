@@ -797,26 +797,50 @@ class Ground:
         return out.reshape(self.shape) * self.river
 
 
-def _settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
-    """Every mineral's settings as 0..1 fields over the land."""
+#: A mineral's settings, made when called: its raw or bounded fields by name.
+Settings = Callable[[], Dict[str, Any]]
+
+
+def _settings(g: Ground) -> Dict[str, Settings]:
+    """Every mineral's settings as 0..1 fields over the land, each mineral's
+    made when its call is made.
+
+    A reader takes one mineral's fields at a time and lets them go before
+    the next: all ninety-odd at once (178 MiB at Quick) set the peak of the
+    markets' reckoning in a new world.
+    """
     settings = _ground_settings(g)
     L = g.land.astype(np.float64)
     domain = g.fuel_domain.astype(np.float64)
-    out: Dict[str, Dict[str, np.ndarray]] = {}
-    # The intermediate grounds went when _ground_settings returned, and each
-    # mineral's raw fields go as soon as its bounded ones exist: holding all
-    # three at once set the peak of the markets' reckoning in a new world.
-    for mineral in list(settings):
-        parts = settings.pop(mineral)
+
+    def bounded(mineral: str) -> Settings:
         where = domain if MINERALS_BY_ID[mineral].get("offshore") else L
-        out[mineral] = {key: np.clip(np.asarray(value, dtype=np.float64) * where * g.abundance ** 0.25,
-                                     0.0, 1.0)
-                        for key, value in parts.items()}
-    return out
+
+        def made() -> Dict[str, np.ndarray]:
+            return {key: np.clip(np.asarray(value, dtype=np.float64) * where * g.abundance ** 0.25,
+                                 0.0, 1.0)
+                    for key, value in settings[mineral]().items()}
+        return made
+    return {mineral: bounded(mineral) for mineral in settings}
 
 
-def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
-    """Every mineral's settings, before each is bounded to where it may lie."""
+def _adding(settings: Dict[str, Settings], mineral: str, more: Settings) -> None:
+    """``more``'s settings follow ``mineral``'s own, in that order."""
+    first = settings[mineral]
+
+    def made() -> Dict[str, Any]:
+        parts = first()
+        parts.update(more())
+        return parts
+    settings[mineral] = made
+
+
+def _ground_settings(g: Ground) -> Dict[str, Settings]:
+    """Every mineral's settings, before each is bounded to where it may lie.
+
+    The grounds two or more minerals share are made here, once; the rest
+    when the mineral's call is made.
+    """
     felsic, near = g.felsic, g.near
     vol = g.volcanic.astype(np.float64)
     orogen = g.orogen.astype(np.float64)
@@ -827,19 +851,8 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
     rift_basalt = g.rift_basalt.astype(np.float64)
     folded = np.maximum(g.collision, 0.8 * orogen)
 
-    tin_collision = g.collision * felsic * (0.7 + 0.3 * np.maximum(g.old, orogen)) \
-        * (1.0 - 0.5 * vol)
-    # Behind the arc, not on it: the Bolivian tin belt sits on the thick
-    # crust of the Altiplano, a few hundred kilometres inboard of the trench.
-    backarc = near(g.d_arc, 750.0) * smoothstep(90.0, 260.0, g.d_arc)
-    tin_backarc = 0.85 * backarc * felsic * (0.55 + 0.45 * g.upland)
-    tin_greisen = 0.8 * np.clip(g.strategic / 0.55, 0.0, 1.0) * g.old * felsic
-    tin_rock = np.maximum(np.maximum(tin_collision, tin_backarc), tin_greisen)
-
     porphyry = g.arc * np.maximum(vol, 0.75 * np.maximum(orogen, felsic)) \
         * (0.6 + 0.4 * g.upland)
-    rift_shale = 0.85 * g.rift * np.maximum(sedimentary, 0.6 * carbonate_near)
-
     epithermal = g.arc * np.maximum(g.young_volcanic, 0.6 * vol)
     # Mississippi Valley type: basin brines driven out of a rising mountain
     # belt into the limestone of its foreland, not into the belt itself.
@@ -847,20 +860,6 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
         * smoothstep(40.0, 180.0, g.d_collide)
     if not g.carbonate.any() and not g.sedimentary.any():
         carbonate_ore = np.zeros(g.shape)
-    brine = 0.85 * g.rift * np.maximum(sedimentary, carbonate) * (0.6 + 0.4 * g.old)
-
-    gold_orogenic = folded * felsic * (0.6 + 0.4 * g.upland)
-    greenstone = 0.9 * g.ancient * shield * (0.6 + 0.4 * np.clip(g.precious / 0.6, 0.0, 1.0))
-    if "bedrock_id" not in g.has:
-        greenstone = np.zeros(g.shape)
-    gold_epithermal = 0.8 * epithermal
-    gold_rock = np.maximum.reduce([gold_orogenic, greenstone, gold_epithermal,
-                                   0.85 * g.precious])
-
-    kimberlite = g.ancient * np.maximum(shield, 0.55 * g.continental) * g.stable \
-        * (0.4 + 0.6 * smoothstep(2350.0, 2700.0, g.age))
-    if "surface_crust_age_myr" not in g.has:
-        kimberlite = np.zeros(g.shape)
 
     intraplate_basalt = np.maximum(rift_basalt, vol * smoothstep(350.0, 800.0, g.d_arc)) \
         * smoothstep(250.0, 600.0, g.d_collide)
@@ -871,124 +870,150 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
     margin_limestone = 0.5 + 0.5 * near(g.d_carbonate, 500.0)
     collision_marble = g.collision * margin_limestone \
         * np.maximum(orogen, 0.6 * felsic) * (0.5 + 0.5 * g.upland)
-    serpentinite = near(g.d_arc, 400.0) * np.maximum(orogen, 0.5 * felsic) \
-        * (0.55 + 0.45 * g.upland)
-    suture = 0.75 * near(g.d_collide, 200.0) * np.maximum(orogen, 0.4)
 
     geothermal_young = np.maximum(g.geothermal, 0.6 * g.young_volcanic)
 
-    settings = {
-        "tin": {
+    def tin() -> Dict[str, Any]:
+        tin_collision = g.collision * felsic * (0.7 + 0.3 * np.maximum(g.old, orogen)) \
+            * (1.0 - 0.5 * vol)
+        # Behind the arc, not on it: the Bolivian tin belt sits on the thick
+        # crust of the Altiplano, a few hundred kilometres inboard of the trench.
+        backarc = near(g.d_arc, 750.0) * smoothstep(90.0, 260.0, g.d_arc)
+        tin_backarc = 0.85 * backarc * felsic * (0.55 + 0.45 * g.upland)
+        tin_greisen = 0.8 * np.clip(g.strategic / 0.55, 0.0, 1.0) * g.old * felsic
+        tin_rock = np.maximum(np.maximum(tin_collision, tin_backarc), tin_greisen)
+        return {
             "collision_granite": tin_collision,
             "backarc_granite": tin_backarc,
             "greisen": tin_greisen,
             "placer": 0.8 * g.downstream(tin_rock),
-        },
-        "copper": {
-            "porphyry": porphyry,
-            "rift_shale": rift_shale,
-            "belt": 0.85 * g.copper_belt,
-        },
-        "silver": {
-            "epithermal": epithermal,
-            "galena": 0.8 * carbonate_ore,
-        },
-        "gold": {
+        }
+
+    def gold() -> Dict[str, Any]:
+        gold_orogenic = folded * felsic * (0.6 + 0.4 * g.upland)
+        greenstone = 0.9 * g.ancient * shield * (0.6 + 0.4 * np.clip(g.precious / 0.6, 0.0, 1.0))
+        if "bedrock_id" not in g.has:
+            greenstone = np.zeros(g.shape)
+        gold_epithermal = 0.8 * epithermal
+        gold_rock = np.maximum.reduce([gold_orogenic, greenstone, gold_epithermal,
+                                       0.85 * g.precious])
+        return {
             "orogenic": gold_orogenic,
             "greenstone": greenstone,
             "epithermal": gold_epithermal,
             "placer": 0.85 * g.downstream(gold_rock),
+        }
+
+    def diamond() -> Dict[str, Any]:
+        kimberlite = g.ancient * np.maximum(shield, 0.55 * g.continental) * g.stable \
+            * (0.4 + 0.6 * smoothstep(2350.0, 2700.0, g.age))
+        if "surface_crust_age_myr" not in g.has:
+            kimberlite = np.zeros(g.shape)
+        return {
+            "kimberlite": kimberlite,
+            "alluvial": 0.8 * g.downstream(kimberlite, km=900.0, keep=0.96),
+        }
+
+    settings: Dict[str, Settings] = {
+        "tin": tin,
+        "copper": lambda: {
+            "porphyry": porphyry,
+            "rift_shale": 0.85 * g.rift * np.maximum(sedimentary, 0.6 * carbonate_near),
+            "belt": 0.85 * g.copper_belt,
         },
-        "iron": {
+        "silver": lambda: {
+            "epithermal": epithermal,
+            "galena": 0.8 * carbonate_ore,
+        },
+        "gold": gold,
+        "iron": lambda: {
             "banded": g.banded_iron,
             "shield": g.iron,
             "bog": 0.45 * g.bog,
         },
-        "lead": {
+        "lead": lambda: {
             "carbonate": carbonate_ore,
             "vein": 0.65 * epithermal,
         },
-        "zinc": {
+        "zinc": lambda: {
             "carbonate": carbonate_ore,
-            "brine": brine,
+            "brine": 0.85 * g.rift * np.maximum(sedimentary, carbonate) * (0.6 + 0.4 * g.old),
         },
-        "mercury": {
+        "mercury": lambda: {
             "hot_spring": g.young_volcanic * np.clip(geothermal_young / 0.6, 0.0, 1.0),
             "transform": 0.8 * g.transform * np.maximum(sedimentary, 0.6 * felsic),
         },
-        "amethyst": {
+        "amethyst": lambda: {
             "geode": g.flood,
             "rift_lava": 0.75 * rift_basalt,
             "vein": 0.5 * near(g.d_volcanic, 300.0) * felsic * g.old,
         },
-        "emerald": {
+        "emerald": lambda: {
             "shale": folded * margin_limestone
             * np.maximum(sedimentary, 0.7 * orogen) * (0.5 + 0.5 * g.organic),
             "schist": 0.8 * np.clip(g.strategic / 0.5, 0.0, 1.0) * g.old
             * near(g.d_collide, 1100.0) * felsic,
         },
-        "ruby": {
+        "ruby": lambda: {
             "marble": collision_marble,
             "basalt": 0.45 * intraplate_basalt,
         },
-        "sapphire": {
+        "sapphire": lambda: {
             "marble": 0.75 * collision_marble,
             "basalt": intraplate_basalt,
             "placer": 0.75 * g.downstream(intraplate_basalt),
         },
-        "diamond": {
-            "kimberlite": kimberlite,
-            "alluvial": 0.8 * g.downstream(kimberlite, km=900.0, keep=0.96),
+        "diamond": diamond,
+        "jade": lambda: {
+            "serpentinite": near(g.d_arc, 400.0) * np.maximum(orogen, 0.5 * felsic)
+            * (0.55 + 0.45 * g.upland),
+            "suture": 0.75 * near(g.d_collide, 200.0) * np.maximum(orogen, 0.4),
         },
-        "jade": {
-            "serpentinite": serpentinite,
-            "suture": suture,
-        },
-        "turquoise": {
+        "turquoise": lambda: {
             "copper_cap": np.maximum(g.copper_belt, porphyry) * g.dry,
         },
-        "opal": {
+        "opal": lambda: {
             "weathered_basin": np.maximum(sedimentary, 0.5 * g.old * felsic) * g.dry
             * smoothstep(0.03, 0.12, g.aridity) * g.stable * g.lowland,
             "volcanic": 0.7 * np.maximum(vol, 0.7 * rift_basalt) * g.dry,
         },
-        "garnet": {
+        "garnet": lambda: {
             "schist": folded * felsic * 0.85,
             "gneiss": 0.7 * shield * g.old,
             "placer": 0.7 * g.downstream(folded * felsic),
         },
-        "obsidian": {
+        "obsidian": lambda: {
             "rhyolite": g.young_volcanic * (0.5 + 0.5 * g.arc),
             "rift": 0.85 * g.rift * np.maximum(rift_basalt, g.young_volcanic),
         },
-        "marble": {
+        "marble": lambda: {
             "regional": folded * np.maximum(carbonate_near, 0.5 * sedimentary),
             "contact": 0.75 * carbonate_near * near(g.d_volcanic, 180.0),
         },
-        "amber": {
+        "amber": lambda: {
             "coastal_forest": g.coastal * g.lowland * np.maximum(sedimentary, 0.4)
             * np.clip(0.3 + 0.7 * np.maximum(g.organic, g.canopy), 0.0, 1.0)
             * smoothstep(-2.0, 6.0, g.temp) * (1.0 - g.dry),
         },
-        "salt": {
+        "salt": lambda: {
             "evaporite": np.clip(g.evaporites / 0.6, 0.0, 1.0),
             "pan": 0.85 * g.salt_pan,
             "coast": 0.6 * near(g.d_sea, 60.0) * g.lowland * g.dry,
         },
-        "sulphur": {
+        "sulphur": lambda: {
             "fumarole": np.clip(geothermal_young, 0.0, 1.0) * np.maximum(vol, 0.6 * g.young_volcanic),
             "salt_dome": np.sqrt(np.clip(g.evaporites * g.hydrocarbons, 0.0, 1.0)),
         },
-        "coal": {
+        "coal": lambda: {
             "seam": g.coal,
         },
-        "alum": {
+        "alum": lambda: {
             "alunite": 0.9 * np.clip(geothermal_young, 0.0, 1.0) * np.maximum(vol, 0.5)
             * (0.5 + 0.5 * g.dry),
             "shale": 0.7 * np.maximum(sedimentary, carbonate) * np.maximum(g.coal, 0.5 * g.hydrocarbons)
             * 1.6,
         },
-        "saltpetre": {
+        "saltpetre": lambda: {
             "caliche": g.hyperarid * g.lowland * np.maximum(sedimentary, np.maximum(g.salt_pan, 0.5)),
             "cave": 0.3 * carbonate * smoothstep(0.3, 1.0, g.aridity) * smoothstep(4.0, 14.0, g.temp),
         },
@@ -1000,13 +1025,13 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
     pegmatite_saved = bedrock_saved and "surface_crust_age_myr" in g.has
     absent = np.zeros(g.shape)
     settings.update({
-        "phosphate": {"sedimentary": 0.65 * np.maximum(sedimentary, carbonate) * g.lowland
-                      if bedrock_saved else absent},
-        "potash": {"evaporite": np.clip(g.evaporites / 0.7, 0.0, 1.0)
-                   if "resource_evaporites" in g.has else absent},
-        "limestone": {"carbonate": carbonate if bedrock_saved else absent},
-        "mica": {"pegmatite": 0.6 * felsic * g.old if pegmatite_saved else absent,
-                 "metamorphic": 0.65 * orogen * folded if bedrock_saved else absent},
+        "phosphate": lambda: {"sedimentary": 0.65 * np.maximum(sedimentary, carbonate) * g.lowland
+                              if bedrock_saved else absent},
+        "potash": lambda: {"evaporite": np.clip(g.evaporites / 0.7, 0.0, 1.0)
+                           if "resource_evaporites" in g.has else absent},
+        "limestone": lambda: {"carbonate": carbonate if bedrock_saved else absent},
+        "mica": lambda: {"pegmatite": 0.6 * felsic * g.old if pegmatite_saved else absent,
+                         "metamorphic": 0.65 * orogen * folded if bedrock_saved else absent},
     })
     settings.update(_fuel_settings(g))
     _modern_settings(g, settings, bedrock_saved)
@@ -1014,21 +1039,24 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
     return settings
 
 
-def _relict_settings(g: Ground, settings: Dict[str, Dict[str, Any]]) -> None:
+def _relict_settings(g: Ground, settings: Dict[str, Settings]) -> None:
     """The settings a Deep Time history leaves (``RULES_VERSION`` 11): ore
     belts of arcs, rifts, collisions and sutures that are no longer plate
     boundaries, and limestone where a warm sea once stood over the
     continent. Added only on a world that saved them."""
     if g.relict:
-        settings["copper"]["relict_arc"] = 0.8 * g.relict["arc"] * (0.6 + 0.4 * g.felsic)
-        settings["copper"]["relict_rift"] = 0.7 * g.relict["rift"]
-        settings["gold"]["relict_collision"] = 0.8 * g.relict["collision"] * (0.6 + 0.4 * g.felsic)
-        settings["jade"]["relict_suture"] = 0.8 * g.relict["suture"]
+        _adding(settings, "copper", lambda: {
+            "relict_arc": 0.8 * g.relict["arc"] * (0.6 + 0.4 * g.felsic),
+            "relict_rift": 0.7 * g.relict["rift"],
+        })
+        _adding(settings, "gold", lambda: {
+            "relict_collision": 0.8 * g.relict["collision"] * (0.6 + 0.4 * g.felsic)})
+        _adding(settings, "jade", lambda: {"relict_suture": 0.8 * g.relict["suture"]})
     if g.old_sea_limestone is not None:
-        settings["limestone"]["old_sea"] = 0.85 * g.old_sea_limestone
+        _adding(settings, "limestone", lambda: {"old_sea": 0.85 * g.old_sea_limestone})
 
 
-def _modern_settings(g: Ground, settings: Dict[str, Dict[str, Any]], bedrock_saved: bool) -> None:
+def _modern_settings(g: Ground, settings: Dict[str, Settings], bedrock_saved: bool) -> None:
     """The minerals a modern-day map is read for, and the settings added to
     older minerals with them (``RULES_VERSION`` 10).
 
@@ -1039,33 +1067,49 @@ def _modern_settings(g: Ground, settings: Dict[str, Dict[str, Any]], bedrock_sav
     near = g.near
     sedimentary = g.sedimentary.astype(np.float64)
     carbonate = g.carbonate.astype(np.float64)
-    shield = g.shield.astype(np.float64)
     vol = g.volcanic.astype(np.float64)
     absent = np.zeros(g.shape)
-    basin = np.maximum(sedimentary, 0.6 * carbonate)
-    shield_near = near(g.distance(g.shield), 260.0) if g.shield.any() else absent
-    # Wet tropics: hot all year with more rain than the air can take back.
-    humid_tropics = smoothstep(18.0, 24.0, g.temp) * smoothstep(0.9, 1.6, g.aridity)
 
-    settings["uranium"] = {
-        "granite": g.uranium * (1.0 - basin),
-        "sandstone": g.uranium * basin * (1.0 - 0.6 * shield_near),
-        "unconformity": g.uranium * basin * shield_near,
-    }
-    salar = np.maximum(g.salt_pan.astype(np.float64), g.dry * g.lowland * (1.0 - g.felsic))
-    settings["lithium"] = {
-        "salar": g.lithium * salar,
-        "pegmatite": g.lithium * g.felsic * (1.0 - salar),
-    }
-    settings["rare_earths"] = {
-        "carbonatite": g.rare_earths * np.maximum(g.rift, 0.3),
-        "alkaline": g.rare_earths * (1.0 - 0.7 * g.rift),
-        # South China's ion-adsorption clays: granite weathered in the wet
-        # tropics, on gentle ground where the clay stays put.
-        "ionic_clay": 0.3 * g.felsic * humid_tropics * (1.0 - g.upland) * g.old
-        if bedrock_saved and "resource_rare_earths" in g.has else absent,
-    }
-    settings["bauxite"] = {
+    def uranium() -> Dict[str, Any]:
+        basin = np.maximum(sedimentary, 0.6 * carbonate)
+        shield_near = near(g.distance(g.shield), 260.0) if g.shield.any() else absent
+        return {
+            "granite": g.uranium * (1.0 - basin),
+            "sandstone": g.uranium * basin * (1.0 - 0.6 * shield_near),
+            "unconformity": g.uranium * basin * shield_near,
+        }
+
+    def lithium() -> Dict[str, Any]:
+        salar = np.maximum(g.salt_pan.astype(np.float64), g.dry * g.lowland * (1.0 - g.felsic))
+        return {
+            "salar": g.lithium * salar,
+            "pegmatite": g.lithium * g.felsic * (1.0 - salar),
+        }
+
+    def rare_earths() -> Dict[str, Any]:
+        # Wet tropics: hot all year with more rain than the air can take back.
+        humid_tropics = smoothstep(18.0, 24.0, g.temp) * smoothstep(0.9, 1.6, g.aridity)
+        return {
+            "carbonatite": g.rare_earths * np.maximum(g.rift, 0.3),
+            "alkaline": g.rare_earths * (1.0 - 0.7 * g.rift),
+            # South China's ion-adsorption clays: granite weathered in the wet
+            # tropics, on gentle ground where the clay stays put.
+            "ionic_clay": 0.3 * g.felsic * humid_tropics * (1.0 - g.upland) * g.old
+            if bedrock_saved and "resource_rare_earths" in g.has else absent,
+        }
+
+    def geothermal() -> Dict[str, Any]:
+        heat = np.clip(g.geothermal, 0.0, 1.0)
+        return {
+            "volcanic": heat * np.maximum(vol, g.young_volcanic),
+            "rift": heat * g.rift,
+            "plume": heat * np.maximum(g.flood, 0.5 * g.rift_basalt.astype(np.float64)),
+        }
+
+    settings["uranium"] = uranium
+    settings["lithium"] = lithium
+    settings["rare_earths"] = rare_earths
+    settings["bauxite"] = lambda: {
         "laterite": g.bauxite,
         # Karst bauxite: weathered clay gathered in warm limestone hollows
         # (Provence, Jamaica, the Urals' North).
@@ -1073,25 +1117,22 @@ def _modern_settings(g: Ground, settings: Dict[str, Dict[str, Any]], bedrock_sav
         * smoothstep(0.45, 1.1, g.aridity) * g.lowland
         if bedrock_saved and "resource_bauxite" in g.has else absent,
     }
-    heat = np.clip(g.geothermal, 0.0, 1.0)
-    settings["geothermal"] = {
-        "volcanic": heat * np.maximum(vol, g.young_volcanic),
-        "rift": heat * g.rift,
-        "plume": heat * np.maximum(g.flood, 0.5 * g.rift_basalt.astype(np.float64)),
-    }
+    settings["geothermal"] = geothermal
 
     # Settings added to older minerals.
-    settings["coal"]["foreland"] = (
-        0.75 * sedimentary * near(g.d_collide, 700.0) * smoothstep(50.0, 200.0, g.d_collide)
-        * (0.5 + 0.5 * g.organic) * g.lowland if bedrock_saved else absent)
-    settings["coal"]["peat"] = 0.3 * g.bog * g.lowland
-    settings["petroleum"]["rift"] = 0.8 * g.rift * sedimentary if bedrock_saved else absent
-    settings["phosphate"]["upwelling"] = np.clip(g.phosphate / 0.45, 0.0, 1.0)
-    settings["potash"]["closed_basin"] = (0.75 * g.salt_pan * g.dry
-                                          if "resource_evaporites" in g.has else absent)
+    _adding(settings, "coal", lambda: {
+        "foreland": 0.75 * sedimentary * near(g.d_collide, 700.0) * smoothstep(50.0, 200.0, g.d_collide)
+        * (0.5 + 0.5 * g.organic) * g.lowland if bedrock_saved else absent,
+        "peat": 0.3 * g.bog * g.lowland,
+    })
+    _adding(settings, "petroleum", lambda: {
+        "rift": 0.8 * g.rift * sedimentary if bedrock_saved else absent})
+    _adding(settings, "phosphate", lambda: {"upwelling": np.clip(g.phosphate / 0.45, 0.0, 1.0)})
+    _adding(settings, "potash", lambda: {
+        "closed_basin": 0.75 * g.salt_pan * g.dry if "resource_evaporites" in g.has else absent})
 
 
-def _fuel_settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
+def _fuel_settings(g: Ground) -> Dict[str, Settings]:
     """Oil and gas: the saved hydrocarbon basins on land, read further, and
     the shelf sea beside them.
 
@@ -1101,7 +1142,8 @@ def _fuel_settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
     turns oil to gas). Off the coast nothing was saved, so the shelf is read
     from what feeds a real offshore field: sediment shed from a basin on the
     nearby land, a passive margin or a rift beneath it (Campos, the North
-    Sea), or the mud of a great river's delta (Niger, Mississippi).
+    Sea), or the mud of a great river's delta (Niger, Mississippi). The
+    grounds oil and gas share are made here; their settings when called.
     """
     L = g.land.astype(np.float64)
     near = g.near
@@ -1134,14 +1176,14 @@ def _fuel_settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
     delta_ground = delta_reach * np.maximum(shelf, 0.8 * L * g.lowland * g.coastal)
 
     return {
-        "petroleum": {
+        "petroleum": lambda: {
             "basin": basin * (0.6 + 0.4 * oil_window),
             "foreland": 0.85 * foreland,
             "salt_dome": 0.9 * salt,
             "shelf": 0.62 * shelf_basin,
             "delta": 0.8 * delta_ground,
         },
-        "natural_gas": {
+        "natural_gas": lambda: {
             "deep_basin": 0.95 * basin * (0.45 + 0.55 * gas_window),
             "coal_bed": 0.7 * g.coal,
             "salt_seal": 0.85 * salt * (0.5 + 0.5 * gas_window),
@@ -1155,8 +1197,8 @@ def mineral_scores(fields: Mapping[str, Any], *, radius_km: float = 6100.0,
                    abundance: float = 1.0) -> Dict[str, np.ndarray]:
     """0..1 ground for every mineral: the strongest of its settings."""
     ground = Ground(fields, radius_km=radius_km, abundance=abundance)
-    return {mineral: np.max(np.stack(list(parts.values())), axis=0)
-            for mineral, parts in _settings(ground).items()}
+    return {mineral: np.max(np.stack(list(made().values())), axis=0)
+            for mineral, made in _settings(ground).items()}
 
 
 # ---------------------------------------------------------------------------
@@ -1231,7 +1273,7 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
     records: List[Dict[str, Any]] = []
     for mineral in wanted:
         spec = MINERALS_BY_ID[mineral]
-        parts = settings[mineral]
+        parts = settings[mineral]()
         names = list(parts)
         stack = np.stack([parts[name] for name in names])
         if spec['group'] == 'metals' and spec.get('mountain', True) and mountain_bias > 0:
