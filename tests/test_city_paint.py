@@ -991,3 +991,38 @@ out({same:before===temperate.json,temperateGreen:Math.max(...temperate.blocks.ma
     assert result['blocks'] > 0, result
     assert result['desertGreen'] < result['temperateGreen'] and result['desertGreen'] <= -12, result
     assert result['trees'][1] < result['trees'][0], result
+
+
+def test_a_districts_name_fits_its_ground():
+    result = run("""
+const labels=await import('./web/cartovox-city-labels.js');
+// A lake on the west, level dry ground in the middle, a hillside rising 1 in 7 on the east.
+const cols=300,rows=100,height=new Int16Array(cols*rows);
+for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const x=(c+.5)*10;height[r*cols+c]=Math.round(Math.max(0,x-2000)*.15*10);}
+const field=new terrain.TerrainField({cellM:10,cols,rows,origin:[0,0],height,water:[{id:'mere',kind:'lake',polygon:[[0,0],[200,0],[200,1000],[0,1000]]}]});
+const types=['suburb','wealthy','docks','residential','slums','warehouse'],districts=[],ground={};
+for(const [g,x] of [['shore',210],['level',1100],['hill',2400]])for(let i=0;i<30;i++){
+ const y=(i%6)*160+10,id=`${g}${i}`,box=[x,y,x+150,y+150];
+ districts.push({id,type:types[i%6],area_m2:22500-i,bbox:box,boundary:[[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]]]});
+ ground[id]=g;
+}
+const names=labels.districtNames({name:'Fitton',plan:{districts}},{},field);
+const plain=labels.districtNames({name:'Fitton',plan:{districts}},{});
+const by={shore:[],level:[],hill:[]};
+for(const [id,n] of Object.entries(names))by[ground[id]].push(n);
+out({by,kept:Object.keys(names).filter(id=>names[id]===plain[id]).length,count:Object.keys(names).length});
+""")
+    stem = lambda n: n.split(' ')[0]
+    word = lambda n: n.split(' ', 1)[1] if ' ' in n else n
+    wet = {'Marsh', 'Brook', 'Willow', 'Heron', 'Duck', 'Water', 'Harbour', 'Pier', 'Anchor', 'Ferry', 'Sluice', 'Lock', 'Weir'}
+    by = result['by']
+    # A hill town had a Marsh Green on its hillside: wet stems only by water, Marsh only
+    # on low ground by it; Hill, Heights and Mount only on a slope; Strand, Quay, Wharf and
+    # Docks only by the water.
+    assert not [n for n in by['level'] + by['hill'] if stem(n) in wet], by
+    assert not [n for n in by['shore'] + by['level'] if word(n) in {'Hill', 'Heights', 'Mount'}], by
+    assert not [n for n in by['level'] + by['hill'] if word(n) in {'Strand', 'Quay', 'Wharf', 'Docks'}], by
+    assert not [n for n in by['hill'] if word(n) == 'Bottoms'], by
+    assert any(word(n) in {'Strand', 'Quay', 'Wharf', 'Docks'} for n in by['shore']), by
+    # A name that suits its ground is the one it had.
+    assert result['kept'] >= result['count'] // 3, result

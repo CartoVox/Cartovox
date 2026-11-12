@@ -174,6 +174,80 @@ export function waterClass(body){
  return Math.abs(area)/2<POND_M2?'pond':'lake';
 }
 
+/* District stems and words that belong to their ground, as the streets' do (streetSetting):
+   a Marsh on wet low ground, a Brook, Willow, Heron or Duck by water, a Harbour, Pier or
+   Anchor by the sea or a lake; a Hill, Heights or Mount on a slope or high ground, Bottoms
+   low down; a Strand, Quay, Wharf or Docks by the water. Before, a hill town had a Marsh
+   Green on its hillside. */
+const WET_LOW_STEMS=new Set(['Marsh']),WATERSIDE_STEMS=new Set(['Brook','Willow','Heron','Duck','Water']);
+const HILL_WORDS=new Set(['Hill','Heights','Mount']),LOW_WORDS=new Set(['Bottoms']),WATER_WORDS=new Set(['Strand','Quay','Wharf','Docks']);
+/* How near (metres) the water a district's ground or edge comes to be by it. */
+const DISTRICT_WATER_M=40;
+
+/* Points over a district's ground: a lattice inside its outline, and its edge. */
+function districtSamples(ring){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+ const step=Math.max(10,Math.sqrt((x1-x0)*(y1-y0)/48)),inner=[],edge=[];
+ for(let y=y0+step/2;y<y1;y+=step)for(let x=x0+step/2;x<x1;x+=step){
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;}
+  if(inside)inner.push([x,y]);
+ }
+ for(let k=0;k<ring.length;k++){
+  const a=ring[k],b=ring[(k+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(step*.75)));
+  for(let j=0;j<n;j++)edge.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
+ }
+ return {inner:inner.length?inner:[[(x0+x1)/2,(y0+y1)/2]],edge};
+}
+
+/* Each district's ground: {height (mean, metres), slope (mean grade), water, sea}, and the
+   city's range of heights over them, from which a district is low or high ground. */
+function districtSettings(list,field){
+ const out=new Map();
+ if(!field)return out;
+ for(const d of list){
+  const ring=Array.isArray(d.boundary)&&d.boundary.length>=3?d.boundary:null;
+  if(!ring)continue;
+  const {inner,edge}=districtSamples(ring);
+  let h=0,slope=0,water=false,sea=false;
+  for(const p of inner){h+=field.heightAt(p);slope+=field.slopeAt(p);}
+  for(const p of [...inner,...edge]){
+   if(sea)break;
+   for(let k=0;k<8;k++){
+    const body=field.waterAt([p[0]+Math.cos(k*Math.PI/4)*DISTRICT_WATER_M,p[1]+Math.sin(k*Math.PI/4)*DISTRICT_WATER_M])||field.waterAt(p);
+    if(!body)continue;
+    water=true;
+    if(body.kind==='sea'||body.kind==='lake')sea=true;
+   }
+  }
+  out.set(d.id,{height:h/inner.length,slope:slope/inner.length,water,sea});
+ }
+ const heights=[...out.values()].map(v=>v.height),lo=Math.min(...heights),range=Math.max(...heights)-lo;
+ for(const v of out.values()){
+  v.low=v.height-lo<=Math.max(4,.3*range);
+  // A slope a street would be named a Hill for, or the city's high ground over real relief.
+  v.hilly=v.slope>=HILL_GRADE||range>=15&&v.height-lo>=.6*range;
+ }
+ return out;
+}
+
+/* Whether a district placeholder's stem and word suit its ground (districtSettings). */
+function fitsGround(name,setting){
+ const [stem,...rest]=name.split(' '),word=rest.join(' ');
+ if(SEA_STEMS.has(stem)&&!setting.sea||WATER_STEMS.has(stem)&&!setting.water||SLOPE_STEMS.has(stem)&&!setting.hilly)return false;
+ if(WET_LOW_STEMS.has(stem)&&!(setting.water&&setting.low)||WATERSIDE_STEMS.has(stem)&&!setting.water)return false;
+ return !(HILL_WORDS.has(word)&&!setting.hilly||LOW_WORDS.has(word)&&!setting.low||WATER_WORDS.has(word)&&!setting.water);
+}
+/* A district's placeholder fitted to its ground: its own draw when that suits the ground,
+   else the next draw that does (as placeholderName without the ground). */
+function fittedDistrictName(id,cls,setting){
+ let n=placeholderName('district',id,cls);
+ if(!setting)return n;
+ for(let k=1;!fitsGround(n,setting)&&k<40;k++)n=placeholderName('district',`${id}~${k}`,cls);
+ return fitsGround(n,setting)?n:`${pick(STEMS.filter(stem=>fitsGround(`${stem} Ward`,setting)),hashString(id))} Ward`;
+}
+
 /* District words that name the one thing of their kind a city has: a city of 25,000 had
    five quarters of its old town called a Minster (Gallows, Cheap, Mint, Barrow and Stone
    Minster). One placeholder may end in each. */
@@ -187,11 +261,13 @@ const STEM_TRIES=20;
  * Every district's name, none repeated within the city: the name names.json gives it
  * (or the plan's own), else a placeholder; a name another district already has (the
  * larger districts choose first), or a second Minster, is replaced by another
- * placeholder, as is, while another can be found, one whose stem a quarter has.
+ * placeholder, as is, while another can be found, one whose stem a quarter has. With the
+ * city's ground (`field`), each placeholder fits its district's (districtSettings).
  * {districtId: name}.
  */
-export function districtNames(header,names={}){
+export function districtNames(header,names={},field=null){
  const list=header.plan.districts.filter(d=>d.type&&d.type!=='network'&&d.type!=='town');
+ const ground=districtSettings(list,field);
  const area=d=>Number.isFinite(d.area_m2)?d.area_m2:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1]);
  list.sort((a,b)=>area(b)-area(a)||(a.id<b.id?-1:1));
  const used=new Set(),once=new Set(),stems=new Set(),out={};
@@ -204,12 +280,13 @@ export function districtNames(header,names={}){
   if(out[d.id])continue;
   // A churchyard is a cemetery named for its church's yard.
   const cls=d.place==='churchyard'?'churchyard':d.type;
-  let n=placeholderName('district',d.id,cls);
+  const setting=ground.get(d.id)||null;
+  let n=fittedDistrictName(d.id,cls,setting);
   // Nor, while another can be found, a stem a quarter already has: a hill capital had a
   // Fuller Side and a Fuller Ward. (The open places between the roads carry no label.)
   const taken=(name,k)=>used.has(name.toLowerCase())||ONCE_WORDS.some(word=>name.endsWith(' '+word)&&once.has(word))
    ||!d.place&&k<STEM_TRIES&&stems.has(stemOf(name));
-  for(let k=1;taken(n,k)&&k<60;k++)n=placeholderName('district',`${d.id}#${k}`,cls);
+  for(let k=1;taken(n,k)&&k<60;k++)n=fittedDistrictName(`${d.id}#${k}`,cls,setting);
   used.add(n.toLowerCase());out[d.id]=n;takeOnce(n);
   if(!d.place)stems.add(stemOf(n));
  }
@@ -549,7 +626,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   // An open place between the roads (a square, a churchyard, a green) is too small to
   // carry a district's name across the city.
   const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town'&&d.type!=='network'&&!d.place);
-  if(!art.districtNames)art.districtNames=districtNames(header,names);
+  if(!art.districtNames)art.districtNames=districtNames(header,names,doc.field);
   const spots=districts.length?districts.filter(d=>want('district',art.districtNames[d.id],type.district)).map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
    // The district the citadel stands in has its name moved off the castle: to the

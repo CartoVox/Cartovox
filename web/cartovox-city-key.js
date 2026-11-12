@@ -100,7 +100,7 @@ export function streetDirectory(view,grid){
  * where `wards` counts the blocks of each trade's and each working ward's ground.
  */
 export function districtKey(view,grid){
- const header=view.header,names=districtNames(header,view.names||{}),out=[];
+ const header=view.header,names=districtNames(header,view.names||{},view.field),out=[];
  for(const d of header.plan.districts){
   if(!d.type||d.type==='network')continue;
   const v=view.chunks.get(d.id),wards={};
