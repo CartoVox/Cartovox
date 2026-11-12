@@ -78,6 +78,17 @@
           },
           inspectCell: (lat, lon, label) => actions.inspectMapCell(
             lat, lon, { selectionLabel: label, focusSection: 'cell-section-resources' }),
+          // The author's deposit edits (deposit-editor.js): a mine's
+          // landmark, a market's goods and the map's words follow them.
+          announce: (kind, text) => actions.announceInteraction(kind, text),
+          hint: text => {
+            if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = text || actions.defaultMapMouseHint();
+          },
+          changed: () => {
+            state.loreMapData = null;
+            actions.renderLoreOverlay();
+            actions.loadWorldExploration({ force: true });
+          },
         });
       }
 

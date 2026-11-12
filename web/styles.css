@@ -12843,6 +12843,26 @@ body.has-beside-build #map-build-preview { display: none; }
 }
 .cell-deposit:hover, .cell-deposit:focus-visible { border-color: var(--accent-line); }
 .cell-deposit span { color: var(--ink-3); font-size: var(--text-xs); }
+.cell-deposits [data-cell-add-deposit] { margin-top: var(--space-1); }
+/* The author's own deposits (deposit-editor.js): the form in the card, the
+   bar, Removed and the edits a rebuild left without a deposit. */
+.deposit-card-notes { margin: 0; color: var(--ink-2); font-size: var(--text-sm); white-space: pre-wrap; }
+.deposit-edit-form { display: grid; gap: var(--space-2); }
+.deposit-edit-field { display: grid; gap: 2px; font-size: var(--text-sm); }
+.deposit-edit-field > span { color: var(--ink-3); }
+.deposit-edit-field :is(input, select, textarea) { width: 100%; min-width: 0; }
+.deposit-edit-check { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
+.deposit-edit-kind { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2); border: 1px solid var(--line); }
+.deposit-edit-kind legend { padding: 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; }
+.deposits-editing { display: grid; gap: var(--space-1); }
+.deposit-edit-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.deposit-edit-bar [aria-pressed="true"] { border-color: var(--accent); color: var(--accent-hi); }
+.deposits-editing .side-note:empty { display: none; }
+.deposit-edit-list summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600; }
+.deposit-edit-list ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.deposit-edit-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-sm); }
+.deposit-edit-list li > span { display: grid; min-width: 0; }
+.deposit-edit-list small { color: var(--ink-3); font-size: var(--text-xs); }
 
 /* The Sculptor's Realm tool: realms traced on a saved world. */
 .realm-authoring-control { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; }

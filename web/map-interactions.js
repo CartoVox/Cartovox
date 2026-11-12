@@ -856,6 +856,10 @@
           context.placeHotspot?.(point.lat, point.lon);
           return;
         }
+        if (context.depositPlacing?.()) {
+          context.placeDeposit?.(point.lat, point.lon);
+          return;
+        }
         if (state.regionLensArmed) {
           context.setRegionLensArmed?.(false);
           context.loadRegionAt?.(point.lat, point.lon);

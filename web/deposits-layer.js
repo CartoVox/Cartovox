@@ -57,6 +57,25 @@
     let status = '';
     let query = '';
     let activeId = null;
+    // The author's changes (deposit-editor.js): edit, move, remove, add.
+    const editor = globalThis.AtlasDepositEditor?.create({
+      document: doc, state, fetch: request, escapeHtml,
+      data: () => data,
+      reload: () => load({ force: true }),
+      saved: answer => {
+        data = { ...answer.deposits, worldId: state.activeWorldId };
+        render();
+        context.changed?.(answer);
+      },
+      open: id => open(id),
+      closeCard: () => closeCard(),
+      announce: context.announce,
+      hint: context.hint,
+      placingChanged: () => {
+        context.placingChanged?.();
+        syncOwnMap(shown());
+      },
+    }) || null;
 
     const node = id => doc.getElementById?.(id) || null;
     // A map of its own open over the World map (a disc, a continent, a
@@ -90,7 +109,7 @@
       let saved = null;
       try { saved = JSON.parse(storage?.getItem(storageKey()) || 'null'); } catch (_) { saved = null; }
       hidden = new Set(Array.isArray(saved?.hidden) ? saved.hidden.map(String) : []);
-      status = ['worked', 'undiscovered'].includes(saved?.status) ? saved.status : '';
+      status = ['worked', 'undiscovered', 'known'].includes(saved?.status) ? saved.status : '';
       enabled = Boolean(saved?.enabled);
       query = '';
       activeId = null;
@@ -158,6 +177,13 @@
       return (data?.deposits || []).filter(matches);
     }
 
+    /* A pin's shape: its group's, or the one an author's own kind chose. */
+    function pinShape(row) {
+      const own = row.shape && globalThis.AtlasDepositEditor;
+      if (!own) return shape(row.group);
+      return own.shapePath(row.shape) || shape(own.GROUP_OF_SHAPE[row.shape] || row.group);
+    }
+
     function setStatusText(text) {
       const note = node('deposits-summary');
       if (note) note.textContent = text;
@@ -219,10 +245,13 @@
     function syncOwnMap(rows) {
       const maps = ownMap();
       if (!maps) return;
-      maps.setToolLayer?.('deposits', enabled && data && rows.length ? {
-        points: rows.map(row => ({ id: row.id, lat: Number(row.lat), lon: Number(row.lon),
-          colour: mineral(row.mineral)?.colour || '#999', shape: shape(row.group) })),
+      const placing = Boolean(editor?.isPlacing());
+      // While a deposit is being placed, a click on the map is its spot.
+      maps.setToolLayer?.('deposits', (enabled && data && rows.length) || placing ? {
+        points: enabled ? rows.map(row => ({ id: row.id, lat: Number(row.lat), lon: Number(row.lon),
+          colour: mineral(row.mineral)?.colour || '#999', shape: pinShape(row) })) : [],
         onPick: id => open(id),
+        ...(placing ? { onPlace: (lat, lon) => editor.placeAt(lat, lon) } : {}),
       } : null);
     }
 
@@ -239,8 +268,8 @@
             tabindex="0" role="button" aria-label="${escapeHtml(label)}"
             style="--deposit-colour:${escapeHtml(colour)}">
           <title>${escapeHtml(label)}</title>
-          <g class="plate-mark"><path class="deposit-pin-halo" d="${shape(row.group)}"/>
-          <path class="deposit-pin-shape" d="${shape(row.group)}"/></g>
+          <g class="plate-mark"><path class="deposit-pin-halo" d="${pinShape(row)}"/>
+          <path class="deposit-pin-shape" d="${pinShape(row)}"/></g>
         </g>`;
       }).join('');
       sync();
@@ -271,6 +300,7 @@
       }
       renderList(rows);
       renderPins(enabled ? rows : []);
+      editor?.renderPanel();
     }
 
     function sync() {
@@ -350,7 +380,8 @@
     }
 
     function open(id) {
-      const row = (data?.deposits || []).find(item => item.id === id);
+      const row = (data?.deposits || []).find(item => item.id === id)
+        || (data?.deposits || []).find(item => item.edit_id === id);
       const card = node('deposit-card');
       if (!row || !card) return false;
       activeId = row.id;
@@ -372,22 +403,27 @@
         ${meaning}
         <div class="deposit-card-chips">
           ${row.origin === 'authored' ? '<span class="deposit-chip" data-i18n="Author placed">Author placed</span>' : ''}
+          ${editor?.cardChips(row) || ''}
           <span class="deposit-chip grade-${escapeHtml(row.grade)}">${escapeHtml(row.grade)}</span>
           <span class="deposit-chip">${escapeHtml(row.size)}</span>
-          <span class="deposit-chip status-${escapeHtml(row.status)}">${escapeHtml(row.worked ? t('worked') : t('undiscovered'))}</span>
+          <span class="deposit-chip status-${escapeHtml(row.status)}">${escapeHtml(row.worked ? t('worked') : row.status === 'known' ? t('known') : t('undiscovered'))}</span>
         </div>
+        ${editor?.cardNotes(row) || ''}
         <p class="deposit-card-reason">${escapeHtml(row.reason.charAt(0).toUpperCase() + row.reason.slice(1))}.</p>
         <dl class="deposit-card-facts">
           <dt data-i18n="Nearest town">Nearest town</dt><dd>${reach}</dd>
           <dt data-i18n="Where">Where</dt><dd>${escapeHtml(coordinates(row))}${row.offshore ? ` · ${escapeHtml(t('offshore, {depth} m of water', { depth: String(row.depth_m) }))}` : ''}</dd>
-          <dt data-i18n="Status">Status</dt><dd>${escapeHtml(row.worked
-            ? t('Worked: within reach of a town or road.')
-            : t('Undiscovered: too remote, unsettled or ice-bound to be worked yet.'))}</dd>
+          <dt data-i18n="Status">Status</dt><dd>${escapeHtml(row.author_status === 'worked'
+            ? t('Worked: so the author says.')
+            : row.status === 'known' ? t('Known: found, but nobody works it.')
+              : row.worked ? t('Worked: within reach of a town or road.')
+                : t('Undiscovered: too remote, unsettled or ice-bound to be worked yet.'))}</dd>
         </dl>
         <div class="deposit-card-actions">
           <button type="button" class="btn btn-primary btn-sm" data-deposit-action="centre" data-i18n="Centre">Centre</button>
           ${ownMap() ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-deposit-action="measure" data-i18n="Measure from here">Measure from here</button>'}
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="inspect" data-i18n="Inspect the ground">Inspect the ground</button>
+          ${editor?.cardActions() || ''}
         </div>`;
       card.classList.remove('hidden');
       node('deposit-map-overlay')?.querySelectorAll('.deposit-pin').forEach(pin =>
@@ -399,6 +435,7 @@
       const row = (data?.deposits || []).find(item => item.id === activeId);
       if (action === 'close') { closeCard(); return; }
       if (!row) return;
+      if (['edit', 'move', 'remove'].includes(action)) { editor?.act(action, row); return; }
       // On a map of its own the place is found there, and read.
       if ((action === 'centre' || action === 'inspect') && ownMap()?.focusPlace?.(row.lat, row.lon)) return;
       if (action === 'centre') context.focusCoordinate?.(row.lat, row.lon);
@@ -427,8 +464,22 @@
       return open(id);
     }
 
+    /* "Add a deposit here" from the cell inspector: the layer comes on and
+       the new deposit's form opens at the point. */
+    async function addAt(lat, lon) {
+      if (!enabled) {
+        enabled = true;
+        save();
+      }
+      showPanel();
+      await load();
+      render();
+      editor?.addAt(lat, lon);
+    }
+
     function reset() {
       loadVersion += 1;
+      editor?.reset();
       data = null;
       loading = null;
       restore();
@@ -511,6 +562,7 @@
       listen(doc, 'cartovox:own-map', render);
       listen(doc, 'cartovox:map-turned', sync);
       listen(doc, 'cartovox:map-moved', refit);
+      editor?.init();
       return controller;
     }
 
@@ -518,12 +570,16 @@
       for (const entry of listeners.splice(0).reverse()) {
         entry.target.removeEventListener?.(entry.type, entry.handler, entry.options);
       }
+      editor?.dispose();
       initialized = false;
     }
 
     const controller = {
-      init, dispose, load, reset, render, sync, near, open, reveal,
+      init, dispose, load, reset, render, sync, near, open, reveal, addAt,
       setEnabled,
+      // A click on the World map while a deposit is being placed (map-interactions.js).
+      isPlacing: () => Boolean(editor?.isPlacing()),
+      placeAt: (lat, lon) => editor?.placeAt(lat, lon),
       isEnabled: () => enabled,
       shown,
       setQuery: value => { query = String(value || '').trim(); render(); },

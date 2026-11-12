@@ -799,7 +799,10 @@
          lines   [{ points: [[lon, lat], ...], colour, width?, dash? }];
          picture { url, opacity? }, an equirectangular picture of the whole
                  globe, laid on the frame;
-         onPick  (id) => void, for a point clicked.
+         onPick  (id) => void, for a point clicked;
+         onPlace (lat, lon) => void, while the tool places something (a
+                 deposit being added or moved): the next click on the map
+                 is its spot, in the globe's degrees.
 
        Nothing past the rim is drawn. `null` takes the tool's layer away. */
     function setToolLayer(id, spec) {
@@ -920,6 +923,21 @@
       }
       if (!best) return false;
       best.layer.onPick(best.id);
+      return true;
+    }
+
+    /* A click while a tool places something: its spot, on the frame. */
+    function placeToolPoint(x, y) {
+      const layer = [...toolLayers.values()].find(row => row.onPlace);
+      if (!layer || !open || open.projection !== 'laea') return false;
+      const { width, height } = size();
+      const camera = open.camera;
+      const frame = open.info.frame;
+      const fx = (camera.cx + (x - width / 2) / camera.scale) / frame.width;
+      const fy = (camera.cy + (y - height / 2) / camera.scale) / frame.height;
+      const place = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1 ? laea()?.fromFraction(frame, fx, fy) : null;
+      if (!place || !onMap(place.lat, place.lon)) return false;
+      layer.onPlace(place.lat, place.lon);
       return true;
     }
 
@@ -3516,6 +3534,7 @@
           // Measuring takes the click as a point; else a name, or a
           // place's mark, opens its card; elsewhere, a reading.
           if (measurer?.click(x, y)) return;
+          if (placeToolPoint(x, y)) return;
           if (pickToolPoint(x, y)) return;
           const label = open && open.overlays.labels ? layer().hit(x, y) : null;
           if (label) openCard(label.feature || label.place || label.id);

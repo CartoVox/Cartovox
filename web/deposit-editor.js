@@ -1,0 +1,348 @@
+/*
+ * CartoVox deposit editor.
+ *
+ * A tester asked "Is it possible to manually add resources or change them?".
+ * The deposits layer (deposits-layer.js) shows the deposits the world's rock
+ * places; this module lets the author change one from its card (another
+ * kind, a name, grade, size, status, hidden from the players, notes), move
+ * it to a spot clicked on the map, remove it (listed under Removed, to
+ * restore) or add one of their own, of a listed kind or a kind of their own.
+ * Every change is saved at once (POST /api/worlds/<id>/deposits,
+ * world/deposit_edits.py) naming the revision it read; the answer carries
+ * the deposits read again and the step that undoes it.
+ */
+(function attachAtlasDepositEditor(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasDepositEditor = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function depositEditorModule() {
+  'use strict';
+
+  const NEW_KIND = '__new';
+  const SHAPE_LABELS = Object.freeze({
+    round: 'Round', cut: 'Cut stone', triangle: 'Triangle', drop: 'Drop', square: 'Square', star: 'Star',
+  });
+  /* The two pin shapes no group has; the four group shapes are the layer's. */
+  const EXTRA_SHAPES = Object.freeze({
+    square: 'M-4.6-4.6H4.6V4.6H-4.6Z',
+    star: 'M0-6.2 1.7-1.9 6.1-1.9 2.6 0.8 3.9 5.2 0 2.6-3.9 5.2-2.6 0.8-6.1-1.9-1.7-1.9Z',
+  });
+  const GROUP_OF_SHAPE = Object.freeze({ round: 'metals', cut: 'gems', triangle: 'other', drop: 'fuels' });
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const request = context.fetch;
+    const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const data = () => context.data?.() || null;
+    const node = id => doc.getElementById?.(id) || null;
+    const undo = [];
+    let busy = false;
+    let placing = null;
+    let message = '';
+
+    const edits = () => data()?.edits || { revision: 0, kinds: [], removed: [], unmatched: [] };
+
+    function say(text) {
+      message = text || '';
+      const line = node('deposits-edit-status');
+      if (line) line.textContent = message;
+    }
+
+    async function send(body, done) {
+      if (busy || !state.activeWorldId) return null;
+      busy = true;
+      renderPanel();
+      const worldId = state.activeWorldId;
+      say(t('Saving the deposit…'));
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/deposits`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, revision: edits().revision }),
+        });
+        const answer = await response.json();
+        if (state.activeWorldId !== worldId) return null;
+        if (response.status === 409) {
+          // Changed in another window: read again, and say so.
+          await context.reload?.();
+          say(answer.error || t('The deposits were changed in another window.'));
+          return null;
+        }
+        if (!response.ok) throw new Error(answer.error || t('Could not save the deposit'));
+        context.saved?.(answer);
+        if (answer.undo && !body.undoing) undo.push(answer.undo);
+        say(answer.incomplete?.length ? answer.incomplete.join(' ') : done);
+        context.announce?.('completed', message);
+        return answer;
+      } catch (error) {
+        say(t('Could not save the deposit: {error}', { error: error.message }));
+        return null;
+      } finally {
+        busy = false;
+        renderPanel();
+      }
+    }
+
+    function target(row) {
+      return { id: row.id, mineral: row.mineral, lat: Number(row.lat), lon: Number(row.lon) };
+    }
+
+    /* What names the deposit to the server: its saved edit, or the deposit itself. */
+    function naming(row) {
+      return row.edit_id ? { id: row.edit_id } : { target: target(row) };
+    }
+
+    function kindOptions(selected) {
+      const minerals = data()?.minerals || [];
+      const groups = data()?.groups || [];
+      return groups.map(group => {
+        const rows = minerals.filter(row => row.group === group.id);
+        return rows.length ? `<optgroup label="${escapeHtml(group.label)}">${rows.map(row =>
+          `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}</optgroup>` : '';
+      }).join('') + `<option value="${NEW_KIND}">${escapeHtml(t('A kind of my own…'))}</option>`;
+    }
+
+    function choice(name, label, values, selected, blank) {
+      return `<label class="deposit-edit-field"><span>${escapeHtml(t(label))}</span>
+        <select name="${name}">${blank ? `<option value="">${escapeHtml(t(blank))}</option>` : ''}${values.map(([value, text]) =>
+          `<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select></label>`;
+    }
+
+    /* The form, in the deposit's card: ``row`` to change, or a new deposit at ``point``. */
+    function form(row, point) {
+      const card = node('deposit-card');
+      if (!card) return;
+      const own = row?.author_edit || {};
+      const lists = edits();
+      const grades = (lists.grades || ['poor', 'workable', 'rich', 'legendary']).map(value => [value, t(value)]);
+      const sizes = (lists.sizes || ['small', 'medium', 'large', 'vast']).map(value => [value, t(value)]);
+      const goods = (lists.market_goods || []).map(good => [good.id, good.label]);
+      const groups = (data()?.groups || []).map(group => [group.id, group.label]);
+      const shapes = (lists.shapes || Object.keys(SHAPE_LABELS)).map(value => [value, t(SHAPE_LABELS[value] || value)]);
+      card.innerHTML = `<form class="deposit-edit-form" data-deposit-form>
+        <div class="deposit-card-head"><div><span class="eyebrow">${escapeHtml(row ? row.mineral_name : t('New deposit'))}</span>
+          <strong>${escapeHtml(row ? t('Edit deposit') : t('Add a deposit'))}</strong></div>
+          <button type="button" class="icon-btn" data-deposit-edit="cancel" data-panel-close aria-label="Close deposit editor" data-i18n-attrs="aria-label">×</button></div>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Kind'))}</span>
+          <select name="mineral" required>${kindOptions(row ? row.mineral : (own.mineral || 'silver'))}</select></label>
+        <fieldset class="deposit-edit-kind hidden" data-deposit-new-kind>
+          <legend>${escapeHtml(t('A kind of my own'))}</legend>
+          <label class="deposit-edit-field"><span>${escapeHtml(t('Name of the kind'))}</span>
+            <input name="kind_name" maxlength="40" placeholder="${escapeHtml(t('dragonglass, spice, horses…'))}"></label>
+          ${choice('kind_group', 'Group', groups, 'other')}
+          ${choice('kind_shape', 'Pin shape', shapes, 'star')}
+          ${choice('kind_good', 'Sells in markets as', goods, '', 'Not sold in markets')}
+        </fieldset>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Name'))}</span>
+          <input name="name" maxlength="80" value="${escapeHtml(own.name || '')}" placeholder="${escapeHtml(row?.name || t('As the world names it'))}"></label>
+        ${choice('grade', 'Grade', grades, own.grade || (row ? '' : 'workable'), row ? 'As placed' : '')}
+        ${choice('size', 'Size', sizes, own.size || (row ? '' : 'medium'), row ? 'As placed' : '')}
+        ${choice('status', 'Status', [['worked', t('Worked')], ['known', t('Known, not worked')]], own.status || (row ? '' : 'worked'), 'As the world decides')}
+        <label class="deposit-edit-check"><input type="checkbox" name="secret"${own.secret ? ' checked' : ''}> <span>${escapeHtml(t('Hidden from players'))}</span></label>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Notes'))}</span>
+          <textarea name="notes" rows="3" maxlength="2000">${escapeHtml(own.notes || '')}</textarea></label>
+        <div class="deposit-card-actions">
+          <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('Save'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="cancel">${escapeHtml(t('Cancel'))}</button>
+        </div>
+      </form>`;
+      card.classList.remove('hidden');
+      const formNode = card.querySelector('[data-deposit-form]');
+      formNode.dataset.row = row ? row.id : '';
+      formNode.dataset.lat = point ? String(point.lat) : '';
+      formNode.dataset.lon = point ? String(point.lon) : '';
+      const kind = formNode.querySelector('select[name="mineral"]');
+      kind.addEventListener('change', () => {
+        formNode.querySelector('[data-deposit-new-kind]').classList.toggle('hidden', kind.value !== NEW_KIND);
+      });
+      formNode.addEventListener('submit', event => {
+        event.preventDefault();
+        void submit(formNode);
+      });
+      kind.focus?.();
+    }
+
+    async function submit(formNode) {
+      const values = new FormData(formNode);
+      const row = (data()?.deposits || []).find(item => item.id === formNode.dataset.row) || null;
+      let mineral = String(values.get('mineral') || '');
+      if (mineral === NEW_KIND) {
+        const name = String(values.get('kind_name') || '').trim();
+        if (!name) { say(t('Give the kind a name')); return; }
+        const made = await send({ action: 'kind', kind: {
+          name, group: values.get('kind_group'), shape: values.get('kind_shape'), good: values.get('kind_good') || null,
+        } }, t('Kind {name} kept.', { name }));
+        if (!made) return;
+        mineral = made.id;
+      }
+      const fields = {
+        mineral, name: String(values.get('name') || '').trim(), grade: values.get('grade') || '',
+        size: values.get('size') || '', status: values.get('status') || '', secret: values.get('secret') === 'on',
+        notes: String(values.get('notes') || '').trim(),
+      };
+      let answer;
+      if (row) {
+        // The kind the rock placed is no change at all.
+        if (mineral === (row.mineral) && !row.author_edit?.mineral) fields.mineral = '';
+        answer = await send({ action: 'edit', ...naming(row), changes: fields }, t('Deposit saved.'));
+      } else {
+        answer = await send({ action: 'add', deposit: { ...fields,
+          lat: Number(formNode.dataset.lat), lon: Number(formNode.dataset.lon) } }, t('Deposit added.'));
+      }
+      if (answer) context.open?.(answer.id);
+    }
+
+    function setPlacing(next) {
+      placing = next;
+      context.placingChanged?.(Boolean(placing));
+      context.hint?.(placing ? (placing.row
+        ? t('Click the map where the deposit moves to · Escape cancels')
+        : t('Click the map where the deposit goes · Escape cancels')) : null);
+      renderPanel();
+    }
+
+    /* A click on a map while placing: the moved deposit's new spot, or a new one's. */
+    async function placeAt(lat, lon) {
+      const held = placing;
+      if (!held) return false;
+      setPlacing(null);
+      if (held.row) {
+        const answer = await send({ action: 'move', ...naming(held.row), changes: { lat, lon } }, t('Deposit moved.'));
+        if (answer) context.open?.(answer.id);
+      } else {
+        form(null, { lat, lon });
+      }
+      return true;
+    }
+
+    function act(action, row) {
+      if (action === 'edit' && row) form(row);
+      else if (action === 'move' && row) setPlacing({ row });
+      else if (action === 'remove' && row) {
+        void send({ action: 'remove', ...naming(row) }, t('Deposit removed. Restore it from Removed below.'))
+          .then(answer => { if (answer) context.closeCard?.(); });
+      } else if (action === 'add') setPlacing({ row: null });
+      else if (action === 'cancel') {
+        setPlacing(null);
+        context.closeCard?.();
+      }
+    }
+
+    function addAt(lat, lon) {
+      form(null, { lat: Number(lat), lon: Number(lon) });
+    }
+
+    async function undoLast() {
+      const step = undo.pop();
+      if (!step) { say(t('Nothing to undo.')); return; }
+      const answer = await send({ ...step, undoing: true }, t('Undone.'));
+      if (!answer) undo.push(step);
+    }
+
+    /* The card's own lines for an edited deposit, and its editing buttons. */
+    function cardChips(row) {
+      return `${row.edited && row.origin !== 'author' ? `<span class="deposit-chip">${escapeHtml(t('Edited'))}</span>` : ''}${row.origin === 'author' ? `<span class="deposit-chip">${escapeHtml(t('Author placed'))}</span>` : ''}${row.secret ? `<span class="deposit-chip">${escapeHtml(t('Hidden from players'))}</span>` : ''}`;
+    }
+
+    function cardNotes(row) {
+      return row.notes ? `<p class="deposit-card-notes">${escapeHtml(row.notes)}</p>` : '';
+    }
+
+    function cardActions() {
+      return `<button type="button" class="btn btn-ghost btn-sm" data-deposit-action="edit">${escapeHtml(t('Edit'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="move">${escapeHtml(t('Move'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="remove">${escapeHtml(t('Remove'))}</button>`;
+    }
+
+    function renderPanel() {
+      const box = node('deposits-editing');
+      if (!box) return;
+      const lists = edits();
+      const removed = lists.removed || [];
+      const unmatched = lists.unmatched || [];
+      box.innerHTML = `<div class="deposit-edit-bar">
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="add"${busy ? ' disabled' : ''}
+            aria-pressed="${placing && !placing.row ? 'true' : 'false'}">${escapeHtml(t('Add a deposit'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="undo"${busy || !undo.length ? ' disabled' : ''}>${escapeHtml(t('Undo'))}</button>
+        </div>
+        <p id="deposits-edit-status" class="side-note" role="status" aria-live="polite">${escapeHtml(message)}</p>
+        ${removed.length ? `<details class="deposit-edit-list" data-deposits-removed><summary>${escapeHtml(t('Removed ({count})', { count: removed.length }))}</summary><ul>
+          ${removed.map(row => `<li><span>${escapeHtml(row.label)}<small>${escapeHtml(row.mineral_name)}</small></span>
+            <button type="button" class="btn btn-ghost btn-sm" data-deposit-restore="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Restore'))}</button></li>`).join('')}
+        </ul></details>` : ''}
+        ${unmatched.length ? `<details class="deposit-edit-list" open data-deposits-unmatched><summary>${escapeHtml(t('Edits that lost their deposit ({count})', { count: unmatched.length }))}</summary>
+          <p class="side-note">${escapeHtml(t('A rebuild moved the rock under these edits. Keep each as a deposit of your own where it was, or let it go.'))}</p><ul>
+          ${unmatched.map(row => `<li><span>${escapeHtml(row.name || row.mineral_name)}<small>${escapeHtml(row.reason === 'water'
+            ? t('{kind}: now under water', { kind: row.mineral_name }) : t('{kind}: no longer found', { kind: row.mineral_name }))}</small></span>
+            ${row.reason === 'gone' ? `<button type="button" class="btn btn-ghost btn-sm" data-deposit-adopt="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Keep as my own'))}</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-deposit-forget="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Let it go'))}</button></li>`).join('')}
+        </ul></details>` : ''}`;
+    }
+
+    function onPanelClick(event) {
+      const button = event.target.closest?.('button');
+      if (!button) return;
+      if (button.dataset.depositEdit === 'add') act(placing && !placing.row ? 'cancel' : 'add');
+      else if (button.dataset.depositEdit === 'undo') void undoLast();
+      else if (button.dataset.depositRestore) {
+        const id = button.dataset.depositRestore;
+        void send({ action: 'restore', id }, t('Deposit restored.')).then(answer => {
+          if (answer) context.open?.(answer.id);
+        });
+      } else if (button.dataset.depositAdopt) {
+        void send({ action: 'adopt', id: button.dataset.depositAdopt }, t('Kept as a deposit of your own.'));
+      } else if (button.dataset.depositForget) {
+        void send({ action: 'put', id: button.dataset.depositForget, record: null }, t('Edit let go.'));
+      }
+    }
+
+    function onCardClick(event) {
+      if (event.target.closest?.('[data-deposit-edit="cancel"]')) act('cancel');
+    }
+
+    function onKey(event) {
+      if (event.key === 'Escape' && placing) {
+        event.preventDefault();
+        setPlacing(null);
+      }
+    }
+
+    function init() {
+      node('deposits-editing')?.addEventListener('click', onPanelClick);
+      node('deposit-card')?.addEventListener('click', onCardClick);
+      doc.addEventListener?.('keydown', onKey);
+      renderPanel();
+    }
+
+    function reset() {
+      undo.length = 0;
+      placing = null;
+      message = '';
+      renderPanel();
+    }
+
+    function dispose() {
+      node('deposits-editing')?.removeEventListener('click', onPanelClick);
+      node('deposit-card')?.removeEventListener('click', onCardClick);
+      doc.removeEventListener?.('keydown', onKey);
+    }
+
+    return {
+      init, dispose, reset, renderPanel, act, addAt, placeAt, undoLast, cardChips, cardNotes, cardActions,
+      isPlacing: () => Boolean(placing),
+      isMoving: () => Boolean(placing?.row),
+    };
+  }
+
+  /* A pin's shape for an author's kind; null for the group shapes. */
+  function shapePath(shape) {
+    return EXTRA_SHAPES[shape] || null;
+  }
+
+  return { create, shapePath, GROUP_OF_SHAPE, SHAPE_LABELS };
+}));

@@ -78,6 +78,7 @@
           // Named mineral and gem deposits near the inspected cell (deposits-layer.js).
           depositsNear: (lat, lon) => services.depositsDomain.near(lat, lon),
           openDeposit: id => services.depositsDomain.reveal(id),
+          addDepositAt: (lat, lon) => services.depositsDomain.addAt(lat, lon),
           // Volcanoes, caves and coastal landforms near the inspected cell.
           geositesNear: async (lat, lon) => {
             const worldId = state.activeWorldId;
@@ -145,6 +146,9 @@
           setClimateExplainArmed: actions.setClimateExplainArmed,
           hotspotsArmed: () => services.worldHotspotsDomain.isArmed() && services.worldHotspotsDomain.armedFor() === null,
           placeHotspot: (lat, lon) => services.worldHotspotsDomain.placeAt(lat, lon),
+          // A deposit being added or moved (deposit-editor.js) takes the click.
+          depositPlacing: () => Boolean(services.depositsDomain.isPlacing?.()),
+          placeDeposit: (lat, lon) => services.depositsDomain.placeAt(lat, lon),
           loadRegionAt: actions.loadRegionAt,
           inspectMapCell,
           syncMapOverlays: actions.syncMapOverlays,

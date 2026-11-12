@@ -5413,11 +5413,13 @@
                     <option value="" data-i18n="Worked and undiscovered">Worked and undiscovered</option>
                     <option value="worked" data-i18n="Worked only">Worked only</option>
                     <option value="undiscovered" data-i18n="Undiscovered only">Undiscovered only</option>
+                    <option value="known" data-i18n="Known, not worked">Known, not worked</option>
                   </select>
                 </div>
                 <ul id="deposits-results" class="deposits-results hidden" aria-label="Matching deposits" data-i18n-attrs="aria-label"></ul>
                 <p id="deposits-summary" class="deposits-summary" role="status" aria-live="polite"></p>
-                <p class="side-note" data-i18n="To place your own: Sculpt → Describe a region, then enter “amethyst deposit”, “tin and silver deposits”, or “metal-rich mountains”. Apply and rebuild, then return to Deposits. Specific minerals pin the centre on land; rich-country requests spread sites inside the drawn land.">To place your own: Sculpt → Describe a region, then enter “amethyst deposit”, “tin and silver deposits”, or “metal-rich mountains”. Apply and rebuild, then return to Deposits. Specific minerals pin the centre on land; rich-country requests spread sites inside the drawn land.</p>
+                <p class="side-note" data-i18n="Add a deposit of your own here or from the cell inspector; open a deposit’s card to edit, move or remove it.">Add a deposit of your own here or from the cell inspector; open a deposit’s card to edit, move or remove it.</p>
+                <div id="deposits-editing" class="deposits-editing"></div>
                 <p id="deposits-authoring-status" class="side-note hidden" role="status" aria-live="polite"></p>
                 <div class="deposits-key" aria-label="Deposits key" data-i18n-attrs="aria-label">
                   <span data-i18n="Metal"><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z"/></svg>Metal</span>
@@ -10840,6 +10842,7 @@
   <script src="vault-sync.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="deposit-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="deposits-layer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-compare.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-symbols.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

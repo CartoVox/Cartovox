@@ -360,6 +360,11 @@
             lat: activeCoordinates.latitude, lon: activeCoordinates.longitude, layer: 'stars' } }));
           return;
         }
+        const adding = event.target?.closest?.('[data-cell-add-deposit]');
+        if (adding) {
+          context.addDepositAt?.(Number(adding.dataset.lat), Number(adding.dataset.lon));
+          return;
+        }
         const deposit = event.target?.closest?.('[data-cell-deposit]');
         if (deposit) {
           context.openDeposit?.(deposit.dataset.cellDeposit);
@@ -709,13 +714,16 @@
           box.innerHTML = '<p class="cell-grid-note" data-i18n="Named deposits could not be read.">Named deposits could not be read.</p>';
           return;
         }
-        box.innerHTML = rows.length
+        // The author adds one of their own here (deposit-editor.js).
+        const add = typeof context.addDepositAt === 'function'
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-cell-add-deposit data-lat="${Number(lat)}" data-lon="${Number(lon)}">${escapeHtml(t('Add a deposit here'))}</button>` : '';
+        box.innerHTML = (rows.length
           ? `<h5 data-i18n="Deposits nearby">Deposits nearby</h5><ul class="cell-deposit-list">${rows.map(row => `<li>
               <button type="button" class="cell-deposit" data-cell-deposit="${escapeHtml(row.id)}">
                 <strong>${escapeHtml(row.label)}</strong>
-                <span>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.worked ? 'worked' : 'undiscovered')} · ${escapeHtml(displayUnit('distance-km', row.distance_km, 0))}</span>
+                <span>${escapeHtml(row.mineral_name)} · ${escapeHtml(t(row.grade))} · ${escapeHtml(row.worked ? t('worked') : row.status === 'known' ? t('known') : t('undiscovered'))} · ${escapeHtml(displayUnit('distance-km', row.distance_km, 0))}</span>
               </button></li>`).join('')}</ul>`
-          : '<p class="cell-grid-note" data-i18n="No named deposit within reach of this cell.">No named deposit within reach of this cell.</p>';
+          : '<p class="cell-grid-note" data-i18n="No named deposit within reach of this cell.">No named deposit within reach of this cell.</p>') + add;
       }
 
       /* Volcanoes, caves and coastal landforms within reach (world/geosites.py),
