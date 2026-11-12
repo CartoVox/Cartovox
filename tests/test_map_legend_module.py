@@ -302,6 +302,47 @@ def test_the_species_card_reads_its_note_uses_and_native_realms_in_the_readers_l
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_data_maps_key_reads_its_title_properties_classes_and_notes_in_the_readers_language():
+    # English in, the catalogue's German out; a "code · name" class keeps its
+    # code, a name the catalogue lacks (a realm's) stays as it is, and the
+    # unit system still reads the English unit.
+    result = _run("""
+      const ui=require('./web/interface-language.js');
+      const messages={'Water security':'Wassersicherheit','Drought exposure':'Dürregefährdung',
+        'relative index':'relativer Index','Colour gradient':'Farbverlauf','Layer default':'Ebenen-Standard',
+        'Saved water only.':'Nur gespeichertes Wasser.','Humid subtropical':'Feuchtsubtropisch',
+        'Region names':'Regionsnamen'};
+      globalThis.__atlasInterfaceLanguage={t:(key,values)=>ui.message(messages,key,values),language:()=>'de'};
+      const controller=legendModule.create(base);
+      const variants={id:'water_security',title:'Water security',dynamic:{mode:'variants',reading_note:'Saved water only.',
+        variants:[{key:'drought',label:'Drought exposure',unit:'relative index',minimum:0,maximum:1,gradient:['#fff','#000']},
+                  {key:'area',label:'Drought exposure',unit:'km2',minimum:0,maximum:5,gradient:['#fff','#000']}],
+        parameters:[{key:'palette',label:'Colour gradient',default:'default',options:[{key:'default',label:'Layer default'}]}]}};
+      filters.set('water_security',{variant:'drought',parameters:{palette:'default'}});
+      controller.render(variants);
+      const property=target.innerHTML;
+      filters.set('water_security',{variant:'area',parameters:{palette:'default'}});
+      controller.render(variants);
+      const area=target.innerHTML;
+      const koppen={id:'koppen',title:'Water security',dynamic:{mode:'categories',
+        categories:[{key:'Cfa',label:'Cfa · Humid subtropical',color:'#00ff00'},{key:'1',label:'The Ember Crown',color:'#f00'}],
+        overlays:[{key:'names',label:'Region names'}]}};
+      filters.set('koppen',{selected:new Set(['Cfa','1']),overlays:{},expanded:false});
+      controller.render(koppen);
+      process.stdout.write(JSON.stringify({property,area,classes:target.innerHTML,
+        english:legendModule.localView(variants).title}));
+    """)
+    property, area, classes = result["property"], result["area"], result["classes"]
+    assert "Dürregefährdung" in property and "relativer Index" in property
+    assert "Farbverlauf" in property and "Ebenen-Standard" in property
+    assert "Nur gespeichertes Wasser." in property and "Drought exposure" not in property
+    assert "km²" in area, "the unit system reads the English unit before it is said"
+    assert "Cfa · Feuchtsubtropisch" in classes and "The Ember Crown" in classes
+    assert "Regionsnamen" in classes and "Visible Wassersicherheit classes" in classes
+    assert result["english"] == "Wassersicherheit"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_redraw_keeps_the_keyboard_where_it_was():
     result = _run(SPECIES_VIEW + """
       // A minimal document: the legend knows which control had focus and

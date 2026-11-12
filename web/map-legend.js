@@ -11,6 +11,51 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+    /* A label the server wrote in English, in the reader's language: its
+       message, or else each part of a "Cfa · Humid subtropical" label said
+       on its own, so a code or a place's own name stays as it is. */
+    function say(text) {
+      if (typeof text !== 'string' || !text) return text;
+      const said = t(text);
+      return said === text && text.includes(' · ')
+        ? text.split(' · ').map(part => t(part)).join(' · ') : said;
+    }
+
+    /* A data map as its key shows it: the title, properties, classes,
+       overlays, choices and notes in the reader's language. Keys, units
+       (said where they are shown, after the unit system reads them) and
+       colours stay; a browsable picker says itself (localParameter). */
+    function localView(view) {
+      if (!view) return view;
+      const named = row => (row && typeof row === 'object' ? {
+        ...row,
+        ...('label' in row ? { label: say(row.label) } : {}),
+        ...(row.description ? { description: say(row.description) } : {}),
+      } : row);
+      const list = (rows, each) => (Array.isArray(rows) ? rows.map(each) : rows);
+      // A scale's swatches say themselves (data-i18n, swatchRow).
+      const scale = row => (row && typeof row === 'object' ? { ...row, label: say(row.label) } : row);
+      const option = row => ({
+        ...named(row),
+        ...(row.group ? { group: say(row.group) } : {}),
+        ...(typeof row.note === 'string' ? { note: say(row.note) } : {}),
+        ...(row.metrics ? { metrics: list(row.metrics, named) } : {}),
+      });
+      const dynamic = view.dynamic && {
+        ...view.dynamic,
+        variants: list(view.dynamic.variants, row => ({ ...named(row), classes: list(row.classes, named) })),
+        categories: list(view.dynamic.categories, named),
+        overlays: list(view.dynamic.overlays, named),
+        parameters: list(view.dynamic.parameters, parameter => (parameter.browse ? parameter
+          : { ...parameter, label: say(parameter.label), options: list(parameter.options, option) })),
+        colour_key: list(view.dynamic.colour_key, named),
+        reading_note: say(view.dynamic.reading_note),
+        value_scale: scale(view.dynamic.value_scale),
+      };
+      return { ...view, title: say(view.title), ...(view.value_scale ? { value_scale: scale(view.value_scale) } : {}),
+        ...(view.dynamic ? { dynamic } : {}) };
+    }
+
     const MAP_LAYER_LEGENDS = Object.freeze({
       soils: Object.freeze([
         ['#898480', 'Rocky'], ['#855c39', 'Brown forest'],
@@ -99,7 +144,7 @@
       function scaleDisplay(scale) {
         const kind = units.kindForMetricUnit?.(scale?.unit);
         return {
-          unit: kind ? units.unit?.(kind) : String(scale?.unit || ''),
+          unit: kind ? units.unit?.(kind) : say(String(scale?.unit || '')),
           number(value, digits = 2) {
             return kind
               ? context.displayUnitNumber?.(kind, value, digits)
@@ -282,7 +327,6 @@
          The server sends its names, groups, needs and key in English; a
          search still finds an option by its English name. */
       function localParameter(parameter) {
-        const say = text => (typeof text === 'string' && text ? t(text) : text);
         const legend = Object.fromEntries(Object.entries(parameter.legend || {}).map(([domain, row]) => [domain, {
           ...row,
           stops: (row.stops || []).map(stop => ({ ...stop, label: say(stop.label) })),
@@ -430,7 +474,7 @@
           <section class="map-species-key" aria-label="What the colours mean" data-i18n-attrs="aria-label">
             <div class="map-species-key-head">
               <strong data-i18n="Key">Key</strong>
-              <span>${escape(comparing ? variant.label + ' · ' + variant.unit : t('Habitat suitability, 0 to 1'))}</span>
+              <span>${escape(comparing ? say(variant.label) + ' · ' + say(variant.unit) : t('Habitat suitability, 0 to 1'))}</span>
               <button type="button" data-map-filter-action="collapse"
                       aria-expanded="${!collapsed}"
                       aria-label="${escape(collapsed ? t('Show what it needs and the plain colours') : t('Hide what it needs and the plain colours'))}">${
@@ -521,7 +565,8 @@
         restoreFocus(mark);
       }
 
-      function paint(view) {
+      function paint(source) {
+        const view = localView(source);
         if (!target) return;
         if (view?.dynamic?.mode === 'natural') {
           const filter = context.dynamicMapFilter?.(view) || {};
@@ -787,7 +832,7 @@
           return;
         }
         target.innerHTML = entries.map(([colour, label]) =>
-          `<span><i style="--swatch:${colour}"></i>${escape(label)}</span>`
+          `<span><i style="--swatch:${colour}"></i>${escape(say(label))}</span>`
         ).join('');
         target.classList.remove('hidden');
       }
@@ -799,5 +844,5 @@
       });
     }
 
-    return { create, filterParameterOptions, foldText };
+    return { create, filterParameterOptions, foldText, localView };
   }));

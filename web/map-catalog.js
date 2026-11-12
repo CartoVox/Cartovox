@@ -884,8 +884,8 @@
           const unavailable = (view.available || canCreate) ? '' : 'disabled';
           const title = (!view.available
             && view.contract?.availability?.message)
-            || view.description || (view.available
-              ? view.title
+            || (view.description && t(view.description)) || (view.available
+              ? name
               : t('{map} is not present in this saved world. Re-simulate it with the current version to create this view.', { map: name }));
           return `<div class="map-layer-entry"><div class="map-layer-name-row"><button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                           data-layer="${escapeHtml(view.id)}"
@@ -894,7 +894,7 @@
                           tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
                           aria-controls="map-viewport" ${unavailable}
                           aria-label="${escapeHtml(name)}${kind ? ` (${escapeHtml(kind)})` : ''}"
-                          title="${escapeHtml(title || view.title)}">
+                          title="${escapeHtml(title || name)}">
                     ${escapeHtml(name)}${canCreate
                       ? `<span class="view-kind">${escapeHtml(t(view.create_action.label || 'create'))}</span>`
                       : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
@@ -916,7 +916,7 @@
           ? '' : 'disabled';
         const title = (!primary.available
           && primary.contract?.availability?.message)
-          || primary.description || entry.title;
+          || (primary.description && t(primary.description)) || t(entry.title);
         const variants = entry.views.map(view => {
           const selected = view.id === state.activeLayer;
           const canCreate = Boolean(
@@ -925,7 +925,7 @@
           const label = view.variant === 'unlabelled' ? t('No labels') : t('Labeled');
           const variantTitle = (!view.available
             && view.contract?.availability?.message)
-            || view.description || view.title;
+            || (view.description && t(view.description)) || t(view.title);
           return `<button type="button"
                           class="map-atlas-variant ${selected ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                           data-map-atlas-variant data-layer="${escapeHtml(view.id)}"
