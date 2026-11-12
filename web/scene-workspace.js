@@ -159,7 +159,7 @@ window.AtlasSceneWorkspace = {init() {
     place: 'Click the canvas to place it.',
     structure: 'Click the canvas to place a copy.',
     light: 'Click empty map space to add a light.',
-    room: 'Drag to lay floor (Shift for a round room); Alt-drag clears it; click a wall to add or remove a door; or describe a whole dungeon.',
+    room: 'Drag to lay floor (Shift for a round room); Alt-drag clears it; click a wall to add or remove a door, or drag along it for doors; or describe a whole dungeon.',
     path: 'Enter or Finish drawing ends the path.',
     polygon: 'Finish drawing closes the area.',
     curve: 'Finish drawing ends the curve.',

@@ -80,6 +80,21 @@ def test_a_door_on_a_wall_opens_it_and_swings_into_the_room():
     ''')
 
 
+def test_a_drag_along_a_wall_finds_each_side_it_passes():
+    """The room tool's door used to need a click on each wall side; a drag
+    along a wall now finds every side it passes, and a drag off the wall's
+    line is a room's, not doors'."""
+    run('''
+      const cells=rooms.layRoom(new Map(),box(2,2,5,5),'a');
+      const along=rooms.edgesAlong(cells,spec,height,{x:110,y:104},{x:240,y:97});
+      assert.deepEqual(along,[[100,100,150,100],[150,100,200,100],[200,100,250,100]]);
+      const side=rooms.edgesAlong(cells,spec,height,{x:98,y:160},{x:103,y:240});
+      assert.deepEqual(side,[[100,150,100,200],[100,200,100,250]]);
+      assert.equal(rooms.edgesAlong(cells,spec,height,{x:110,y:125},{x:240,y:125}),null);
+      assert.equal(rooms.edgesAlong(cells,spec,height,{x:110,y:104},{x:240,y:140}),null);
+    ''')
+
+
 def test_room_objects_replace_only_the_tools_own():
     run('''
       const table={...defaults,id:'table',kind:'rectangle'};

@@ -3008,10 +3008,27 @@
       const cells = roomTools.roomCells(objects().filter(onActiveLayer), spec, height);
       // A room laid from the keyboard is always a room, even one cell.
       const moved = value.keys || Math.max(Math.abs(value.end.x - value.start.x), Math.abs(value.end.y - value.start.y)) * scale >= 6;
+      // A drag along a wall: a door in each side of a cell it passes,
+      // as a click puts one in the side under it.
+      const along = moved && !value.keys && !value.erase && !value.round
+        && roomTools.edgesAlong(cells, spec, height, value.start, value.end);
+      if (along) {
+        const items = objects().filter(onActiveLayer);
+        const open = along.filter(edge => !roomTools.doorAcross(items, edge, spec, height));
+        if (!open.length) { message(say('Every side along that wall already has a door.')); draw(); return; }
+        change(() => {
+          const doors = open.map(edge => ({...roomTools.doorOn(edge, spec, height, cells, studio.catalog.object_defaults),
+            id: crypto.randomUUID(), layer: activeLayer}));
+          studio.appearance.objects = rebuildRooms(cells, [...objects(), ...doors]);
+        }, 'add door');
+        message(say(open.length === 1 ? 'Door added. Click it again with the room tool to take it out.'
+          : '{count} doors added along the wall. Click one with the room tool to take it out.', {count: open.length}));
+        return;
+      }
       if (!moved) {
         // A click: a door in the wall under it, or the door taken out.
         const edge = roomTools.nearestEdge(cells, spec, height, value.end);
-        if (!edge) { message(say('Drag across the grid to lay a room or corridor; Alt-drag clears floor; click a wall to put a door in it.')); draw(); return; }
+        if (!edge) { message(say('Drag across the grid to lay a room or corridor; Alt-drag clears floor; click a wall, or drag along it, to put doors in it.')); draw(); return; }
         const there = roomTools.doorAcross(objects().filter(onActiveLayer), edge, spec, height);
         change(() => {
           const items = there ? objects().filter(item => item.id !== there.id)

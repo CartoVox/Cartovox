@@ -49,6 +49,17 @@ def test_rooms_doors_and_furniture_reach_the_universal_vtt_export(atlas_page, tm
     walled = page.evaluate(objects)
     page.mouse.click(*at(10, 4.5))  # the shared wall takes a door
     page.wait_for_function("document.getElementById('render-recipe-status').textContent.startsWith('Door added')")
+    # A drag along the room's lower wall puts a door in each side it passes;
+    # Undo takes the four back, and the shared wall keeps its one.
+    doored = page.evaluate(objects)
+    page.mouse.move(*at(3.2, 8))
+    page.mouse.down()
+    page.mouse.move(*at(6.8, 8), steps=6)
+    page.mouse.up()
+    page.wait_for_function("document.getElementById('render-recipe-status').textContent"
+                           ".startsWith('4 doors added along the wall')")
+    page.locator('#btn-object-undo').click()
+    page.wait_for_function(f"{objects} === {doored}")
     page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) b.click(); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     reveal(page, '#scene-vtt')

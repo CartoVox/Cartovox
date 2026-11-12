@@ -417,6 +417,22 @@
     }
     return best?.edge||null;
   }
+  /* The floor's edges a drag runs along: from `start` to `end` on one
+     wall's line (both within a third of a cell of it), every edge on that
+     line, walled or a doorway, that the drag passes; null when the drag
+     does not run along a wall. Where the room tool's drag puts doors. */
+  function edgesAlong(cells,spec,height,start,end){
+    const {cell}=gridSize(spec,height),flat=Math.abs(end.x-start.x)>=Math.abs(end.y-start.y);
+    const line=Math.round((flat?start.y:start.x)/cell)*cell;
+    if(Math.abs((flat?start.y:start.x)-line)>cell/3||Math.abs((flat?end.y:end.x)-line)>cell/3)return null;
+    const lo=Math.min(flat?start.x:start.y,flat?end.x:end.y),hi=Math.max(flat?start.x:start.y,flat?end.x:end.y);
+    const edges=wallEdges(cells,spec,height).filter(e=>{
+      if((Math.abs(e[1]-e[3])<1e-6)!==flat||Math.abs((flat?e[1]:e[0])-line)>1e-6)return false;
+      const mid=flat?(e[0]+e[2])/2:(e[1]+e[3])/2;
+      return mid>lo-cell/2&&mid<hi+cell/2;
+    });
+    return edges.length?edges:null;
+  }
   /* The Door standing across this edge, if any. */
   function doorAcross(items,edge,spec,height){
     const cell=cellOf(spec);
@@ -841,5 +857,5 @@
 
   return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,readDungeon,dungeon,
     rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
-      replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle,roomFills}};
+      replaceRooms,nearestEdge,edgesAlong,doorAcross,doorOn,roomStyle,roomFills}};
 }));
