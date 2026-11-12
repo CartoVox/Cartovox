@@ -25,7 +25,10 @@ def test_a_river_free_outline_keeps_its_water_and_says_what_rivers_would_change(
 
     page = open_create(atlas_page)
     page.locator('.create-route-segment[data-create-segment="own"]').click()
-    review = _upload(page, "outline.png", outline(ink=True))
+    # The plain outline: since c45176a20 reads ink inside the land as rivers,
+    # the inked coast holds no candidate stroke at all, so there would be no
+    # change to describe (tests/test_map_rivers.py uses the same sheet).
+    review = _upload(page, "outline.png", outline())
     rivers = review["map_rivers"]
     assert rivers["chosen"] == "auto" and rivers["mode"] == "water"
     assert rivers["confidence"] == "low" and rivers["found"] > 0
