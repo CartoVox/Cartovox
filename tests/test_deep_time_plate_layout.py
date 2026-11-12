@@ -57,7 +57,36 @@ def test_the_sea_is_split_the_way_the_continent_is(seed):
     owner = plate_domain(cycle.noise, cycle.grid.xyz, cycle.plate_seed_xyz,
                          reach=cycle.plate_reach)
     assert np.array_equal(owner[crust], cycle.continent_plate_id[crust])
-    assert np.array_equal(cycle.state.plate_id, owner)
+    assert np.array_equal(cycle.state.plate_id[crust], owner[crust])
+
+
+def _ocean_share_error(cycle, plate_id):
+    carried = cycle.continental_plate_count
+    area = np.bincount(plate_id.ravel(), weights=cycle.grid.cell_area_km2.ravel(),
+                       minlength=cycle.cfg.n_plates)[carried:]
+    return float(np.abs(area / area.sum() - cycle._ocean_share).sum())
+
+
+@pytest.mark.parametrize("seed", [1, 3, 12])
+def test_ocean_plates_hold_their_shares_and_the_continents_their_crust(seed):
+    """Each ocean plate holds a log-normal share of the ocean plates' area
+    through the run, nearer it than the plain mosaic comes, while every
+    continental plate keeps its crust (packet
+    docs/scientific-evidence/deep-time-plate-shares-2026-11-12)."""
+    cycle = _cycle(seed)
+    for _ in range(8):
+        cycle.step()
+    state = cycle.state
+    plain = plate_domain(cycle.noise, cycle.grid.xyz, cycle.plate_seed_xyz,
+                         reach=cycle.plate_reach)
+    assert _ocean_share_error(cycle, state.plate_id) < 0.6 * _ocean_share_error(cycle, plain)
+    carried = cycle.continental_plate_count
+    held = cycle._held_mosaic()
+    kept = (plain < carried) & (state.crust_kind == CONTINENTAL)
+    # Crust a continental plate owns in the plain mosaic stays its, while
+    # the ocean plates' boundaries move.
+    assert kept.any() and np.array_equal(held[kept], plain[kept])
+    assert np.any(held[plain >= carried] != plain[plain >= carried])
 
 
 def test_plates_start_less_alike_in_size_than_the_even_mosaic():

@@ -577,6 +577,12 @@ ICE_DENSITY = 917.0
 WATER_DENSITY = 1027.0
 MANTLE_DENSITY = 3300.0
 ISOSTATIC_RESPONSE_MYR = 0.01
+#: Each step's ocean plates are turned toward their shares in this many
+#: rounds, from the last step's reaches, read on every third cell; each round
+#: moves a reach by this share of its cap-radius error (``_held_mosaic``).
+OCEAN_SHARE_ROUNDS = 3
+OCEAN_SHARE_STRIDE = 3
+OCEAN_SHARE_GAIN = 0.6
 
 # Glacial epochs (``glacial_epochs``): whether an era is an icehouse or a
 # greenhouse, read from the history itself. Earth's ice ages came when a
@@ -1134,10 +1140,11 @@ def warp_field(noise, xyz: np.ndarray,
     return displaced / np.linalg.norm(displaced, axis=-1, keepdims=True)
 
 
-def plate_domain(noise, xyz: np.ndarray, seeds: np.ndarray,
+def plate_domain(noise, xyz: Optional[np.ndarray], seeds: np.ndarray,
                  strength: float = PLATE_BOUNDARY_WARP,
                  reach: Optional[np.ndarray] = None,
-                 among: Optional[np.ndarray] = None) -> np.ndarray:
+                 among: Optional[np.ndarray] = None,
+                 query: Optional[np.ndarray] = None) -> np.ndarray:
     """Which plate owns each point, with a ragged suture between them.
 
     Without ``reach`` a point belongs to the nearest seed. With it, each
@@ -1145,9 +1152,11 @@ def plate_domain(noise, xyz: np.ndarray, seeds: np.ndarray,
     weighted Voronoi: a boundary sits nearer the plate with less reach, so
     plates differ in size and each region stays one connected piece.
     ``among`` limits the choice to some plates (indices), for splitting the
-    continent among the plates seeded on it.
+    continent among the plates seeded on it. ``query`` is ``xyz`` already
+    warped (``warp_field`` at ``strength``), for points asked about again.
     """
-    query = warp_field(noise, np.asarray(xyz, dtype=np.float64), strength)
+    if query is None:
+        query = warp_field(noise, np.asarray(xyz, dtype=np.float64), strength)
     seeds = np.asarray(seeds, dtype=np.float64)
     if among is not None:
         among = np.asarray(among, dtype=np.int64)
@@ -1918,8 +1927,85 @@ class GeologicCycle:
         return built
 
     def _nearest_plate(self, xyz: np.ndarray) -> np.ndarray:
+        if xyz is self.grid.xyz:
+            # The grid never moves, so its warped query points are drawn once.
+            return plate_domain(self.noise, xyz, self.plate_seed_xyz,
+                                reach=self.plate_reach, query=self._grid_query())
         return plate_domain(self.noise, xyz, self.plate_seed_xyz,
                             reach=self.plate_reach)
+
+    def _grid_query(self) -> np.ndarray:
+        query = getattr(self, "_warped_grid", None)
+        if query is None:
+            query = self._warped_grid = warp_field(self.noise, self.grid.xyz)
+        return query
+
+    def _ocean_plate_shares(self, count: int) -> np.ndarray:
+        """The share of the ocean plates' area each ocean plate holds: a
+        log-normal draw of ``plate_size_spread``, from its own stream."""
+        rng = np.random.default_rng(self.cfg.seed * 2654435761 + 77003)
+        share = rng.lognormal(0.0, float(self.cfg.plate_size_spread), count)
+        return share / share.sum()
+
+    def _held_mosaic(self) -> np.ndarray:
+        """The plate mosaic, with each ocean plate holding its share of the
+        ocean plates' area.
+
+        The mosaic is redrawn every step from seeds that have moved tens of
+        degrees, and a reach fixed at the start shifts a boundary by only a
+        few degrees: by the era a world keeps, plate sizes had evened out to
+        a Gini of 0.34 whatever the seeding, against Earth's 0.377 (Bird
+        2003). Here each ocean plate's reach is turned, from where the last
+        step left it, until the plate holds its own share of the ocean
+        plates' area (``_ocean_plate_shares``): an additively weighted
+        Voronoi solved for its areas, read on every third cell. Holding a
+        share rather than an area lets the ocean as a whole grow and shrink
+        with the continents. A continental plate keeps its own crust and
+        ``continental_margin_deg`` of sea beyond it, so the ocean plates
+        cannot push their boundaries onto its coasts, which is what making
+        every plate hold its area did (deep-time-plate-areas-2026-11-10:
+        coast on a plate boundary 0.19 -> 0.54). Packet:
+        docs/scientific-evidence/deep-time-plate-shares-2026-11-12.
+        """
+        g, cfg = self.grid, self.cfg
+        base = self._nearest_plate(g.xyz).astype(np.int16)
+        carried = int(getattr(self, "continental_plate_count", 0))
+        count = int(cfg.n_plates)
+        if self.plate_reach is None or carried >= count:
+            return base
+        ocean = np.arange(carried, count)
+        if getattr(self, "_ocean_share", None) is None:
+            self._ocean_share = self._ocean_plate_shares(len(ocean))
+            self._held_reach = np.asarray(self.plate_reach, dtype=np.float64).copy()
+        state = getattr(self, "state", None)
+        crust = (state.crust_kind == CONTINENTAL) if state is not None else self.initial_mask
+        margin_km = np.radians(float(cfg.continental_margin_deg)) * g.radius_km
+        keep = (jump_flood_distance(g, crust)[0] <= margin_km) & (base < carried)
+        query = self._grid_query()
+        sub = (slice(None, None, OCEAN_SHARE_STRIDE), slice(None, None, OCEAN_SHARE_STRIDE))
+        query_sub, keep_sub, base_sub = query[sub], keep[sub], base[sub]
+        area_sub = g.cell_area_km2[sub]
+        whole = float(area_sub.sum())
+        reach = self._held_reach.copy()
+        for _ in range(OCEAN_SHARE_ROUNDS):
+            held = plate_domain(self.noise, None, self.plate_seed_xyz, reach=reach,
+                                query=query_sub)
+            held = np.where(keep_sub, base_sub, held)
+            got = np.bincount(held.ravel(), weights=area_sub.ravel(), minlength=count)[ocean]
+            total = float(got.sum())
+            if total <= 0.0:
+                break
+            # A plate's reach moves by the difference between the angular
+            # radius of a cap of its target area and of a cap of its own.
+            want = np.arccos(1.0 - 2.0 * np.clip(self._ocean_share * total / whole, 1e-6, 0.999))
+            have = np.arccos(1.0 - 2.0 * np.clip(got / whole, 1e-6, 0.999))
+            reach[ocean] += OCEAN_SHARE_GAIN * (want - have)
+        self._held_reach = reach
+        plate = base.copy()
+        free = ~keep
+        plate[free] = plate_domain(self.noise, None, self.plate_seed_xyz, reach=reach,
+                                   query=query[free])
+        return plate
 
     def _plate_reach_rng(self) -> np.random.Generator:
         """Own stream, so the layout does not renumber every later draw."""
@@ -2004,7 +2090,7 @@ class GeologicCycle:
         if self.painted_plates is not None:
             plate_id = self.painted_plates.copy()
         else:
-            plate_id = self._nearest_plate(g.xyz)
+            plate_id = self._held_mosaic()
             if self.continent_plate_id is not None:
                 plate_id = np.where(self.initial_mask, self.continent_plate_id,
                                     plate_id).astype(np.int16)
@@ -2814,7 +2900,7 @@ class GeologicCycle:
         if self.painted_plates is not None:
             plate = self._painted_plates_now()
         else:
-            plate = self._nearest_plate(g.xyz).astype(np.int16)
+            plate = self._held_mosaic()
         source = self._backward_source_indices(plate, dt_myr)
 
         def sample(array):

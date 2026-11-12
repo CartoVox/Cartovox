@@ -52,7 +52,8 @@ def test_persisted_split_run_matches_uninterrupted(tmp_path, painted, mantle):
         assert_same(restored.mantle.cold, direct.mantle.cold)
         assert_same(restored.mantle.background, direct.mantle.background)
     for key, value in vars(cycle).items():
-        if key not in {'grid', 'noise', 'rng', '_plume_life_rng', 'mantle'}:
+        # The warped grid is a cache, drawn again on the first step.
+        if key not in {'grid', 'noise', 'rng', '_plume_life_rng', 'mantle', '_warped_grid'}:
             assert_same(value, getattr(restored, key))
     np.testing.assert_array_equal(history.snapshots[0].state.elevation_m, old)
     assert cycle.cfg.duration_myr == 40  # original CO2 forcing clock

@@ -38,7 +38,8 @@ _weathering_reference _weathering_ratio _carbon_factor _last_glacial_epoch
 _sinking _slab_pull _welded_at _head_hits _plume_rifts _plume_births _next_track_myr
 igneous_provinces _marker_xyz _marker_plate _marker_ref _marker_lip _marker_myr
 _drive_reference _drive_torques _last_orbital_state painted_numbers
-continental_plate_count plate_base_speed plate_hint_heading speed_plates course_plates'''.split())
+continental_plate_count plate_base_speed plate_hint_heading speed_plates course_plates
+_ocean_share _held_reach'''.split())
 MANTLE_FIELDS = {'insulation_myr', 'slab_myr', 'hot', 'cold', 'background'}
 CLASSES = {cls.__name__: cls for cls in (CycleConfig, GeologicHistory,
                                        GeologicSnapshot, GeologicState)}
@@ -140,7 +141,8 @@ def save_checkpoint(cycle, history, directory):
     """Save only complete, snapshot-aligned terminal checkpoints in staging."""
     if not _aligned(cycle):
         return {'available': False, 'reason': 'The final era is between regular simulation or snapshot boundaries.'}
-    unexpected = set(vars(cycle)) - CYCLE_FIELDS - {'cfg', 'grid', 'rng', 'noise', 'state', 'mantle', '_plume_life_rng'}
+    unexpected = set(vars(cycle)) - CYCLE_FIELDS - {'cfg', 'grid', 'rng', 'noise', 'state', 'mantle', '_plume_life_rng',
+                                                    '_warped_grid'}
     if unexpected:
         raise ValueError(f'unversioned cycle memory: {sorted(unexpected)}')
     try:
