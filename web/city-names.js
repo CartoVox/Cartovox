@@ -21,7 +21,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 export const NAMES_PER_REQUEST=20000;
 
 /* The chunk's street classes in the names endpoint's words (its STREET_WORDS). */
-const STREET_CLASS={royal:'high',main:'avenue',town:'street',local:'lane'};
+const STREET_CLASS={royal:'high',main:'avenue',town:'street',local:'lane',alley:'alley'};
 const words=type=>String(type||'').replace(/_/g,' ');
 
 /**

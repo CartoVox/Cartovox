@@ -58,7 +58,7 @@ export const LOT_FLAGS={frontage:1};
 /** Enumerations a chunk starts from. Each chunk writes its own tables, so a value added
     later is additive: a reader maps codes through the chunk's table, never this one. */
 export const ENUMS={
- 'streets.class':['royal','main','town','local','trail'],
+ 'streets.class':['royal','main','town','local','trail','alley'],
  'streets.role':['street','lane','quay','bridge','approach'],
  'blocks.ward':['residential','market','green','garden','craft','townhouse','gentry','manor','temple','docks','slum','toft'],
  'buildings.kind':['house','church','stall'],

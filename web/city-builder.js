@@ -109,6 +109,9 @@ function featureShape(id){
  if(i<0||parsed.cls==='props')return null;
  return {cls:parsed.cls,ring:ringOf(chunk,parsed.cls,i)};
 }
+/* A street's class in the words its rank goes by: high road, main street, street, lane,
+   alley, and the country track the roads in run on as. */
+const STREET_RANK={royal:'High road',main:'Main street|street rank',town:'Street',local:'Lane|street rank',alley:'Alley|street rank',trail:'Track'};
 function featureDetails(id){
  const parsed=parseFeatureId(id);
  const chunk=parsed&&chunkOf(parsed.district);
@@ -123,7 +126,8 @@ function featureDetails(id){
   out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],[t('Roof'),en('buildings.roof',table.roof[i])],[t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
  }else if(parsed.cls==='streets'){
   out.title=t('Street');
-  out.rows=[[t('Class'),en('streets.class',table.class[i])],[t('Role'),en('streets.role',table.role[i])],[t('Width'),t('{m} m',{m:table.width[i].toFixed(1)})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
+  const cls=en('streets.class',table.class[i]),rank=STREET_RANK[cls];
+  out.rows=[[t('Class'),rank?t(rank):cls],[t('Role'),en('streets.role',table.role[i])],[t('Width'),t('{m} m',{m:table.width[i].toFixed(1)})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
    [t('Stepped'),table.flags[i]&1?t('Yes'):null]];
  }else if(parsed.cls==='lots'){
   out.title=t('Plot');

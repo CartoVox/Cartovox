@@ -320,7 +320,7 @@ export function carveCitadel(citadel,{owner,streets,blocks,lots,buildings,roads=
   if(BLOCK_WARD[part.kind]&&part.polygon){
    blocks.push({id:`citadel:${i}`,ring:part.polygon,ward:BLOCK_WARD[part.kind]});
   }else if((part.kind==='road'||part.kind==='bridge')&&part.line){
-   streets.push({points:part.line,cls:'local',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0,castle:true});
+   streets.push({points:part.line,cls:part.kind==='bridge'?'local':'alley',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0,castle:true});
   }else if(BUILDING_KINDS.has(part.kind)&&part.polygon){
    const angle=Number(props.angle)||0;
    own.push({ring:part.polygon,ranges:[roofRange(part.polygon,angle)],angle,kind:part.kind,lot:null,castle:true,

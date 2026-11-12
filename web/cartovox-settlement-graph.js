@@ -18,6 +18,17 @@ import * as Det from './cartovox-settlement-math.js';
 
 export const CLASS={ROYAL:6,MAIN:5,TOWN:4,LOCAL:3,ALLEY:2,QUAY:4,PATH:1};
 
+/** The width between the house fronts a street of each rank keeps, in metres: a high
+    road, a main street, a street, a lane, an alley and a footpath. Each rank is at least
+    as wide as the one below it, so a plan's back lanes never come out wider than its
+    streets nor its alleys as wide as its lanes, whatever line the planner drew them on. */
+export const RANK_WIDTH={6:[9,16],5:[7,12],4:[5.5,7],3:[4,5],2:[2.5,3.5],1:[2,3]};
+/** A street's width held to its rank's band. */
+export function rankWidth(cls,width){
+ const band=RANK_WIDTH[cls];
+ return band?Math.min(band[1],Math.max(band[0],width)):width;
+}
+
 /** Union-find over node indices, for the snapping pass. */
 class DisjointSet{
  constructor(n){this.parent=Array.from({length:n},(_,i)=>i);}
@@ -38,8 +49,11 @@ export class PlanarGraph{
  addEdge(a,b,props={}){
   if(a===b)return -1;
   this.ea.push(a);this.eb.push(b);
-  this.eclass.push(props.cls??CLASS.LOCAL);
-  this.ewidth.push(props.width??6);
+  const cls=props.cls??CLASS.LOCAL,width=props.width??6;
+  this.eclass.push(cls);
+  // A street the author locked keeps its own width, and so do the plan's own outlines
+  // (a district's frontage on its arterial, a shore); every other takes its rank's.
+  this.ewidth.push(props.locked_id||props.boundary?width:rankWidth(cls,width));
   this.emeta.push(props);
   this.csr=null;
   return this.ea.length-1;

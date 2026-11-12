@@ -145,7 +145,7 @@ function streetPieces(town,village){
  for(let e=0;e<g.edgeCount;e++){
   const meta=g.emeta[e]||{};
   if(meta.role==='bridge'||meta.locked_id)continue;
-  const cls=meta.kind||(g.eclass[e]>=6?'royal':g.eclass[e]>=5?'main':g.eclass[e]>=4?'town':g.eclass[e]>=2?'local':'trail');
+  const cls=meta.kind||STREET_CLASS[Math.max(0,Math.min(6,g.eclass[e]))];
   out.push({points:[g.point(g.ea[e]),g.point(g.eb[e])],cls,role:meta.role||'street',width:g.ewidth[e],
    flags:(meta.stepped?STREET_FLAGS.stepped:0)|(meta.follows_contour?STREET_FLAGS.followsContour:0)});
  }
@@ -182,8 +182,10 @@ function streetPieces(town,village){
    // lists a dead end's outer edge before the edge it hangs from).
    if(!kept.length)for(const p of [spur.a,spur.b])ends.set(endKey(p),(ends.get(endKey(p))||1)-1);
   }
-  for(const piece of pieces)out.push({points:piece,cls:role==='quay'?'town':approach?'main':'local',role:role==='quay'?'quay':approach?'approach':'lane',
-   width:approach?Math.min(spur.props.width||6,village?4:5):3.5,flags:approach?STREET_FLAGS.approachSpur:0});
+  // A back lane cut from an alley stays an alley, its width its rank's.
+  const alley=!approach&&role!=='quay'&&(spur.props?.cls??CLASS.LOCAL)<=CLASS.ALLEY;
+  for(const piece of pieces)out.push({points:piece,cls:role==='quay'?'town':approach?'main':alley?'alley':'local',role:role==='quay'?'quay':approach?'approach':'lane',
+   width:approach?Math.min(spur.props.width||6,village?4:5):role==='quay'?6:alley?3:4,flags:approach?STREET_FLAGS.approachSpur:0});
  }
  for(const bridge of town.bridges||[])out.push({points:[bridge.a,bridge.b],cls:bridge.cls>=6?'royal':bridge.cls>=5?'main':'town',role:'bridge',width:bridge.width,flags:0});
  return out;
@@ -1074,7 +1076,8 @@ const WARD_MIX={
  suburb:[['suburb',.88],['residential',.12]],
  barracks:[['barracks',.65],['residential',.35]],
 };
-const STREET_CLASS=['trail','trail','local','local','town','main','royal'];
+/* A graph edge's rank (cartovox-settlement-graph.js CLASS) as the chunk's street class. */
+const STREET_CLASS=['trail','trail','alley','local','town','main','royal'];
 const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',palace:'manor',castle:'manor',university:'university',arena:'civic',
  'harbour-fort':'barracks',fort:'barracks',barracks:'barracks',aqueduct:'civic',cemetery:'cemetery',park:'park',market:'market',hall:'civic'};
 

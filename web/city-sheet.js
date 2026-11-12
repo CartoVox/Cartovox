@@ -174,7 +174,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
    const pts=ringAt(s,i);
    if(pts.length<2||!meets(boxOf(pts),box))continue;
    const cls=e['streets.class'][s.class[i]],role=e['streets.role'][s.role[i]];
-   const props={kind:role==='bridge'?'bridge':'road',class:cls==='trail'?'lane':cls,width:round(s.width[i]),
+   const props={kind:role==='bridge'?'bridge':'road',class:cls==='trail'||cls==='alley'?'lane':cls,width:round(s.width[i]),
     ...(role&&role!=='street'?{role}:{}),...(s.flags[i]&1?{stepped:true}:{})};
    add(`${d.id}:street:${s.serial[i]}`,{type:'LineString',coordinates:line(pts)},props);
   }

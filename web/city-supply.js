@@ -160,7 +160,7 @@ export function waterNetwork(doc,{field=doc.terrain,cache}={}){
    const pts=ringAt(chunk,s,i);
    if(pts.length<2)continue;
    const cls=e['streets.class'][s.class[i]],role=e['streets.role'][s.role[i]];
-   roads.push({points:pts,width:s.width[i],class:cls==='trail'?'lane':cls,id:`${d.id}:street:${s.serial[i]}`,...(role==='bridge'||role==='quay'?{role}:{})});
+   roads.push({points:pts,width:s.width[i],class:cls==='trail'||cls==='alley'?'lane':cls,id:`${d.id}:street:${s.serial[i]}`,...(role==='bridge'||role==='quay'?{role}:{})});
    if(role==='bridge')objects.push({type:'Feature',id:`${d.id}:bridge:${s.serial[i]}`,geometry:{type:'LineString',coordinates:pts},properties:{kind:'bridge'}});
   }
   for(let i=0;i<b.count;i++){

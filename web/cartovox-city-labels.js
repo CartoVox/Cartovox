@@ -483,7 +483,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
  }
 
  // Streets, the high roads first, then by length.
- const classes=lod==='overview'?['royal']:lod==='blocks'?(mpp<2?['royal','main','town']:['royal','main']):['royal','main','town','local'];
+ const classes=lod==='overview'?['royal']:lod==='blocks'?(mpp<2?['royal','main','town']:['royal','main']):['royal','main','town','local','alley'];
  if(classes.length){
   const chains=[];
   for(const view of doc.chunks.values()){

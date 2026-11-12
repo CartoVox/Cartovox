@@ -39,7 +39,8 @@ STREET_WORDS = {
     'high': ('Road', 'Way', 'High Street'),
     'avenue': ('Avenue', 'Way', 'Parade'),
     'street': ('Street', 'Row', 'Street', 'Walk'),
-    'lane': ('Lane', 'Alley', 'Close', 'Wynd'),
+    'lane': ('Lane', 'Close', 'Wynd'),
+    'alley': ('Alley', 'Passage', 'Wynd', 'Close'),
     'stepped': ('Steps', 'Stair'),
 }
 DISTRICT_WORDS = {

@@ -119,7 +119,7 @@ export async function castleCity({recipe,name=null,site=null,terrain=null,style=
   }else if(part.kind==='moat'&&part.line){
    ditches.push({line:part.line,width_m:Number(props.width_m||props.width)||9});
   }else if((part.kind==='road'||part.kind==='bridge')&&part.line){
-   streets.push({points:part.line,cls:'local',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0});
+   streets.push({points:part.line,cls:part.kind==='bridge'?'local':'alley',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0});
   }else if(BLOCK_WARD[part.kind]&&part.polygon){
    blocks.push({id:i,ring:part.polygon,ward:BLOCK_WARD[part.kind]});
   }else if(BUILDING_KINDS.has(part.kind)&&part.polygon){

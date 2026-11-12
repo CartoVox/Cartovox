@@ -13,10 +13,15 @@ import * as Det from './cartovox-settlement-math.js';
 
 /** Road classes, as the chunk's `streets.class` names them, and their widths in metres.
     A high road is twelve metres between the house fronts, a medieval high street's width:
-    at sixteen the roads through an old town read as boulevards cut through it. */
-export const ARTERIAL_CLASS={high:{cls:'royal',width:12},avenue:{cls:'main',width:12},street:{cls:'town',width:9},lane:{cls:'local',width:6}};
+    at sixteen the roads through an old town read as boulevards cut through it. A street
+    and a lane are their ranks' widths in the districts' own fabric
+    (cartovox-settlement-graph.js RANK_WIDTH), so the network's lanes are no wider than
+    the streets they join. */
+export const ARTERIAL_CLASS={high:{cls:'royal',width:12},avenue:{cls:'main',width:12},street:{cls:'town',width:7},lane:{cls:'local',width:5}};
 /** A wall's thickness, added to the ring road that runs along it. */
 export const WALL_M=5;
+/** The way along a wall: a main street's nine metres beside it, the wall's ground with it. */
+const RING_M=9;
 
 function hash32(text){
  let h=0x811c9dc5;
@@ -30,8 +35,10 @@ const bearingVector=deg=>[Det.sin(deg*Math.PI/180),-Det.cos(deg*Math.PI/180)];
 
 /** How many high roads a city of this size has. */
 export function roadCount(population){return Math.max(population<3000?3:4,Math.min(10,Math.round(4+2*Det.log2(Math.max(1,population/50000)))));}
-/** A town under 30,000 people has narrower high roads: half as wide at a few thousand. */
-export function roadScale(population){return Math.max(.5,Math.min(1,Math.sqrt(population/30000)));}
+/** A town under 30,000 people has narrower high roads, down to three quarters as wide
+    at a few thousand: nine metres, as wide as its districts' main streets and no
+    narrower (at half, a small town's high road was narrower than its own main street). */
+export function roadScale(population){return Math.max(.75,Math.min(1,Math.sqrt(population/30000)));}
 
 /* The footprint cell furthest out along a direction, staying near the line. */
 function entryCell(grid,inside,cells,centre,u){
@@ -342,8 +349,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const runs=freeRuns(ring,[...walls.map(w=>w.ring),...shores],Math.max(30,3*grid.cell));
    if(runs&&!runs.length)return;
    const paths=runs||[[...ring,ring[0]]];
-   // The way along a wall is a town street's width beside it, not an avenue's.
-   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(ARTERIAL_CLASS.street.width*scale)+WALL_M,kind:'ring',wall:id}));
+   // The way along a wall is a main street's width beside it, not an avenue's.
+   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring',wall:id}));
    walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId});
   });
  }
