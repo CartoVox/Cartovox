@@ -136,13 +136,21 @@
     // The Settlement sheet: its suitability a plate, its towns, roads and
     // sea lanes lines over it (world/sharpen_views.py SETTLEMENT).
     'civilization'];
+  // The sheets drawn in a cartographer's style (world/styles.py
+  // STYLE_RENDERERS): once magnified, the window on screen is drawn again in
+  // the style at the screen's pixels, its names left to the World map's
+  // lettering (web/map-names.js), and fades in over the sheet.
+  const STYLE_VIEWS = ['style_tolkien', 'style_nautical', 'style_modern', 'style_political',
+    'style_realms', 'style_ink', 'style_grimdark', 'style_imhof'];
+  // A style's sheet is drawn again once it is magnified this much.
+  const STYLE_MAGNIFIED = 1.25;
   // The views that follow the World map's Rivers switch, as their tiles do.
   const SWITCHED_RIVERS = ['relief', 'biomes'];
   // The choices a plate follows, read off its map's picture URL: the
   // classes shown, the property, season and gradient, rivers and lakes.
   const CHOICES = ['include', 'lakes', 'rivers', 'variant', 'season', 'palette'];
   // The views drawn from the map's own picture with none of those choices.
-  const PLAIN = ['relief', 'temperature', 'precipitation', 'civilization'];
+  const PLAIN = ['relief', 'temperature', 'precipitation', 'civilization', ...STYLE_VIEWS];
   // A town's mark on the Settlement plate, in screen pixels across, its
   // fill and its name's size (world/render.py render_civilization).
   const PLACE_MARKS = {
@@ -423,6 +431,9 @@
       if (changed) {
         win.updateMapResolutionBadge?.();
         host.syncRealDetail?.();
+        // The World map's names letter a style's sharpened windows
+        // (web/map-names.js).
+        if (win.CustomEvent) doc.dispatchEvent?.(new win.CustomEvent('cartovox:map-sharpened'));
       }
     }
 
@@ -434,7 +445,9 @@
       if (!enabled) return { reason: 'off' };
       if (!host.worldId()) return { reason: 'no-world' };
       const view = (app.mapCatalog || []).find(row => row.id === app.activeLayer);
-      if (!VIEWS.includes(view?.id)) return { reason: 'view' };
+      const styled = STYLE_VIEWS.includes(view?.id);
+      if (!VIEWS.includes(view?.id) && !styled) return { reason: 'view' };
+      if (styled && !styleMagnified()) return { reason: 'coarse' };
       // A framed sheet (the Settlement view) draws the world flat inside
       // its frame whatever the map's projection: its tiles lie on that.
       const frame = view.geo_frame || null;
@@ -465,6 +478,16 @@
       const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
       return { ...base, seen, scale, pixels, split, cellPixels, base };
+    }
+
+    /* Whether a style's sheet is magnified on screen: drawn at its own
+       density (1,440 pixels across a world, or the denser drawing the
+       author chose), past STYLE_MAGNIFIED of the screen's pixels it softens. */
+    function styleMagnified() {
+      const plate = host.plateRectOnScreen();
+      const natural = Number(host.image()?.naturalWidth) || 0;
+      if (!plate || !(natural > 0)) return false;
+      return plate.width * Math.max(1, win.devicePixelRatio || 1) > natural * STYLE_MAGNIFIED;
     }
 
     /* One tile asked for: what it is and the window, at `pixels`. */

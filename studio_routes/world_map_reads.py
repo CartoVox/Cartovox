@@ -508,6 +508,8 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
 
     try:
         view = query_value(query, "view", "relief") or "relief"
+        if view.startswith("style_"):
+            return _sharpened_style(world_dir, query, view.removeprefix("style_"))
         if view not in MAP_STYLES and view not in LAND_VIEWS and view != SETTLEMENT:
             raise ValueError(f"view must be one of "
                              f"{', '.join([*MAP_STYLES, *LAND_VIEWS, SETTLEMENT])}")
@@ -548,6 +550,50 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
+
+
+def _sharpened_style(world_dir: str, query: Query, style: str) -> RouteResponse:
+    """A sheet drawn in a cartographer's style, drawn again over a window at
+    the screen's pixels (world/styles.py ``draw_style_window``): the plate,
+    or with ``kind=geography`` where it lies. It has no lines of its own:
+    its coast and rivers are the style's, and its names the World map's."""
+    import hashlib
+    import io
+    import json
+
+    from world import styles
+    from world.downscale import MAX_DRAWN_WIDTH
+
+    if style not in styles.STYLE_RENDERERS:
+        raise ValueError(f"style must be one of {', '.join(sorted(styles.STYLE_RENDERERS))}")
+    pixels = _integer_query(query, "px", "1024")
+    if not 64 <= pixels <= 65536:
+        raise ValueError("px must be 64 to 65536")
+    pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+    bounds, scale, _token = _downscale_window(query)
+    (row0, row1), (col0, col1), _cell_px, size = styles.style_window_size(
+        _sharpen_grid(world_dir), bounds, pixels)
+    grid = _sharpen_grid(world_dir)
+    lat_step, lon_step = 180.0 / grid[0], 360.0 / grid[1]
+    extent = [90.0 - row0 * lat_step, 90.0 - row1 * lat_step,
+              col0 * lon_step - 180.0, col1 * lon_step - 180.0]
+    if (query_value(query, "kind", "") or "") == "geography":
+        return JsonResponse({"width": size[0], "height": size[1], "factor": 1, "paths": [],
+                             "extent": extent, "scale": scale, "source": "style"})
+    # The realm sheet follows the author's realm colours.
+    named = [style, styles.DERIVED_STYLE_VERSIONS.get(style, 0), styles.STYLE_RIVERS]
+    if style == "realms":
+        from world.nations import author_colours
+        named.append(author_colours(world_dir))
+    digest = hashlib.sha256(json.dumps(named, sort_keys=True, default=str)
+                            .encode("utf-8")).hexdigest()[:10]
+    target = _downscale_cache(world_dir, query, f"_style_{style}_{digest}_{pixels}px.png")
+    if not target.is_file():
+        plate, _extent = styles.draw_style_window(world_dir, style, bounds, pixels)
+        buffer = io.BytesIO()
+        plate.convert("RGB").save(buffer, format="PNG", compress_level=4)
+        _store(target, buffer.getvalue())
+    return FileResponse(str(target), content_type="image/png")
 
 
 def _sharpened_settlement(world_id: str, world_dir: str, query: Query,

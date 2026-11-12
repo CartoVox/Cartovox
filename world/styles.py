@@ -125,6 +125,31 @@ class PreparedStyleFields:
 #: width is kept, about 30 MB; a denser drawing keeps nothing.
 _LAST_SHEET: list = [None]
 _LAST_SHEET_MAX_WIDTH = 1440
+#: Pixels a saved cell is drawn with from which a sheet's rivers have their
+#: corners cut (``_cut_corners``): past every sheet a world keeps (eight at
+#: a Quick world's densest), only a window drawn for the zoomed World map.
+SMOOTH_RIVER_CELL_PX = 12
+
+
+def _cut_corners(points, widths, rounds=3):
+    """A polyline with its corners cut ``rounds`` times (Chaikin), its ends
+    kept, and its widths carried along."""
+    pts = np.asarray(points, dtype=float)
+    wid = np.asarray(widths, dtype=float)
+    for _ in range(rounds):
+        if len(pts) < 3:
+            break
+        a, b = pts[:-1], pts[1:]
+        wa, wb = wid[:-1], wid[1:]
+        middle = np.empty((2 * len(a), 2))
+        middle[0::2] = 0.75 * a + 0.25 * b
+        middle[1::2] = 0.25 * a + 0.75 * b
+        between = np.empty(2 * len(a))
+        between[0::2] = 0.75 * wa + 0.25 * wb
+        between[1::2] = 0.25 * wa + 0.75 * wb
+        pts = np.vstack((pts[:1], middle, pts[-1:]))
+        wid = np.concatenate((wid[:1], between, wid[-1:]))
+    return [tuple(point) for point in pts], list(wid)
 
 
 class _Sheet:
@@ -257,6 +282,11 @@ class _Sheet:
             for pts, wid in runs:
                 if len(pts) < 2:
                     continue
+                if self.ppc >= SMOOTH_RIVER_CELL_PX:
+                    # Drawn this large (a window of the sheet on the World
+                    # map zoomed in), a course from cell centre to cell
+                    # centre is a zigzag: its corners are cut first.
+                    pts, wid = _cut_corners(pts, wid)
                 pts = _meander(pts, self.ppc * 0.38, self.ppc * 3.1, phase)
                 for i in range(len(pts) - 1):
                     # Longitude wraps; a segment that jumps the seam would be
@@ -1046,6 +1076,82 @@ STYLE_RENDERERS = {
 }
 
 
+def _saved_style_fields(world_dir):
+    """What every style is drawn from, read off the saved world: its grid's
+    fields, its rivers and lakes, its names and its realm colours."""
+    def read_json(path):
+        if not os.path.isfile(path):
+            return {}
+        # Through the manifest's reader, so a caller's shared reads
+        # (render_saved_derived_style) parse the large summary once.
+        from .manifest import load_json
+        return load_json(path)
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("world_data.npz is required to derive the ink style")
+    config = read_json(os.path.join(world_dir, "world_config.json"))
+    summary = read_json(os.path.join(world_dir, "world_summary.json"))
+    with np.load(data_path) as data:
+        elevation = np.asarray(data["elevation"], dtype=float)
+        fields = SimpleNamespace(
+            elevation=elevation,
+            land=np.asarray(data["land"], dtype=bool),
+            rivers=np.asarray(data["is_river"], dtype=bool),
+            lakes=np.asarray(data["lake"], dtype=bool),
+            drainage=(np.asarray(data["drainage_km2"], dtype=float)
+                      if "drainage_km2" in data else None),
+            canopy=(np.asarray(data["canopy"], dtype=float)
+                    if "canopy" in data else np.zeros_like(elevation)),
+            biome_id=(np.asarray(data["biome_id"]) if "biome_id" in data else None),
+            realm=(np.asarray(data["realm"], dtype=np.int32)
+                   if "realm" in data else np.full(elevation.shape, -1, np.int32)),
+            fantasy_id=(np.asarray(data["fantasy_id"], dtype=np.int16)
+                        if "fantasy_id" in data else np.zeros(elevation.shape, np.int16)),
+            fantasy_intensity=(
+                np.asarray(data["fantasy_intensity"], dtype=np.float32)
+                if "fantasy_intensity" in data else np.zeros(elevation.shape, np.float32)))
+    fields.radius_km = float(config.get("radius_km", 6371.0))
+    fields.names = summary.get("names") or {}
+    # The main stems as generation traced them, so a redrawn style draws the
+    # same tapered rivers as the sheet drawn with the world rather than
+    # stamping every river cell (hydrology_export.saved_main_rivers).
+    from .hydrology_export import saved_main_rivers
+    fields.main_rivers = saved_main_rivers(world_dir)
+    return fields
+
+
+def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared, names):
+    """One style drawn from the saved fields (``_saved_style_fields``, or a
+    window of them) on ``grid``."""
+    if style_key in {"tolkien", "nautical", "modern"}:
+        return STYLE_RENDERERS[style_key][1](
+            grid, fields.elevation, fields.land, hydro, names=names,
+            width_px=width_px, biome_id=fields.biome_id, canopy=fields.canopy,
+            _prepared=prepared)
+    if style_key == "ink":
+        return render_ink_style(
+            grid, fields.elevation, fields.land, hydro, names=names,
+            width_px=width_px, canopy=fields.canopy, _prepared=prepared)
+    if style_key == "political":
+        return render_political_base_style(
+            grid, fields.elevation, fields.land, hydro, width_px=width_px, _prepared=prepared)
+    if style_key == "imhof":
+        return render_imhof_style(
+            grid, fields.elevation, fields.land, hydro, names=names,
+            width_px=width_px, _prepared=prepared)
+    if style_key == "realms":
+        from .nations import author_colours
+        return render_realm_territory_style(
+            grid, fields.elevation, fields.land, hydro, width_px=width_px,
+            settle=SimpleNamespace(realm=fields.realm),
+            realm_colours=author_colours(world_dir), _prepared=prepared)
+    return render_grimdark_style(
+        grid, fields.elevation, fields.land, hydro, names=names, width_px=width_px,
+        fantasy=SimpleNamespace(id_map=fields.fantasy_id, intensity=fields.fantasy_intensity),
+        _prepared=prepared)
+
+
 def draw_saved_derived_style(world_dir, style_key, width_px=1440):
     """Draw one derived style from the saved world, without keeping it.
 
@@ -1058,51 +1164,13 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
     """
     if style_key not in STYLE_RENDERERS:
         raise ValueError(f"unsupported style: {style_key}")
-
-    def read_json(path):
-        if not os.path.isfile(path):
-            return {}
-        # Through the manifest's reader, so a caller's shared reads
-        # (render_saved_derived_style) parse the large summary once.
-        from .manifest import load_json
-        return load_json(path)
-
-    data_path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(data_path):
-        raise FileNotFoundError("world_data.npz is required to derive the ink style")
-    config_path = os.path.join(world_dir, "world_config.json")
-    summary_path = os.path.join(world_dir, "world_summary.json")
-    config = read_json(config_path)
-    summary = read_json(summary_path)
-    with np.load(data_path) as data:
-        elevation = np.asarray(data["elevation"], dtype=float)
-        land = np.asarray(data["land"], dtype=bool)
-        rivers = np.asarray(data["is_river"], dtype=bool)
-        lakes = np.asarray(data["lake"], dtype=bool)
-        drainage = (np.asarray(data["drainage_km2"], dtype=float)
-                    if "drainage_km2" in data else None)
-        canopy = (np.asarray(data["canopy"], dtype=float)
-                  if "canopy" in data else np.zeros_like(elevation))
-        data_biome = (np.asarray(data["biome_id"])
-                      if "biome_id" in data else None)
-        realm = (np.asarray(data["realm"], dtype=np.int32)
-                 if "realm" in data else np.full(elevation.shape, -1, np.int32))
-        fantasy_id = (np.asarray(data["fantasy_id"], dtype=np.int16)
-                      if "fantasy_id" in data else np.zeros(elevation.shape, np.int16))
-        fantasy_intensity = (
-            np.asarray(data["fantasy_intensity"], dtype=np.float32)
-            if "fantasy_intensity" in data else np.zeros(elevation.shape, np.float32))
-    grid = Grid(elevation.shape[1], elevation.shape[0],
-                float(config.get("radius_km", 6371.0)))
-    # The main stems as generation traced them, so a redrawn style draws the
-    # same tapered rivers as the sheet drawn with the world rather than
-    # stamping every river cell (hydrology_export.saved_main_rivers).
-    from .hydrology_export import saved_main_rivers
-    hydro = SimpleNamespace(is_river=rivers, lake=lakes,
-                            rivers=saved_main_rivers(world_dir))
-    if drainage is not None:
-        hydro.drainage_km2 = drainage
-    biome_id = (np.asarray(data_biome) if data_biome is not None else None)
+    fields = _saved_style_fields(world_dir)
+    elevation = fields.elevation
+    grid = Grid(elevation.shape[1], elevation.shape[0], fields.radius_km)
+    hydro = SimpleNamespace(is_river=fields.rivers, lake=fields.lakes,
+                            rivers=fields.main_rivers)
+    if fields.drainage is not None:
+        hydro.drainage_km2 = fields.drainage
     # The sheet's shared fields (_Sheet) of the last style drawn here, so the
     # next style drawn of the same world at the same width starts from them;
     # PreparedStyleFields keys them by the exact inputs.
@@ -1110,38 +1178,112 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
     held = _LAST_SHEET[0]
     if held is not None:
         prepared.key, prepared.fields = held
-    if style_key in {"tolkien", "nautical", "modern"}:
-        image = STYLE_RENDERERS[style_key][1](
-            grid, elevation, land, hydro, names=summary.get("names") or {},
-            width_px=width_px, biome_id=biome_id, canopy=canopy, _prepared=prepared)
-    elif style_key == "ink":
-        image = render_ink_style(
-            grid, elevation, land, hydro, names=summary.get("names") or {},
-            width_px=width_px, canopy=canopy, _prepared=prepared)
-    elif style_key == "political":
-        image = render_political_base_style(
-            grid, elevation, land, hydro, width_px=width_px, _prepared=prepared)
-    elif style_key == "imhof":
-        image = render_imhof_style(
-            grid, elevation, land, hydro, names=summary.get("names") or {},
-            width_px=width_px, _prepared=prepared)
-    else:
-        if style_key == "realms":
-            from .nations import author_colours
-            image = render_realm_territory_style(
-                grid, elevation, land, hydro, width_px=width_px,
-                settle=SimpleNamespace(realm=realm),
-                realm_colours=author_colours(world_dir), _prepared=prepared)
-        else:
-            image = render_grimdark_style(
-                grid, elevation, land, hydro,
-                names=summary.get("names") or {}, width_px=width_px,
-                fantasy=SimpleNamespace(
-                    id_map=fantasy_id, intensity=fantasy_intensity),
-                _prepared=prepared)
+    image = _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared,
+                          fields.names)
     if prepared.key is not None and width_px <= _LAST_SHEET_MAX_WIDTH:
         _LAST_SHEET[0] = (prepared.key, prepared.fields)
     return image
+
+
+#: Screen pixels drawn round a window of a style sheet and cut off, at the
+#: least, so its blurred shore, light and marks meet the next window's; and
+#: the most pixels a saved cell is drawn with.
+STYLE_WINDOW_MARGIN_PX = 96
+STYLE_WINDOW_MAX_CELL_PX = 256
+#: The rivers a sheet draws (``_Sheet.river_lines``), the world's largest:
+#: a window draws the same ones, not the largest of its own.
+STYLE_RIVERS = 44
+
+
+def style_window_size(world_shape, bounds, pixels):
+    """Where a window of a style sheet lies on the saved grid and how it is
+    drawn: its rows and columns (first and one past last, the columns past
+    either edge of the grid), the pixels a saved cell is drawn with, and the
+    plate's width and height."""
+    height, width = int(world_shape[0]), int(world_shape[1])
+    north, south, west, east = bounds
+    lat_step, lon_step = 180.0 / height, 360.0 / width
+    row0 = max(0, int(math.floor((90.0 - north) / lat_step + 1e-9)))
+    row1 = min(height, int(math.ceil((90.0 - south) / lat_step - 1e-9)))
+    col0 = int(math.floor((west + 180.0) / lon_step + 1e-9))
+    col1 = int(math.ceil((east + 180.0) / lon_step - 1e-9))
+    if row1 <= row0 or col1 <= col0:
+        raise ValueError("The window holds no saved cells")
+    cell_px = int(min(STYLE_WINDOW_MAX_CELL_PX, max(1, math.ceil(float(pixels) / (col1 - col0)))))
+    return (row0, row1), (col0, col1), cell_px, ((col1 - col0) * cell_px, (row1 - row0) * cell_px)
+
+
+def draw_style_window(world_dir, style_key, bounds, pixels):
+    """A style sheet drawn over a window of the world (``bounds``: north,
+    south, west, east in degrees) at ``pixels`` wide or a little wider, for
+    the World map zoomed into it (web/map-sharpen.js): the same style drawn
+    from the window's saved cells and a margin round them at the screen's
+    pixels, the margin cut off. Returns the image and the rectangle it
+    covers (the window grown to whole saved cells: north, south, west,
+    east).
+
+    Its names are left to the World map's own lettering, drawn as vectors
+    over it (web/map-names.js); its rivers are the world's largest, as the
+    sheet's; its relief marks and tree tufts are laid at the screen's
+    spacing, so they stay the size they are drawn at on the sheet.
+    """
+    if style_key not in STYLE_RENDERERS:
+        raise ValueError(f"unsupported style: {style_key}")
+    fields = _saved_style_fields(world_dir)
+    height, width = fields.elevation.shape
+    (row0, row1), (col0, col1), cell_px, size = style_window_size(
+        fields.elevation.shape, bounds, pixels)
+    margin = max(2, int(math.ceil(STYLE_WINDOW_MARGIN_PX / cell_px)))
+    top, bottom = max(0, row0 - margin), min(height, row1 + margin)
+    left, right = col0 - margin, col1 + margin
+    rows = np.arange(top, bottom)
+    columns = np.arange(left, right) % width
+
+    def cut(field):
+        return None if field is None else np.asarray(field)[np.ix_(rows, columns)]
+
+    window = SimpleNamespace(**{name: cut(getattr(fields, name)) for name in (
+        "elevation", "land", "rivers", "lakes", "drainage", "canopy", "biome_id", "realm",
+        "fantasy_id", "fantasy_intensity")})
+    world = Grid(width, height, fields.radius_km, drawing=True)
+    dlon_km = np.broadcast_to(np.asarray(world.dlon_km)[top:bottom, :1], (rows.size, columns.size))
+    grid = SimpleNamespace(w=columns.size, h=rows.size, dlat_km=world.dlat_km, dlon_km=dlon_km,
+                           roll_y=lambda field, shift: np.roll(field, shift, axis=0))
+    # The world's largest rivers, each run of its course inside the window
+    # on the window's cells.
+    local = {}
+    for k, column in enumerate(columns):
+        local.setdefault(int(column), k)
+    rivers = []
+    largest = sorted(fields.main_rivers or [], key=lambda river: -river["drainage_km2"])[:STYLE_RIVERS]
+    for river in largest:
+        run = []
+        for cell in river["path"]:
+            row, column = divmod(int(cell), width)
+            if top <= row < bottom and int(column) in local:
+                run.append((row - top) * columns.size + local[int(column)])
+            elif run:
+                rivers.append({**river, "path": run})
+                run = []
+        if run:
+            rivers.append({**river, "path": run})
+    hydro = SimpleNamespace(is_river=window.rivers, lake=window.lakes, rivers=rivers)
+    if window.drainage is not None:
+        hydro.drainage_km2 = window.drainage
+    drawn_width = columns.size * cell_px
+    image = _render_style(world_dir, style_key, grid, window, hydro, drawn_width, None, None)
+    # The sheet keeps its own height from its width; read the pixels a row
+    # took back from it.
+    row_px = image.height / rows.size
+    box = ((col0 - left) * cell_px, int(round((row0 - top) * row_px)),
+           (col1 - left) * cell_px, int(round((row1 - top) * row_px)))
+    plate = image.crop(box)
+    if plate.size != size:
+        plate = plate.resize(size, Image.BICUBIC)
+    lat_step, lon_step = 180.0 / height, 360.0 / width
+    extent = [90.0 - row0 * lat_step, 90.0 - row1 * lat_step,
+              col0 * lon_step - 180.0, col1 * lon_step - 180.0]
+    return plate, extent
 
 
 def can_draw_saved_style(world_dir):

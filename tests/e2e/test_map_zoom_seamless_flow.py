@@ -187,3 +187,36 @@ def test_a_political_map_and_the_planets_flow_stay_sharp_zoomed_deep(atlas_page)
             assert min(tiles["density"]) > 0.6, (view, zoom, tiles["density"])
             if view == flow:
                 assert tiles["arrows"] > 0, (view, zoom, tiles)
+
+
+@pytest.mark.viewports('desktop', reason='one large screen is enough for the zoom')
+def test_a_style_sheet_is_drawn_again_at_the_screens_pixels_zoomed_in(atlas_page):
+    """A sheet drawn in a cartographer's style is drawn at its own density;
+    zoomed in, the window on screen is drawn again in the style at the
+    screen's pixels, and the World map's names letter it."""
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    atlas_page.open_fixture_world()
+    page.wait_for_function("() => window.AtlasMapSharpen?.instance", timeout=60_000)
+    styled = page.evaluate("""() => state.mapCatalog
+      .filter(row => row.available && String(row.id).startsWith('style_')).map(row => row.id)""")
+    assert styled, "the fixture draws at least one style"
+    # On the Stretched map, as the first journey: the plates lie flat.
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option('equirectangular')
+    page.wait_for_function("""() => AtlasMapProjection.activeId() === 'equirectangular'
+      && !document.querySelector('#map-projection-select').disabled""", timeout=90_000)
+    page.locator('#map-view-menu > summary').click()
+    view = "style_ink" if "style_ink" in styled else styled[0]
+    page.evaluate("id => selectMapView(id)", view)
+    page.wait_for_function("id => state.activeLayer === id", arg=view, timeout=30_000)
+    atlas_page.wait_for_map_ready()
+    page.evaluate(CENTRE, [0.42, 0.5, 4])
+    page.wait_for_function(SETTLED, timeout=180_000)
+    state = page.evaluate("AtlasMapSharpen.instance.status()")
+    assert state["state"] == "sharp" and state["source"] == "style", state
+    tiles = page.evaluate(TILES)
+    assert tiles["covered"], tiles
+    assert min(tiles["density"]) > 0.6, tiles["density"]
+    page.wait_for_function("""() => document.getElementById('map-resolution-summary')
+      .textContent.startsWith('Redrawn for your screen')""", timeout=30_000)

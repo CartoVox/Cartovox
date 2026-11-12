@@ -19,7 +19,8 @@
  *
  * Realm and town names belong to the political maps and the Landmarks
  * overlay; a sheet drawn in a cartographer's style carries its own. Neither
- * is lettered again here.
+ * is lettered again here, until a style's sheet is zoomed into and drawn
+ * afresh over the view without its names (web/map-sharpen.js).
  *
  * Loads with the World workspace, not at Library start.
  */
@@ -203,8 +204,18 @@
       const view = currentMapView();
       return Boolean(enabled && state.activeWorldId && view && view.layout === 'world-map'
         && !view.key_mode && view.inspectable !== false
-        && !String(view.id || '').startsWith('style_') && !OWN_LETTERING.has(view.id)
+        && (!String(view.id || '').startsWith('style_') || styleSharpened())
+        && !OWN_LETTERING.has(view.id)
         && state.mapLettering?.text !== false);
+    }
+
+    /* A sheet drawn in a cartographer's style carries its own names; zoomed
+       in, its sharpened windows (web/map-sharpen.js) are drawn without them,
+       and the names are lettered here instead. */
+    function styleSharpened() {
+      const sharpened = doc.defaultView?.AtlasMapSharpen?.instance?.status?.();
+      return Boolean(sharpened && ['sharp', 'loading'].includes(sharpened.state)
+        && sharpened.source === 'style');
     }
 
     function hide() {
@@ -479,6 +490,7 @@
       listen(doc, 'cartovox:map-moved', moved);
       listen(doc, 'cartovox:map-turned', sync);
       listen(doc, 'cartovox:projection-changed', sync);
+      listen(doc, 'cartovox:map-sharpened', sync);
       const image = node('active-map-img');
       listen(image, 'load', sync);
       const Observer = doc.defaultView?.MutationObserver;

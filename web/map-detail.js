@@ -272,8 +272,10 @@
         } else if (view && (state.mapSharpened || state.mapSharpening)) {
           // A saved sheet Sharpen as I zoom lays finer ground over (the
           // Settlement view) says so, as a tiled map's line does.
-          const scale = state.mapSharpened
-            ? t('Sharpened {scale}×', { scale: state.mapSharpened.scale }) : t('Sharpening…');
+          // A style's sheet is drawn again, not re-simulated.
+          const scale = state.mapSharpened?.source === 'style' ? t('Redrawn for your screen')
+            : state.mapSharpened
+              ? t('Sharpened {scale}×', { scale: state.mapSharpened.scale }) : t('Sharpening…');
           summary.textContent = `${scale} · ${t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height })}`;
         }
         explanation.textContent = resolution.honesty?.notice
@@ -289,6 +291,8 @@
           if (state.mapTownPlansShown > 0) {
             explanation.textContent += ' ' + t('Town plans are generated, not simulated terrain: their streets and buildings are designed on the world’s site at their true size.');
           }
+        } else if (view && state.mapSharpened?.source === 'style') {
+          explanation.textContent += ' ' + t('Zoomed in, the style is drawn again over the view at your screen’s pixels from the saved cells, with the names lettered over it. The saved world is unchanged.');
         } else if (view && state.mapSharpened) {
           explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
         }

@@ -848,3 +848,41 @@ def test_the_sharpen_route_draws_a_part_of_a_plate_and_only_of_its_own_fields(tm
     for bad in ({"part": ["2,0,2"]}, {"part": ["0,0,5"]}, {"part": ["0,0,2"], "view": ["soils"]}):
         refused = get_downscale_sharpen("w", str(world), {**query, **bad}, {})
         assert isinstance(refused, JsonResponse) and refused.status == 400, bad
+
+
+def test_a_style_sheet_is_drawn_again_over_a_window_at_the_asked_width(tmp_path):
+    """A cartographer's style over a window (world/styles.py
+    ``draw_style_window``): the plate is as wide as asked or a little
+    wider, lies where its lines say and has no lines of its own."""
+    from PIL import Image
+
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from tests.professionalization_world import build_professionalization_world
+    from world import styles
+
+    world = build_professionalization_world(tmp_path)
+    before = {path.name for path in world.iterdir()}
+    query = {"north": ["24"], "south": ["0"], "west": ["-36"], "east": ["0"],
+             "scale": ["2"], "px": ["600"], "view": ["style_ink"]}
+    lines = get_downscale_sharpen("w", str(world), {**query, "kind": ["geography"]}, {})
+    assert isinstance(lines, JsonResponse) and lines.status == 200
+    body = lines.body
+    assert body["source"] == "style" and body["paths"] == [] and body["width"] >= 512
+    picture = get_downscale_sharpen("w", str(world), query, {})
+    assert isinstance(picture, FileResponse)
+    with Image.open(picture.path) as image:
+        assert image.size == (body["width"], body["height"])
+    plate, extent = styles.draw_style_window(str(world), "tolkien", (24.0, 0.0, -36.0, 0.0), 1024)
+    assert extent == body["extent"] and plate.size == (body["width"], body["height"])
+    refused = get_downscale_sharpen("w", str(world), {**query, "view": ["style_nope"]}, {})
+    assert isinstance(refused, JsonResponse) and refused.status == 400
+    assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
+
+
+def test_a_sheets_rivers_drawn_large_have_their_corners_cut():
+    from world.styles import _cut_corners
+
+    points, widths = _cut_corners([(0, 0), (10, 0), (10, 10)], [1.0, 2.0, 3.0])
+    assert points[0] == (0.0, 0.0) and points[-1] == (10.0, 10.0)
+    assert len(points) == len(widths) > 3 and (10.0, 0.0) not in points
