@@ -13,9 +13,9 @@ import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {LIMITS} from './cartovox-city-doc.js';
 import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm} from './cartovox-city-terrain.js';
 import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
-import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city-water.js';
+import {siteRecipe,harbourSites,bridgeSites,shoreSegments,riverWidth} from './cartovox-city-water.js';
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
-import {planArterials} from './cartovox-city-arterials.js';
+import {planArterials,MORE_BRIDGES_FROM,BRIDGE_SPACING_M} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay,siteName} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
@@ -648,8 +648,12 @@ export function planCity(raw){
  const harbours=planHarbours(field,grid,foot,population);
  // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
  const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;
- // The crossings a river city may bridge again past its first bridge (planArterials).
- const crossings=population>=50000&&field.water.some(b=>b.kind==='river'||b.kind==='canal')?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],spacing:500}):[];
+ // The crossings a river city may bridge again past its first bridge (planArterials):
+ // over its main river, the widest river or canal within the city's reach, so a stream
+ // or a notch in a bank never takes a bridge a city on both banks of its river needs.
+ const mainRiver=population>=MORE_BRIDGES_FROM?field.water.filter(b=>riverWidth(b)>0&&waterReach(b,[0,0])<=radius)
+  .sort((p,q)=>riverWidth(q)-riverWidth(p))[0]:null;
+ const crossings=mainRiver?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],bodies:[mainRiver.id],spacing:60}):[];
  const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
  const quayable=quayCells(field,grid);
  const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayable,relief:kept?.relief});

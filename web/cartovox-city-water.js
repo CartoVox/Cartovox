@@ -89,8 +89,9 @@ function shoreCells(field){
  * cost = span × BRIDGE_COST_PER_M plus the climb onto each bank. Returns
  * [{id, a, b, span, cost, body, kind, landmasses: [la, lb]}], cheapest first.
  */
-export function bridgeSites(field,{maxSpan=MAX_BRIDGE_SPAN_M,spacing=120,kinds=null}={}){
+export function bridgeSites(field,{maxSpan=MAX_BRIDGE_SPAN_M,spacing=120,kinds=null,bodies=null}={}){
  const {cols,rows,cellM}=field,water=field.waterGrid(),{labels}=landmasses(field);
+ const widths=field.water.map(riverWidth);
  // A bridge lands on any dry ground off a cliff: a bank too steep to build on still
  // takes an abutment.
  const cost=field.costGrid(),build=Uint8Array.from(cost,v=>Number.isFinite(v)?1:0);
@@ -98,6 +99,7 @@ export function bridgeSites(field,{maxSpan=MAX_BRIDGE_SPAN_M,spacing=120,kinds=n
  for(const [i,body] of shoreCells(field)){
   const kind=field.water[body].kind;
   if(kinds&&!kinds.includes(kind))continue;
+  if(bodies&&!bodies.includes(field.water[body].id))continue;
   if(!build[i])continue;
   const c=i%cols,r=(i-c)/cols;
   let best=null;
@@ -116,8 +118,9 @@ export function bridgeSites(field,{maxSpan=MAX_BRIDGE_SPAN_M,spacing=120,kinds=n
    if(!best||span<best.span)best={j,span};
   }
   // A river is crossed at least its own width: shorter runs clip the round end of a
-  // line where two rivers meet.
-  if(!best||field.water[body].width_m&&best.span<.8*field.water[body].width_m)continue;
+  // line where two rivers meet, or hop a notch in one bank of a river drawn as a
+  // polygon (a 40,000 city's river offered only 11 m hops, and they filled every slot).
+  if(!best||widths[body]&&best.span<.8*widths[body])continue;
   const la=labels[i],lb=labels[best.j];
   if(la===lb&&kind!=='river'&&kind!=='canal')continue;
   const a=field.centre(c,r),b=field.centre(best.j%cols,Math.floor(best.j/cols));
@@ -132,6 +135,20 @@ export function bridgeSites(field,{maxSpan=MAX_BRIDGE_SPAN_M,spacing=120,kinds=n
   kept.push({id:`bridge-${kept.length+1}`,...site});
  }
  return kept;
+}
+
+/**
+ * A river's or canal's width in metres: its own, or for one drawn as a polygon its mean
+ * width (twice its area over its outline). 0 for standing water and short scraps.
+ */
+export function riverWidth(body){
+ if(body.kind!=='river'&&body.kind!=='canal')return 0;
+ if(Number.isFinite(body.width_m))return body.width_m;
+ const ring=body.polygon;
+ if(!ring||ring.length<3)return 0;
+ let twice=0,length=0;
+ for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];twice+=a[0]*b[1]-b[0]*a[1];length+=Det.hypot(b[0]-a[0],b[1]-a[1]);}
+ return length>0?Math.abs(twice)/length:0;
 }
 
 /** The level of a standing body: its own, the sea's datum, or its lowest shore. */

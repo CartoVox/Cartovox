@@ -10,6 +10,7 @@
  */
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
+import {BRIDGE_COST_PER_M} from './cartovox-city-water.js';
 
 /** Road classes, as the chunk's `streets.class` names them, and their widths in metres.
     A high road is twelve metres between the house fronts, a medieval high street's width:
@@ -62,6 +63,9 @@ function pathToRoot(pred,i){
 
 /** Two high-road bridges over one channel stand at least this far apart, side to side. */
 export const BRIDGE_GAP_M=250;
+/** A city on both banks of its river of this many people or more has a bridge for about
+    every MORE_BRIDGES_FROM people, each at least BRIDGE_SPACING_M from another. */
+export const MORE_BRIDGES_FROM=20000,BRIDGE_SPACING_M=450;
 
 /*
  * Whether the crossing a→b is a near twin of one of `spans` (bridges already laid, each
@@ -273,10 +277,11 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  }
  // A river city has more than the one bridge its roads all came back over: the high
  // roads ran from the whole far bank to the bridge the growth first found, and a city of
- // 50,000 astride a river had one bridge. One more for about every 25,000 people (up to
- // six), at the cheapest crossings (`crossings`, cartovox-city-water.js bridgeSites) with
- // the city on both banks, at least 500 m from another bridge, each with a road on from
- // either landing to the high roads on its own bank.
+ // 40,000 astride a river had one bridge. One more for about every 20,000 people (up to
+ // six), over its main river (`crossings`, cartovox-city-water.js bridgeSites) where the
+ // city stands on both banks, the crossings nearest the centre first, each at least
+ // BRIDGE_SPACING_M from another bridge, with a road on from either landing to the high
+ // roads on its own bank.
  if(!keep&&crossings.length){
   const network=new Set([root,...used.keys(),...used.values()]);
   // From a cell to the network over its own bank: its way back to the centre, cut where it
@@ -285,14 +290,42 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const chain=[i];let at=i;
    while(!network.has(at)){
     const next=tree.pred[at];
-    if(next<0||tree.bridge.get(at)?.from===next||chain.length>600)return null;
+    if(next<0||tree.bridge.get(at)?.from===next||chain.length>600)return toBank(i);
     chain.push(next);at=next;
    }
    return chain;
   };
-  const far=(p,q)=>Det.hypot(p[0]-q[0],p[1]-q[1])>=500;
-  let more=Math.min(6,Math.floor(population/25000));
-  for(const site of crossings){
+  // Failing that (the way back crosses the river at the first bridge), the shortest way
+  // over its own bank to a high road on that bank, within 1.5 km.
+  const toBank=from=>{
+   const {cols}=grid,start=cellCentre(grid,from),pred=new Map([[from,-1]]),queue=[from];
+   for(let k=0;k<queue.length;k++){
+    const i=queue[k];
+    if(network.has(i)){
+     const way=[i];
+     while(pred.get(way.at(-1))>=0)way.push(pred.get(way.at(-1)));
+     return way.reverse();
+    }
+    const c=i%cols;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+     const cc=c+dx,rr=(i-c)/cols+dy;
+     if(cc<0||rr<0||cc>=cols||rr>=grid.rows)continue;
+     const j=rr*cols+cc;
+     if(pred.has(j)||grid.water[j]||!foot.inside[j])continue;
+     const q=cellCentre(grid,j);
+     if(Det.hypot(q[0]-start[0],q[1]-start[1])>1500)continue;
+     pred.set(j,i);queue.push(j);
+    }
+   }
+   return null;
+  };
+  const far=(p,q)=>Det.hypot(p[0]-q[0],p[1]-q[1])>=BRIDGE_SPACING_M;
+  let more=Math.min(6,Math.floor(population/MORE_BRIDGES_FROM));
+  // Nearest the centre first, a span 20 m longer than another's (or a climb onto a
+  // higher bank) counting as 80 m further out.
+  const score=site=>Det.hypot((site.a[0]+site.b[0])/2-centre[0],(site.a[1]+site.b[1])/2-centre[1])+4*site.cost/BRIDGE_COST_PER_M;
+  const order=crossings.map(site=>({site,d:score(site)})).sort((p,q)=>p.d-q.d).map(x=>x.site);
+  for(const site of order){
    if(more<=0)break;
    const ia=cellOf(grid,site.a),ib=cellOf(grid,site.b);
    if(ia<0||ib<0||!foot.inside[ia]||!foot.inside[ib])continue;

@@ -368,9 +368,28 @@ out({bridges:bridges.length,gap:Math.min(...bridges.flatMap((b,i)=>bridges.filte
  people:g.header.population.placed});
 """, timeout=300)
     # A city of 50,000 astride a river had one bridge, every road from the far bank
-    # brought back to it; now one more for about every 25,000 people, far apart.
-    assert result['bridges'] >= 2 and result['gap'] >= 500, result
+    # brought back to it; now one more for about every 20,000 people, far apart.
+    assert result['bridges'] >= 3 and result['gap'] >= 450, result
     assert result['people'] >= 45000, result
+
+
+def test_a_river_city_of_40000_bridges_its_main_river_with_roads_into_both_banks():
+    result = run("""
+const art=await import('./web/cartovox-city-arterials.js');
+const input=inputFor(40000,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:100,riverWidthM:40}});
+const p=plan.planCity(input),net=p.districts.find(d=>d.district==='arterials').network;
+const bridges=net.filter(l=>l.kind==='bridge'),radials=net.filter(l=>l.kind==='radial');
+const meets=q=>radials.some(r=>[r.points[0],r.points.at(-1)].some(e=>Math.hypot(e[0]-q[0],e[1]-q[1])<1));
+out({spans:bridges.map(b=>Math.round(Math.hypot(b.points[1][0]-b.points[0][0],b.points[1][1]-b.points[0][1]))),
+ roads:bridges.map(b=>meets(b.points[0])&&meets(b.points.at(-1))),
+ gap:Math.min(...bridges.flatMap((b,i)=>bridges.filter((_,j)=>j>i).map(c=>Math.hypot(b.points[0][0]-c.points[0][0],b.points[0][1]-c.points[0][1])))),
+ spacing:art.BRIDGE_SPACING_M});
+""", timeout=300)
+    # It had one bridge: its crossing search found only 11 m hops over notches in one bank
+    # of its 40 m river, and they filled every slot. Now its crossings span the river,
+    # three bridges for 40,000 people, spaced along it, each with a road on into either bank.
+    assert len(result['spans']) >= 3 and min(result['spans']) >= 30, result
+    assert all(result['roads']) and result['gap'] >= result['spacing'], result
 
 
 def test_no_two_high_road_bridges_cross_one_channel_side_by_side():
