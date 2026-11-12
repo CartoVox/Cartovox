@@ -2232,6 +2232,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   :where(body.world-workspace-ready) #tab-studio
     .studio-layout[data-world-pinned] #map-viewport > :is(
       #cell-inspector,
+      #lore-overlay-panel,
       #lore-feature-card,
       #deposits-panel,
       #region-explorer,

@@ -270,7 +270,8 @@
       function clearPanels() {
         if (typeof win.clearRightEdge === 'function') {
           win.clearRightEdge({ persist: false, keepPinned: true });
-          if (panelIsOpen('lore-overlay-panel')) {
+          if (panelIsOpen('lore-overlay-panel')
+              && pinnedPanel() !== 'lore-overlay-panel') {
             const close = node('btn-close-lore-overlay');
             if (close) close.click();
             else node('lore-overlay-panel')?.classList.add('hidden');

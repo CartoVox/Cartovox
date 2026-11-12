@@ -65,9 +65,13 @@
     ]);
     /* One contextual tool panel at a time; a pinned one stays open beside
        the next for comparison. The Map layers drawer is a mode, not a tool,
-       so it is not pinned. */
-    const PINNABLE_PANELS = new Set(
-      WORLD_PANEL_ZONES.right.filter(id => id !== MAP_LIBRARY_ID));
+       so it is not pinned. Landmarks & routes is a tool like the others,
+       though it lives in its own zone: it alone had no Keep open (fresh-eyes
+       walk, Delta V16). */
+    const PINNABLE_PANELS = new Set([
+      ...WORLD_PANEL_ZONES.left,
+      ...WORLD_PANEL_ZONES.right.filter(id => id !== MAP_LIBRARY_ID),
+    ]);
 
     function create(context = {}) {
       const doc = context.document || {};
