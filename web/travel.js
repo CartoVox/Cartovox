@@ -1836,12 +1836,17 @@
         <p class="travel-estimate-note">${escapeHtml(t('Each leg is solved as its own journey and sets out the day the last rest ends. Explore departure weather for conditions along the way.'))}</p>`;
       if (el.overview) el.overview.hidden = false;
       desk?.shown();
-      const legRows = result.legs.map(leg => `<tr>
-          <td><span class="travel-leg-swatch" style="--travel-leg-colour:${escapeHtml(leg.colour)}"></span>${escapeHtml(t('Leg {leg}', { leg: leg.index + 1 }))}</td>
-          <td>${escapeHtml(leg.start.name)} → ${escapeHtml(leg.end.name)}</td><td>${escapeHtml(t(leg.mode_label))}</td>
-          <td class="society-num">${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</td>
-          <td class="society-num">${escapeHtml(daysText(leg.travel_days))}</td>
-          <td class="society-num">${leg.rest_days ? escapeHtml(t('rest {days}', { days: leg.rest_days })) : ''}</td></tr>`).join('');
+      // Two columns, the leg's figures on a line under its stops: six
+      // columns in the report's width broke "Leg 1" over three lines
+      // (fresh-eyes walk, Delta V16).
+      const legRows = result.legs.map(leg => {
+        const figures = [t(leg.mode_label), displayUnit('distance-km', leg.distance_km, 0), daysText(leg.travel_days),
+          ...(leg.rest_days ? [t('rest {days}', { days: leg.rest_days })] : [])];
+        return `<tr>
+          <td class="travel-leg-name"><span class="travel-leg-swatch" style="--travel-leg-colour:${escapeHtml(leg.colour)}"></span>${escapeHtml(t('Leg {leg}', { leg: leg.index + 1 }))}</td>
+          <td><span class="travel-leg-stops">${escapeHtml(leg.start.name)} → ${escapeHtml(leg.end.name)}</span>
+            <span class="travel-leg-figures">${figures.map(escapeHtml).join(' · ')}</span></td></tr>`;
+      }).join('');
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section travel-itinerary-legs" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
           <span class="eyebrow" data-i18n="Legs of the journey">Legs of the journey</span>

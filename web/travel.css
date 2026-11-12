@@ -88,6 +88,9 @@
 #app .travel-journal-day.is-rest span { color: var(--ink-3); }
 #app .travel-itinerary-legs { display: grid; gap: var(--space-2); }
 #app .travel-itinerary-legs [data-travel-itinerary-md] { justify-self: start; }
+#app .travel-itinerary-legs .travel-leg-name { white-space: nowrap; }
+#app .travel-itinerary-legs :is(.travel-leg-stops, .travel-leg-figures) { display: block; overflow-wrap: anywhere; }
+#app .travel-itinerary-legs .travel-leg-figures { color: var(--ink-3); font-size: var(--text-xs); }
 
 /* The journey desk: the route map is the page, under one bar of viewing
    controls; the result is a column beside it. Before a journey there is no
