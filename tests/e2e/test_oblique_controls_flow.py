@@ -89,7 +89,8 @@ def test_oblique_controls_preview_download_reset_and_return(atlas_page, tmp_path
     expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
     page.locator('#oblique-map').click()
     expect(dialog).to_be_hidden()
-    expect(page.locator('#active-map-view-title')).to_contain_text('oblique')
+    # dc838d17b names the shown sheet a tilted view, not an oblique.
+    expect(page.locator('#active-map-view-title')).to_contain_text('tilted view')
     assert {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in originals} == before
 
 
