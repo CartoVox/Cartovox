@@ -77,7 +77,7 @@ KIND_LABELS = {
     "distance": "Journey time", "distance-claim": "Distance", "realm": "Wrong realm",
     "kind": "Wrong kind", "renamed": "Old name", "removed-place": "Removed place",
     "festival": "Festival day", "fact": "Character fact", "variant": "Spelling variant",
-    "thread": "Setup and payoff",
+    "thread": "Setup and payoff", "lookalike": "Look-alike names",
 }
 #: The words a line of canon uses about a kind of finding (see ``canon.py``);
 #: kinds not listed are settled by a line saying the words the book quotes.
@@ -303,6 +303,114 @@ def variant_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
                 world=f"The book writes {meant} {times}.",
                 confidence="high" if uses == 1 and common >= 5 else "low",
                 subjects=[word, meant], claims=()))
+    return issues
+
+
+#: Titles a character page may put before a given name ("Lady Kaela Vane").
+_TITLES = frozenset("""
+lord lady sir dame king queen prince princess duke duchess count countess baron baroness
+master mistress captain father mother brother sister saint high
+""".split())
+#: Given names shorter than this are left alone: "Ana" and "Ava" are short
+#: enough for a reader to tell apart by sight.
+MIN_LOOKALIKE_LETTERS = 4
+_LINK_TEXT = re.compile(r"!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
+
+
+def given_name(name: str) -> str:
+    """The first word of a character's name past any title: what the
+    prose calls them most and what a reader confuses."""
+    for word in _WORD.findall(str(name or "")):
+        if word.casefold() not in _TITLES:
+            return _bare(word)
+    return ""
+
+
+def names_look_alike(a: str, b: str) -> bool:
+    """Two given names a reader may take for one another: the same first
+    letter and either a long shared opening ("Kaela", "Kaelin"), one slip
+    apart ("Arin", "Aron"), or a shared opening and ending ("Maren",
+    "Marten"). The advice every writing forum gives: give the cast
+    different first letters and shapes."""
+    a, b = a.casefold(), b.casefold()
+    if a == b or min(len(a), len(b)) < MIN_LOOKALIKE_LETTERS or a[0] != b[0]:
+        return False
+    prefix = 0
+    for left, right in zip(a, b):
+        if left != right:
+            break
+        prefix += 1
+    if prefix >= 4:
+        return True
+    if prefix >= 3 and a[-2:] == b[-2:]:
+        return True
+    limit = _allowed(min(len(a), len(b)))
+    return edit_distance(a, b, limit) <= limit
+
+
+def cast_lookalikes(people: Mapping[str, Mapping[str, Any]], others: Iterable[str]) -> list[tuple[str, str]]:
+    """Pairs of the book's characters whose given names look alike.
+
+    ``people`` are the character pages by folded name and alias (each alias
+    maps to the same row, so one person's names never pair with each
+    other); ``others`` are the scenes' viewpoints and characters, which
+    may have no page."""
+    owners: dict[str, set[Any]] = {}
+    shown: dict[str, str] = {}
+    for alias, row in people.items():
+        for name in (row.get("name"), alias):
+            given = given_name(str(name or ""))
+            if given:
+                owners.setdefault(given.casefold(), set()).add(id(row))
+                shown.setdefault(given.casefold(), given if given[:1].isupper() else given.title())
+    for name in others:
+        given = given_name(name)
+        if given and given.casefold() not in owners:
+            owners[given.casefold()] = {("scene", given.casefold())}
+            shown[given.casefold()] = given
+    folded = sorted(owners)
+    pairs = []
+    for index, a in enumerate(folded):
+        for b in folded[index + 1:]:
+            if owners[a] & owners[b] or not names_look_alike(a, b):
+                continue
+            pairs.append((shown[a], shown[b]))
+    return pairs
+
+
+def lookalike_issues(segments: list[dict[str, Any]], labels: Mapping[str, str], chapter: str,
+                     pairs: list[tuple[str, str]], seen: dict[str, str],
+                     said: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    """Each look-alike pair once in the book, at the scene where the
+    second of the two names first appears. ``seen`` (name to the chapter
+    it first appears in) and ``said`` carry over from chapter to chapter;
+    linked names count, as the reader sees them."""
+    issues: list[dict[str, Any]] = []
+    if not pairs:
+        return issues
+    partners: dict[str, list[str]] = {}
+    for a, b in pairs:
+        partners.setdefault(a, []).append(b)
+        partners.setdefault(b, []).append(a)
+    patterns = {name: re.compile(rf"(?<![^\W\d_]){re.escape(name)}(?![^\W\d_])") for name in partners}
+    for segment in segments:
+        text = _LINK_TEXT.sub(lambda m: m.group(2) or m.group(1), _COMMENT.sub(" ", str(segment["text"] or "")))
+        found = sorted((match.start(), match.end(), name) for name, pattern in patterns.items()
+                       if name not in seen for match in [pattern.search(text)] if match)
+        for start, end, name in found:
+            for other in partners[name]:
+                key = tuple(sorted((name, other)))
+                if other not in seen or key in said:
+                    continue
+                said.add(key)
+                issues.append(finding(
+                    segment["id"], labels.get(segment["id"], ""), "lookalike",
+                    f"brings in {name} while {other} is already in the story; the two names look alike "
+                    "and a reader may mix them up.",
+                    quote=name, excerpt=excerpt(text, start, end),
+                    world=f"{other} first appears in {seen[other]}.", confidence="low",
+                    subjects=[name, other], claims=()))
+            seen[name] = chapter
     return issues
 
 

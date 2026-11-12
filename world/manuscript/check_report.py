@@ -174,6 +174,12 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                 facts.realm_by_name.setdefault(claims._bare_the(name).casefold(), fid)
     book_people = set(people)
     book_people.update(str(scene.get("pov") or "").strip() for scenes in scene_lists.values() for scene in scenes)
+    # Characters whose given names look alike, read once for the book; each
+    # pair is reported where the second of them first appears.
+    scene_cast = [str(name) for scenes in scene_lists.values() for scene in scenes
+                  for name in [scene.get("pov"), *(scene.get("characters") or [])] if name]
+    lookalike_pairs, lookalike_error = _read(lambda: prose.cast_lookalikes(people or {}, scene_cast), [])
+    lookalike_seen, lookalike_said = {}, set()
     readings['history_states'] = history_states
     route_reader = RouteReader(world_dir, world)
     # Character facts the earlier books of the series leave standing.
@@ -272,6 +278,10 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         issues += coverage.run("variants", 1 if text_error else passages,
             lambda: prose.variant_issues(segments, labels, shared["names"], shared["book_names"], shared["name_counts"]),
             blocked=text_error or index_error or shared_error or targets_error, default=[])
+        issues += coverage.run("lookalikes", 1 if text_error else passages if lookalike_pairs else 0,
+            lambda: prose.lookalike_issues(segments, labels, row["title"], lookalike_pairs,
+                                           lookalike_seen, lookalike_said),
+            blocked=text_error or people_error or lookalike_error, default=[])
         journeys, last_place = coverage.run("journeys", 1 if text_error else passages,
             lambda: prose.journey_issues(scenes, segments, labels, entries, radius_km, month_days, last_place,
                                         reader=route_reader, previous_scenes=readings['journey_previous']),
