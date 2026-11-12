@@ -23,6 +23,9 @@ export const ARTERIAL_CLASS={high:{cls:'royal',width:12},avenue:{cls:'main',widt
 export const WALL_M=5;
 /** The way along a wall: a main street's nine metres beside it, the wall's ground with it. */
 const RING_M=9;
+/* The least mean width (twice the area over the length of its cell outline) of ground a
+   wall is built round, metres. */
+const WALL_MIN_WIDTH_M=60;
 
 function hash32(text){
  let h=0x811c9dc5;
@@ -365,17 +368,28 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   :eras.slice(0,-1).filter(era=>era.walled).map(era=>({id:`w-${era.id}`,era:era.id,circuit:'auto',gates:'auto'}));
  for(const wall of wallIntent){
   const k=eras.findIndex(era=>era.id===wall.era);
-  let rings=[];
+  let rings=[],thin=[];
   if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
   else if(k>=0){
    const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
    const union=cells.filter(member);
    const loops=traceLoops(grid,member,union).filter(loop=>loopArea(loop)>=40000);
    rings=loops.map(loop=>smoothLoop(loop,grid.cell));
+   // A walled town is a town, not a strip: round ground whose mean width is under
+   // WALL_MIN_WIDTH_M (an old town strung along a canyon's floor) the way round it is a
+   // street, and no wall stands on it. A canyon town's wall ran up one side of its high
+   // road and back down the other 30 m off, enclosing the road and none of the houses.
+   thin=loops.map(loop=>2*loopArea(loop)/Math.max(1,lineLength([...loop,loop[0]]))<WALL_MIN_WIDTH_M);
   }
   rings.forEach((ring,n)=>{
    const id=rings.length>1?`${wall.id}-${n+1}`:String(wall.id);
    const roadId=`ring-${id}`;
+   if(thin[n]){
+    // As wide as the way along the wall would have been, so the town round it is planned
+    // the same.
+    lines.push({id:roadId,points:[...ring,ring[0]],class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring'});
+    return;
+   }
    // Where an older wall already stands along this circuit (both follow the same cliff
    // or shore), the newer wall joins it there rather than running beside it; along a
    // sea or lake shore the water is the defence, and the quays stand there instead.
