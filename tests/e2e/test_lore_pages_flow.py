@@ -105,6 +105,12 @@ def test_a_page_says_what_the_rebuild_changed_under_it(atlas_page):
     expect(changes).to_contain_text(f"Old Brine is now called {town['name']}")
     changes.get_by_role("button", name=town["name"], exact=True).click()
     expect(page.locator(".gazetteer-article h3")).to_have_text(town["name"])
+    # Read and put away: the note leaves this page until the next rebuild.
+    open_compendium_section(page, "lore")
+    entry.get_by_role("button", name="Dismiss the changes noted on The Harbour Guild", exact=True).click()
+    expect(entry.locator(".lore-entry-changes")).to_have_count(0)
+    from world.rebuild_follow import dismissed_lore_changes
+    assert dismissed_lore_changes(str(world)) == {"lore:note:harbour"}
 
 
 def test_a_written_page_takes_a_picture_and_a_pdf(atlas_page):
