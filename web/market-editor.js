@@ -157,19 +157,31 @@
      the town itself and carried inland (carried_inland), or at none
      (unlanded_catch) -- and '' for any other specialty. */
   const NOT_TRADED = 'not traded: no market is within reach of its town by recorded route';
-  function catchNote(item, markets) {
+  const ENGLISH_CATCH = {
+    notTraded: () => NOT_TRADED,
+    carried: town => `landed at ${town} and carried inland`,
+    landed: market => `landed at ${market}`,
+  };
+  /* The same notes as the editor shows them, in the reader's language: the
+     English above stays the words every output shares. */
+  const SAID_CATCH = {
+    notTraded: () => t('not traded: no market is within reach of its town by recorded route'),
+    carried: town => t('landed at {town} and carried inland', {town}),
+    landed: market => t('landed at {market}', {market}),
+  };
+  function catchNote(item, markets, words = ENGLISH_CATCH) {
     const town = String(item?.settlement || ''), good = item?.good;
     const rows = markets || [];
     const holds = (row, field) => Object.prototype.hasOwnProperty.call(row?.[field] || {}, town);
     const unlanded = rows.find(row => holds(row, 'unlanded_catch'));
-    if ((unlanded?.unlanded_catch[town] || []).includes(good)) return NOT_TRADED;
+    if ((unlanded?.unlanded_catch[town] || []).includes(good)) return words.notTraded();
     const carried = rows.find(row => holds(row, 'carried_inland'));
     if ((carried?.carried_inland[town] || []).includes(good)) {
-      return `landed at ${String(item?.settlement_name || town)} and carried inland`;
+      return words.carried(String(item?.settlement_name || town));
     }
     const landing = rows.find(row => holds(row, 'landing_paths'));
     const caught = ((landing?.goods_evidence || {})[good] || []).some(entry => entry?.settlement === town);
-    return landing && caught ? `landed at ${landing.name}` : '';
+    return landing && caught ? words.landed(landing.name) : '';
   }
 
   /* ``own``: the world's own goods (lore.own_goods, world/deposit_edits.py). */
@@ -308,7 +320,7 @@
       const markets = lore()?.markets || [];
       return `<ul class="le-market-known" aria-label="${escapeHtml(t('What the towns of {name} are known for', {name: row.name}))}">${items
         .map(item => {
-          const caught = catchNote(item, markets);
+          const caught = catchNote(item, markets, SAID_CATCH);
           return `<li data-specialty="${escapeHtml(item.good)}"><strong>${escapeHtml(item.name || '')}</strong>${caught
             ? ` <span class="le-market-meta" data-specialty-catch>(${escapeHtml(caught)})</span>` : ''}${item.description
             ? ` <span class="le-market-meta">— ${escapeHtml(item.description)}</span>` : ''}</li>`;
@@ -329,7 +341,7 @@
       const fields = node('le-specialty-fields'), entry = townDrafts[currentTown] || {};
       if (!currentTown) { fields.innerHTML = '<p class="side-note" data-i18n="No settlements are recorded.">No settlements are recorded.</p>'; return; }
       const generated = (lore()?.markets || []).flatMap(row => row.specialties || []).find(item => item.settlement === currentTown);
-      const caught = generated ? catchNote(generated, lore()?.markets || []) : '';
+      const caught = generated ? catchNote(generated, lore()?.markets || [], SAID_CATCH) : '';
       fields.innerHTML = `<p class="side-note">${escapeHtml(t('Generated suggestion: {name}', {name: generated?.name || t('None recorded')}))}${caught ? ` (${escapeHtml(caught)})` : ''}</p>
         <label data-i18n="Authored specialty">Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion" data-i18n-attrs="aria-label placeholder"></label>
         <label data-i18n="Description">Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description" data-i18n-attrs="aria-label">${escapeHtml(entry.description || '')}</textarea></label>

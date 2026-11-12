@@ -127,3 +127,20 @@ def test_the_weather_years_days_are_written_in_a_cultures_calendar(earth):
     assert not any(row.get("leap_month") for row in common["dates"])
     with pytest.raises(ValueError):
         cd.solar_year_dates(keeper, earth, 3, [0.0] * (cd.MAX_DATES + 1))
+
+
+def test_a_default_month_name_is_said_in_the_readers_language(earth):
+    # "Leap month" is the app's word when the author named none: the date's
+    # English is as before, and its message says it in another language.
+    from world.ui_text import say
+    keeper = cd.normalise(lunisolar(name=""), earth)
+    assert keeper["intercalation"]["leap_month"]["name"] == "Leap month"
+    third = cd.civil_year_start(keeper, earth, 2)
+    date = cd.civil_date(keeper, earth, third + 6 * earth["month"]["synodic_days"] + 2)
+    assert date["text"] == "3 Leap month, 3 AC" and date["i18n"]["text"]["values"]["month"]["key"] == "Leap month"
+    assert say(date["text"], "de") == "3 Schaltmonat, 3 AC"
+    days = [index * earth["year"]["days"] / 12 for index in range(12)]
+    assert any("i18n" in row for row in cd.solar_year_dates(keeper, earth, 3, days)["dates"])
+    # An author's own name is theirs, with no message beside it.
+    named = cd.civil_date(cd.normalise(lunisolar(), earth), earth, third + 6 * earth["month"]["synodic_days"] + 2)
+    assert named["month_name"] == "Greymoon" and "i18n" not in named

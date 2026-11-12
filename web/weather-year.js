@@ -448,8 +448,9 @@
         const design = chosenCalendar();
         const dates = year.index?.dates || [];
         year.civil = null;
+        year.civilEvents = null;
         showCalendarYear();
-        if (!design || !dates.length) { renderDate(); return; }
+        if (!design || !dates.length) { renderDate(); renderLog(); return; }
         const worldId = year.worldId;
         const wanted = Number(node('weather-year-calendar-year')?.value);
         const params = new URLSearchParams({ calendar: String(design.id),
@@ -468,6 +469,46 @@
           year.civil = { error: error.message };
         }
         renderDate();
+        loadEventDates();
+      }
+
+      /* Every storm's, spell's, berg's and bloom's first day, as the chosen
+         calendar writes it in the same year as the steps, for the log. */
+      function eventStarts() {
+        const data = year.events;
+        if (!data) return [];
+        const rows = [...(data.events || []), ...(data.extremes?.events || []), ...(data.extremes?.weakenings || []),
+          ...(data.ice?.icebergs || []), ...(data.blooms?.events || [])];
+        return [...new Set(rows.map(row => Number(row.start_day)).filter(Number.isFinite))].slice(0, 400);
+      }
+
+      async function loadEventDates() {
+        const design = chosenCalendar();
+        const days = eventStarts();
+        year.civilEvents = null;
+        if (!design || !days.length || !year.civil?.dates) { renderLog(); return; }
+        const worldId = year.worldId;
+        const params = new URLSearchParams({ calendar: String(design.id), year: String(year.civil.year),
+          days: days.map(String).join(',') });
+        const ticket = (year.civilEventsTicket || 0) + 1;
+        year.civilEventsTicket = ticket;
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/calendars/dates?${params}`);
+          const data = await response.json();
+          if (ticket !== year.civilEventsTicket || worldId !== year.worldId || !response.ok) return;
+          year.civilEvents = new Map(days.map((day, index) => [day, data.dates?.[index]]));
+        } catch (_error) {
+          return;
+        } finally {
+          if (ticket === year.civilEventsTicket) renderLog();
+        }
+      }
+
+      /* An event's first day: in the chosen calendar when it has one,
+         else the world's own date. */
+      function eventDate(event) {
+        const civil = year.civilEvents?.get(Number(event.start_day));
+        return civil ? say(civil.i18n?.text, civil.text) : say(event.i18n?.date, event.date);
       }
 
       // ---- the saved weather sheet ----------------------------------------
@@ -619,6 +660,8 @@
           renderSummary();
           renderLog();
           drawStorms();
+          // The new events' first days in the chosen calendar, if one is chosen.
+          if (year.civil?.dates) loadEventDates();
         }
       }
 
@@ -1321,7 +1364,7 @@
             ? (landfalls === 1 ? t('1 landfall') : t('{count} landfalls', { count: landfalls })) + tide
             : t('stays at sea');
           const gust = event.peak_gust ? `, ${t('gusts {gust} m/s', { gust: event.peak_gust })}` : '';
-          const line = [stormCategoryWord(event.category), say(event.i18n?.date, event.date),
+          const line = [stormCategoryWord(event.category), eventDate(event),
             `${t('{days} days, peak {wind} m/s', { days: event.days, wind: event.peak_wind })}${gust}, ${where}`].join(' · ');
           return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
@@ -1353,10 +1396,10 @@
             : t('{count} heatwaves, the hottest up to {temperature} °C', { count: heat.length, temperature: hottest.peak_c });
           rows.push(`<li>${swatch(SPELL_COLOURS.heatwave)}`
             + `<button type="button" data-event-id="${escapeHtml(hottest.id)}">${escapeHtml(t('Heatwave'))}</button>`
-            + `<span class="side-note">${escapeHtml([say(hottest.i18n?.date, hottest.date), line].join(' · '))}</span></li>`);
+            + `<span class="side-note">${escapeHtml([eventDate(hottest), line].join(' · '))}</span></li>`);
         }
         spells.filter(event => event.kind === 'cold_snap').slice(0, 6).forEach(event => {
-          const line = [say(event.i18n?.date, event.date),
+          const line = [eventDate(event),
             t('{days} days, down to {temperature} °C', { days: event.days, temperature: event.low_c })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(t('Cold snap'))}</button>`
@@ -1365,7 +1408,7 @@
         (extremes.weakenings || []).filter(event => (event.steps || []).includes(year.step)).forEach(event => {
           const what = event.major ? t('Polar vortex breaks down (sudden warming)') : t('Polar vortex weakens');
           rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}<span class="side-note">`
-            + `${escapeHtml([say(event.i18n?.date, event.date), what].join(' · '))}</span></li>`);
+            + `${escapeHtml([eventDate(event), what].join(' · '))}</span></li>`);
         });
         const vortex = vortexLine((extremes.vortex || [])[year.step]);
         if (vortex) rows.push(`<li><span class="side-note">${escapeHtml(vortex)}</span></li>`);
@@ -1396,7 +1439,7 @@
               : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: largest.length_m }))}</span></li>`);
         }
         (data.blooms?.events || []).filter(event => (event.steps || []).includes(year.step)).slice(0, 6).forEach(event => {
-          const line = [say(event.i18n?.date, event.date),
+          const line = [eventDate(event),
             t('{days} days', { days: Math.round(event.days) })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS[event.toxic ? 'toxic_bloom' : 'bloom'])}`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.toxic ? t('Bloom with a toxic risk') : t('Plankton bloom'))}</button>`
@@ -1736,7 +1779,7 @@
         // In a culture's calendar its date leads, with its festivals and
         // the world's own day after it.
         const parts = civil
-          ? [`<strong>${escapeHtml(civil.long || civil.text)}</strong>`,
+          ? [`<strong>${escapeHtml(civil.long ? say(civil.i18n?.long, civil.long) : say(civil.i18n?.text, civil.text))}</strong>`,
             ...(civil.leap_month ? [escapeHtml(t('leap month'))] : []),
             ...(civil.festivals || []).map(name => escapeHtml(name)),
             escapeHtml(say(date.i18n?.label, date.label))]

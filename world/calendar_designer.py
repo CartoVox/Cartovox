@@ -224,10 +224,11 @@ def civil_date(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
         out["leap_year"] = leap_year
     if in_leap_month:
         out.update(month_index=None, leap_month=True, day_of_month=int(day - opens) + 1,
-                   month_name=leap["name"])
+                   month_name=_default_word(leap["name"]))
     elif index >= count and shape["rule"] == "outside_days" and not leap:
         out.update(month_index=None, day_of_month=int(day - count * length) + 1,
-                   month_name=_text((design.get("intercalation") or {}).get("name"), 60) or "Days outside")
+                   month_name=_default_word(_text((design.get("intercalation") or {}).get("name"), 60)
+                                            or "Days outside"))
     else:
         index = min(index, count - 1)
         out.update(month_index=index, day_of_month=int(day - index * length) + 1,
@@ -244,10 +245,32 @@ def civil_date(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
     short = str(era.get("short") or "").strip()
     out["text"] = f"{out['day_of_month']} {out['month_name']}, {year_number}" + (f" {short}" if short else "")
     out["long"] = (f"{out['weekday']}, " if out.get("weekday") else "") + out["text"]
+    if isinstance(out["month_name"], Text):
+        # A default name ("Days outside", "Leap month") is the app's word,
+        # not the author's: the date is said with it in the reader's
+        # language from the message saved beside it. English is unchanged.
+        out["text"] = Text("{day} {month}, {year}", day=out["day_of_month"], month=out["month_name"],
+                           year=year_number) if not short else \
+            Text("{day} {month}, {year} {era}", day=out["day_of_month"], month=out["month_name"],
+                 year=year_number, era=short)
+        if out.get("weekday"):
+            out["long"] = Text("{weekday}, {date}", weekday=out["weekday"], date=out["text"])
+        else:
+            out["long"] = out["text"]
+        out["i18n"] = messages(out, ("text", "long", "month_name"))
     feasts = [] if in_leap_month else festivals_on(design, world_calendar, day)
     if feasts:
         out["festivals"] = [row["name"] for row in feasts]
     return out
+
+
+def _default_word(name: str) -> str:
+    """A month name that is the app's default, as its message; any other as written."""
+    if name == "Days outside":
+        return Text("Days outside")
+    if name == "Leap month":
+        return Text("Leap month")
+    return name
 
 
 def _month_name(months: Sequence[Mapping[str, Any]], index: int) -> str:
@@ -963,7 +986,7 @@ def solar_year_dates(design: Mapping[str, Any], world_calendar: Mapping[str, Any
     # The solar year that starts nearest the civil year, so most of it is
     # written in that civil year.
     solar_start = round(begins / solar_days) * solar_days if solar_days > 0 else 0.0
-    keep = ("text", "long", "year", "month_name", "day_of_month", "leap_year", "leap_month", "festivals")
+    keep = ("text", "long", "year", "month_name", "day_of_month", "leap_year", "leap_month", "festivals", "i18n")
     out = []
     for day in days:
         date = civil_date(design, world_calendar, solar_start + float(day))

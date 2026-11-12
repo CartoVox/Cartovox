@@ -729,7 +729,7 @@
       const author = !playerMode();
       // A card of its own from the campaign's first day: its heading, the
       // day in the campaign's calendar, then the weather or how to get it.
-      const parts = [`<h3 class="campaign-today-head">${escapeHtml(t('Today'))}<span>${escapeHtml(data.date?.text || data.clock_label || '')}</span></h3>`];
+      const parts = [`<h3 class="campaign-today-head">${escapeHtml(t('Today'))}<span>${escapeHtml((data.date?.text && say(data.date.i18n?.text, data.date.text)) || data.clock_label || '')}</span></h3>`];
       // Whoever is out of rations or water, or nearly, the game master sees first.
       const {out, low} = author ? supplyWarnings(current) : {out: [], low: []};
       if (out.length) parts.push(`<p class="campaign-today-warning">${escapeHtml(t('Out of rations or water: {names}.', {names: out.join(', ')}))}</p>`);
