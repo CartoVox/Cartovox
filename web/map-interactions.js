@@ -42,6 +42,10 @@
        a fixed step per event made a two-finger scroll or a pinch leap.
        A pinch arrives as a ctrl+wheel with deltas a tenth the size.
        Settlement Studio's viewer zooms by the same rule. */
+    /* The zoom from which the plate draws no drop shadow
+       (web/styles.css #map-viewport.is-close-zoom). */
+    const CLOSE_ZOOM = 2;
+
     function wheelZoomFactor(event) {
       const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode === 2 ? 1 : 0.002;
       const exponent = -Number(event.deltaY || 0) * unit * (event.ctrlKey ? 10 : 1);
@@ -70,6 +74,7 @@
       let shownArea = null;
       let lastPlateWidth = 0;
       let letteringZoom = null;
+      let closeMarked = false;
       let turnSyncPending = false;
       /* A gesture moves the picture at most once a frame. Pointer and wheel
          events arrive faster than that (a trackpad sends two or three a
@@ -913,6 +918,15 @@
           state.mapPan.y}px) scale(${state.mapZoom})`;
         const stage = elements.mapContainer || node('map-container');
         if (stage) stage.style.transform = transform;
+        // Zoomed in, the plate's edges are mostly off screen and its drop
+        // shadow is a blur as large as the zoomed plate, redrawn on every
+        // frame of a zoom or pan: at 8x on a Retina screen it held a zoom
+        // to some fifteen frames a second. The stylesheet drops it there.
+        const close = state.mapZoom >= CLOSE_ZOOM;
+        if (close !== closeMarked) {
+          closeMarked = close;
+          node('map-viewport')?.classList?.toggle('is-close-zoom', close);
+        }
         wrap?.render?.();
         // The measuring overlay keeps its own transform: it is laid out at
         // its size on screen (map-measurement.js fitOverlay).

@@ -3763,6 +3763,10 @@ input[type=range]::-moz-range-thumb {
 @supports (font: -apple-system-body) {
   #active-map-img { will-change: transform; }
 }
+/* Zoomed in (map-interactions.js CLOSE_ZOOM), the plate's edges are
+   mostly off screen and its shadow, a blur the size of the zoomed plate,
+   cost a zoom most of its frames. */
+#map-viewport.is-close-zoom #active-map-img { filter: none; }
 #map-viewport.is-key-view > #map-container {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
