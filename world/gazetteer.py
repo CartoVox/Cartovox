@@ -5315,6 +5315,33 @@ def _with_house_arms(world: _World, family: Dict[str, Any]) -> Dict[str, Any]:
     return family
 
 
+def _culture_tongue(world: _World, value: Any) -> str:
+    """The tongue a culture a character page names speaks, "" when the
+    world holds no such culture or it speaks none. The culture is matched
+    by its id, name or demonym; its tongue is its realms' (the realms whose
+    culture it is), else its hearth's realm's, else its naming language
+    read as a tongue's label."""
+    wanted = str(value or "").strip().casefold()
+    if not wanted:
+        return ""
+    culture = next((row for row in world.lore_cultures
+                    if wanted in {str(row.get(key) or "").strip().casefold() for key in ("id", "name", "demonym")}), None)
+    if not culture:
+        return ""
+    languages = world.names.get("languages") or {}
+    for realm_fid, lore in world.lore_realm_by_fid.items():
+        if str(lore.get("culture_id")) == str(culture.get("id")) and languages.get(realm_fid):
+            return str(languages[realm_fid])
+    hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
+    if hearth and languages.get(world.settlement_realms.get(hearth["id"])):
+        return str(languages[world.settlement_realms[hearth["id"]]])
+    spoken = str(culture.get("naming_language") or "").strip().casefold()
+    for key in world.names.get("tongues") or {}:
+        if spoken and spoken in {str(key).casefold(), _tongue_name(world.names, key).casefold()}:
+            return str(key)
+    return ""
+
+
 def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .manuscript.characters import list_characters
     person = next((row for row in list_characters(world.dir) if row["id"] == fid), None)
@@ -5379,6 +5406,9 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     # The tongue and realm the character's page names, as written, so Write's
     # Suggest a name draws names their people would give.
     dossier["naming"] = {key: str(fields.get(key) or "") for key in ("tongue", "realm", "culture")}
+    # A culture is rarely a tongue's label or a realm's name: the world's
+    # culture records say which tongue it speaks.
+    dossier["naming"]["culture_tongue"] = _culture_tongue(world, fields.get("culture"))
     # And the form their pronouns ask for (world/given_forms.py), "" for any.
     from .given_forms import form_from_pronouns
     dossier["naming"]["gender"] = form_from_pronouns(fields.get("pronouns"))

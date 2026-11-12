@@ -384,7 +384,8 @@
 
     /* Which speakers a character's page asks for: its tongue (an id or a
        label), else its realm (an id or a name), else its culture read as
-       either. */
+       either, else the tongue the world's record of that culture speaks
+       (the dossier's culture_tongue, world/gazetteer.py). */
     function speakersFor(catalog, wanted) {
       const fold = value => String(value || '').trim().toLocaleLowerCase();
       for (const value of [wanted.tongue, wanted.realm, wanted.culture].map(fold).filter(Boolean)) {
@@ -393,7 +394,8 @@
         const realm = (catalog?.realms || []).find(row => row.tongue && (fold(row.id) === value || fold(row.name) === value));
         if (realm) return `realm:${realm.id}`;
       }
-      return '';
+      const spoken = (catalog?.tongues || []).find(row => fold(row.id) === fold(wanted.culture_tongue));
+      return spoken && wanted.culture_tongue ? `tongue:${spoken.id}` : '';
     }
 
     function closeNamePicker() {
