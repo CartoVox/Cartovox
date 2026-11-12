@@ -127,6 +127,11 @@ def _journey(atlas_page, worlds, before):
         timeout=60_000)
     record = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()[0]")
     assert record["mode"] == "fold" and record["made_on"]["map"] == "region"
+    # The stroke's line is said once, in the pending list; and an unnamed
+    # region is called by its number in the bar, as in the region list.
+    assert " m on " in page.locator("#continent-sculpt-pending").inner_text()
+    assert " m on " not in page.locator("#continent-sculpt-status").inner_text()
+    assert page.locator("#continent-scope-here").inner_text() != "Region"
     assert record["made_on"]["region"] == rid and record["made_on"]["step"] == sf.step
     cells = np.asarray(record["fold"]["cells"])
     delta = np.asarray(record["fold"]["delta_m"])

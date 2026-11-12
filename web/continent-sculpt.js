@@ -1185,17 +1185,9 @@
         pending.push({ bucket: 'elevation_nudges', record, preview, contours, summary: body.summary,
           picture: changePicture(doc, preview, inks), words: label, ...(twin ? { twin: true } : {}) });
         measured = true;
-        const counts = {
-          fine: grouped(Math.max(body.summary.fine_raised_m, body.summary.fine_lowered_m)),
-          world: grouped(Math.max(body.summary.world_raised_m, body.summary.world_lowered_m), 1),
-          cells: grouped(body.summary.world_cells) };
-        const one = body.summary.world_cells === 1;
-        say(isDisc(open) ? t('{fine} m on the disc when applied', counts)
-          : open.region
-          ? (one ? t('{fine} m on the region; {world} m on 1 world cell when applied', counts)
-            : t('{fine} m on the region; {world} m on {cells} world cells when applied', counts))
-          : (one ? t('{fine} m on the continent; {world} m on 1 world cell when applied', counts)
-            : t('{fine} m on the continent; {world} m on {cells} world cells when applied', counts)));
+        // The stroke's metres are its row in the pending list; said here
+        // too, the panel read the same line twice.
+        say(words(open).staged);
       } catch (error) {
         say(String(error?.message || error));
       } finally {

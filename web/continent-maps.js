@@ -1448,10 +1448,17 @@
       if (stage && !stage.hidden) placePanels();
     }
 
+    /* An unnamed region is called by its number in the region list
+       (world/region_maps.py region_number), as its card there is. */
+    function regionTitle(info) {
+      return info?.name || (Number(info?.number) > 0
+        ? t('Region {number}', { number: info.number }) : t('Region'));
+    }
+
     function syncBar() {
       if (!open) return;
-      el('continent-scope-here').textContent = open.info.name
-        || (open.region ? t('Region') : t('Continent {number}', { number: open.number }));
+      el('continent-scope-here').textContent = open.region ? regionTitle(open.info)
+        : open.info.name || t('Continent {number}', { number: open.number });
       el('continent-find-input')?.setAttribute('placeholder',
         open.region ? t('A name in this region') : t('A name on this continent'));
       const back = el('continent-scope-world');
@@ -2337,8 +2344,8 @@
       const cell = value => (value >= 1 ? `${grouped(value, 1)} km` : `${grouped(value * 1000)} m`);
       return simulated && simulated.cell_km > finest * 1.01
         ? t('{name}: {cell} cells; climate and water are simulated at {climate}, finer relief and coasts are drawn to match', {
-          name: info.name || t('Region'), cell: cell(finest), climate: cell(simulated.cell_km) })
-        : t('{name}: {cell} cells, simulated', { name: info.name || t('Region'), cell: cell(finest) });
+          name: regionTitle(info), cell: cell(finest), climate: cell(simulated.cell_km) })
+        : t('{name}: {cell} cells, simulated', { name: regionTitle(info), cell: cell(finest) });
     }
 
     /* Kilometres per screen pixel at the middle of the view, on the frame:
@@ -4308,7 +4315,7 @@
       const host = el('cell-inspector-body');
       if (!inspector || !host) return;
       const title = el('cell-inspector-title');
-      if (title) title.textContent = t('{name} · fine cell', { name: open?.info?.name || (open?.region ? t('Region') : t('Continent')) });
+      if (title) title.textContent = t('{name} · fine cell', { name: open?.region ? regionTitle(open.info) : open?.info?.name || t('Continent') });
       // On a disc a place is so far from the hub, on a bearing; past the
       // rim is the Edge.
       const where = cell.hub
@@ -4653,7 +4660,7 @@
         worldId: open.worldId,
         subject: open.region ? { kind: 'region', id: open.region, level: open.level || 'standard' }
           : { kind: 'continent', number: open.number },
-        name: open.info.name || (open.region ? t('Region') : t('Continent {number}', { number: open.number })),
+        name: open.region ? regionTitle(open.info) : open.info.name || t('Continent {number}', { number: open.number }),
         views: open.info.views.map(view => ({ ...view, title: t(view.title) })),
         seasons: open.info.seasons,
         seasonLabels: Object.fromEntries(open.info.seasons.map(season => [season, t(SEASON_LABELS[season] || season)])),

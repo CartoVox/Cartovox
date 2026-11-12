@@ -443,3 +443,6 @@ def test_a_stamp_takes_its_hardness_and_its_mirror_image_is_turned(atlas_page):
     assert stamp["hardness"] == twin["hardness"] == pytest.approx(0.4)
     assert stamp["bearing_deg"] == 30 and twin["bearing_deg"] == 330
     assert stamp["path"][0]["lon"] != pytest.approx(twin["path"][0]["lon"], abs=0.05)
+    # Said once: the stroke's metres are its pending row, not the status too.
+    assert " m on " in page.locator("#continent-sculpt-pending").inner_text()
+    assert " m on " not in page.locator("#continent-sculpt-status").inner_text()

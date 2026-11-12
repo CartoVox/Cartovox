@@ -342,6 +342,18 @@ def _world(root):
 EXTENT = {"kind": "centre", "lat": 2.0, "lon": 179.0, "width": 140, "height": 120}
 
 
+def test_an_unnamed_region_goes_by_its_number_in_the_list(tmp_path, small_levels):
+    """The region bar called every unnamed region "Region"; the list calls
+    it "Region 2". Both read its place in the list (region_maps.region_number)."""
+    world = _world(tmp_path)
+    made = [rm.create_region(str(world), dict(EXTENT, lat=lat), room=_room())["id"]
+            for lat in (2.0, 10.0)]
+    listed = [row["id"] for row in rm.list_regions(str(world))["regions"]]
+    assert [rm.region_number(str(world), rid) for rid in listed] == [1, 2]
+    assert sorted(made) == listed
+    assert rm.region_number(str(world), "r0123456789") is None
+
+
 def _hashes(world):
     """Every saved file outside the regions, which a region build must leave
     alone. The world's caches are not saved data: the river courses a region

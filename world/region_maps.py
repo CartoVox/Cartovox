@@ -1015,6 +1015,22 @@ def region_record(world_dir: str, rid: str, room: Optional[Mapping[str, int]] = 
             "finer_detail": _finer_detail(world_dir, spec)}
 
 
+def region_number(world_dir: str, rid: str) -> Optional[int]:
+    """The region's place in :func:`list_regions` (from 1), the number an
+    unnamed region goes by ("Region 2"), or None if it is not there."""
+    root = regions_dir(world_dir)
+    number = 0
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        try:
+            read_spec(world_dir, name)
+        except (KeyError, RegionError):
+            continue
+        number += 1
+        if name == rid:
+            return number
+    return None
+
+
 def list_regions(world_dir: str) -> Dict[str, Any]:
     """Every region of the world, with each level's status and estimate."""
     root = regions_dir(world_dir)

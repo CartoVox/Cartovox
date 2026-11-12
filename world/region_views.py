@@ -1129,6 +1129,9 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     levels = pyramid(finest.frame.w, finest.frame.h, extra_levels(detail))
     return {
         "region": rid, "level": level, "name": spec.get("name"), "status": status,
+        # What an unnamed region is called: "Region 2", as the region list
+        # numbers it.
+        "number": rm.region_number(world_dir, rid),
         "revision": revision(world_dir, rid, level),
         "frame": _frame_fields(finest.frame),
         "size_km": [round(x1 - x0, 3), round(y1 - y0, 3)],
