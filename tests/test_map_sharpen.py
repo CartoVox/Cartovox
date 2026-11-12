@@ -295,6 +295,35 @@ def test_a_plates_edges_are_not_drawn_as_coast(tmp_path):
         assert grey[0, 2:-2].mean() > 0.85 * grey[1:4, 2:-2].mean()
 
 
+def test_the_natural_colour_is_not_drawn_as_squares(monkeypatch, tmp_path):
+    """Forest and grass step from fine cell to fine cell. Drawn eight
+    pixels to a cell, deep in, each cell was a square with hard sides; the
+    plate softens them, so its colour changes as much inside a cell as
+    across a cell's edge."""
+    from PIL import Image
+
+    from world import sharpen_views as sv
+
+    result = ds.downscale_window(_hilly_fields(), bounds=(30.0, 2.0, -90.0, -70.0), scale=2, seed=5)
+    rows, columns = result["elevation"].shape
+    speckle = np.random.default_rng(1).random((rows, columns)) > 0.5
+    rgb = np.where(speckle[..., None], [40.0, 110.0, 50.0], [150.0, 150.0, 80.0])
+    monkeypatch.setattr(sv, "read_view", lambda view, window, world_dir, season: {
+        "land": window["land"], "natural_colour_rgb": rgb})
+    monkeypatch.setattr(sv, "_world_shape", lambda world_dir: (90, 180))
+    body = sv.draw(result, str(tmp_path), "natural_colour", {"season": "annual"}, pixels=columns * 8)
+    with Image.open(io.BytesIO(body)) as image:
+        grey = np.asarray(image.convert("L"), dtype=float)
+    factor = grey.shape[1] // columns
+    assert factor >= 4
+    # The change from pixel to pixel at each place across a cell: squares
+    # change most at their edges (1.85 times as much as mid-cell, softened
+    # 1.26).
+    step = np.abs(np.diff(grey[:, :columns * factor], axis=1))
+    across = [step[:, k::factor].mean() for k in range(factor)]
+    assert max(across) < 1.5 * min(across), across
+
+
 def test_a_window_carries_the_biomes_of_its_refined_ground():
     """Each fine cell takes a biome its saved cell or a neighbour has, the
     tree line read off the fine relief; the sea is shelf or ocean by depth."""

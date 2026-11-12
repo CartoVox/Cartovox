@@ -35,7 +35,12 @@ import numpy as np
 VIEWS = ("soils", "soil_properties", "vegetation_types", "natural_colour", "koppen",
          "aridity", "snow_depth", "snow_season", "rugosity", "agricultural_calendar")
 #: Bumped when a view's reading or drawing here changes: kept plates go.
-VERSION = 1
+#: 2: the natural colour's cover softened between fine cells (SOFTEN_CELLS).
+VERSION = 2
+#: How far, in fine cells, the natural colour is softened once a plate draws
+#: a fine cell three or more pixels wide: its forest and grass step from
+#: cell to cell, and drawn that large each cell was a square.
+SOFTEN_CELLS = 0.45
 
 #: Seasonal fields by kind, as the archive keeps them.
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
@@ -769,9 +774,11 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         return cv2.resize(np.asarray(field).astype(np.float32), size,
                           interpolation=cv2.INTER_NEAREST)
 
-    def measure(field):
+    def measure(field, soften=False):
         """A measure at the pixels, each side of the coast read from its own
-        side's cells, unknown (NaN) where its cell is."""
+        side's cells, unknown (NaN) where its cell is. ``soften``: a measure
+        that steps from cell to cell (the natural colour's cover) is
+        softened by SOFTEN_CELLS, or each cell is a square of its own."""
         values = np.asarray(field, dtype=float)
         if factor <= 1:
             return values
@@ -780,8 +787,12 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         for side in (land, ~land):
             mask = known & side
             carried = _extend(np.where(mask, values, 0.0), mask, wrap=False)
-            sides.append(cv2.resize(carried.astype(np.float32), size,
-                                    interpolation=cv2.INTER_CUBIC))
+            drawn_side = cv2.resize(carried.astype(np.float32), size,
+                                    interpolation=cv2.INTER_CUBIC)
+            if soften and factor >= 3:
+                drawn_side = cv2.GaussianBlur(drawn_side, (0, 0), SOFTEN_CELLS * factor,
+                                              borderType=cv2.BORDER_REPLICATE)
+            sides.append(drawn_side)
         out = np.where(drawn_land, sides[0], sides[1]).astype(float)
         return np.where(nearest(known) > 0.5, out, np.nan)
 
@@ -800,7 +811,8 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
     shade = _shade(elevation, drawn.get("gradients"), km, lat,
                    cells.lon_step / cells.lat_step, exag)
     if view == "natural_colour":
-        colour = np.stack([measure(read["natural_colour_rgb"][..., k]) for k in range(3)], -1)
+        colour = np.stack([measure(read["natural_colour_rgb"][..., k], soften=True)
+                           for k in range(3)], -1)
         rgb = np.nan_to_num(colour) * np.where(drawn_land, 0.78 + 0.30 * shade, 1.0)[..., None]
     else:
         bundle = {"elevation": elevation, "land": drawn_land}
