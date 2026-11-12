@@ -116,10 +116,10 @@ def reading(directory, view, row, col, parameters=None):
     # Class and view names are said in the reader's language at the client
     # (world/ui_text.py); a name the catalogue lacks stays English.
     if int(value) in spec.get("_cell_labels", {}):
-        return dict(value=value, line=Text(spec["_cell_labels"][int(value)]))
+        return dict(value=value, line=_named(spec["_cell_labels"][int(value)]))
     category = next((item for item in spec.get("categories", []) if item.get("value") == value), None)
     if category:
-        return dict(value=value, line=Text(category["label"]))
+        return dict(value=value, line=_named(category["label"]))
     if spec.get("mode") in {"scalar", "variants"}:
         label = scale.get("label") or _view_title(view)
         # A property drawn as classes (the sea-level scenario's) names the
@@ -127,9 +127,9 @@ def reading(directory, view, row, col, parameters=None):
         named = next((row for row in scale.get("classes") or ()
                       if float(row.get("value")) == value), None)
         if named:
-            return dict(value=value, line=Text("{label}: {value}", label=Text(label),
-                                               value=Text(named['label'])))
-        return dict(value=value, line=Text("{label}: {value}", label=Text(label),
+            return dict(value=value, line=Text("{label}: {value}", label=_named(label),
+                                               value=_named(named["label"])))
+        return dict(value=value, line=Text("{label}: {value}", label=_named(label),
                                            value=_reading_value(value, scale.get('unit', ''))))
     return dict(value=value, line=Text("{title}: nothing drawn here", title=Text(_view_title(view))))
 
@@ -156,6 +156,16 @@ def plain_number(value):
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
+def _named(label):
+    """A class or property name as a message. A "Cfa · Humid subtropical"
+    name is said part by part, as the map's key says it (web/map-legend.js),
+    so its code stays and its words translate."""
+    label = str(label)
+    if " · " in label:
+        return Joined([Text(part) for part in label.split(" · ")], " · ")
+    return Text(label)
+
+
 def _reading_value(value, unit):
     """``value`` with its unit; a range written as a unit ("0 to 1") is
     bracketed so it does not read as part of the number."""
@@ -164,8 +174,8 @@ def _reading_value(value, unit):
     if not unit:
         return number
     if unit[0].isdigit() or unit[0] in "-−":
-        return f"{number} ({unit})"
-    return f"{number} {unit}"
+        return Text("{number} ({unit})", number=number, unit=_named(unit))
+    return Text("{number} {unit}", number=number, unit=_named(unit))
 
 
 def plate_reading(directory, fields, row, col, shape):

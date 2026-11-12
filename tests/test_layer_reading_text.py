@@ -26,3 +26,15 @@ def test_a_range_written_as_a_unit_is_bracketed():
 def test_an_empty_cell_is_named_by_the_views_own_title():
     assert _view_title("koppen") == "Köppen climate classification"
     assert _view_title("drainage_basins") == "Watersheds"
+
+
+def test_a_class_and_a_unit_are_said_in_the_readers_language_with_codes_kept():
+    from world.layer_reading import _named
+    from world.ui_text import say
+    named = _named("Cfa · Humid subtropical")
+    assert named == "Cfa · Humid subtropical"
+    assert named.message() == {"join": [{"key": "Cfa", "values": {}}, {"key": "Humid subtropical", "values": {}}],
+                               "separator": " · "}
+    assert say(named, "de") == "Cfa · Feuchtes Subtropenklima"
+    assert say(_reading_value(0.4, "relative index"), "de") == "0.4 relativer Index"
+    assert say(_reading_value(0.296, "0 to 1"), "de") == "0.3 (0 bis 1)"
