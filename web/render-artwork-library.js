@@ -250,8 +250,10 @@
       preview();fillChoices();sync();
     }
     function preview(){
-      const image=node('symbol-pack-preview'),chosen=node('symbol-pack-symbols').value;
+      const image=node('symbol-pack-preview'),symbols=node('symbol-pack-symbols'),chosen=symbols.value;
       image.hidden=!pack||!chosen;
+      // The picture is named as its row in the list is.
+      image.alt=symbols.selectedOptions?.[0]?.textContent||t('Symbol preview');
       if(pack&&chosen)image.src=`/api/symbol-packs/picture?pack=${encodeURIComponent(pack.id)}&id=${encodeURIComponent(chosen)}`;
       else image.removeAttribute('src');
       sync();
@@ -264,10 +266,14 @@
       if(!alive)return;renderPacks();
       status(t('{count} packs · {symbols} of {max} pictures on this device.',{count:packs.length,symbols:result.symbols,max:limits.symbols}));
     }
+    // The panel's controls are disabled while it works, which drops the
+    // focus to the page: the control that had it gets it back.
     async function run(action){
-      if(busy||!alive)return;busy=true;sync();
+      if(busy||!alive)return;busy=true;
+      const held=doc.activeElement?.closest?.('#symbol-packs-panel')?doc.activeElement:null;
+      sync();
       try{await action();}catch(error){status(error.message);}
-      finally{busy=false;if(alive)sync();}
+      finally{busy=false;if(alive){sync();if(held?.isConnected&&!held.disabled&&(!doc.activeElement||doc.activeElement===doc.body))held.focus();}}
     }
     const base64=buffer=>{let text='';const bytes=new Uint8Array(buffer);for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);};
     /* An SVG drawing as a PNG, at most DRAWN_SIDE pixels a side. */

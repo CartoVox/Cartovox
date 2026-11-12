@@ -829,7 +829,9 @@
       if (!layer || layer.locked) { status(uiText('Choose a visible, unlocked drawing layer first.')); return; }
       if (!worldId || !request || !renderOptions) { status(uiText('Decorating the seas needs a world map under the sheet.')); return; }
       const button = node('btn-paint-decorate-seas');
-      if (button) button.disabled = true;
+      // Busy, not disabled: a disabled button would drop the keyboard's focus.
+      if (button?.getAttribute('aria-busy') === 'true') return;
+      button?.setAttribute('aria-busy', 'true');
       status(uiText('Finding open water…'));
       try {
         const kept = painting().filter(stroke => stroke.tool === 'stamp' && SEA_STAMPS.includes(stroke.stamp)
@@ -851,7 +853,7 @@
       } catch (error) {
         status(error.message);
       } finally {
-        if (button) button.disabled = false;
+        button?.removeAttribute('aria-busy');
         sync();
       }
     }
