@@ -2418,6 +2418,23 @@ This note grows as the work lands.
   and a picture taken off the shelf is simply left out.
 - Fixed: saving a chapter's plan after reopening it could clear the Part it
   opens, because the opened chapter did not say which Part that was.
+- Every tongue can give feminine, masculine and neutral given names. Each
+  form has its own endings, made from the tongue's own sounds, so "Corvan"
+  may be the feminine Corva or the neutral Corve. On a tongue you define,
+  write your own endings under Sounds, or say the tongue makes no
+  distinction and it keeps one pool of names for everyone. Family names and
+  place names never take a form.
+- The name forge and Suggest a name offer a Form choice (Any, Feminine,
+  Masculine or Neutral). On a character's page, Suggest a name starts from
+  the form their pronouns ask for, and a name added as a character gets the
+  matching pronouns.
+- A tongue's page in the Compendium lists a few given names in each form
+  with the endings each form takes, or says that the tongue gives everyone
+  the same names.
+- A new switch in the name forge gives the people the world makes for you a
+  feminine, masculine or neutral name: inn keepers and regulars, town
+  notables, the writer's bible characters and quick NPCs. Until you turn it
+  on, they keep the names they already had.
 
 ## Campaigns and the tabletop
 
@@ -2878,6 +2895,9 @@ This note grows as the work lands.
 - Price lists and market cards give the unit a good of your own is sold by
   ("per blade"), and a world currency prices it by that unit without a lot
   to define.
+- Quick NPC has a Form choice beside it. A quick NPC you keep as a character
+  page gets the pronouns that go with its name, and a quick NPC never has a
+  name the world already uses.
 
 ## The living world
 
