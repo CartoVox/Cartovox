@@ -281,7 +281,11 @@
       }
       const reveal = () => {
         if (pendingTipOwner !== element) return;
-        if (!element.isConnected || !element.getClientRects().length || yieldsToReason(element)) {
+        // The words can be gone by the time the delay ends (a mark whose
+        // notes were hidden, a tip emptied under the pointer): an empty box
+        // is not a tip, and a tooltip with no words fails a screen reader.
+        if (!element.isConnected || !element.getClientRects().length || yieldsToReason(element)
+            || (!tipTextFor(element) && !tipNameFor(element))) {
           hideTip(element);
           return;
         }
@@ -675,7 +679,10 @@
     function onLanguage() {
       doc.querySelectorAll('.hint-mark').forEach(mark => mark.setAttribute('aria-label', t('Explain')));
       // A tip on screen was said when it opened: say it again in the new language.
-      if (tipOwner && tip?.classList.contains('is-visible')) fillTip(tipOwner, tipTextFor(tipOwner));
+      if (tipOwner && tip?.classList.contains('is-visible')) {
+        if (!tipTextFor(tipOwner) && !tipNameFor(tipOwner)) hideTip(tipOwner);
+        else fillTip(tipOwner, tipTextFor(tipOwner));
+      }
     }
 
     function init() {
