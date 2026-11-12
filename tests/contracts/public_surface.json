@@ -716,6 +716,7 @@
     "id:btn-light-remove": "button",
     "id:btn-lighting-preset": "button",
     "id:btn-lore-overlay": "button",
+    "id:btn-map-build-preview-close": "button",
     "id:btn-map-document-copy": "button",
     "id:btn-map-document-reopen": "button",
     "id:btn-map-document-restore": "button",

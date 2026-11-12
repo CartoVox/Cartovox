@@ -87,7 +87,55 @@
         reassurance: doc?.getElementById('dock-reassurance'),
         workElsewhere: doc?.getElementById('btn-work-elsewhere'),
         queueShow: doc?.getElementById('btn-generation-queue-show'),
+        preview: doc?.getElementById('dock-preview'),
+        mapPreview: doc?.getElementById('map-build-preview'),
+        mapPreviewClose: doc?.getElementById('btn-map-build-preview-close'),
       };
+    }
+
+    /* The provisional picture of the world being built (world/live_preview.py),
+       shown small in the dock and, when the world being built is the one open,
+       on the World tab's map. The image is asked for once per new frame:
+       the job is polled several times a second and keeps its last frame. */
+    const picture = { key: '', src: '', closedFor: '' };
+
+    function livePicture(job, running) {
+      const view = running ? presentation.livePicture?.(job.live_preview) : null;
+      if (!view || !job.world_id) return null;
+      const key = `${job.world_id}:${view.stage}:${view.file}`;
+      if (key !== picture.key) {
+        picture.key = key;
+        // One template literal: the endpoint contract reads it literally.
+        const id = encodeURIComponent(job.world_id);
+        picture.src = `/api/worlds/${id}/file/${view.file}?frame=${Date.now()}`;
+      }
+      return { ...view, src: picture.src };
+    }
+
+    function paintPicture(figure, view) {
+      if (!figure) return;
+      figure.classList.toggle('hidden', !view);
+      if (!view) return;
+      const image = figure.querySelector?.('img');
+      if (image && image.getAttribute?.('src') !== view.src) image.src = view.src;
+      if (image) image.alt = view.alt;
+      const set = (selector, text) => {
+        const target = figure.querySelector?.(selector);
+        if (target && target.textContent !== text) target.textContent = text;
+      };
+      set('[data-picture-label]', view.label);
+      set('[data-picture-tag]', view.tag);
+      set('[data-picture-note]', view.note);
+    }
+
+    function showPicture(job, view) {
+      const el = elements();
+      paintPicture(el.preview, view);
+      // The World tab shows it only over the world being rebuilt, and only
+      // until the author closes it for this build.
+      const open = Boolean(view) && state.activeWorldId === job?.world_id
+        && picture.closedFor !== `${job.world_id}:${job.kind || ''}`;
+      paintPicture(el.mapPreview, open ? view : null);
     }
 
     function updateConflicts(running) {
@@ -104,6 +152,7 @@
     function hide() {
       dock.worldId = null;
       dock.status = null;
+      showPicture(null, null);
       elements().root?.classList.add('hidden');
       body?.classList.remove('has-generation-dock');
       body?.style?.removeProperty?.('--generation-dock-h');
@@ -160,6 +209,8 @@
       el.bar.style.width = `${shown}%`;
       el.bar.parentElement?.setAttribute('aria-valuenow', String(Math.round(shown)));
       el.spinner.classList.toggle('hidden', !running);
+      const view = livePicture(job, running);
+      showPicture(job, view);
 
       const elapsed = Number(job.elapsed || 0);
       const left = presentation.timeLeft(
@@ -202,6 +253,7 @@
         percent: shown,
         canOpen: job.status === 'completed',
         openLabel: copy.openLabel,
+        preview: view,
       });
     }
 
@@ -282,6 +334,11 @@
           context.switchTab('archive');
         }
       },
+      holdMapPreview: event => event.stopPropagation(),
+      closeMapPreview: () => {
+        if (dock.worldId) picture.closedFor = `${dock.worldId}:${elements().root?.dataset?.jobKind || ''}`;
+        paintPicture(elements().mapPreview, null);
+      },
       collapse: () => {
         const next = !collapsed();
         const sessionStorage = storage;
@@ -300,6 +357,9 @@
       el.workElsewhere?.addEventListener('click', handlers.workElsewhere);
       el.queueShow?.addEventListener('click', handlers.queueShow);
       el.collapse?.addEventListener('click', handlers.collapse);
+      el.mapPreviewClose?.addEventListener('click', handlers.closeMapPreview);
+      // A press on the picture is not the start of a pan of the map under it.
+      el.mapPreview?.addEventListener('pointerdown', handlers.holdMapPreview);
       const Observer = context.window?.ResizeObserver || globalThis.ResizeObserver;
       if (el.root && typeof Observer === 'function') {
         heightObserver = new Observer(syncHeight);
@@ -320,6 +380,8 @@
       el.workElsewhere?.removeEventListener('click', handlers.workElsewhere);
       el.queueShow?.removeEventListener('click', handlers.queueShow);
       el.collapse?.removeEventListener('click', handlers.collapse);
+      el.mapPreviewClose?.removeEventListener('click', handlers.closeMapPreview);
+      el.mapPreview?.removeEventListener('pointerdown', handlers.holdMapPreview);
       heightObserver?.disconnect?.();
       heightObserver = null;
       initialized = false;
@@ -327,6 +389,10 @@
 
     function resetDismissal() {
       dock.dismissed = false;
+      // A new build: its first picture is asked for afresh, and a picture
+      // closed on the World map during the last build shows again.
+      picture.key = '';
+      picture.closedFor = '';
     }
 
     const controller = Object.freeze({

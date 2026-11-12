@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
@@ -16,7 +17,8 @@ import pytest
 
 from generate import build_world
 from world.config import CONFIG
-from world.live_preview import FRAMES, PREVIEW_DIRNAME, biome_frame, emitter
+from world.live_preview import (FIELD_FILES, FRAMES, PREVIEW_DIRNAME, SEA_RGB, WATER_RGB,
+                                 biome_frame, climate_frame, discard_pictures, emitter)
 from world.sphere import Grid
 
 
@@ -129,14 +131,19 @@ def _tiny_config(out_dir):
         n_cradles=3, n_secondary=4, n_towns=20, fantasy_enabled=False)
 
 
-def test_a_build_reports_relief_before_biomes_and_finishes_either_way(tmp_path):
+def test_a_build_reports_each_stage_in_order_and_finishes_either_way(tmp_path):
     frames = []
     build_world(_tiny_config(tmp_path), atlas_enabled=False,
                 preview_callback=frames.append)
 
-    assert [frame["stage"] for frame in frames] == ["relief", "biomes"]
-    for frame in frames:
+    assert [frame["stage"] for frame in frames] == ["relief", "climate", "biomes", "map"]
+    for number, frame in enumerate(frames, 1):
         assert os.path.isfile(os.path.join(tmp_path, frame["file"]))
+        # Every picture says it is provisional and how far the build has come.
+        assert frame["provisional"] is True
+        assert (frame["index"], frame["count"]) == (number, len(FRAMES))
+    # The last is the world's own map, not a copy of it.
+    assert frames[-1]["file"] == "20_landmarks_routes.png"
     # The world itself still arrived.
     assert os.path.isfile(os.path.join(tmp_path, "world_data.npz"))
 
@@ -193,5 +200,95 @@ def test_a_new_run_does_not_open_showing_the_last_world():
 
 def test_the_frame_is_described_rather_than_left_as_a_bare_image():
     source = _runner_source()
-    assert "image.alt = frame.label" in source
-    assert "drawn while the world builds" in source
+    assert "image.alt = picture.alt" in source
+    presentation = (Path(__file__).resolve().parents[1] / "web" / "job-presentation.js").read_text(
+        encoding="utf-8")
+    assert "drawn while the world builds" in presentation
+    assert "Provisional picture {index} of {count}" in presentation
+
+
+# --- the stages added for streaming --------------------------------------------
+
+def test_the_climate_frame_whitens_frozen_ground_and_greens_wet_ground(tmp_path):
+    from PIL import Image
+
+    grid = Grid(8, 4, CONFIG.radius_km)
+    elevation = np.full((4, 8), 200.0)
+    land = np.ones((4, 8), dtype=bool)
+    land[:, 6:] = False
+    temperature = np.full((4, 8), 20.0)
+    temperature[0, :] = -30.0
+    rain = np.zeros((4, 8))
+    rain[2, :] = 2500.0
+    path = climate_frame(str(tmp_path), grid, elevation, land, temperature, rain)
+    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
+
+    frozen, wet, dry = pixels[0, 2], pixels[2, 2], pixels[3, 2]
+    assert frozen.min() > 200                      # ice reads white
+    assert wet[1] > wet[0] and wet[1] > wet[2]     # rain reads green
+    assert dry[0] > dry[2]                         # dry ground reads tan
+    assert tuple(pixels[3, 7]) == SEA_RGB          # a warm sea stays flat
+
+
+def test_the_biome_frame_draws_the_rivers_and_lakes_on_land_only(tmp_path):
+    from PIL import Image
+
+    land = np.zeros((6, 8), dtype=bool)
+    land[1:5, 1:7] = True
+    rivers = np.zeros((6, 8), dtype=bool)
+    rivers[2, :] = True                            # runs out to sea both ways
+    lakes = np.zeros((6, 8), dtype=bool)
+    lakes[4, 3] = True
+    path = biome_frame(str(tmp_path), np.full((6, 8), 3), land, rivers=rivers, lakes=lakes)
+    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB"))
+
+    assert tuple(pixels[2, 3]) == WATER_RGB and tuple(pixels[4, 3]) == WATER_RGB
+    assert tuple(pixels[2, 0]) == SEA_RGB          # a river cell at sea is sea
+
+
+def test_the_map_frame_points_at_the_world_map_and_draws_nothing(tmp_path):
+    seen = []
+    emit = emitter(str(tmp_path), seen.append)
+    emit("map", file="20_landmarks_routes.png")
+    assert seen == []                              # not drawn yet: no frame
+    (tmp_path / "20_landmarks_routes.png").write_bytes(b"png")
+    emit("map", file="20_landmarks_routes.png")
+    assert [frame["file"] for frame in seen] == ["20_landmarks_routes.png"]
+    assert not (tmp_path / PREVIEW_DIRNAME).exists()
+
+
+def test_a_rebuild_shows_its_own_pictures_and_leaves_none_behind(tmp_path):
+    """No workbench fields, pictures under their own names so the world's
+    creation pictures stay as they were, and every one removed at the end."""
+    previews = tmp_path / PREVIEW_DIRNAME
+    previews.mkdir()
+    (previews / FRAMES["relief"]["file"]).write_bytes(b"made when the world was created")
+    seen = []
+    emit = emitter(str(tmp_path), seen.append, fields=False, prefix="rebuild")
+    grid, elevation, land = _tiny_fields()
+    emit("relief", grid=grid, elevation=elevation, land=land)
+    assert seen and seen[0]["field"] is None and seen[0]["fields"] == {}
+    assert seen[0]["file"] == f"{PREVIEW_DIRNAME}/rebuild-relief.png"
+    assert sorted(os.listdir(previews)) == [FRAMES["relief"]["file"], "rebuild-relief.png"]
+
+    discard_pictures(str(tmp_path))
+    assert os.listdir(previews) == [FRAMES["relief"]["file"]]
+    assert (previews / FRAMES["relief"]["file"]).read_bytes() == b"made when the world was created"
+
+
+def test_a_rebuild_that_made_the_picture_folder_takes_it_away_again(tmp_path):
+    emit = emitter(str(tmp_path), lambda _frame: None, fields=False, prefix="rebuild")
+    grid, elevation, land = _tiny_fields()
+    emit("relief", grid=grid, elevation=elevation, land=land)
+    discard_pictures(str(tmp_path))
+    assert not (tmp_path / PREVIEW_DIRNAME).exists()
+
+
+def test_every_whole_rebuild_runner_hands_its_pictures_to_the_job():
+    source = (Path(__file__).resolve().parents[1] / "world" / "world_update_job_runners.py").read_text(
+        encoding="utf-8")
+    assert source.count("preview_callback=_show_preview(handle)") == 2
+    override = (Path(__file__).resolve().parents[1] / "world" / "override.py").read_text(
+        encoding="utf-8")
+    assert 'fields=False,\n                                      prefix="rebuild")' in override
+    assert "discard_pictures(world_dir)" in override

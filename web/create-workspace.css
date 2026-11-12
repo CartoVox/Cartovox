@@ -3628,6 +3628,42 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   line-height: 1.45;
 }
 
+/* The world taking shape while it builds: the dock's provisional picture
+   (generation-jobs.js), on the sheet that started the build. */
+:where(body.create-workspace-ready) #tab-explorer .create-run-preview {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .create-run-preview[hidden] { display: none; }
+
+:where(body.create-workspace-ready) #tab-explorer .create-run-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  background: var(--bg-sunken);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .create-run-preview figcaption {
+  display: grid;
+  gap: 1px;
+}
+
+:where(body.create-workspace-ready) #tab-explorer #create-run-preview-label {
+  color: var(--ink);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+
+:where(body.create-workspace-ready) #tab-explorer #create-run-preview-note {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
 :where(body.create-workspace-ready) #tab-explorer .create-run-actions {
   display: flex;
   flex-wrap: wrap;

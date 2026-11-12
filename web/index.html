@@ -2114,6 +2114,14 @@
                   <div class="create-run-progress" role="progressbar" aria-labelledby="create-run-title"
                        aria-valuemin="0" aria-valuemax="100"><div id="create-run-bar"></div></div>
                   <p id="create-run-step" class="create-run-step" role="status" aria-live="polite"></p>
+                  <figure id="create-run-preview" class="create-run-preview" hidden>
+                    <img id="create-run-preview-image" alt="" width="360" height="180">
+                    <figcaption>
+                      <span id="create-run-preview-tag" class="live-picture-tag"></span>
+                      <strong id="create-run-preview-label"></strong>
+                      <span id="create-run-preview-note"></span>
+                    </figcaption>
+                  </figure>
                   <div class="create-run-actions">
                     <button type="button" id="btn-create-run-details" class="text-btn" data-i18n="Show details">Show details</button>
                     <button type="button" id="btn-create-run-open" class="text-btn" hidden data-i18n="Open world">Open world</button>
@@ -4923,6 +4931,21 @@
             <div class="map-viewport" id="map-viewport" data-map-surface
                  role="region" aria-label="World map"
                  data-map-label="World map" data-i18n-attrs="aria-label">
+              <!-- This world is being rebuilt: the provisional picture of
+                   the new one, stage by stage, over the map it replaces
+                   (generation-jobs.js). The map under it is still the
+                   saved world until the build ends. -->
+              <figure id="map-build-preview" class="map-build-preview hidden">
+                <img alt="" width="320" height="160">
+                <figcaption>
+                  <span class="live-picture-tag" data-picture-tag></span>
+                  <strong data-picture-label></strong>
+                  <span data-picture-note></span>
+                </figcaption>
+                <button type="button" id="btn-map-build-preview-close" class="icon-btn"
+                        data-panel-close aria-label="Close build preview"
+                        data-i18n-attrs="aria-label">&times;</button>
+              </figure>
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map" data-i18n-attrs="alt">
                 <canvas id="sculpt-live-canvas" class="sculpt-live-canvas hidden"
@@ -8511,6 +8534,16 @@
         This keeps running while you work elsewhere; leaving will not stop it.
       </p>
       <p id="dock-live-work" class="dock-live-work hidden" aria-live="polite"></p>
+      <!-- The world taking shape, small (generation-jobs.js): a provisional
+           picture from the stage the build has reached, captioned so. -->
+      <figure id="dock-preview" class="dock-preview hidden">
+        <img alt="" width="96" height="48">
+        <figcaption>
+          <span class="live-picture-tag" data-picture-tag></span>
+          <strong data-picture-label></strong>
+          <span data-picture-note></span>
+        </figcaption>
+      </figure>
     </div>
 
     <div id="scene-start-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scene-start-heading">
@@ -9104,6 +9137,7 @@
           <figure id="generation-preview" class="generation-preview hidden">
             <img id="generation-preview-image" alt="" width="720" height="360">
             <figcaption>
+              <span id="generation-preview-tag" class="live-picture-tag"></span>
               <strong id="generation-preview-label"></strong>
               <span id="generation-preview-note"></span>
             </figcaption>

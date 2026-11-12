@@ -3,7 +3,7 @@
 A finished world is worth the wait; a blank progress bar for a minute and a
 half is not, and it is the same wait either way. Nothing about the pipeline
 changes here -- the simulation runs exactly as it did, in the same order, to
-the same numbers. What changes is that two of its intermediate results are
+the same numbers. What changes is that some of its intermediate results are
 also drawn, cheaply, and handed to whoever is watching.
 
 The frames are deliberately few and deliberately early:
@@ -11,14 +11,28 @@ The frames are deliberately few and deliberately early:
 * **relief**, as soon as tectonics has settled the seam -- measured at about
   six seconds into a Quick build, which is the first moment there is a world
   to look at at all.
-* **biomes**, once the climate and the rivers have decided what grows where.
-  It is the same map wearing the answer, and it is the stage where a world
-  stops looking like terrain and starts looking like somewhere.
+* **climate**, once the first climate solve has decided where it rains and
+  where it freezes, drawn over the same relief.
+* **biomes**, once the climate and the rivers have decided what grows where,
+  with the rivers and lakes on it. It is the stage where a world stops
+  looking like terrain and starts looking like somewhere.
+* **map**, the world's own landmarks-and-routes map, the moment the data
+  maps are drawn. Nothing is drawn for it; the frame only points at the file.
+  A build with atlas plates spends most of its time after this one.
 
-Both are drawn by `world.preview`'s fast ramp, the same renderer the seed
-previews already use, so this adds a fraction of a second rather than a stage.
-A frame that cannot be drawn is skipped in silence: a decorative picture must
-never be able to fail a build.
+Every frame is provisional and says so: nothing is saved until the build
+ends, and later stages still move what an earlier frame showed (ice cuts
+fjords, rivers carve valleys and build deltas).
+
+The first three are drawn by `world.preview`'s fast ramp and hillshade, the
+renderer the seed previews already use, at the grid's own size, so each adds
+a few hundredths of a second rather than a stage. A frame that cannot be
+drawn is skipped in silence: a decorative picture must never be able to fail
+a build.
+
+A rebuild shows the same pictures (``emitter(..., fields=False)``) but writes
+no packed fields: there is no build workbench for a world that already
+exists, which has the Sculptor.
 
 **The ground to work on while it builds.** Beside each picture the emitter
 also writes the numbers it was drawn from, packed (:func:`pack_fields`), so the
@@ -47,17 +61,29 @@ from .windows_safe import atomic_write_bytes, replacing
 #: used for seed thumbnails, and is not part of the saved scientific record.
 PREVIEW_DIRNAME = "previews"
 
-#: Stage -> the file it writes and what to call it while it is on screen.
-FRAMES: Dict[str, Dict[str, str]] = {
+#: Stage -> the file it writes and what to call it while it is on screen,
+#: in the order a build reaches them. The map stage writes nothing: its file
+#: is the world's own map, named by the pipeline when it emits it.
+FRAMES: Dict[str, Dict[str, Optional[str]]] = {
     "relief": {
         "file": "live-relief.png",
         "label": "Land and relief",
         "note": "The plates have settled. Climate, rivers and life come next.",
     },
+    "climate": {
+        "file": "live-climate.png",
+        "label": "Rain and warmth",
+        "note": "The first climate on the raw land. Ice and rivers will still reshape it.",
+    },
     "biomes": {
         "file": "live-biomes.png",
-        "label": "Climate and biomes",
-        "note": "Rainfall and temperature have decided what grows where.",
+        "label": "Biomes and rivers",
+        "note": "What grows where, and where the water runs. Towns, realms and names come next.",
+    },
+    "map": {
+        "file": None,
+        "label": "Towns, roads and names",
+        "note": "The map as it will open. The other maps and the story are still being written.",
     },
 }
 
@@ -167,6 +193,37 @@ def biome_field(world_dir: str, grid, biome_id, temperature, precipitation) -> s
     return _write_bytes(world_dir, FIELD_FILES["biomes"], payload)
 
 
+def picture_name(stage: str, prefix: str = "live") -> Optional[str]:
+    """The file a stage's picture is drawn to under ``prefix``."""
+    name = FRAMES[stage]["file"]
+    if not name:
+        return None
+    return f"{prefix}-{name.split('-', 1)[1]}"
+
+
+def discard_pictures(world_dir: str, prefix: str = "rebuild") -> None:
+    """Remove the pictures drawn under ``prefix`` (a rebuild's, by default)."""
+    directory = os.path.join(world_dir, PREVIEW_DIRNAME)
+    try:
+        present = os.listdir(directory)
+    except OSError:
+        return
+    names = {picture_name(stage, prefix) for stage in FRAMES} - {None}
+    for name in names:
+        # A write cut short leaves its temporary file (temporary_beside).
+        for entry in present:
+            if entry == name or entry.startswith(f".tmp-{name[:40]}-"):
+                try:
+                    os.remove(os.path.join(directory, entry))
+                except OSError:
+                    pass
+    try:
+        # A world that had no pictures before the rebuild had no folder for them.
+        os.rmdir(directory)
+    except OSError:
+        pass
+
+
 def discard_fields(world_dir: str) -> None:
     """Remove the packed fields once the build is over; the pictures stay.
 
@@ -200,15 +257,53 @@ def _write(world_dir: str, name: str, image) -> Optional[str]:
     return f"{PREVIEW_DIRNAME}/{name}"
 
 
-def relief_frame(world_dir: str, grid, elevation, land) -> Optional[str]:
+def relief_frame(world_dir: str, grid, elevation, land,
+                 name: Optional[str] = None) -> Optional[str]:
     """Draw the world as tectonics left it."""
     from .preview import render_fast_relief
-    return _write(world_dir, FRAMES["relief"]["file"],
+    return _write(world_dir, name or FRAMES["relief"]["file"],
                   render_fast_relief(grid, elevation, land))
 
 
-def biome_frame(world_dir: str, biome_id, land) -> Optional[str]:
-    """Draw the classified world, sea kept flat so the land reads."""
+#: The flat ocean of the climate and biome frames, and their fresh water.
+SEA_RGB = (24, 44, 66)
+WATER_RGB = (46, 96, 158)
+
+
+def climate_frame(world_dir: str, grid, elevation, land, temperature,
+                  precipitation, name: Optional[str] = None) -> Optional[str]:
+    """Draw where it rains and where it freezes, shaded by the relief.
+
+    Dry ground is tan and wet ground green, on a log scale so a desert and
+    a rainforest both read; ground below freezing on average whitens toward
+    ice, and so does a sea that cold. A look at the climate, not a legend.
+    """
+    from PIL import Image
+    from .preview import _fast_hillshade
+
+    land = np.asarray(land, dtype=bool)
+    # Desert (150 mm a year) to wet forest (1,500 mm), on a log scale.
+    wetness = np.log(np.maximum(np.asarray(precipitation, dtype=np.float32), 1.0) / 150.0)
+    rain = np.clip(wetness / np.log(10.0), 0.0, 1.0)[..., None]
+    dry = np.array((204, 178, 128), dtype=np.float32)
+    wet = np.array((46, 118, 64), dtype=np.float32)
+    rgb = dry + (wet - dry) * rain
+    cold = np.clip(-np.asarray(temperature, dtype=np.float32) / 12.0, 0.0, 1.0)[..., None]
+    ice = np.array((236, 240, 244), dtype=np.float32)
+    rgb = rgb + (ice - rgb) * cold
+    shade = np.clip((_fast_hillshade(grid, np.asarray(elevation, dtype=np.float32)) - 0.5)
+                    * 0.75 + 1.0, 0.4, 1.4)[..., None]
+    rgb = rgb * shade
+    sea = np.array(SEA_RGB, dtype=np.float32) + (ice * 0.8 - np.array(SEA_RGB)) * cold
+    rgb = np.where(land[..., None], rgb, sea)
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
+    return _write(world_dir, name or FRAMES["climate"]["file"], image)
+
+
+def biome_frame(world_dir: str, biome_id, land, rivers=None,
+                lakes=None, name: Optional[str] = None) -> Optional[str]:
+    """Draw the classified world, sea kept flat so the land reads, with the
+    rivers and lakes the hydrology found on it."""
     from PIL import Image
     from .biomes import BIOME_COLORS
 
@@ -217,15 +312,27 @@ def biome_frame(world_dir: str, biome_id, land) -> Optional[str]:
     rgb = np.asarray(rgb, dtype=np.uint8).copy()
     # One flat ocean rather than whatever the classifier assigned to water:
     # this frame exists to show the land's answer, not to be scientific.
-    sea = ~np.asarray(land, dtype=bool)
-    rgb[sea] = (24, 44, 66)
-    return _write(world_dir, FRAMES["biomes"]["file"], Image.fromarray(rgb))
+    land = np.asarray(land, dtype=bool)
+    rgb[~land] = SEA_RGB
+    for water in (rivers, lakes):
+        if water is not None:
+            rgb[np.asarray(water, dtype=bool) & land] = WATER_RGB
+    return _write(world_dir, name or FRAMES["biomes"]["file"], Image.fromarray(rgb))
+
+
+def map_frame(world_dir: str, name: str) -> Optional[str]:
+    """The world's own map, already drawn by the build: only its path."""
+    if not os.path.isfile(os.path.join(world_dir, name)):
+        return None
+    return name
 
 
 def emitter(world_dir: str,
             callback: Optional[Callable[[Dict[str, Any]], None]],
+            fields: bool = True,
+            prefix: str = "live",
             ) -> Callable[..., None]:
-    """Return ``emit(stage, **fields)``, or a no-op when nobody is watching.
+    """Return ``emit(stage, **values)``, or a no-op when nobody is watching.
 
     The command line passes no callback, so a scripted build pays nothing at
     all. Every failure here is swallowed on purpose: a world must not be lost
@@ -234,24 +341,44 @@ def emitter(world_dir: str,
     Each report carries ``fields``: every packed field written so far in this
     build, by stage. The job keeps only the latest frame, and a browser that
     arrives late (a reload mid-build) must still find the relief under the
-    biomes.
+    biomes. ``fields=False`` (a rebuild) writes the pictures alone.
+
+    ``prefix`` names the pictures: a rebuild draws ``rebuild-*.png`` so the
+    pictures its world was created with stay as they were, and removes its
+    own when it ends (:func:`discard_pictures`), however it ends -- a
+    rebuild that stops leaves the world exactly as it found it.
+
+    Each report also says it is ``provisional`` and where it falls in the
+    run (``index`` of ``count``), so the page can say how far the picture
+    has come without knowing the pipeline.
     """
     if callback is None:
         return lambda *_args, **_kwargs: None
 
     written: Dict[str, str] = {}
+    order = list(FRAMES)
 
-    def emit(stage: str, **fields: Any) -> None:
+    def draw(stage: str, values: Mapping[str, Any]) -> Optional[str]:
+        name = picture_name(stage, prefix)
+        if stage == "relief":
+            return relief_frame(world_dir, values["grid"],
+                                values["elevation"], values["land"], name=name)
+        if stage == "climate":
+            return climate_frame(world_dir, values["grid"], values["elevation"],
+                                 values["land"], values["temperature"],
+                                 values["precipitation"], name=name)
+        if stage == "biomes":
+            return biome_frame(world_dir, values["biome_id"], values["land"],
+                               rivers=values.get("rivers"), lakes=values.get("lakes"),
+                               name=name)
+        return map_frame(world_dir, values["file"])
+
+    def emit(stage: str, **values: Any) -> None:
         frame = FRAMES.get(stage)
         if frame is None:
             return
         try:
-            if stage == "relief":
-                path = relief_frame(world_dir, fields["grid"],
-                                    fields["elevation"], fields["land"])
-            else:
-                path = biome_frame(world_dir, fields["biome_id"],
-                                   fields["land"])
+            path = draw(stage, values)
             if not path:
                 return
         except Exception:
@@ -259,19 +386,24 @@ def emitter(world_dir: str,
             # still has a world to finish.
             return
         try:
-            if stage == "relief":
+            if not fields:
+                pass
+            elif stage == "relief":
                 written[stage] = relief_field(
-                    world_dir, fields["grid"], fields["elevation"])
-            elif fields.get("grid") is not None and fields.get("temperature") is not None:
+                    world_dir, values["grid"], values["elevation"])
+            elif (stage == "biomes" and values.get("grid") is not None
+                  and values.get("temperature") is not None):
                 written[stage] = biome_field(
-                    world_dir, fields["grid"], fields["biome_id"],
-                    fields["temperature"], fields["precipitation"])
+                    world_dir, values["grid"], values["biome_id"],
+                    values["temperature"], values["precipitation"])
         except Exception:
             # The picture still goes out; the stage is simply not workable.
             pass
         try:
             callback({"stage": stage, "file": path,
                       "label": frame["label"], "note": frame["note"],
+                      "provisional": True,
+                      "index": order.index(stage) + 1, "count": len(order),
                       "field": written.get(stage), "fields": dict(written)})
         except Exception:
             return

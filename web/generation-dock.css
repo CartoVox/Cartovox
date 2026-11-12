@@ -171,3 +171,88 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 }
 
 }
+
+
+/* ============================================ the world taking shape == */
+/* A provisional picture of the world being built (world/live_preview.py),
+   in the dock and over the World map when the world being rebuilt is the
+   one open. The tag says it is provisional: the map under it, and the
+   Library, still hold the saved world until the build ends. */
+@layer components {
+
+.live-picture-tag {
+  color: var(--warning);
+  font: 600 var(--text-2xs)/1.3 var(--sans);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.dock-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 18px var(--space-2);
+}
+.dock-preview.hidden,
+.generation-dock.is-collapsed .dock-preview { display: none; }
+.dock-preview img {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 48px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.dock-preview figcaption,
+.map-build-preview figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.dock-preview strong,
+.map-build-preview strong { color: var(--ink); font-size: var(--text-sm); }
+.dock-preview [data-picture-note],
+.map-build-preview [data-picture-note] {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+/* Under the World toolbar, where the drawers open: a drawer opened over it
+   wins, and the scale and legend cards at the map's foot stay readable. */
+.map-build-preview {
+  position: absolute;
+  left: var(--world-workspace-inset, var(--space-3));
+  top: var(--world-drawer-top, 64px);
+  z-index: 6;
+  width: min(320px, 45%);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-3);
+  cursor: default;
+}
+.map-build-preview.hidden { display: none; }
+.map-build-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: contain;
+  background: var(--bg-sunken);
+}
+.map-build-preview figcaption { padding: var(--space-2) 10px; }
+.map-build-preview > .icon-btn {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  background: var(--bg-panel);
+  color: var(--ink);
+}
+
+}

@@ -104,6 +104,9 @@
         const key = `${worldId}:${frame.file}`;
         if (key === shownPreview) return;
         shownPreview = key;
+        // Every frame is provisional (world/live_preview.py): the caption
+        // says what it shows, that it is provisional and how far it has come.
+        const picture = presentation.livePicture(frame);
         const image = node('generation-preview-image');
         if (image) {
           /* One template literal, not two joined: the endpoint contract reads
@@ -111,13 +114,14 @@
              not exist. */
           const id = encodeURIComponent(worldId);
           image.src = `/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`;
-          image.alt = frame.label ? t('{label}, drawn while the world builds', { label: frame.label })
-            : t('The world as it is being built');
+          image.alt = picture.alt;
         }
         const label = node('generation-preview-label');
-        if (label) label.textContent = frame.label || '';
+        if (label) label.textContent = picture.label;
+        const tag = node('generation-preview-tag');
+        if (tag) tag.textContent = picture.tag;
         const note = node('generation-preview-note');
-        if (note) note.textContent = frame.note || '';
+        if (note) note.textContent = picture.note;
         figure.classList.remove('hidden');
       }
 
@@ -853,6 +857,9 @@
               eta_confidence: estimate.confidence,
               error: data.error,
               ...(data.queue ? { queue: data.queue } : {}),
+              // The dock, Create's Build step and the World tab show the
+              // same provisional picture (generation-jobs.js).
+              ...(data.live_preview ? { live_preview: data.live_preview } : {}),
             });
 
             if (data.status === 'completed') {

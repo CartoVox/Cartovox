@@ -653,7 +653,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               migrate_legacy_datum: bool = False,
                               local: bool = False,
                               build_kind: str = "whole_rebuild",
-                              repair_attempts: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+                              repair_attempts: Sequence[Mapping[str, Any]] = (),
+                              preview_callback=None) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -685,6 +686,10 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     ``repair_attempts`` are health repairs this rebuild carries out that are
     not sculpt edits (a setting a health finding offered), for the health
     comparison to say what came of them beside the edits' own.
+
+    ``preview_callback`` receives the provisional pictures of the world as
+    the rebuild reaches each stage (:mod:`world.live_preview`), as a new
+    world's build hands them out; none is drawn without it.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -747,7 +752,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 register=register, commit_callback=_commit,
                 name_continuity=name_continuity, precommit_hold=hold,
                 reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
-                local=local, build_kind=build_kind, repair_attempts=repair_attempts)
+                local=local, build_kind=build_kind, repair_attempts=repair_attempts,
+                preview_callback=preview_callback)
     except BaseException:
         if not committed:
             hold.restore()
@@ -755,6 +761,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         raise
     finally:
         hold.close()
+        if preview_callback is not None:
+            # The rebuild's provisional pictures were for watching it; the
+            # world keeps none of them, however the rebuild ended.
+            from .live_preview import discard_pictures
+            discard_pictures(world_dir)
 
 
 def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
@@ -995,7 +1006,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                datum_migration=None,
                                local: bool = False,
                                build_kind: str = "whole_rebuild",
-                               repair_attempts: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+                               repair_attempts: Sequence[Mapping[str, Any]] = (),
+                               preview_callback=None) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -1111,9 +1123,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         if adopted_rivers:
             recipe_rivers.mark_adopted(out_dir)
 
+    from .live_preview import emitter as _preview_emitter
     ctx = SimpleNamespace(
         generation=False, atlas_request=_rebuild_atlas_request(out_dir, previous_summary),
-        emit_preview=None, local_paths=None,
+        # The same provisional pictures a new world shows, without the
+        # packed fields its build workbench works on.
+        emit_preview=_preview_emitter(out_dir, preview_callback, fields=False,
+                                      prefix="rebuild"),
+        local_paths=None,
         world_id=world_id, seed=seed, preset=preset, out_dir=out_dir, cfg=cfg,
         grid=grid, overrides_data=overrides_data,
         terrain_protection=terrain_protection,
@@ -1787,6 +1804,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         from .dune_fields import work_out_ahead
         work_out_ahead()
     clim, climate_zone_report, sand_air_report = solve_climate(elev)
+    emit_preview("climate", grid=grid, elevation=elev, land=land,
+                 temperature=clim.temp_annual, precipitation=clim.precip_annual)
 
     step("glacial history: ice extent, flow, erosion and retreat deposits",
          phase="glaciation")
@@ -2251,7 +2270,8 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     from .built_islands import apply_biome as _built_biome, built_mask as _built_mask
     biome_id, canopy = _built_biome(biome_id, canopy, land, _built_mask(grid, nudges))
     emit_preview("biomes", biome_id=biome_id, land=land, grid=grid,
-                 temperature=clim.temp_annual, precipitation=clim.precip_annual)
+                 temperature=clim.temp_annual, precipitation=clim.precip_annual,
+                 rivers=getattr(hyd, "is_river", None), lakes=getattr(hyd, "lake", None))
 
     step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(
@@ -3535,6 +3555,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             names=named, settlement=settle, fantasy=fant)
         reuse.record('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])
     reuse.record('physical maps', ground_key, physical_files)
+    # The last frame: the map as it will open, already on disk. Only its
+    # path goes out (world/live_preview.py).
+    (getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None))(
+        "map", file="20_landmarks_routes.png")
 
 
     # The Compendium embeds the relief and biome maps and the city plans, so it is

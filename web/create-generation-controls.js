@@ -690,6 +690,22 @@
           open.hidden = !view.canOpen;
           if (view.openLabel) open.textContent = view.openLabel;
         }
+        // The world taking shape, provisional and captioned so (the dock's
+        // picture, generation-jobs.js): the sheet that started the build
+        // shows it while the build runs.
+        const figure = node('create-run-preview');
+        if (figure) {
+          const picture = view.preview || null;
+          figure.hidden = !picture;
+          if (picture) {
+            const image = node('create-run-preview-image');
+            if (image && image.getAttribute?.('src') !== picture.src) image.src = picture.src;
+            if (image) image.alt = picture.alt;
+            set('create-run-preview-label', picture.label);
+            set('create-run-preview-tag', picture.tag);
+            set('create-run-preview-note', picture.note);
+          }
+        }
         return true;
       }
 

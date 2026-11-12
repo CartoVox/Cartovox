@@ -284,6 +284,9 @@ WORLD = {
         "#world-context-panel": "NESTED:world-task-rail",
         "#world-rebuild-settings": "NESTED",
         "#map-focus-status": "NESTED:map-viewport",
+        # The provisional picture of this world while it is rebuilt
+        # (generation-jobs.js): shown by the build, not by a control.
+        "#map-build-preview": "NESTED:map-viewport",
         # --- the two workbenches -----------------------------------------------
         "#editor-toolbar": "MODE:sculpt",
         "#render-studio": "MODE:render",

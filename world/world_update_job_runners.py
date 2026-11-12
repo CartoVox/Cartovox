@@ -109,6 +109,12 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
 _UNCHANGED_STEP = Text("Rebuild failed; the world is as it was before it started")
 
 
+def _show_preview(handle: JobHandle):
+    """Hand the rebuild's provisional pictures (world/live_preview.py) to the
+    job the page already polls, as a new world's build does."""
+    return lambda frame: handle.update(live_preview=frame)
+
+
 def _fail(handle: JobHandle, error: BaseException, unchanged: bool) -> None:
     if unchanged:
         handle.fail(error, _UNCHANGED_STEP, world_unchanged=True)
@@ -441,7 +447,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                 cancel_callback=handle.cancel,
                 commit_callback=_commit,
                 merge_existing=(spec.override_strategy == "append"),
-                name_continuity=True, local=local)
+                name_continuity=True, local=local,
+                preview_callback=_show_preview(handle))
 
         try:
             stats = _rebuild(spec.local)
@@ -614,7 +621,8 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
             merge_existing=True, name_continuity=True, reuse_checkpoint=False,
-            migrate_legacy_datum=True, build_kind="update")
+            migrate_legacy_datum=True, build_kind="update",
+            preview_callback=_show_preview(handle))
         seconds = round(time.time() - started, 1)
         # The Library name is the author's, whatever the rebuild's namer says.
         if name_before and (load_manifest(world_dir) or {}).get("name") != name_before:

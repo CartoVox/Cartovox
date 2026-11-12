@@ -139,6 +139,8 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
         "state": "loading", "title": "Simulating the world", "step": "Hydrology",
         "clock": "42% · 2m 05s · about 1m 00s left · medium-confidence estimate",
         "percent": 42, "canOpen": False, "openLabel": view[0]["openLabel"],
+        # No picture yet: the build has not reached a stage that draws one.
+        "preview": None,
     }, None]
 
 
@@ -431,3 +433,76 @@ def test_a_finished_continent_or_region_map_points_to_continents_and_regions():
     assert disc["closer"] is False
     generation = (WEB / "generation-jobs.js").read_text(encoding="utf-8")
     assert "copy.sheets || copy.closer ? copy.completed" in generation
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_provisional_picture_reaches_the_dock_and_the_world_being_rebuilt():
+    """world/live_preview.py frames: the dock shows each one, captioned as
+    provisional; the World map shows it only over the world being rebuilt;
+    a frame polled again is not asked for again; a finished build drops it."""
+    presentation = json.dumps((WEB / "job-presentation.js").as_posix())
+    result = _run_module("""
+        globalThis.AtlasJobPresentation = require(%s);
+        function classes() {
+          const values = new Set(['hidden']);
+          return {
+            add: value => values.add(value),
+            remove: value => values.delete(value),
+            toggle(value, force) { force ? values.add(value) : values.delete(value); },
+            contains: value => values.has(value),
+          };
+        }
+        function node() {
+          return {classList: classes(), dataset: {}, style: {}, textContent: '',
+                  setAttribute() {}, addEventListener() {}};
+        }
+        function figure() {
+          const parts = {img: {src: '', alt: '', getAttribute() { return this.src; }},
+                         '[data-picture-label]': {textContent: ''},
+                         '[data-picture-tag]': {textContent: ''},
+                         '[data-picture-note]': {textContent: ''}};
+          return {...node(), parts, querySelector: selector => parts[selector] || null};
+        }
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step',
+                          'dock-clock', 'dock-progress-bar', 'dock-spinner',
+                          'btn-dock-open', 'btn-dock-details',
+                          'btn-dock-dismiss', 'dock-reassurance']) ids[id] = node();
+        ids['dock-preview'] = figure();
+        ids['map-build-preview'] = figure();
+        const state = {activeWorldId: 'world_open'};
+        const views = [];
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body: node(),
+          state, fetch: async () => ({ok: false}), onRender: view => views.push(view),
+        });
+        const frame = {stage: 'climate', file: 'previews/live-climate.png',
+                       label: 'Rain and warmth', note: 'The first climate on the raw land.',
+                       provisional: true, index: 2, count: 4};
+        const job = {world_id: 'world_open', kind: 'resimulate', status: 'running',
+                     progress: 30, live_preview: frame};
+        controller.render(job);
+        const dock = ids['dock-preview'];
+        const map = ids['map-build-preview'];
+        const first = dock.parts.img.src;
+        const shown = {dock: !dock.classList.contains('hidden'),
+                       map: !map.classList.contains('hidden'),
+                       tag: dock.parts['[data-picture-tag]'].textContent,
+                       label: map.parts['[data-picture-label]'].textContent,
+                       alt: dock.parts.img.alt, view: views[0].preview.src === first};
+        controller.render({...job, progress: 31});
+        const again = dock.parts.img.src === first;
+        state.activeWorldId = 'another_world';
+        controller.render({...job, progress: 32});
+        const elsewhere = map.classList.contains('hidden') && !dock.classList.contains('hidden');
+        controller.render({...job, status: 'completed', progress: 100});
+        return {first, shown, again, elsewhere,
+                done: dock.classList.contains('hidden') && map.classList.contains('hidden')};
+    """ % presentation)
+    assert result["first"].startswith("/api/worlds/world_open/file/previews/live-climate.png?frame=")
+    assert result["shown"] == {
+        "dock": True, "map": True, "tag": "Provisional picture 2 of 4",
+        "label": "Rain and warmth", "alt": "Rain and warmth, drawn while the world builds",
+        "view": True,
+    }
+    assert result["again"] and result["elsewhere"] and result["done"]
