@@ -330,6 +330,37 @@ This note grows as the work lands.
   overlap.
 - In the desktop app, a quarter's name that crosses the edge of a map tile
   is drawn whole, rather than cut off partway through a word.
+- A district you paint as an old town, slums or a craft quarter is planned
+  as one: an old town in close rows of tall town houses, slums crowded and
+  organic, and a craft quarter of workshops with smithies and guild halls
+  among its houses, named as a quarter of rows and yards. Before, those
+  three choices were quietly ignored and the city picked a type of its own
+  for the district.
+- The city builder's illustrated sheet now reads as a finished map: it
+  carries the city's title cartouche, a map key whose swatches are the
+  sheet's own colours, a scale bar, a compass, the numbered places when you
+  ask for them, and the names of its streets, quarters, water and gates
+  lettered in the sheet's own style, kept clear of each other, the key and
+  the town walls. The export dialog's "On the map" choices apply to it too.
+  Before, the illustrated sheet had no words on it at all.
+- A river city's high roads share one bridge over a channel where they cross
+  it close together, the second road running along its bank to the first
+  bridge. Before, a delta city of 60,000 had two high-road bridges 63 m
+  apart side by side over the same channel.
+- A city map's numbered places no longer hide a gate under their figure: a
+  figure that would sit on a town wall or a street stands beside it on clear
+  ground, with a fine line back to the place where it has moved far. Before,
+  a walled town's gate figures sat on the wall's line and the road through
+  it.
+- A city map key whose row lists several grounds drawn in one colour wraps
+  their names onto a second line rather than stretching the whole key wide.
+- The city builder is friendlier on first use: its blank map says how to
+  begin, the work under way (planning, filling districts, naming) shows on
+  the map itself rather than only in a status line below the window's edge,
+  the export dialog starts at a detail that suits the city's size (a whole
+  city comes out at most 8,192 pixels a side rather than always one metre a
+  pixel), and the button says Generate castle when you plan a castle on its
+  own.
 
 ## Create
 
