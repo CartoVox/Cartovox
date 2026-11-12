@@ -174,7 +174,21 @@ def test_a_continent_is_generated_faithful_to_its_world_and_leaves_the_world_alo
     total = np.bincount(cell[stored], weights=fields["elevation"][stored], minlength=n)
     whole = (labels == 1) & (count == np.bincount(cell.ravel(), minlength=n)) & (count > 0)
     assert whole.sum() > 100
-    assert np.abs(total[whole] / count[whole] - world_z[whole]).max() < 0.01
+    # A land cell the tile's coast took sea into counts that sea at a
+    # coast's depth (continent_terrain.moved_world_means): its mean falls,
+    # never rises, and its land stands nearer the world's height (held to
+    # the world's mean, it stood about twice as high: median +103% here).
+    fine_sea = np.bincount(cell[stored], weights=(~fields["land"][stored]).astype(float),
+                           minlength=n)
+    moved = whole & world_land & (fine_sea > 0)
+    kept = whole & ~moved
+    assert kept.sum() > 100
+    assert np.abs(total[kept] / count[kept] - world_z[kept]).max() < 0.01
+    assert (total[moved] / count[moved] <= world_z[moved] + 0.01).all()
+    fine_land = stored & fields["land"]
+    land_total = np.bincount(cell[fine_land], weights=fields["elevation"][fine_land], minlength=n)
+    land_part = land_total[moved] / np.maximum(count[moved] - fine_sea[moved], 1)
+    assert np.median(np.abs(land_part - world_z[moved]) / np.maximum(world_z[moved], 1.0)) < 0.5
     # Rule 2: at the world's cells the fine land is the world's land.
     share = np.bincount(cell[stored], weights=fields["land"][stored].astype(float), minlength=n)
     assert np.array_equal(share[whole] / count[whole] > 0.5, world_land[whole])

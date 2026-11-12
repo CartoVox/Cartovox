@@ -673,3 +673,56 @@ def test_a_finer_steps_shallow_sea_and_low_land_are_not_the_step_aboves_squares(
     # metres deep, and its island stands a hundred metres up.
     assert held[cell][sea].mean() > -6.0 and held[cell][~sea].max() > 100.0
     assert moved[cell][sea].mean() < -30.0 and moved[cell][~sea].max() < 50.0
+
+
+def _world_window(height, width, f):
+    """A whole small world as a crop, and a window of ``f`` by ``f`` fine
+    cells to each world cell on its own latitude-longitude grid."""
+    from types import SimpleNamespace
+
+    from world.continent_tiles import WorldCrop
+    rows = (np.arange(height * f) + 0.5) / f
+    cols = (np.arange(width * f) + 0.5) / f
+    lat = np.repeat((90.0 - rows * 180.0 / height)[:, None], width * f, axis=1)
+    lon = np.repeat((cols * 360.0 / width - 180.0)[None, :], height * f, axis=0)
+    window = SimpleNamespace(lat=lat, lon=lon, reached=np.ones(lat.shape, dtype=bool))
+    return window, lambda fields: WorldCrop(height, width, 6371.0, 0, height, 0, width, fields)
+
+
+def test_a_world_land_cells_mean_falls_with_the_sea_the_tile_drew_into_it():
+    """On a continent (and a region's first step) a lone world land cell
+    the tile draws as a small island counts the sea round it, no deeper than
+    a coast's water, on the fine cells the coast gave the sea; land drawn
+    into a sea cell keeps the
+    sea's mean, and a coast left on the world's cells moves nothing."""
+    f = 8
+    world_z = np.full((6, 12), -60.0)
+    world_z[2, 5] = 118.0
+    window, make = _world_window(6, 12, f)
+    crop = make({"elevation": world_z, "land": world_z > SEA})
+    kept = ds._expand(world_z > SEA, f).astype(bool)
+    assert not ctr.moved_world_means(window, crop, kept, SEA, MARGIN).any()
+    drawn = np.zeros(kept.shape, dtype=bool)
+    drawn[2 * f + 2:2 * f + 6, 5 * f + 2:5 * f + 6] = True
+    # The coast also brings land into the sea cell beside it.
+    drawn[2 * f:3 * f, 6 * f:6 * f + 2] = True
+    moved = ctr.moved_world_means(window, crop, drawn, SEA, MARGIN)
+    assert np.count_nonzero(moved) == 1
+    # Its sea sixty metres deep round it is counted at a coast's depth.
+    assert moved[2, 5] == pytest.approx(48 / 64 * (-ctr.COAST_SEA_DEPTH_M - 118.0))
+
+
+def test_a_shoal_sinks_into_the_deeper_sea_round_it_but_not_beside_land():
+    """A world sea cell a metre deep among deep water sinks a few metres,
+    so its fine cells can slope rather than lie flat at the shore's margin;
+    one in a bay of higher land does not."""
+    world_z = np.full((6, 12), -120.0)
+    world_z[2, 3] = -1.2
+    world_z[3:6, 9:12] = 40.0
+    world_z[4, 10] = -1.0
+    window, make = _world_window(6, 12, 4)
+    crop = make({"elevation": world_z, "land": world_z > SEA})
+    sink = ctr.shoal_sink(crop, SEA)
+    assert -ctr.LOW_PLAIN_LIFT_M <= sink[2, 3] < -5.0
+    assert sink[4, 10] == 0.0
+    assert np.count_nonzero(sink) == 1

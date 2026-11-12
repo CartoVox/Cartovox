@@ -140,7 +140,9 @@ from .ui_text import Text
 #: region-tiles-30: a finer step's means move with the coast it drew
 #: (continent_terrain.moved_shore_means), and its dry hollows are read
 #: between the step above's cells: no squares of shallow sea or low land.
-TILE_ALGORITHM = "region-tiles-30"
+#: region-tiles-31: the continent-tiles-20 means on the first step: they move
+#: with the coast drawn between the world's cells, and shoals sink.
+TILE_ALGORITHM = "region-tiles-31"
 BUILD_NAME = "build.json"
 
 

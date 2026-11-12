@@ -111,7 +111,11 @@ from .ui_text import Text
 #: continent-tiles-19: a low plain's mean is lifted a few metres towards the
 #: ground round it (continent_terrain.low_plain_lift): no flat world-cell
 #: blocks a metre above the sea.
-TERRAIN_ALGORITHM = "continent-tiles-19"
+#: continent-tiles-20: a world cell's mean moves with the coast the tile drew
+#: between the world's cells (continent_terrain.moved_world_means), and a
+#: shoal's mean sinks a few metres into the deeper sea round it
+#: (continent_terrain.shoal_sink): no flat squares of shallow sea.
+TERRAIN_ALGORITHM = "continent-tiles-20"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

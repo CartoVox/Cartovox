@@ -182,6 +182,11 @@ SEA_FLOOR_BOUND_FIELD = "_sea_floor_bound_m"
 #: half a metre of room above the shore's margin for every fine cell: a flat
 #: block among rougher ground, its edges the world cell's.
 LOW_PLAIN_M = 10.0
+#: The deepest a world land cell's own sea is counted, metres below the
+#: datum, where the tile's coast takes sea into it
+#: (:func:`moved_world_means`): the water by a coast, within half a world
+#: cell of the shore.
+COAST_SEA_DEPTH_M = 40.0
 #: The most a low plain's mean is lifted, metres: towards the mean its
 #: ground has read between the world's cells (bilinearly between their
 #: centres), so it rises into the higher ground round it rather than
@@ -269,6 +274,29 @@ def low_plain_lift(crop: WorldCrop, sea_level: float = 0.0) -> np.ndarray:
     read = crop.neighbourhood(z, lambda stack, axis: np.tensordot(weights, stack, axes=(0, axis)))
     fade = np.clip(1.0 - above / LOW_PLAIN_M, 0.0, 1.0)
     return np.where(plain, np.clip(read - z, 0.0, LOW_PLAIN_LIFT_M) * fade, 0.0)
+
+
+def shoal_sink(crop: WorldCrop, sea_level: float = 0.0) -> np.ndarray:
+    """How far each shoal's mean sinks on the tiles, crop-shaped: the sea's
+    :func:`low_plain_lift`. Zero but on sea within :data:`LOW_PLAIN_M` of
+    the datum, whose mean sinks towards the one its floor reads between
+    cell centres, by at most :data:`LOW_PLAIN_LIFT_M`, the most at the datum
+    and none at :data:`LOW_PLAIN_M` deep. Where the ground round it reads
+    higher (a bay among land), it does not sink. Kept at its mean, a world cell a metre under the sea had
+    half a metre of room below the shore's margin for every fine cell: a
+    flat square of shallow sea among deeper water. Only the world's cells
+    sink (a continent, a region's first step)."""
+    z = np.asarray(crop.fields["elevation"], dtype=float)
+    land = np.asarray(crop.fields["land"], dtype=bool)
+    below = sea_level - z
+    shoal = ~land & (below > 0.0) & (below < LOW_PLAIN_M)
+    if not shoal.any():
+        return np.zeros(z.shape)
+    weights = np.array([1.0 if dy and dx else 6.0 if dy or dx else 36.0
+                        for dy in (-1, 0, 1) for dx in (-1, 0, 1)]) / 64.0
+    read = crop.neighbourhood(z, lambda stack, axis: np.tensordot(weights, stack, axes=(0, axis)))
+    fade = np.clip(1.0 - below / LOW_PLAIN_M, 0.0, 1.0)
+    return np.where(shoal, -np.clip(z - read, 0.0, LOW_PLAIN_LIFT_M) * fade, 0.0)
 
 
 def _round_cell(z: np.ndarray, wrap: bool = True):
@@ -923,6 +951,50 @@ def moved_shore_means(coarse_z: np.ndarray, coarse_land: np.ndarray, shore: np.n
     return ds._block_mean(change, factor)
 
 
+def moved_world_means(window: TileWindow, crop: WorldCrop, drawn: np.ndarray,
+                      sea_level: float, margin: float) -> np.ndarray:
+    """:func:`moved_shore_means` for the world's own cells (a continent, a
+    region's first step), crop-shaped, and for their sea only: how far each
+    world land cell's mean falls with the sea the tile's coast drew into it
+    between the world's cells (:func:`world_coast`). Such a fine cell
+    counts the sea's depth round it (:func:`phase_heights` of the world's
+    cells, read between their centres) rather than its land's height. Kept
+    to the land's own mean, a lone land cell held its sea a metre deep round
+    an island hundreds of metres high, and a land cell half taken by the
+    sea held that sea at the datum: flat squares of shallow sea. The sea
+    is counted no deeper than :data:`COAST_SEA_DEPTH_M`: read between a
+    mountain's cell and an ocean kilometres deep, the sea's depth round it
+    took the whole mean, and the land with it, down to the shore.
+
+    Land the coast drew into a world sea cell keeps the sea's mean, as
+    before: the land round a sea cell is read at its neighbours' mean, far
+    above the low fringe the coast draws there, and counting it raised the
+    sea cell's own water to the datum.
+
+    Each world cell the tile's own cells reach lies whole inside its
+    window (the halo is wider than a world cell), so neighbouring tiles
+    work out a shared cell's move from the same coast, but where their
+    ground differs."""
+    world_z = np.asarray(crop.fields["elevation"], dtype=float)
+    world_land = np.asarray(crop.fields["land"], dtype=bool)
+    row, col = crop.cell_of(window.lat, window.lon)
+    reached = window.reached
+    moved = ~np.asarray(drawn, dtype=bool) & world_land[row, col] & reached
+    if not moved.any():
+        return np.zeros(world_z.shape)
+    _land_z, sea_z = phase_heights(world_z, world_land, sea_level, margin)
+    fy, fx = crop.local(window.lat, window.lon)
+    # The sea within a land cell lies by its coast: no deeper than a
+    # coast's water, however deep the world's sea cells round it.
+    depth = np.maximum(crop.bilinear(sea_z, fy, fx), sea_level - COAST_SEA_DEPTH_M)
+    change = np.where(moved, depth - world_z[row, col], 0.0)
+    cell = (row * crop.shape[1] + col)[reached]
+    blocks = crop.shape[0] * crop.shape[1]
+    count = np.bincount(cell, minlength=blocks)
+    total = np.bincount(cell, weights=change[reached], minlength=blocks)
+    return (total / np.maximum(count, 1)).reshape(crop.shape)
+
+
 def guard_by_room(values: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.ndarray:
     """The coast guard without clipping: a cell past its bound is put back
     inside it by ``WRONG_SIDE_SHARE`` of how far out it was, so the cells it
@@ -1517,20 +1589,24 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     elif whole is not None:
         from .continent_sculpt import crop_means
         target = np.asarray(target, dtype=float) + crop_means(whole, window, crop)
-    # A low plain rises into the higher ground round it. A finer step
-    # reads its step above's cells, whose low plains already do, and keeps
-    # their means exactly.
+    # Each mean moves with the coast as it now stands: the shore and the
+    # links the world's cells kept. What the coast forms drew keeps its
+    # cell's mean as before (a fjord's own floor is held).
+    drawn = land
+    if shaped is not None:
+        drawn = drawn | shaped.water
+        if shaped.raised is not None:
+            drawn = drawn & ~shaped.raised
+    # A low plain rises into the higher ground round it and a shoal sinks
+    # into the deeper sea, and a world cell's mean moves with the coast the
+    # tile drew between the world's cells. A finer step reads its step
+    # above's cells, whose plains and shoals already do, and keeps their
+    # means but where its own coast moved.
     if not getattr(crop, "nested", False):
-        target = np.asarray(target, dtype=float) + low_plain_lift(crop, sea_level)
+        target = (np.asarray(target, dtype=float) + low_plain_lift(crop, sea_level)
+                  + shoal_sink(crop, sea_level)
+                  + moved_world_means(window, crop, drawn, sea_level, SHORE_MARGIN_M))
     elif shore is not None:
-        # Each mean moves with the coast as it now stands: the shore and
-        # the links the world's cells kept. What the coast forms drew keeps
-        # its parent cell's mean as before (a fjord's own floor is held).
-        drawn = land
-        if shaped is not None:
-            drawn = drawn | shaped.water
-            if shaped.raised is not None:
-                drawn = drawn & ~shaped.raised
         moved = moved_shore_means(coarse_z, coarse_land, drawn, factor, sea_level,
                                   SHORE_MARGIN_M)
         if np.any(moved):

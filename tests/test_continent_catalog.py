@@ -576,9 +576,10 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
     """The sea floor changes as much across the world's cell boundaries as
     within them, on the shelf and the deep floor alike, and each world cell
     keeps the world's mean, but in the open sea, where it is eased by at
-    most the cap (docs/scientific-evidence/seabed-2026-10-30), and on a low
-    plain, whose mean is lifted towards the ground round it
-    (continent_terrain.low_plain_lift)."""
+    most the cap (docs/scientific-evidence/seabed-2026-10-30), on a low
+    plain or a shoal, whose mean is lifted or sunk towards the ground round
+    it (continent_terrain.low_plain_lift, shoal_sink), and on land the
+    coast took sea into (continent_terrain.moved_world_means)."""
     from world import continent_generation as gen
     from world import continent_terrain as terrain
     from world.continent_tiles import WorldCrop
@@ -601,8 +602,9 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
         height, width = world_z.shape
         crop = WorldCrop(height, width, 1.0, 0, height, 0, width,
                          {"elevation": world_z, "land": data["land"], "lake": data["lake"]})
-        lift = terrain.low_plain_lift(crop).ravel()
+        lift = (terrain.low_plain_lift(crop) + terrain.shoal_sink(crop)).ravel()
         world_z = world_z.ravel()
+        world_land = np.asarray(data["land"], dtype=bool).ravel()
     # World cells wholly on the frame: none its edge cuts.
     edge = np.zeros(z.shape, dtype=bool)
     edge[:2] = edge[-2:] = edge[:, :2] = edge[:, -2:] = True
@@ -610,8 +612,14 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
     whole = np.bincount(cells.ravel(), minlength=world_z.size)
     count = np.bincount(cells[owner >= 0], minlength=world_z.size)
     total = np.bincount(cells[owner >= 0], weights=z[owner >= 0], minlength=world_z.size)
-    kept = (count == whole) & (count > 0) & ~cut
+    fine_sea = np.bincount(cells[owner >= 0], weights=(~np.asarray(fields["land"], dtype=bool))[owner >= 0],
+                           minlength=world_z.size)
+    moved = world_land & (fine_sea > 0)
+    kept = (count == whole) & (count > 0) & ~cut & ~moved
     assert kept.sum() > 50
+    # Land the coast took sea into keeps less than its land's mean, never more.
+    held = (count == whole) & (count > 0) & ~cut & moved
+    assert (total[held] / count[held] <= (world_z + lift)[held] + 0.5).all()
     assert np.abs(total[kept] / count[kept] - (world_z + ease + lift)[kept]).max() < 0.5
     eased = kept & (ease != 0.0)
     assert eased.sum() > 20 and (kept & (ease == 0.0)).sum() > 50
