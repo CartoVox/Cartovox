@@ -138,6 +138,20 @@ def test_smoothed_classes_keep_cell_centres_for_any_number_of_classes():
     smoothed = map_tile_views.smooth_classes(field, cells, nearest, land, sx, sy)
     assert np.array_equal(smoothed[scale // 2::scale, scale // 2::scale], field)
     assert set(np.unique(smoothed)) <= set(np.unique(field))
+    # A projected tile gives its places as a column and a row: the same.
+    apart = map_tile_views.smooth_classes(field, cells, nearest, land, px[None, :], py[:, None])
+    assert np.array_equal(apart, smoothed)
+
+
+def test_the_grounds_class_maps_are_tiles_with_smooth_edges():
+    """Köppen, soils and the other class maps of the ground are drawn as
+    tiles, their class edges smooth between cell centres, as the realms
+    are; a class map that sets marks or names on its picture is not."""
+    for view in ("koppen", "soils", "vegetation_types", "bedrock"):
+        assert view in map_tile_views.PAINTED_VIEWS and view in map_tile_views.CLASS_EDGE_VIEWS
+        assert view not in map_tile_views.TRACED_VIEWS
+    for view in ("geological_survey", "rock_types", "volcanoes", "seismic_hazard", "dune_fields"):
+        assert view not in map_tile_views.VIEWS
 
 
 def test_a_painted_views_own_files_move_only_its_tiles(world):

@@ -21,10 +21,20 @@ import os
 
 import numpy as np
 
+#: The class maps of the ground drawn as tiles, their classes' edges and
+#: their coast drawn smooth between cell centres from 2x: as a whole-world
+#: picture magnified, Köppen, soils and the rest were the world's squares,
+#: their coast a staircase. Only those whose map is its classes alone: a
+#: map that also sets marks, names or lines on its picture (hazard marks,
+#: sites, dune crests, unit names) stays a picture.
+CLASS_MAPS = frozenset(("koppen", "soils", "vegetation_types", "bedrock",
+                        "biogeographic_regions", "drainage_basins", "dryland_landforms",
+                        "endorheic_basins", "seafloor"))
 #: Dynamic maps drawn as tiles: the realms and their states and counties,
-#: the faiths and tongues, the sea ice and the storm climates.
+#: the faiths and tongues, the sea ice and the storm climates, and the
+#: ground's class maps.
 PAINTED_VIEWS = frozenset(("realms", "states", "counties", "faiths", "languages",
-                           "sea_ice", "storm_climate", "tropical_cyclones"))
+                           "sea_ice", "storm_climate", "tropical_cyclones", *CLASS_MAPS))
 #: The planet's flow sheets drawn as tiles, with the season each reads.
 FLOW_VIEWS = {"currents": None, "wind_midwinter": "midwinter", "wind_spring": "spring",
               "wind_midsummer": "midsummer", "wind_autumn": "autumn"}
@@ -34,7 +44,7 @@ VIEWS = PAINTED_VIEWS | frozenset(FLOW_VIEWS)
 #: The others' class edges are smoothed (``smooth_classes``).
 TRACED_VIEWS = frozenset(("realms", "states", "counties", "faiths"))
 #: The views whose class edges a tile draws between cell centres.
-CLASS_EDGE_VIEWS = TRACED_VIEWS | {"sea_ice"}
+CLASS_EDGE_VIEWS = TRACED_VIEWS | {"sea_ice"} | CLASS_MAPS
 #: Screen pixels between one flow arrow and the next, at every zoom: the
 #: arrows sit on a lattice anchored to the world's cells that halves as the
 #: tiles double, so neighbouring tiles share them.
@@ -211,6 +221,9 @@ def smooth_classes(field, cells, nearest, land, sx, sy):
     """
     from .map_tiles import _sample_points, _smooth
     height, width = field.shape
+    # A projected tile may give its places as a column and a row.
+    sx = np.broadcast_to(np.asarray(sx, dtype=float), np.shape(nearest))
+    sy = np.broadcast_to(np.asarray(sy, dtype=float), np.shape(nearest))
     finite = np.isfinite(sx) & np.isfinite(sy)
     if not finite.any():
         return nearest

@@ -52,7 +52,8 @@ BLEED = 2
 #: 14: ripple lines follow an author's drawn edge where the coast does.
 #: 15: the political, culture, ice, storm and planet-flow views as tiles
 #: (world/map_tile_views.py).
-VERSION = 15
+#: 16: the ground's class maps as tiles (map_tile_views.CLASS_MAPS).
+VERSION = 16
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
