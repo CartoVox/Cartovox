@@ -79,6 +79,8 @@
         if (!globe || !title.isShown()) return;
         globe.updateTexture(image.getAttribute('src'), image);
         screen.classList.add('has-globe');
+        const postcard = doc.getElementById?.('title-postcard');
+        if (postcard) postcard.hidden = false;
       }).catch(() => { /* the still planet stays */ });
     }
 
@@ -91,8 +93,10 @@
       if (!title.isShown() || !Globe || globe) return;
       try {
         globe = new Globe('title-globe-canvas', 'title-planet', {
-          ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null, postcard: null },
+          ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null,
+            postcard: 'title-postcard' },
           wheel: false,
+          postcardName: () => title.world()?.name || '',
         });
       } catch (_error) {
         globe = null;

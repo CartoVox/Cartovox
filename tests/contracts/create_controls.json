@@ -186,6 +186,7 @@
       "collection-discover": "MODE:build",
       "composer-options": "MODE:build",
       "create-choose-globe-canvas": "MODE:build",
+      "create-choose-postcard": "MODE:build",
       "create-cost-details": "MODE:build",
       "create-make-atlas": "MODE:build",
       "create-make-full": "MODE:build",

@@ -507,6 +507,10 @@
           <span><kbd data-i18n-ignore>Enter</kbd> <span data-i18n="Open">Open</span></span>
           <span><kbd data-i18n-ignore>Esc</kbd> <span data-i18n="Library">Library</span></span>
         </p>
+        <!-- The planet behind the menu as a picture, once it turns. -->
+        <button type="button" class="title-postcard" id="title-postcard" hidden
+                data-tip="The planet as it turns behind the menu, at 4K on a starfield"><svg class="icon"
+                aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Planet picture">Planet picture</span></button>
         <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
         <span class="title-version" id="title-version" data-i18n-ignore></span>
       </div>
@@ -2094,9 +2098,14 @@
                   </section>
                 </div>
                 <div class="create-preview-context">
-                  <div id="create-choose-globe" class="create-choose-globe" role="img"
-                       aria-label="Globe of this map" hidden data-i18n-attrs="aria-label">
-                    <canvas id="create-choose-globe-canvas"></canvas>
+                  <div id="create-choose-globe" class="create-choose-globe" hidden>
+                    <canvas id="create-choose-globe-canvas" role="img" aria-label="Globe of this map"
+                            data-i18n-attrs="aria-label"></canvas>
+                    <!-- The World map's Planet picture, of the planet this one is. -->
+                    <button type="button" id="create-choose-postcard" class="create-choose-postcard"
+                            aria-label="Save a planet picture" data-i18n-attrs="aria-label"
+                            data-tip="The planet as this globe shows it, turned and lit as it is, at 4K on a starfield"><svg
+                            class="icon" aria-hidden="true"><use href="#i-download"/></svg></button>
                   </div>
                   <ul id="create-choose-checks" class="create-choose-checks" aria-label="Fit against the brief" data-i18n-attrs="aria-label"></ul>
                   <ul id="create-choose-stories" class="create-choose-stories"></ul>

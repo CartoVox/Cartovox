@@ -355,6 +355,22 @@
 .title-start-option { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .title-start-option input { margin: 0; accent-color: var(--accent); }
 .title-version { font-family: var(--mono); font-size: var(--text-xs); letter-spacing: .08em; }
+.title-postcard {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.title-postcard[hidden] { display: none; }
+.title-postcard:hover { color: var(--ink); border-color: var(--line-strong); }
+.title-postcard[aria-busy="true"] { cursor: progress; opacity: .6; }
+.title-postcard .icon { width: 14px; height: 14px; }
 
 /* --- the entrance, and leaving ------------------------------------------ */
 

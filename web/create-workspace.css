@@ -2626,6 +2626,26 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   cursor: grab;
 }
 
+/* Planet picture: in the globe's corner, over the sky beside the planet. */
+:where(body.create-workspace-ready) #tab-explorer .create-choose-postcard {
+  position: absolute;
+  right: var(--space-1);
+  bottom: var(--space-1);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-choose-postcard:hover { color: var(--ink); border-color: var(--line-strong); }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-postcard[aria-busy="true"] { cursor: progress; opacity: .6; }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-postcard .icon { width: 14px; height: 14px; }
+
 :where(body.create-workspace-ready) #tab-explorer .create-choose-seed {
   display: flex;
   align-items: flex-end;

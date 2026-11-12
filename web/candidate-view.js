@@ -732,8 +732,12 @@
           }
           try {
             globe = new Globe('create-choose-globe-canvas', 'create-choose-globe', {
-              ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null, postcard: null },
+              ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null,
+                postcard: 'create-choose-postcard' },
               wheel: false,
+              // The picture is named for the world on show, not the one open.
+              postcardName: () => (chosen() ? nameOf(chosen())
+                : chooseSubject ? `seed-${chooseSubject.seed}` : ''),
             });
           } catch (_error) {
             globe = null;

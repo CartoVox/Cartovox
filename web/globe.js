@@ -917,7 +917,10 @@ class PlanetGlobe {
       this._showStatus('The planet picture could not be drawn.');
       return null;
     }
-    const opened = typeof state !== 'undefined' ? state?.activeWorldId : null;
+    // A globe of a world not open (Create's, the title screen's) names its
+    // own (options.postcardName).
+    const named = this.options.postcardName?.();
+    const opened = named || (typeof state !== 'undefined' ? state?.activeWorldId : null);
     const world = String(opened || 'planet').replace(/[^\w.-]+/g, '-');
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
