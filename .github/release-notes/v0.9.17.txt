@@ -1818,6 +1818,23 @@ This note grows as the work lands.
 - Rivers, borders and roads on continent and region maps cost less to draw
   while you zoom and pan, and the Planet panel follows the map once it comes
   to rest rather than turning with every frame.
+- The realm, state, county, faith and language maps stay sharp however far
+  you zoom into the World map, now to the same depth as the relief. Each
+  territory is filled right up to its border line, so colour and border meet
+  exactly at every zoom instead of the colour blurring past the line, and
+  coasts are smooth curves rather than steps.
+- The sea ice, storm and tropical cyclone maps, and the ocean currents and
+  the four seasonal wind maps, stay sharp when zoomed in too. Winds and
+  currents are drawn as crisp arrows that follow the flow, spaced evenly on
+  screen at every zoom, over a smoothly shaded pressure or sea-temperature
+  map.
+- Zoomed far into the relief, biome and other ground maps, the finer ground
+  now comes in about twice as fast, and goes on getting finer, to thirty-two
+  times the world's own grid instead of sixteen.
+- The finer ground reaches all the way to the poles; the strip nearest each
+  pole used to stay blurry.
+- Where two pieces of finer ground meet, their heights match more closely
+  and fewer small rivers stop at the join.
 
 ## Writing, lore and history
 
@@ -3527,11 +3544,10 @@ This note grows as the work lands.
   project backup opened elsewhere does not bring them along.
 - The full list, with what to do instead, is the Known limits page of the
   reference guide.
-- Zoom sharpening covers the ground maps (relief, biomes, temperature,
-  rainfall, Settlement and the land views). The realm, state and county
-  maps, the planet's winds, currents, storms and ice, and illustrated sheets
-  still soften when zoomed far in. Where two pieces of finer ground meet, a
-  small river can end at the edge.
+- Zoom sharpening covers the ground maps, the political and culture maps,
+  and the planet's winds, currents, storms and ice. Illustrated sheets still
+  soften when zoomed far in. Where two pieces of finer ground meet, a small
+  river can occasionally end at the join.
 - On a continent map, the ground finer than its own cells is drawn, not
   simulated: a plain stays fairly smooth, and lake shores and coasts still
   follow the map's cells when zoomed very far in. Building Finer detail here
