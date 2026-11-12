@@ -96,7 +96,8 @@
     ['add', 'Add'], ['raise', 'Raise to'], ['lower', 'Lower to'], ['replace', 'Replace'],
     ['max', 'Max (raise only)'], ['min', 'Min (cut only)'],
   ]);
-  /* A stamp's edge: nearly hard, so its own shape is not faded away. */
+  /* A stamp's edge to begin with: nearly hard, so its own shape is not
+     faded away. Hardness softens or sharpens it, as on the World map. */
   const STAMP_HARDNESS = 0.8;
   /* How far past its rim a crater reaches (world/craters.py REACH). */
   const CRATER_REACH = 1.6;
@@ -288,6 +289,7 @@
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
       stampShape: 'volcano', stampBlend: 'add', stampTurn: 0, stampDig: false, stampImage: null,
+      stampHardness: STAMP_HARDNESS,
       islandShape: 'round', crisp: false, planetRadiusKm: 6371,
       // Mirror (the World map's Sculptor's): off, the equator, or the
       // meridian through the middle of the map when it was chosen.
@@ -523,6 +525,10 @@
               `<option value="${id}">${escapeHtml(t(label))}</option>`).join('')}</select></label>
           <label class="continent-field" id="continent-sculpt-stamp-turn-field" hidden><span>${escapeHtml(t('Turn (°)'))}</span>
             <input type="number" id="continent-sculpt-stamp-turn" min="0" max="359" step="5"></label>
+          <label class="continent-field" id="continent-sculpt-stamp-hardness-field" hidden
+                 title="${escapeHtml(t('How sharply the stamp’s edge meets the ground: low fades it in, high sets it down with a crisp rim'))}"><span>${escapeHtml(t('Hardness'))}</span>
+            <input type="range" id="continent-sculpt-stamp-hardness" min="0" max="1" step="0.05">
+            <output id="continent-sculpt-stamp-hardness-value"></output></label>
           <label class="sculpt-inline-check" id="continent-sculpt-stamp-dig-field" hidden>
             <input type="checkbox" id="continent-sculpt-stamp-dig"> <span>${escapeHtml(t('Dig instead'))}</span></label>
           <label class="continent-field" id="continent-sculpt-island-field" hidden><span>${escapeHtml(t('Shape'))}</span>
@@ -686,13 +692,15 @@
       el('continent-sculpt-depth').value = String(Math.round(settings.depthShare * 100));
       el('continent-sculpt-depth-value').textContent = `${Math.round(settings.depthShare * 100)}%`;
       el('continent-sculpt-keep-lake').checked = settings.keepLake;
-      for (const id of ['stamp', 'stamp-image', 'stamp-blend', 'stamp-turn', 'stamp-dig']) {
+      for (const id of ['stamp', 'stamp-image', 'stamp-blend', 'stamp-turn', 'stamp-hardness', 'stamp-dig']) {
         el(`continent-sculpt-${id}-field`).hidden = !spec?.stamp;
       }
       el('continent-sculpt-stamp-shape').querySelector('option[value="image"]').disabled = !settings.stampImage;
       el('continent-sculpt-stamp-shape').value = settings.stampShape;
       el('continent-sculpt-stamp-blend').value = settings.stampBlend;
       el('continent-sculpt-stamp-turn').value = String(settings.stampTurn);
+      el('continent-sculpt-stamp-hardness').value = String(settings.stampHardness);
+      el('continent-sculpt-stamp-hardness-value').textContent = `${Math.round(settings.stampHardness * 100)}%`;
       el('continent-sculpt-stamp-dig').checked = settings.stampDig;
       el('continent-sculpt-island-field').hidden = tool !== 'island';
       el('continent-sculpt-crisp-field').hidden = tool !== 'island';
@@ -833,6 +841,11 @@
         settings.stampTurn = ((Math.round(value) % 360) + 360) % 360;
         return;
       }
+      if (id === 'continent-sculpt-stamp-hardness') {
+        settings.stampHardness = clamp(value, 0, 1);
+        el('continent-sculpt-stamp-hardness-value').textContent = `${Math.round(settings.stampHardness * 100)}%`;
+        return;
+      }
       if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
       else if (id === 'continent-sculpt-height') settings.height = clamp(value, 1, 6000);
       else if (id === 'continent-sculpt-target') settings.target = clamp(value, -6000, 6000);
@@ -857,6 +870,14 @@
       if (settings.mirror === 'equator') return { lat: -place.lat, lon: place.lon };
       const lon = 2 * settings.mirrorLon - place.lon;
       return { lat: place.lat, lon: ((lon + 180) % 360 + 360) % 360 - 180 };
+    }
+
+    /* A bearing (clockwise from north) reflected across the mirror's line:
+       across the equator north and south swap, across a meridian east and
+       west, as the World map's Mirror turns its edits. */
+    function mirroredBearing(bearing) {
+      const turned = settings.mirror === 'equator' ? 180 - bearing : -bearing;
+      return ((Math.round(turned) % 360) + 360) % 360;
     }
 
     /* The points reflected, or null with no mirror or when the reflection
@@ -1077,9 +1098,10 @@
       viewer.draw();
     }
 
-    /* A painted stroke's edit, as it is measured and as it is painted. */
-    function strokeEdit(strokeTool, points) {
-      if (toolSpec(strokeTool)?.stamp) return stampEdit(points[0]);
+    /* A painted stroke's edit, as it is measured and as it is painted;
+       ``twin``: the mirror image of the one just painted. */
+    function strokeEdit(strokeTool, points, twin = false) {
+      if (toolSpec(strokeTool)?.stamp) return stampEdit(points[0], twin);
       return {
         tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
         radius_km: settings.size, hardness: 0.35, strength: settings.strength,
@@ -1088,15 +1110,17 @@
     }
 
     /* A stamp set down at `at`: the record the World map's Stamp tool
-       makes (world/sculpt_stamp.py), its image travelling in it. */
-    function stampEdit(at) {
+       makes (world/sculpt_stamp.py), its image travelling in it. The
+       mirror image (``twin``) is turned as it is moved. */
+    function stampEdit(at, twin = false) {
       const image = settings.stampShape === 'image' ? settings.stampImage : null;
       return {
         tool: 'stamp', path: [{ lat: at.lat, lon: at.lon }], radius_km: settings.size,
-        hardness: STAMP_HARDNESS, strength: settings.strength,
+        hardness: settings.stampHardness, strength: settings.strength,
         delta_m: (settings.stampDig ? -1 : 1) * settings.height,
         stamp_shape: image ? 'image' : (settings.stampShape === 'image' ? 'volcano' : settings.stampShape),
-        stamp_blend: settings.stampBlend, bearing_deg: settings.stampTurn,
+        stamp_blend: settings.stampBlend,
+        bearing_deg: twin ? mirroredBearing(settings.stampTurn) : settings.stampTurn,
         ...(image ? { stamp_image: { ...image } } : {}),
       };
     }
@@ -1116,7 +1140,7 @@
         // A caldera's depth, as the World map's Crater tool records it.
         ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
         keep_lake: settings.keepLake,
-      } : strokeEdit(strokeTool, points);
+      } : strokeEdit(strokeTool, points, twin);
       const measured = await measure(edit, { twin });
       // The reflection runs backwards, as on the World map, so a stroke's
       // left and right are the mirror image's own.

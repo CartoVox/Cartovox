@@ -387,3 +387,59 @@ def test_a_stroke_repaints_the_continent_under_the_brush_and_undo_takes_it_back(
     assert undone["now"] == undone["saved"]
     chip.wait_for(state="hidden")
     assert (world_dir / "world_data.npz").read_bytes() == saved
+
+
+@pytest.mark.viewports('desktop', reason='one stamp and its mirror image; no rebuild')
+def test_a_stamp_takes_its_hardness_and_its_mirror_image_is_turned(atlas_page):
+    """The continent's Stamp has the World map's Hardness, and Mirror sets
+    the stamp down again reflected and turned (a meridian swaps east and
+    west, so a turn of 30 degrees comes back as 330). Nothing is applied."""
+    from world import continent_generation as gen
+    from world import continents as cn
+    page = atlas_page.page
+    world_dir = _build_world()
+    listing = cn.list_continents(str(world_dir))["continents"]
+    chosen = min((row for row in listing if row["levels"]["standard"]["tile_count"] >= 2),
+                 key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    number = chosen["number"]
+    if cn.continent_record(str(world_dir), number).get("status") != "generated":
+        gen.generate(str(world_dir), number)
+    row, col = _site(world_dir, number)
+
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    atlas_page.open_world_tool("#btn-continents")
+    card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
+    card.locator('[data-continent-action="open"]').click()
+    page.wait_for_function(
+        "() => { const s = document.getElementById('continent-stage');"
+        " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
+    page.locator(SCULPT).click()
+    page.locator("#continent-sculpt").wait_for(state="visible")
+    page.locator('[data-sculpt-tool="stamp"]').click()
+    hardness = page.locator("#continent-sculpt-stamp-hardness")
+    hardness.wait_for(state="visible")
+    assert hardness.input_value() == "0.8"
+    hardness.evaluate("el => { el.value = '0.4';"
+                      " el.dispatchEvent(new Event('input', { bubbles: true })); }")
+    assert page.locator("#continent-sculpt-stamp-hardness-value").inner_text() == "40%"
+    page.locator("#continent-sculpt-stamp-turn").fill("30")
+    page.locator("#continent-sculpt-size").fill("30")
+    page.locator("#continent-sculpt-mirror").select_option("meridian")
+    camera = page.evaluate("() => AtlasContinentMaps.instance.camera()")
+    box = page.locator("#continent-canvas").bounding_box()
+    # A little east of the middle meridian, so the mirror image lies west of it.
+    x = box["x"] + box["width"] / 2 + min(box["width"] / 5, 6 * camera["scale"])
+    y = box["y"] + (row + 0.5 - camera["cy"]) * camera["scale"] + box["height"] / 2
+    page.mouse.click(x, y)
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '2'"
+        " && document.getElementById('continent-sculpt').getAttribute('aria-busy') === 'false'",
+        timeout=60_000)
+    stamp, twin = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()")
+    assert stamp["tool"] == twin["tool"] == "stamp"
+    assert stamp["hardness"] == twin["hardness"] == pytest.approx(0.4)
+    assert stamp["bearing_deg"] == 30 and twin["bearing_deg"] == 330
+    assert stamp["path"][0]["lon"] != pytest.approx(twin["path"][0]["lon"], abs=0.05)
