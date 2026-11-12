@@ -47,6 +47,11 @@
       const rows = layersOf(state.loreMapData);
       const on = id => Boolean(enabled() && categories()?.has?.(id));
       const shown = rows.filter(row => row.count && on(row.id)).length;
+      // A fold opened a moment ago is open already; its toggle event, which
+      // records it, comes later. A redraw in between (the borders arriving)
+      // closed it again.
+      const fold = host.querySelector?.('.map-political-fold');
+      if (fold) foldOpen = fold.open;
       host.innerHTML = `<details class="map-political-fold"${foldOpen ? ' open' : ''}>
         <summary><strong class="map-political-title" data-i18n="Borders and places">Borders and places</strong>${shown ? `<span class="map-political-count">${escapeHtml(t('{count} shown', { count: shown }))}</span>` : ''}</summary>
         ${rows.length ? `<div class="map-political-list">${rows.map(row => `
@@ -74,6 +79,8 @@
           'capitals', 'settlements', 'ports'].includes(row.id)) setLayer(row.id, true);
       }
       foldOpen = true;
+      const fold = host?.querySelector?.('.map-political-fold');
+      if (fold) fold.open = true;
       render();
     }
 
