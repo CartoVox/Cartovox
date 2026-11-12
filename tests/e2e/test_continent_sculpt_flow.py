@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tests.e2e.map_shell import SCULPT
 
 pytestmark = pytest.mark.e2e
 
@@ -123,7 +124,7 @@ def test_a_stroke_painted_on_a_continent_reaches_the_world_and_undo_brings_both_
         " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
 
     # Sculpt: a raise stroke across the site, on the continent's own cells.
-    page.locator("#continent-sculpt-toggle").click()
+    page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     assert page.locator('[data-sculpt-tool="raise"]').get_attribute("aria-pressed") == "true"
     page.locator("#continent-sculpt-height").fill("600")
@@ -246,7 +247,7 @@ def _move_an_island(page, world_dir, number, world_before, tiles_before):
     it back."""
     frame, island, (row, col), (sea_row, sea_col) = _islet(world_dir, number)
     if page.locator("#continent-sculpt").is_hidden():
-        page.locator("#continent-sculpt-toggle").click()
+        page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     page.locator('[data-sculpt-tool="move_island"]').click()
     # Close enough to see the island whole and its new place.
@@ -294,7 +295,7 @@ def _move_an_island(page, world_dir, number, world_before, tiles_before):
 
     # Undo, from the continent's own panel: both maps come back as they were.
     if page.locator("#continent-sculpt").is_hidden():
-        page.locator("#continent-sculpt-toggle").click()
+        page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     page.locator("#continent-sculpt-undo").click()
     _confirm(page, alternative=True)
@@ -334,7 +335,7 @@ def test_a_stroke_repaints_the_continent_under_the_brush_and_undo_takes_it_back(
     page.wait_for_function(
         "() => { const s = document.getElementById('continent-stage');"
         " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
-    page.locator("#continent-sculpt-toggle").click()
+    page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     page.locator("#continent-sculpt-height").fill("600")
     page.locator("#continent-sculpt-size").fill("40")

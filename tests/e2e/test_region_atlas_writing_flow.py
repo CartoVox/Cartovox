@@ -15,6 +15,7 @@ import pytest
 from playwright.sync_api import expect
 
 from compendium_helpers import open_compendium_section
+from tests.e2e.map_shell import press, EXPORT
 
 pytestmark = pytest.mark.e2e
 
@@ -149,7 +150,7 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
           return stage && !stage.hidden && stage.dataset.subject === 'region'
             && stage.getAttribute('aria-busy') === 'false';
         }""", timeout=60_000)
-        page.locator("#continent-export-button").click()
+        press(page, EXPORT)
         page.get_by_role("menuitem", name="Large map", exact=True).click()
         panel = page.locator("#continent-export")
         panel.wait_for(state="visible")

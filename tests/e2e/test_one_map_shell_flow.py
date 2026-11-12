@@ -1,0 +1,219 @@
+"""One map shell (docs/design/one-map-shell.md; the owner, 12 November 2026:
+"go with one map shell").
+
+The World map, a continent's map, a region's map and a disc world's disc
+show in the same chrome: the top rail with Map layers and Find places, the
+dock with Map appearance, Sculpt terrain, Export and Tools, the key and the
+scale at the bottom left, zoom at the bottom right, the resolution line at
+the top right. Each control stands in the same place on all four, and on a
+closer map it acts on the map that is showing: zoom moves its camera, Map
+layers chooses its view and lists only its own layers, Find places searches
+its own names, Export opens its own exports, Split view is its Compare and
+Sculpt terrain its own Sculpt. On a disc the Sculpt panel names the disc.
+"""
+import shutil
+
+import pytest
+
+from tests.e2e.test_continent_map_flow import WORLD_ID, WORLD_NAME, _build_world
+
+pytestmark = pytest.mark.e2e
+
+#: The shell's controls that must stand where the World map has them.
+SLOTS = {
+    "map layers": '.world-task-button[data-world-task="maps"]',
+    "find places": "#btn-place-finder",
+    "map appearance": "#map-view-menu > summary",
+    "sculpt terrain": "[data-world-edit-map]",
+    "export": "#btn-export-dropdown",
+    "tools": "#map-tools-menu > summary",
+    "zoom": "#map-viewport .zoom-controls",
+    "key": "#map-layer-legend",
+}
+
+
+def _boxes(page):
+    return page.evaluate("""slots => Object.fromEntries(Object.entries(slots).map(([name, selector]) => {
+      const node = document.querySelector(selector);
+      const box = node?.checkVisibility() ? node.getBoundingClientRect() : null;
+      return [name, box && [Math.round(box.left), Math.round(box.bottom), Math.round(box.width)]];
+    }))""", SLOTS)
+
+
+def _resolution_right(page):
+    return page.evaluate("""() => {
+      const line = document.querySelector('#map-viewport > .map-dock-resolution');
+      return line?.checkVisibility() ? Math.round(line.getBoundingClientRect().right) : null;
+    }""")
+
+
+def _stage_ready(page, view=None):
+    page.wait_for_function("""view => {
+      const stage = document.getElementById('continent-stage');
+      return stage && !stage.hidden && stage.getAttribute('aria-busy') === 'false'
+        && (!view || stage.dataset.view === view);
+    }""", arg=view, timeout=120_000)
+
+
+def _same_places(page, world, kind):
+    boxes = _boxes(page)
+    for name, box in world.items():
+        assert box, (kind, name, "not on the World map")
+        assert boxes[name], (kind, name, "not on screen")
+        assert all(abs(a - b) <= 2 for a, b in zip(box, boxes[name])), (kind, name, box, boxes[name])
+    # Nothing of the old bar is left.
+    assert page.locator("#continent-bar").count() == 0
+
+
+def _acts_on_the_map(atlas_page, kind):
+    """Zoom, Map layers, Find places, Export and Split view act on the map
+    that is showing, not on the World map behind it."""
+    page = atlas_page.page
+    world_view = page.evaluate("() => state.activeLayer")
+    scale = page.evaluate("() => AtlasContinentMaps.instance.camera().scale")
+    page.locator("#btn-zoom-in").click()
+    page.wait_for_function("s => AtlasContinentMaps.instance.camera().scale > s * 1.2", arg=scale)
+    page.locator("#btn-zoom-reset").click()
+    _stage_ready(page)
+
+    # Map layers: only this map's own layers, all of them drawable here.
+    atlas_page.open_map_library()
+    count = page.locator("#map-view-count").inner_text()
+    listed = page.evaluate("""() => [...document.querySelectorAll('#generated-map-library .layer-btn[data-layer]')]
+      .map(node => node.dataset.layer)""")
+    assert listed and "globes" not in listed or kind != "disc", (kind, listed)
+    assert page.locator("#generated-map-library .layer-btn.continent-unavailable").count() == 0, kind
+    atlas_page.select_map_group("life_society")
+    page.locator('#generated-map-library .layer-btn[data-layer="biomes"]').click()
+    _stage_ready(page, "biomes")
+    assert page.locator("#active-map-view-title").inner_text() == "Biomes", kind
+    # The World map behind keeps its own view.
+    assert page.evaluate("() => state.activeLayer") in (world_view, "biomes"), kind
+    page.locator("#btn-close-map-library").click()
+
+    # Find places: this map's own names, under the rail's button.
+    page.locator("#btn-place-finder").click()
+    page.locator("#continent-find-input").wait_for(state="visible")
+    assert not page.evaluate("() => document.getElementById('place-finder').open"), kind
+    finder = page.locator("#btn-place-finder").bounding_box()
+    search = page.locator("#continent-find").bounding_box()
+    assert search["y"] >= finder["y"] + finder["height"] - 1, (kind, finder, search)
+    page.locator("#continent-find-input").press("Escape")
+    page.locator("#continent-find").wait_for(state="hidden")
+
+    # Export: the map's own exports, from the dock's Export.
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#continent-export-items").wait_for(state="visible")
+    assert page.locator("#export-dropdown-menu").is_hidden(), kind
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#continent-export-items").wait_for(state="hidden")
+
+    # Split view: the map's own Compare.
+    page.locator("#map-view-menu > summary").click()
+    page.locator("#btn-map-split").click()
+    page.locator("#continent-swipe-grip").wait_for(state="visible")
+    assert page.locator("#btn-map-split").get_attribute("aria-pressed") == "true", kind
+    if page.evaluate("() => !document.getElementById('map-view-menu').open"):
+        page.locator("#map-view-menu > summary").click()
+    page.locator("#btn-map-split").click()
+    page.locator("#continent-swipe-grip").wait_for(state="hidden")
+    # The World sheet's own detail and time strip wait on the World map.
+    for name in ("#map-detail-control", "#btn-map-timeline", "#btn-map-hd", "#map-political-layers"):
+        assert page.locator(name).is_hidden(), (kind, name)
+    page.locator("#map-view-menu > summary").click()
+
+
+@pytest.mark.viewports('desktop', reason='the four maps are the point; one viewport is enough')
+def test_world_continent_region_and_disc_share_one_map_shell(atlas_page):
+    worlds = atlas_page.server.data_root / "worlds"
+    before = {path.name for path in worlds.iterdir()}
+    try:
+        _journey(atlas_page)
+    finally:
+        from world.manager import rebuild_index
+        for path in worlds.iterdir():
+            if path.is_dir() and path.name not in before:
+                shutil.rmtree(path, ignore_errors=True)
+        rebuild_index()
+
+
+def _journey(atlas_page):
+    from world import continent_generation as gen
+    from world import continents as cn
+    from world import region_generation as rg
+    from world import region_maps as rm
+    page = atlas_page.page
+    world_dir = _build_world()
+    rows = cn.analyse(str(world_dir))["continents"]
+    smallest = min(rows, key=lambda c: c["frames"]["standard"].frame.w * c["frames"]["standard"].frame.h)
+    number = smallest["number"]
+    if cn.continent_record(str(world_dir), number).get("status") != "generated":
+        gen.generate(str(world_dir), number, workers=1)
+    frame = smallest["frames"]["standard"].frame
+    region = rm.create_region(str(world_dir), {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0,
+                                               "width": 30, "height": 30, "unit": "mi"}, "Shell region")["id"]
+    rg.generate(str(world_dir), region, "standard")
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+
+    world = _boxes(page)
+    world_right = _resolution_right(page)
+    assert all(world.values()), world
+
+    # A continent: the World's controls where they were, acting on it.
+    assert page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
+    _stage_ready(page)
+    _same_places(page, world, "continent")
+    assert _resolution_right(page) == world_right
+    assert page.locator("#continent-scope").is_visible()
+    assert page.locator("#continent-cells").is_visible()
+    _acts_on_the_map(atlas_page, "continent")
+
+    # A region, the same.
+    assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", region)
+    _stage_ready(page)
+    _same_places(page, world, "region")
+    assert _resolution_right(page) == world_right
+    _acts_on_the_map(atlas_page, "region")
+    page.locator("#continent-scope-world").click()
+    page.wait_for_function("() => !AtlasContinentMaps.instance.isOpen()")
+    # The World map's own states come back.
+    assert page.locator("#btn-map-split").get_attribute("aria-pressed") == "false"
+    assert page.locator("#continent-scope").is_hidden()
+
+    # A disc world, built from Create.
+    atlas_page.open_workspace("create", "explorer")
+    page.get_by_role("button", name="A disc world").first.click()
+    page.locator("#create-region").wait_for(state="visible")
+    page.locator('#disc-size-options input[value="2000km"]').check(force=True)
+    page.locator('#region-level-options input[value="standard"]').check(force=True)
+    page.locator("#btn-region-find").click()
+    card = page.locator("#region-candidates .region-candidate")
+    card.first.wait_for(state="visible", timeout=600_000)
+    card.first.click()
+    page.locator('[data-region-stage="build"]').wait_for(state="visible")
+    page.locator("#btn-region-build").click()
+    page.wait_for_function(
+        "() => globalThis.AtlasContinentMaps?.instance?.current()?.disc", timeout=600_000)
+    _stage_ready(page)
+    # The build's card under the map is put away, as the map stands when
+    # the disc is opened from the Library.
+    if page.locator("#btn-dock-dismiss").is_visible():
+        page.locator("#btn-dock-dismiss").click()
+        page.locator("#generation-dock").wait_for(state="hidden")
+    _same_places(page, world, "disc")
+    assert page.locator("#continent-scope-world").is_hidden()
+    assert page.locator("#btn-map-minimap").is_hidden()
+    _acts_on_the_map(atlas_page, "disc")
+
+    # Sculpt terrain is the disc's own Sculpt, in the disc's words.
+    page.locator("[data-world-edit-map]").click()
+    panel = page.locator("#continent-sculpt")
+    panel.wait_for(state="visible")
+    assert page.locator("#continent-sculpt-title").inner_text() == "Sculpt the disc"
+    words = panel.inner_text().lower()
+    assert "region" not in words and "world’s edit" not in words and "equator" not in words, words
+    page.locator("[data-world-edit-map]").click()
+    panel.wait_for(state="hidden")

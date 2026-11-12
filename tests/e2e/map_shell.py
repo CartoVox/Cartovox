@@ -1,0 +1,45 @@
+"""The one map shell's controls for journeys (docs/design/one-map-shell.md).
+
+A continent, region or disc map shows in the World map's own chrome: its
+view is chosen in Map layers, its projection and overlays sit in Map
+appearance, its cells in the resolution line, its Sculpt on the dock's
+Sculpt terrain, its Export on the dock's Export, its grid on Map aids'
+Grid. Several of those live in summoned menus, so a journey that is about
+something else sets them as the menus would.
+"""
+
+
+def choose_view(page, view, season=None):
+    """The open map's view, as a click in Map layers chooses it."""
+    page.evaluate("([view, season]) => AtlasContinentMaps.instance.setView(view, season)", [view, season])
+
+
+def choose(page, selector, value):
+    """A select in a summoned menu set as the reader would set it."""
+    page.locator(selector).evaluate("""(node, value) => {
+      node.value = value;
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+    }""", value)
+
+
+def tick(page, selector, on=True):
+    """A checkbox in a summoned menu ticked or cleared."""
+    page.locator(selector).evaluate("""(node, on) => {
+      if (node.checked === on) return;
+      node.checked = on;
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+    }""", on)
+
+
+def press(page, selector):
+    """A shell control pressed, wherever its menu stands."""
+    page.locator(selector).first.evaluate("node => node.click()")
+
+
+#: The shell's controls a closer map acts through.
+SCULPT = "[data-world-edit-map]"
+EXPORT = "#btn-export-dropdown"
+GRID = "#btn-map-grid"
+FIND = "#btn-place-finder"
+SPLIT = "#btn-map-split"
+OVERLAY = "#continent-overlay-layers input[data-overlay=\"{}\"]"

@@ -12,6 +12,7 @@ import shutil
 import pytest
 from playwright.sync_api import expect
 from test_region_travel_flow import _region_world
+from tests.e2e.map_shell import tick
 
 pytestmark = pytest.mark.e2e
 
@@ -159,7 +160,7 @@ def _journey(atlas_page):
     # A ruling realm's name stands over the region's middle when it is seen
     # whole (98a8e5412), and a click on a name opens its card; with the
     # names off, the same click is a reading of the ground.
-    page.locator("#continent-labels-toggle").uncheck()
+    tick(page, "#continent-labels-toggle", False)
     box = page.locator("#continent-canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     reading = page.locator("#cell-inspector-body .continent-weather-today")

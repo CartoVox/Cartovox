@@ -10,6 +10,7 @@ import zipfile
 import numpy as np
 import pytest
 from playwright.sync_api import expect
+from tests.e2e.map_shell import press, EXPORT
 
 pytestmark = pytest.mark.e2e
 
@@ -62,7 +63,7 @@ def test_a_continent_map_downloads_its_own_pack(atlas_page, tmp_path):
               const stage = document.getElementById('continent-stage');
               return stage && !stage.hidden && stage.getAttribute('aria-busy') === 'false';
             }""", timeout=60_000)
-        page.locator("#continent-export-button").click()
+        press(page, EXPORT)
         page.get_by_role("menuitem", name="Game engine pack", exact=True).click()
         expect(page.locator('#engine-pack')).to_be_visible()
         expect(page.locator('#engine-pack-what')).to_have_text(

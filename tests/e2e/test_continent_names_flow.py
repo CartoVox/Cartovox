@@ -13,6 +13,7 @@ opens its summary; Esc leaves the focus, then the continent.
 from pathlib import Path
 
 import pytest
+from tests.e2e.map_shell import tick, FIND
 
 pytestmark = pytest.mark.e2e
 
@@ -132,8 +133,8 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     page.locator(f'#continents-panel .continent-card[data-continent="{number}"] '
                  '[data-continent-action="open"]').click()
     _names_settled(page)
-    assert page.locator("#continent-labels-toggle").is_checked()
-    _nothing_clipped(page, "#continent-bar")
+    assert page.locator("#continent-labels-toggle").evaluate("node => node.checked")
+    _nothing_clipped(page, "#continent-scope")
 
     # Two zooms: names never touch, and those of the first stay at the second.
     for _ in range(2):
@@ -159,9 +160,9 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     assert {label["id"] for label in middle} <= {label["id"] for label in second}
 
     # The Labels switch hides them; on again, they are back.
-    page.locator("#continent-labels-toggle").uncheck()
+    tick(page, "#continent-labels-toggle", False)
     page.wait_for_function("() => AtlasContinentMaps.instance.labelsDrawn().length === 0")
-    page.locator("#continent-labels-toggle").check()
+    tick(page, "#continent-labels-toggle", True)
     page.wait_for_function("() => AtlasContinentMaps.instance.labelsDrawn().length > 0")
 
     # A peak: fly near it, click its mark, read its card.
@@ -200,6 +201,8 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     # Find: a forest or valley by name; the camera flies to it, its card opens.
     named = _read(page, f"{base}/features")["features"]
     wanted = next(row for row in named if row["kind"] in ("valley", "forest", "marsh", "subregion"))
+    # Find places searches the open map's own names.
+    page.locator(FIND).click()
     page.locator("#continent-find-input").fill(wanted["name"])
     result = page.locator(f'#continent-find-results [data-continent-feature="{wanted["id"]}"]')
     result.wait_for(state="visible")

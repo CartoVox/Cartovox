@@ -14,6 +14,7 @@ import pytest
 
 from tests.e2e.test_continent_map_flow import WORLD_ID, WORLD_NAME, _build_world, _nothing_clipped
 from tests.e2e.test_visual_baselines import compare_screen, settle
+from tests.e2e.map_shell import choose, choose_view, press, tick, EXPORT
 
 pytestmark = pytest.mark.e2e
 
@@ -35,7 +36,7 @@ def _photograph(atlas_page, view, name):
     """A continent screen against its visual baseline: the view drawn, its
     names placed, the page settled."""
     page = atlas_page.page
-    page.locator("#continent-view-select").select_option(view)
+    choose_view(page, view)
     _settled(page, view)
     page.wait_for_function(
         "() => document.getElementById('continent-stage').dataset.labels === 'ready'",
@@ -94,14 +95,12 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     views = info["views"]
     assert len(views) >= 85
     assert sum(1 for row in views if row["id"].startswith("style_")) == 8
-    # The View list is grouped as on the World map.
-    groups = page.evaluate("""() => [...document.querySelectorAll(
-        '#continent-view-select optgroup')].map(node => node.label)""")
-    assert len(groups) == len(info["groups"]) >= 5
+    # The views are grouped as on the World map.
+    assert len(info["groups"]) >= 5
 
     blank = []
     for row in views:
-        page.locator("#continent-view-select").select_option(row["id"])
+        choose_view(page, row["id"])
         _settled(page, row["id"])
         detail = page.locator("#continent-detail")
         assert detail.is_visible() == (row["detail"] == "world"), row["id"]
@@ -109,18 +108,18 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
             blank.append(row["id"])
     assert blank == []
 
-    # Shown at world detail, the bar says so and nothing in it is cut off.
-    page.locator("#continent-view-select").select_option("currents")
+    # Shown at world detail, the resolution line says so and nothing in it is cut off.
+    choose_view(page, "currents")
     _settled(page, "currents")
     assert page.locator("#continent-detail").is_visible()
-    _nothing_clipped(page, "#continent-bar")
+    _nothing_clipped(page, "#continent-resolution")
 
     # Each projection draws its sheet; back to the map's own frame.
     for projection in ("albers", "equirectangular", "orthographic"):
-        page.locator("#continent-projection-select").select_option(projection)
+        choose(page, "#continent-projection-select", projection)
         _settled(page, "currents", projection)
         assert _colours(page) > 4, projection
-    page.locator("#continent-projection-select").select_option("laea")
+    choose(page, "#continent-projection-select", "laea")
     _settled(page, "currents")
 
     # The layer browser: every map type the world has draws on the
@@ -145,10 +144,10 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     # World map's painters draw, and one drawn by the continent's own
     # rules, with fewer colours; All brings them back. The choice is the
     # World map's own.
-    page.locator("#continent-projection-select").select_option("laea")
+    choose(page, "#continent-projection-select", "laea")
     _settled(page, "relief")
     for view in ("drainage_basins", "stream_order", "biomes"):
-        page.locator("#continent-view-select").select_option(view)
+        choose_view(page, view)
         _settled(page, view)
         legend = page.locator("#map-layer-legend")
         if view == "drainage_basins":
@@ -176,32 +175,31 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     # range its tiles are drawn over, or swatches.
     for view, selector in (("temperature", ".map-property-scale"), ("natural_colour", "span > i"),
                            ("style_tolkien", "span > i")):
-        page.locator("#continent-view-select").select_option(view)
+        choose_view(page, view)
         _settled(page, view)
         page.locator(f"#map-layer-legend {selector}").first.wait_for(state="visible")
-    page.locator("#continent-view-select").select_option("biomes")
+    choose_view(page, "biomes")
     _settled(page, "biomes")
 
     # A click on a projection sheet reads the map's own cell there. A click
     # on a name opens that name's card instead, and from Delta V15 the
     # continent's own name is drawn across its middle, so the names are
     # switched off for the reading.
-    page.locator("#continent-projection-select").select_option("albers")
+    choose(page, "#continent-projection-select", "albers")
     _settled(page, "biomes", "albers")
-    page.locator("#continent-labels-toggle").uncheck()
+    tick(page, "#continent-labels-toggle", False)
     _settled(page, "biomes", "albers")
     box = page.locator("#continent-canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6)
     page.locator("#cell-inspector").get_by_text("fine cell").first.wait_for(state="visible")
-    # The reading lies over the bar's second row since the bar keeps its
-    # controls together under the pill; it is closed as an author would.
+    # The reading is closed as an author would.
     page.locator("#btn-close-cell-inspector").click()
-    page.locator("#continent-labels-toggle").check()
-    page.locator("#continent-projection-select").select_option("laea")
+    tick(page, "#continent-labels-toggle", True)
+    choose(page, "#continent-projection-select", "laea")
     _settled(page, "biomes")
 
     # Export > Atlas plates: the whole continent, then its realms.
-    page.locator("#continent-export-button").evaluate("node => node.click()")
+    press(page, EXPORT)
     page.locator('[data-continent-export="plates"]').evaluate("node => node.click()")
     plates = page.locator("#continent-plates .continent-plate")
     plates.first.wait_for(state="visible")

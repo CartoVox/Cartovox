@@ -13,6 +13,7 @@ import shutil
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from tests.e2e.map_shell import choose_view
 
 pytestmark = pytest.mark.e2e
 
@@ -204,7 +205,7 @@ def _journey(atlas_page):
         && stage.getAttribute('aria-busy') === 'false';
     }""", timeout=60_000)
     assert page.locator("#continent-scope-world").inner_text() == "Show the planet"
-    _nothing_clipped(page, "#continent-bar")
+    _nothing_clipped(page, "#continent-scope")
 
     # The distance scale measures the region's own frame: a 50-mile region
     # fitted to the screen reads a few km, not the planet's thousands.
@@ -221,7 +222,7 @@ def _journey(atlas_page):
       .dataset.km) < fitted / 2""", arg=fitted)
 
     # The region's surface and life (R3): natural colour from the bar.
-    page.locator("#continent-view-select").select_option("natural_colour")
+    choose_view(page, "natural_colour")
     page.wait_for_function("""() => {
       const stage = document.getElementById('continent-stage');
       return stage && stage.dataset.view === 'natural_colour'

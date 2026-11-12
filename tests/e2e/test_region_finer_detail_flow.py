@@ -70,19 +70,15 @@ def _journey(atlas_page, world_dir, rid):
     assert before["detail"]["status"] == "none"
     assert before["max_level"] == before["standard_max_level"]
 
-    # The bar offers it, and with the Planet open keeps every control whole.
+    # The resolution line offers it, and with the Planet open keeps it whole
+    # and clear of the Planet.
     finer = page.locator("#continent-finer")
     assert finer.is_visible()
     assert page.locator("#world-planet").is_visible()
-    _nothing_clipped(page, "#continent-bar")
-    # Rows by the middles of what is in them: the bar centres a short badge
-    # and a tall button in one row, so their tops differ.
-    rows = page.evaluate("""() => new Set([...document.getElementById('continent-bar').children]
-      .filter(node => node.offsetParent).map(node => {
-        const box = node.getBoundingClientRect();
-        return Math.round((box.top + box.height / 2) / 8);
-      })).size""")
-    assert rows <= 3
+    _nothing_clipped(page, "#continent-resolution")
+    line = page.locator("#continent-resolution").bounding_box()
+    planet = page.locator("#world-planet").bounding_box()
+    assert line["y"] + line["height"] <= planet["y"] or line["x"] + line["width"] <= planet["x"]
 
     # Zoomed in on the middle, Finer detail here builds High under the view.
     page.evaluate("() => AtlasContinentMaps.instance.flyTo(0.5, 0.5, 6)")

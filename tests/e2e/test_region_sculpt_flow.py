@@ -17,6 +17,7 @@ import shutil
 import numpy as np
 import pytest
 from test_region_travel_flow import _region_world
+from tests.e2e.map_shell import SCULPT
 
 pytestmark = pytest.mark.e2e
 
@@ -97,7 +98,7 @@ def _journey(atlas_page, worlds, before):
     row0, col0, span = rsc.finest_offset(steps, sf)
 
     # Sculpt: a raise stroke across the site, on the region's simulated cells.
-    toggle = page.locator("#continent-sculpt-toggle")
+    toggle = page.locator(SCULPT)
     toggle.wait_for(state="visible")
     toggle.click()
     page.locator("#continent-sculpt").wait_for(state="visible")
@@ -152,7 +153,7 @@ def _journey(atlas_page, worlds, before):
     # Undo: the edit leaves the world's list; both maps come back as they were.
     # The world reopened on its region after the rebuild: Sculpt again.
     if page.locator("#continent-sculpt").is_hidden():
-        page.locator("#continent-sculpt-toggle").click()
+        page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     page.locator("#continent-sculpt-undo").click()
     _confirm(page, alternative=True)
@@ -210,7 +211,7 @@ def _move_an_island(page, world_dir, rid, world_before, tiles_before):
     place and the old site is sea. Undo takes it back."""
     sf, island, (row, col), (sea_row, sea_col) = _islet(world_dir, rid)
     if page.locator("#continent-sculpt").is_hidden():
-        page.locator("#continent-sculpt-toggle").click()
+        page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     page.locator('[data-sculpt-tool="move_island"]').click()
     # Close enough to see the island whole and its new place.
@@ -259,7 +260,7 @@ def _move_an_island(page, world_dir, rid, world_before, tiles_before):
 
     # Undo, from the region's own panel: both maps come back as they were.
     if page.locator("#continent-sculpt").is_hidden():
-        page.locator("#continent-sculpt-toggle").click()
+        page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
     page.locator("#continent-sculpt-undo").click()
     _confirm(page, alternative=True)

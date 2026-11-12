@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from world import deposits
+from tests.e2e.map_shell import choose
 
 pytestmark = pytest.mark.e2e
 
@@ -253,7 +254,7 @@ def test_add_and_move_on_a_continent_its_sheet_and_a_region(atlas_page):
         assert moved["lon"] != added["lon"]
 
         # On a projection sheet: the server reads the frame's spot under it.
-        page.locator("#continent-projection-select").select_option("albers")
+        choose(page, "#continent-projection-select", "albers")
         _own_map_settled(page, "albers")
         land = _land_on(page, route, "albers")
         assert land, "the sheet shows land"
@@ -268,7 +269,7 @@ def test_add_and_move_on_a_continent_its_sheet_and_a_region(atlas_page):
         on_sheet = json.loads(edits.read_text())["edits"][-1]
         assert on_sheet["name"] == "Sheet Seam"
         assert abs(on_sheet["lat"] - land[0]) < 0.5 and abs(((on_sheet["lon"] - land[1] + 540) % 360) - 180) < 0.5
-        page.locator("#continent-projection-select").select_option("laea")
+        choose(page, "#continent-projection-select", "laea")
         _own_map_settled(page)
 
         # On a region map of the world.

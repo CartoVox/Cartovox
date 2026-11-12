@@ -12,6 +12,7 @@ exactly as it was.
 from pathlib import Path
 
 import pytest
+from tests.e2e.map_shell import choose, choose_view
 
 pytestmark = pytest.mark.e2e
 
@@ -129,7 +130,7 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert page.locator("#continents-panel").is_hidden()
     assert page.locator("#continent-scope-here").inner_text() == smallest["name"]
     assert page.locator("#continent-scope-world").is_visible()
-    _nothing_clipped(page, "#continent-bar")
+    _nothing_clipped(page, "#continent-scope")
 
     # Its own borders and roads, laid on the fine ground when it was built
     # (C6), drawn in place of the world's; the Roads and Borders switches
@@ -145,21 +146,25 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
         "() => Number(document.getElementById('continent-stage').dataset.routesDrawn) > 0")
     assert int(page.locator("#continent-stage").get_attribute("data-routes")) == len(settled["routes"])
     assert int(page.locator("#continent-stage").get_attribute("data-borders-drawn")) > 0
-    roads = page.locator('#continent-bar input[data-overlay="roads"]')
+    # Map appearance › Borders and places holds the map's own switches.
+    page.locator("#map-view-menu > summary").click()
+    page.locator("#continent-overlay-layers summary").click()
+    roads = page.locator('#continent-overlay-layers input[data-overlay="roads"]')
     roads.uncheck()
     page.wait_for_function(
         "() => document.getElementById('continent-stage').dataset.routesDrawn === '0'")
     roads.check()
-    page.locator('#continent-bar input[data-overlay="borders"]').uncheck()
+    page.locator('#continent-overlay-layers input[data-overlay="borders"]').uncheck()
     page.wait_for_function(
         """() => document.getElementById('continent-stage').dataset.bordersDrawn === '0'
           && Number(document.getElementById('continent-stage').dataset.routesDrawn) > 0""")
-    page.locator('#continent-bar input[data-overlay="borders"]').check()
+    page.locator('#continent-overlay-layers input[data-overlay="borders"]').check()
+    page.locator("#map-view-menu > summary").click()
 
-    # Views from the bar: the year's temperature, then a season of it.
-    page.locator("#continent-view-select").select_option("temperature")
+    # The year's temperature, then a season of it (Map layers' Season).
+    choose_view(page, "temperature")
     _drawn(page, "temperature")
-    page.locator("#continent-season-select").select_option("midwinter")
+    choose(page, "#continent-season-select", "midwinter")
     page.wait_for_function(
         "() => AtlasContinentMaps.instance.current()?.season === 'midwinter'")
     _drawn(page, "temperature")

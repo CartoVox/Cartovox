@@ -49,10 +49,10 @@ def test_finer_detail_is_built_where_the_author_looks_and_freed(atlas_page):
     assert before["detail"]["status"] == "none"
     assert before["max_level"] == before["standard_max_level"]
 
-    # The bar offers it, whole.
+    # The resolution line offers it, whole.
     finer = page.locator("#continent-finer")
     assert finer.is_visible()
-    _nothing_clipped(page, "#continent-bar")
+    _nothing_clipped(page, "#continent-resolution")
 
     # Zoomed in on the middle of the continent, Finer detail here builds
     # Fine under the view as a job.

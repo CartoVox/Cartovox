@@ -15,6 +15,7 @@ import shutil
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from tests.e2e.map_shell import choose_view, press, GRID
 
 pytestmark = pytest.mark.e2e
 
@@ -199,7 +200,7 @@ def _journey(atlas_page):
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()")
-    page.locator("#continent-view-select").select_option("natural_colour")
+    choose_view(page, "natural_colour")
     _stage_ready(page, "natural_colour")
     _shot(page, "03-disc-natural")
 
@@ -217,7 +218,7 @@ def _journey(atlas_page):
     _tools_read_the_disc(atlas_page)
 
     # Its grid: rings round the hub in km, and spokes.
-    page.locator("#continent-grid-toggle").check()
+    press(page, GRID)
     page.wait_for_function("""() => Number(document.getElementById('continent-stage')
       .dataset.gridLines || 0) > 12""")
     options = page.locator("#continent-grid-size option").all_inner_texts()

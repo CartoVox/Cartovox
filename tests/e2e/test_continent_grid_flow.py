@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from test_continent_map_flow import _nothing_clipped
+from tests.e2e.map_shell import GRID
 
 pytestmark = pytest.mark.e2e
 
@@ -95,8 +96,8 @@ def _journey(atlas_page, world_dir, number, latitude):
     page.evaluate("document.getElementById('btn-map-grid').click()")
     card = page.locator("#continent-grid")
     card.wait_for(state="visible")
-    assert page.locator("#continent-grid-toggle").is_checked()
-    assert page.locator("#btn-map-grid").get_attribute("aria-pressed") == "true"
+    assert page.locator(GRID).get_attribute("aria-pressed") == "true"
+    assert page.locator("#continent-grid").is_visible()
     offered = page.locator("#continent-grid-size option").evaluate_all("nodes => nodes.map(n => n.value)")
     assert "1" in offered
     page.locator("#continent-grid-size").select_option("1")
@@ -124,7 +125,7 @@ def _journey(atlas_page, world_dir, number, latitude):
     saved = json.loads((world_dir / "presentation.json").read_text())
     assert saved["graticule"]["parallels"] is True
     assert [line["name"] for line in saved["graticule"]["lines"]] == ["Home parallel"]
-    _nothing_clipped(page, "#continent-bar")
+    _nothing_clipped(page, "#continent-grid")
     box = panel.bounding_box()
     width = page.evaluate("window.innerWidth")
     assert box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5, (box, width)
