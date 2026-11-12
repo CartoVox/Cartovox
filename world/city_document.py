@@ -283,7 +283,7 @@ def _water(value: Any) -> dict:
         raise ValueError('City water is a CartoVox city water v1 object')
     for body in value['bodies']:
         if not (isinstance(body, dict) and isinstance(body.get('id'), str)
-                and body.get('kind') in ('sea', 'lake', 'river', 'canal', 'pond')):
+                and body.get('kind') in ('sea', 'lake', 'river', 'canal', 'pond', 'salt')):
             raise ValueError('Each water body has an id and a kind')
     return value
 

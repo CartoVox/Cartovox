@@ -303,6 +303,12 @@ export function areaFeatures(view,box,{doors=false,classes=['buildings','streets
   if(water.polygon)add({type:'Polygon',coordinates:[[...water.polygon,water.polygon[0]]]},props);
   else add({type:'LineString',coordinates:water.centreline},{...props,width_m:water.width_m});
  }
+ // Salt flats: dry crust, not water.
+ for(const flat of view.field.salt||[]){
+  let b=[Infinity,Infinity,-Infinity,-Infinity];
+  for(const p of flat.polygon)b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])];
+  if(inside(b))add({type:'Polygon',coordinates:[[...flat.polygon,flat.polygon[0]]]},{kind:'salt_flat',id:flat.id,...(flat.name||names[flat.id]?{name:flat.name||names[flat.id]}:{})});
+ }
  // A square, a green or a churchyard between the roads says so on its blocks, with its name.
  const places=new Map((view.header?.plan?.districts||[]).filter(d=>d.place).map(d=>[d.id,{place:d.place,...(names[d.id]?{name:names[d.id]}:{})}]));
  for(const [district,chunk] of view.chunks){

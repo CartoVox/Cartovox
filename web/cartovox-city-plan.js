@@ -11,7 +11,7 @@ import {validateRecipe} from './cartovox-settlement.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {LIMITS} from './cartovox-city-doc.js';
-import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm} from './cartovox-city-terrain.js';
+import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm,SALT_KIND,SALT_REGIME} from './cartovox-city-terrain.js';
 import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
 import {siteRecipe,harbourSites,bridgeSites,shoreSegments,riverWidth} from './cartovox-city-water.js';
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
@@ -312,6 +312,19 @@ export function cityGround(input,edits,blank){
  return {field:applyTerrainEdits(start,todo),base,notes};
 }
 
+/* A whole town's ground (cityGround). A blank town whose lake is a salt flat (saltRecipe)
+   stands on drawn ground with its salt flat laid where the recipe puts its lake, so the
+   town plans round dry crust it does not build on rather than a lake's shore. */
+function townGround(input,edits,blank){
+ const ground=cityGround(input,edits,blank);
+ if(input.terrain||ground.field.water.length||ground.field.salt.length||!saltRecipe(input.recipe))return ground;
+ // Laid at the town's built reach, as a city planned by districts lays its water.
+ const radius=cityReach(input.recipe.settlement.population).radius;
+ const half=blank.extent[2]/2,flat=siteWater(input.recipe,half,radius*.9).filter(body=>body.kind===SALT_KIND);
+ // The ground under any terrain edits holds it too, so a replan from there keeps it.
+ return {...ground,field:withWater(ground.field,flat),base:ground.base?withWater(ground.base,flat):null};
+}
+
 /* How far p stands from a water body's edge: 0 inside it. */
 function waterReach(body,p){
  if(body.polygon){
@@ -329,7 +342,7 @@ function waterReach(body,p){
 function withWater(field,extra){
  if(!extra.length)return field;
  return new TerrainField({cellM:field.cellM,cols:field.cols,rows:field.rows,origin:field.origin,height:field.height,
-  water:[...field.water,...extra],cliffs:field.cliffs,provenance:field.provenance});
+  water:[...field.water,...extra],salt:field.salt,cliffs:field.cliffs,provenance:field.provenance});
 }
 
 /* The ground in the document: the edited field's files, marked with the base when there is one. */
@@ -346,8 +359,16 @@ const roundPoints=points=>points.map(p=>[round2(p[0]),round2(p[1])]);
 
 /* The water the recipe lays at its site (river, lake or coast), drawn once at the scale
    of the whole city, as frame water bodies. */
+/* Whether a recipe's lake is a salt flat: its lake regime a world's seasonal salt pan
+   (world/settlement_context.py), as the city builder's Water menu asks for one. */
+export function saltRecipe(recipe){
+ const plan=validateWaterSystem(recipe.waterSystem);
+ return plan.surface==='lake'&&plan.lakeRegime===SALT_REGIME;
+}
+
 function siteWater(recipe,half,radius){
  const b=recipe.settlement,waterPlan=validateWaterSystem(recipe.waterSystem);
+ const salt=saltRecipe(recipe);
  const surface=waterPlan.surface!=='none'?waterPlan.surface:(b.oceanBearing!==undefined&&!b.coastlineGeometry?.length&&!b.waterContext?'coast':'none');
  if(surface==='none')return [];
  const bearing=surface==='coast'&&waterPlan.surface!=='coast'?b.oceanBearing:waterPlan.bearingDeg;
@@ -358,11 +379,24 @@ function siteWater(recipe,half,radius){
  const bars=(at?.bars||[]).filter(bar=>!bar.lake&&bar.points?.length>=3);
  const rings=list=>list.map(bar=>bar.points.map(p=>[p[0],p[1]]));
  return (at?.bodies||[]).filter(body=>body.ring?.length>=3).map((body,i)=>{
-  const kind=body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river';
+  // A salt pan's lake is its salt flat: dry crust, not water (cartovox-city-terrain.js).
+  const kind=body.kind==='coast'?'sea':body.kind==='lake'?(salt?SALT_KIND:'lake'):'river';
   const braided=kind==='river'&&bars.length?{bars:rings(bars.filter(bar=>!bar.island)),islands:rings(bars.filter(bar=>bar.island))}:{};
   for(const key of Object.keys(braided))if(!braided[key].length)delete braided[key];
-  return {id:`site-${i+1}`,kind,polygon:body.ring.map(p=>[p[0],p[1]]),source:'site',...braided,...(siteName(body)?{name:siteName(body)}:{})};
+  const polygon=kind===SALT_KIND?widerFlat(body.ring):body.ring.map(p=>[p[0],p[1]]);
+  return {id:`site-${i+1}`,kind,polygon,source:'site',...braided,...(siteName(body)?{name:siteName(body)}:{})};
  });
+}
+
+/* How much wider than a lake's basin its salt flat lies: a pan the size of a pond read as a
+   puddle of salt beside a town. */
+const SALT_FLAT_SCALE=3;
+/* A lake's basin widened into its salt flat, about the shore point nearest the town's
+   centre, so the flat comes as near the town as the lake did and spreads away from it. */
+function widerFlat(ring){
+ let near=ring[0],best=Infinity;
+ for(const p of ring){const d=Det.hypot(p[0],p[1]);if(d<best){best=d;near=p;}}
+ return ring.map(p=>[Math.round((near[0]+(p[0]-near[0])*SALT_FLAT_SCALE)*100)/100,Math.round((near[1]+(p[1]-near[1])*SALT_FLAT_SCALE)*100)/100]);
 }
 
 /* Water narrower than this on average, and no smaller than a short reach of river, is a
@@ -734,12 +768,12 @@ export function planCity(raw){
  const townSeed=Number.isInteger(intent.districts.find(d=>d.id==='d1')?.seed)?intent.districts.find(d=>d.id==='d1').seed>>>0:input.recipe.seed>>>0;
  if(whole){
   const spec={district:'d1',type:'town',seed:townSeed,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
-  if(!input.terrain&&!edits.length)return {input,intent,districts:[spec]};
+  if(!input.terrain&&!edits.length&&!saltRecipe(input.recipe))return {input,intent,districts:[spec]};
   // A town on real or drawn ground: the town planner reads the field's heights, keeps
   // off the field's water rather than laying its own river or shore, and builds a
   // hilltop plan only on a summit (§6B.3).
   const r0=firstRadius(input.recipe),half=Math.max(1500,r0*4);
-  const {field,base,notes}=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
+  const {field,base,notes}=townGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
   // The town planner grows from its centre; where the site's water runs over the
   // centre itself (a world river through the town's own cell), the town is planned by
   // districts instead, which grow from the nearest dry ground and bridge the water. So
@@ -753,9 +787,9 @@ export function planCity(raw){
  if(whole){
   const spec={district:'d1',type:'town',seed:townSeed,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
   const r0=firstRadius(input.recipe),half=Math.max(1500,r0*4);
-  const {field,base,notes}=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
+  const {field,base,notes}=townGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
   const files=groundFiles(field,base);
-  if(field.water.length)spec.recipe=siteRecipe(input.recipe,field);
+  if(field.water.length||field.salt.length)spec.recipe=siteRecipe(input.recipe,field);
   spec.ground=files.terrain;
   spec.ground_hash=bytesHash(files.terrain.height,Number.parseInt(bytesHash(new TextEncoder().encode(JSON.stringify(files.terrain.water))),16));
   spec.site_form=siteForm(field,[0,0],{radius:Math.max(150,r0)}).form;
@@ -774,7 +808,7 @@ export function planCity(raw){
   const known=new Set(ground.field.water.map(w=>w.id));
   // The recipe lays its own river, lake or shore only on ground that has no water: on a
   // world's site or drawn ground the water is the field's (B's siteRecipe rule).
-  const extra=[...(ground.field.water.length?[]:siteWater(recipe,half,radius*.9)),...authored].filter(w=>!known.has(w.id));
+  const extra=[...(ground.field.water.length||ground.field.salt.length?[]:siteWater(recipe,half,radius*.9)),...authored].filter(w=>!known.has(w.id));
   return withWater(ground.field,extra);
  };
  const satellites=satellitesFor(population,citySeed,radius);

@@ -130,11 +130,13 @@ export const TERRAIN_OPS=[
  {id:'contour',label:'Contour line',shape:'line',advanced:true},
  {id:'heightmap',label:'Heightmap import',shape:'file',advanced:true},
 ];
-/** What drawn water is: the sea (a coast), a lake or a pond. */
+/** What drawn water is: the sea (a coast), a lake, a pond, or a salt flat (dry crust:
+    walked over, never built on, cartovox-city-terrain.js SALT_KIND). */
 export const WATER_KINDS=[
  {id:'sea',label:'Sea'},
  {id:'lake',label:'Lake'},
  {id:'pond',label:'Pond'},
+ {id:'salt',label:'Salt flat'},
 ];
 export const TERRAIN_OP=Object.fromEntries(TERRAIN_OPS.map(op=>[op.id,op]));
 

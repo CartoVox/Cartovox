@@ -15,7 +15,12 @@ export const FIELD_VERSION=1;
 /** Height in decimetres, so int16 spans -3,276.8 m to 3,276.7 m. */
 const DM=10;
 const MAX_CELLS=8192;
-export const WATER_KINDS=['sea','lake','river','canal','pond'];
+export const WATER_KINDS=['sea','lake','river','canal','pond','salt'];
+/** The kind of a salt flat: a dry pan of white crust, saved with the water but not wet
+    (field.salt): walked and driven over, never built on, and no boat comes to it. */
+export const SALT_KIND='salt';
+/** A world's lake regime (world/hydrology.py LAKE_REGIME_NAMES) that is a salt flat. */
+export const SALT_REGIME='seasonal_salt_pan';
 /** Gradient (rise over run) above which ground is not built on. */
 export const BUILDABLE_SLOPE=.35;
 
@@ -41,7 +46,8 @@ function boxOf(points,pad=0){
 export function cleanWaterBody(body){
  if(!body||typeof body!=='object')throw Error(t('A water body is an object.'));
  if(typeof body.id!=='string'||!/^[A-Za-z0-9_.:-]{1,80}$/.test(body.id))throw Error(t('A water body has a short id.'));
- if(!WATER_KINDS.includes(body.kind))throw Error(t('Water is sea, lake, river, canal or pond.'));
+ if(!WATER_KINDS.includes(body.kind))throw Error(t('Water is sea, lake, river, canal, pond or salt flat.'));
+ if(body.kind===SALT_KIND&&body.polygon===undefined)throw Error(t('A salt flat is an outline.'));
  const points=(list,min)=>{
   if(!Array.isArray(list)||list.length<min||list.length>200000)throw Error(t('A water outline has too few or too many points.'));
   return list.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error(t('A water point is two numbers.'));return [p[0],p[1]];});
@@ -72,12 +78,16 @@ export function cleanWaterBody(body){
  * corner at `origin` and its centre half a cell in.
  */
 export class TerrainField{
- constructor({cellM,cols,rows,origin,height,water=[],cliffs=[],provenance=[]}){
+ /* `water` is every body the field holds; its salt flats are kept apart in `salt` (and
+    may be given there too), so everything that reads `water` reads only wet water. */
+ constructor({cellM,cols,rows,origin,height,water=[],salt=[],cliffs=[],provenance=[]}){
   if(!(cellM>0&&cellM<=1000))throw Error(t('A terrain cell is 0-1,000 metres.'));
   if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols>MAX_CELLS||rows>MAX_CELLS)throw Error(t('A terrain grid is 1 to 8,192 cells a side.'));
   if(!(height instanceof Int16Array)||height.length!==cols*rows)throw Error(t('Terrain heights are one int16 per cell.'));
   this.cellM=cellM;this.cols=cols;this.rows=rows;this.origin=[origin[0],origin[1]];this.height=height;
-  this.water=water.map(cleanWaterBody);
+  const bodies=[...water,...salt].map(cleanWaterBody);
+  this.water=bodies.filter(body=>body.kind!==SALT_KIND);
+  this.salt=bodies.filter(body=>body.kind===SALT_KIND);
   this.cliffs=cliffs.map(line=>line.map(p=>[p[0],p[1]]));
   this.provenance=provenance.map(row=>({...row}));
   // Boxes first: most points are nowhere near most water.
@@ -170,7 +180,21 @@ export class TerrainField{
  buildable(p){
   const [x,y,w,h]=this.extent;
   if(p[0]<x||p[1]<y||p[0]>x+w||p[1]>y+h)return false;
-  return !this.isWet(p)&&this.slopeAt(p)<=BUILDABLE_SLOPE;
+  return !this.isWet(p)&&!this.isSalt(p)&&this.slopeAt(p)<=BUILDABLE_SLOPE;
+ }
+ /** The salt flat at p, or null: dry ground, walked and driven over, not built on. */
+ saltAt(p){
+  for(const body of this.salt)if(pointInRing(p,body.polygon))return body;
+  return null;
+ }
+ isSalt(p){return this.salt.length>0&&this.saltAt(p)!==null;}
+ /** 1 where a cell centre is on a salt flat (Uint8Array), or null on a field with none. */
+ saltGrid(){
+  if(!this.salt.length)return null;
+  if(this._saltCells)return this._saltCells;
+  const {cols,rows,cellM}=this,[ox,oy]=this.origin,out=new Uint8Array(cols*rows);
+  for(const body of this.salt){const inside=scanRing(body.polygon,cols,rows,ox,oy,cellM);for(let i=0;i<out.length;i++)if(inside[i])out[i]=1;}
+  return this._saltCells=out;
  }
  /**
   * The cost of travelling from p to q, in metres of level dry road: the length, plus a
@@ -254,8 +278,8 @@ export class TerrainField{
  /** 1 where a cell centre is buildable (dry, slope ≤ BUILDABLE_SLOPE, off a cliff). */
  buildableGrid(){
   if(this._buildable)return this._buildable;
-  const water=this.waterGrid(),slope=this.slopeGrid(),cliff=this.cliffGrid(),out=new Uint8Array(water.length);
-  for(let i=0;i<out.length;i++)out[i]=water[i]<0&&!cliff[i]&&slope[i]<=BUILDABLE_SLOPE?1:0;
+  const water=this.waterGrid(),slope=this.slopeGrid(),cliff=this.cliffGrid(),salt=this.saltGrid(),out=new Uint8Array(water.length);
+  for(let i=0;i<out.length;i++)out[i]=water[i]<0&&!cliff[i]&&!salt?.[i]&&slope[i]<=BUILDABLE_SLOPE?1:0;
   return this._buildable=out;
  }
  /**
@@ -270,7 +294,7 @@ export class TerrainField{
  }
  /** Forget the grids (after the heights or water change in place). */
  invalidate(){
-  this._wetGrid=this._slope=this._waterIndex=this._cliffCells=this._buildable=this._costGrid=this._cliffBoxes=null;
+  this._wetGrid=this._slope=this._waterIndex=this._cliffCells=this._buildable=this._costGrid=this._cliffBoxes=this._saltCells=null;
   this._wetBoxes=this.water.map(body=>body.polygon?boxOf(body.polygon):boxOf(body.centreline,body.width_m/2));
  }
 }
@@ -429,7 +453,7 @@ export function fieldToDocument(field){
  return {
   meta:{cell_m:field.cellM,origin:[...field.origin],cols:field.cols,rows:field.rows,height:'terrain/height.i16.gz',water:'terrain/water.json',provenance:field.provenance},
   height:new Uint8Array(field.height.buffer.slice(field.height.byteOffset,field.height.byteOffset+field.height.byteLength)),
-  water:{format:'cartovox-city-water',version:1,bodies:field.water,cliffs:field.cliffs},
+  water:{format:'cartovox-city-water',version:1,bodies:[...field.water,...field.salt],cliffs:field.cliffs},
  };
 }
 export function fieldFromDocument(meta,heightBytes,water){

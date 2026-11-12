@@ -174,7 +174,10 @@ function attempt(archetype,radius,seed,context){
  const core=pruneToCore(graph),pruned=dropEnclosed(core.graph,core.spurs);
  graph=pruned.graph;
  if(!graph.edgeCount)return {graph,blocks:[],lots:[],buildings:[],spurs:[],bridges:[],shore:[],site,anchors,axis,diagnostics:['The street plan produced no streets.']};
- const skip=wetRings.length?face=>isWetFace(face.ring,wetRings):null;
+ // A salt flat on the town's ground (its field's, cartovox-city-terrain.js) is crossed by
+ // its streets but never built on: a block mostly on its crust is left open.
+ const barren=(context.field?.salt||[]).map(body=>body.polygon);
+ const skip=wetRings.length||barren.length?face=>isWetFace(face.ring,wetRings)||isWetFace(face.ring,barren):null;
  // A ring town's market place, inside its own ring street, is never cut into lanes. (Its
  // face may take in a corner beyond the ring where two spokes meet it close together.)
  const marketFace=face=>{

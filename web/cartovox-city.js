@@ -153,7 +153,7 @@ export function assembleCity(plan,fills){
   const given=fieldFromDocument(input.terrain.meta,input.terrain.height,input.terrain.water);
   const known=new Set(given.water.map(w=>w.id));
   terrain=new given.constructor({cellM:given.cellM,cols:given.cols,rows:given.rows,origin:given.origin,height:given.height,
-   water:[...given.water,...siteWater.filter(w=>!known.has(w.id))],cliffs:given.cliffs,provenance:given.provenance});
+   water:[...given.water,...siteWater.filter(w=>!known.has(w.id))],salt:given.salt,cliffs:given.cliffs,provenance:given.provenance});
  }else{
   // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
   terrain=flatField({extent,cellM:population<50000?5:10,heightM:recipe.settlement.elevation??0,water:siteWater});

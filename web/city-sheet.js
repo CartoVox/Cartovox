@@ -47,6 +47,8 @@ const BUILDING_KIND={house:'house',church:'temple',abbey:'temple',stall:'house',
 const OPEN_WARD={market:{kind:'market',role:'market-place'},green:{kind:'meadow',role:'village-green'},garden:{kind:'field',asset:'orchard',role:'town-garden'},
  cemetery:{kind:'meadow',role:'churchyard'}};
 const WATER_KIND={sea:'coast',lake:'lake',river:'river',canal:'canal',pond:'pond'};
+/* A salt flat's crust on the sheet: near-white ground with a grey-brown edge. */
+const SALT_COLOURS={land:'#f5f2ea',road:'#ebe5d6',ink:'#9d9481'};
 
 const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
 const round=v=>Math.round(v*100)/100;
@@ -143,6 +145,12 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   if(ring.length>9000){const k=Math.ceil(ring.length/9000);ring=ring.filter((p,i)=>i%k===0);}
   add(`water:${body.id}`,{type:'Polygon',coordinates:[closed(ring)]},{kind:'water',water_kind:WATER_KIND[body.kind]||'pond',
    ...(body.name||names[body.id]?{name:body.name||names[body.id],showLabel:true}:{}),...(body.width_m?{width_m:body.width_m}:{})});
+ }
+ // Salt flats: white crust, a meadow's ground in the crust's own colours.
+ for(const flat of field?.salt||[]){
+  if(!meets(boxOf(flat.polygon),box))continue;
+  add(`water:${flat.id}`,{type:'Polygon',coordinates:[closed(flat.polygon)]},{kind:'meadow',role:'salt-flat',colors:SALT_COLOURS,
+   ...(flat.name||names[flat.id]?{name:flat.name||names[flat.id],showLabel:true}:{})});
  }
  if(fields){
   const land=cityFields(doc,field);
@@ -279,7 +287,7 @@ export function sheetStyle(palette){
 /* What the sheet draws, by the map key's entries (cartovox-city-furniture.js LEGEND_ORDER). */
 const SHEET_KEY={house:'buildings',shanty:'buildings',hall:'buildings',temple:'buildings',road:'streets',wall:'walls',gatehouse:'gates',
  bridge:'bridges',quay:'quays',dock:'quays',jetty:'quays',water:'water',tree:'trees',woodland:'trees',field:'fields',market:'ward:market'};
-const SHEET_ROLE_KEY={'village-green':'ward:green',churchyard:'ward:cemetery','town-garden':'ward:garden'};
+const SHEET_ROLE_KEY={'village-green':'ward:green',churchyard:'ward:cemetery','town-garden':'ward:garden','salt-flat':'salt'};
 
 /** The map key's entries a scene draws, in the key's order. */
 export function sheetLegendKeys(scene){
@@ -291,7 +299,7 @@ export function sheetLegendKeys(scene){
   if(key)used.add(key);
  }
  // The key's own order, the city maps' (the trees before the fields, the grounds last).
- const order=['arterials','streets','buildings','walls','gates','bridges','quays','water','trees','fields','ward:market','ward:green','ward:garden','ward:cemetery'];
+ const order=['arterials','streets','buildings','walls','gates','bridges','quays','water','salt','trees','fields','ward:market','ward:green','ward:garden','ward:cemetery'];
  return order.filter(k=>used.has(k));
 }
 

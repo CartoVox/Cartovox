@@ -77,6 +77,8 @@ QUAY_WORDS = ('Quay', 'Wharf', 'Staithe')
 WATER_WORDS = {
     'sea': ('Bay', 'Sound', 'Roads', 'Haven'), 'lake': ('Lake', 'Mere', 'Water'),
     'river': ('River', 'Water', 'Brook'), 'canal': ('Canal', 'Cut'), 'pond': ('Pond', 'Pool'),
+    # A salt flat (web/cartovox-city-terrain.js SALT_KIND): dry crust, named as a pan.
+    'salt': ('Flats', 'Pan', 'Salt Pan'),
 }
 # Streets a town names for what stood or was sold on them, not for a word of
 # its own tongue: about one street in six.

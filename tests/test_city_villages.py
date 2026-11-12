@@ -421,3 +421,48 @@ out({pans:pans.length,sites:works?.sites.length,dry:corners.every(p=>!field.isWe
     assert result['pans'] == 12 and result['sites'] == 0, result
     assert result['dry'] and result['out'] and result['shore'] <= 150, result
     assert result['tracks'] == 1, result
+
+
+def test_a_salt_flat_is_crossed_but_never_built_on_or_moored_at():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const upland=await import('./web/cartovox-city-upland.js');
+const ground=await import('./web/cartovox-city-art-ground.js');
+const check=g=>{
+ const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+ const foot=g.header.plan.footprint,roads=veg.fieldRoads(g.header,id=>doc.decodeChunk(g.chunks.get(id)));
+ let onSalt=0,crossing=0;
+ for(const d of g.header.plan.districts){
+  const c=doc.decodeChunk(g.chunks.get(d.id)),[ox,oy]=c.origin;
+  const at=(t,i)=>{let x=0,y=0,n=0;for(let v=t.offsets[i];v<t.offsets[i+1];v++){x+=t.coords[2*v]+ox;y+=t.coords[2*v+1]+oy;n++;}return [x/n,y/n];};
+  for(let i=0;i<c.buildings.count;i++)if(field.isSalt(at(c.buildings,i)))onSalt++;
+ }
+ const works=upland.mineWorkings(g.header,field,foot,roads);
+ const land=veg.countryside(field,foot,g.header.frame.extent,g.header.seed,roads,veg.farmingFor(g.header));
+ const ops=ground.paintGround(field,foot,'plan','full',[-3000,-3000,3000,3000],{header:g.header,chunks:new Map(),mpp:.5});
+ const flat=field.salt[0]?.polygon||[];
+ const c=flat.reduce((s,p)=>[s[0]+p[0]/flat.length,s[1]+p[1]/flat.length],[0,0]);
+ return {kinds:g.terrainFiles.water.bodies.map(b=>b.kind),wet:field.water.length,onSalt,placed:g.header.population.placed,
+  harbours:(g.header.plan.harbours||[]).length,cost:Number.isFinite(field.cost([c[0]-30,c[1]],[c[0]+30,c[1]])),
+  buildable:field.buildable(c),pans:works?.pans?.rings.length||0,onFlat:(works?.pans?.rings||[]).flat().every(p=>field.isSalt(p)),
+  house:(works?.pans?.house||[]).every(p=>!field.isSalt(p)&&!field.isWet(p)),fields:land.plots.filter(p=>p.ring.some(q=>field.isSalt(q))).length,
+  legend:ops.some(op=>op.legend==='salt'),cracks:ops.some(op=>op.layer===2&&op.kind==='lines')};
+};
+const menu=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:53,settlement:{name:'Saltmere',population:2500,temple:true,plaza:true,
+ goods:['dates','livestock'],biome:'desert',temperature:27,elevation:120,roadBearings:[100,280]},
+ waterSystem:{version:1,basis:'authored',surface:'lake',lakeRegime:'seasonal_salt_pan',bearingDeg:90}}});
+const drawn=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:9,settlement:{name:'Crustwell',population:1200,temple:true,plaza:true,roadBearings:[90]}},
+ intent:{terrainEdits:[{op:'water',kind:'salt',name:'The White Pan',polygon:[[150,-500],[1200,-600],[1300,400],[200,500]]}]}});
+out({menu:check(menu),drawn:check(drawn)});
+""", timeout=300)
+    # A salt flat, from the Water menu (a recipe's seasonal salt pan) or drawn: white crust
+    # beside the town, not water. The town builds round it, its roads may cross it, no
+    # harbour comes to it, no field is laid on it, and its pans are cut in its crust at the
+    # edge with the salt house on the shore beside them, though the town sells no salt.
+    for case in ('menu', 'drawn'):
+        r = result[case]
+        assert r['kinds'] == ['salt'] and r['wet'] == 0, r
+        assert r['onSalt'] == 0 and r['harbours'] == 0 and r['placed'] >= 1100, r
+        assert r['cost'] and not r['buildable'], r
+        assert r['pans'] == 12 and r['onFlat'] and r['house'], r
+        assert r['fields'] == 0 and r['legend'] and r['cracks'], r

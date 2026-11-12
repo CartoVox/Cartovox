@@ -56,6 +56,8 @@ const DISTRICT_WORDS={'old-town':['Cross','Market','Old Town','Minster'],market:
  square:['Square','Place','Cross'],green:['Green'],churchyard:['Churchyard'],
  cemetery:['Acre','Rest'],farm:['Fields','Grange'],suburb:['End','Green','Fields','Village'],barracks:['Barracks','Garrison']};
 const pick=(list,h)=>list[h%list.length];
+/* A salt flat's stems: its whiteness, its salt and its lie, never a harbour's or a mill's. */
+const SALT_STEMS=['Salt','White','Bitter','Dry','Long','Broad','Chalk','Sand','Old','Crooked','Low','Great'];
 export function placeholderName(kind,id,cls=''){
  const h=hashString(id);
  switch(kind){
@@ -67,6 +69,7 @@ export function placeholderName(kind,id,cls=''){
    if(cls==='river')return `River ${pick(SAINTS,h)}`;
    if(cls==='sea')return `${pick(STEMS,h)} Bay`;
    if(cls==='pond')return `${pick(STEMS,h)} Pond`;
+   if(cls==='salt')return h%3===0?'The Salt Pan':`${pick(SALT_STEMS,h)} Flats`;
    return h%4===0?'The Mere':`${pick(STEMS,h)} Mere`;
   case 'quarter':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Quarter'}`;
   case 'district':{
@@ -570,7 +573,8 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
  const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
 
  // Water first: it is the widest and the least movable.
- for(const body of doc.field.water){
+ // A salt flat is named as its water is.
+ for(const body of [...doc.field.water,...(doc.field.salt||[])]){
   const text=nameOf(body.id,body.name||placeholderName('water',body.id,waterClass(body)));
   if(!want('water',text,type.water))continue;
   if(body.polygon){

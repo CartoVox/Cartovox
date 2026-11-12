@@ -51,7 +51,7 @@ def _length_m(line: Any, closed: bool = True) -> float:
 
 
 #: The ids the city site gives its water (world/city_site.py): ``sea-1``, ``river-2``.
-SITE_WATER_ID = re.compile(r'(sea|lake|pond|river|canal)-\d+(\.\d+)?')
+SITE_WATER_ID = re.compile(r'(sea|lake|pond|river|canal|salt)-\d+(\.\d+)?')
 #: The ids the plan and the author's commands give squares and harbours
 #: (web/cartovox-city-commands.js freshId, cartovox-city-plan.js harbours).
 SQUARE_ID = re.compile(r'square-\d+')

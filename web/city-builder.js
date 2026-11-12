@@ -23,7 +23,7 @@
  */
 import {WorkerPool,poolRunner,defaultPoolSize} from './cartovox-city-pool.js';
 import {generateCity,DEADLINE_MS} from './cartovox-city.js';
-import {fieldToDocument,fieldFromSite,fieldFromDocument} from './cartovox-city-terrain.js';
+import {fieldToDocument,fieldFromSite,fieldFromDocument,SALT_REGIME} from './cartovox-city-terrain.js';
 import {listCities,loadCity,createCity,saveCity,citySite} from './cartovox-city-store.js';
 import {namedFeatures,toName,mergeNames,requestNames} from './city-names.js';
 import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
@@ -551,6 +551,9 @@ function recipeFromForm(){
   // mainland on the far side from the open sea.
   recipe.waterSystem={version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30};
   recipe.settlement.roadBearings=[210];
+ }else if(water==='salt'){
+  // A salt flat where a lake would lie: the lake regime a world gives a seasonal salt pan.
+  recipe.waterSystem={version:1,basis:'authored',surface:'lake',lakeRegime:SALT_REGIME,bearingDeg:30};
  }else if(water!=='none'){
   recipe.waterSystem={version:1,basis:'authored',surface:water,bearingDeg:30};
   // A river the size of the place on it: a stream by a village, a broad river through
@@ -806,7 +809,8 @@ async function planFromWorld({keepForm=false}={}){
  // The water the world gives the place, as the form's Water says it: a river town
  // read "None" there while its river ran through the map.
  const surface=recipe.waterSystem?.surface;
- node('city-water').value=recipe.waterSystem?.shoreForm==='island'?'island':['river','coast','lake'].includes(surface)?surface:'none';
+ node('city-water').value=recipe.waterSystem?.shoreForm==='island'?'island':surface==='lake'&&recipe.waterSystem?.lakeRegime===SALT_REGIME?'salt'
+  :['river','coast','lake'].includes(surface)?surface:'none';
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
  const terrain={meta:files.meta,height:files.height,water:files.water};

@@ -12,7 +12,7 @@ import {measureEm} from './cartovox-city-labels.js';
 
 /** Map-key entries in the order a key lists them. */
 export const LEGEND_ORDER=['arterials','streets','buildings','roof:tile','roof:slate','roof:thatch','roof:shingle','roof:lead','roof:copper','roof:plaster','roof:canvas',
- 'landmark','walls','gates','watergates','bridges','quays','water','trees','fields','contours','cliffs',
+ 'landmark','walls','gates','watergates','bridges','quays','water','salt','trees','fields','contours','cliffs',
  'ward:market','ward:temple','ward:civic','ward:gentry','ward:manor','ward:townhouse','ward:craft','ward:guild','ward:smithy','ward:tannery','ward:shambles','ward:docks','ward:warehouse','ward:industry','ward:university','ward:slum','ward:green','ward:park','ward:garden','ward:cemetery'];
 
 /** The legend keys used by a list of operations, in key order. */
@@ -90,6 +90,7 @@ function swatch(key,x,y,w,h,style,unit){
   case 'bridges':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[box]}},{layer:L,kind:'polygons',fill:style.stone,stroke:style.ink,width:unit*.8,source:{rings:[rect(x+w*.3,y,w*.4,h)]}});break;
   case 'quays':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[box]}},{layer:L,kind:'polygons',fill:style.stone,stroke:style.ink,width:unit*.8,source:{rings:[rect(x,y,w,h*.4)]}},{layer:L,kind:'polygons',fill:style.timber,stroke:style.ink,width:unit*.6,source:{rings:[rect(x+w*.4,y+h*.4,w*.16,h*.6)]}});break;
   case 'water':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,stroke:style.waterEdge,width:unit*.8,source:{rings:[box]}});break;
+  case 'salt':{const crust=mix(style.land,'#ffffff',.72);ops.push({layer:L,kind:'polygons',fill:crust,stroke:mix(crust,style.ink,.3),width:unit*.8,source:{rings:[box]}},{layer:L,kind:'lines',stroke:mix(crust,style.ink,.25),width:unit*.5,source:{segments:Float32Array.of(x+w*.2,y+h*.3,x+w*.45,y+h*.6,x+w*.45,y+h*.6,x+w*.8,y+h*.4,x+w*.45,y+h*.6,x+w*.5,y+h*.95)}});break;}
   case 'trees':ops.push({layer:L,kind:'circles',fill:style.tree,stroke:style.treeDark,width:unit*.6,source:{points:Float32Array.of(x+w*.3,y+h*.55,h*.38,x+w*.62,y+h*.45,h*.42)}});break;
   case 'fields':ops.push({layer:L,kind:'polygons',fill:style.fields[0],source:{rings:[rect(x,y,w/2,h)]}},{layer:L,kind:'polygons',fill:style.fields[2],source:{rings:[rect(x+w/2,y,w/2,h)]}},{layer:L,kind:'polygons',stroke:style.hedge,width:unit,source:{rings:[box]}});break;
   case 'contours':ops.push({layer:L,kind:'lines',stroke:style.relief.contour,width:unit,source:{rings:[[[x,y+h*.75],[x+w*.3,y+h*.35],[x+w*.6,y+h*.55],[x+w,y+h*.2]]]}});break;

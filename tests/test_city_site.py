@@ -351,3 +351,25 @@ def test_a_rivers_valley_sides_fall_with_its_level_without_steps():
     down = np.abs(np.diff(carved, axis=0))[sides[1:] & sides[:-1]]
     # A side at 1 in 14 rises 0.35 m a cell; a step was 2 m and more.
     assert max(across.max(), down.max()) < .6, (across.max(), down.max())
+
+
+def test_a_salt_pan_is_a_salt_flat_and_a_salt_pan_lake_is_one_too():
+    grid = cs.CityGrid(600, 10, 40.0, 10.0, 6371.0)
+    world = frame_layer(grid, 'world', 50000, 60000, lambda X, Y: np.full(X.shape, 40.0), lambda X, Y: np.zeros(X.shape, bool))
+    fine = frame_layer(grid, 'region:test', 40, 4000, hills, coast, ringed_lake)
+    n = int(round(2 * 4000 / 40))
+    xs = -4000 + (np.arange(n) + .5) * 40
+    X, Y = np.meshgrid(xs, xs)
+    fine.salt = (np.hypot(X - 900, Y + 600) < 450).astype(np.float32)
+    built = cs.build_field(grid, [world, fine], seed=7)
+    kinds = [b['kind'] for b in built['water']]
+    # The world's salt pan is drawn as a salt flat beside the town, its crust dead level
+    # and dry (not lowered under a lake's rim), and the lake stays a lake.
+    assert 'salt' in kinds and 'lake' in kinds, kinds
+    flat = next(b for b in built['water'] if b['kind'] == 'salt')
+    inside = cs.rasterise([np.array(flat['polygon'])], grid.side, grid.origin, grid.cell)
+    assert inside.sum() > 1000 and np.ptp(built['height'][inside]) < .01 and flat['level_m'] > 0
+    # By a seasonal salt pan's recipe, the lake is a salt flat too.
+    again = cs.build_field(grid, [world, fine], seed=7, salt_lakes=True)
+    assert 'lake' not in [b['kind'] for b in again['water']]
+    assert sum(b['kind'] == 'salt' for b in again['water']) >= 2

@@ -134,6 +134,12 @@ export function siteGrid(field,{maxCells=GRID_MAX}={}){
   slope[i]=Det.hypot(gx,gy);
   buildable[i]=!water[i]&&slope[i]<=BUILDABLE_SLOPE?1:0;
  }
+ // A salt flat is dry ground the city's roads cross but it never builds on.
+ const salt=field.salt?.length?new Uint16Array(grid.n):null;
+ if(salt){
+  field.salt.forEach(body=>fillPolygon(grid,body.polygon,1,salt));
+  for(let i=0;i<grid.n;i++)if(salt[i])buildable[i]=0;
+ }
  return Object.assign(grid,{height,water,slope,buildable,bodies:field.water});
 }
 

@@ -51,7 +51,7 @@ const t=(key,values={})=>{
 /** The map key's words, translated on the page (workers have no interface language). */
 export const LEGEND_LABELS={
  arterials:'High roads',streets:'Streets',roads:'Country roads',buildings:'Buildings',landmark:'Temples and landmarks',walls:'Town walls',gates:'Gates',watergates:'Water gates and chains',bridges:'Bridges',quays:'Quays and jetties',
- water:'Water',trees:'Trees',fields:'Fields',contours:'Contours',cliffs:'Cliffs',
+ water:'Water',salt:'Salt flats',trees:'Trees',fields:'Fields',contours:'Contours',cliffs:'Cliffs',
  'roof:tile':'Clay tile roofs','roof:slate':'Slate roofs','roof:thatch':'Thatched roofs','roof:shingle':'Shingle roofs','roof:lead':'Lead roofs','roof:copper':'Copper roofs','roof:plaster':'Flat roofs','roof:canvas':'Market awnings',
  'ward:market':'Market','ward:temple':'Temple ground','ward:civic':'Civic quarter','ward:gentry':'Wealthy houses','ward:manor':'Manors','ward:townhouse':'Town houses','ward:craft':'Workshops','ward:guild':'Guild halls','ward:smithy':'Smiths and wheelwrights','ward:tannery':'Tanners and dyers','ward:shambles':'Butchers’ shambles','ward:docks':'Docks','ward:warehouse':'Warehouses','ward:industry':'Industry','ward:university':'University','ward:slum':'Poor quarter','ward:green':'Greens','ward:park':'Parks','ward:garden':'Gardens and orchards','ward:cemetery':'Cemeteries',
 };

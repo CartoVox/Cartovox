@@ -9,7 +9,9 @@
  * the town; and where the goods are metals, an ore yard at the town's edge with a smelter
  * (iron, copper, tin, lead, zinc) or a stamp mill (silver, gold, quicksilver) beside it.
  * A town that sells salt has its salt pans: a block of shallow evaporating pans on level
- * ground, by the sea or a lake where it has one, with the salt house beside them.
+ * ground, by the sea or a lake where it has one, with the salt house beside them; a town
+ * by a salt flat (cartovox-city-terrain.js SALT_KIND) has them cut in the flat's crust at
+ * its edge, the salt house on the shore beside them, whatever its market says.
  * The workings are drawn from the document as it is (no saved data), as the fields are.
  */
 import {LAYERS,hash32,seeded,mix,darker} from './cartovox-city-art-styles.js';
@@ -49,6 +51,9 @@ export function minedGoods(goods){
  const list=Array.isArray(goods)?goods.map(String):[];
  return {smelt:list.filter(g=>SMELTED.has(g)),stamp:list.filter(g=>STAMPED.has(g)),dug:list.filter(g=>DUG.has(g)),salt:list.includes('salt')};
 }
+
+/* A salt flat within this far of the town's edge (metres) has its pans. */
+const SALT_FLAT_REACH_M=700;
 
 /* Grade (rise over run) from which a working is an adit driven into the hill, not a shaft. */
 const ADIT_SLOPE=.1;
@@ -91,14 +96,17 @@ function tongue(p,down,len,w0,w1){
 export function mineWorkings(header,field,footprint,roads=[]){
  const s=header?.recipe?.settlement||{},goods=minedGoods(s.goods);
  const kinds=goods.smelt.length+goods.stamp.length+goods.dug.length;
- if(!kinds&&!goods.salt||!field?.slopeAt)return null;
  const rings=(footprint||[]).filter(r=>Array.isArray(r)&&r.length>=3);
- if(!rings.length)return null;
+ if(!rings.length||!field?.slopeAt)return null;
+ // A salt flat beside the town is worked for its salt whatever the market lists.
+ const edgeSegs=segmentsOf(rings,true);
+ const flats=(field.salt||[]).filter(body=>body.polygon.some(p=>nearestOn(edgeSegs,p[0],p[1]).d<SALT_FLAT_REACH_M));
+ if(!kinds&&!goods.salt&&!flats.length)return null;
  const salt=(header.seed>>>0)^0x3a1b,rnd=seeded(hash32(salt,7));
  const area=rings.reduce((sum,r)=>sum+ringArea(r),0),R=Math.sqrt(area/Math.PI)||200;
  const count=kinds?clamp(1+kinds,2,5)+(Number(s.population)>=5000?1:0):0;
  const reach=clamp(.6*R+180,220,520),apart=Math.max(70,reach*.3);
- const edge=segmentsOf(rings,true),roadSegs=segmentsOf(roads.filter(l=>l.length>=2),false);
+ const edge=edgeSegs,roadSegs=segmentsOf(roads.filter(l=>l.length>=2),false);
  const [ex,ey,ew,eh]=header.frame.extent,[fx,fy,fw,fh]=field.extent;
  const x0=Math.max(ex,fx)+40,y0=Math.max(ey,fy)+40,x1=Math.min(ex+ew,fx+fw)-40,y1=Math.min(ey+eh,fy+fh)-40;
  const inside=(x,y)=>rings.some(r=>pointInRing(x,y,r));
@@ -127,7 +135,7 @@ export function mineWorkings(header,field,footprint,roads=[]){
   if(chosen.some(o=>Math.hypot(o.x-c.x,o.y-c.y)<apart))continue;
   chosen.push(c);
  }
- if(!chosen.length&&!goods.salt)return null;
+ if(!chosen.length&&!goods.salt&&!flats.length)return null;
  // The ore yard at the town's edge nearest the workings, on gentle dry ground.
  let yard=null,yardAt=null;const mills=[];
  if((goods.smelt.length||goods.stamp.length)&&chosen.length){
@@ -199,7 +207,10 @@ export function mineWorkings(header,field,footprint,roads=[]){
   const back=[yardAt.c[0]-yardAt.o[0]*11,yardAt.c[1]-yardAt.o[1]*11];
   tracks.push([back,walled?nearestOn(allSegs,back[0],back[1]).at:yardAt.gate]);
  }
- const pans=goods.salt?saltPans({field,rings,inside,edge,roadSegs,reach,bounds:[x0,y0,x1,y1],salt,taken:[...chosen,...(yardAt?[{x:yardAt.c[0],y:yardAt.c[1]}]:[])]}):null;
+ const taken=[...chosen,...(yardAt?[{x:yardAt.c[0],y:yardAt.c[1]}]:[])];
+ const pans=flats.length?flatPans({field,flats,inside,edge,roadSegs,bounds:[x0,y0,x1,y1],salt,taken})
+  ||(goods.salt?saltPans({field,rings,inside,edge,roadSegs,reach,bounds:[x0,y0,x1,y1],salt,taken}):null)
+  :goods.salt?saltPans({field,rings,inside,edge,roadSegs,reach,bounds:[x0,y0,x1,y1],salt,taken}):null;
  if(pans){
   const door=pans.door,near=nearestOn(allSegs,door[0],door[1]);
   const crosses=q=>{const L=Math.hypot(q[0]-door[0],q[1]-door[1]);for(let t=10;t<L-10;t+=10)if(inside(door[0]+(q[0]-door[0])*t/L,door[1]+(q[1]-door[1])*t/L))return true;return false;};
@@ -214,6 +225,53 @@ export function mineWorkings(header,field,footprint,roads=[]){
  if(pans){pans.rings.forEach(grow);grow(pans.house);}
  tracks.forEach(grow);
  return {sites,yard,mills,pans,tracks,box:[bx0-10,by0-10,bx1+10,by1+10]};
+}
+
+/* A town's pans on the salt flat beside it: a block of 3 by 4 pans cut in the crust just
+   inside the flat's edge, their long side along it, the salt house on dry ground at the
+   shore behind them; at the stretch of shore nearest the town that holds them clear of its
+   roads and other workings (`taken`). {rings, house, door} or null. */
+function flatPans({field,flats,inside,edge,roadSegs,bounds:[x0,y0,x1,y1],salt,taken}){
+ const PAN_W=18,PAN_D=12,GAP=3,COLS=4,ROWS=3,W=COLS*PAN_W+(COLS-1)*GAP,D=ROWS*PAN_D+(ROWS-1)*GAP;
+ const onFlat=p=>flats.some(body=>pointInRing(p[0],p[1],body.polygon));
+ const shore=p=>!onFlat(p)&&!field.isWet(p)&&!inside(p[0],p[1]);
+ const spots=[];
+ for(const body of flats){
+  const ring=body.polygon,n=ring.length;
+  for(let k=0;k<n;k++){
+   const a=ring[k],b=ring[(k+1)%n],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(L<1e-6)continue;
+   const v=[(b[0]-a[0])/L,(b[1]-a[1])/L];
+   for(let t=0;t<L;t+=15){
+    const p=[a[0]+v[0]*t,a[1]+v[1]*t];
+    // Inward: the side of the edge that is the flat.
+    let u=[-v[1],v[0]];
+    if(!onFlat([p[0]+u[0]*4,p[1]+u[1]*4]))u=[-u[0],-u[1]];
+    if(!onFlat([p[0]+u[0]*4,p[1]+u[1]*4]))continue;
+    const d=nearestOn(edge,p[0],p[1]).d;
+    spots.push({p,u,v,d,score:d+40*(hash32(salt,Math.round(p[0]),Math.round(p[1]),11)&0xffff)/65536});
+   }
+  }
+ }
+ spots.sort((a,b)=>a.score-b.score||a.p[0]-b.p[0]||a.p[1]-b.p[1]);
+ for(const {p,u,v} of spots.slice(0,300)){
+  const c=[p[0]+u[0]*(D/2+5),p[1]+u[1]*(D/2+5)];
+  if(c[0]<x0||c[0]>x1||c[1]<y0||c[1]>y1)continue;
+  if(taken.some(o=>Math.hypot(o.x-c[0],o.y-c[1])<90))continue;
+  const block=rect(c,v,W,D);
+  if(!block.every(q=>onFlat(q)&&!field.isWet(q)))continue;
+  if(roadSegs.length&&block.some(q=>nearestOn(roadSegs,q[0],q[1]).d<12))continue;
+  const h=[p[0]-u[0]*9,p[1]-u[1]*9],house=rect(h,v,14,8);
+  if(!house.every(shore))continue;
+  if(roadSegs.length&&nearestOn(roadSegs,h[0],h[1]).d<10)continue;
+  const out=[];
+  for(let i=0;i<COLS;i++)for(let j=0;j<ROWS;j++){
+   const along=-W/2+PAN_W/2+i*(PAN_W+GAP),across=-D/2+PAN_D/2+j*(PAN_D+GAP);
+   out.push(rect([c[0]+v[0]*along+u[0]*across,c[1]+v[1]*along+u[1]*across],v,PAN_W,PAN_D));
+  }
+  return {rings:out,house,door:[h[0]-u[0]*6,h[1]-u[1]*6],flat:true};
+ }
+ return null;
 }
 
 /* A salt town's pans: a block of 3 by 4 pans (18 by 12 m, 3 m bunds between) on level dry

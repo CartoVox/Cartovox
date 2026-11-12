@@ -375,6 +375,20 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.ink,width:.35,minPx:.6,alpha:.8,source:{segments:Float32Array.from(cliffHachures(field,line,mpp))}});
  }
 
+ // Salt flats: white crust with a faint shoreline, a damp margin inside it and, close up,
+ // the crust's cracked plates. Under any water drawn on them.
+ const flats=(field.salt||[]).filter(body=>meets(boxOf(body.polygon),box)).map(body=>body.polygon);
+ if(flats.length){
+  const crust=mix(style.land,'#ffffff',.72),source={rings:flats};
+  ops.push({layer:LAYERS.banks,kind:'polygons',fill:crust,legend:'salt',source});
+  for(const [width,alpha] of [[40,.18],[12,.3]])ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(crust,style.bank,.45),width,alpha,clip:true,source});
+  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(crust,style.ink,.3),width:.8,minPx:.5,alpha:.55,source});
+  if(close){
+   const cracks=crustCracks(flats,box,extra.header?.seed>>>0||0);
+   if(cracks.length)ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(crust,style.ink,.22),width:.35,minPx:.35,alpha:.7,source:{segments:Float32Array.from(cracks)}});
+  }
+ }
+
  // Water: banks, the body, its depth towards the middle, ripples and its edge.
  // In winter a pond or small lake is frozen over (style.ice): drawn as ice, not open
  // water. A great lake or a coast drawn as one stays open.
@@ -422,6 +436,28 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  return ops;
 }
 
+/* A salt crust's cracks inside `box`: the edges of a jittered hexagonal net of plates
+   about 9 m across, kept where both ends are on a flat. At most CRACKS_MAX segments. */
+const CRACKS_MAX=40000;
+function crustCracks(flats,box,seed){
+ const out=[],S=9,H=S*Math.sqrt(3)/2,inFlat=p=>flats.some(ring=>pointIn(p[0],p[1],ring));
+ const jitter=(i,j,k)=>{const h=Math.imul((i*73856093)^(j*19349663)^(seed+k*83492791),0x5bd1e995)>>>0;return ((h&0xffff)/65536-.5)*S*.45;};
+ const node=(i,j)=>[i*S+(j&1)*S/2+jitter(i,j,1),j*H+jitter(i,j,2)];
+ const i0=Math.floor(box[0]/S)-1,i1=Math.ceil(box[2]/S)+1,j0=Math.floor(box[1]/H)-1,j1=Math.ceil(box[3]/H)+1;
+ for(let j=j0;j<=j1&&out.length<CRACKS_MAX*4;j++)for(let i=i0;i<=i1;i++){
+  const a=node(i,j);
+  if(!inFlat(a))continue;
+  // Each node's links east and to the two nodes below it: a triangle net, its edges
+  // broken where a plate ends so the plates read as cells, not a grid.
+  const below=j&1?[[i,j+1],[i+1,j+1]]:[[i-1,j+1],[i,j+1]];
+  for(const [p,q] of [[i+1,j],...below]){
+   if((Math.imul(p*31+q,0x9e3779b1)^seed)>>>0&1&&(p+q)%3===0)continue;
+   const b=node(p,q);
+   if(inFlat(b))out.push(a[0],a[1],b[0],b[1]);
+  }
+ }
+ return out;
+}
 /** Tree canopies with shadows and, close up, a lit side. points: [x, y, r, ...]. `light`
     (lightOf) sets the side the shadow falls and the crown is lit from; `mpp`, the scale
     drawn at, keeps a shadow to a few pixels close up, as the houses' are. */

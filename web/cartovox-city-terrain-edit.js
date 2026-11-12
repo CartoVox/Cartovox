@@ -49,7 +49,7 @@ export function cleanTerrainEdit(edit){
   case 'land':out.polygon=pointList(edit.polygon,3,t('Land'));break;
   case 'water':
    out.polygon=pointList(edit.polygon,3,t('Water'));
-   out.kind=edit.kind??'lake';if(!['sea','lake','pond'].includes(out.kind))throw Error(t('Drawn standing water is sea, lake or pond.'));
+   out.kind=edit.kind??'lake';if(!['sea','lake','pond','salt'].includes(out.kind))throw Error(t('Drawn standing water is sea, lake, pond or salt flat.'));
    if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,t('A water level'));
    break;
   case 'river':case 'canal':
@@ -273,7 +273,7 @@ function eachCell(field,box,fn){
  */
 export function applyTerrainEdits(field,edits){
  const h=Float64Array.from(field.height,v=>v/DM);
- let water=field.water.map(b=>({...b})),cliffs=field.cliffs.map(l=>l.map(p=>[...p]));
+ let water=[...field.water,...field.salt].map(b=>({...b})),cliffs=field.cliffs.map(l=>l.map(p=>[...p]));
  const provenance=[...field.provenance];
  let serial=0;
  const ctx={field,h,cols:field.cols,rows:field.rows,cellM:field.cellM,origin:field.origin};
@@ -291,7 +291,10 @@ export function applyTerrainEdits(field,edits){
     const inside=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);
     let lo=Infinity;for(let i=0;i<inside.length;i++)if(inside[i])lo=Math.min(lo,h[i]);
     const level=edit.level_m??(edit.kind==='sea'?0:Number.isFinite(lo)?lo:0);
-    for(let i=0;i<inside.length;i++)if(inside[i])h[i]=Math.min(h[i],level-(edit.kind==='sea'?2:1));
+    // A salt flat is the dry floor of its basin, dead level at its lowest ground; water
+    // stands a metre or two under its shore.
+    const under=edit.kind==='salt'?0:edit.kind==='sea'?2:1;
+    for(let i=0;i<inside.length;i++)if(inside[i])h[i]=edit.kind==='salt'?level:Math.min(h[i],level-under);
     water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})});
     break;
    }

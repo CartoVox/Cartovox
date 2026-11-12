@@ -144,7 +144,7 @@ export function avenueTrees(header,field=null){
     for(const s of [1,-1]){
      const q=[p[0]+side[0]*set*s,p[1]+side[1]*set*s];
      if(hash32(Math.round(q[0]*4),Math.round(q[1]*4),0xa7e)%8===0)continue;
-     if(crossed(q,n)||field?.isWet?.(q))continue;
+     if(crossed(q,n)||field?.isWet?.(q)||field?.isSalt?.(q))continue;
      out.push(q[0],q[1],r);
     }
    }
@@ -666,7 +666,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
  const fits=c=>{
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
-  return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p));
+  return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p)&&!field.isSalt?.(p));
  };
  const quads=[],woods=[];
  // A parcel the town's edge or the farmland's edge cuts is split in four, and a quarter

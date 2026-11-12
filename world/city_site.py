@@ -164,12 +164,17 @@ class CityGrid:
 # Source layers
 # ---------------------------------------------------------------------------
 
+#: A world's lake regime that is a salt flat on the city's sheet (web/cartovox-city-terrain.js SALT_REGIME).
+SALT_REGIME = 'seasonal_salt_pan'
+
+
 class Layer:
     """One source's ground over a window of its cells, and how city cells find it.
 
     ``locate(lat, lon)`` gives fractional (row, col) in the window, cell centres at
     whole numbers. Arrays are float32 windows: ``elevation`` metres, ``sea`` and
-    ``lake`` 1 where the source has that water, ``known`` 1 where it holds ground.
+    ``lake`` 1 where the source has that water, ``known`` 1 where it holds ground, ``salt``
+    1 on a salt pan (dry crust the city draws as a salt flat, not water).
     ``rivers`` are source river lines as lists of (lat, lon) running downstream, each
     with a discharge and maybe a name.
     """
@@ -177,11 +182,12 @@ class Layer:
     def __init__(self, source: str, cell_m: float, locate: Callable, elevation: np.ndarray,
                  sea: np.ndarray, lake: np.ndarray, known: Optional[np.ndarray] = None,
                  lake_id: Optional[np.ndarray] = None, rivers: Sequence[Mapping[str, Any]] = (),
-                 meta: Optional[Mapping[str, Any]] = None):
+                 meta: Optional[Mapping[str, Any]] = None, salt: Optional[np.ndarray] = None):
         self.source, self.cell_m, self.locate = source, float(cell_m), locate
         self.elevation = np.asarray(elevation, dtype=np.float32)
         self.sea = np.asarray(sea, dtype=np.float32)
         self.lake = np.asarray(lake, dtype=np.float32)
+        self.salt = (np.zeros_like(self.elevation) if salt is None else np.asarray(salt, dtype=np.float32))
         self.known = (np.ones_like(self.elevation) if known is None else np.asarray(known, dtype=np.float32))
         self.lake_id = lake_id
         self.rivers = list(rivers)
@@ -300,6 +306,7 @@ def world_layer(folder: str, lat_l: np.ndarray, lon_l: np.ndarray, radius_km: fl
                 return np.full((r1 - r0, c1 - c0), fill, dtype=np.float32)
             return np.asarray(data[name])[r0:r1][:, cols]
         lake = cut('lake').astype(bool)
+        salt = cut('salt_pan').astype(bool)
         land_w = land[r0:r1][:, cols].astype(bool)
         elevation = cut('elevation').astype(np.float32)
         lake_id = cut('lake_id', -1).astype(np.int64) if 'lake_id' in data.files else None
@@ -334,7 +341,7 @@ def world_layer(folder: str, lat_l: np.ndarray, lon_l: np.ndarray, radius_km: fl
                            'name': river_names.get(river_id) if isinstance(river_id, str) else None})
     cell_m = math.pi * radius_km * 1000 / height
     return Layer('world', cell_m, locate, elevation, (~land_w & ~lake), lake, lake_id=lake_id,
-                 rivers=rivers, meta={'grid': [height, width], 'window': [r0, r1, c0, c1]})
+                 rivers=rivers, meta={'grid': [height, width], 'window': [r0, r1, c0, c1]}, salt=salt & land_w & ~lake)
 
 
 def _plane_layer(source: str, frame, fields: Mapping[str, np.ndarray], known: np.ndarray,
@@ -350,6 +357,7 @@ def _plane_layer(source: str, frame, fields: Mapping[str, np.ndarray], known: np
     shape = (r1 - r0, c1 - c0)
     land = np.asarray(fields.get('land', np.ones(shape, dtype=bool)), dtype=bool)
     lake = np.asarray(fields.get('lake', np.zeros(shape, dtype=bool)), dtype=bool)
+    salt = np.asarray(fields.get('salt_pan', np.zeros(shape, dtype=bool)), dtype=bool)
     elevation = np.asarray(fields.get('elevation', np.zeros(shape)), dtype=np.float32)
     known = np.asarray(known, dtype=bool)
     if known.any() and not known.all():
@@ -357,10 +365,11 @@ def _plane_layer(source: str, frame, fields: Mapping[str, np.ndarray], known: np
         elevation = nearest_fill(elevation, known)
         land = nearest_fill(land, known)
         lake = nearest_fill(lake, known)
+        salt = nearest_fill(salt, known)
     lake_id = np.asarray(fields['lake_id']) if 'lake_id' in fields else None
     rivers = rivers_from() if rivers_from else []
     return Layer(source, frame.cell_km * 1000, locate, elevation, (~land & ~lake), lake, known=known,
-                 lake_id=lake_id, rivers=rivers, meta=meta)
+                 lake_id=lake_id, rivers=rivers, meta=meta, salt=salt & land & ~lake)
 
 
 def _plane_window(frame, lat_l, lon_l) -> Optional[List[int]]:
@@ -394,7 +403,7 @@ def _plane_rivers(fields, window, frame, names: Optional[str] = None) -> List[Di
     return out
 
 
-REGION_FIELDS = ('elevation', 'land', 'lake', 'lake_id', 'is_river', 'discharge_mean_m3s')
+REGION_FIELDS = ('elevation', 'land', 'lake', 'lake_id', 'is_river', 'discharge_mean_m3s', 'salt_pan')
 
 
 def region_layers(folder: str, lat_l, lon_l, prefer: Optional[Tuple[str, str]] = None) -> List[Layer]:
@@ -500,8 +509,9 @@ def child_map_layer(folder: str, region: str, settlement_id: str) -> Optional[La
         return r, c
     land = np.asarray(data['land'], dtype=bool)
     lake = np.asarray(data['lake'], dtype=bool) if 'lake' in data else np.zeros_like(land)
+    salt = np.asarray(data['salt_pan'], dtype=bool) if 'salt_pan' in data else np.zeros_like(land)
     return Layer('child-map', float(data['dy_km']) * 1000, locate, data['elevation'], (~land & ~lake), lake,
-                 meta={'child_map_id': project['id']})
+                 meta={'child_map_id': project['id']}, salt=salt & land & ~lake)
 
 
 # ---------------------------------------------------------------------------
@@ -971,7 +981,7 @@ def _feather(known: np.ndarray, cells: float) -> np.ndarray:
 
 def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
                 shore: Optional[Mapping[str, Any]] = None,
-                main_river: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                main_river: Optional[Mapping[str, Any]] = None, salt_lakes: bool = False) -> Dict[str, Any]:
     """The field over ``grid`` from ``layers`` (coarsest first). Returns heights (float32
     metres), water bodies, cliffs, provenance and fidelity numbers.
 
@@ -980,12 +990,17 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
     source is coarser than ``PROCEDURAL_ABOVE_M``, a recorded shore is drawn at the
     recipe's distance along its bearing (its shape still the source's), and the
     recipe's river course is the main river.
+
+    A source's salt pans are salt flats (kind ``salt``): dry crust, dead level, outside the
+    water. With ``salt_lakes`` (the recipe's lake is a seasonal salt pan,
+    ``waterSystem.lakeRegime``), the lakes are salt flats too, the recipe's shore theirs.
     """
     side = grid.side
     n, lat_l, lon_l = grid.lattice()
     height = np.zeros((side, side), dtype=np.float32)
     sea = np.zeros((side, side), dtype=np.float32)
     lake = np.zeros((side, side), dtype=np.float32)
+    salt = np.zeros((side, side), dtype=np.float32)
     # The water as plain bilinear resampling gives it, a smoothed shore's staircase.
     sea_ref = np.zeros((side, side), dtype=np.float32)
     lake_ref = np.zeros((side, side), dtype=np.float32)
@@ -1000,6 +1015,7 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         h = _remap(layer.elevation, rows, cols)
         s_ref = s = _remap(layer.sea, rows, cols)
         lk_ref = lk = _remap(layer.lake, rows, cols)
+        sl = _remap(layer.salt, rows, cols)
         if layer.cell_m >= SMOOTH_SHORE_CELLS * grid.cell and side * grid.cell >= 1.5 * layer.cell_m:
             # A source whose cells are wide on the sheet and more than one across it: its
             # shore drawn as a curve, not as the staircase of its cells.
@@ -1007,6 +1023,9 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
             smooth_lake = _smooth_water(layer.lake, rows, cols)
             s = s if smooth_sea is None else smooth_sea
             lk = lk if smooth_lake is None else smooth_lake
+            if layer.salt.any():
+                smooth_salt = _smooth_water(layer.salt, rows, cols)
+                sl = sl if smooth_salt is None else smooth_salt
         known = _remap(layer.known, rows, cols) > .999
         inside = (rows > -.5) & (rows < layer.elevation.shape[0] - .5) & (cols > -.5) & (cols < layer.elevation.shape[1] - .5)
         known &= inside
@@ -1020,6 +1039,7 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         height = height * (1 - w) + h * w
         sea = sea * (1 - w) + s * w
         lake = lake * (1 - w) + lk * w
+        salt = salt * (1 - w) + sl * w
         sea_ref = sea_ref * (1 - w) + s_ref * w
         lake_ref = lake_ref * (1 - w) + lk_ref * w
         source_cell = source_cell * (1 - w) + layer.cell_m * w
@@ -1096,6 +1116,15 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         wet_lake = wet_lake + wiggle * displacement * np.maximum(gradient, 1.0 / np.maximum(source_cell, 1))
     lake_mask = wet_lake > 0
     sea_mask = (wet_sea > 0) & ~lake_mask
+    # Salt flats: the source's salt pans, and its lakes where they are seasonal salt pans.
+    wet_salt = salt - .5
+    if salt_lakes:
+        wet_salt = np.maximum(wet_salt, wet_lake)
+        reference = reference & ~(lake_mask & ~sea_mask)
+        bilinear = bilinear & ~(lake_ref >= .5)
+        lake_mask = np.zeros_like(lake_mask)
+        wet_lake = np.full_like(wet_lake, -1.0)
+    salt_mask = (wet_salt > 0) & ~lake_mask & ~sea_mask
     if forms.any() and sea_mask.any():
         # A coarse source's heights say nothing of the shore itself: the land comes
         # down to the sea on a slope as rough as the ground round it.
@@ -1149,6 +1178,17 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         body['level_m'] = round(level, 2)
         height = np.where(body_mask, np.minimum(height, level - 1.0), height)
     bodies += lake_bodies
+    # A salt flat's crust is dead level, at the low ground of its basin.
+    salt_bodies = _standing_bodies(grid, wet_salt, salt_mask, 'salt', None, shore if salt_lakes else None)
+    crust = np.zeros_like(dry)
+    for body in salt_bodies:
+        body_mask = rasterise([np.array(body['polygon'])], side, grid.origin, grid.cell) & dry
+        if body_mask.any():
+            level = max(.3, float(np.percentile(height[body_mask], 20)))
+            body['level_m'] = round(level, 2)
+            height = np.where(body_mask, level, height)
+            crust |= body_mask
+    bodies += salt_bodies
     bodies += rivers
     if conservation is not None:
         # The water's levels moved some shore cells; the dry ground takes the difference
@@ -1159,8 +1199,9 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
             mean = block_mean(height, rows, cols, target.shape)[0]
             residual = np.nan_to_num(np.where(full, mean - target, 0.0))
             correction = _remap(_deconvolve(residual).astype(np.float32), rows, cols) * w
-            height = np.where(dry, height - correction, height)
-            height = np.where(dry & (base > 0), np.maximum(height, .3), height)
+            # A salt flat's crust keeps its level, as the water does.
+            height = np.where(dry & ~crust, height - correction, height)
+            height = np.where(dry & ~crust & (base > 0), np.maximum(height, .3), height)
         # The same measure once the water has its level.
         after = _conserved(height, finest_coords, full)
         conservation.update({f'after_water_{k}': v for k, v in after.items()})
@@ -1172,7 +1213,7 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         if keep.any():
             rms = round(float(np.sqrt(np.mean((height[keep] - sampled[keep]) ** 2))), 3)
     cliffs = _cliffs(grid, height, dry)
-    final_mask = rasterise([np.array(b['polygon']) for b in bodies if b.get('polygon')], side, grid.origin, grid.cell)
+    final_mask = rasterise([np.array(b['polygon']) for b in bodies if b.get('polygon') and b['kind'] != 'salt'], side, grid.origin, grid.cell)
     fidelity = {
         'water_iou': iou(final_mask, reference),
         'water_iou_bilinear': iou(final_mask, bilinear),
@@ -1515,7 +1556,10 @@ def city_site(folder: str, world_id: str, place_id: str, *, extent_m: float | No
         main_river = {'course': course.tolist(), 'width_m':_number(water.get('riverWidthM')) or 20.0,
                       'name': water.get('waterName')}
     seed = _seed(config.get('seed', 0), world_id, place_id)
-    built = build_field(grid, layers, seed=seed, shore=shore, main_river=main_river)
+    # A town by a seasonal salt pan (world/hydrology.py LAKE_REGIME_NAMES) stands by a
+    # salt flat, not a lake.
+    built = build_field(grid, layers, seed=seed, shore=shore, main_river=main_river,
+                        salt_lakes=surface == 'lake' and water.get('lakeRegime') == SALT_REGIME)
     heights = np.clip(np.round(built['height'] * 10), -32768, 32767).astype('<i2')
     relief = _number(evidence.get('regional_relief_m'))
     finest = built['fidelity']['finest_cell_m']
