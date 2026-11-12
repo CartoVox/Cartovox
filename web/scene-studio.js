@@ -780,7 +780,8 @@ let renderStudioDomain;
         const data = await trackWork(async () => {
           if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
           const body = {format: format === 'floors' ? 'dd2vtt' : format, scene_id: identifier, name: node('scene-title').textContent || '',
-            doors: node('scene-vtt-doors').value === 'drawn' ? 'drawn' : 'played'};
+            doors: node('scene-vtt-doors').value === 'drawn' ? 'drawn' : 'played',
+            table_drawings: node('scene-vtt-table-drawings').checked, table_notes: node('scene-vtt-table-notes').checked};
           // Each floor's picture is drawn on the server, with the scene showing that floor.
           if (format === 'floors') body.every_floor = true;
           // Every other format carries the scene's picture; Foundry's becomes its background.
@@ -794,12 +795,17 @@ let renderStudioDomain;
           notice: {title: t('Still preparing the tabletop map'), detail: t('The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.')}});
         const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
         download(new Blob([bytes], {type: data.data_url.startsWith('data:application/zip') ? 'application/zip' : 'application/json'}), data.name);
+        // A file that goes beside the map: a Universal VTT map's table notes.
+        for (const file of data.extra || []) {
+          download(new Blob([Uint8Array.from(atob(file.data_url.split(',')[1]), c => c.charCodeAt(0))], {type: 'application/json'}), file.name);
+        }
         vttStatus(format === 'floors' ? 'One Universal VTT map for each floor downloaded in a ZIP, each with its own picture, walls, doors and lights. Import each floor as its own map.'
+          : format === 'dd2vtt' && data.extra?.length ? 'Universal VTT downloaded, with a picture of the scene, and the table\'s notes beside it as {name}. Keep the two files together.'
           : format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in under All scenes.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
           : data.format === 'foundry_zip'
             ? 'Foundry module downloaded: the scene with its picture, walls, doors and lights, its difficult terrain and named areas as Regions, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unzip it into Foundry\'s Data/modules folder, enable it in your world, then import the scene from Module Settings.'
-            : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.');
+            : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.', {name: data.extra?.[0]?.name || ''});
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of buttons) node(id).disabled = false; }
     }

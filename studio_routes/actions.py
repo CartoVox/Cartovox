@@ -473,6 +473,8 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             return JsonResponse(error_body(Text("The map image is not valid base64")),
                                 400)
 
+    # Files that go beside the export (a Universal VTT map's table notes).
+    extra = []
     try:
         if body.get("scene_id") is not None:
             # A saved scene: its own grid square is the tabletop's, its whole
@@ -498,6 +500,12 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 appearance = table_doors(folder.name, appearance)
             geojson, extent, grid, lights = scene_features(appearance)
             name = str(body.get("name") or scene_projects.metadata(folder).get("name") or "scene")
+            # The table's pen strokes and marked areas drawn into the picture
+            # (Universal VTT has no drawings of its own), its pinned notes in
+            # a .notes.json beside the map; Atlas takes both natively. The
+            # Foundry scene always carries the table.
+            table_drawings, table_notes = bool(body.get("table_drawings")), bool(body.get("table_notes"))
+            from world import tabletop
             if kind == "atlas":
                 from world import atlas_vtt, atlas_vtt_import
                 rig = appearance.get('lighting') or {}
@@ -507,6 +515,12 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 native = atlas_vtt.geometry(geojson, image, name=name, square=grid, extent=extent,
                                             lights=lights, scene=appearance['scene'])
                 notes, pins = atlas_vtt.scene_notes(folder, appearance, image)
+                if table_drawings or table_notes:
+                    strokes, found, pinned = atlas_vtt.table_pieces(tabletop.read(folder.name), image,
+                                                                    drawings=table_drawings, notes=table_notes)
+                    native['objects']['drawings'].update(strokes)
+                    notes += found
+                    pins += pinned
                 original = atlas_vtt_import.read(folder)
                 if original:
                     width, height = atlas_vtt.image_size(image)
@@ -532,20 +546,35 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                         target = os.path.join(scratch, "floor.png")
                         render_studio.preview(str(folder), target, width=1600, **options)
                         with open(target, "rb") as handle:
-                            return handle.read()
+                            drawing = handle.read()
+                    if table_drawings:
+                        from world.tabletop_invite import with_marks
+                        drawing = with_marks(drawing, tabletop.read(folder.name, floor=level))
+                    return drawing
                 played = None
                 if doors == "played":
                     def played(level, shown):
                         return table_doors(folder.name, shown, floor=level)
-                document = every_floor(drawn, picture, name, int(pixels), doors=played)
+
+                def pinned(level, size):
+                    return tabletop.uvtt_notes(folder.name, size, floor=level)
+                document = every_floor(drawn, picture, name, int(pixels), doors=played,
+                                       notes=pinned if table_notes else None)
                 kind = "floors_zip"
             elif kind == "dd2vtt":
+                if table_drawings and image:
+                    from world.tabletop_invite import with_marks
+                    image = with_marks(image, tabletop.read(folder.name))
                 document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
                                          image_png=image, extent=extent, lights_m=lights)
+                pinned = tabletop.uvtt_notes(folder.name, document["resolution"]["map_size"]) if table_notes else None
+                if pinned:
+                    beside = json.dumps(pinned, ensure_ascii=False, indent=1).encode()
+                    extra.append(dict(name=filename(name, kind).removesuffix(".dd2vtt") + ".notes.json",
+                                      data_url="data:application/json;base64," + base64.b64encode(beside).decode("ascii")))
             else:
                 # The scene's tabletop goes with it: tokens and placed areas,
                 # and its hotspots as map notes.
-                from world import tabletop
                 from world.scene_hotspots import read_folder as read_hotspots
                 pins = [dict(id=pin['id'], label=pin['label'], x=pin['x'], y=pin['y'],
                              text=(pin.get('destination') or pin.get('target') or pin.get('source_target') or {}).get('name') or '')
@@ -610,6 +639,7 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
         "format": kind,
         "bytes": len(data),
         "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii"),
+        **({"extra": extra} if extra else {}),
     })
 
 

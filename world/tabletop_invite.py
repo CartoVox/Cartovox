@@ -133,6 +133,18 @@ def _marks(picture, table):
     return Image.alpha_composite(picture.convert('RGBA'), layer).convert('RGB')
 
 
+def with_marks(png, table):
+    """A picture with the table's placed areas and pen strokes drawn on it,
+    as the player window draws them, with no fog: for an export that bakes
+    the table's drawings into its map picture."""
+    from PIL import Image
+    with Image.open(io.BytesIO(png)) as source:
+        picture = _marks(source.convert('RGB'), table)
+    out = io.BytesIO()
+    picture.save(out, 'PNG', optimize=False, compress_level=6)
+    return out.getvalue()
+
+
 def bake(png, steps, table=None):
     """Paint the opaque player fog into the picture itself.
 

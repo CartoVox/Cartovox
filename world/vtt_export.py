@@ -744,7 +744,7 @@ def floors(appearance: Dict[str, Any]) -> List[int]:
 
 
 def every_floor(appearance: Dict[str, Any], picture, name: str = "",
-                pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID, doors=None) -> bytes:
+                pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID, doors=None, notes=None) -> bytes:
     """One Universal VTT map per floor of a scene, in one ZIP.
 
     A tabletop map is one floor (``scene_features`` reads the floor the scene
@@ -752,7 +752,9 @@ def every_floor(appearance: Dict[str, Any], picture, name: str = "",
     ``picture(level)``, which answers that floor's PNG. Files are named for
     the floor: ``-cellar-1``, ``-ground``, ``-floor-1`` and so on.
     ``doors(level, appearance)``, when given, answers that floor's
-    appearance with its doors as the table left them.
+    appearance with its doors as the table left them. ``notes(level,
+    map_size)``, when given, answers that floor's table notes (or None),
+    kept as a ``.notes.json`` beside the floor's map.
     """
     import io
     import json
@@ -770,6 +772,9 @@ def every_floor(appearance: Dict[str, Any], picture, name: str = "",
                                      image_png=picture(level), extent=extent, lights_m=lights)
             label = "ground" if level == 0 else f"floor-{level}" if level > 0 else f"cellar-{-level}"
             archive.writestr(f"{slug}-{label}.dd2vtt", json.dumps(document, ensure_ascii=False, allow_nan=False))
+            pinned = notes(level, document["resolution"]["map_size"]) if notes is not None else None
+            if pinned:
+                archive.writestr(f"{slug}-{label}.notes.json", json.dumps(pinned, ensure_ascii=False, indent=1))
     return buffer.getvalue()
 
 

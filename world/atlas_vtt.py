@@ -229,7 +229,7 @@ def collection(image, native, *, name, identity=None, notes=(), pins=(), metadat
         identifier = 'pin-' + str(index + 1)
         native['objects']['pins'][identifier] = dict(id=identifier, kind='pin',
             x=float(pin['x']), y=float(pin['y']), notePath=path,
-            label=str(pin.get('text') or 'Map note')[:120], gmOnly=True)
+            label=str(pin.get('text') or 'Map note')[:120], gmOnly=bool(pin.get('gm_only', True)))
     if metadata:
         add(prefix + '/notes/cartovox-grid.json', encode(metadata), 'note-attachment', [scene_id])
     add(scene_path, encode(dict(state=native, version=4)), 'scene-map', [scene_id])
@@ -321,6 +321,27 @@ def _remap_links(text, source, paths, originals):
     text = re.sub(r'\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]', wiki, text)
     return re.sub(r'\[([^\]]+)\]\(([^)#]+\.(?:md|png|webp|jpg|jpeg))(#[^)]*)?\)',
         lambda m: '['+m[1]+']('+ (resolve(m[2]) or m[2]) +(m[3] or '')+')', text)
+
+
+def table_pieces(table, image, *, drawings=True, notes=True):
+    """The table's pen strokes as native Atlas drawings (pixels of the
+    picture, the pen as wide as on the table) and its pinned notes as notes
+    and pins; a note the players were never shown stays GM only."""
+    width, height = image_size(image)
+    state = table['state']
+    strokes = {}
+    for row in state['drawings'] if drawings else ():
+        identifier = 'table-drawing-' + row['id']
+        strokes[identifier] = dict(id=identifier, kind='drawing', type='pen', timestamp=0,
+            points=[dict(x=x / 100 * width, y=y / 100 * height) for x, y in row['points']],
+            color=row['color'], width=max(1, round(row['width'] * width / 400)), opacity=1)
+    found, pins = [], []
+    for row in state['pins'] if notes else ():
+        key = 'table-note-' + row['id']
+        found.append(dict(key=key, name=row['title'], text=row['text']))
+        pins.append(dict(key=key, journal=key, text=row['title'], x=row['x'] / 100 * width,
+                         y=row['y'] / 100 * height, gm_only=not row['shown']))
+    return strokes, found, pins
 
 
 def scene_notes(folder, appearance, image):

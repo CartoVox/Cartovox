@@ -695,6 +695,25 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
                 regions=_foundry_marked_regions(state, width, height, grid_px))
 
 
+def uvtt_notes(identifier, map_size, document='composition', floor=None):
+    """The notes pinned on the table, for a ``.notes.json`` kept beside a
+    Universal VTT map (the format has no notes of its own): each note's
+    title, text, whether the players were shown it, and where it is, in the
+    map's grid squares as the ``.dd2vtt`` places everything. None when the
+    table has no notes."""
+    try:
+        pins = read(identifier, document, floor=floor)['state']['pins']
+    except (ValueError, FileNotFoundError):
+        return None
+    if not pins:
+        return None
+    columns, rows = map_size['x'], map_size['y']
+    return dict(format='cartovox-table-notes', version=1, map_size=dict(x=columns, y=rows), notes=[
+        dict(id=row['id'], title=row['title'], text=row['text'], shown=row['shown'],
+             position=dict(x=round(row['x'] / 100 * columns, 4), y=round(row['y'] / 100 * rows, 4)))
+        for row in pins])
+
+
 def _foundry_drawings(state, width, height):
     """Pen strokes as Foundry freehand drawings: a polygon shape whose points
     are offsets from the drawing's own corner, the pen as wide as on the

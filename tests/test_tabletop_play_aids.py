@@ -211,3 +211,60 @@ def test_auras_elevation_and_facing_reach_the_players_and_foundry(library):
     for bad in (dict(aura=-1), dict(aura_color='gold'), dict(facing=360), dict(elevation='high')):
         with pytest.raises(ValueError):
             act(identifier, 'token', token=dict(name='Bad', label='Bad', **bad))
+
+
+def test_table_drawings_and_notes_reach_universal_vtt_and_atlas(library):
+    import base64
+    import io
+    import zipfile
+    from PIL import Image
+    from studio_routes.actions import post_vtt_export
+    identifier = everything_revealed()
+    act(identifier, 'draw', drawing=dict(points=[[10, 50], [90, 50]], color='#ff0000', width=6))
+    act(identifier, 'pin', pin=dict(title='Carved warning', text='Turn back', x=25, y=75, shown=True))
+    act(identifier, 'pin', pin=dict(title='Trap', text='Pit under the rug', x=50, y=50))
+    picture = io.BytesIO()
+    Image.new('RGB', (200, 200), '#808080').save(picture, 'PNG')
+    image = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
+
+    def export(kind, **extra):
+        result = post_vtt_export(dict(format=kind, scene_id=identifier, image_data_url=image, **extra), {}, {})
+        assert result.status == 200, result.body
+        return result.body
+
+    def decoded(url):
+        return base64.b64decode(url.split(',', 1)[1])
+
+    plain = export('dd2vtt')
+    assert 'extra' not in plain
+    with Image.open(io.BytesIO(base64.b64decode(json.loads(decoded(plain['data_url']))['image']))) as untouched:
+        assert untouched.getpixel((100, 100)) == (128, 128, 128)
+    marked = export('dd2vtt', table_drawings=True, table_notes=True)
+    uvtt = json.loads(decoded(marked['data_url']))
+    # The stroke is in the picture, red across the middle, as the players saw it.
+    with Image.open(io.BytesIO(base64.b64decode(uvtt['image']))) as drawn:
+        red, green, blue = drawn.getpixel((100, 100))
+        assert red > 200 and green < 60 and blue < 60
+    [beside] = marked['extra']
+    assert beside['name'] == marked['name'].removesuffix('.dd2vtt') + '.notes.json'
+    sidecar = json.loads(decoded(beside['data_url']))
+    size = uvtt['resolution']['map_size']
+    assert sidecar['format'] == 'cartovox-table-notes' and sidecar['map_size'] == size
+    warning = next(row for row in sidecar['notes'] if row['title'] == 'Carved warning')
+    assert warning['shown'] and warning['text'] == 'Turn back'
+    assert warning['position'] == dict(x=round(size['x'] * .25, 4), y=round(size['y'] * .75, 4))
+    assert not next(row for row in sidecar['notes'] if row['title'] == 'Trap')['shown']
+
+    with zipfile.ZipFile(io.BytesIO(decoded(export('atlas', table_drawings=True, table_notes=True)['data_url']))) as archive:
+        names = archive.namelist()
+        scene = json.loads(next(archive.read(name) for name in names if name.endswith('.atlasmap')))['state']
+        texts = [archive.read(name).decode() for name in names if '/notes/note-' in name]
+    [stroke] = [row for row in scene['objects']['drawings'].values() if row['id'].startswith('table-drawing-')]
+    assert stroke['kind'] == 'drawing' and stroke['color'] == '#ff0000' and stroke['width'] == 3
+    assert stroke['points'] == [dict(x=20, y=100), dict(x=180, y=100)]
+    pins = {row['label']: row for row in scene['objects']['pins'].values()}
+    assert pins['Carved warning']['gmOnly'] is False and pins['Trap']['gmOnly'] is True
+    assert any('Pit under the rug' in text for text in texts)
+    with zipfile.ZipFile(io.BytesIO(decoded(export('atlas')['data_url']))) as archive:
+        scene = json.loads(next(archive.read(name) for name in archive.namelist() if name.endswith('.atlasmap')))['state']
+    assert not scene['objects']['drawings'] and not scene['objects']['pins']
