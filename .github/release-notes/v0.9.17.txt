@@ -956,6 +956,21 @@ This note grows as the work lands.
 - The Deep Time probe follows a drag across the era's map, reading the
   ground under the pointer as it goes, and the arrow keys move it once the
   map has the focus.
+- The Earth-like example from Use an example is read in full: its Build step
+  no longer lists three of its own sentences as "Not understood" and two of
+  its words as clashing.
+- A description's "The map must show …" sentence, which the reading asks
+  for, is no longer called "Not understood"; it says what the map must show
+  is yours to judge on the finished map.
+- The last picture shown while a world builds says it shows where the towns,
+  roads and landmarks fell, rather than "The map as it will open" (the world
+  opens on its styled map, which looks different).
+- The Recent searches list names its searches in your language ("Search 1 ·
+  Thorough · 12 worlds" was English in every language), and Help says Find
+  candidates searches 24 to 512 seeds, as the search depths do.
+- On A disc world, the step bar's "Your disc" makes the disc straight away
+  (Make the disc sits below the fold of a laptop window), and once it is
+  made, "Build" takes it without first clicking the disc's card.
 
 ## Imported and drawn worlds
 
@@ -1372,6 +1387,9 @@ This note grows as the work lands.
   continents in a row each redrew four plates and kept the other eight.
 - Renaming the whole world also redraws its name on the plates in the
   background, even if you close the window straight after saving.
+- After a rebuild, the log's realm lines name a realm that ended or began as
+  gone or new, instead of reading a new realm in an old one's place as that
+  realm's territory collapsing (4.3% to 0.1%).
 
 ## Render Studio
 
@@ -1565,6 +1583,9 @@ This note grows as the work lands.
   this sheet at 4K, 8K, 16K or any size as PNG, PDF or SVG. A disc's sheet
   can be cut round, the disc on paper. Art direction, painting, artwork and
   the tilted camera still draw the World map only.
+- When a render bundle finishes, its Download .zip button appears right
+  where it says it finished, instead of a "renders/full-4096px-…" folder
+  name and a list further down.
 
 ## Maps and exports
 
@@ -2290,6 +2311,14 @@ This note grows as the work lands.
   class maps of the ground keep smooth coasts and smooth edges between their
   classes from 2x zoom, as biomes and realms already did, instead of a
   staircase of squares.
+- The Export menu stays inside the window on a 1180-pixel-wide screen; its
+  3D, heightmap and backup formats were cut off at the right edge.
+- On a continent or region map, the readout under the map key gives the
+  latitude and longitude under the pointer, as the World map does; on a disc
+  it gives the distance from the hub and the bearing. It always said "Hover
+  for coordinates" before.
+- A new disc world's build ends on "Disc map ready" rather than "Region map
+  ready … open it later from Tools › Continents & regions".
 
 ## Writing, lore and history
 
@@ -3073,6 +3102,13 @@ This note grows as the work lands.
 - Moving an event in the Chronicle right after opening a world works first
   time: the list no longer redraws under the keys or the drag and snaps back
   to the old order.
+- A name built on a root that already means "the way of", "throne of",
+  "house of" or "the land of" no longer reads "way of of the life" in its
+  meaning; it reads "way of the life". Names themselves are unchanged.
+- After Create chapter, the new chapter is ready to type in; the first keys
+  no longer go nowhere until you click into the page.
+- The Plan panel's writing history says "on one day" rather than "on 1
+  days".
 
 ## Campaigns and the tabletop
 
@@ -3711,6 +3747,12 @@ This note grows as the work lands.
   town's houses when the party is in one) in the season on the campaign's
   clock, saves it as a new scene named after the nearest town, and opens the
   table on it for that campaign.
+- The campaign's "The next 7 days" weather counts only those seven days (it
+  counted today too, so a week could have 8 wet days), and a week at one
+  temperature says it once instead of "25 °C to 25 °C".
+- The city builder, opened from a world on Blank ground, no longer shows the
+  first settlement's figures ("Ankhanakhla: 248,400 people") beside the
+  blank town's own; they show while A settlement in a world is chosen.
 
 ## The living world
 
@@ -4426,6 +4468,9 @@ This note grows as the work lands.
   Advanced settings group names and choice lists, the campaign's player map
   list, the reasons a greyed-out button gives and the planet card's
   percentages are now in your language.
+- The welcome's first climate reading says a cause's effect as the map's
+  cell reading does ("Sea the wind crossed: 736 mm drier"), instead of a
+  signed "-736 mm" that read as a negative amount of sea.
 
 ## Known limits
 
