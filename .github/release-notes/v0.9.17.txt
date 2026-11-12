@@ -1922,6 +1922,26 @@ This note grows as the work lands.
   "Map document & saved versions" no longer have their arrow printed over
   the first letter, and the Weather panel's title fits on one line, with
   Enlarge moved down beside Sky & planet.
+- Continent, region and disc maps now open in the World map's own controls
+  instead of a bar of their own: Map layers, Map appearance, Sculpt terrain,
+  Export, Tools, Find places, zoom, the key and the scale stand in the same
+  places on every map and act on the map you are looking at.
+- On a continent, region or disc map, Map layers lists only that map's own
+  layers and counts them, the season of a seasonal layer is chosen beside
+  its title, and the map's projection, names, places, borders and roads are
+  in Map appearance.
+- On a continent, region or disc map, Find places searches that map's own
+  names first, with a way on to every place of the world; Split view
+  compares two of its views; Minimap shows where it lies on the world;
+  Rivers hides its rivers; its cells and Finer detail here are in the line
+  at the top right.
+- World map controls that only change the World map (its detail, Sharpen as
+  I zoom, Detail preview, the time strip, lettering) step aside while a
+  continent, region or disc map is open, and Render Studio says it draws the
+  World map and opens the map's own Export instead.
+- A disc world's Sculpt panel now speaks of the disc throughout, never of a
+  region or of the world's edit, and no longer offers a mirror across the
+  equator.
 
 ## Writing, lore and history
 
