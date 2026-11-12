@@ -102,9 +102,11 @@ def test_hazard_maps_open_with_a_key_and_a_hover_line(atlas_page):
 
     _show(atlas_page, "storm_climate", "water_air")
     fog = legend.locator('[data-map-variant="fog"]')
-    fog.check()
-    page.wait_for_function("""() => new URL(document.querySelector('#active-map-img').src)
-      .searchParams.get('variant') === 'fog'""")
+    # Storm maps are drawn in sharp tiles over the base picture (4f1d92b32),
+    # so choosing Fog redraws the tiles rather than the base image.
+    with page.expect_response(lambda response: '/map-tile?' in response.url
+                              and 'variant=fog' in response.url and response.ok):
+        fog.check()
     assert "Fog" in legend.inner_text()
     assert "relative likelihood" in legend.inner_text()
 
