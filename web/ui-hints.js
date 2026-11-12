@@ -492,6 +492,7 @@
       const control = anchor.closest('summary') || anchor;
       if (control.matches(CONTROL_ANCHOR_SELECTOR)) {
         note.hintControl = control;
+        control.hintNotes = [...(control.hintNotes || []).filter(source => source.isConnected), note];
         note.classList.add('hint-collapsed');
         syncControl(note);
         return;
@@ -526,11 +527,17 @@
       syncMark(note);
     }
 
+    /* A control's tip reads every note folded on to it, in order. Each
+       note wrote its own words before, so a summary holding four notes
+       flipped its tip four times a scan, and each flip is an attribute
+       write: some sixteen a second at rest while the map was zoomed in. */
     function syncControl(note) {
       const control = note.hintControl;
       if (!control) return;
-      const text = note.textContent.replace(/\s+/g, ' ').trim();
-      if (text && !note.hidden) setTip(control, text);
+      control.hintNotes = (control.hintNotes || [note])
+        .filter(source => source.isConnected && source.hintControl === control);
+      const text = control.hintNotes.map(noteText).filter(Boolean).join(' ');
+      if (text) setTip(control, text);
       else if (control.getAttribute('data-tip') === control.hintTipFromNote) clearTip(control);
       control.hintTipFromNote = text;
     }
@@ -549,9 +556,13 @@
 
     function unfoldNote(note) {
       if (note.hintControl) {
-        clearTip(note.hintControl);
+        const control = note.hintControl;
         note.hintControl = null;
         note.classList.remove('hint-collapsed');
+        const rest = (control.hintNotes || []).filter(source => source !== note && source.hintControl === control);
+        control.hintNotes = rest;
+        if (rest.length) syncControl(rest[0]);
+        else clearTip(control);
         return;
       }
       const mark = note.hintMark;

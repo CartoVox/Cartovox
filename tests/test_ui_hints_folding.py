@@ -417,3 +417,31 @@ def test_pending_realms_rebuild_cost_never_folds(page):
     assert "hint-collapsed" not in (page.get_attribute(note, "class") or "")
     assert page.evaluate("""() => !AtlasUiHints.isHintSource(
       document.querySelector('#test-realms-host [data-realms-cost]'))""")
+
+
+def test_a_summary_holding_several_notes_reads_them_all_and_never_flips(page):
+    """Several notes folded on to one control (a fold's summary): its tip
+    reads them in order, written once. Each note wrote its own words
+    before, so the tip flipped between them on every scan, an attribute
+    write each time: sixteen a second on the World map at rest."""
+    summaries = page.evaluate("""() => {
+      const held = [...document.querySelectorAll('summary')]
+        .filter(summary => [...document.querySelectorAll('.hint-collapsed')]
+          .filter(note => note.hintControl === summary).length > 1);
+      window.tipWrites = 0;
+      window.tipObserver = new MutationObserver(records => {
+        window.tipWrites += records.filter(r => r.attributeName === 'data-tip').length;
+      });
+      for (const summary of held) window.tipObserver.observe(summary, {attributes: true});
+      return held.map(summary => ({
+        tip: summary.getAttribute('data-tip') || '',
+        notes: summary.hintNotes.map(note => note.textContent.replace(/\\s+/g, ' ').trim()),
+      }));
+    }""")
+    assert summaries, "the shipped page has a fold whose summary holds several notes"
+    for summary in summaries:
+        assert summary["tip"] == " ".join(note for note in summary["notes"] if note)
+    for _ in range(3):
+        page.evaluate("() => document.body.appendChild(document.createElement('i'))")
+        rescanned(page)
+    assert page.evaluate("() => { window.tipObserver.disconnect(); return window.tipWrites; }") == 0

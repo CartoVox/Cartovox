@@ -564,7 +564,12 @@
       const gist = said.split(' ').length <= 15 ? said
         : 'A sharper drawing adds no detail below one simulation cell.';
       const text = explanation.hidden ? gist : '';
-      if (toggle.getAttribute('title') !== text) toggle.title = text;
+      // Compared with what was last written: web/ui-hints.js takes the
+      // title off as it makes the tip, so the attribute never matched and
+      // every sync wrote it again.
+      if (toggle.resolutionTip === text) return;
+      toggle.resolutionTip = text;
+      toggle.title = text;
     }
     function onPreferences() {
       const saved = readPref();
