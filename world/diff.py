@@ -188,16 +188,26 @@ def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
             lines.append(f"{hearth_name(i + 1)}: character "
                          f"{a.get('kind')} → {b.get('kind')}")
 
-    # realms: territory share from lore
+    # realms: territory share from lore, paired by name. A realm's id is its
+    # place in the list, so pairing by place read a realm that ended and
+    # another that began in its slot as one frontier collapsing
+    # ("Sultanate of Ixamaat: territory 4.3% → 0.1%").
     old_lo = old.get("lore") or {}
     new_lo = new.get("lore") or {}
     old_re, new_re = old_lo.get("realms") or [], new_lo.get("realms") or []
-    if old_re and new_re and len(old_re) == len(new_re):
-        for i in range(len(old_re)):
-            a, b = old_re[i].get("territory_share_pct"), new_re[i].get("territory_share_pct")
+    if old_re and new_re:
+        old_share = {r["name"]: r.get("territory_share_pct") for r in old_re if r.get("name")}
+        new_share = {r["name"]: r.get("territory_share_pct") for r in new_re if r.get("name")}
+        for name, b in new_share.items():
+            if name not in old_share:
+                lines.append(f"realm {name}: new, territory {_fmt(b, '%')}")
+                continue
+            a = old_share[name]
             if a is not None and b is not None and abs(b - a) >= 0.05:
-                lines.append(f"realm {new_re[i].get('name', i)}: territory "
-                             f"{_fmt(a, '%')} → {_fmt(b, '%')}")
+                lines.append(f"realm {name}: territory {_fmt(a, '%')} → {_fmt(b, '%')}")
+        for name, a in old_share.items():
+            if name not in new_share:
+                lines.append(f"realm {name}: gone, territory was {_fmt(a, '%')}")
 
     old_pp = old.get("places_of_power") or []
     new_pp = new.get("places_of_power") or []
