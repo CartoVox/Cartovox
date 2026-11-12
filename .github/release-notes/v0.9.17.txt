@@ -1874,6 +1874,13 @@ This note grows as the work lands.
   colours, instead of a plain white-framed box.
 - When a world finishes building, its last provisional picture is captioned
   as finished instead of still saying the maps and story are being written.
+- Zoomed far into the World map, the sharpened ground now meets itself where
+  its pieces join: rivers run on across the joins instead of stopping at an
+  invisible line, and hills, valleys, lakes and rainfall no longer step from
+  one piece to the next.
+- Zoomed all the way in on a Retina screen, the sharpened relief, biomes,
+  temperature and rainfall now keep a pixel of detail for every pixel of the
+  screen, where the deepest zooms used to show them at about half that.
 
 ## Writing, lore and history
 
@@ -3247,6 +3254,12 @@ This note grows as the work lands.
   that world is open, in a small card over the World map that can be closed.
   The pictures are removed when the rebuild ends, and drawing them costs a
   few hundredths of a second.
+- With the World map open and still, its tooltips no longer rewrite
+  themselves several times a second, so the app does less work at rest.
+- The World map's hand-drawn style sheets (Tolkien, nautical, modern, ink
+  and the rest) stay crisp when zoomed in: the part on screen is drawn again
+  in the style at your screen's resolution, with the map's names lettered
+  over it.
 
 ## Saving, updating and the Library
 
