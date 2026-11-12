@@ -306,6 +306,13 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 /* Starter campaigns under the empty state (campaign.js renderCampaignStarters). */
 @layer workspaces {
 #app #campaign-empty { overflow-y: auto; place-items: safe center; }
+/* With the starters showing there is no map yet: the frame grows to hold
+   them whole, rather than a 2:1 window cutting the cards off under the
+   map's Fullscreen button, which has nothing to enlarge (fresh-eyes walk,
+   Delta V16). */
+#app .campaign-map-canvas:has(#campaign-starters) { aspect-ratio: auto; }
+#app .campaign-map-canvas:has(#campaign-starters) > #campaign-empty { position: relative; inset: auto; overflow: visible; }
+#app .campaign-map:has(#campaign-starters) > .map-view-controls { display: none; }
 #app #campaign-empty .campaign-empty-content { width: min(760px, 100%); }
 #app .campaign-starters { margin-top: var(--space-4); text-align: left; }
 #app .campaign-starters h3 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-sm); }

@@ -119,4 +119,6 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .lore-starter-items small { padding-left: 1.6em; color: var(--ink-2); }
 .lore-starter-items li.is-there strong { color: var(--ink-3); }
 .lore-starters textarea, .lore-starters select { width: 100%; min-width: 0; }
+/* Preview the pages is a button, not a full-width bar across the form. */
+.lore-starters > .btn { justify-self: start; }
 }
