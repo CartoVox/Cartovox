@@ -1287,6 +1287,47 @@ def _climb(folder, value, document, state, row, stair):
     return dict(token=row['name'], stair=stair['name'], floor=level)
 
 
+#: How far apart a party gathered at a battle map's middle stands, in
+#: percent of the map's width: about a square on a 20-square map.
+PARTY_SPACING = 5.0
+
+
+@documents.synchronized
+def seat_party(identifier, campaign_id, document='composition'):
+    """A new battle map's table (battle_ground.make_for_campaign): linked to
+    the campaign it was made for, with that campaign's party tokens stood
+    together at the map's middle, where the fight begins. Returns how many
+    tokens were placed (none when the scene's world has no such campaign)."""
+    available = context(identifier)
+    campaign = next((row for row in available['campaigns'] if row['id'] == campaign_id), None)
+    if campaign is None:
+        return 0
+    link = available['scene']['link']
+    world = dict(id=link['world_id'], created_at=link['world_created_at'])
+    folder = scenes.resolve(identifier)
+    value = read_folder(folder)
+    saved, key, state = _map(folder, value, document)
+    state['campaign'], state['campaign_world'] = campaign['id'], dict(world)
+    party = [row for row in campaign['tokens'] if row['kind'] == 'party'][:MAX_TOKENS]
+    for index, row in enumerate(party):
+        # One at the middle; more in a ring round it.
+        angle = 2.0 * math.pi * index / max(1, len(party))
+        reach = 0.0 if len(party) == 1 else PARTY_SPACING
+        colour = row['color'] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(row['color'])) else '#3a7bd5'
+        name = str(row['name'] or 'Token')[:80]
+        seated = token(dict(name=name, label=name if row['visible'] else 'Token', kind='party',
+                            color=colour, source=(campaign['id'] + ':' + row['id'])[:240],
+                            source_world=dict(world),
+                            x=round(50.0 + reach * math.cos(angle), 4),
+                            y=round(50.0 + reach * math.sin(angle), 4)))
+        _snap(seated, saved['settings']['appearance']['scene'], state['snap'])
+        state['tokens'].append(seated)
+    value['maps'][key] = state
+    value['revision'] += 1
+    _write(folder, value)
+    return len(party)
+
+
 @documents.synchronized
 def context(identifier):
     """GM-only context; identity-check the world before offering campaign data."""

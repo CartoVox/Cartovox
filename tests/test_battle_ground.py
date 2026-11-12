@@ -155,3 +155,34 @@ def test_a_campaign_makes_a_battle_map_where_its_party_stands(tmp_path, monkeypa
     appearance = saved["settings"]["appearance"]
     assert appearance["scene"]["background"] == battle_ground.GROUND["forest"]
     assert any(item["name"] == "Oak" or "canopy" in item["kind"] for item in appearance["objects"])
+
+
+def test_a_battle_map_opens_with_the_campaign_s_party_at_its_middle(tmp_path, monkeypatch):
+    """"Make a battle map here" laid out the ground and left the table empty:
+    the party now stands at the map's middle, the table linked to the
+    campaign it was made for."""
+    from world import campaign as campaigns, cell_inspector, scene_links, tabletop
+    world = tmp_path / "worlds" / "w1"
+    world.mkdir(parents=True)
+    created = 1794480000.0
+    link = scene_links.clean({"world_id": "w1", "world_created_at": created,
+                              "world_revision": "r1", "world_name": "W"})
+    monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
+    monkeypatch.setattr(scene_links, "world", lambda _id: (world, {"id": "w1", "created_at": created}))
+    monkeypatch.setattr(scene_links, "choose", lambda _command: dict(link))
+    monkeypatch.setattr(scene_links, "describe",
+                        lambda item: {"status": "linked", "link": item["link"], "message": ""})
+    monkeypatch.setattr(campaigns, "town_near", lambda *_: None)
+    monkeypatch.setattr(battle_ground, "_finer", lambda *_: None)
+    monkeypatch.setattr(cell_inspector, "inspect_world_cell", lambda *_: cell())
+    campaigns.update_campaigns(str(world), {"action": "create", "name": "Road"})
+    for name in ("Ana", "Bo"):
+        campaigns.update_campaigns(str(world), {"action": "save_token", "token": {
+            "name": name, "kind": "party", "lat": 10, "lon": 20}})
+    made = battle_ground.make_for_campaign("w1", None)
+    assert made["party_tokens"] == 2
+    state = tabletop.read(made["scene"]["id"])["state"]
+    party = [row for row in state["tokens"] if row["kind"] == "party"]
+    assert sorted(row["name"] for row in party) == ["Ana", "Bo"]
+    assert all(abs(row["x"] - 50) < 8 and abs(row["y"] - 50) < 8 for row in party)
+    assert state["campaign"] == campaigns.load_campaigns(str(world))["active_id"]

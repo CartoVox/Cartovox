@@ -490,4 +490,8 @@ def make_for_campaign(world_id: str, campaign_id: Any) -> Dict[str, Any]:
     name = (f"Battle map near {place}" if place else "Battle map")[:80]
     item = scenes.create(name, "square", link=choose({"world_id": world_id}),
                          imported_appearance={"scene": scene, "objects": objects})
-    return {"scene": item, "place": place, "season": season, "reading": result["reading"]}
+    # The table opens on it with the party already standing there.
+    from .tabletop import seat_party
+    seated = seat_party(item["id"], campaign["id"])
+    return {"scene": item, "place": place, "season": season, "reading": result["reading"],
+            "party_tokens": seated}
