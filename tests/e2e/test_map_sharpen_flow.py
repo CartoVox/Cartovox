@@ -2,10 +2,11 @@
 itself (View, Sharpen as I zoom), with no rectangle to draw.
 
 Zoomed in past the saved cells on the flat map, the view is laid over with
-finer ground as soon as the map is still; a small pan keeps the plate it has
-and asks for nothing, a pan back finds the plate kept, and the saved world
-is unchanged. The plate lies under every overlay, its lines drawn at the
-screen's pixels. On a curved map it is warped onto the sheet as the map is.
+finer ground in tiles as soon as the map is still; the tiles cover the view
+edge to edge, a small pan keeps them, a pan back finds them kept, and the
+saved world is unchanged. The plates lie under every overlay, their lines
+drawn at the screen's pixels. On a curved map they are warped onto the
+sheet as the map is.
 The land views (soils, Köppen climates and the rest) are sharpened too.
 Turned off, the map is the saved cells, magnified, as before.
 """
@@ -38,14 +39,19 @@ SETTLED = """(wanted) => {
     && !state.mapDetailPending && !state.mapDetailDebounceTimer);
 }"""
 
-# The plate on screen covers the whole map viewport.
+# The plates on screen cover the whole map viewport between them.
 COVERS = """() => {
-  const plate = document.querySelector('.map-sharpen-layer .map-sharpen-plate');
-  if (!plate) return false;
+  const boxes = [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate')]
+    .map(plate => plate.getBoundingClientRect());
+  if (!boxes.length) return false;
   const view = document.getElementById('map-viewport').getBoundingClientRect();
-  const box = plate.getBoundingClientRect();
-  return box.left <= view.left + 1 && box.right >= view.right - 1
-    && box.top <= view.top + 1 && box.bottom >= view.bottom - 1;
+  for (let i = 0; i <= 12; i++) {
+    for (let j = 0; j <= 8; j++) {
+      const x = view.left + 1 + (view.width - 2) * i / 12, y = view.top + 1 + (view.height - 2) * j / 8;
+      if (!boxes.some(box => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)) return false;
+    }
+  }
+  return true;
 }"""
 
 STATS = "() => AtlasMapSharpen.instance.stats()"
@@ -104,7 +110,7 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
             expect(offer).to_contain_text('Zoom in a little more to sharpen it')
             expect(offer.get_by_role('button', name='Stretch and show real detail')).to_be_hidden()
     _sharpened(page, 0.42, 0.45, 6)
-    assert page.evaluate(COVERS), 'the warped plate covers the whole view'
+    assert page.evaluate(COVERS), 'the warped plates cover the whole view'
     assert page.evaluate("document.querySelectorAll('.map-sharpen-plate .map-sharpen-piece').length") >= 1
     expect(offer).to_be_hidden()
     # On the flat map the switch is in View, on.
@@ -143,7 +149,7 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     # Zoomed in, the view is sharpened without anything to click, and the
     # card has nothing to offer.
     zoom = _sharpened(page, 0.42, 0.45, 6)
-    assert page.evaluate(COVERS), 'the sharpened plate covers the whole view'
+    assert page.evaluate(COVERS), 'the sharpened tiles cover the whole view'
     expect(offer).to_be_hidden()
     expect(page.locator('#map-resolution-summary')).to_contain_text('sharpened')
     # The plate is ground: first in the stage after the map's picture, under
@@ -159,27 +165,31 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     assert layout['after'] == 'active-map-img' and layout['z'] == '1', layout
     assert abs(layout['scale'] * layout['zoom'] - 1) < 1e-4, layout
 
-    # Deeper, finer: a new window, coarse first if nothing covers the view.
+    # Deeper, finer: the next refinement's tiles, every one of them drawn
+    # at least as wide as it is on the screen in device pixels.
     first = page.evaluate(STATS)
     zoom *= 2
     _aim(page, 0.42, 0.45, zoom)
     deeper = page.evaluate(STATS)
     assert page.evaluate('AtlasMapSharpen.instance.status().scale') >= 4
-    assert 2 <= deeper['requests'] - first['requests'] <= 3
+    assert deeper['plates'] > first['plates']
     assert page.evaluate(COVERS)
-    # A small pan stays inside the window: nothing is asked for.
+    density = page.evaluate("""() => [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate')]
+      .filter(plate => Number(plate.dataset.scale) === AtlasMapSharpen.instance.status().scale)
+      .map(plate => Number(plate.dataset.pixels) / (plate.getBoundingClientRect().width * devicePixelRatio))""")
+    assert density and min(density) > 0.6, density
+    # A small pan keeps the tiles it had.
     page.evaluate('state.mapPan.x += 25; state.mapPan.y -= 15; updateMapTransform()')
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
-    assert page.evaluate(STATS)['requests'] == deeper['requests']
     assert page.evaluate(COVERS)
-    # A pan to other ground asks for its window; a pan back finds the first
-    # one kept.
+    # A pan to other ground asks for its tiles; a pan back finds the first
+    # ones kept.
     _aim(page, 0.52, 0.45, zoom)
     moved = page.evaluate(STATS)
-    assert moved['requests'] > deeper['requests']
+    assert moved['plates'] > deeper['plates']
     _aim(page, 0.42, 0.45, zoom)
     back = page.evaluate(STATS)
-    assert back['requests'] == moved['requests'] and back['reused'] > moved['reused']
+    assert back['reused'] > moved['reused']
     assert back['cachedBytes'] <= page.evaluate('AtlasMapSharpen.CACHE_BYTES')
 
     # Turned off from View, the map is its saved cells again, magnified.
@@ -190,12 +200,12 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     assert page.evaluate("document.querySelector('.map-sharpen-layer .map-sharpen-plate')") is None
     expect(page.locator('#map-resolution-summary')).to_contain_text('magnified')
     assert page.evaluate("localStorage.getItem('cartovox.mapSharpen')") == 'off'
-    # Back on, the view's plate is found kept.
+    # Back on, the view's tiles are found kept.
     _view_menu(page)
     toggle.check()
     _view_menu(page, False)
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
-    assert page.evaluate(STATS)['requests'] == back['requests']
+    assert page.evaluate(STATS)['reused'] > back['reused']
 
     # The biomes are sharpened too: the relief's plate goes at once, and the
     # window's own biomes, drawn as the biome map draws them, come in its
@@ -204,18 +214,17 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     page.wait_for_function("() => state.activeLayer === 'biomes'", timeout=60_000)
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=120_000)
     biomes = page.evaluate("""() => {
-      const plate = document.querySelector('.map-sharpen-layer .map-sharpen-plate');
-      return { view: plate?.dataset.view, count: document.querySelectorAll('.map-sharpen-plate').length,
-               coast: plate?.querySelectorAll('path[data-geography="coastline"]').length || 0 };
+      const plates = [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate')];
+      return { views: [...new Set(plates.map(plate => plate.dataset.view))], count: plates.length };
     }""")
-    assert biomes['view'] == 'biomes' and biomes['count'] == 1, biomes
+    assert biomes['views'] == ['biomes'] and biomes['count'] >= 1, biomes
     assert page.evaluate(COVERS)
-    # Back on the relief, its plate is found kept.
-    asked = page.evaluate(STATS)['requests']
+    # Back on the relief, its tiles are found kept.
+    reused = page.evaluate(STATS)['reused']
     page.evaluate("selectMapView('relief')")
     page.wait_for_function("() => state.activeLayer === 'relief'", timeout=60_000)
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
-    assert page.evaluate(STATS)['requests'] == asked
+    assert page.evaluate(STATS)['reused'] > reused
     assert page.evaluate("document.querySelector('.map-sharpen-plate')?.dataset.view") == 'relief'
     # So is the temperature map wherever its view fits one window (on the
     # phone the view it opens at is wider).

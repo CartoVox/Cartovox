@@ -33,48 +33,88 @@ def _run(source: str):
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
-def test_every_view_lies_inside_its_window_and_small_pans_keep_it():
-    """A window holds the view it was chosen for, is never wider than the
-    server re-simulates whole, and a pan of a few percent of the view asks
-    for the same window again (so the plate is found kept)."""
+def test_the_tiles_cover_every_view_and_meet_edge_to_edge():
+    """A view is covered by its refinement's tiles, each a whole number of
+    saved cells, meeting edge to edge, asking for one saved cell more on
+    every side, never wider than the server re-simulates whole; a small pan
+    keeps most of them, and each refinement's tiles split into the next's."""
     result = _run("""
-        const out = { outside: 0, wide: 0, kept: 0, pans: 0, none: 0 };
+        const out = { uncovered: 0, apart: 0, wide: 0, grown: 0, whole: 0, kept: 0, total: 0, nested: 0 };
         let seed = 7;
         const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-        for (let i = 0; i < 4000; i++) {
-          const width = 1 + random() * 79, height = 1 + random() * 60;
-          const west = -180 + random() * (360 - width), north = 90 - random() * (180 - height);
-          const seen = { north, south: north - height, west, east: west + width };
-          const window = sharpen.windowFor(seen);
-          if (!window) { out.none += 1; continue; }
-          if (!sharpen.contains(window, seen)) out.outside += 1;
-          if (window.east - window.west > 90 || window.north - window.south > 90) out.wide += 1;
-          const nudge = width * 0.03;
-          const panned = sharpen.windowFor({ ...seen, west: west + nudge, east: west + width + nudge });
-          out.pans += 1;
-          if (JSON.stringify(panned) === JSON.stringify(window)) out.kept += 1;
+        const near = (a, b) => Math.abs(a - b) < 1e-9;
+        for (const size of [{ width: 360, height: 180 }, { width: 720, height: 360 }, { width: 1440, height: 720 }]) {
+          const cell = 360 / size.width;
+          for (let n = 0; n < 600; n++) {
+            const scale = sharpen.SCALES[Math.floor(random() * sharpen.SCALES.length)];
+            const width = 1 + random() * 70, height = 1 + random() * 50;
+            const west = -180 + random() * (360 - width), north = 90 - random() * (180 - height);
+            const seen = { north, south: north - height, west, east: west + width };
+            const tiles = sharpen.tilesFor(seen, scale, size);
+            // Every point of the view lies in some tile's own ground.
+            for (let k = 0; k < 40; k++) {
+              const lon = west + random() * width, lat = north - random() * height;
+              if (!tiles.some(t => lon >= t.core.west && lon <= t.core.east
+                && lat <= t.core.north && lat >= t.core.south)) out.uncovered += 1;
+            }
+            for (const t of tiles) {
+              const b = t.bounds, c = t.core;
+              if (b.east - b.west > 90 || b.north - b.south > 90) out.wide += 1;
+              const grown = [b.north - c.north, c.south - b.south, c.west - b.west, b.east - c.east];
+              const edge = [near(b.north, 90), near(b.south, -90), near(b.west, -180), near(b.east, 180)];
+              if (grown.some((g, k) => !near(g, cell) && !edge[k])) out.grown += 1;
+              for (const side of [c.west, c.east, c.north, c.south]) {
+                if (!near(Math.round(side / cell), side / cell)) out.whole += 1;
+              }
+              // The tile to the east starts where this one stops.
+              const east = tiles.find(o => o.j === t.j && o.i === t.i + 1);
+              if (east && !near(east.core.west, c.east)) out.apart += 1;
+              // A finer tile lies inside one coarser tile.
+              if (scale > sharpen.SCALES[0]) {
+                const mid = { north: (c.north + c.south) / 2, south: (c.north + c.south) / 2,
+                  west: (c.west + c.east) / 2, east: (c.west + c.east) / 2 };
+                const coarse = sharpen.tilesFor(mid, scale / 2, size)[0];
+                out.nested += coarse && sharpen.contains(coarse.core, c) ? 0 : 1;
+              }
+            }
+            const nudge = width * 0.03;
+            const panned = sharpen.tilesFor({ ...seen, west: west + nudge, east: west + width + nudge }, scale, size);
+            const ids = new Set(tiles.map(t => `${t.i},${t.j}`));
+            out.kept += panned.filter(t => ids.has(`${t.i},${t.j}`)).length;
+            out.total += panned.length;
+          }
         }
         process.stdout.write(JSON.stringify(out));
     """)
-    assert result["outside"] == 0 and result["wide"] == 0
-    assert result["none"] == 0, "every view up to 80 degrees across has a window"
-    assert result["kept"] / result["pans"] > 0.75, result
+    assert result["uncovered"] == 0 and result["apart"] == 0 and result["wide"] == 0, result
+    assert result["grown"] == 0 and result["whole"] == 0 and result["nested"] == 0, result
+    assert result["kept"] / result["total"] > 0.9, result
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
-def test_refinement_and_plate_width_follow_the_screen():
+def test_a_tile_is_half_to_one_screen_wide_and_drawn_at_the_screens_pixels():
+    """At the refinement the view wants, a tile is 640 to 1,280 pixels on
+    screen (so a view needs a handful), and its plate is its width in
+    device pixels to the nearest power of two, at most 2,048."""
     result = _run("""
+        const size = { width: 1440, height: 720 };
+        const widths = [];
+        for (let cell = 5; cell < 40; cell += 0.37) {
+          widths.push(sharpen.tileCells(sharpen.wantedScale(cell), size) * cell);
+        }
         process.stdout.write(JSON.stringify({
           scales: [4, 5, 9.9, 10, 19, 20, 40].map(sharpen.wantedScale),
-          // A window 30 degrees across a plate 21,000 px wide is 1,750 px:
-          // drawn at 2,048, not rounded up to 4,096.
-          pixels: [sharpen.platePixels({ west: 0, east: 30 }, 21000, 1),
-                   sharpen.platePixels({ west: 0, east: 30 }, 21000, 2),
-                   sharpen.platePixels({ west: 0, east: 80 }, 40000, 2)],
+          low: Math.min(...widths), high: Math.max(...widths.filter((w, k) => k < 40)),
+          pixels: [sharpen.tilePixels(700, 1), sharpen.tilePixels(1000, 1), sharpen.tilePixels(1000, 2),
+                   sharpen.tilePixels(3000, 2), sharpen.tilePixels(90, 1)],
+          // A Sketch world's 2x tile is held well inside the server's span.
+          sketch: sharpen.tileCells(2, { width: 360, height: 180 }),
         }));
     """)
     assert result["scales"] == [2, 2, 2, 4, 4, 8, 8]
-    assert result["pixels"] == [2048, 4096, 4096]
+    assert 640 <= result["low"] and result["high"] < 1280, result
+    assert result["pixels"] == [512, 1024, 2048, 2048, 256]
+    assert result["sketch"] == 64
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")

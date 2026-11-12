@@ -2269,8 +2269,15 @@ body.cmdk-open .ui-tip { display: none; }
 #app .map-sharpen-layer {
   position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible;
 }
-#app .map-sharpen-plate { position: absolute; overflow: visible; }
+#app .map-sharpen-plate { position: absolute; overflow: visible; transition: opacity .18s ease-out; }
+/* A new tile fades in over the ground it replaces (map-sharpen.js FADE_MS). */
+#app .map-sharpen-plate.is-entering { opacity: 0; }
 #app .map-sharpen-piece { position: absolute; overflow: visible; }
+/* The Settlement plate's towns, over every tile so no name is cut off. */
+#app .map-sharpen-places { position: absolute; overflow: visible; }
+@media (prefers-reduced-motion: reduce) {
+  #app .map-sharpen-plate { transition: none; }
+}
 
 #app .map-hd-select {
   position: absolute; inset: 0; z-index: 8; cursor: crosshair;

@@ -15,14 +15,31 @@
    or one piece each side of a cut, each an <svg> laid on the sheet where
    the projection puts it.
 
-   The coarse map shows at once and the finer plate replaces it when it is
-   ready. A window is asked for once the map comes to rest, one at a time,
-   and one no longer wanted is cancelled. Windows are whole steps of a
-   lattice a little larger than the view, so a pan within one asks for
-   nothing and a pan back finds it kept; plates are kept by their decoded
-   bytes. The plate is ground: it lies under the markers, labels, grid and
-   edit handles drawn on the map, and its coast and rivers are lines drawn
-   at the screen's own pixels. */
+   The finer ground comes as tiles: each refinement has its own lattice of
+   windows a fixed number of fine cells across (TILE_FINE), so a tile is
+   between a half and a whole screen wide whatever the zoom, a view needs a
+   handful, and a pan asks only for the ground it brings on screen. Their
+   ground matches where they meet: the server's noise and rivers are
+   anchored to the world's cells, not to the window (world/downscale.py
+   lattice_noise). Each tile reaches one saved cell under its neighbours,
+   so no hairline of the map below shows between them, and its lines stop
+   at its own edge so none is drawn twice.
+
+   Tiles are asked for while the map moves slowly and at once when it
+   rests, the middle of the view first, two at a time; one that leaves the
+   view is cancelled. Resting, the ring of tiles round the view and the
+   finer tiles under its middle are fetched ahead, one at a time. Until a
+   tile comes the finest one held under it shows (a coarser refinement, or
+   a finer one when zooming out), and a new tile fades in over it, so the
+   ground never falls back to the saved cells and nothing pops. Tiles are
+   kept by their decoded bytes. A tile is laid out at its size on screen
+   when the map rests and every time the zoom has moved half as far again,
+   so a zoom gesture rescales laid-out tiles rather than redrawing them on
+   every frame.
+
+   The plate is ground: it lies under the markers, labels, grid and edit
+   handles drawn on the map, and its coast and rivers are lines drawn at
+   the screen's own pixels. */
 (function attach(root, factory) {
   'use strict';
   const api = factory();
@@ -44,26 +61,46 @@
   // web/map-extras.js REAL_DETAIL_CELL_PX: a cell this many screen pixels
   // wide reads as a block.
   const CELL_PX = 5;
-  // world/downscale.py MAX_SPAN_DEG and MIN_SPAN_DEG.
-  const MAX_SPAN_DEG = 90;
-  const MIN_SPAN_DEG = 2;
   const SCALES = [2, 4, 8];
-  // world/downscale.py MAX_DRAWN_WIDTH and MARGIN_CELLS.
-  const MAX_PIXELS = 4096;
+  // Fine cells along a tile's side. A refinement is chosen when a fine cell
+  // is 2.5 to 5 screen pixels (wantedScale), so a tile is 640 to 1,280
+  // pixels on screen: a view needs four to twelve of them.
+  const TILE_FINE = 256;
+  // world/downscale.py MAX_SPAN_DEG keeps a window under 90 degrees; a
+  // Sketch world's 2x tile is halved to stay well inside it.
+  const MAX_TILE_DEG = 64;
+  // Saved cells a tile reaches under each neighbour.
+  const OVERLAP_CELLS = 1;
+  // The plate's pixels: the tile's width on the screen in device pixels to
+  // the nearest power of two, within these.
+  const MIN_PIXELS = 256;
+  const MAX_PIXELS = 2048;
+  // A tile drawn at fewer pixels than this share of the screen's is asked
+  // for again at the screen's.
+  const PIXEL_SLACK = 1.6;
   // studio_routes/world_map_reads.py: the widest sheet a curved window is
-  // warped for. A piece is at most 4,096 pixels whatever the sheet, so a
-  // deeper zoom gains nothing past it; asked for wider, the route refused
-  // and the town-plan zoom on Equal Earth logged a 400.
+  // warped for.
   const MAX_SHEET = 1 << 20;
   const MARGIN_CELLS = 6;
-  // The map is at rest once it has not moved for this long.
-  const SETTLE_MS = 350;
-  // Decoded plates kept: a few screenfuls at Retina sizes.
-  const CACHE_BYTES = 64 * 1024 * 1024;
-  // The spans a window is sized from, in degrees: a few to a zoom step, so
-  // a small zoom keeps the window and the widest still fits MAX_SPAN_DEG
-  // with its lattice's part.
-  const SIZES = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 80];
+  // The map is at rest once it has not moved for this long; moving, the
+  // tiles are chosen again this often.
+  const SETTLE_MS = 150;
+  // A zoom faster than this ratio between two choices is passing through:
+  // it shows what is held and asks for nothing.
+  const PASSING_ZOOM = 1.3;
+  // Tiles fetched at once for the view, and ahead of it.
+  const CONCURRENCY = 2;
+  const AHEAD = 6;
+  // How long a new tile takes to fade in (web/survey-sheet.css).
+  const FADE_MS = 180;
+  // A tile is laid out again once the zoom has moved this far since.
+  const RELAYOUT = 1.5;
+  // The widest a tile is laid out, in CSS pixels (the browser's layout
+  // limit is some 33 million): a coarse tile far past its zoom is
+  // magnified past it instead.
+  const LAYOUT_LIMIT = 16384;
+  // Decoded plates kept: two Retina screenfuls of tiles and their ring.
+  const CACHE_BYTES = 160 * 1024 * 1024;
   // The World map's views a plate is drawn for: its ground, biomes,
   // temperature and rainfall (world/downscale.py MAP_STYLES), and the land
   // views read off the window's finer ground (world/sharpen_views.py
@@ -92,48 +129,75 @@
   // Points across the view, each way, read back to degrees on a curved map.
   const PROBES = 9;
 
-  /* One side of the window around a view's [low, high] in degrees: the
-     first size at least the view's span, laid on a lattice of a part of it
-     and a part wider, so any view of that span lies inside one window and a
-     pan of less than the part keeps it. A quarter, or an eighth where a
-     quarter would pass `limit`: every degree more is ground re-simulated. */
-  function axisWindow(low, high, limit = MAX_SPAN_DEG) {
-    const size = SIZES.find(value => value >= Math.max(high - low, MIN_SPAN_DEG));
-    if (!size) return null;
-    for (const parts of [4, 8]) {
-      const width = size * (1 + 1 / parts);
-      if (width > limit) continue;
-      const step = size / parts;
-      const start = Math.floor(low / step) * step;
-      return { low: start, high: start + width };
-    }
-    return null;
-  }
-
-  /* The window refined around `seen` ({north, south, west, east}), or null
-     when the view is wider than one window may be. */
-  function windowFor(seen) {
-    if (!seen) return null;
-    const lon = axisWindow(seen.west, seen.east);
-    const lat = axisWindow(seen.south, seen.north);
-    if (!lon || !lat) return null;
-    return { north: Math.min(90, lat.high), south: Math.max(-90, lat.low), west: lon.low, east: lon.high };
-  }
-
   /* The refinement a view wants: 2x once a cell is five pixels, 4x at ten,
      8x at twenty (web/map-extras.js wantedScale). */
   function wantedScale(cellPixels) {
     return cellPixels >= 20 ? 8 : cellPixels >= 10 ? 4 : 2;
   }
 
-  /* The window's width on the screen in its own pixels, to the nearest
-     power of two: rounded up, as the HD region rounds it, a window a little
-     wider than 2,048 pixels was drawn at 4,096 and held four times the
-     memory for detail the screen could not show. */
-  function platePixels(bounds, plateWidth, dpr = 1) {
-    const wanted = (bounds.east - bounds.west) / 360 * plateWidth * Math.max(1, dpr);
+  /* Saved cells along a tile's side at `scale` on a grid of `size`: a
+     power of two, so each refinement's tiles split into the next's. */
+  function tileCells(scale, size) {
+    const cellDeg = 360 / size.width;
+    let cells = TILE_FINE / scale;
+    while (cells > 1 && cells * cellDeg > MAX_TILE_DEG) cells /= 2;
+    return Math.max(1, cells);
+  }
+
+  /* The tiles at `scale` that cover `seen` ({north, south, west, east}),
+     with `ring` more on every side, nearest the view's middle first. Each
+     has its lattice place (`i`, `j`), its own ground (`core`) and the
+     window asked for (`bounds`, a saved cell more on every side). On the
+     flat map (`flat`) tiles stop at the sheet's edges; on a curved one a
+     tile may run past 180 degrees east, which the server wraps. */
+  function tilesFor(seen, scale, size, { ring = 0, flat = true } = {}) {
+    if (!seen || !(size?.width > 0 && size?.height > 0)) return [];
+    const cells = tileCells(scale, size);
+    const lonCell = 360 / size.width, latCell = 180 / size.height;
+    const lonDeg = cells * lonCell, latDeg = cells * latCell;
+    const columns = Math.ceil(size.width / cells), rows = Math.ceil(size.height / cells);
+    let i0 = Math.floor((seen.west + 180) / lonDeg) - ring;
+    let i1 = Math.ceil((seen.east + 180) / lonDeg) - 1 + ring;
+    if (flat) {
+      i0 = Math.max(0, i0);
+      i1 = Math.min(columns - 1, i1);
+    }
+    const j0 = Math.max(0, Math.floor((90 - seen.north) / latDeg) - ring);
+    const j1 = Math.min(rows - 1, Math.ceil((90 - seen.south) / latDeg) - 1 + ring);
+    const middle = { lon: (seen.west + seen.east) / 2, lat: (seen.north + seen.south) / 2 };
+    const tiles = [];
+    for (let j = j0; j <= j1; j += 1) {
+      for (let i = i0; i <= i1; i += 1) {
+        let west = -180 + i * lonDeg;
+        let east = west + lonDeg;
+        const north = 90 - j * latDeg;
+        const south = Math.max(-90, north - latDeg);
+        if (flat) east = Math.min(180, east);
+        const lat = (north + south) / 2, lon = (west + east) / 2;
+        const distance = Math.hypot((lon - middle.lon) / lonDeg, (lat - middle.lat) / latDeg);
+        // One lattice place, whichever side of the cut it was reached from.
+        const shift = west < -180 ? 360 : west >= 180 ? -360 : 0;
+        west += shift;
+        east += shift;
+        const place = ((i % columns) + columns) % columns;
+        const grow = OVERLAP_CELLS;
+        const bounds = {
+          north: Math.min(90, north + grow * latCell), south: Math.max(-90, south - grow * latCell),
+          west: flat ? Math.max(-180, west - grow * lonCell) : west - grow * lonCell,
+          east: flat ? Math.min(180, east + grow * lonCell) : east + grow * lonCell,
+        };
+        tiles.push({ scale, cells, i: place, j, distance, core: { north, south, west, east }, bounds });
+      }
+    }
+    return tiles.sort((a, b) => a.distance - b.distance);
+  }
+
+  /* A tile's plate width: its width on the screen in device pixels, to the
+     nearest power of two. */
+  function tilePixels(screenWidth, dpr = 1) {
+    const wanted = screenWidth * Math.max(1, dpr);
     if (!(wanted > 0)) return 0;
-    return Math.min(MAX_PIXELS, 2 ** Math.round(Math.log2(Math.max(64, wanted))));
+    return Math.min(MAX_PIXELS, Math.max(MIN_PIXELS, 2 ** Math.round(Math.log2(wanted))));
   }
 
   /* Where a window's raster lies (world/downscale.py ``extent``): the
@@ -156,23 +220,38 @@
   }
 
   function create(doc, win, host) {
+    // Plates held, by key (a tile at a refinement and a width).
     const cache = new Map();
     let cacheBytes = 0;
+    // Plates on screen, by key: { node, entry, zoom (laid out for), rivers }.
+    const drawn = new Map();
+    // Tiles being fetched, by key: { controller, visible }.
+    const pending = new Map();
+    // Tiles waiting for a fetch, the view's first.
+    let queue = [];
+    // Tiles that could not be drawn, by key: not asked for again.
+    const failed = new Set();
     let enabled = true;
     let layer = null;
-    let front = null;
     let timer = null;
-    let pending = null;
+    let lastMove = 0;
+    let lastZoom = 0;
     let active = false;
     let checkbox = null;
     let shownWorld = null;
+    let current = null;
+    // When the map last came to rest with tiles to fetch, for the timings.
+    let restedAt = 0;
+    let clipCount = 0;
+    let lastRest = '';
     // What the map shows and why, for the honesty line, the real-detail
     // card and the browser journeys.
     const status = { state: 'off', reason: '', key: '', source: '', scale: 0 };
     // `firstMs` and `detailMs`: from the map coming to rest to the first
-    // plate and to the one the view wants, for the last window asked for.
-    const stats = { requests: 0, plates: 0, reused: 0, cancelled: 0, failed: 0, firstMs: 0, detailMs: 0 };
+    // tile and to every tile the view wants, for the last rest.
+    const stats = { requests: 0, plates: 0, reused: 0, cancelled: 0, failed: 0, ahead: 0, firstMs: 0, detailMs: 0 };
     const now = () => win.performance?.now?.() ?? Date.now();
+    const frame = win.requestAnimationFrame?.bind(win) || (fn => win.setTimeout(fn, 16));
 
     function readEnabled() {
       try { return win.localStorage.getItem(STORE_KEY) !== 'off'; } catch (_error) { return true; }
@@ -210,38 +289,51 @@
       cache.delete(key);
     }
 
+    /* Oldest first, never a plate on screen or on its way there. */
     function trim() {
       for (const key of [...cache.keys()]) {
         if (cacheBytes <= CACHE_BYTES) break;
-        if (front && front.key === key) continue;
+        if (drawn.has(key) || current?.wanted.has(key)) continue;
         dropEntry(key);
       }
     }
 
     function clearCache() {
       for (const key of [...cache.keys()]) dropEntry(key);
+      failed.clear();
+    }
+
+    /* A plate leaves the screen: at once, or once the tiles fading in over
+       it have come in. */
+    function retire(key, later = false) {
+      const item = drawn.get(key);
+      if (!item) return;
+      drawn.delete(key);
+      const remove = () => {
+        item.node.remove();
+        item.labels?.remove();
+      };
+      if (later) win.setTimeout(remove, FADE_MS + 40); else remove();
     }
 
     function hide(state, reason = '') {
-      if (front) {
-        front.node.remove();
-        front = null;
-      }
+      for (const key of [...drawn.keys()]) retire(key);
+      current = null;
       setStatus(state, reason);
     }
 
-    /* `state` is sharp (the plate the view wants is shown), loading (it is
-       asked for; a coarser plate may show meanwhile), unavailable (with the
-       reason) or off. */
-    function setStatus(state, reason = '') {
-      const entry = front?.entry || null;
-      const changed = status.state !== state || status.reason !== reason || status.key !== (entry?.key || '');
-      Object.assign(status, { state, reason, key: entry?.key || '', source: entry?.source || '', scale: entry?.scale || 0 });
+    /* `state` is sharp (every tile the view wants is shown), loading (some
+       are asked for; coarser ground may show meanwhile), unavailable (with
+       the reason) or off. */
+    function setStatus(state, reason = '', entry = null) {
+      const shown = state === 'off' || state === 'unavailable' ? null : entry;
+      const changed = status.state !== state || status.reason !== reason || status.key !== (shown?.key || '');
+      Object.assign(status, { state, reason, key: shown?.key || '', source: shown?.source || '',
+        scale: shown?.scale || 0 });
       // What is on screen, for the honesty line.
-      host.appState().mapSharpened = entry
-        ? { source: entry.source, scale: entry.scale, name: entry.name || '' } : null;
-      // A finer plate asked for: the line says it is coming, since the
-      // first one can take several seconds to re-simulate.
+      host.appState().mapSharpened = shown
+        ? { source: shown.source, scale: shown.scale, name: shown.name || '' } : null;
+      // Finer tiles asked for: the line says they are coming.
       host.appState().mapSharpening = state === 'loading';
       if (layer) layer.dataset.state = state;
       if (changed) {
@@ -250,8 +342,9 @@
       }
     }
 
-    /* The view's ground in the map's own terms: its cells' size on screen
-       and the window and refinement it wants, or why there is none. */
+    /* The view's ground in the map's own terms: its cells' size on screen,
+       the refinement it wants and the tiles that cover it, or why there
+       are none. */
     function plan() {
       const app = host.appState();
       if (!enabled) return { reason: 'off' };
@@ -259,31 +352,60 @@
       const view = (app.mapCatalog || []).find(row => row.id === app.activeLayer);
       if (!VIEWS.includes(view?.id)) return { reason: 'view' };
       // A framed sheet (the Settlement view) draws the world flat inside
-      // its frame whatever the map's projection: its window lies on that.
+      // its frame whatever the map's projection: its tiles lie on that.
       const frame = view.geo_frame || null;
       const lens = frame ? false : curvedLens();
       if (lens === null) return { reason: 'projection' };
+      const size = host.simulationSize();
+      if (!size) return { reason: 'coarse' };
       const seen = lens ? curvedSeen() : frame ? framedSeen(frame) : host.visibleBounds();
       if (!seen) return { reason: 'coarse' };
       const cellPixels = lens ? curvedCellPixels(seen) : viewCellPixels(view, frame);
       if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
       if (host.hdBusy()) return { reason: 'hd' };
-      const bounds = windowFor(seen);
-      const scale = bounds && [...SCALES].reverse()
-        .find(value => value <= wantedScale(cellPixels) && host.fits(bounds, value));
-      if (!scale) return { reason: 'wide' };
-      const plate = framed(host.plateRectOnScreen(), frame);
+      const scale = wantedScale(cellPixels);
+      const sample = tilesFor(seen, scale, size, { flat: !lens })[0];
+      if (!sample || !host.fits(sample.bounds, scale)) return { reason: 'wide' };
       const dpr = win.devicePixelRatio || 1;
-      // On a curved map the window's width on screen is its cells' there.
-      const columns = Number(host.simulationSize()?.width) || 0;
-      const pixels = lens && columns
-        ? platePixels(bounds, cellPixels * columns, dpr)
-        : platePixels(bounds, plate?.width || 0, dpr);
+      // A tile's width on the screen: its cells' there.
+      const pixels = tilePixels(cellPixels * sample.cells, dpr);
       if (!pixels) return { reason: 'coarse' };
-      const want = { bounds, seen, scale, pixels, world: host.worldId(), view: view.id,
-        choices: viewChoices(view), revision: revisionOf(view), frame,
-        lens: lens ? { ...lens, sheet: sheetPixels(plate, dpr) } : null };
-      return { ...want, key: keyOf(want) };
+      const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
+        revision: revisionOf(view), frame, lens: lens || null, size, dpr };
+      return { ...base, seen, scale, pixels, cellPixels, base };
+    }
+
+    /* One tile asked for: what it is and the window, at `pixels`. */
+    function want(base, tile, pixels) {
+      const lens = base.lens ? { ...base.lens, sheet: sheetFor(tile, pixels, base.size) } : null;
+      const item = { ...base, ...tile, pixels, lens };
+      item.id = idOf(item);
+      item.key = `${item.id}|${pixels}`;
+      return item;
+    }
+
+    /* The sheet a curved tile is warped for: as wide as makes the tile
+       `pixels` across at its own latitude band. */
+    function sheetFor(tile, pixels, size) {
+      const share = tile.cells / size.width;
+      return Math.min(MAX_SHEET, Math.max(256, 2 ** Math.round(Math.log2(pixels / share))));
+    }
+
+    function idOf(item) {
+      const lens = item.lens ? [item.lens.id, item.lens.centre].join(',') : 'flat';
+      return [item.world, item.revision, item.view, item.choices, item.scale, item.cells, item.i, item.j,
+        lens].join('|');
+    }
+
+    /* The best plate held for a tile, at any width: the widest. */
+    function held(base, tile) {
+      const probe = want(base, tile, MIN_PIXELS);
+      let best = null;
+      for (let pixels = MAX_PIXELS; pixels >= MIN_PIXELS; pixels /= 2) {
+        const entry = cache.get(`${probe.id}|${pixels}`);
+        if (entry) { best = entry; break; }
+      }
+      return best;
     }
 
     /* The part of a rectangle a framed sheet draws the world in (its
@@ -329,13 +451,6 @@
       const projection = win.AtlasMapProjection;
       if (!projection?.activeFromFraction || !projection.activeToFraction) return null;
       return { id: projection.activeId(), centre: Number(projection.centreLongitude?.()) || 0 };
-    }
-
-    /* The sheet's width on screen in its own pixels, to a power of two:
-       the server draws each piece at its share of it. */
-    function sheetPixels(plate, dpr) {
-      const wanted = (plate?.width || 0) * Math.max(1, dpr);
-      return Math.min(MAX_SHEET, 2 ** Math.round(Math.log2(Math.max(256, wanted))));
     }
 
     /* The view on a curved map, in degrees: points across the viewport read
@@ -415,46 +530,31 @@
       return kept.toString();
     }
 
-    function keyOf(want) {
-      const b = want.bounds;
-      const lens = want.lens ? [want.lens.id, want.lens.centre, want.lens.sheet].join(',') : 'flat';
-      return [want.world, want.revision, want.view, want.choices, b.north, b.south, b.west, b.east,
-        want.scale, want.pixels, lens].join('|');
-    }
-
-    function url(want, kind = '', piece = null) {
-      const b = want.bounds;
-      const lens = want.lens ? `&projection=${encodeURIComponent(want.lens.id)}`
-        + `&centre_lon=${want.lens.centre}&sheet=${want.lens.sheet}` : '';
-      return `/api/worlds/${encodeURIComponent(want.world)}/downscale/sharpen`
+    function url(item, kind = '', piece = null) {
+      const b = item.bounds;
+      const lens = item.lens ? `&projection=${encodeURIComponent(item.lens.id)}`
+        + `&centre_lon=${item.lens.centre}&sheet=${item.lens.sheet}` : '';
+      return `/api/worlds/${encodeURIComponent(item.world)}/downscale/sharpen`
         + `?north=${b.north}&south=${b.south}&west=${b.west}&east=${b.east}`
-        + `&scale=${want.scale}&px=${want.pixels}&rev=${encodeURIComponent(want.revision)}`
-        + `&view=${encodeURIComponent(want.view)}` + (want.choices ? `&${want.choices}` : '')
+        + `&scale=${item.scale}&px=${item.pixels}&rev=${encodeURIComponent(item.revision)}`
+        + `&view=${encodeURIComponent(item.view)}` + (item.choices ? `&${item.choices}` : '')
         + lens + (kind ? `&kind=${kind}` : '') + (piece === null ? '' : `&piece=${piece}`);
     }
 
     /* The plate and its lines, fetched one after the other: the second
-       finds the window the first re-simulated still held by the server. A
-       plate shown only until a finer one comes is fetched without them. */
-    async function load(want, signal, withLines = true) {
-      if (want.lens) return loadCurved(want, signal);
+       finds the window the first re-simulated still held by the server. */
+    async function load(item, signal) {
+      if (item.lens) return loadCurved(item, signal);
       stats.requests += 1;
-      const picture = await win.fetch(url(want), { signal });
+      const picture = await win.fetch(url(item), { signal });
       if (!picture.ok) throw new Error('The ground here could not be sharpened');
       const blob = await picture.blob();
-      let geography;
-      if (withLines) {
-        stats.requests += 1;
-        const lines = await win.fetch(url(want, 'geography'), { signal });
-        if (!lines.ok) throw new Error('The ground here could not be sharpened');
-        geography = await lines.json();
-      } else {
-        const bitmap = await win.createImageBitmap(blob);
-        geography = { width: bitmap.width, height: bitmap.height, paths: [] };
-        bitmap.close?.();
-      }
+      stats.requests += 1;
+      const lines = await win.fetch(url(item, 'geography'), { signal });
+      if (!lines.ok) throw new Error('The ground here could not be sharpened');
+      const geography = await lines.json();
       if (signal.aborted) throw new Error('replaced');
-      return remember(want, geography, {
+      return remember(item, geography, {
         url: win.URL.createObjectURL(blob),
         // Budget the decoded pixels as well as the compressed bytes held.
         bytes: (Number(geography.width) || 1) * (Number(geography.height) || 1) * 4 + blob.size,
@@ -463,9 +563,9 @@
 
     /* On a curved map: where the window's pieces lie on the sheet and their
        lines, then each piece's picture. */
-    async function loadCurved(want, signal) {
+    async function loadCurved(item, signal) {
       stats.requests += 1;
-      const lines = await win.fetch(url(want, 'geography'), { signal });
+      const lines = await win.fetch(url(item, 'geography'), { signal });
       if (!lines.ok) throw new Error('The ground here could not be sharpened');
       const geography = await lines.json();
       const pieces = [];
@@ -473,7 +573,7 @@
       try {
         for (const [index, piece] of (geography.pieces || []).entries()) {
           stats.requests += 1;
-          const picture = await win.fetch(url(want, '', index), { signal });
+          const picture = await win.fetch(url(item, '', index), { signal });
           if (!picture.ok) throw new Error('The ground here could not be sharpened');
           const blob = await picture.blob();
           pieces.push({ ...piece, url: win.URL.createObjectURL(blob) });
@@ -487,27 +587,31 @@
       const boxes = pieces.map(piece => piece.box);
       const box = [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])),
         Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
-      return remember(want, geography, { url: null, pieces, box, bytes });
+      return remember(item, geography, { url: null, pieces, box, bytes });
     }
 
-    function remember(want, geography, drawn) {
+    function remember(item, geography, pictured) {
       const extent = Array.isArray(geography.extent) && geography.extent.length === 4
         ? { north: geography.extent[0], south: geography.extent[1], west: geography.extent[2], east: geography.extent[3] }
-        : cellExtent(want.bounds, host.simulationSize());
+        : cellExtent(item.bounds, host.simulationSize());
       const entry = {
-        key: want.key, world: want.world, geography, extent,
-        scale: want.scale, view: want.view, choices: want.choices, frame: want.frame || null,
-        source: geography.source || 'downscale', name: geography.name || '', ...drawn,
+        key: item.key, id: item.id, world: item.world, geography, extent, core: item.core,
+        scale: Number(geography.scale) || item.scale, tileScale: item.scale, pixels: item.pixels,
+        view: item.view, choices: item.choices, frame: item.frame || null,
+        source: geography.source || 'downscale', name: geography.name || '', ...pictured,
       };
-      cache.set(want.key, entry);
+      cache.set(item.key, entry);
       cacheBytes += entry.bytes;
       stats.plates += 1;
       return entry;
     }
 
     /* One picture and its lines as one SVG, the picture an <image> beside
-       its lines, so both share one transform. */
-    async function pictureSvg(href, width, height, lines, rivers, places = []) {
+       its lines, so both share one transform. `core` ([x, y, width,
+       height] in the picture's pixels, or on a curved sheet a polygon of
+       [x, y] points) keeps the lines to the tile's own ground: the picture
+       runs under its neighbours, the lines stop. */
+    async function pictureSvg(href, width, height, lines, rivers, places = [], core = null) {
       const decoded = doc.createElement('img');
       decoded.src = href;
       if (decoded.decode) await decoded.decode().catch(() => {});
@@ -520,6 +624,26 @@
         image.setAttribute(name, value);
       }
       svg.appendChild(image);
+      let ink = svg;
+      if (Array.isArray(core?.[0])) {
+        clipCount += 1;
+        const id = `map-sharpen-clip-${clipCount}`;
+        const clip = doc.createElementNS(SVG, 'clipPath');
+        clip.setAttribute('id', id);
+        const shape = doc.createElementNS(SVG, 'polygon');
+        shape.setAttribute('points', core.map(([x, y]) => `${x},${y}`).join(' '));
+        clip.appendChild(shape);
+        svg.appendChild(clip);
+        ink = doc.createElementNS(SVG, 'g');
+        ink.setAttribute('clip-path', `url(#${id})`);
+        svg.appendChild(ink);
+      } else if (core) {
+        ink = doc.createElementNS(SVG, 'svg');
+        const [x, y, w, h] = core;
+        for (const [name, value] of [['x', x], ['y', y], ['width', w], ['height', h],
+          ['viewBox', `${x} ${y} ${w} ${h}`], ['overflow', 'hidden']]) ink.setAttribute(name, String(value));
+        svg.appendChild(ink);
+      }
       const paths = (lines || []).filter(path => rivers || path.kind !== 'rivers');
       const flowing = paths.filter(path => path.kind === 'rivers');
       // Casing under every river core keeps confluences from cutting one
@@ -538,7 +662,7 @@
         line.setAttribute('stroke-linejoin', 'round');
         line.setAttribute('vector-effect', 'non-scaling-stroke');
         line.dataset.geography = path.kind;
-        svg.appendChild(line);
+        ink.appendChild(line);
       }
       for (const place of places || []) svg.appendChild(placeMark(place));
       return svg;
@@ -592,20 +716,78 @@
       }
     }
 
+    /* The Settlement plate's towns as an SVG of their own, laid over every
+       plate: drawn in the plate's SVG, a name running over the tile's edge
+       was cut off by the next tile's picture. Each town is drawn by the
+       tile whose own ground holds it. */
+    function labelsNode(entry) {
+      const g = entry.geography;
+      const core = coreBox(entry);
+      const places = (g.places || []).filter(place => !core || (place.x >= core[0] && place.x < core[0] + core[2]
+        && place.y >= core[1] && place.y < core[1] + core[3]));
+      if (!places.length) return null;
+      const svg = doc.createElementNS(SVG, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${Number(g.width) || 1} ${Number(g.height) || 1}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('class', 'map-sharpen-places');
+      for (const place of places) svg.appendChild(placeMark(place));
+      return svg;
+    }
+
+    /* A curved piece's own ground: the tile's edges drawn through the
+       projection into the piece's pixels, or null where the tile crosses
+       the sheet's cut (its lines are then left whole). */
+    function corePolygon(entry, piece) {
+      const projection = win.AtlasMapProjection;
+      const core = entry.core;
+      if (!core || !projection?.activeToFraction) return null;
+      const [a, b, c, d] = piece.box;
+      const width = Number(piece.width) || 1, height = Number(piece.height) || 1;
+      const steps = 16;
+      const ring = [];
+      for (let k = 0; k <= steps; k += 1) ring.push([core.west + (core.east - core.west) * k / steps, core.north]);
+      for (let k = 0; k <= steps; k += 1) ring.push([core.east, core.north - (core.north - core.south) * k / steps]);
+      for (let k = 0; k <= steps; k += 1) ring.push([core.east - (core.east - core.west) * k / steps, core.south]);
+      for (let k = 0; k <= steps; k += 1) ring.push([core.west, core.south + (core.north - core.south) * k / steps]);
+      const points = [];
+      for (const [lon, lat] of ring) {
+        const at = projection.activeToFraction(((lon + 540) % 360) - 180, lat);
+        if (!Number.isFinite(at?.x) || !Number.isFinite(at?.y)) return null;
+        points.push([(at.x - a) / (c - a) * width, (at.y - b) / (d - b) * height]);
+      }
+      // A ring that jumps across the sheet crosses its cut.
+      for (let k = 1; k < points.length; k += 1) {
+        if (Math.abs(points[k][0] - points[k - 1][0]) > width * 0.5) return null;
+      }
+      return points;
+    }
+
+    /* A flat plate's own ground within its picture, in the picture's
+       pixels: the tile less the cell it reaches under each neighbour. */
+    function coreBox(entry) {
+      const { extent, core } = entry;
+      const width = Number(entry.geography.width) || 1, height = Number(entry.geography.height) || 1;
+      if (!core || !(extent.east > extent.west) || !(extent.north > extent.south)) return null;
+      const x0 = (Math.max(core.west, extent.west) - extent.west) / (extent.east - extent.west) * width;
+      const x1 = (Math.min(core.east, extent.east) - extent.west) / (extent.east - extent.west) * width;
+      const y0 = (extent.north - Math.min(core.north, extent.north)) / (extent.north - extent.south) * height;
+      const y1 = (extent.north - Math.max(core.south, extent.south)) / (extent.north - extent.south) * height;
+      return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
+    }
+
     /* The plate, laid out at its size on the screen and scaled back down by
        the zoom, so the browser draws its lines at the screen's pixels
        (web/map-tiles.js lays its tiles out the same way). On a curved map
        it holds a piece for each part of the window on the sheet, each laid
        where it lies within the pieces' box. */
-    async function plateNode(entry) {
-      const rivers = riversShown(entry);
+    async function plateNode(entry, rivers) {
       let node;
       if (entry.pieces) {
         node = doc.createElement('div');
         const [x0, y0, x1, y1] = entry.box;
         for (const piece of entry.pieces) {
           const svg = await pictureSvg(piece.url, Number(piece.width) || 1, Number(piece.height) || 1,
-            piece.paths, rivers);
+            piece.paths, rivers, [], entry.pieces.length === 1 ? corePolygon(entry, piece) : null);
           svg.setAttribute('class', 'map-sharpen-piece');
           const [a, b, c, d] = piece.box;
           Object.assign(svg.style, {
@@ -617,43 +799,60 @@
       } else {
         const g = entry.geography;
         node = await pictureSvg(entry.url, Number(g.width) || 1, Number(g.height) || 1, g.paths, rivers,
-          g.places);
+          [], coreBox(entry));
       }
-      node.setAttribute('class', 'map-sharpen-plate');
+      node.setAttribute('class', 'map-sharpen-plate is-entering');
       node.dataset.source = entry.source;
-      node.dataset.scale = String(entry.scale);
+      node.dataset.scale = String(entry.tileScale);
       node.dataset.view = entry.view;
+      node.dataset.pixels = String(entry.pixels);
       return node;
     }
 
-    /* Lay the plate where its ground is on the plate in the stage: by its
+    /* Lay a plate where its ground is on the plate in the stage: by its
        latitude and longitude on the Stretched map (inside its frame on a
-       framed sheet), by its pieces' box on a curved map's sheet. */
-    function place() {
-      if (!front) return;
-      const plate = framed(host.currentPlate(), front.entry.frame);
+       framed sheet), by its pieces' box on a curved map's sheet. Laid out
+       again for the zoom only once it has moved RELAYOUT since, or when
+       `exact`, so a zoom gesture scales it rather than redrawing it. */
+    function place(item, exact = false) {
+      const plate = framed(host.currentPlate(), item.entry.frame);
       if (!plate) return;
+      const entry = item.entry;
       let left, top, width, height;
-      if (front.entry.box) {
-        const [x0, y0, x1, y1] = front.entry.box;
+      if (entry.box) {
+        const [x0, y0, x1, y1] = entry.box;
         left = plate.left + x0 * plate.width;
         top = plate.top + y0 * plate.height;
         width = Math.max(1, (x1 - x0) * plate.width);
         height = Math.max(1, (y1 - y0) * plate.height);
       } else {
-        const { north, south, west, east } = front.entry.extent;
+        const { north, south, west, east } = entry.extent;
         left = plate.left + (west + 180) / 360 * plate.width;
         top = plate.top + (90 - north) / 180 * plate.height;
         width = Math.max(1, (east - west) / 360 * plate.width);
         height = Math.max(1, (north - south) / 180 * plate.height);
       }
       const zoom = Math.max(0.1, Number(host.appState().mapZoom) || 1);
-      Object.assign(front.node.style, { left: `${left}px`, top: `${top}px`,
-        width: `${width * zoom}px`, height: `${height * zoom}px`,
-        transformOrigin: '0 0', transform: `scale(${1 / zoom})` });
-      if (front.entry.geography?.places?.length) {
-        fitLabels(front.node, (Number(front.entry.geography.width) || 1) / (width * zoom));
+      const limit = LAYOUT_LIMIT / Math.max(width, height);
+      const target = Math.min(zoom, limit);
+      const laid = item.zoom || 0;
+      const box = `${left},${top},${width},${height}`;
+      if (!exact && laid && item.box === box && Math.max(target / laid, laid / target) < RELAYOUT) return;
+      if (laid === target && item.box === box) return;
+      item.zoom = target;
+      item.box = box;
+      const style = { left: `${left}px`, top: `${top}px`,
+        width: `${width * target}px`, height: `${height * target}px`,
+        transformOrigin: '0 0', transform: `scale(${1 / target})` };
+      Object.assign(item.node.style, style);
+      if (item.labels) {
+        Object.assign(item.labels.style, style);
+        fitLabels(item.labels, (Number(entry.geography.width) || 1) / (width * target));
       }
+    }
+
+    function placeAll(exact = false) {
+      for (const item of drawn.values()) place(item, exact);
     }
 
     /* Whether the plate's river lines show: the server sends them only for
@@ -666,138 +865,271 @@
       return host.appState().mapPresentation?.rivers !== false;
     }
 
+    /* Put a plate on screen, finer ones over coarser, fading in. */
     async function show(entry) {
-      if (front?.key === entry.key && front.rivers === riversShown(entry)) { place(); return; }
       const rivers = riversShown(entry);
-      const node = await plateNode(entry);
-      // A newer view may have shown another plate, or none, meanwhile.
-      if (!active || !cache.has(entry.key) || status.state === 'off') return;
-      if (!ensureLayer()) return;
-      front?.node.remove();
-      front = { key: entry.key, entry, node, rivers };
-      layer.appendChild(node);
-      place();
+      const node = await plateNode(entry, rivers);
+      // The view may have moved on meanwhile.
+      if (!active || drawn.has(entry.key) || !cache.has(entry.key) || !current?.wanted.has(entry.key)) return false;
+      if (!ensureLayer()) return false;
+      const item = { node, entry, zoom: 0, rivers, labels: labelsNode(entry) };
+      const above = [...layer.children].find(child => child.classList.contains('map-sharpen-places')
+        || Number(child.dataset.scale) > entry.tileScale);
+      layer.insertBefore(node, above || null);
+      if (item.labels) layer.appendChild(item.labels);
+      drawn.set(entry.key, item);
+      if (entry.shown) stats.reused += 1;
+      entry.shown = true;
+      place(item, true);
+      frame(() => node.classList.remove('is-entering'));
+      return true;
     }
 
-    function cancel() {
-      if (pending) {
-        pending.controller.abort();
-        stats.cancelled += 1;
-        pending = null;
+    /* What the screen should hold for the view: every tile held at the
+       refinement it wants; where one is missing, the held tiles of the
+       other refinements under the view, coarsest first, so the finest
+       ground held is what shows there. */
+    function compose(p) {
+      const wanted = new Map();
+      const tiles = tilesFor(p.seen, p.scale, p.size, { flat: !p.lens });
+      let missing = 0;
+      for (const tile of tiles) {
+        const entry = held(p.base, tile);
+        if (entry) wanted.set(entry.key, entry); else missing += 1;
       }
-    }
-
-    /* The map came to rest: the window it wants, kept or asked for. */
-    async function settle() {
-      timer = null;
-      const app = host.appState();
-      if (app.isPanning || app.zoomDrag) { schedule(); return; }
-      const want = plan();
-      if (!want.key) {
-        cancel();
-        hide(want.reason === 'off' ? 'off' : 'unavailable', want.reason);
-        return;
-      }
-      if (cache.has(want.key)) {
-        cancel();
-        const entry = cache.get(want.key);
-        cache.delete(want.key);
-        cache.set(want.key, entry);
-        stats.reused += 1;
-        await show(entry);
-        setStatus('sharp');
-        return;
-      }
-      if (pending?.key === want.key) return;
-      cancel();
-      // Until the finer plate comes, the one on screen stays while it still
-      // covers the view and shows the same map; otherwise the saved map
-      // shows alone.
-      if (front && (front.entry.view !== want.view || front.entry.choices !== want.choices
-        || !contains(front.entry.extent, want.seen))) hide('loading');
-      setStatus('loading');
-      const controller = new win.AbortController();
-      pending = { key: want.key, controller };
-      const started = now();
-      stats.firstMs = 0;
-      try {
-        if (want.scale > 2 && !front) {
-          // Nothing finer on screen: the window at 2x first, a sixteenth of
-          // an 8x window's work, then the refinement the view wants.
-          const quick = { ...want, scale: 2 };
-          quick.key = keyOf(quick);
-          const first = cache.get(quick.key) || await load(quick, controller.signal, false);
-          if (pending?.key !== want.key) return;
-          if (plan().key === want.key) {
-            await show(first);
-            stats.firstMs = Math.round(now() - started);
-            setStatus('loading');
+      if (missing) {
+        for (const scale of SCALES) {
+          if (scale === p.scale) continue;
+          const others = tilesFor(p.seen, scale, p.size, { flat: !p.lens });
+          // A much finer refinement would be dozens of tiles: past one
+          // step finer, only what fits a few.
+          if (scale > p.scale && others.length > 16) continue;
+          for (const tile of others) {
+            const entry = held(p.base, tile);
+            if (entry) wanted.set(entry.key, entry);
           }
         }
-        const entry = await load(want, controller.signal);
-        if (pending?.key !== want.key) return;
-        pending = null;
-        trim();
-        // The map may have moved on while it loaded: the plate is kept,
-        // and shown only if the view still wants it.
-        if (plan().key !== want.key) { schedule(); return; }
-        await show(entry);
-        stats.detailMs = Math.round(now() - started);
-        stats.firstMs ||= stats.detailMs;
-        setStatus('sharp');
-      } catch (_error) {
-        if (controller.signal.aborted) return;
-        if (pending?.key === want.key) pending = null;
-        stats.failed += 1;
-        // The saved map underneath is whole; say why there is no plate.
-        hide('unavailable', 'failed');
       }
+      current = { plan: p, wanted, tiles, missing };
+      const fresh = [...wanted.values()].filter(entry => !drawn.has(entry.key));
+      const stale = [...drawn].filter(([key, item]) => !wanted.has(key) || item.rivers !== riversShown(item.entry))
+        .map(([key]) => key);
+      // Another map, or nothing to show: the old plates go at once. Ground
+      // under tiles still to come goes once they have faded in over it.
+      const otherView = [...drawn.values()].some(item => item.entry.view !== p.view
+        || item.entry.choices !== p.choices);
+      if (!fresh.length || otherView || !wanted.size) {
+        for (const key of stale) retire(key);
+      }
+      const shows = fresh.sort((a, b) => a.tileScale - b.tileScale).map(entry => show(entry));
+      if (shows.length) {
+        Promise.all(shows).then(() => {
+          for (const key of stale) if (!current?.wanted.has(key)) retire(key, true);
+          report();
+        });
+      }
+      report();
+      return { tiles, missing };
     }
 
-    function schedule() {
-      if (timer) win.clearTimeout(timer);
-      timer = win.setTimeout(settle, SETTLE_MS);
+    /* The status for what is on screen now. */
+    function report() {
+      if (!current) return;
+      const { plan: p, tiles } = current;
+      let ready = 0;
+      let middle = null;
+      for (const tile of tiles) {
+        const entry = held(p.base, tile);
+        if (entry && drawn.has(entry.key)) {
+          ready += 1;
+          middle ||= entry;
+        }
+      }
+      const shownAny = middle || [...drawn.values()].sort((a, b) => b.entry.tileScale - a.entry.tileScale)[0]?.entry;
+      if (ready === tiles.length && tiles.length) {
+        if (restedAt) {
+          stats.detailMs = Math.round(now() - restedAt);
+          stats.firstMs ||= stats.detailMs;
+          restedAt = 0;
+        }
+        setStatus('sharp', '', middle);
+        return;
+      }
+      if (ready && restedAt && !stats.firstMs) stats.firstMs = Math.round(now() - restedAt);
+      const visibleFailed = tiles.every(tile => failed.has(want(p.base, tile, p.pixels).key));
+      if (visibleFailed && !pending.size) {
+        setStatus('unavailable', 'failed');
+        return;
+      }
+      setStatus('loading', '', shownAny || null);
     }
 
-    /* Every change of the stage: the plate follows the pan and zoom at once,
-       and the window is chosen again once the map is still. */
+    function cancel(key) {
+      const job = pending.get(key);
+      if (!job) return;
+      job.controller.abort();
+      pending.delete(key);
+      stats.cancelled += 1;
+    }
+
+    function cancelAll() {
+      for (const key of [...pending.keys()]) cancel(key);
+      queue = [];
+    }
+
+    /* Start fetches: the view's two at a time, then one ahead of it. */
+    function pump() {
+      const visible = [...pending.values()].filter(job => job.visible).length;
+      let room = CONCURRENCY - visible;
+      while (room > 0 && queue.length && queue[0].visible) {
+        start(queue.shift());
+        room -= 1;
+      }
+      if (!pending.size && queue.length) start(queue.shift());
+    }
+
+    function start(item) {
+      if (pending.has(item.key) || cache.has(item.key)) { pump(); return; }
+      const controller = new win.AbortController();
+      pending.set(item.key, { controller, id: item.id, visible: Boolean(item.visible) });
+      if (!item.visible) stats.ahead += 1;
+      load(item, controller.signal).then(() => {
+        if (pending.get(item.key)?.controller !== controller) return;
+        pending.delete(item.key);
+        trim();
+        refresh();
+      }).catch(() => {
+        if (controller.signal.aborted) return;
+        if (pending.get(item.key)?.controller === controller) pending.delete(item.key);
+        failed.add(item.key);
+        stats.failed += 1;
+        refresh();
+      });
+    }
+
+    /* A tile came, or failed: the screen and the queue again. */
+    function refresh() {
+      if (!active) return;
+      work(resting());
+    }
+
+    function resting() {
+      const app = host.appState();
+      return now() - lastMove >= SETTLE_MS - 5 && !app.isPanning && !app.zoomDrag;
+    }
+
+    /* Choose the tiles again. `resting`: the map has stopped, so fetch
+       everything the view wants and the tiles ahead of it; moving, fetch
+       only while the zoom is slow, and show what is held. */
+    function work(resting) {
+      const p = plan();
+      if (!p.scale) {
+        cancelAll();
+        if (drawn.size || status.state !== (p.reason === 'off' ? 'off' : 'unavailable') || status.reason !== p.reason) {
+          hide(p.reason === 'off' ? 'off' : 'unavailable', p.reason);
+        }
+        return;
+      }
+      const zoom = Number(host.appState().mapZoom) || 1;
+      const passing = !resting && lastZoom && Math.max(zoom / lastZoom, lastZoom / zoom) > PASSING_ZOOM;
+      lastZoom = zoom;
+      const { tiles, missing } = compose(p);
+      if (resting) placeAll(true);
+      if (passing) return;
+      const asked = (tile, visible) => {
+        const item = want(p.base, tile, p.pixels);
+        const entry = held(p.base, tile);
+        const enough = entry && entry.pixels * PIXEL_SLACK >= p.pixels;
+        return enough || failed.has(item.key) ? null : { ...item, visible };
+      };
+      const next = tiles.map(tile => asked(tile, true)).filter(Boolean);
+      const restKey = tiles.map(tile => `${tile.scale},${tile.i},${tile.j}`).join(';');
+      if (resting && missing && restKey !== lastRest) {
+        restedAt = now();
+        stats.firstMs = 0;
+      }
+      if (resting) lastRest = restKey;
+      if (resting) {
+        // Ahead: the finer tiles under the middle of the view, then the
+        // ring round it, nearest first.
+        const ahead = [];
+        const finer = SCALES.find(scale => scale > p.scale);
+        if (finer) {
+          const middle = { north: (p.seen.north + p.seen.south) / 2, south: (p.seen.north + p.seen.south) / 2,
+            west: (p.seen.west + p.seen.east) / 2, east: (p.seen.west + p.seen.east) / 2 };
+          for (const tile of tilesFor(middle, finer, p.size, { flat: !p.lens, ring: 1 }).slice(0, 4)) {
+            ahead.push(asked(tile, false));
+          }
+        }
+        const seen = new Set(tiles.map(tile => `${tile.i},${tile.j}`));
+        for (const tile of tilesFor(p.seen, p.scale, p.size, { flat: !p.lens, ring: 1 })) {
+          if (!seen.has(`${tile.i},${tile.j}`)) ahead.push(asked(tile, false));
+        }
+        next.push(...ahead.filter(Boolean).slice(0, AHEAD));
+      }
+      // Anything asked for that this view and the ring round it no longer
+      // want goes; one of them at another width is let finish.
+      const near = new Set(tilesFor(p.seen, p.scale, p.size, { flat: !p.lens, ring: 1 })
+        .map(tile => want(p.base, tile, p.pixels).id));
+      for (const item of next) near.add(item.id);
+      const visibleIds = new Set(next.filter(item => item.visible).map(item => item.id));
+      for (const [key, job] of [...pending]) {
+        if (near.has(job.id)) job.visible = visibleIds.has(job.id);
+        else if (job.visible || resting) cancel(key);
+      }
+      const asking = new Set([...pending.values()].map(job => job.id));
+      queue = next.filter(item => !asking.has(item.id));
+      pump();
+    }
+
+    function tick() {
+      timer = null;
+      const still = resting();
+      work(still);
+      if (!still) timer = win.setTimeout(tick, SETTLE_MS);
+    }
+
+    /* Every change of the stage: the plates follow the pan and zoom at
+       once, and the tiles are chosen again soon. */
     function sync() {
       if (!active) return;
       if (host.worldId() !== shownWorld) {
         // Another world, or this one rebuilt into a new folder: start over.
-        cancel();
+        cancelAll();
         hide(enabled ? 'unavailable' : 'off');
         clearCache();
         shownWorld = host.worldId();
       }
-      place();
+      placeAll();
       if (!enabled) {
-        cancel();
+        cancelAll();
         if (timer) { win.clearTimeout(timer); timer = null; }
-        if (status.state !== 'off' || front) hide('off');
+        if (status.state !== 'off' || drawn.size) hide('off');
         return;
       }
-      // Zoomed back out, or onto another map, the plate goes at once.
-      const want = plan();
-      if (!want.key && front) { cancel(); hide('unavailable', want.reason); }
-      else if (front && (front.entry.view !== want.view || front.entry.choices !== want.choices)) hide('loading');
-      schedule();
+      lastMove = now();
+      // Zoomed back out, or onto another map, the plates go at once.
+      const view = host.appState().activeLayer;
+      if (drawn.size && [...drawn.values()].some(item => item.entry.view !== view)) work(false);
+      if (!timer) timer = win.setTimeout(tick, SETTLE_MS);
     }
 
     /* Whether this view is being sharpened (or would be once it settles):
        the real-detail card then has nothing to offer. */
     function handles() {
-      return Boolean(active && plan().key);
+      return Boolean(active && plan().scale);
     }
 
     function reason() {
       return plan().reason || '';
     }
 
-    /* Whether the map is at rest with nothing asked for: what is on screen
-       is what this view will show. */
+    /* Whether the map is at rest with nothing asked for on screen: what is
+       on screen is what this view will show. Tiles fetched ahead of the
+       view do not count. */
     function settled() {
-      return Boolean(active && !timer && !pending);
+      return Boolean(active && !timer && ![...pending.values()].some(job => job.visible)
+        && !(queue[0]?.visible));
     }
 
     function init() {
@@ -817,7 +1149,7 @@
     function dispose() {
       if (!active) return;
       active = false;
-      cancel();
+      cancelAll();
       if (timer) { win.clearTimeout(timer); timer = null; }
       hide('off');
       clearCache();
@@ -829,9 +1161,11 @@
       init, dispose, sync, handles, reason, settled, setEnabled,
       enabled: () => enabled,
       status: () => ({ ...status }),
-      stats: () => ({ ...stats, cachedPlates: cache.size, cachedBytes: cacheBytes }),
+      stats: () => ({ ...stats, cachedPlates: cache.size, cachedBytes: cacheBytes, shown: drawn.size,
+        pending: pending.size }),
     });
   }
 
-  return { create, axisWindow, windowFor, wantedScale, platePixels, cellExtent, contains, STORE_KEY, CACHE_BYTES, SIZES, VIEWS };
+  return { create, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, STORE_KEY,
+    CACHE_BYTES, TILE_FINE, SCALES, VIEWS };
 }));
