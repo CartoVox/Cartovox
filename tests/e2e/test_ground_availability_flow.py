@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
+from e2e.browser_helpers import decline_campaign_clock
+
 pytestmark = pytest.mark.e2e
 
 
@@ -55,6 +57,7 @@ def test_failed_ground_cycle_preserves_weather_and_saved_reason(atlas_page, tmp_
         page.locator('#text-input-value').fill('Unsettled ground journey')
         with page.expect_response(lambda response:response.request.method=='PATCH' and '/campaigns' in response.url):
             page.locator('#text-input-submit').click()
+        decline_campaign_clock(page)
         page.locator('.campaign-track-weather > summary').last.click()
         note=page.locator('[data-campaign-ground-unavailable]').last
         expect(note).to_contain_text('daily heat cycle did not settle')
