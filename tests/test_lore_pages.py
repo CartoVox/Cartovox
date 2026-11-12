@@ -259,6 +259,13 @@ def test_a_rebuild_says_which_places_it_renamed_moved_regave_or_lost():
     # Unchanged places and kinds the rebuild does not pair say nothing.
     assert set(rows) == {"cities:S1", "cities:S2", "cities:S3"}
 
+    # A culture is filed under its own id (culture_1), not the pairs' C1: an
+    # unchanged one is not called gone, a renamed one is still said.
+    before = {"cultures": {"culture_1": {"name": "The Kazemi"}, "culture_2": {"name": "The Gullish"}}}
+    after = {"cultures": {"culture_1": {"name": "The Kazemi"}, "culture_2": {"name": "The Gulls"}}}
+    rows = lore_changes(before, after, {"cultures": {"C1": "C1"}}, radius_km=6371.0, cell_km=111.0)
+    assert [(row["was_id"], row["changes"]) for row in rows] == [("cultures:culture_2", ["renamed"])]
+
 
 def test_the_watch_reads_a_built_worlds_places_and_owners(world):
     from world.rebuild_follow import has_lore_pages, lore_changes, lore_watch
@@ -291,6 +298,14 @@ def test_a_page_that_names_a_changed_place_says_what_changed(world):
     said = [(row["id"], str(row["text"])) for row in dossier["rebuild_changes"]]
     assert said == [("cities:S9", "Brine is now called Brinehold; Brinehold moved 660 km"),
                     (None, "Saltmere is not in the rebuilt world")]
+    # Dismissed on one page, the note stays on the others until the next rebuild.
+    from world.rebuild_follow import dismiss_lore_changes
+    assert dismiss_lore_changes(str(world), harbour["id"]) == {"dismissed": harbour["id"]}
+    assert "changed" not in by_title(world, "The Harbour Guild") and by_title(world, "Salt Law")["changed"]
+    write_lore_changes(str(world), [
+        {"id": "cities:S9", "was_id": "cities:S2", "kind": "cities", "was_name": "Brine", "name": "Brinehold",
+         "changes": ["renamed"]}])
+    assert by_title(world, "The Harbour Guild")["changed"]
     # The next rebuild with nothing to say clears it.
     write_lore_changes(str(world), [])
     assert not (world / LORE_CHANGES_FILE).exists() and "changed" not in by_title(world, "The Harbour Guild")

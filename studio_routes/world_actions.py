@@ -149,6 +149,11 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             from world.lore_scope import set_page_tags
             result = set_page_tags(world_dir, body.get('id'), body.get('revision'), body.get('page_id'),
                                    body.get('tags'))
+        elif action == 'dismiss-changes':
+            # The last rebuild's "changed since the rebuild" note put away on
+            # one page, until the next rebuild (world/rebuild_follow.py).
+            from world.rebuild_follow import dismiss_lore_changes
+            result = dismiss_lore_changes(world_dir, body.get('page_id'))
         elif action == 'edit-page':
             result = lore_import.edit_page(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), markdown=body.get('markdown'),

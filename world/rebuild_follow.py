@@ -868,15 +868,21 @@ def lore_changes(before: Mapping[str, Mapping[str, Mapping[str, Any]]],
                  pairs: Mapping[str, Mapping[str, str]], *, radius_km: float, cell_km: float) -> List[Dict[str, Any]]:
     """Each named place this rebuild renamed, moved a long way, gave to
     another realm or did not find, by the name it had and the page it has now."""
+    from .name_continuity import ID_PATTERNS
     rows: List[Dict[str, Any]] = []
     for kind, places in before.items():
         bucket = JUDGED[kind]
         now = ({old: new for new, old in (pairs.get(bucket) or {}).items()}
                if bucket in pairs else None)
+        pattern = ID_PATTERNS.get(bucket)
         for old_id, was in places.items():
-            new_id = now.get(old_id) if now is not None else old_id
+            # The pairs are keyed by the bucket's ids (C1, R4); an entry filed
+            # under another id (a culture's culture_1) is not in them, and is
+            # read as unpaired rather than called gone after every rebuild.
+            keyed = now is not None and (pattern is None or re.fullmatch(pattern, str(old_id), re.I))
+            new_id = now.get(old_id) if keyed else old_id
             place = (after.get(kind) or {}).get(new_id) if new_id else None
-            if place is None and now is None:
+            if place is None and not keyed:
                 # A kind the rebuild does not pair: nothing can be said of it.
                 continue
             row: Dict[str, Any] = {"id": f"{kind}:{new_id}" if place is not None else None,
@@ -918,3 +924,31 @@ def read_lore_changes(world_dir: str) -> List[Dict[str, Any]]:
     value = _read(os.path.join(world_dir, LORE_CHANGES_FILE))
     rows = value.get("changes") if isinstance(value, dict) and value.get("version") == 1 else None
     return [row for row in rows if isinstance(row, dict)][:MAX_LORE_CHANGES] if isinstance(rows, list) else []
+
+
+#: The most pages one rebuild's note can be dismissed on.
+MAX_DISMISSED = 2000
+
+
+def dismissed_lore_changes(world_dir: str) -> set:
+    """The pages whose author has read the last rebuild's note and put it
+    away; the next rebuild's note shows on every page again."""
+    value = _read(os.path.join(world_dir, LORE_CHANGES_FILE))
+    rows = value.get("dismissed") if isinstance(value, dict) and value.get("version") == 1 else None
+    return {str(row) for row in rows if isinstance(row, str)} if isinstance(rows, list) else set()
+
+
+def dismiss_lore_changes(world_dir: str, page_id: Any) -> Dict[str, Any]:
+    """Put the last rebuild's note away on one page. It is kept beside the
+    note itself, so the next rebuild, which writes a new note, brings it
+    back; with no note there is nothing to put away."""
+    page = str(page_id or "").strip()
+    if not page or len(page) > 400:
+        raise ValueError("Choose a page of your lore")
+    path = os.path.join(world_dir, LORE_CHANGES_FILE)
+    value = _read(path)
+    if not isinstance(value, dict) or value.get("version") != 1:
+        return {"dismissed": page}
+    dismissed = sorted(dismissed_lore_changes(world_dir) | {page})[:MAX_DISMISSED]
+    atomic_write_json(path, {**value, "dismissed": dismissed})
+    return {"dismissed": page}

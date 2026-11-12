@@ -588,10 +588,12 @@ def _rebuild_changes(world_dir: str, rows: List[Dict[str, Any]]) -> None:
     the last rebuild renamed, moved a long way, gave to another realm or did
     not find (world/rebuild_follow.py ``lore_changes``). A link the rebuild
     followed to the new name is read by either name."""
-    from .rebuild_follow import read_lore_changes
+    from .rebuild_follow import dismissed_lore_changes, read_lore_changes
     changes = read_lore_changes(world_dir)
     if not changes:
         return
+    # A page whose author put the note away keeps it away until the next rebuild.
+    dismissed = dismissed_lore_changes(world_dir)
     by_id: Dict[str, Dict[str, Any]] = {}
     by_name: Dict[str, Dict[str, Any]] = {}
     for change in changes:
@@ -602,6 +604,8 @@ def _rebuild_changes(world_dir: str, rows: List[Dict[str, Any]]) -> None:
             if name:
                 by_name.setdefault(str(name).casefold(), change)
     for row in rows:
+        if row["id"] in dismissed:
+            continue
         found: Dict[str, Dict[str, Any]] = {}
         for entry in (row.get("saved_scope") or {}).get("entries") or []:
             change = by_id.get(str(entry.get("id")))

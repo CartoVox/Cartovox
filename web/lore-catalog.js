@@ -685,6 +685,23 @@
         list.append(item);
       }
       note.append(list);
+      // Read and understood: put away on this page until the next rebuild.
+      const dismiss = element('button', t('Dismiss'), { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                        'data-lore-dismiss-changes': row.id,
+                                                        'aria-label': t('Dismiss the changes noted on {title}', { title: row.title }) });
+      dismiss.addEventListener('click', async () => {
+        dismiss.disabled = true;
+        try {
+          await api({ action: 'dismiss-changes', page_id: row.id });
+          row.changed = [];
+          note.remove();
+        } catch (error) {
+          dismiss.disabled = false;
+          message = t('Not saved. {reason}', { reason: error.message });
+          render();
+        }
+      });
+      note.append(dismiss);
       return note;
     }
 
