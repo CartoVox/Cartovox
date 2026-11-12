@@ -652,6 +652,21 @@ This note grows as the work lands.
   it appears in the progress dock and on Create's Build step as well as in
   the build window, so working elsewhere no longer means watching a bare
   progress bar.
+- The Planet panel has a new Axis wobble group: how many years the spin axis
+  takes to wobble once round its cone like a spinning top, which year of the
+  wobble to build, and (for specialists) the orbit's own slow turn. An
+  animated diagram shows the axis tracing its cone beside the orbit with its
+  closest approach and the year's solstices and equinoxes, holding still
+  when the system asks for reduced motion, and the panel offers the wobble a
+  planet like yours would really have.
+- More orbit options in the Planet panel's specialist settings: a tilt that
+  swings between two angles over a cycle of years (the world is built at the
+  tilt of its year of the cycle, and the seasons, climate, calendar and sky
+  all follow it), and a spin locked to its orbit, either three spins every
+  two orbits as Mercury (a sun that takes two whole years to cross the sky)
+  or tidally locked with one face always to its star. The panel also says
+  how far the moon makes the axis nod and how often its eclipse seasons come
+  round.
 
 ## Imported and drawn worlds
 
@@ -2817,6 +2832,27 @@ This note grows as the work lands.
 - A lake on terraced ground that used to keep trading water with a hollow
   beside its shore, never quite settling, now fills that hollow first and
   becomes one steady lake.
+- Deep Time now follows your world's own orbit instead of Earth's: its tilt,
+  eccentricity, wobble and tilt swing drive the history's warm and icy eras,
+  a planet tilted past 90° stays turned over through its whole history, and
+  a new specialist option lets the tilt wander chaotically over tens of
+  degrees, as Mars's does.
+- In the Sky observatory the moon's orbit now turns slowly through the year,
+  so its eclipse seasons arrive a little earlier each year as Earth's do,
+  and on a world spinning three times every two orbits the sun crawls across
+  the sky as it would there.
+- The Sky observatory's pole star now follows the axis's wobble: the stars
+  stand where the year you built puts them, the reading names the north and
+  south pole stars, and says which bright star becomes the next pole star
+  and in how many years. Printed star charts follow it too.
+- A world built on a Deep Time era now keeps its calendar, Weather year
+  dates and dossier seasons on the orbit its climate actually ran under, so
+  the short seasons and the closest approach fall where the climate put
+  them.
+- The Planet panel's eccentric-orbit warning now says which seasons the
+  closest approach sharpens (northern or southern summers, or the springs
+  against the autumns near an equinox), and says when precession on a
+  circular orbit or under a star that stands still moves no season at all.
 
 ## Speed and memory
 
