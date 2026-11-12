@@ -83,7 +83,9 @@ FRAMES: Dict[str, Dict[str, Optional[str]]] = {
     "map": {
         "file": None,
         "label": "Towns, roads and names",
-        "note": "The map as it will open. The other maps and the story are still being written.",
+        # Said of what it shows: the towns-and-routes chart, which is not the
+        # styled map the world opens on.
+        "note": "Where the towns, roads and landmarks fell. The other maps and the story are still being written.",
     },
 }
 
