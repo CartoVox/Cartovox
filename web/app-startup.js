@@ -228,7 +228,7 @@
             })) return;
             // Undo can bring the values back; an imported map it cannot, so a
             // reset that drops one starts the sheet's history afresh instead.
-            if (!state.terrainImportUpload) services.advancedSettingsDomain.noteChange('returning to the starting values');
+            if (!state.terrainImportUpload) services.advancedSettingsDomain.noteChange(t('returning to the starting values'));
             state.settingsValues = Object.assign({}, state.settingsBaseline);
             actions.clearTerrainImport();
             actions.renderSettings();

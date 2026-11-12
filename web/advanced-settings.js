@@ -131,7 +131,7 @@
 
       /* Name the next change made through the sheet. */
       function noteChange(label) {
-        history.pending = String(label || 'changing the settings');
+        history.pending = String(label || t('changing the settings'));
       }
 
       function trackHistory() {
@@ -638,7 +638,7 @@
         const names = group.fields.map(field => field.name).filter(name =>
           String(state.settingsValues[name]) !== String(state.settingsBaseline[name]));
         if (!names.length) return names;
-        noteChange(`resetting ${groupTitle(group.name)}`);
+        noteChange(t('resetting {group}', { group: groupTitle(group.name) }));
         names.forEach(name => { state.settingsValues[name] = state.settingsBaseline[name]; });
         renderSettings();
         names.forEach(name => context.onSettingChange?.(name, state.settingsValues[name]));
@@ -721,7 +721,7 @@
 
       /* Put Earth's rules back on the sheet: one step of Undo. */
       function useEarthRules() {
-        const applied = applyValues(earthRules(), 'using Earth’s rules');
+        const applied = applyValues(earthRules(), t('using Earth’s rules'));
         setRulesStatus(applied.length ? t('Using Earth’s rules.') : t('These are Earth’s rules.'));
         renderEarthNote();
         return applied;
@@ -768,7 +768,7 @@
       function useRules(source, label, alsoSkipped = []) {
         const read = readRulesDocument(source, rulesFields());
         read.skipped = [...alsoSkipped, ...read.skipped];
-        const applied = applyValues(read.rules, label || `using the rules “${read.name}”`);
+        const applied = applyValues(read.rules, label || t('using the rules “{name}”', { name: read.name }));
         const skipped = read.skipped.length
           ? ` ${t('Skipped {count} it does not know: {names}.', {
             count: read.skipped.length, names: read.skipped.join(', ') })}` : '';
@@ -830,7 +830,7 @@
         const others = ruleSets().filter(item => item.name.toLowerCase() !== name.toLowerCase());
         writeRuleSets([set, ...others]);
         renderRuleSets(name);
-        return useRules(set, `importing the rules “${name}”`, read.skipped);
+        return useRules(set, t('importing the rules “{name}”', { name }), read.skipped);
       }
 
       function installRulesControls() {
@@ -871,7 +871,7 @@
       function revertSetting(name) {
         if (state.settingsBaseline[name] === undefined) return false;
         if (String(state.settingsValues[name]) === String(state.settingsBaseline[name])) return false;
-        noteChange(`returning ${settingLabel(name)} to its starting value`);
+        noteChange(t('returning {setting} to its starting value', { setting: settingLabel(name) }));
         state.settingsValues[name] = state.settingsBaseline[name];
         if (doc.getElementById?.('settings-body')?.children?.length) renderSettings();
         else updateOverrideCount();
@@ -1324,7 +1324,7 @@
         control.closest?.('.setting-row, .checklist-field')?.classList.toggle('dirty',
           String(value) !== String(state.settingsBaseline[name]));
         refreshSettingRowHelp(name);
-        noteChange(`changing ${settingLabel(name)}`);
+        noteChange(t('changing {setting}', { setting: settingLabel(name) }));
         if (event.type === 'change') keepYearInStep(name);
         updateOverrideCount();
         context.onSettingChange?.(name, value);
@@ -1373,7 +1373,7 @@
         if (Number.isFinite(min) && control?.min !== '') next = Math.max(min, next);
         if (Number.isFinite(max) && control?.max !== '') next = Math.min(max, next);
         if (String(next) === String(state.settingsValues.year_length_days)) return;
-        noteChange('keeping the year in step with the orbit');
+        noteChange(t('keeping the year in step with the orbit'));
         state.settingsValues.year_length_days = next;
         if (control) {
           control.value = String(next);
@@ -1436,8 +1436,8 @@
           applied.push(name);
         });
         if (!applied.length) return applied;
-        noteChange(label || (applied.length === 1 ? `changing ${settingLabel(applied[0])}`
-          : `applying ${applied.length} settings`));
+        noteChange(label || (applied.length === 1 ? t('changing {setting}', { setting: settingLabel(applied[0]) })
+          : t('applying {count} settings', { count: applied.length })));
         if (doc.getElementById?.('settings-body')?.children?.length) {
           renderSettings();
         } else {
@@ -1603,7 +1603,7 @@
         groupTitle,
         noteChange,
         keepYearInStep,
-        noteSettingChange: name => noteChange(`changing ${settingLabel(name)}`),
+        noteSettingChange: name => noteChange(t('changing {setting}', { setting: settingLabel(name) })),
         undo: () => stepHistory('undo'),
         redo: () => stepHistory('redo'),
         historyState: () => ({ undo: history.undo.map(step => step.label), redo: history.redo.map(step => step.label) }),

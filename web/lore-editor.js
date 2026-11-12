@@ -99,7 +99,7 @@
     listen(document, 'cartovox:lore-saved', event => {
       const { worldId, label, overrides, replaced } = event?.detail || {};
       if (!overrides || worldId !== state.activeWorldId) return;
-      remember(label || 'the last canon edit', overrides, replaced);
+      remember(label || t('the last canon edit'), overrides, replaced);
     });
 
 /* A word of the interface in the reader's language, English without one. */
@@ -537,7 +537,7 @@ async function applyFaith(control) {
     if (kept.length !== before.length) give(other, kept);
   }
   setFaithPicking(false);
-  const saved = await saveLoreOverrides(`the realms that follow ${faith.name}`, { control });
+  const saved = await saveLoreOverrides(t('the realms that follow {faith}', { faith: faith.name }), { control });
   if (saved) {
     announceInteraction('completed', t('{faith} applied', { faith: faith.name }),
       chosen.length === 1 ? t('1 realm follows it.') : t('{count} realms follow it.', { count: chosen.length }));
@@ -839,9 +839,9 @@ async function persist(control, saved = () => {}) {
 
 /* Every canon edit saves the whole document through here, with the label
    its Undo will name. */
-async function saveLoreOverrides(label = 'the last canon edit', { record = true, control = null } = {}) {
+async function saveLoreOverrides(label = '', { record = true, control = null } = {}) {
   return Boolean(await persist(control, result => {
-    if (record) remember(label, result.overrides || state.loreOverrides, result.replaced);
+    if (record) remember(label || t('the last canon edit'), result.overrides || state.loreOverrides, result.replaced);
     else history.saved = clone(result.overrides || state.loreOverrides);
   }));
 }
@@ -852,13 +852,13 @@ async function saveLoreOverrides(label = 'the last canon edit', { record = true,
 async function saveNote(slug, text) {
   const worldId = state.activeWorldId;
   if (!worldId || !String(slug || '').trim()) {
-    return { ok: false, error: 'Open a world and give the note a title first.' };
+    return { ok: false, error: t('Open a world and give the note a title first.') };
   }
   // Snapshot after earlier answers are acknowledged, so two open cards
   // cannot each replace the other's newly saved note with older state.
   while (pendingNoteSave) await pendingNoteSave;
   if (state.activeWorldId !== worldId) {
-    return { ok: false, error: 'The active world changed. Return to that world and retry.' };
+    return { ok: false, error: t('The active world changed. Return to that world and retry.') };
   }
   let finishSave;
   pendingNoteSave = new Promise(resolve => { finishSave = resolve; });
@@ -872,13 +872,13 @@ async function saveNote(slug, text) {
       withNote, held?.overrides);
     if (state.activeWorldId === worldId) {
       if (!Helpers.adoptLoreOverrides(state, worldId, result)) state.loreOverrides = overrides;
-      remember(`the note “${slug}”`, state.loreOverrides, result.replaced);
+      remember(t('the note “{title}”', { title: slug }), state.loreOverrides, result.replaced);
       Helpers.adoptWorldLore(state.activeWorldData, result);
       populateLoreEditor();
     }
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: error.message || 'The answer could not be saved.' };
+    return { ok: false, error: error.message || t('The answer could not be saved.') };
   } finally {
     pendingNoteSave = null;
     finishSave();
@@ -901,7 +901,7 @@ async function renameEntity(bucket, target, name, currentName = '') {
   const earlier = current
     ? Object.keys(renames).find(key => String(renames[key]) === current) : undefined;
   renames[earlier !== undefined ? earlier : String(target)] = value;
-  return saveLoreOverrides(`renaming ${current || target} to ${value}`);
+  return saveLoreOverrides(t('renaming {old} to {name}', { old: current || target, name: value }));
 }
 
 /* Rename the open world, as "Rename the whole world" does, for the Library
@@ -913,7 +913,7 @@ async function renameWorld(name) {
   state.loreOverrides = state.loreOverrides || emptyOverrides();
   state.loreOverrides.renames = state.loreOverrides.renames || {};
   state.loreOverrides.renames.world = value;
-  const saved = await saveLoreOverrides(`renaming the world to ${value}`);
+  const saved = await saveLoreOverrides(t('renaming the world to {name}', { name: value }));
   if (saved) populateLoreEditor();
   return saved;
 }
@@ -995,7 +995,7 @@ function setupLoreEditor() {
     state.loreOverrides.renames = state.loreOverrides.renames || {};
     state.loreOverrides.renames.world = v;
     applyField(el('le-world-name'), () =>
-      saveLoreOverrides(`renaming the world to ${v}`, { control: el('le-apply-world-name') }));
+      saveLoreOverrides(t('renaming the world to {name}', { name: v }), { control: el('le-apply-world-name') }));
   });
 
   listen(el('le-apply-rename'), 'click', () => {
@@ -1014,7 +1014,7 @@ function setupLoreEditor() {
       religion: 'religions', feature: 'features', region: 'regions' }[kind] || `${kind}s`;
     state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
     state.loreOverrides.renames[bucket][target] = nv;
-    saveLoreOverrides(`renaming ${target} to ${nv}`, { control: el('le-apply-rename') })
+    saveLoreOverrides(t('renaming {old} to {name}', { old: target, name: nv }), { control: el('le-apply-rename') })
       .then(saved => { if (saved) forgetLoreDrafts(['le-rename-new']); });
   });
 
@@ -1049,7 +1049,7 @@ function setupLoreEditor() {
     if (rulerChanged) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
     if (presentationTier) cur.presentation_tier = presentationTier;
     state.loreOverrides.realms[target] = cur;
-    saveLoreOverrides(`the realm details for ${target}`, { control: el('le-apply-realm') })
+    saveLoreOverrides(t('the realm details for {realm}', { realm: target }), { control: el('le-apply-realm') })
       .then(saved => { if (saved) forgetLoreDrafts(['le-realm-motto', 'le-realm-ruler']); });
   });
 
@@ -1059,7 +1059,7 @@ function setupLoreEditor() {
     state.loreOverrides.presentation = state.loreOverrides.presentation || {};
     state.loreOverrides.presentation.political_detail = mode;
     applyField(el('le-political-detail'), () =>
-      saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') }));
+      saveLoreOverrides(t('the political detail'), { control: el('le-apply-political-detail') }));
   });
 
   listen(el('le-era-select'), 'change', renderLoreRecords);
@@ -1071,7 +1071,8 @@ function setupLoreEditor() {
     const row = rows?.[Number(button?.dataset.leRemoveEvent)];
     if (!button || !row) return;
     rows.splice(rows.indexOf(row), 1);
-    saveLoreOverrides(`removing the event in year ${row.year ?? ''}`.trim(), { control: button });
+    saveLoreOverrides(row.year != null && row.year !== ''
+      ? t('removing the event in year {year}', { year: row.year }) : t('removing the event'), { control: button });
   });
   listen(el('le-hooks-list'), 'click', event => {
     const button = event.target?.closest?.('[data-le-remove-hook]');
@@ -1079,7 +1080,7 @@ function setupLoreEditor() {
     const row = rows?.[Number(button?.dataset.leRemoveHook)];
     if (!button || !row) return;
     rows.splice(rows.indexOf(row), 1);
-    saveLoreOverrides(`removing the story hook “${row.title || ''}”`, { control: button });
+    saveLoreOverrides(t('removing the story hook “{title}”', { title: row.title || '' }), { control: button });
   });
   listen(el('le-apply-event'), 'click', () => {
     const eraVal = el('le-era-select').value;
@@ -1091,7 +1092,7 @@ function setupLoreEditor() {
     state.loreOverrides.timeline.append.push({ era: eraVal === '__last__' ? null : eraVal, year: year, event: text });
     // Saved, the form is empty for the next one rather than ready to add
     // the same event twice; refused, it keeps what was typed.
-    saveLoreOverrides(`the event in year ${year}`, { control: el('le-apply-event') }).then(saved => {
+    saveLoreOverrides(t('the event in year {year}', { year }), { control: el('le-apply-event') }).then(saved => {
       if (!saved) return;
       el('le-event-year').value = '';
       el('le-event-text').value = '';
@@ -1111,7 +1112,7 @@ function setupLoreEditor() {
       factions_involved: null,
       key_location: null
     });
-    saveLoreOverrides(`the story hook “${title}”`, { control: el('le-apply-hook') }).then(saved => {
+    saveLoreOverrides(t('the story hook “{title}”', { title }), { control: el('le-apply-hook') }).then(saved => {
       if (!saved) return;
       for (const id of ['le-hook-title', 'le-hook-category', 'le-hook-synopsis']) el(id).value = '';
       forgetLoreDrafts(['le-hook-title', 'le-hook-category', 'le-hook-synopsis']);
@@ -1153,7 +1154,7 @@ function setupLoreEditor() {
       syncJsonApply();
       state.loreOverrides = parsed;
       applyField(el('le-json'), () =>
-        saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }))
+        saveLoreOverrides(t('the JSON edit'), { control: el('le-apply-json') }))
         .then(saved => { if (saved) forgetLoreDrafts(['le-json']); });
     } catch (e) {
       const status = el('lore-editor-status');

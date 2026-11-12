@@ -394,7 +394,7 @@
     /* Read the overrides, file one note in them and save; when another
        window saved first the note is filed again on what it saved. */
     async function updateOverrides(world, change) {
-      const saved = await Helpers.updateLoreOverrides({ fetch: request, label: 'filing your lore' }, world, change);
+      const saved = await Helpers.updateLoreOverrides({ fetch: request, label: t('filing your lore') }, world, change);
       Helpers.adoptLoreOverrides(state, world, saved);
       return saved;
     }
