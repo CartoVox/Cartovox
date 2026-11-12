@@ -9,6 +9,7 @@
  */
 import {LAYERS,styleFor,rgba,mix,lightOf} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
+import {mineWorkings,mineOps} from './cartovox-city-upland.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -257,8 +258,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk),farming,forestFor(extra.header),villageFor(extra.header));
-  const land=cache.countryside,byColour=new Map(),furrows=new Map(),vines=new Map(),gardens=[],pasture=[];
+  if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk);
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,cache.fieldRoads,farming,forestFor(extra.header),villageFor(extra.header));
+  const land=cache.countryside,byColour=new Map(),furrows=new Map(),vines=new Map(),gardens=[],pasture=[],terraces=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
    // The last fields before open country fade into it, easing out and gone by three
@@ -270,6 +272,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    const ease=fadeEase(plot.fade);
    const colour=ease?mix(own,style.countryside,ease):own;
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
+   if(plot.kind==='terrace'&&!overview&&!plot.frayed&&plot.fade<.2)terraces.push(plot.ring);
    if(!close||!style.textures.ground||plot.fade>=FADED||plot.frayed)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
    else if(plot.kind==='pasture'||plot.kind==='orchard'||plot.kind==='olive'||plot.kind==='palm')pasture.push(plot.ring);
@@ -289,6 +292,8 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    // open fields have none at all.
    const hedges=farming==='steppe'?[]:land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=FADED)).map(p=>p.ring);
    if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
+   // A terrace's dry-stone wall along its downhill side: each step drawn as its own field.
+   if(terraces.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:mix(style.hedge,style.ink,.35),width:1,minPx:.45,alpha:.7,source:{rings:terraces}});
    const trees=land.trees.filter(t=>meets(t.box,box));
    // Olives are a grey-green, date palms a dark crown; woods and orchards the style's own.
    // In spring the orchards are in blossom.
@@ -300,6 +305,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
     ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod,extra.light,mpp));
    }
   }
+  // A mining town's workings on the slopes round it (cartovox-city-upland.js).
+  if(cache.mines===undefined)cache.mines=mineWorkings(extra.header,field,footprint,cache.fieldRoads);
+  if(cache.mines)ops.push(...mineOps(cache.mines,style,lod,box));
  }
 
  const land=footprint.filter(ring=>meets(boxOf(ring),box));

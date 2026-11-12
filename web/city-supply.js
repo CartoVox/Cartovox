@@ -58,7 +58,7 @@ const polygon=(id,kind,ring,properties={})=>({type:'Feature',id,geometry:{type:'
 /* ---- food and fields ------------------------------------------------------- */
 
 /** The kinds of countryside parcel that are farmed (a wood is not). */
-const FARMED=new Set(['strips','enclosure','allotments','orchard','pasture','vineyard','olive','paddy','palm']);
+const FARMED=new Set(['strips','enclosure','allotments','orchard','pasture','vineyard','olive','paddy','palm','terrace']);
 
 /**
  * The city's land budget and grain. Returns {land, food, fields, stores} where `land` is

@@ -238,7 +238,7 @@ export function blockGreenery(chunk){
 
 /* Smooth value noise from about -1 to 1 at lattice coordinates (u, v), the same anywhere
    it is asked for: smoothstep between hashed lattice values. */
-function smoothNoise(salt,u,v){
+export function smoothNoise(salt,u,v){
  const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,su=a*a*(3-2*a),sv=b*b*(3-2*b);
  const at=(p,q)=>(hash32(salt,p,q)&0xffff)/32768-1;
  const top=at(i,j)+(at(i+1,j)-at(i,j))*su,bottom=at(i,j+1)+(at(i+1,j+1)-at(i,j+1))*su;
@@ -382,7 +382,7 @@ export function fieldRoads(header,chunkOf=()=>null){
  * Within a cell or two of a line the answer is exact; further off it is within a few
  * per cent. Returns (x, y) → metres, or null with no segments.
  */
-function distanceField(lines,closed,extent,cell){
+export function distanceField(lines,closed,extent,cell){
  const segs=[];
  for(const pts of lines){
   const n=pts.length,m=closed?n:n-1;
@@ -455,7 +455,8 @@ function distanceField(lines,closed,extent,cell){
  * one): 'temperate' open strips, enclosures and pasture; 'mediterranean' vineyards and
  * olive groves among the strips; 'tropical' rice paddies in their bunds and plantations;
  * 'desert' irrigated gardens and palm groves; 'steppe' open strips and grazing, little
- * wood; 'cold' rough grazing round a few small fields.
+ * wood; 'cold' rough grazing round a few small fields, terraced where the ground slopes,
+ * as in the high mountains (uplandPlace).
  */
 export function farmingFor(header){
  const s=header?.recipe?.settlement||{},biome=String(s.biome||''),t=Number(s.temperature);
@@ -463,7 +464,7 @@ export function farmingFor(header){
  if(biome==='desert')return 'desert';
  if(biome==='tundra')return 'cold';
  if(biome==='steppe')return 'steppe';
- if(coldPlace(s))return 'cold';
+ if(coldPlace(s)||uplandPlace(s))return 'cold';
  if(Number.isFinite(t)&&t>=15)return 'mediterranean';
  return 'temperate';
 }
@@ -483,6 +484,22 @@ export function coldPlace(s){
  const t=Number(s?.temperature);
  return s?.biome==='tundra'||Number.isFinite(t)&&t<=COLD_MEAN_C||Number(s?.elevation)>=COLD_HEIGHT_M&&!(t>=WARM_MEAN_C);
 }
+
+/* The height (metres) from which a place in the mountains (biome 'mountain') is upland. */
+const UPLAND_M=1200;
+/**
+ * Whether a settlement stands high in the mountains: 1,200 m up in the mountains, or
+ * 1,600 m anywhere, unless it is warm. Its country is farmed as the cold's (rough
+ * grazing, a few small fields, terraces on the slopes) and the mountains rise round it
+ * (cartovox-city-upland.js). A mining camp at 1,500 m stood on a level plain among a
+ * lowland's strips and orchards.
+ */
+export function uplandPlace(s){
+ const t=Number(s?.temperature),h=Number(s?.elevation);
+ return !(t>=WARM_MEAN_C)&&(h>=COLD_HEIGHT_M||s?.biome==='mountain'&&h>=UPLAND_M);
+}
+/* Grades (rise over run) between which the cold country's fields are terraced. */
+const TERRACE_SLOPE=.06,TERRACE_MAX=.3;
 
 /* A field's use under a farming other than the temperate one, from a draw `u` of its own. */
 function farmedAs(kind,u,farming,slope){
@@ -508,6 +525,8 @@ function farmedAs(kind,u,farming,slope){
    if(kind==='strips'&&u<.4)return 'pasture';
    return kind;
   case 'cold':
+   // On a hillside the plough's fields are terraces, stepped along the slope.
+   if((kind==='strips'||kind==='enclosure'||kind==='allotments')&&slope>TERRACE_SLOPE&&slope<=TERRACE_MAX)return 'terrace';
    if(kind==='strips'&&u<.6)return 'pasture';
    if(kind==='orchard')return 'allotments';
    if(kind==='enclosure'&&u<.6)return 'pasture';
@@ -706,7 +725,9 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    :far?(u<.3?'enclosure':u<.58?'pasture':u<.85?'wood':'strips')
    :(u<.55?'strips':u<.78?'enclosure':u<.9?'pasture':'wood');
   if(slope>.3)continue;
-  if(slope>.16&&kind!=='wood')kind=u<.5?'wood':'pasture';
+  // The cold country terraces its slopes (farmedAs) rather than leaving them to grazing.
+  const terraced=farming==='cold'&&(kind==='strips'||kind==='enclosure'||kind==='allotments')&&slope<=TERRACE_MAX&&u<.55;
+  if(slope>.16&&kind!=='wood'&&!terraced)kind=u<.5?'wood':'pasture';
   // The last fields before open country fade into it, all the way: a field still a
   // fifth its own colour at the farmland's edge drew that edge, a square on a village's
   // small sheet, as a tint over the country. A wood there would stand out as a block of
@@ -748,9 +769,21 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    furrow=Math.atan2(gx,-gy);
   }
   if(frayed){
-   const colour=kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'?Math.floor(rnd()*4)
+   const colour=kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'||kind==='terrace'?Math.floor(rnd()*4)
     :kind==='pasture'||kind==='orchard'||kind==='olive'||kind==='palm'?4:2;
    for(const piece of frayed)plots.push({ring:piece.ring,box:ringBox(piece.ring),colour,angle:furrow,kind,fade:piece.fade,frayed:true});
+  }else if(kind==='terrace'){
+   // Terraces run along the hill, each a step below the last: the parcel cut across its
+   // side that lies nearer the fall line, so its pieces run along the contours.
+   const n=small?1:4+Math.floor(rnd()*4),e=12;
+   const g=[field.heightAt([centre[0]+e,centre[1]])-field.heightAt([centre[0]-e,centre[1]]),field.heightAt([centre[0],centre[1]+e])-field.heightAt([centre[0],centre[1]-e])];
+   const across=(p,q)=>Math.abs((q[0]-p[0])*g[0]+(q[1]-p[1])*g[1])/(Math.hypot(q[0]-p[0],q[1]-p[1])||1);
+   const [b0,b1,b2,b3]=across(c[0],c[1])>=across(c[0],c[3])?c:[c[1],c[2],c[3],c[0]];
+   for(let k=0;k<n;k++){
+    const s0=k/n,s1=(k+1)/n,P=(s,t)=>lerp(lerp(b0,b1,s),lerp(b3,b2,s),t);
+    const ring=[P(s0,0),P(s1,0),P(s1,1),P(s0,1)];
+    plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:furrow,kind,fade});
+   }
   }else if(kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'){
    // A small corner by the town is one strip or one garden plot, not a dozen slivers.
    // Paddies are a grid of level basins, each in its bund.

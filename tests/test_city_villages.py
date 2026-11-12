@@ -246,11 +246,12 @@ def test_a_mountain_place_is_grazed_round_a_few_fields():
     result = run("""
 const veg=await import('./web/cartovox-city-art-vegetation.js');
 const f=s=>veg.farmingFor({recipe:{settlement:s}});
-out([f({elevation:1800,temperature:4}),f({elevation:1800}),f({temperature:5}),f({temperature:6}),f({elevation:1800,temperature:13}),f({elevation:900,temperature:8})]);
+out([f({elevation:1800,temperature:4}),f({elevation:1800}),f({temperature:5}),f({temperature:6}),f({elevation:1800,temperature:13}),f({elevation:900,temperature:8}),f({elevation:1500,temperature:6,biome:'mountain'}),f({elevation:1500,temperature:6})]);
 """)
     # A mountain fortress at 1,800 m and 4 degrees was farmed in a lowland's strips and
     # orchards to its sheet's edge.
-    assert result == ['cold', 'cold', 'cold', 'temperate', 'temperate', 'temperate'], result
+    # A mining camp in the mountains at 1,500 m is upland too; 1,500 m elsewhere is not.
+    assert result == ['cold', 'cold', 'cold', 'temperate', 'temperate', 'temperate', 'cold', 'temperate'], result
 
 
 def test_a_walled_village_has_its_palisade_and_a_delta_its_islands():
@@ -317,3 +318,40 @@ out({mine:await wards(['silver','iron','lead']),farm:await wards(['grain','wool'
     assert result['mine']['wards'].get('smithy') == 2 and result['mine']['placed'] == 600, result
     assert 'smithy' not in result['farm']['wards'], result
 
+
+
+def test_a_mining_camp_stands_among_mountains_with_its_workings():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const upland=await import('./web/cartovox-city-upland.js');
+const make=goods=>city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:44,settlement:{name:'Silverdelve',population:600,goods,elevation:1500,temperature:6,biome:'mountain',roadBearings:[200]}}});
+const mine=await make(['silver','iron','lead']),farm=await make(['grain','wool']);
+const field=terrain.fieldFromDocument(mine.header.terrain,mine.terrainFiles.height,mine.terrainFiles.water);
+const foot=mine.header.plan.footprint,[ex,ey,ew,eh]=mine.header.frame.extent;
+const inside=p=>foot.some(r=>veg.pointInRing(p[0],p[1],r));
+const hs=[];for(let y=ey+20;y<ey+eh;y+=40)for(let x=ex+20;x<ex+ew;x+=40)hs.push({p:[x,y],h:field.heightAt([x,y]),in:inside([x,y])});
+const town=hs.filter(s=>s.in).map(s=>s.h),rim=hs.filter(s=>!s.in).map(s=>s.h);
+const roads=veg.fieldRoads(mine.header,id=>doc.decodeChunk(mine.chunks.get(id)));
+const works=upland.mineWorkings(mine.header,field,foot,roads);
+const land=veg.countryside(field,foot,mine.header.frame.extent,mine.header.seed,roads,veg.farmingFor(mine.header),0,true);
+const ffield=terrain.fieldFromDocument(farm.header.terrain,farm.terrainFiles.height,farm.terrainFiles.water);
+const crossing=works.tracks.filter(line=>line.some((p,i)=>i&&[.25,.5,.75].some(t=>inside([line[i-1][0]+(p[0]-line[i-1][0])*t,line[i-1][1]+(p[1]-line[i-1][1])*t])))).length;
+out({farming:veg.farmingFor(mine.header),townSpread:Math.max(...town)-Math.min(...town),rise:Math.max(...rim)-Math.min(...town),
+ sites:works.sites.map(s=>s.kind),yard:!!works.yard,mills:works.mills.map(m=>m.kind).sort(),tracks:works.tracks.length,crossing,
+ slopes:works.sites.map(s=>field.slopeAt(s.at)),terraces:land.plots.filter(p=>p.kind==='terrace').length,
+ placed:mine.header.population.placed,farmWorks:upland.mineWorkings(farm.header,ffield,farm.header.plan.footprint,[])});
+""", timeout=300)
+    # A mining camp at 1,500 m stood on a level plain among a lowland's strips, with no
+    # trace of its silver, iron and lead. Its own ground stays level (its plan is as it
+    # was); the mountains rise round it, farmed as upland, terraced on the slopes.
+    assert result['farming'] == 'cold' and result['placed'] == 600, result
+    assert result['townSpread'] < 2 and result['rise'] > 100, result
+    assert result['terraces'] > 0, result
+    # Adits in the hillsides near the town, each with its track, none across the town; an
+    # ore yard with a smelter for the iron and lead and a stamp mill for the silver.
+    assert len(result['sites']) >= 3 and 'adit' in result['sites'], result
+    assert all(s >= 0.1 for k, s in zip(result['sites'], result['slopes']) if k == 'adit'), result
+    assert result['yard'] and result['mills'] == ['smelter', 'stamp'], result
+    assert result['tracks'] == len(result['sites']) + 1 and result['crossing'] == 0, result
+    # A farming village of the same size has no workings.
+    assert result['farmWorks'] is None, result

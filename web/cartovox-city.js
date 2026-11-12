@@ -10,6 +10,7 @@
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
+import {uplandFlanks} from './cartovox-city-upland.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
 export const DEADLINE_MS=120000;
@@ -108,18 +109,23 @@ export async function moveShortfall(specs,fills,runner,eligible=()=>true){
 
 /* A blank town's ground given the height model its plan stood on (siteTerrain at the
    plan's own radius and archetype): its hill and the regional slope, laid on the flat
-   field in place. Level ground is left as it is. */
-function shapeGround(field,recipe,report){
+   field in place; and round a town high in the mountains, the mountain sides rising past
+   its edge (cartovox-city-upland.js uplandFlanks; not under a hilltop town's own hill).
+   Level ground is left as it is. */
+function shapeGround(field,recipe,report,footprint=[]){
  const radius=Number(report?.plan_radius_m);
- if(!(radius>0))return;
- const ground=siteTerrain(recipe,{radius,archetype:report.archetype,hillRadius:Math.max(60,radius*1.5)});
- if(!ground.hill_m&&!ground.tilt)return;
+ let ground=radius>0?siteTerrain(recipe,{radius,archetype:report.archetype,hillRadius:Math.max(60,radius*1.5)}):null;
+ if(ground&&!ground.hill_m&&!ground.tilt)ground=null;
+ const flanks=ground?.hill_m?null:uplandFlanks(recipe,footprint,field.water);
+ if(!ground&&!flanks)return;
  const {cols,rows,cellM,origin:[ox,oy]}=field;
  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
-  const i=r*cols+c,h=field.height[i]+ground.height([ox+(c+.5)*cellM,oy+(r+.5)*cellM])*10;
+  const p=[ox+(c+.5)*cellM,oy+(r+.5)*cellM];
+  const i=r*cols+c,h=field.height[i]+((ground?ground.height(p):0)+(flanks?flanks(p[0],p[1]):0))*10;
   field.height[i]=Math.max(-32768,Math.min(32767,Math.round(h)));
  }
- field.provenance=[{layer:'height',source:'model',basis:ground.basis.join('; ')}];
+ const basis=[...(ground?ground.basis:[]),...(flanks?['mountain sides rising round an upland town']:[])];
+ field.provenance=[{layer:'height',source:'model',basis:basis.join('; ')}];
  field.invalidate?.();
 }
 
@@ -155,7 +161,7 @@ export function assembleCity(plan,fills){
   // The hill a hilltop town was planned on, and the slope of its country, are the
   // sheet's ground too: before, a mountain town's streets wound up a hill the sheet drew
   // as a level plain.
-  shapeGround(terrain,recipe,fills[0]?.report);
+  shapeGround(terrain,recipe,fills[0]?.report,fills.flatMap(f=>f.outline||[f.footprint]).filter(r=>r?.length>=3));
  }
  const files=fieldToDocument(terrain);
  if(plan.terrainBase)files.meta.base='terrain/base.i16.gz';
