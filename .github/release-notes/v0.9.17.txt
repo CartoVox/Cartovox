@@ -3661,9 +3661,10 @@ This note grows as the work lands.
 - The full list, with what to do instead, is the Known limits page of the
   reference guide.
 - Zoom sharpening covers the ground maps, the political and culture maps,
-  and the planet's winds, currents, storms and ice. Illustrated sheets still
-  soften when zoomed far in. Where two pieces of finer ground meet, a small
-  river can occasionally end at the join.
+  the planet's winds, currents, storms and ice, and the cartographer's
+  styles. The soils, vegetation and natural-colour views and the Settlement
+  sheet stop gaining pixels at 2,048 across a window. Rarely, a wide filled
+  hollow that drains across a join leaves a step in the ground there.
 - On a continent map, the ground finer than its own cells is drawn, not
   simulated: a plain stays fairly smooth, and lake shores and coasts still
   follow the map's cells when zoomed very far in. Building Finer detail here
