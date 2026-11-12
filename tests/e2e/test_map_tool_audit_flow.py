@@ -172,7 +172,9 @@ def test_every_map_look_and_shallows_option_redraws_without_changing_simulation(
     _appearance(page)
     look = page.get_by_role('combobox', name='Map look', exact=True)
     options = look.locator('option').evaluate_all('nodes=>nodes.map(n=>n.value)')
-    assert len(options) == 16  # the Satellite look joined in 6215c1678
+    # The Satellite look joined in 6215c1678; Vintage atlas, Ink and wash,
+    # Modern minimal and Night atlas in ec5c65f1c.
+    assert len(options) == 20
     for value in options:
         look.select_option(value)
         _ready(page)
@@ -370,7 +372,8 @@ def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_hea
     page.mouse.up()
     box = card.bounding_box()
     assert box['x'] >= viewport['x'] + 7 and box['y'] + box['height'] <= viewport['y'] + viewport['height'] - 7
-    page.keyboard.press('Escape')
+    # One Escape puts the front tool panel, the cell inspector, away
+    # (8913a3286); the HD card stays for its own Leave button.
     grip.focus()
     page.keyboard.press('Escape')
     expect(inspector).to_be_hidden()
