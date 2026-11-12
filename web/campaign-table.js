@@ -414,6 +414,17 @@
        not found move on to the next session when it starts. Open for the
        session in play unless the game master folded it. */
     const prepFolded = new Map();
+    /* The board card a secret is about (a person, a threat, a scene): the
+       card lists its secrets, and the session sheet names it. */
+    function secretCardMarkup(row, sessionId) {
+      const cards = active()?.board?.cards || [];
+      if (!cards.length) return '';
+      return `<select class="campaign-secret-card" data-secret-card="${escapeHtml(row.id)}" data-secret-session="${sessionId}"
+          aria-label="${escapeHtml(t('Board card the secret “{text}” is about', {text: row.text}))}">
+        <option value="">${escapeHtml(t('No card'))}</option>${cards.map(card =>
+          `<option value="${escapeHtml(card.id)}"${card.id === row.card_id ? ' selected' : ''}>${escapeHtml(card.title)}</option>`).join('')}</select>`;
+    }
+
     function prepMarkup(session) {
       const id = escapeHtml(session.id);
       const secrets = session.secrets || [];
@@ -426,6 +437,7 @@
         <span class="campaign-session-label">${escapeHtml(t('Secrets and clues'))}</span>
         <ul class="campaign-secret-list">${secrets.map(row => `
           <li class="${row.found ? 'is-found' : ''}"><label><input type="checkbox" data-secret-found="${escapeHtml(row.id)}" data-secret-session="${id}"${row.found ? ' checked' : ''}> <span>${escapeHtml(row.text)}</span></label>
+            ${secretCardMarkup(row, id)}
             <button type="button" class="icon-btn" data-secret-remove="${escapeHtml(row.id)}" data-secret-session="${id}" aria-label="${escapeHtml(t('Remove the secret “{text}”', {text: row.text}))}">×</button></li>`).join('')}</ul>
         ${secrets.length < 20 ? `<div class="campaign-snapshot-capture">
           <input maxlength="240" data-secret-new="${id}" placeholder="${escapeHtml(t('A secret or clue the party may find'))}" aria-label="${escapeHtml(t('New secret or clue'))}">
@@ -446,7 +458,9 @@
         : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1})}*`, ''];
       lines.push(`## ${t('Strong start')}`, '', session.strong_start || t('Not written yet.'), '');
       lines.push(`## ${t('Secrets and clues')}`, '');
-      lines.push(...((session.secrets || []).length ? session.secrets.map(row => `- [${row.found ? 'x' : ' '}] ${row.text}`) : [t('None yet.')]), '');
+      const cardTitle = id => (current.board?.cards || []).find(card => card.id === id)?.title;
+      lines.push(...((session.secrets || []).length ? session.secrets.map(row => `- [${row.found ? 'x' : ' '}] ${row.text}`
+        + (cardTitle(row.card_id) ? ` *(${t('about {name}', {name: cardTitle(row.card_id)})})*` : '')) : [t('None yet.')]), '');
       const clocks = (current.board?.cards || []).filter(card => card.clock);
       if (clocks.length) {
         lines.push(`## ${t('Progress clocks')}`, '');
@@ -941,6 +955,12 @@
         if (found) {
           saveSecrets(current, found.dataset.secretSession, rows => rows.map(row => row.id === found.dataset.secretFound ? {...row, found: found.checked} : row),
             found.checked ? t('Secret found.') : t('Secret kept for later.'));
+          return;
+        }
+        const about = target.closest('[data-secret-card]');
+        if (about) {
+          saveSecrets(current, about.dataset.secretSession, rows => rows.map(row => row.id === about.dataset.secretCard ? {...row, card_id: about.value} : row),
+            about.value ? t('Secret linked to its card.') : t('Secret unlinked from its card.'));
           return;
         }
         if (target.closest('[data-secret-new]')) return;

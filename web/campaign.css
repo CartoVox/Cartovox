@@ -300,6 +300,10 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-secret-list label { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
 #app .campaign-secret-list input[type=checkbox] { width: auto; height: auto; margin-top: var(--space-1); }
 #app .campaign-secret-list li.is-found span { color: var(--ink-3); text-decoration: line-through; }
+/* The card a secret is about sits under it; the remove button stays beside it. */
+#app .campaign-secret-list li > .icon-btn { grid-column: 2; grid-row: 1; }
+#app .campaign-secret-list .campaign-secret-card { grid-column: 1 / -1; max-width: 100%; font-size: var(--text-xs); }
+#app .campaign-board-links li.is-found { color: var(--ink-3); text-decoration: line-through; }
 }
 
 /* A token out of supplies (campaign-table.js). */

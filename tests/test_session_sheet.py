@@ -101,3 +101,19 @@ def test_the_route_prints_the_sheet(world, tmp_path):
     refused = dispatch_world_export_route("/api/worlds/world_table/export/session-sheet",
                                           query={"format": ["docx"]}, worlds_root=str(tmp_path / "worlds"))
     assert isinstance(refused, JsonResponse) and refused.status == 400
+
+
+def test_a_secret_about_a_board_card_names_it_while_the_board_holds_it(world):
+    data = campaigns.load_campaigns(world)
+    current = data["campaigns"][0]
+    card = next(row for row in current["board"]["cards"] if row["title"] == "A plain note")
+    session = current["sessions"][-1]
+    secrets = [{**row, "card_id": card["id"]} if row["text"] == "The bell rings under water" else {**row, "card_id": "gone"}
+               for row in session["secrets"]]
+    data = campaigns.update_campaigns(world, {"action": "save_session", "session": {**session, "secrets": secrets}})
+    saved = data["campaigns"][0]["sessions"][-1]["secrets"]
+    # A card the board does not hold is dropped, not kept dangling.
+    assert [row["card_id"] for row in saved] == ["", card["id"]]
+    sheet = session_sheet.build(world, today=datetime.date(2026, 11, 11), randbelow=lambda n: 0)
+    assert sheet["session"]["secrets"][1]["card"] == "A plain note"
+    assert "- ☐ The bell rings under water *(about A plain note)*" in session_sheet.markdown(sheet)

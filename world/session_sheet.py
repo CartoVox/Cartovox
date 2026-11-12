@@ -77,6 +77,8 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
                        if token.get("supplies_days") is not None or token.get("water_days") is not None),
                       key=lambda row: (min(value for value in (row["days"], row["water"]) if value is not None),
                                        row["name"]))
+    # Each card's title, for the secrets that are about it.
+    cards = {card["id"]: card["title"] for card in (campaign.get("board") or {}).get("cards") or []}
     clocks = [{"title": card["title"], "clock": clock_text(card["clock"]),
                "filled": card["clock"]["filled"], "segments": card["clock"]["segments"],
                "ticks_at_session_end": bool(card["clock"].get("session_end"))}
@@ -101,7 +103,9 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
         "supplies": supplies, "clocks": clocks,
         "session": ({"number": session["number"], "title": session.get("title") or "",
                      "strong_start": session.get("strong_start") or "",
-                     "secrets": [{"text": row["text"], "found": row["found"]} for row in session.get("secrets") or []]}
+                     "secrets": [{"text": row["text"], "found": row["found"],
+                                  "card": cards.get(row.get("card_id") or "", "")}
+                                 for row in session.get("secrets") or []]}
                     if session else None),
         "rolled": rolled,
         "road": _road(campaign),
@@ -228,7 +232,7 @@ def markdown(sheet: Mapping[str, Any]) -> str:
     lines += ["", "## Secrets and clues", ""]
     hidden = [row for row in (session or {}).get("secrets") or [] if not row["found"]]
     if hidden:
-        lines += [f"- ☐ {row['text']}" for row in hidden]
+        lines += [f"- ☐ {row['text']}" + (f" *(about {row['card']})*" if row.get("card") else "") for row in hidden]
     else:
         lines.append("- None waiting to be found.")
     lines.append("")

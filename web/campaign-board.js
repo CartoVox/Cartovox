@@ -210,8 +210,16 @@
       if (focus) node('campaign-board-heading')?.focus?.();
     }
 
+    /* The session secrets that are about a card (world/campaign.py
+       ``card_id``), each with its session's number: the game master's own. */
+    function cardSecrets(card) {
+      return (active()?.sessions || []).flatMap(session => (session.secrets || [])
+        .filter(row => row.card_id === card.id).map(row => ({...row, session: session.number})));
+    }
+
     function cardMarkup(card, author) {
       const links = card.links?.length || 0;
+      const secrets = author ? cardSecrets(card).filter(row => !row.found).length : 0;
       const released = (card.links || []).filter(link => link.released).length;
       const facts = [kindLabel(CARD_KINDS, card.kind), card.date_label || (card.day == null ? '' : t('Day {day}', {day: card.day + 1}))].filter(Boolean);
       return `<li class="campaign-board-card is-${escapeHtml(card.kind)}${card.player_visible ? ' is-shown' : ' is-secret'}${editing === card.id ? ' is-editing' : ''}"
@@ -226,7 +234,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-clock-on" data-clock-tick="1" data-clock-card="${escapeHtml(card.id)}"
               aria-label="${escapeHtml(t('Advance the clock on {name}', {name: card.title}))}"${card.clock.filled >= card.clock.segments ? ' disabled' : ''}>+</button>` : ''}
         </span>` : ''}
-        ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? t('Shown to players') : t('GM only')}${links ? ` · ${links === 1 ? t('1 link') : t('{count} links', {count: links})}` : ''}</span>
+        ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? t('Shown to players') : t('GM only')}${links ? ` · ${links === 1 ? t('1 link') : t('{count} links', {count: links})}` : ''}${secrets ? ` · ${secrets === 1 ? t('1 secret to find') : t('{count} secrets to find', {count: secrets})}` : ''}</span>
           ${released ? `<span class="campaign-board-card-meta is-released">${released === 1 ? t('A linked place was not found when the world was rebuilt')
             : t('{count} linked places were not found when the world was rebuilt', {count: released})}</span>` : ''}` : ''}
       </li>`;
@@ -288,6 +296,16 @@
           ${realm}${every}</div>`;
     }
 
+    function secretsMarkup(card) {
+      const rows = cardSecrets(card);
+      return `<section class="campaign-board-links" aria-label="${escapeHtml(t('Secrets and clues about this card'))}">
+          <span class="eyebrow">${escapeHtml(t('Secrets and clues'))}</span>
+          ${rows.length ? `<ul>${rows.map(row => `<li class="${row.found ? 'is-found' : ''}">${escapeHtml(row.text)}
+            <span class="campaign-board-card-meta">${escapeHtml(t('Session {number}', {number: row.session}))} · ${escapeHtml(row.found ? t('found') : t('not found yet'))}</span></li>`).join('')}</ul>`
+            : `<p class="side-note" data-keep-note>${escapeHtml(t('No session secret is about this card yet: choose it beside a secret in a session’s Prep.'))}</p>`}
+        </section>`;
+    }
+
     function editorMarkup(card, current, author) {
       if (!author) {
         return `<div class="campaign-board-editor-head"><strong>${escapeHtml(card.title)}</strong>
@@ -328,6 +346,7 @@
           ${driverMarkup(card.clock)}` : ''}
         <label class="travel-field"><span data-i18n="Notes">Notes</span>
           <textarea rows="7" maxlength="8000" data-card-field="body" placeholder="Plain text or Markdown. Players read it only if they see the card." data-i18n-attrs="placeholder">${escapeHtml(card.body || '')}</textarea></label>
+        ${secretsMarkup(card)}
         <section class="campaign-board-links" aria-label="Linked things" data-i18n-attrs="aria-label">
           <span class="eyebrow" data-i18n="Linked">Linked</span>
           ${card.links?.length ? `<ul>${card.links.map(linkMarkup).join('')}</ul>` : '<p class="side-note" data-keep-note data-i18n="Nothing linked yet.">Nothing linked yet.</p>'}

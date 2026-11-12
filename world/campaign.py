@@ -454,7 +454,9 @@ def _normalise_secret(value: Mapping[str, Any]) -> Dict[str, Any]:
     if not text:
         raise ValueError("A secret needs its sentence")
     return {"id": _text(value.get("id"), 80) or _identifier("secret"), "text": text,
-            "found": value.get("found") is True}
+            "found": value.get("found") is True,
+            # The board card (a person, a threat, a scene) it is about; "" for none.
+            "card_id": _text(value.get("card_id"), 80)}
 
 
 def _normalise_region_table(value: Any) -> Dict[str, Any] | None:
@@ -1005,6 +1007,11 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             report = {"chronicle": write_chronicle(world_dir, campaign)}
         elif action == "save_session":
             session = _normalise_session(command.get("session") or {})
+            # A secret keeps its card only while the board holds that card.
+            cards = {card["id"] for card in (campaign.get("board") or {}).get("cards") or []}
+            for secret in session["secrets"]:
+                if secret["card_id"] not in cards:
+                    secret["card_id"] = ""
             campaign["sessions"] = [session if row["id"] == session["id"] else row
                                     for row in campaign["sessions"]]
         elif action == "delete_session":
