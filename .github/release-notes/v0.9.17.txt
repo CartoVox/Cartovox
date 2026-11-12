@@ -2358,6 +2358,46 @@ This note grows as the work lands.
 - The Lenses menu has Adverbs: every -ly adverb in the chapter is tinted
   where it stands, so a revision pass can weigh each one (adjectives such as
   "lovely" are left alone).
+- Checks now notice look-alike place names too, such as Kaelmor and Kaelmorn
+  or Varrow and Varrin, among the places the book names or sets its scenes
+  in, and point at the scene where the second of them first appears. Two
+  names of one place never count against each other.
+- Insights has a full word list, Every word: each word the chapter, book or
+  series uses, with how often, per 1,000 words, in how many chapters and a
+  small bar for each chapter. Find letters, sort by most or least used, A to
+  Z or spread, count in one chapter, leave common words out, and export the
+  whole list as a spreadsheet (CSV) with a column per chapter. It lists a
+  200,000-word book in a moment.
+- Characters have arcs: on a character's page in the World panel, add what
+  they want, what they need, their turning points and where they stand, each
+  at the open chapter and tied to one of its scenes, and see how they stand
+  at the chapter you are in. The Outline's new Arcs view lays every
+  character's arc across the chapters, a click on a beat opening its scene,
+  and Checks point out a beat with no scene and an arc that stops well
+  before the end of the book while the character is still in it.
+- Write can suggest names from the world's own tongues: right-click a
+  selected name or a placeholder such as TK in the chapter and choose
+  Suggest a name in its place, or press Suggest a name on a character's page
+  in the World panel. Pick a person, family, place, river, inn or ship,
+  spoken by any tongue or by a realm's people (a character's own tongue or
+  realm is chosen for you), each name with how it is said and what it means;
+  More names draws another batch. A name the world or the book already holds
+  is never offered, and a picked name goes in place of the selected words,
+  is copied, or becomes a new character page.
+- Print / PDF can be set up for a printer: Style's Page and export has Bleed
+  (3 mm, or ⅛ inch as US printers ask) and Crop marks. The printed sheet
+  grows by the bleed on every side with the text block exactly where it was,
+  crop marks sit in each corner outside the bleed, and Read outlines the
+  bleed beyond each page and draws the safe area inside it. The Paperback
+  preset and saved presets keep both settings.
+- Chapters can open with a picture: the Plan tab's Heading picture puts a
+  picture above the chapter's title, and Part picture one above the title of
+  the Part it opens, chosen from the book's research shelf or the world's
+  maps, plates and arms, or uploaded on the spot. Read, Print / PDF, EPUB,
+  Word and the web page print it centred over the title at a sensible size,
+  and a picture taken off the shelf is simply left out.
+- Fixed: saving a chapter's plan after reopening it could clear the Part it
+  opens, because the opened chapter did not say which Part that was.
 
 ## Campaigns and the tabletop
 
