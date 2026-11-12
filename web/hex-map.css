@@ -44,3 +44,16 @@
 }
 .hexmap-preview.is-working img { opacity: 0.55; }
 }
+
+/* The hexcrawl's Download list names its longest choice (the A4 or Letter
+   poster) in full, so it takes a row of its own under the width and region,
+   where its chosen download is never cut by the dialog's edge. */
+@media (min-width: 621px) {
+@layer components {
+#hexcrawl-modal .atlas-pdf-fields:has(#hexcrawl-format) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#hexcrawl-modal label:has(#hexcrawl-format) { grid-column: 1 / -1; }
+}
+}
+@layer components {
+#hexcrawl-modal .atlas-pdf-fields:has(#hexcrawl-format) select { width: 100%; min-width: 0; }
+}
