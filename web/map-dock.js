@@ -618,8 +618,12 @@
       // Bottom right, on its own: the readout keeps the bottom left (a
       // tester asked for zoom and Focus at the right).
       hud.appendChild(corner);
+      // Status messages rise above the corner and the bar rather than
+      // cover them (interaction-state.js).
+      corner.dataset.noticesClear = '';
       dock = make('div', 'map-dock');
       dock.id = 'map-dock';
+      dock.dataset.noticesClear = '';
       dock.setAttribute('role', 'group');
       named(dock, 'Map toolbar');
       grip = make('button', 'map-dock-grip');
@@ -630,12 +634,15 @@
       grip.title = t('Drag to move; double-click to return');
       const row = make('div', 'map-dock-actions');
       dock.append(grip, row);
-      // The resolution line: its own quiet readout at the top right.
+      // The resolution line: its own quiet readout at the top right. It
+      // stands before the map in the document so its "What this means"
+      // comes in reading order, not as the page's last Tab stop.
       resolution = make('div', 'map-dock-resolution');
       resolution.id = 'map-dock-resolution';
       const badge = el('map-resolution-badge');
       if (badge) resolution.appendChild(badge);
-      host.appendChild(resolution);
+      const mapCanvas = el('map-container');
+      host.insertBefore(resolution, mapCanvas?.parentElement === host ? mapCanvas : hud);
       const exportGroup = el('btn-export-dropdown')?.closest('.dropdown-container');
       let viewPanel;
       // The trigger already says Map appearance; the popover repeats no title.

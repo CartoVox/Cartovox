@@ -274,6 +274,25 @@
     return host;
   }
 
+  /* Messages stand at the window's bottom right, where the map's own bar
+     and its zoom corner can stand too (map-dock.js marks them
+     data-notices-clear): a message that would cover one rises above it. */
+  const NOTICE_GAP = 8;
+  function clearOfMapBars(doc, host) {
+    const win = doc.defaultView;
+    if (!win?.getComputedStyle) return;
+    host.style.removeProperty('bottom');
+    const column = host.getBoundingClientRect();
+    const resting = parseFloat(win.getComputedStyle(host).bottom) || 0;
+    let lift = 0;
+    doc.querySelectorAll('[data-notices-clear]').forEach(part => {
+      const box = part.getBoundingClientRect();
+      if (!box.width || !box.height || box.right <= column.left || box.left >= column.right) return;
+      lift = Math.max(lift, Math.ceil(win.innerHeight - box.top) + NOTICE_GAP);
+    });
+    if (lift > resting) host.style.bottom = `${lift}px`;
+  }
+
   /* What the app has said this session, newest last: a message that faded
      before it was read can be read again (the palette's "Messages from this
      session"). Kept in memory only; nothing about it outlives the window. */
@@ -300,6 +319,7 @@
       + `<button type="button" aria-label="${escapeHtml(t('Dismiss status message'))}">${escapeHtml(t('Dismiss'))}</button>`;
     row.querySelector('button')?.addEventListener('click', () => row.remove());
     host.appendChild(row);
+    clearOfMapBars(doc, host);
     noticeLog.push({
       kind: state.kind, label: t(state.label), at: Date.now(),
       title: state.title ? said(state.title) : '',
