@@ -141,6 +141,11 @@
     'style_realms', 'style_ink', 'style_grimdark', 'style_imhof'];
   // A style's sheet is drawn again once it is magnified this much.
   const STYLE_MAGNIFIED = 1.25;
+  // A style's window is drawn whole up to the server's widest plate
+  // (world/downscale.py MAX_DRAWN_WIDTH, studio_routes ``_sharpened_style``):
+  // capped at 2,048 pixels, at 6x on a Retina screen it had half a pixel
+  // for each of the screen's.
+  const STYLE_MAX_PIXELS = 4096;
   // The views that follow the World map's Rivers switch, as their tiles do.
   const SWITCHED_RIVERS = ['relief', 'biomes'];
   // The choices a plate follows, read off its map's picture URL: the
@@ -480,7 +485,7 @@
       const parted = !lens && VIEWS.includes(view.id) && wanted > MAX_PIXELS;
       const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
-        : tilePixels(screen, dpr);
+        : tilePixels(screen, dpr, styled ? STYLE_MAX_PIXELS : MAX_PIXELS);
       if (!pixels) return { reason: 'coarse' };
       const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
