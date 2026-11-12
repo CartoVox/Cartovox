@@ -9124,6 +9124,7 @@
     "Ice and snow": "Glace et neige",
     "Ice cap": "Calotte glaciaire",
     "Ice cap: no month rises above freezing.": "Calotte glaciaire : aucun mois ne dépasse le point de congélation.",
+    "Ice caps now start where the warmest season stays below 0 °C, Köppen's ice-cap line, on lowlands too.": "Les calottes glaciaires commencent désormais là où la saison la plus chaude reste sous 0 °C, la limite de Köppen, en plaine aussi.",
     "Ice cover": "Couverture de glace",
     "Ice cover is emergent": "La couverture de glace est émergente",
     "Ice covers {realized}% versus a {target}% target.": "La glace couvre {realized}% pour une cible de {target}%.",

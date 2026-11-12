@@ -9124,6 +9124,7 @@
     "Ice and snow": "Lód i śnieg",
     "Ice cap": "Czapa lodowa",
     "Ice cap: no month rises above freezing.": "Czapa lodowa: w żadnym miesiącu temperatura nie przekracza zera.",
+    "Ice caps now start where the warmest season stays below 0 °C, Köppen's ice-cap line, on lowlands too.": "Czapy lodowe zaczynają się teraz tam, gdzie najcieplejsza pora roku pozostaje poniżej 0 °C, na granicy Köppena, także na nizinach.",
     "Ice cover": "Pokrywa lodowa",
     "Ice cover is emergent": "Pokrycie lodem wyłania się samo",
     "Ice covers {realized}% versus a {target}% target.": "Lód pokrywa {realized}% przy celu {target}%.",
