@@ -97,6 +97,21 @@ def test_a_disc_maps_job_card_says_it_is_the_disc():
         'world_a', 1, 'balanced', 'start', 'render', kind='generation'))
 
 
+def test_a_disc_maps_job_is_the_disc_from_its_launch():
+    # Queued or just started, before its runner has said a word, the card
+    # already names the disc, never "Region map".
+    registry = _registry()
+    release = threading.Event()
+    body, status = _launch(registry, 'world_disc', lambda handle: release.wait(5),
+                           kind='region_map', subject='disc')
+    try:
+        assert status == 200, body
+        assert registry.jobs['world_disc']['subject'] == 'disc'
+        assert jobs.job_card('world_disc', registry.jobs['world_disc'])['subject'] == 'disc'
+    finally:
+        release.set()
+
+
 def _launch(registry, world_id, runner, **overrides):
     spec = JobLaunch(
         world_id=world_id, seed=1, preset="balanced",

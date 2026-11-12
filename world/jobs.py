@@ -587,6 +587,10 @@ class JobLaunch:
     world_conflict: dict[str, Any] = field(default_factory=lambda: {
         "error": "This world already has an active job"})
     started_response: dict[str, Any] = field(default_factory=dict)
+    #: What the job makes, where its kind alone does not say: a disc world's
+    #: map build is "disc", so its card names the disc from the moment it is
+    #: queued (web/job-presentation.js).
+    subject: str | None = None
 
 
 class JobHandle:
@@ -1194,6 +1198,8 @@ class JobRegistry:
                 spec.first_step, cancellable=spec.cancellable,
                 kind=spec.kind, memory_class=spec.memory_class)
             job["memory"] = memory_budget(spec.memory_estimate_bytes)
+            if spec.subject:
+                job["subject"] = spec.subject
             self.jobs[spec.world_id] = job
             checkpoint = Checkpoint(spec.world_id, spec.kind, spec.world_dir)
             self._checkpoints[spec.world_id] = checkpoint

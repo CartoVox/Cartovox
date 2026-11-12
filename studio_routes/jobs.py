@@ -482,6 +482,7 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
     from world import region_generation as rg
     from world import region_maps as rm
     from world.continents import ContinentsUnavailable
+    from world.disc_worlds import disc_of
     base = str(body.get("from") or "standard")
     window = body.get("window")
     try:
@@ -535,6 +536,7 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
         first_step=Text("Reading the world for the finer detail…"),
         runner=lambda handle: rg.run_job(handle, world_dir, rid, level, window=window_km),
         kind="region_map", cancellable=True,
+        subject="disc" if disc_of(world_dir) is not None else "region",
         # Writes only under regions/, and its build record says how far it got.
         world_dir=None,
         memory_estimate_bytes=int(estimate["peak_bytes"]),
@@ -568,7 +570,7 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
         first_step=(Text("Reading the world for the disc map…") if subject == "disc"
                     else Text("Reading the world for the region map…")),
         runner=lambda handle: run_job(handle, world_dir, rid, level, peoples=settle),
-        kind="region_map", cancellable=True,
+        kind="region_map", cancellable=True, subject=subject,
         # No checkpoint in the world's folder: a region map writes only
         # under regions/, and its build record says how far it got.
         world_dir=None,
