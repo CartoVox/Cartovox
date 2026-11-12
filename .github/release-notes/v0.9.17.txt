@@ -2215,6 +2215,9 @@ This note grows as the work lands.
   never "Region map" or the Tools' continents and regions.
 - The welcome tour's last panel now shows Bjornowold, the example world it
   offers to build, instead of a plate from another world.
+- In the city builder, a town whose manor or trade yard takes only the end
+  of its block no longer leaves a few houses standing behind it with no
+  street to reach them.
 
 ## Writing, lore and history
 
