@@ -830,17 +830,37 @@
     if (!node || !view) return;
     const box = scrollParent(node, view);
     if (box) {
-      const boxRect = box.getBoundingClientRect();
-      const inset = stickyInset(box, view);
-      const top = revealScrollTop({
-        scrollTop: box.scrollTop, boxTop: boxRect.top + inset, boxHeight: box.clientHeight - inset,
-        targetTop: node.getBoundingClientRect().top,
-      });
-      if (top !== null) {
+      const bring = () => {
+        const boxRect = box.getBoundingClientRect();
+        const inset = stickyInset(box, view);
+        const top = revealScrollTop({
+          scrollTop: box.scrollTop, boxTop: boxRect.top + inset, boxHeight: box.clientHeight - inset,
+          targetTop: node.getBoundingClientRect().top,
+        });
+        if (top === null) return;
         const reduced = node.ownerDocument?.documentElement?.getAttribute?.('data-motion') === 'reduced'
           || Boolean(view.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
         if (typeof box.scrollTo === 'function') box.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
         else box.scrollTop = top;
+      };
+      bring();
+      // What sits above the node can still be redrawing as it arrives (the
+      // Write panel's character facts open for the page just chosen), which
+      // slid the title back under the panel's bar. For a moment the node is
+      // followed when its place in the box moves; the author's own
+      // scrolling never moves it, so that is left alone.
+      if (typeof view.ResizeObserver === 'function') {
+        const place = () => node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+        let last = place();
+        const watch = new view.ResizeObserver(() => {
+          if (!node.isConnected) { watch.disconnect(); return; }
+          const now = place();
+          if (Math.abs(now - last) < 1) return;
+          last = now;
+          bring();
+        });
+        for (const child of box.children || []) watch.observe(child);
+        view.setTimeout?.(() => watch.disconnect(), 1000);
       }
     }
     if (focus && typeof node.focus === 'function') {
