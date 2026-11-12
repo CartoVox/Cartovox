@@ -460,8 +460,15 @@
       }
       for (const button of host_.querySelectorAll('.create-region-step')) {
         const go = button.dataset.regionGo;
+        // A disc is fully described by its defaults, so its next step is
+        // open from the start and does what Make the disc does: that button
+        // sits below the fold of a laptop window, and the step bar's "Your
+        // disc" stood greyed out above it.
+        const disc = host_.dataset.regionShape === 'disc';
+        const discNext = disc && (go === 'candidates'
+          || (go === 'build' && candidates?.candidates?.length));
         button.disabled = !(go === 'describe' || (go === 'candidates' && (candidates || host))
-          || (go === 'build' && chosen));
+          || discNext || (go === 'build' && chosen));
         if (go === step) button.setAttribute('aria-current', 'step');
         else button.removeAttribute('aria-current');
       }
@@ -784,7 +791,7 @@
       if (shape() === 'disc') {
         const row = (candidates.candidates || [])[0];
         el('region-candidates-note').textContent = row
-          ? t('A disc {size} km across, laid flat from its globe. Build it, or ask for another disc.', { size: discSize() })
+          ? t('A disc {size} km across, laid flat from its globe. Choose it to build it, or ask for another disc.', { size: discSize() })
           : t('The disc could not be read from its globe.');
         list.innerHTML = row ? `<li><button type="button" class="region-candidate" data-region-candidate="0" aria-pressed="false">
           <img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The disc'))}">
@@ -983,6 +990,15 @@
 
     function onClick(event) {
       const go = event.target.closest?.('[data-region-go]');
+      if (go && !go.disabled && go.dataset.regionGo === 'candidates' && !(candidates || host)) {
+        find();
+        return;
+      }
+      // A disc has the one candidate: Build takes it.
+      if (go && !go.disabled && go.dataset.regionGo === 'build' && !chosen) {
+        choose(0);
+        return;
+      }
       if (go && !go.disabled) { show(go.dataset.regionGo); return; }
       const card = event.target.closest?.('[data-region-candidate]');
       if (card) { choose(Number(card.dataset.regionCandidate)); return; }

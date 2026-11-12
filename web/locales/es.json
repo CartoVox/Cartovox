@@ -604,6 +604,7 @@
     "A disc {size} km across": "Un disco de {size} km de diámetro",
     "A disc {size} km across, drawn flat from its hub · {cell} km cells · 1 : {ratio} at 300 dpi": "Un disco de {size} km de diámetro, dibujado plano desde su centro · celdas de {cell} km · 1 : {ratio} a 300 ppp",
     "A disc {size} km across, laid flat from its globe. Build it, or ask for another disc.": "Un disco de {size} km de diámetro, extendido plano desde su globo. Constrúyelo o pide otro disco.",
+    "A disc {size} km across, laid flat from its globe. Choose it to build it, or ask for another disc.": "Un disco de {size} km de diámetro, extendido plano desde su globo. Elígelo para construirlo o pide otro disco.",
     "A disc's hub draws like the rest of it: smoothed coasts and ranges, round small lakes and salt flats.": "El centro de un disco se dibuja como el resto: costas y cordilleras suavizadas, lagos pequeños y salares redondos.",
     "A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.": "Los mapas y exportaciones grandes propios de un disco están en Exportar de su mapa, junto a Cuadrícula, y sus láminas en Atlas.",
     "A distance reference using this world's radius, true at the sheet's centre latitude.": "Una referencia de distancia con el radio de este mundo, exacta en la latitud central de la hoja.",

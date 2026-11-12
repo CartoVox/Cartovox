@@ -604,6 +604,7 @@
     "A disc {size} km across": "Eine Scheibe von {size} km Durchmesser",
     "A disc {size} km across, drawn flat from its hub · {cell} km cells · 1 : {ratio} at 300 dpi": "Eine Scheibe von {size} km Durchmesser, flach von ihrer Nabe aus gezeichnet · Zellen von {cell} km · 1 : {ratio} bei 300 dpi",
     "A disc {size} km across, laid flat from its globe. Build it, or ask for another disc.": "Eine Scheibe von {size} km Durchmesser, flach von ihrem Globus ausgelegt. Baue sie oder verlange eine andere Scheibe.",
+    "A disc {size} km across, laid flat from its globe. Choose it to build it, or ask for another disc.": "Eine Scheibe von {size} km Durchmesser, flach von ihrem Globus ausgelegt. Wähle sie, um sie zu bauen, oder verlange eine andere Scheibe.",
     "A disc's hub draws like the rest of it: smoothed coasts and ranges, round small lakes and salt flats.": "Die Nabe einer Scheibe wird wie der Rest gezeichnet: geglättete Küsten und Gebirge, runde kleine Seen und Salzpfannen.",
     "A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.": "Die eigenen Karten und großen Exporte einer Scheibe findest du unter „Exportieren“ ihrer Karte neben „Raster“, ihre Tafeln im Atlas.",
     "A distance reference using this world's radius, true at the sheet's centre latitude.": "Ein Entfernungsmaß nach dem Radius dieser Welt, gültig auf der mittleren Breite des Blatts.",

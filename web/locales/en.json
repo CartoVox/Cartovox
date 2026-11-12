@@ -604,6 +604,7 @@
     "A disc {size} km across": "A disc {size} km across",
     "A disc {size} km across, drawn flat from its hub · {cell} km cells · 1 : {ratio} at 300 dpi": "A disc {size} km across, drawn flat from its hub · {cell} km cells · 1 : {ratio} at 300 dpi",
     "A disc {size} km across, laid flat from its globe. Build it, or ask for another disc.": "A disc {size} km across, laid flat from its globe. Build it, or ask for another disc.",
+    "A disc {size} km across, laid flat from its globe. Choose it to build it, or ask for another disc.": "A disc {size} km across, laid flat from its globe. Choose it to build it, or ask for another disc.",
     "A disc's hub draws like the rest of it: smoothed coasts and ranges, round small lakes and salt flats.": "A disc's hub draws like the rest of it: smoothed coasts and ranges, round small lakes and salt flats.",
     "A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.": "A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.",
     "A distance reference using this world's radius, true at the sheet's centre latitude.": "A distance reference using this world's radius, true at the sheet's centre latitude.",
