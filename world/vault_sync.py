@@ -982,6 +982,28 @@ def _note_sections(lines: List[str]) -> List[Tuple[str, int, int]]:
     return [row for row in rows if row[0] != KEPT_HEADING[3:]]
 
 
+#: The line of inline tags under a note's heading (world/codex.py
+#: ``note_tags_line``).
+_NOTE_TAGS = re.compile(r"^Tags:((?:[ \t]+#[^\s#]+)*)[ \t]*$")
+
+
+def _note_tags(text: str) -> Tuple[Optional[List[str]], str]:
+    """A note section's tags line, read off its text: ``(tags, the rest)``;
+    ``(None, text)`` when the section opens with no tags line."""
+    head, _, rest = text.partition("\n")
+    match = _NOTE_TAGS.match(head.strip())
+    if not match:
+        return None, text
+    from .lore_scope import clean_tags
+    tags: List[str] = []
+    for word in match.group(1).split():
+        try:
+            tags += [tag for tag in clean_tags([word]) if tag.casefold() not in {kept.casefold() for kept in tags}]
+        except ValueError:
+            continue  # a tag Obsidian would not read (#1999) is no tag here either
+    return tags, rest.strip("\n").strip()
+
+
 def _note_order(lore: dict) -> List[Tuple[str, str, bool]]:
     """``(slug, title, is a question)`` for each note as ``Author_Notes.md``
     draws them (world/codex.py ``_write_author_notes``)."""
@@ -1041,14 +1063,21 @@ def plan_notes(a: List[str], b: List[str], lore: dict) -> Tuple[List[dict], set,
         left_b.remove(j)
 
     def body(text: str) -> str:
+        text = _note_tags(text)[1]
         return "" if text.strip() == UNANSWERED else text
 
+    meta = lore.get("author_note_meta") or {}
     changes = []
     taken = set(notes) | {row[0] for row in order}
     for i, j in sorted(pairs.items()):
         slug = slugs[i]
         (was_title, was), (title, now) = base[i], written[j]
-        if slug is None or (_normal(body(was)) == _normal(body(now)) and title == was_title):
+        # A tags line edited in the vault is the note's tags; one the page
+        # left as it was, or took away, leaves them as they are.
+        tags = _note_tags(now)[0]
+        retagged = (slug is not None and tags is not None and body(now).strip()
+                    and tags != list((meta.get(slug[0]) or {}).get("tags") or []))
+        if slug is None or (_normal(body(was)) == _normal(body(now)) and title == was_title and not retagged):
             continue
         key, _, question = slug
         if not body(now).strip():
@@ -1061,15 +1090,17 @@ def plan_notes(a: List[str], b: List[str], lore: dict) -> Tuple[List[dict], set,
         heading = not question and (re.match(r"^\s*#{1,6}\s", original) or title != derived)
         changes.append({"kind": "note", "bucket": "notes", "key": key,
                         "new": f"# {title}\n\n{body(now)}" if heading else body(now),
-                        "label": f"Author's note: {title if not question else was_title}"})
+                        "label": f"Author's note: {title if not question else was_title}",
+                        **({"tags": tags} if retagged else {})})
     for j in left_b:
         title, now = written[j]
         if body(now).strip():
             key = _note_slug(title, taken)
             taken.add(key)
+            tags = _note_tags(now)[0]
             changes.append({"kind": "note", "bucket": "notes", "key": key,
                             "new": f"# {title}\n\n{body(now)}",
-                            "label": f"New author's note: {title}"})
+                            "label": f"New author's note: {title}", **({"tags": tags} if tags else {})})
     for i in left_a:
         if slugs[i] and slugs[i][0] in notes:
             changes.append({"kind": "note", "bucket": "notes", "key": slugs[i][0], "new": None,
@@ -1659,6 +1690,11 @@ def _set_override(overrides: dict, change: dict) -> None:
             overrides.setdefault("notes", {}).pop(key, None)
         else:
             overrides.setdefault("notes", {})[key] = value
+        if value is not None and "tags" in change:
+            meta = overrides.setdefault("note_meta", {})
+            if not isinstance(meta.get(key), dict):
+                meta[key] = {}
+            meta[key]["tags"] = list(change["tags"])
     elif bucket == "trade":
         overrides.setdefault("trade", {})[field] = value
     elif bucket == "timeline":

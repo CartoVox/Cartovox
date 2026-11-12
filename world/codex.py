@@ -346,7 +346,7 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
 
     # 12. Author's own notes, if the override layer carries any.
     _write_author_notes(generated_dir, lore.get("author_notes") or {},
-                        lore.get("author_questions") or [])
+                        lore.get("author_questions") or [], lore.get("author_note_meta") or {})
 
     # 13. Novel scaffold — a starting point for the book series — and the
     #     author's own continuity log beside the generated namespace.
@@ -2280,8 +2280,22 @@ def _note_body(markdown: str) -> str:
     return "\n".join(rows)
 
 
-def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = None):
+def note_tags_line(tags: list) -> str:
+    """The line under a note's heading on ``Author_Notes.md`` that gives its
+    tags as Obsidian reads them inline (world/vault_sync.py reads it back)."""
+    return "Tags: " + " ".join(f"#{tag}" for tag in tags)
+
+
+def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = None,
+                        meta: dict | None = None):
+    """``Author_Notes.md``: a section per note. A note's tags are a line of
+    inline tags under its heading, so Obsidian's tag search finds the note
+    itself, and every note's tags are the page's ``tags`` property too."""
+    meta = meta or {}
+    tags_of = {slug: list((meta.get(slug) or {}).get("tags") or []) for slug in notes}
+    every = list(dict.fromkeys(tag for slug in notes for tag in tags_of[slug]))
     lines = [
+        *properties_lines({"tags": every}),
         "# Author's Notes",
         "",
         "> Decisions written by the author, kept with the world through regeneration.",
@@ -2298,6 +2312,8 @@ def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = No
             md = md[first.end():].lstrip()
         lines.append(f"## {title}")
         lines.append("")
+        if tags_of.get(slug):
+            lines.extend([note_tags_line(tags_of[slug]), ""])
         lines.append(_note_body(md) if slug in notes else "*Unanswered — this decision is yours.*")
         lines.append("")
     with _page(os.path.join(codex_dir, "Author_Notes.md")) as f:

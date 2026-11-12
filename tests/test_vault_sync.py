@@ -578,6 +578,35 @@ def test_author_notes_written_in_obsidian_become_the_notes(tmp_path):
     assert "harbour-law" in get_lore_overrides(str(world))["notes"]
 
 
+def test_a_written_notes_tags_reach_obsidian_and_come_back_from_it(tmp_path):
+    world = _world(tmp_path)
+    overrides = get_lore_overrides(str(world))
+    overrides["notes"] = {"magic": "# Magic\n\nIt costs memory.", "tides": "The tides are late."}
+    overrides["note_meta"] = {"magic": {"tags": ["lore/magic", "cost"]}}
+    save_lore_overrides(str(world), overrides)
+    reapply_to_world(str(world))
+    vault = _unzip(pack_codex_vault(str(world), str(tmp_path / "vault.zip")), tmp_path / "unzipped")
+    page = vault / "_generated" / "Author_Notes.md"
+    text = page.read_text()
+    # The page's tags property, and each note's own tags inline under its heading.
+    assert text.startswith('---\ntags:\n  - "lore/magic"\n  - "cost"\n---\n# Author\'s Notes')
+    assert "## Magic\n\nTags: #lore/magic #cost\n\nIt costs memory." in text
+    assert "## Tides\n\nThe tides are late." in text
+    # Left as it was, the page brings nothing back.
+    review = vault_sync.prepare(str(world), {"archive": _zip(vault)})
+    assert [row for row in review["items"] if row["status"] != "missing"] == []
+    # A tag changed in Obsidian is the note's tags; its text stays its own.
+    _edit(page, "Tags: #lore/magic #cost", "Tags: #lore/magic #price")
+    body = {"archive": _zip(vault)}
+    review = vault_sync.prepare(str(world), body)
+    item = next(row for row in review["items"] if row["path"] == "_generated/Author_Notes.md")
+    assert [change["label"] for change in item["changes"]] == ["Author's note: Magic"]
+    vault_sync.apply(str(world), {**body, "token": review["token"]})
+    saved = get_lore_overrides(str(world))
+    assert saved["notes"]["magic"] == "# Magic\n\nIt costs memory."
+    assert saved["note_meta"]["magic"]["tags"] == ["lore/magic", "price"]
+
+
 def test_a_link_to_an_imported_alias_resolves_in_the_review_and_the_codex(tmp_path):
     from world import lore_import
     world = _world(tmp_path)
