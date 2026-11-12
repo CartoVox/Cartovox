@@ -8501,7 +8501,9 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
      ignore the stage's order and put the panel above the map. */
   #tab-chronicle .chronicle-layout { display: flex; flex-direction: column; }
   #tab-chronicle .chronicle-layout > * { flex: none; }
-  .chronicle-head .chronicle-playback-controls { width: 100%; justify-content: space-between; }
+  /* Undo, Redo, Play, consequences and Read by take more than a phone's
+     row; they wrap rather than push Read by off the screen. */
+  .chronicle-head .chronicle-playback-controls { width: 100%; flex-wrap: wrap; justify-content: space-between; row-gap: var(--space-2); }
   .chronicle-timeline-panel { grid-template-columns: minmax(0, 1fr); }
   .chronicle-lower { grid-template-columns: minmax(0, 1fr); }
   .chronicle-draw-actions { grid-template-columns: minmax(0, 1fr); }
