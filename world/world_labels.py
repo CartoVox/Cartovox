@@ -135,6 +135,18 @@ def _cell_of(lat: float, lon: float, shape: Tuple[int, int]) -> Tuple[float, flo
     return (float(np.clip(row, 0, height - 1)), float(np.clip(col, 0, width - 1)))
 
 
+def _site_cell(site: Mapping[str, Any], shape: Tuple[int, int]) -> Optional[Tuple[float, float]]:
+    """Where a named site stands: its saved cell, or the cell of its
+    latitude and longitude for a site written with only those (an import's
+    or an author's water). None when it says neither, rather than a 400 for
+    the whole map's names."""
+    if site.get("row") is not None and site.get("col") is not None:
+        return (site["row"], site["col"])
+    if site.get("lat") is not None and site.get("lon") is not None:
+        return _cell_of(site["lat"], site["lon"], shape)
+    return None
+
+
 def _feature(fid: str, kind: str, name: str, anchor, *, rank: int, cells=None, path=None,
              extent: Optional[float] = None, size_cells: int = 0) -> Dict[str, Any]:
     feature = {"id": fid, "kind": kind, "name": {"name": str(name)}, "rank": int(rank),
@@ -209,23 +221,26 @@ def world_features(world_dir: str, heights: Optional[str] = None
 
     # Oceans: as far across as their open water reaches from the shore.
     for index, site in enumerate(names.get("ocean_sites") or [], 1):
-        if not site.get("name"):
+        at = _site_cell(site, shape)
+        if not site.get("name") or at is None:
             continue
         reach = float(site.get("shore_distance_km") or 1000.0)
-        out.append(_feature(f"O{index}", "ocean", site["name"], (site["row"], site["col"]),
+        out.append(_feature(f"O{index}", "ocean", site["name"], at,
                             rank=index, extent=2.0 * reach / cell_km))
     for index, site in enumerate(names.get("water_sites") or [], 1):
-        if not site.get("name"):
+        at = _site_cell(site, shape)
+        if not site.get("name") or at is None:
             continue
         across = math.sqrt(max(float(site.get("area_km2") or 0.0), 1.0)) / cell_km
         kind = WATER_KINDS.get(str(site.get("kind") or "bay"), "bay")
-        out.append(_feature(f"W{index}", kind, site["name"], (site["row"], site["col"]),
+        out.append(_feature(f"W{index}", kind, site["name"], at,
                             rank=index, extent=across * 1.2))
     for index, site in enumerate(names.get("lake_sites") or [], 1):
         area = float(site.get("area_km2") or 0.0)
-        if not site.get("name") or area < LAKE_MIN_KM2:
+        at = _site_cell(site, shape)
+        if not site.get("name") or area < LAKE_MIN_KM2 or at is None:
             continue
-        out.append(_feature(f"K{index}", "lake", site["name"], (site["row"], site["col"]),
+        out.append(_feature(f"K{index}", "lake", site["name"], at,
                             rank=index, extent=math.sqrt(area) / cell_km * 1.4))
 
     # Continents, numbered as every reader numbers them.
@@ -262,13 +277,13 @@ def world_features(world_dir: str, heights: Optional[str] = None
 
     # Summits, highest first, beside a mark on the peak.
     peaks = sorted((site for site in names.get("peak_sites") or []
-                    if isinstance(site, dict) and site.get("name")),
+                    if isinstance(site, dict) and site.get("name") and _site_cell(site, shape)),
                    key=lambda site: (-float(site.get("height_m") or 0.0), str(site.get("id"))))
     for rank, site in enumerate(peaks, 1):
         text = str(site["name"])
         if heights:
             text = f"{text} {height_text(site.get('height_m') or 0.0, heights)}"
-        out.append(_feature(str(site["id"]), "peak", text, (site["row"], site["col"]),
+        out.append(_feature(str(site["id"]), "peak", text, _site_cell(site, shape),
                             rank=rank))
 
     # The largest natural regions, over their own ground (an author's

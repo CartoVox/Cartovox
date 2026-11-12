@@ -189,3 +189,16 @@ def test_the_largest_lowland_regions_are_named_in_spaced_capitals(world):
         {"id": "r", "type": "regions", "feature_id": "phys_0001", "canonical": "The Tallows"}]}))
     features, _land = world_labels.world_features(str(world))
     assert [f["name"]["name"] for f in features if f["kind"] == "region"] == ["The Tallows"]
+
+
+def test_a_water_written_with_only_its_latitude_and_longitude_is_still_named(world):
+    # An import's or an author's water may carry lat/lon and no saved cell;
+    # the whole map's names answered 400 ("'row'") for one such site.
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary["names"]["water_sites"] = [{"name": "Public sea", "lat": 0, "lon": -179,
+                                        "kind": "sea", "area_km2": 1000}]
+    summary["names"]["peak_sites"] = [{"id": "p1", "name": "Nowhere Peak", "height_m": 900}]
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    features, _land = world_labels.world_features(str(world))
+    names = {feature["name"]["name"] for feature in features}
+    assert "Public sea" in names and "Nowhere Peak" not in names
