@@ -198,9 +198,23 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
         "() => Number(document.getElementById('continent-stage').dataset.level) > 0")
     _drawn(page, "koppen")
 
-    # A click reads the fine cell, and the world cell it lies in.
+    # A click reads the fine cell, and the world cell it lies in: on open
+    # ground near the middle, since a click on a name opens its card.
     box = page.locator("#continent-canvas").bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    spot = page.evaluate("""([width, height]) => {
+      const boxes = AtlasContinentMaps.instance.labelsDrawn().flatMap(label => label.boxes);
+      const clear = (x, y) => boxes.every(([x0, y0, x1, y1]) =>
+        x < x0 - 24 || x > x1 + 24 || y < y0 - 24 || y > y1 + 24);
+      for (let ring = 0; ring < 12; ring += 1) {
+        for (let k = 0; k < 8; k += 1) {
+          const x = width / 2 + Math.cos(k * Math.PI / 4) * ring * 30;
+          const y = height / 2 + Math.sin(k * Math.PI / 4) * ring * 30;
+          if (clear(x, y)) return [x, y];
+        }
+      }
+      return [width / 2, height / 2];
+    }""", [box["width"], box["height"]])
+    page.mouse.click(box["x"] + spot[0], box["y"] + spot[1])
     page.wait_for_function(
         "() => document.getElementById('cell-inspector-body')?.dataset.continentCell")
     reading = page.locator("#cell-inspector-body").inner_text()

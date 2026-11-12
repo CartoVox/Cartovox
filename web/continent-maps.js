@@ -747,6 +747,8 @@
     let homeChip = null;
     // Region worlds whose region is being built again as they open.
     const rebuilding = new Set();
+    // No tile asked for while the open map is rebuilt under it (holdTiles).
+    let tilesHeld = false;
     // Export › Large map… (large-map-export.js), made when first asked for.
     let exporter = null;
     // Sculpting on the continent (continent-sculpt.js), made with the stage.
@@ -1363,6 +1365,7 @@
           canvas: () => canvas,
           draw,
           reload,
+          holdTiles,
           kmToScreen: km => (open ? km / open.info.frame.cell_km * open.camera.scale : 0),
           /* The map's own pictures over a rectangle of frame cells, at the
              level the view draws, in frame cells under the caller's
@@ -2729,6 +2732,14 @@
       Object.assign(entry, { state: 'gone', ready: false, picture: null });
     }
 
+    /* While the world and this map are rebuilt under it (an edit applied
+       from its Sculpt), no tile is asked for: the map's tiles are being
+       written again, and the drawn ones stand until it reloads. */
+    function holdTiles(on) {
+      tilesHeld = Boolean(on);
+      if (!tilesHeld && open) draw();
+    }
+
     /* After a paint: tiles off the view let go, the wanted ones started in
        order, and the held pictures past TILES_HELD let go, longest unused
        first, never one drawn now. */
@@ -2744,7 +2755,7 @@
           store.entries.delete(entry.key);
         }
       }
-      if (store.loading < TILES_AT_ONCE) {
+      if (store.loading < TILES_AT_ONCE && !tilesHeld) {
         const wanted = [...store.entries.values()]
           .filter(entry => entry.state === 'queued' && entry.frame === store.frame)
           .sort((a, b) => a.priority - b.priority);
@@ -4754,7 +4765,9 @@
       }
       const thing = target.closest?.('[data-continent-feature]');
       if (thing) {
-        if (thing.closest('#continent-find-results')) closeFind();
+        // A name chosen puts the search away under Find places, as the
+        // place finder closes once a place is chosen.
+        if (thing.closest('#continent-find-results')) closeFind(true);
         goTo(thing);
       }
     }

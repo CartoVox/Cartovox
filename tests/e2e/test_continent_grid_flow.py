@@ -81,7 +81,7 @@ def _journey(atlas_page, world_dir, number, latitude):
 
     # The World map's grid: a line of the author's own across the continent.
     page.evaluate("document.getElementById('btn-map-grid').click()")
-    page.locator("#map-viewport > .map-grid-card .map-grid-lines-toggle").click()
+    page.locator("#map-viewport > .map-grid-card:not(.continent-grid) .map-grid-lines-toggle").click()
     world_panel = page.locator("#map-grid-lines-panel")
     world_panel.locator("input.map-grid-degrees").fill(str(latitude))
     world_panel.locator("input.map-grid-name").fill("Home parallel")
@@ -92,7 +92,7 @@ def _journey(atlas_page, world_dir, number, latitude):
     page.wait_for_function("() => window.AtlasContinentMaps?.instance")
     page.evaluate(f"AtlasContinentMaps.instance.openContinent({number})")
     _drawn(page)
-    assert page.locator("#map-viewport > .map-grid-card").is_hidden()
+    assert page.locator("#map-viewport > .map-grid-card:not(.continent-grid)").is_hidden()
     page.evaluate("document.getElementById('btn-map-grid').click()")
     card = page.locator("#continent-grid")
     card.wait_for(state="visible")

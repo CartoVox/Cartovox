@@ -1604,6 +1604,19 @@
         preset: appState().activePreset, active_revision: revision, override_strategy: strategy,
         overrides, rebuild_scope: local && answer !== 'alternative' ? 'local' : 'whole' });
       if (!started.ok) { say(started.body.error || t('The rebuild could not start.')); return false; }
+      // The map's tiles are written again under it: none is asked for until
+      // it is brought up to date, or the rebuild ends without it.
+      viewer.holdTiles?.(true);
+      try {
+        return await rebuilt(open);
+      } finally {
+        viewer.holdTiles?.(false);
+      }
+    }
+
+    /* The rebuild started: followed to its end, then the map brought up to
+       date with it. */
+    async function rebuilt(open) {
       say(isDisc(open) ? t('Rebuilding the disc with the edit…') : t('Rebuilding the world with the edit…'));
       const finished = await new Promise(resolve => {
         if (!bridge().pollGenerationLogs) { resolve(false); return; }
@@ -1657,6 +1670,8 @@
           });
         });
       }
+      // Its tiles are written: the map may ask for them again.
+      viewer.holdTiles?.(false);
       if (viewer.current() === open) {
         await viewer.reload();
         // The build dock's "ready · Open the map" would offer the map that
