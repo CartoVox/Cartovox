@@ -819,6 +819,20 @@ out({minsters:names.filter(n=>n.endsWith(' Minster')).length,unique:new Set(name
     assert result['minsters'] == 1 and result['unique'] == result['count'] == 40, result
 
 
+def test_a_citys_quarters_do_not_share_a_stem():
+    result = run("""
+const labels=await import('./web/cartovox-city-labels.js');
+const districts=[];
+for(let i=0;i<16;i++)districts.push({id:`q${i}`,type:['residential','old-town','suburb','wealthy'][i%4],area_m2:100000-i,bbox:[0,0,100,100]});
+districts.push({id:'p1',type:'square',place:'square',area_m2:900,bbox:[0,0,30,30]});
+const names=Object.values(labels.districtNames({name:'Crownhill',plan:{districts}},{}));
+const stems=names.slice(0,16).map(n=>n.split(' ')[0]);
+out({names,stems:new Set(stems).size});
+""")
+    # A walled hill capital of 40,000 had a Fuller Side and a Fuller Ward.
+    assert result['stems'] == 16 and len(set(result['names'])) == 17, result
+
+
 def test_a_lake_towns_quay_fronts_its_houses_and_no_chain_spans_its_mere():
     result = run("""
 const works=await import('./web/cartovox-city-art-works.js');
