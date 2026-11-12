@@ -30,7 +30,7 @@
  * Every command that changes a district increments that district's `revision` and
  * records its new `sha256`, `bytes` and `counts`: the tile cache keys on the revision.
  */
-import {inlineRunner,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
+import {inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
 import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
@@ -163,6 +163,9 @@ export function cityInput(doc,intent=doc.header.intent){
  if(files.base)terrain.base={height:files.base.height,water:files.base.water};
  const state={};
  if(same&&Number.isFinite(h.plan.people_scale))state.people_scale=h.plan.people_scale;
+ // The people the first plan moved out of districts with no room for them stay moved.
+ if(same&&h.plan.districts.some(d=>Number.isFinite(d.people_asked)))
+  state.people_extra=Object.fromEntries(h.plan.districts.filter(d=>d.people_extra>0).map(d=>[d.id,d.people_extra]));
  // The same city on the same eras stands on its footprint; only the ground the changed
  // terrain edits reach (with a margin of a few footprint cells) is planned again.
  if(same&&h.plan.footprint_cells&&canonicalJSON(h.intent?.eras||[])===canonicalJSON(intent?.eras||[])){
@@ -331,7 +334,7 @@ async function replan(doc,command,{runner,onProgress}){
   return {...built,header:validateHeader(built.header)};
  }
  const locked=id=>!!(plan.layout.districts?.[id]?.locked);
- const jobs=[],entries=new Array(plan.districts.length),chunks=new Map();
+ const jobs=[],entries=new Array(plan.districts.length),fills=new Array(plan.districts.length),chunks=new Map();
  let done=0;
  const kept=new Map();
  for(const spec of plan.districts){
@@ -351,12 +354,20 @@ async function replan(doc,command,{runner,onProgress}){
    continue;
   }
   jobs.push(refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null).then(fill=>{
-   entries[i]=districtEntry(spec,fill,{revision:before?before.revision+1:0,layout:plan.layout});
-   chunks.set(spec.district,fill.bytes instanceof Uint8Array?fill.bytes:new Uint8Array(fill.bytes));
+   fills[i]=fill;
    onProgress?.({stage:'fill',done:++done,total:jobs.length});
   }));
  }
  await Promise.all(jobs);
+ // A plan that kept none of the city's moves (a new recipe) moves its own, among the
+ // districts it filled again.
+ if(!plan.input.state?.people_extra)await moveShortfall(plan.districts,fills,{fill:spec=>refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null)},i=>!!fills[i]);
+ fills.forEach((fill,i)=>{
+  if(!fill)return;
+  const spec=plan.districts[i],before=old.get(spec.district);
+  entries[i]=districtEntry(spec,fill,{revision:before?before.revision+1:0,layout:plan.layout});
+  chunks.set(spec.district,fill.bytes instanceof Uint8Array?fill.bytes:new Uint8Array(fill.bytes));
+ });
  const people=entries.reduce((sum,d)=>sum+(d.people||0),0);
  const built=finishHeader({input:{...plan.input,id:doc.header.id},intent,layout:plan.layout,districts:entries,people,
   population:plan.input.recipe.settlement.population,terrainMeta:plan.terrain?.meta??doc.header.terrain,chunks,terrain,terrainFiles,

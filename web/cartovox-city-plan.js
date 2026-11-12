@@ -402,7 +402,8 @@ function clipRing(ring,[x0,y0,x1,y1]){
  * The ground inside `box` a house cannot stand on unterraced: dry cells of the field
  * steeper than its slope limit, or on a cliff line (the field's buildableGrid, at the
  * field's own cells, so a slope the footprint grid smoothed over is still seen). As cell
- * outlines in frame metres; a district's fill builds no house whose middle is in one.
+ * outlines in frame metres, outer rings and their holes; a district's fill builds no
+ * house whose middle is inside an odd number of them.
  */
 export function steepRings(field,box){
  const build=field.buildableGrid(),water=field.waterGrid(),{cols,rows,cellM}=field,[ox,oy]=field.origin;
@@ -413,7 +414,10 @@ export function steepRings(field,box){
  const cells=[];
  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(member(r*cols+c))cells.push(r*cols+c);
  if(!cells.length)return [];
- return traceLoops({cols,rows,cell:cellM,origin:field.origin},member,cells).filter(loop=>loopArea(loop)>0).map(roundPoints);
+ // Holes too (level ground the steep ground rings round, a valley floor walled at both
+ // ends): without them such a floor read as steep, and a canyon town's floor district
+ // of 1,752 people built nothing.
+ return traceLoops({cols,rows,cell:cellM,origin:field.origin},member,cells).filter(loop=>loopArea(loop)!==0).map(roundPoints);
 }
 
 /* The districts of a port whose waterfront is quays: the docks and the warehouses, and
@@ -727,11 +731,15 @@ export function planCity(raw){
  // People per unit of capacity: set when the city is first planned, then kept, so a
  // district redrawn later neither takes people from the others nor gives them any.
  const scale=Number.isFinite(input.state?.people_scale)&&input.state.people_scale>0?input.state.people_scale:population/rawPeople;
+ // The people the first plan moved into a district from one with no room for them
+ // (cartovox-city.js moveShortfall), kept by a replan.
+ const extras=isObject(input.state?.people_extra)?input.state.people_extra:{};
+ const extraOf=id=>Number.isInteger(extras[id])&&extras[id]>0?extras[id]:0;
  if(kept&&reground.length&&Number.isFinite(input.state?.people)){
   // The people an edit's ground no longer holds (it took homes, or redrew a district as
   // one that houses fewer) move into the districts the edit reached, up to as many
   // again as each holds; any left over are reported. The rest of the city is untouched.
-  let short=input.state.people-parts.districts.reduce((sum,d)=>sum+d.raw*scale,0);
+  let short=input.state.people-parts.districts.reduce((sum,d)=>sum+d.raw*scale+extraOf(d.id),0);
   if(short>=1){
    const inBoxes=i=>{const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;return reground.some(b=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);};
    const reached=parts.districts.filter(d=>d.raw>0&&d.cells.some(inBoxes));
@@ -768,7 +776,7 @@ export function planCity(raw){
   const g=[field.heightAt([d.centroid[0]+20,d.centroid[1]])-field.heightAt([d.centroid[0]-20,d.centroid[1]]),field.heightAt([d.centroid[0],d.centroid[1]+20])-field.heightAt([d.centroid[0],d.centroid[1]-20])];
   return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary,edges:d.edges,
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
-   people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
+   people:Math.round(d.raw*scale)+extraOf(d.id),...(extraOf(d.id)?{people_extra:extraOf(d.id)}:{}),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
    uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),...(quays.length?{quays}:{}),
    ...(harbour?{harbour:{shore:harbour.shore,heading_rad:harbour.heading_rad,span:harbour.span,depth_m:WAREHOUSE_ROW_M}}:{}),
    steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),

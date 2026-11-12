@@ -53,6 +53,9 @@ export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}
  let done=0;
  onProgress({stage:'fill',done,total});
  const fills=await Promise.all(plan.districts.map(spec=>runner.fill(spec).then(result=>{onProgress({stage:'fill',done:++done,total});return result;})));
+ // A first plan moves the people a district had no room for; a replan keeps the moves
+ // its city made (state.people_extra).
+ if(plan.layout&&!plan.input.state?.people_extra)await moveShortfall(plan.districts,fills,runner);
  const filled=performance.now();
  onProgress({stage:'assemble',done:0,total:1});
  const doc=assembleCity(plan,fills);
@@ -60,6 +63,47 @@ export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}
  if(plan.layout)doc.report.timings_ms.plan_stage=plan.layout.plan_ms;
  onProgress({stage:'assemble',done:1,total:1});
  return doc;
+}
+
+/**
+ * People a district had no room for (one on a canyon's narrow floor builds too few houses
+ * for its share) move to the nearest districts with room to spare (the fill's
+ * report.people_room), which are filled again with them: their spec's `people` grows by
+ * `people_extra`. `specs` and `fills` are the plan's, index for index, and are updated in
+ * place; `eligible(i)` says whether district i may take people (a replan's kept districts
+ * have no fill to read). Done when a city is first planned: a replan carries each
+ * district's extra (state.people_extra, cityInput), so the people stay where they were
+ * moved and a local edit refills no district for them. Returns the indices filled again.
+ */
+export async function moveShortfall(specs,fills,runner,eligible=()=>true){
+ const short=[];
+ specs.forEach((spec,i)=>{if(spec.boundary&&fills[i]&&(spec.people||0)-fills[i].people>=1)short.push(i);});
+ if(!short.length)return [];
+ const room=new Map();
+ specs.forEach((spec,i)=>{
+  const r=fills[i]?.report?.people_room||0;
+  if(r>=1&&spec.boundary&&!spec.place&&(spec.people||0)>0&&eligible(i)&&!short.includes(i))room.set(i,r);
+ });
+ const extra=new Map();
+ for(const i of short){
+  let left=specs[i].people-fills[i].people;
+  const [cx,cy]=specs[i].centre||[0,0];
+  const far=j=>(specs[j].centre[0]-cx)**2+(specs[j].centre[1]-cy)**2;
+  const near=[...room.keys()].sort((p,q)=>far(p)-far(q)||p-q);
+  for(const j of near){
+   if(left<1)break;
+   const give=Math.min(left,room.get(j));
+   room.set(j,room.get(j)-give);
+   extra.set(j,(extra.get(j)||0)+give);
+   left-=give;
+  }
+ }
+ const moved=[...extra.keys()].sort((p,q)=>p-q);
+ await Promise.all(moved.map(j=>{
+  specs[j]={...specs[j],people:specs[j].people+extra.get(j),people_extra:extra.get(j)};
+  return runner.fill(specs[j]).then(fill=>{fills[j]=fill;});
+ }));
+ return moved;
 }
 
 /* A blank town's ground given the height model its plan stood on (siteTerrain at the
@@ -156,7 +200,8 @@ export function districtEntry(spec,fill,{revision=0,layout=null}={}){
   chunk:`districts/${spec.district}.cvd.gz`,sha256:fill.sha256,bytes:fill.bytes.byteLength,revision,bbox:fill.bbox,counts:fill.counts,people:fill.people};
  if(spec.boundary){
   const extra=layout?.districts?.[spec.district]||{};
-  Object.assign(entry,{era:extra.era??null,density:spec.density,area_m2:extra.area_m2??null,people_asked:spec.people,boundary:spec.boundary,
+  Object.assign(entry,{era:extra.era??null,density:spec.density,area_m2:extra.area_m2??null,people_asked:spec.people,
+   ...(spec.people_extra?{people_extra:spec.people_extra}:{}),boundary:spec.boundary,
    ...(spec.place?{place:spec.place}:{}),...(spec.name?{name:spec.name}:{}),...(extra.locked?{locked:true}:{})});
  }
  return entry;

@@ -317,3 +317,41 @@ out({bounded,whole,untouched:!elsewhere.patch.districts.includes(biggest.id)});
     assert result['untouched']
     # Regenerating a town planned whole regenerates it whole: it does not become a city of districts.
     assert result['whole']['districts'] == 1
+
+
+CANYON = """
+const canyon=(line,seed=81)=>({version:1,recipe:{...recipeFor(3000),seed},intent:{terrainEdits:[
+ {op:'valley',line,radius:260,amount_m:140},{op:'river',line,width_m:14}]}});
+"""
+
+
+def test_a_canyon_towns_floor_holds_its_people_and_a_replan_keeps_where_they_moved():
+    result = run(CANYON + """
+// A canyon closed at both ends: its floor is a hole in the steep ground round it.
+const closed=await city.generateCity(canyon([[-1500,0],[1500,0]]));
+// A canyon running off the sheet, one of whose floor districts has no room for its share.
+const open=await city.generateCity(canyon([[-5000,0],[5000,0]]));
+const row=d=>({id:d.id,asked:d.people_asked,placed:d.people,extra:d.people_extra||0,sha:d.sha256});
+const rows=open.header.plan.districts.filter(d=>d.boundary).map(row);
+const other=rows.filter(r=>!r.extra).sort((a,b)=>b.asked-a.asked)[0];
+const {doc:next}=await commands.apply(open,{type:'set-pattern',district:other.id,pattern:'grid'});
+out({closed:closed.header.population.placed,closedRows:closed.header.plan.districts.filter(d=>d.boundary).map(row),
+ open:open.header.population.placed,rows,other:other.id,after:next.header.plan.districts.filter(d=>d.boundary).map(row)});
+""", timeout=300)
+    # The closed canyon's floor district (1,752 people) built nothing: the steep sides'
+    # outline had no hole for the floor they ring, so all of it read as steep.
+    assert result['closed'] >= 2995, result
+    assert all(r['placed'] == r['asked'] for r in result['closedRows']), result
+    # The open canyon placed 2,768 of 3,000; the people its narrow floor district had no
+    # room for live in the nearest district with room, which records them as moved.
+    assert result['open'] >= 2995, result
+    moved = [r for r in result['rows'] if r['extra']]
+    short = sum(r['asked'] - r['placed'] for r in result['rows'])
+    assert moved and short > 100 and sum(r['extra'] for r in moved) == short, result
+    # Redrawing another district moves nobody again: the moved-into district is kept byte
+    # for byte with its extra, and the city still houses everyone.
+    after = {r['id']: r for r in result['after']}
+    for r in moved:
+        assert after[r['id']]['sha'] == r['sha'] and after[r['id']]['extra'] == r['extra'], result
+    before = {r['id']: r for r in result['rows']}
+    assert after[result['other']]['sha'] != before[result['other']]['sha'], result

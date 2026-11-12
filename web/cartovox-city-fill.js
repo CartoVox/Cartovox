@@ -1456,14 +1456,18 @@ function housePeople(buildings,spec){
  let total=floor.reduce((s,f)=>s+f,0);
  // Too little floor for the district's people: its houses are built higher, up to the
  // most its kind of district ever stands (a suburb stays low).
- const want=(spec.people||0)*COMFORT_FLOOR_M2;
+ const want=(spec.people||0)*COMFORT_FLOOR_M2,cap=Math.min(top,Math.max(hi,LOW_RISE.has(spec.type)?3:6));
  if(total>0&&total<want){
-  const cap=Math.min(top,Math.max(hi,LOW_RISE.has(spec.type)?3:6)),k=want/total;
+  const k=want/total;
   for(let i=0;i<storeys.length;i++)if(!buildings[i].church&&!buildings[i].locked)storeys[i]=Math.min(cap,Math.max(storeys[i],Math.ceil(storeys[i]*k)));
   floor=buildings.map((b,i)=>b.church?0:area(b.ring)*storeys[i]*(DWELLING[b.ward]??1));
   total=floor.reduce((s,f)=>s+f,0);
  }
  const placed=Math.min(spec.people||0,Math.floor(total/MIN_FLOOR_M2));
+ // How many more people the district could house in comfort with its houses built up to
+ // the most its kind stands: a city whose narrow districts fall short moves them here.
+ const roomy=buildings.reduce((sum,b,i)=>sum+(b.church?0:area(b.ring)*(b.locked?storeys[i]:Math.max(storeys[i],cap))*(DWELLING[b.ward]??1)),0);
+ const room=Math.max(0,Math.floor(roomy/COMFORT_FLOOR_M2)-(spec.people||0));
  const people=new Uint16Array(buildings.length);
  if(placed>0&&total>0){
   // Largest remainder, so the shares add up to exactly the people placed.
@@ -1474,7 +1478,7 @@ function housePeople(buildings,spec){
   for(let k=0;given<placed&&k<order.length;k++){if(people[order[k]]<65535){people[order[k]]++;given++;}}
  }
  let sum=0;for(const n of people)sum+=n;
- return {storeys,people,placed:sum};
+ return {storeys,people,placed:sum,room};
 }
 
 /* The district types that open a market square where their streets meet. */
@@ -1660,7 +1664,8 @@ function fillBounded(spec){
  // No house stands in the water, nor unterraced on ground past the slope limit (the
  // field's steep cells, spec.steep).
  const steep=(spec.steep||[]).map(ring=>({ring,box:ringBox(ring)}));
- const onSteep=c=>steep.some(({ring,box:b})=>c[0]>=b.x0&&c[0]<=b.x1&&c[1]>=b.y0&&c[1]<=b.y1&&pointInRing(c,ring));
+ // The plan's rings hold the steep ground's holes too: steep inside an odd number.
+ const onSteep=c=>steep.reduce((odd,{ring,box:b})=>c[0]>=b.x0&&c[0]<=b.x1&&c[1]>=b.y0&&c[1]<=b.y1&&pointInRing(c,ring)?!odd:odd,false);
  buildings=buildings.filter(b=>{const c=centroid(b.ring);return pointInRing(c,boundary)&&!(wet.length&&wet.some(r=>pointInRing(c,r)))&&!(steep.length&&onSteep(c));});
  const keptLots=new Set(buildings.map(b=>b.lot));
  // Streets: every edge of the graph but the road's edge along the outline.
@@ -1683,7 +1688,7 @@ function fillBounded(spec){
  // housed in the town's houses rather than counted into the castle's halls.
  const castle=spec.citadel?carveCitadel(spec.citadel,{owner:!!spec.citadel.owner,streets,blocks,lots,buildings,
   roads:boundary.flatMap((p,i)=>edges[i]?[[p,boundary[(i+1)%boundary.length]]]:[])}):[];
- const {storeys,people:housed,placed}=housePeople(buildings,spec);
+ const {storeys,people:housed,placed,room}=housePeople(buildings,spec);
  buildings.forEach((b,i)=>{if(!b.locked)b.storeys=storeys[i];});
  let people=housed;
  if(castle.length){buildings.push(...castle);people=new Uint16Array(buildings.length);people.set(housed);}
@@ -1699,7 +1704,7 @@ function fillBounded(spec){
  chunk.extra.push(['buildings.people','u16',people]);
  return {
   chunk,water:[],bridges:[],footprint:boundary,bbox:fabricBox,people:placed,
-  report:{archetype:spec.pattern,type:spec.type,detail_band:'district',people_asked:spec.people||0,people_placed:placed,
+  report:{archetype:spec.pattern,type:spec.type,detail_band:'district',people_asked:spec.people||0,people_placed:placed,people_room:room,
    lots_unbuilt:lots.length-keptLots.size,notes:diagnostics||[]},
  };
 }
