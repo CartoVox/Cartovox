@@ -89,3 +89,31 @@ def test_checks_report_look_alike_places_where_the_second_first_appears(tmp_path
     assert issue["subjects"] == ["Kaelmorn", "Kaelmor"] and issue["confidence"] == "low"
     assert issue["kind_label"] == "Look-alike place names"
     assert any(row["id"] == "place_lookalikes" for row in report["coverage"]["checks"])
+
+
+def test_names_are_read_by_sound_in_any_script_and_the_worlds_own_letters():
+    from world.manuscript.continuity_checks import NameReader, names_look_alike
+    assert names_look_alike("Caelin", "Kaela")       # one sound, two spellings
+    assert names_look_alike("Élise", "Elise")        # a mark is not another name
+    assert names_look_alike("Кайла", "Кайлин")       # Cyrillic, by its own letters
+    assert names_look_alike("Кайлин", "Kailyn")      # and against its romanised spelling
+    assert names_look_alike("Θέων", "Theon")         # Greek, against its romanised spelling
+    # A tongue that writes "th" as one letter: Thara and Tara open on two letters.
+    sounds = {"consonants": ["th", "t", "r", "n"], "vowels": ["a", "e"]}
+    reader = NameReader({"tongue:hill": {"sounds": sounds}})
+    assert reader.letters("Thara") == ("th", "a", "r", "a")
+    assert names_look_alike("Tharan", "Tharen", reader)
+    assert not names_look_alike("Thara", "Tara", reader)
+
+
+def test_a_tongues_two_forms_of_one_given_name_never_pair():
+    from world.manuscript.continuity_checks import NameReader, cast_lookalikes
+    forms = {"marks": True, "feminine": ["a"], "masculine": ["an"], "neutral": ["e"]}
+    spec = {"tongue": {"id": "hill", "given_forms": forms}}
+    reader = NameReader({"tongue:hill": spec}, spoken=["tongue:hill"])
+    people = {"corvan": {"name": "Corvan"}, "corva": {"name": "Corva"}, "arin": {"name": "Arin"},
+              "aron": {"name": "Aron"}}
+    # Corvan and Corva are one name in two forms; Arin and Aron are a slip.
+    assert cast_lookalikes(people, [], reader) == [("Arin", "Aron")]
+    # Without the tongue they are a look-alike pair like any other.
+    assert ("Corva", "Corvan") in cast_lookalikes(people, [])

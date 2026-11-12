@@ -178,14 +178,29 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     # pair is reported where the second of them first appears.
     scene_cast = [str(name) for scenes in scene_lists.values() for scene in scenes
                   for name in [scene.get("pov"), *(scene.get("characters") or [])] if name]
-    lookalike_pairs, lookalike_error = _read(lambda: prose.cast_lookalikes(people or {}, scene_cast), [])
+    # Read in the world's own letters, knowing its tongues' given-name forms.
+    def reader_input():
+        from ..given_forms import family_forms
+        by_label = {str(key).casefold(): key for key in specs}
+        by_label.update({str(spec.get("label")).casefold(): key for key, spec in specs.items() if spec.get("label")})
+        spoken = [by_label[str(value).casefold()] for value in ((world.names or {}).get("languages") or {}).values()
+                  if str(value).casefold() in by_label]
+        return prose.NameReader(specs, spoken, family_forms(world_dir))
+
+    reader, _reader_error = _read(reader_input, prose.NameReader(specs))
+
+    def page_tongue(row):
+        return links.tongue_of(row.get("fields") or {}, specs, world, entries) if specs else None
+
+    lookalike_pairs, lookalike_error = _read(
+        lambda: prose.cast_lookalikes(people or {}, scene_cast, reader, page_tongue), [])
     lookalike_seen, lookalike_said = {}, set()
     # Places the book names whose names look alike, the same way.
     place_rows = [(entry.get("id"), [entry.get("name"), *(entry.get("aliases") or [])]) for entry in entries
                   if entry.get("kind") != "characters" and gz.KIND_GROUPS.get(entry.get("kind")) in ("places", "lands", "waters")]
     scene_places = [str(scene.get("location") or "") for scenes in scene_lists.values() for scene in scenes]
     place_pairs, place_pairs_error = _read(
-        lambda: prose.place_lookalikes(place_rows, texts.values(), scene_places), [])
+        lambda: prose.place_lookalikes(place_rows, texts.values(), scene_places, reader), [])
     place_seen, place_said = {}, set()
     readings['history_states'] = history_states
     route_reader = RouteReader(world_dir, world)

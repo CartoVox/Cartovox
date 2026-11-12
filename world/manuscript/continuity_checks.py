@@ -307,15 +307,48 @@ def variant_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
     return issues
 
 
-#: Titles a character page may put before a given name ("Lady Kaela Vane").
+#: Titles a character page may put before a given name ("Lady Kaela Vane"),
+#: in English and the other languages a book may be written in.
 _TITLES = frozenset("""
 lord lady sir dame king queen prince princess duke duchess count countess baron baroness
 master mistress captain father mother brother sister saint high
+herr frau fräulein graf gräfin könig königin fürst fürstin vater mutter bruder schwester
+monsieur madame mademoiselle sieur messire roi reine comte comtesse duc duchesse père mère frère sœur
+don doña señor señora rey reina conde condesa padre madre hermano hermana
+dom dona senhor senhora rei rainha
+pan pani król królowa książę hrabia ojciec matka brat siostra
 """.split())
 #: Given names shorter than this are left alone: "Ana" and "Ava" are short
 #: enough for a reader to tell apart by sight.
 MIN_LOOKALIKE_LETTERS = 4
 _LINK_TEXT = re.compile(r"!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
+#: Greek and Cyrillic letters in the Latin letters a reader of the other
+#: script hears in them, so a name written in either compares with its
+#: romanised spelling.
+_ROMANISE = {
+    **dict(zip("αβγδεζηθικλμνξοπρσςτυφχψω",
+               "a b g d e z e th i k l m n x o p r s s t u f ch ps o".split())),
+    **dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґ",
+               "a b v g d e e zh z i i k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya i i ye g".split())),
+    "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ð": "d", "þ": "th", "ł": "l", "đ": "d", "ı": "i",
+}
+#: Spellings of one sound, folded to one letter: Kaela and Caelin open on
+#: the same sound, Philla and Filla are one name to the ear.
+_SOUND_CLASSES = tuple((re.compile(pattern), sound) for pattern, sound in (
+    ("ph", "f"), ("ck", "k"), ("qu", "kw"), ("q", "k"),
+    ("c(?=[eiy])", "s"), ("c", "k"), ("(?<=[^aeiou])y(?=[^aeiou]|$)", "i")))
+
+
+def romanised(name: str) -> str:
+    """A name in lower-case Latin letters without marks: Élise is elise and
+    Кайла is kaila. Letters of other scripts are kept as they are."""
+    import unicodedata
+    out = []
+    for ch in unicodedata.normalize("NFKD", str(name or "").casefold()):
+        if unicodedata.combining(ch):
+            continue
+        out.append(_ROMANISE.get(ch, ch).replace("_", ""))
+    return "".join(out)
 
 
 def given_name(name: str) -> str:
@@ -327,53 +360,165 @@ def given_name(name: str) -> str:
     return ""
 
 
-def names_look_alike(a: str, b: str) -> bool:
+class NameReader:
+    """How a reader of this world's names hears them: in the world's own
+    letters, and knowing the endings its tongues give a given name.
+
+    A tongue with its own sounds writes some letters with several
+    characters ("th", "ei", "str"), and each is one letter here, so a slip
+    is a slip of the tongue's letters rather than of English ones. A tongue
+    that marks a given name's form (Corvan, Corva: world/given_forms.py)
+    makes the two the same name in two forms -- a family's way of naming,
+    which an author means -- and such a pair is not a look-alike."""
+
+    def __init__(self, specs: Mapping[str, Mapping[str, Any]] | None = None,
+                 spoken: Iterable[str] = (), family_forms: Mapping[str, Any] | None = None):
+        specs = specs or {}
+        units: set[str] = set()
+        for spec in specs.values():
+            sounds = spec.get("sounds") if isinstance(spec, Mapping) else None
+            if not isinstance(sounds, Mapping):
+                continue
+            groups = [sounds.get("consonants"), sounds.get("vowels"), *(sounds.get("groups") or {}).values()]
+            for group in groups:
+                units.update(romanised(unit) for unit in group or () if len(romanised(unit)) > 1)
+        self.units = sorted(units, key=len, reverse=True)
+        self.specs = specs
+        self.family_forms = dict(family_forms or {})
+        self.spoken = [key for key in dict.fromkeys(spoken) if key in specs]
+        self._forms: dict[str, Mapping[str, Any]] = {}
+
+    def letters(self, name: str) -> tuple[str, ...]:
+        """The name as the letters a reader hears, one spelling per sound."""
+        text = romanised(name)
+        out: list[str] = []
+        index = 0
+        while index < len(text):
+            unit = next((u for u in self.units if text.startswith(u, index)), "")
+            if unit:
+                out.append(unit)
+                index += len(unit)
+                continue
+            for pattern, sound in _SOUND_CLASSES:
+                match = pattern.match(text, index)
+                if match:
+                    out.extend(sound)
+                    index = match.end()
+                    break
+            else:
+                if text[index].isalpha():
+                    out.append(text[index])
+                index += 1
+        return tuple(out)
+
+    def forms(self, key: str) -> Mapping[str, Any]:
+        if key not in self._forms:
+            from ..given_forms import forms_of
+            try:
+                self._forms[key] = forms_of(key, self.specs.get(key), self.family_forms.get(key))
+            except Exception:  # noqa: BLE001 - a tongue that cannot say its forms has none
+                self._forms[key] = {"marks": False}
+        return self._forms[key]
+
+    def inflected(self, a: str, b: str, keys: Iterable[str] = ()) -> bool:
+        """Whether one of ``keys``' tongues (else the tongues the world's
+        realms speak) makes ``a`` and ``b`` one given name in two forms."""
+        from ..given_forms import FORMS, classify
+        for key in [key for key in keys if key in self.specs] or self.spoken:
+            forms = self.forms(key)
+            if not forms.get("marks"):
+                continue
+            stems = []
+            for name in (a, b):
+                word = romanised(name)
+                endings = [romanised(ending) for form in FORMS for ending in forms.get(form) or ()]
+                cut = max((len(ending) for ending in endings
+                           if ending and word.endswith(ending) and len(word) - len(ending) >= 2), default=0)
+                stem = word[:len(word) - cut]
+                stems.append(stem.rstrip("aeiouy") or stem)
+            if stems[0] == stems[1] and classify(a, forms) != classify(b, forms):
+                return True
+        return False
+
+
+_PLAIN_READER = NameReader()
+
+
+def _single(letters: tuple[str, ...]) -> tuple[str, ...]:
+    """Letters with a doubled one written once: Anna and Ana sound alike."""
+    return tuple(unit for index, unit in enumerate(letters) if not index or letters[index - 1] != unit)
+
+
+def names_look_alike(a: str, b: str, reader: NameReader | None = None) -> bool:
     """Two given names a reader may take for one another: the same first
-    letter and either a long shared opening ("Kaela", "Kaelin"), one slip
+    sound and either a long shared opening ("Kaela", "Kaelin"), one slip
     apart ("Arin", "Aron"), or a shared opening and ending ("Maren",
     "Marten"). The advice every writing forum gives: give the cast
-    different first letters and shapes."""
-    a, b = a.casefold(), b.casefold()
-    if a == b or min(len(a), len(b)) < MIN_LOOKALIKE_LETTERS or a[0] != b[0]:
+    different first letters and shapes.
+
+    Names are read by sound in the world's own letters (:class:`NameReader`):
+    Élise and Elise are one name, Caelin opens like Kaela, and a tongue's
+    "th" is one letter. Two spellings of one sound always look alike."""
+    if a.casefold() == b.casefold():
+        return False
+    reader = reader or _PLAIN_READER
+    if min(len(romanised(a)), len(romanised(b))) < MIN_LOOKALIKE_LETTERS:
+        return False
+    left, right = reader.letters(a), reader.letters(b)
+    if not left or not right:
+        return False
+    if _single(left) == _single(right):
+        return True
+    if left[0] != right[0]:
         return False
     prefix = 0
-    for left, right in zip(a, b):
-        if left != right:
+    for one, other in zip(left, right):
+        if one != other:
             break
         prefix += 1
     if prefix >= 4:
         return True
-    if prefix >= 3 and a[-2:] == b[-2:]:
+    if prefix >= 3 and left[-2:] == right[-2:]:
         return True
-    limit = _allowed(min(len(a), len(b)))
-    return edit_distance(a, b, limit) <= limit
+    limit = _allowed(min(len(left), len(right)))
+    return edit_distance(left, right, limit) <= limit
 
 
-def cast_lookalikes(people: Mapping[str, Mapping[str, Any]], others: Iterable[str]) -> list[tuple[str, str]]:
+def cast_lookalikes(people: Mapping[str, Mapping[str, Any]], others: Iterable[str],
+                    reader: NameReader | None = None,
+                    tongue_of: Any = None) -> list[tuple[str, str]]:
     """Pairs of the book's characters whose given names look alike.
 
     ``people`` are the character pages by folded name and alias (each alias
     maps to the same row, so one person's names never pair with each
     other); ``others`` are the scenes' viewpoints and characters, which
-    may have no page."""
+    may have no page. ``tongue_of`` gives a page's tongue, when it says
+    one; two names its tongue makes one name in two forms do not pair."""
     owners: dict[str, set[Any]] = {}
     shown: dict[str, str] = {}
+    tongues: dict[str, set[str]] = {}
     for alias, row in people.items():
+        key = tongue_of(row) if tongue_of else None
         for name in (row.get("name"), alias):
             given = given_name(str(name or ""))
             if given:
                 owners.setdefault(given.casefold(), set()).add(id(row))
                 shown.setdefault(given.casefold(), given if given[:1].isupper() else given.title())
+                if key:
+                    tongues.setdefault(given.casefold(), set()).add(key)
     for name in others:
         given = given_name(name)
         if given and given.casefold() not in owners:
             owners[given.casefold()] = {("scene", given.casefold())}
             shown[given.casefold()] = given
+    reader = reader or _PLAIN_READER
     folded = sorted(owners)
     pairs = []
     for index, a in enumerate(folded):
         for b in folded[index + 1:]:
-            if owners[a] & owners[b] or not names_look_alike(a, b):
+            if owners[a] & owners[b] or not names_look_alike(a, b, reader):
+                continue
+            if reader.inflected(a, b, tongues.get(a, set()) | tongues.get(b, set())):
                 continue
             pairs.append((shown[a], shown[b]))
     return pairs
@@ -394,7 +539,7 @@ def place_core(name: str) -> str:
 
 
 def place_lookalikes(places: Iterable[tuple[Any, Iterable[str]]], texts: Iterable[str],
-                     others: Iterable[str] = ()) -> list[tuple[str, str]]:
+                     others: Iterable[str] = (), reader: NameReader | None = None) -> list[tuple[str, str]]:
     """Pairs of places the book names whose names look alike.
 
     ``places`` are the world's places, each an owner (its id) with its name
@@ -423,7 +568,7 @@ def place_lookalikes(places: Iterable[tuple[Any, Iterable[str]]], texts: Iterabl
     pairs = []
     for index, a in enumerate(folded):
         for b in folded[index + 1:]:
-            if not owners[a] & owners[b] and names_look_alike(a, b):
+            if not owners[a] & owners[b] and names_look_alike(a, b, reader):
                 pairs.append((shown[a], shown[b]))
     return pairs
 
