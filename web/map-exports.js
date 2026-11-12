@@ -2020,6 +2020,13 @@
           treasureCheck('treasure-map-players', t('Players\' copy'), false));
         dialog.append(heading, intro, fields, status, row);
         close.addEventListener('click', () => dialog.close());
+        // The Export menu item that opened it went with the menu: the focus
+        // goes back to the Export button.
+        dialog.addEventListener('close', () => {
+          if (!doc.activeElement || doc.activeElement === doc.body || !doc.activeElement.getClientRects?.().length) {
+            node('btn-export-dropdown')?.focus?.();
+          }
+        });
         download.addEventListener('click', downloadTreasureMap);
         doc.body.append(dialog);
         return dialog;

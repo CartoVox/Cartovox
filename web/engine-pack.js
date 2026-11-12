@@ -85,7 +85,10 @@
 
   function close() {
     if (host?.open) host.close();
-    target?.opener?.focus?.();
+    // An Export menu item folds away with its menu: then its menu's button.
+    const opener = target?.opener;
+    const shown = opener?.isConnected && opener.getClientRects?.().length;
+    (shown ? opener : target?.menuButton)?.focus?.();
   }
 
   function download(doc) {
@@ -109,6 +112,7 @@
     build(doc);
     const name = String(options.name || '');
     target = {...options, scope: options.scope || 'world', opener: doc.activeElement,
+      menuButton: options.menuButton || null,
       stem: name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')};
     node('what').textContent = {
       world: t('The World map’s ground, for Unity, Unreal Engine or Godot.'),
@@ -130,7 +134,8 @@
     const state = globalThis.AtlasHelpers?.appState?.() || {};
     if (!state.activeWorldId) return;
     open({document: item.ownerDocument, worldId: state.activeWorldId, scope: 'world',
-      name: state.activeWorldData?.export_stem || state.activeWorldId});
+      name: state.activeWorldData?.export_stem || state.activeWorldId,
+      menuButton: item.ownerDocument.getElementById('btn-export-dropdown')});
   }
   if (typeof document !== 'undefined') document.addEventListener('click', onDocumentClick);
 

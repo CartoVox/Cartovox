@@ -3349,6 +3349,7 @@
       if (!open) return;
       win.AtlasEnginePack?.open({
         document: doc, worldId: open.worldId, name: open.info.name || '',
+        menuButton: el('continent-export-button'),
         ...(open.region ? {scope: 'region', region: open.region, level: open.level || 'standard'}
           : {scope: 'continent', number: open.number}),
       });

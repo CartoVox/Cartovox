@@ -308,7 +308,7 @@ export function openExportDialog(view,{opener=null}={}){
  const checks={};
  const check=(key,label,on)=>{const box=el('input',{type:'checkbox',id:`city-export-${key}`});box.checked=on;checks[key]=box;return el('label',{class:'city-export-check'},box,el('span',{text:label}));};
  const note=el('p',{class:'city-export-note',id:'city-export-note',role:'status'});
- const progress=el('progress',{id:'city-export-progress',max:'1',value:'0',hidden:true});
+ const progress=el('progress',{id:'city-export-progress',max:'1',value:'0',hidden:true,'aria-labelledby':'city-export-title'});
  const go=el('button',{type:'submit',class:'btn btn-primary',id:'city-export-go',text:'Export'});
  const stop=el('button',{type:'button',class:'btn btn-ghost',id:'city-export-stop',text:'Stop',disabled:true});
  const close=el('button',{type:'button',class:'btn btn-ghost','data-panel-close':true,'aria-label':t('Close export'),'data-i18n-attrs':'aria-label',html:'&times;'});
@@ -388,7 +388,10 @@ export function openExportDialog(view,{opener=null}={}){
  for(const control of [format,area,detail,paper,orientation,sheets,grid,choice])control.addEventListener('change',describe);
  describe();
 
- const finish=()=>{busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;describe();};
+ // Export is disabled while it works and Stop is the one thing to press; the
+ // focus moves between them so it never falls to the page.
+ const refocus=()=>{if(!dialog?.open)return;const held=document.activeElement;if(!held||held===document.body||held===stop||held.disabled)go.focus();};
+ const finish=()=>{busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;describe();refocus();};
  stop.addEventListener('click',()=>{signal.cancelled=true;for(const cancel of signal.cancels)cancel();note.textContent=t('Stopped.');});
  close.addEventListener('click',()=>{if(busy)stop.click();dialog.close();});
  dialog.addEventListener('close',()=>{dialog.remove();dialog=null;opener?.focus();});
@@ -397,6 +400,7 @@ export function openExportDialog(view,{opener=null}={}){
   if(busy)return;
   busy=true;signal.cancelled=false;go.disabled=true;stop.disabled=false;
   for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=true;
+  stop.focus();
   progress.hidden=false;progress.value=0;
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value);
   const show={title:checks.title.checked,legend:checks.legend.checked,scale:checks.scale.checked,compass:checks.compass.checked,places:checks.places.checked};
@@ -426,6 +430,7 @@ export function openExportDialog(view,{opener=null}={}){
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
    for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
    area.disabled=kind==='dd2vtt'||kind==='battle-png'||kind==='city-key'||kind==='street-directory';
+   refocus();
   }catch(error){
    finish();
    note.textContent=error.cancelled?t('Stopped.'):t('The export could not be made: {error}',{error:error.message||String(error)});
