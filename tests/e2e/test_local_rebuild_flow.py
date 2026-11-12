@@ -130,7 +130,10 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
     assert "of the world." in review
     alternative = page.locator("#text-input-alternative")
     assert alternative.is_visible()
-    assert alternative.inner_text() == "Rebuild the whole world instead"
+    # Where this machine's whole rebuild takes no longer, the choice says so
+    # (fd80e74ca); either way it is the whole world, one press away.
+    assert alternative.inner_text() in ("Rebuild the whole world instead",
+                                        "Rebuild the whole world, just as fast here")
     assert alternative.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     requests = []
     page.on("request", lambda request: requests.append(request.post_data_json)
