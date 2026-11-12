@@ -2266,6 +2266,11 @@ This note grows as the work lands.
 - In the city builder, a town whose manor or trade yard takes only the end
   of its block no longer leaves a few houses standing behind it with no
   street to reach them.
+- A region world's Atlas keeps its list of plates when you come back to it,
+  instead of emptying it and reading every plate again.
+- On a phone, the Large map, Atlas plates and other panels of a region or
+  continent map can be closed again: the folded Planet button no longer sits
+  on their close button.
 
 ## Writing, lore and history
 
@@ -3046,6 +3051,9 @@ This note grows as the work lands.
   do: close the editor or the app and the JSON comes back next time, and if
   the lore changed in the meantime, Save JSON still warns before your JSON
   would take that change back.
+- Moving an event in the Chronicle right after opening a world works first
+  time: the list no longer redraws under the keys or the drag and snaps back
+  to the old order.
 
 ## Campaigns and the tabletop
 
