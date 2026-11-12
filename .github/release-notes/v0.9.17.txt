@@ -21,7 +21,9 @@ This note grows as the work lands.
   every block; this holds in Settlement Studio too. Its crofts run long and
   narrow from the street right back to a back lane about 90 metres behind,
   with the farmhouse at the front, its barn across the yard behind it and
-  often a byre down one side.
+  often a byre down one side, and the blocks between the back lane and the
+  next lane in, with no street along them, have their cottages along the
+  back lane as well.
 - A hamlet of fewer than 100 people is a cluster of farmsteads along its
   road, each farmhouse with its barns in its own hedged close and a well by
   the lane, with no church, green or ring of lanes of its own.
@@ -31,14 +33,24 @@ This note grows as the work lands.
   yard and garden behind, instead of every block built round all four sides
   like a city's. The ground behind a deep block is built up in rows of town
   houses along the streets round the back, so a ring town's ring streets are
-  lined with houses rather than garden walls.
+  lined with houses rather than garden walls. A town's houses stand on their
+  street's building line, wall to wall along it and square to the street
+  even on a plot cut on the slant at a block's corner, in a hill town's
+  curving outer streets as in a market town's high street, and its
+  three-cornered and pointed blocks are built up round every street they
+  front, like its square ones. A manor, a trade yard or a smithy in a big
+  block takes the end of it on its best street, with its house and yard, and
+  the rest of the block is built up with houses round its streets, none left
+  standing behind it with no street to reach them.
 - A market town's market place is a good-sized open place on its high street
   with a market house standing in it, rather than whatever block lay in the
   middle (on the coast, sometimes a square twenty metres across). A
   ring-plan town has one open square inside its own street, with a row of
   houses round it facing onto it and only the main streets running in, and a
   crossroads town's roads run straight into its market place as its main
-  streets.
+  streets. A market town where three or more roads meet holds its fair in a
+  Fair Field beside one of its roads out: open grass with booths along its
+  sides and pens for livestock at the far end.
 - A market town has its coaching inns on the high street, by the market and
   where the roads come in: each a broad front range with the carriage way
   through it and a long stable range down one side of the yard behind.
@@ -64,33 +76,58 @@ This note grows as the work lands.
   world's history says was besieged, sacked, raided or fought over. Its town
   wall is drawn, with towers, and gatehouses where the roads pass through,
   standing just off the edge of its houses and close round them rather than
-  taking in empty ground, with the way along it a street's width. In Delta
-  V15 only a castle's walls were drawn.
+  taking in empty ground, with the way along it a street's width; an old
+  town that is only a strip along its high road, as on a canyon's floor, has
+  no wall round it. A village asked for walls, a frontier village round its
+  fort among them, is closed with a timber palisade round its crofts, joined
+  to its castle and gated where its road crosses. In Delta V15 only a
+  castle's walls were drawn.
 - A walled town by a river is walled round the bank it stands on, the river
   its defence on the other side and a gate tower at the town end of its
   bridge, or round both banks if it is built on both. Where a wall meets the
   river it stops on each bank at a broad tower with a chain hung across the
   water between them, in the plan while you edit it, the tilted view and
   every export, keyed as "Water gates and chains". In Delta V15 a wall you
-  drew across a river ran straight over the water. A wall that only runs
-  along a bank is drawn whole, as before.
+  drew across a river ran straight over the water. A lake town's wall stops
+  at a broad tower on each shore instead of running on through the water,
+  with a chain between them only where it crosses a narrow neck; its quay
+  runs only where the town fronts its lake, and a quay with no houses behind
+  it has no jetties or boats along it. A wall that only runs along a bank is
+  drawn whole, as before.
 - A port planned on blank ground has a harbour with its moles, docks along
   the shore and a warehouse quarter behind them; in Delta V15 a blank coast
-  read as marsh and a coastal city had no port. Quays with bollards run
-  along the whole waterfront of a port's docks, warehouses and old town
-  (about 1,550 m on a coastal city of 40,000, where it had about 450 m), and
-  timber jetties run out every thirty-odd metres with boats tied up at them.
-  A river port's jetties reach a third of the way across the river at most.
+  read as marsh and a coastal city had no port. A port or capital on the sea
+  has a harbour as large as its trade: a basin a few hundred metres across
+  closed by two stone moles, a lighthouse on the head of the longer one,
+  stone piers out into the basin with ships tied up along them, and
+  warehouses on the streets behind its quays. A port on a long coast builds
+  its harbour by the town, at a river's mouth where it stands at one, its
+  quay breaking at the river rather than running across it, and a port at
+  the head of a fjord has its harbour in the middle of the head, below its
+  market. Quays with bollards run along the whole waterfront of a port's
+  docks, warehouses and old town (about 1,550 m on a coastal city of 40,000,
+  where it had about 450 m), and timber jetties run out every thirty-odd
+  metres with boats tied up at them. A river port's jetties reach a third of
+  the way across the river at most.
 - A city's harbour has boats: fishing boats at its jetties, boats and masted
   ships moored along its quays and ships riding at anchor in the basin, more
   of them in a larger port, in every style. In Delta V15 the water held one
   plain hull beside every other jetty.
 - The city builder's Water choice now offers Island: the town stands on an
-  island built down to the water all round, its outer streets running along
-  the shore as quays and strand, with the sea on every side but one, where a
-  causeway carries its road over from the mainland and stops at the town. In
-  Delta V15 a town on an island drawn by hand stood in fields with its shore
-  well beyond its last houses.
+  island big enough to hold it, built down to the water all round, a quay
+  and strand all the way round its shore with blocks of houses facing it,
+  and the sea on every side but one, where a causeway carries its road along
+  its middle from the mainland to the town. In Delta V15 a town on an island
+  drawn by hand stood in fields with its shore well beyond its last houses.
+- A town can stand by a salt flat: choose Salt flat from the Water list of a
+  new town, or draw one with the Water tool, and a world town beside a salt
+  pan or a seasonal salt lake has its own. The flat is drawn as white crust
+  with a faint shore and, close up, its cracked plates; the town is built
+  round it and its roads may run across it, no jetty, quay or boat comes to
+  it, no field is laid on it, and its salt pans are cut in the crust at its
+  edge with the salt house on the shore beside them. In Delta V15 the
+  nearest a map-maker could come was a lake, with its jetties and quays,
+  standing in for the salt.
 - The city builder's illustrated sheet now reads as a finished map: it
   carries the city's title cartouche, a map key whose swatches are the
   sheet's own colours, a scale bar, a compass, the numbered places when you
@@ -153,18 +190,28 @@ This note grows as the work lands.
   about two windows in five lit along each house, a lamp in a pool of light
   every few doors down the main streets, and from afar the town as its
   lights. In Delta V15 Night was a dark palette with nothing lit.
-- The Old map style draws a city in sepia ink and washes on aged paper,
-  letters its names by hand in the app's own hand-lettered italic, the same
-  on a Mac, on Windows and on Linux (it used to borrow whichever
-  calligraphic font the computer had), and frames the sheet in a decorative
-  border with corner brackets and lozenges, in the view, the tilted view and
-  every export.
+- Every city map style letters in the app's own faces, the same on a Mac, on
+  Windows and on Linux, on the map, in its PNG and SVG exports and in the
+  tilted view: the painted styles and the night in a book serif with its own
+  italic for the water, the engraved and ink-and-wash styles with inscribed
+  capitals for their quarters and titles, the survey in a clean grotesque,
+  the tabletop in a face made to be read at a glance, and the Old map in the
+  app's own hand-lettered italic. In Delta V15 the styles borrowed Georgia,
+  Palatino, Helvetica or whichever calligraphic font the computer had, which
+  a Linux computer does not have, so one plan lettered differently on each.
+  The Old map style draws a city in sepia ink and washes on aged paper and
+  frames the sheet in a decorative border with corner brackets and lozenges,
+  in the view, the tilted view and every export.
 - The fields round a city are farmed as its climate farms them: vineyards in
   their rows and wide-spaced olive groves among the strips in a warm land,
   rice paddies in their bunds and plantations in the tropics, a belt of
   irrigated gardens and staggered date palms round a desert town with open
-  desert beyond, open unhedged strips and grazing on the steppe, and rough
-  grazing round a few small fields in the cold, with the open country in the
+  desert beyond, open unhedged strips and grazing on the steppe, and high in
+  the mountains or in cold country (5 degrees or colder, or above 1,600
+  metres unless the place is warm) rough grazing round a few small fields
+  with no orchards. In the frozen north, where no crop ripens, a town has
+  its herds' paddocks and kitchen gardens by its houses and the open tundra
+  beyond, with no hedges, fields or woods. The open country takes the
   climate's colour. A world's city is farmed as its own climate farms it; a
   city on blank ground has a Farming choice of the same kinds. In Delta V15
   every city had the same temperate strips, hedges and woods.
@@ -180,6 +227,23 @@ This note grows as the work lands.
   shambles and tanyards among them, is named and labelled as one quarter in
   the town's tongue. A town planned whole on its world's ground finds its
   own sea or river.
+- A town whose market sells what is dug from the ground has its workings on
+  the slopes near it: adits driven into the hillsides and shafts with
+  headframes, each with its spoil heap and a track down to the town, and,
+  where it sells metals, an ore yard at the town's edge with a smelter or a
+  stamp mill; a village or small town that deals in metals, a mining camp
+  among them, has its smithies by the road in. A town whose market sells
+  salt has its salt pans: a block of shallow pans drying white on level
+  ground beside the town, by the shore of its sea or salt lake where it has
+  one, with the salt house beside them and a track to the town. The workings
+  and pans are named on the map close up (Silver Adit, Iron Shaft, Smelter,
+  Stamp Mill, Salt House) and have their own entries in the map's key and
+  the illustrated sheet's key; a GeoJSON export lists every adit, shaft,
+  spoil heap, ore yard, mill, salt pan, salt house and track, and an SVG
+  export is grouped into layers (ground, fields, water, streets, buildings,
+  names and so on), with the workings and salt flats each picked out
+  together. In Delta V15 a mining camp showed no trace of its silver, iron
+  and lead.
 - A district you paint as an old town, slums or a craft quarter is planned
   as one: an old town in close rows of tall town houses, slums crowded and
   organic, and a craft quarter of workshops with smithies and guild halls
@@ -216,9 +280,13 @@ This note grows as the work lands.
   down both sides of its avenues, the ring roads where a wall was taken down
   and its high roads out through the newer town. In Delta V15 the only trees
   in town were in its parks, churchyards and orchards.
-- A city's roofs lie in runs, a block mostly of tile or mostly of slate with
-  the odd exception, each material in three weathered tones, instead of tile
-  and slate alternating house by house in one flat colour each.
+- A city's roofs follow the same climate as its fields: high in the
+  mountains or in cold country they are slate and shingle with little tile
+  or thatch, among vineyards and olive groves mostly clay tile, in the
+  tropics tile at the heart of the town and thatch round it, and in the
+  desert flat. They lie in runs, a block mostly of one material with the odd
+  exception, each material in three weathered tones, instead of tile and
+  slate alternating house by house in one flat colour each.
 - A desert town is built as the dry lands build: its houses roofed flat (its
   churches and castle keep their own roofs), its yards, courtyards and open
   ground packed earth and sand on every sheet style, its greens and
@@ -247,7 +315,14 @@ This note grows as the work lands.
   drawn as a field track across the town, at up to 1 in 6.
 - A hill town planned on open ground stands on its hill on the sheet too:
   the hill its streets wind up, and the slope of its country, are drawn in
-  the relief, the contours and the woods on its flanks. In Delta V15 a
+  the relief, the contours and the woods on its flanks. A town high in the
+  mountains, a small upland town or a city of tens of thousands, stands
+  among them: mountain sides rise round it past its edge, opening into
+  valleys where its roads come in and its water runs, its streets and
+  quarters are laid out exactly as on level ground, and its country is rough
+  grazing and a few small fields, terraced where the ground slopes. A town
+  on ground you have drawn, a volcano's flank or a wide valley, has its map
+  laid round the town rather than squeezed against one edge. In Delta V15 a
   mountain town's sheet was a level plain.
 - A village on a lake or by the sea is built down to its water: its lakeside
   lane runs along the shore with houses and gardens on that side too,
@@ -271,34 +346,42 @@ This note grows as the work lands.
   its drawn coast.
 - A village or town in the forest stands in its clearing: its fields end at
   a ragged edge of woods running on to the edge of the sheet, with a few
-  small fields cut out of the woods beyond. On open ground, choose Farming ›
-  Fields cleared from the forest; a world's village or town in thick
-  woodland gets it from its world.
+  small fields cut out of the woods beyond, and a jungle river town stands
+  in its clearing in the jungle with its plantations and paddies round it.
+  On open ground, choose Farming › Fields cleared from the forest; a world's
+  village or town in thick woodland gets it from its world.
 - A town on a river stands on that river where the map draws it, on its
   bank, and the river through the town follows the map's own bends, in the
   city builder and Settlement Studio alike. In Delta V15 a river town was
   planned from the middle of its map square, so the drawn river (meandering,
-  or along a line you drew) often ran kilometres away or off the sheet. Once
-  you have built its city, the World map draws the town's dot where the city
-  stands, on its river at the market, rather than at the middle of its map
-  square; the place's own position is unchanged.
+  or along a line you drew) often ran kilometres away or off the sheet. A
+  river you draw on past the shore ends at its mouth, closing on the shore,
+  its channel cut only as far as the sea or lake. Once you have built its
+  city, the World map draws the town's dot where the city stands, on its
+  river at the market, rather than at the middle of its map square; the
+  place's own position is unchanged.
 - A town with a river drawn close past its market is planned on both banks,
   with bridges, at the size you asked for, rather than as a few streets on
-  one bank. A city of 50,000 or more on a river has about one more bridge
-  for every 25,000 people, far apart along the river, each with its high
-  road on into the quarters either side, instead of every road from the far
-  bank coming back over a single bridge; two high roads that reach a channel
-  close together share one bridge, the second running along the bank to it,
-  instead of two side by side 63 m apart.
+  one bank, and a town whose road comes in over its river from the far bank
+  grows on both banks, with a bridge between its two halves and the road
+  running on beyond. A city on both banks is bridged in proportion to its
+  size, about one bridge for every 20,000 people, spaced along its main
+  river near the middle of the city, each with its high road on into the
+  quarters either side, instead of every road from the far bank coming back
+  over a single bridge; two high roads that reach a channel close together
+  share one bridge, the second running along the bank to it, instead of two
+  side by side 63 m apart.
 - Every town now has roads leading out over its fields to the edge of the
   sheet, bending with the land, never across its water, and drawn to read at
   any zoom. A city planned by districts runs its high roads on past its
   gates as country roads; a village or town on blank ground, in the city
   builder or Settlement Studio, has two from a village, three from a town
   and four from a larger one, with its fields laid along them. A road over
-  the river by the bridge or in along the bank runs on too, and a town whose
-  plan kept none of its roads has them on the bearings it was given. In
-  Delta V15 a town stood in its fields with no road leading anywhere.
+  the river by the bridge or in along the bank runs on too, a bridge that
+  lands on an empty far bank has a road on over the fields to the edge of
+  the map and no wharf along that bank, and a town whose plan kept none of
+  its roads has them on the bearings it was given. In Delta V15 a town stood
+  in its fields with no road leading anywhere.
 - A town opened in the city builder from the World map has a road out
   wherever the World map's roads arrive: each world road leaves the town on
   its own bearing, crossing a river on a bridge where one stands in its way,
@@ -320,9 +403,10 @@ This note grows as the work lands.
   of ground where high roads, ring roads and river meet are paved squares or
   churchyards in the old town and greens or gardens further out, instead of
   bare ground (about a hectare and a half round a capital's castle). Its
-  cemetery is a few hectares at its edge and its farm district a few fields
-  and farmsteads on its rim; an outer district too large for either is
-  houses instead.
+  cemetery is a few hectares at its edge, its park a few hectares of its
+  newer ground and its farm district a few fields and farmsteads on its rim;
+  an outer district too large for any of them is built up with houses
+  instead.
 - A city's squares, greens and churchyards are named and listed as what they
   are: the city key, the district list, the inspector and the GeoJSON and
   illustrated exports call them a town square, a town green or a churchyard
@@ -330,8 +414,11 @@ This note grows as the work lands.
   apart from its districts, and a churchyard or cemetery is drawn on the
   illustrated sheet rather than left blank.
 - A city on a braided river draws it as one: its threads part round gravel
-  bars and grown-over islands in its channel, with nothing built on them. In
-  Delta V15 a city of 60,000 on a braided river had one smooth channel.
+  bars and grown-over islands in its channel, with nothing built on them,
+  and a town or village keeps them as a city does. A river that runs in
+  several channels, as in a delta or a fen, is drawn so, its channels
+  parting round long islands grown over with reed and willow. In Delta V15 a
+  city of 60,000 on a braided river had one smooth channel.
 - A city's streets are drawn at widths that follow their rank: high roads
   widest, a medieval high street's twelve metres rather than the
   sixteen-metre boulevards of Delta V15, then main streets, streets, lanes
@@ -340,14 +427,35 @@ This note grows as the work lands.
   town's or a quarter's main street is named as a street (a High Street, a
   Market Street, a Gate), avenues being left to a city's own broad high
   roads.
+- A city's streets and quarters each have a name of their own until you name
+  them, fitted to the ground. A street called a Hill climbs one, a Harbour,
+  Pier or Anchor street is by the sea or a lake, a Ferry or Weir street by
+  water, and a street along the waterfront is a Quay or a Wharf; a large
+  city names its second Bell Lane Little or Back Bell Lane. A quarter is a
+  Marsh only on low ground by water, a Brook, Willow or Heron by water, a
+  Harbour or Pier by the sea or a lake, a Hill, Heights or Mount only on a
+  slope or the town's high ground, and a Strand, Quay, Wharf or Docks only
+  by the water; each quarter takes a beginning of its own as far as the
+  names allow, and only one is a Minster. The names hold on the map, in the
+  street index and in every export.
 - A village or town comes much closer to the number of people you asked for:
   a small one whose plan could not hold them fills out with gardens and
-  orchards at its edge, and a river village or town no longer loses a whole
+  orchards at its edge, a river village or town no longer loses a whole
   quarter where a short stretch of lane met another street at the water's
-  edge. Across 120 villages and towns on every kind of water the worst now
-  holds 85 of every 100 asked for, against 53 in Delta V15. When a plan
-  still holds noticeably fewer, the city builder says so ("Planned 148 of
-  the 180 people asked for"), so you know to ask again.
+  edge, and a town opened in the city builder houses all its people, its
+  houses a little fuller where its plan came out a few houses short. Across
+  120 villages and towns on every kind of water the worst now holds 85 of
+  every 100 asked for, against 53 in Delta V15. When a plan still holds
+  noticeably fewer, the city builder says so ("Planned 148 of the 180 people
+  asked for"), so you know to ask again.
+- A town in a canyon houses all its people: its floor between steep sides is
+  built on, and the people a narrow stretch of floor has no room for live in
+  the nearest quarter with room, and stay there when you redraw or
+  regenerate another part of the town. When a district you plan again with a
+  new seed has room for fewer people than before, the city builder says how
+  many are left without a home and offers "Rebalance the town", which in one
+  click moves them into the nearest districts with room to spare, leaving
+  every other district exactly as it was; nothing moves until you ask.
 - The same seed plans the same city, building for building, in the desktop
   app and in a browser. In Delta V15 a city planned on a Mac could come out
   different, street by street, from the same city planned in Chrome.
@@ -365,13 +473,26 @@ This note grows as the work lands.
   River, and a grown city shows its new population.
 - Generate city on a world's place plans with the name, population and seed
   you set in the form, instead of quietly putting the place's own population
-  back. Opening the city builder from Scene maps' New settlement from your
-  world fills the name and population from the settlement it offers (for
-  example Kawakura, 91,000 people) instead of a 200,000-person Westmarch.
+  back, and the city builder keeps the world's list of settlements after you
+  plan one, so you can choose and plan another town without reopening it.
+  Opening the city builder from Scene maps' New settlement from your world
+  fills the name and population from the settlement it offers (for example
+  Kawakura, 91,000 people) instead of a 200,000-person Westmarch; opened on
+  Blank ground it shows only the blank town's own figures, the world's first
+  settlement's showing only while A settlement in a world is chosen.
 - Settlement Studio no longer leaves out most of a small place's scenery
   (hay, gardens, woodpiles, beehives) when one kind finds no room.
-- A town built up to its street corners still has all the public fountains
-  and wells its people need.
+- A town's wells and springs are drawn, as many as its water plan holds: its
+  wells in its market places and greens and then in the yards behind its
+  houses, spread over the town, and in a city shared among its quarters by
+  their people; its springs where the ground suits one best, where the
+  ground that climbs behind them levels out, at the foot of a slope, by the
+  water or in a hollow, as small pools with their source marked on the
+  nearest open ground clear of houses and streets (in a quarter built wall
+  to wall, in a yard). A desert oasis town, one with no river, lake or sea,
+  has the pool its springs fill in its market place, on the map and in every
+  export, and a town built up to its street corners still has all the public
+  fountains and wells its people need.
 - On the live city map and in a city PNG, SVG or PDF export, street and
   district names stay clear of the map key, the title cartouche, the map
   tools, the scale bar, the compass and the numbered places, moving
@@ -400,245 +521,26 @@ This note grows as the work lands.
   is drawn whole, rather than cut off partway through a word.
 - The city builder lists what its planners could not do (a granary or well
   with no room, the ground running out before everyone had a home) under
-  Notes on the plan, in your language; a plan still saves these notes in
+  Notes on the plan, in your language, and its notes, its water summary and
+  its limits ("A city holds 1 to 2,000,000 people") write their figures in
+  your language's groups and decimal mark; a plan still saves these notes in
   English, so it reads the same whoever opens it.
-- A city on both banks of its river is bridged in proportion to its size, a
-  bridge for about every 20,000 people, spaced along its main river near the
-  middle of the city, each with a high road on into either bank. Before, a
-  city of 40,000 astride a 40 m river had one bridge and every road on the
-  far bank came back to it.
-- A town's houses stand on their street's building line, wall to wall along
-  it, and square to the street even on a plot cut on the slant at a block's
-  corner, in a hill town's curving outer streets as in a market town's high
-  street. Before, a hill town's houses stood a metre and a half and more
-  back from their streets in a ragged line, and a corner plot's house turned
-  off the street with the plot.
-- A manor or a smithy in a big block takes the end of it on its best street,
-  with its house and yard, and the rest of the block is built up with houses
-  round its streets; a town opened in the city builder houses all its
-  people, its houses a little fuller where its plan came out a few houses
-  short. Before, a market town of 3,000 had a manor block of nearly 4,000
-  square metres holding two manor houses and a smithy block of 3,000 square
-  metres with five plots, and housed only 2,616 of its people.
-- Every city map style letters in the app's own faces on every computer, on
-  the map, in its PNG and SVG exports and in the tilted view: the painted
-  styles and the night in a book serif with its own italic for the water,
-  the engraved and ink-and-wash styles with inscribed capitals for their
-  quarters and titles, the survey in a clean grotesque and the tabletop in a
-  face made to be read at a glance. Before, only the Old map did; the others
-  borrowed Georgia, Palatino or Helvetica, which a Linux computer does not
-  have, so one plan lettered differently on each.
-- A city's park is a few hectares of its newer ground; a larger outer
-  quarter is built up with houses. Before, a coastal capital of 80,000 had a
-  whole outer quarter of 80 hectares laid out as one wood with paths, more
-  ground than its old town.
-- A town has its well in its market place, and a desert oasis town (one with
-  no river, lake or sea) the pool its springs fill there, drawn on the map
-  and in every export. Before, only villages had a well or a pond, and a
-  desert oasis town of 4,000 had no water anywhere on its sheet.
-- A village's blocks that lie between its back lane and the next lane in,
-  with no street along them, have their cottages along the back lane as
-  well. Before, a forest village of 300 had two such blocks in its middle
-  with two or three cottages at their ends and the rest of the ground empty.
-- A city high in the mountains or in a cold climate (5 degrees or colder, or
-  above 1,600 metres unless the place is warm) is drawn with rough grazing
-  round a few small fields and no orchards. Before, a mountain fortress at
-  1,800 metres and 4 degrees was farmed in a lowland's strips and orchards
-  to its sheet's edge.
-- A port or capital on the sea has a harbour as large as its trade: a basin
-  a few hundred metres across closed by two stone moles, a lighthouse on the
-  head of the longer one, stone piers out into the basin with ships tied up
-  along them, and warehouses on the streets behind its quays. Before, a
-  coastal capital of 80,000 had two thin moles 90 metres out from its shore
-  that read as two short jetties, and houses down to its harbour's water.
-- A city's streets each have a name of their own until you name them, fitted
-  to the ground: a street called a Hill climbs one, a Harbour, Pier or
-  Anchor street is by the sea or a lake, a Ferry or Weir street by water,
-  and a street along the waterfront is a Quay or a Wharf; a large city names
-  its second Bell Lane Little or Back Bell Lane. Before, a coastal capital
-  of 80,000 had one placeholder on two or more streets in over half its
-  streets, its level waterfront was Hay Hill and lanes far inland were
-  Harbour Yard, on the map, in the street index and in every export.
-- A city's roofs follow the same climate as its fields: high in the
-  mountains or in cold country (5 degrees or colder, or above 1,600 metres
-  unless the place is warm) they are slate and shingle with little tile or
-  thatch, among vineyards and olive groves mostly clay tile, and in the
-  tropics tile at the heart of the town and thatch round it; the desert
-  keeps its flat roofs. Before, a mountain fortress at 1,800 metres and 4
-  degrees, already grazed as cold country, was roofed mostly in tile, a town
-  among olive groves had slate and thatch, and a tropical town was roofed
-  like a desert's in tile and plaster.
-- A town's wells and springs are drawn, as many as its water plan holds: its
-  wells in its market places and greens and then in the yards behind its
-  houses, spread over the town, and in a city shared among its quarters by
-  their people; its springs where the ground that climbs behind them levels
-  out, or at the water's edge, as small pools with their source marked,
-  clear of houses and streets. Before, a town drew one well in its market
-  whatever its plan said (a world's town of 5,000 asks for a dozen), a city
-  drew none, and no spring was drawn anywhere.
-- A town's three-cornered and pointed blocks are built up round every street
-  they front, like its square ones, and so is the rest of a smithy's block
-  where two lanes met at its corner. Before, such a block was cut from one
-  side only into a few big plots: the rest of a market town's smithy block,
-  1,800 square metres, held three houses on plots of 400 to 700 square
-  metres, and a three-cornered block of the same size four.
-- A lake town's wall stops at a tower on each shore of its lake, a chain
-  between them, instead of running on through the water with its towers
-  standing in it; and a quay with no houses behind it, round the far shore
-  through the fields, has no jetties or boats along it. Before, a lake town
-  of 6,000 had its wall cut 350 metres down its mere 40 metres off the
-  shore, and a jetty every 34 metres along an empty far shore.
-- A river that runs in several channels (an anastomosing reach, as in a
-  delta or a fen) is drawn so, its channels parting round long islands grown
-  over with reed and willow, and a town or village keeps a braided river's
-  gravel bars and islands as a city does. Before, a delta village's river
-  was drawn as one plain channel.
-- A village asked for walls, a frontier village round its fort among them,
-  is closed with a timber palisade round its crofts, joined to its castle
-  and gated where its road crosses. Before, it had no wall at all.
-- A city's old town that is only a strip along its high road, as on a
-  canyon's floor, has no town wall round it. Before, a canyon town of 3,000
-  had a wall running up one side of its high road and back down the other,
-  enclosing the road and none of its houses.
-- A town in a canyon houses all its people: its floor between steep sides is
-  built on, and the people a narrow stretch of floor has no room for live in
-  the nearest quarter with room, and stay there when you redraw or
-  regenerate another part of the town. Before, a canyon town of 3,000 closed
-  in at both ends built nothing on the long floor that held most of its
-  people and housed 1,247, and one along a canyon running off the sheet
-  housed 2,768.
-- A city's springs are drawn as a town's are: each rises in the quarter
-  whose ground suits one best, at the foot of a slope, by the water or in a
-  hollow, on the nearest open ground or, in a quarter built wall to wall, in
-  a yard. Before, a city shared out its wells but drew none of its springs.
-- A lake town's quay runs only where the town fronts its lake, and a town
-  wall ending on a lake's shores has a broad tower on each but hangs no
-  chain between them unless it crosses a narrow neck. Before, a lake town of
-  6,000 had a quay street round the far shore of its mere through the fields
-  and a chain 370 metres long down the length of the mere.
-- A village or town whose bridge lands on an empty far bank has a road on
-  from the bridge over the fields to the edge of the map, and no wharf along
-  that bank. Before, a delta village's bridge landed on a wharf 120 metres
-  long on the far bank with nothing on it and no road beyond.
-- The city builder's plan notes, its water summary and its limits ("A city
-  holds 1 to 2,000,000 people") write their figures in your language's
-  groups and decimal mark; the notes are still saved in English, so a plan
-  reads the same whoever opens it. Before, a German or French reader read
-  12,345 people and 212.5 m³ among translated words.
-- A city names only one of its quarters a Minster. Before, a temple city of
-  25,000 had five quarters of its old town called Gallows, Cheap, Mint,
-  Barrow and Stone Minster.
-- A village or small town whose market deals in metals, a mining camp among
-  them, has its smithies by the road in. Before, only a town of 1,500 or
-  more had any, so a mining village of 600 selling silver, iron and lead had
-  no forge.
-- A port on a long coast builds its harbour by the town, at a river's mouth
-  where it stands at one, its quay breaking at the river rather than running
-  across it. Before, a port of 9,000 at a river's mouth on a coast 17
-  kilometres long had no harbour at all, no moles, piers or lighthouse.
-- A city's quarters each take a name of their own beginning, as far as the
-  names allow. Before, a walled hill capital of 40,000 had a Fuller Side and
-  a Fuller Ward.
-- A town high in the mountains stands among them: mountain sides rise round
-  it past its edge, opening into valleys where its roads come in and its
-  water runs, and its country is rough grazing and a few small fields,
-  terraced where the ground slopes. A town whose market sells what is dug
-  from the ground has its workings on the slopes near it, adits driven into
-  the hillsides and shafts with headframes, each with its spoil heap and a
-  track down to the town, and, where it sells metals, an ore yard at the
-  town's edge with a smelter or a stamp mill. Before, a mining camp at 1,500
-  metres stood on a level plain among a lowland's strips and orchards with
-  no trace of its silver, iron and lead.
-- A city's quarters are named for their ground as its streets are: a Marsh
-  only on low ground by water, a Brook, Willow or Heron by water, a Harbour
-  or Pier by the sea or a lake, a Hill, Heights or Mount only on a slope or
-  the town's high ground, and a Strand, Quay, Wharf or Docks only by the
-  water. Before, a walled hill capital had a Marsh Green on a hillside.
-- A river you draw on past the shore ends at its mouth, closing on the
-  shore, and its channel is cut only as far as the sea or lake. Before, a
-  river drawn 60 metres out past a coastline was painted over the sea to a
-  rounded end.
-- When a district you plan again with a new seed has room for fewer people
-  than before, the city builder says how many are left without a home and
-  offers "Rebalance the town", which in one click moves them into the
-  nearest districts with room to spare, leaving every other district exactly
-  as it was; nothing moves until you ask. Before, a canyon district planned
-  again lost 997 of its people and the town simply housed fewer.
-- A town on ground you have drawn, a volcano's flank or a wide valley, has
-  its map laid round the town. Before, a town of 3,500 on a volcano's flank
-  had a map 2.1 by 2.8 kilometres with the town squeezed against its east
-  edge and its roads' far ends filling the rest.
-- A town in the frozen north, where no crop ripens, has its herds' paddocks
-  and kitchen gardens by its houses and the open tundra beyond, with no
-  hedges, fields or woods, and its roofs are built for the cold. Before, a
-  trading post of 350 at six degrees below freezing stood among a lowland's
-  hedged fields with a wood beside it.
-- A town whose market sells salt has its salt pans: a block of shallow pans
-  drying white on level ground beside the town, by the shore of its sea or
-  salt lake where it has one, with the salt house beside them and a track to
-  the town. Before, a desert salt town of 2,500 on a salt lake showed no
-  sign of how it won its salt.
-- A town whose road comes in over its river from the far bank grows on both
-  banks, with a bridge between its two halves and the road running on
-  beyond. Before, a twin town of 9,000 on a broad river, with roads from
-  north and south and a market drawn on each bank, stood wholly on the north
-  bank with no bridge and no road south.
-- A town can stand by a salt flat: choose Salt flat from the Water list of a
-  new town, or draw one with the Water tool, and a world town beside a salt
-  pan or a seasonal salt lake has its own. The flat is drawn as white crust
-  with a faint shore and, close up, its cracked plates; the town is built
-  round it and its roads may run across it, no jetty, quay or boat comes to
-  it, no field is laid on it, and its salt pans are cut in the crust at its
-  edge with the salt house on the shore beside them. Before, the nearest a
-  map-maker could come was a lake, with its jetties and quays, standing in
-  for the salt.
-- A mining town's workings and a salt town's pans are named on the map close
-  up, as Silver Adit, Iron Shaft, Smelter, Stamp Mill and Salt House, and
-  have their own entries in the map's key and the illustrated sheet's key. A
-  GeoJSON export lists every adit, shaft, spoil heap, ore yard, mill, salt
-  pan, salt house and track, and an SVG export is grouped into layers
-  (ground, fields, water, streets, buildings, names and so on), with the
-  workings and salt flats each picked out together. Before, none of them
-  were named, keyed or exported.
-- A city of tens of thousands high in the mountains stands among the
-  mountains as a small upland town does: their sides rise round it past its
-  edge, opening into valleys where its roads come in, and its streets and
-  quarters are laid out exactly as on level ground. Before, a mountain city
-  of 40,000 at 1,700 metres stood on a level plain that ran to the edge of
-  its map.
-- An island town has a quay all the way round its shore, with blocks of
-  houses facing it, and its road comes in along the middle of its causeway
-  from the mainland. Before, a port of 3,000 on its island could leave half
-  its shore as bare fields, and its road could stop short where the causeway
-  began.
-- An island capital stands on an island big enough to hold it. Before, an
-  island capital of 60,000 ran out of room for about 10,000 people and
-  strung the rest along its causeway for nine kilometres, leaving a map
-  seven by ten kilometres with the city in one corner.
-- A jungle river town stands in a clearing in the jungle, with its
-  plantations and paddies round it. Before, a tropical town with no world
-  under it was surrounded by open farmland right to the edge of its map.
-- A market town where three or more roads meet holds its fair in a Fair
-  Field beside one of its roads out: open grass with booths along its sides
-  and pens for livestock at the far end. Before, a crossroads fair town of
-  3,000 had nowhere on its map for its fair.
-- A port at the head of a fjord has its harbour in the middle of the head,
-  below its market. Before, a fjord port of 4,000 had its harbour in a
-  corner at the far edge of the town.
 
 ## Create
 
 - A world now shows itself while it builds, in four pictures as each stage
   lands: land and relief a few seconds in, then rain and warmth, then biomes
-  with the rivers and lakes, then the finished map with its towns, roads and
-  names. Each is captioned with what it shows and marked as provisional
-  until the last is captioned as finished, and it appears in the progress
-  dock and on Create's Build step as well as in the build window, so working
-  elsewhere no longer means watching a bare progress bar. Rebuilding a world
-  shows the same pictures in the build window, the progress dock and, while
-  that world is open, in a small card over the World map that can be closed;
-  they are removed when the rebuild ends, and drawing them costs a few
-  hundredths of a second.
+  with the rivers and lakes, then the towns, roads and landmarks where they
+  fell. Each is captioned with what it shows and marked as provisional until
+  the last, which says it shows where the towns, roads and landmarks fell
+  rather than the map as it will open (the world opens on its styled map,
+  which looks different), and it appears in the progress dock and on
+  Create's Build step as well as in the build window, so working elsewhere
+  no longer means watching a bare progress bar. Rebuilding a world shows the
+  same pictures in the build window, the progress dock and, while that world
+  is open, in a small card over the World map that can be closed; they are
+  removed when the rebuild ends, and drawing them costs a few hundredths of
+  a second.
 - New "Surprise me" button on the Describe step, next to New brief. It picks
   a land shape, a planet, and the climate, rainfall, seasons, geological
   age, coasts and mountains, then lists what it picked under the heading.
@@ -713,13 +615,15 @@ This note grows as the work lands.
 - Deep Time's Export animation can now replay the history in any of its
   views (Climate, Rock age, Height, Plates, Last shaped by, Fossils or Ore
   belts) as a GIF, MP4 or WebM.
-- Click anywhere on a Deep Time era to ask what that ground is: its height,
-  how thick and how old its rock is, which plate carries it and how fast,
-  which piece of the first supercontinent it came from, which landmass or
-  ocean it lies in, the climate then, and the whole story its rock
-  remembers, oldest first: every arc, rift, collision and plume it went
-  through and when, such as a range raised where two continents collided 85
-  million years earlier.
+- Click anywhere on a Deep Time era, or drag across its map, to ask what
+  that ground is: its height, how thick and how old its rock is, which plate
+  carries it and how fast, which piece of the first supercontinent it came
+  from, which landmass or ocean it lies in, the climate then, and the whole
+  story its rock remembers, oldest first: every arc, rift, collision and
+  plume it went through and when, such as a range raised where two
+  continents collided 85 million years earlier. The probe reads the ground
+  under the pointer as it goes, and the arrow keys move it once the map has
+  the focus.
 - Past names: Deep Time now names the landmasses and oceans of every era,
   and a name follows its land through the history, so the continent that
   drifts away from the supercontinent keeps its name from era to era and the
@@ -758,10 +662,14 @@ This note grows as the work lands.
   gave the moon, where the orbit began and, for a close moon, how young it
   must be, and how many plumes its tide kept alight at the start and at the
   present.
-- In Deep Time, a painted plate you give a speed keeps that speed through
-  the whole history, and a plate you send a particular way keeps going that
-  way until it runs into another and joins it. Before, both held only for
-  the breakup at the start.
+- In Deep Time, ocean plates keep their own sizes through the history, from
+  one great ocean plate to a few small ones, as Earth's do, while each
+  continent's plate keeps its continent and the sea at its edge, so plate
+  sizes vary as much as Earth's and fewer coasts lie on a plate boundary. A
+  painted plate you give a speed keeps that speed through the whole history,
+  and a plate you send a particular way keeps going that way until it runs
+  into another and joins it. In Delta V15 both held only for the breakup at
+  the start.
 - Deep Time follows your world's own orbit instead of Earth's: its tilt,
   eccentricity, wobble and tilt swing drive the history's warm and icy eras,
   a planet tilted past 90° stays turned over through its whole history, and
@@ -867,16 +775,25 @@ This note grows as the work lands.
   the candidate on screen stayed as it was, so Build made a different world.
 - "Use an example" now arrives with the example's own suggestions applied,
   so searching straight after it no longer asks you to apply what the
-  example wrote. A suggestion that would replace a value you set by hand
-  still waits for you.
+  example wrote; a suggestion that would replace a value you set by hand
+  still waits for you. The Earth-like example is read in full, its Build
+  step listing none of its own sentences as "Not understood" and none of its
+  words as clashing, and a description's "The map must show …" sentence,
+  which the reading asks for, is no longer called "Not understood": it says
+  what the map must show is yours to judge on the finished map.
 - Choosing Region world or A disc world opens its own sheet straight away,
   without asking "What is this world for?" or showing the whole-world
-  description, neither of which they use.
-- A disc world speaks of its disc throughout: the build dock says the disc
-  map is building or ready ("Disc map ready", without sending you to Tools ›
-  Continents & regions, which a disc does not have), and the Climate Lab's
-  notes describe the disc and its mean rather than a globe's grid. While its
-  globe is being built, Back and Another disc wait until it finishes or is
+  description, neither of which they use. On A disc world, the step bar's
+  "Your disc" makes the disc straight away (Make the disc sits below the
+  fold of a laptop window), and once it is made, Build takes it without
+  first clicking the disc's card.
+- A disc world speaks of its disc throughout: its map build says "Disc map"
+  from the moment it is queued and ends on "Disc map ready", never "Region
+  map" or Tools › Continents & regions, which a disc does not have; its
+  Sculpt panel speaks of the disc, never of a region or of the world's edit,
+  and offers no mirror across the equator; and the Climate Lab's notes
+  describe the disc and its mean rather than a globe's grid. While its globe
+  is being built, Back and Another disc wait until it finishes or is
   cancelled.
 - On the Build step, "Discover a world" is greyed out with the reason once
   you have chosen a candidate or imported a map, instead of being quietly
@@ -888,9 +805,16 @@ This note grows as the work lands.
   last line just above the button. Opening the world from that window also
   puts away the build notice at the foot of the screen, so a second "Open
   the map" no longer sits over the map.
-- The welcome's second page ("Say what the world is for") shows a
-  description and the ideas CartoVox read from it at a size you can read,
-  instead of the whole Create screen shrunk until no word was readable.
+- The welcome's first page shows the example world, Bjornowold, as the World
+  map draws it today, with smooth edges between deserts, grassland and
+  forest, shaded ground, traced coastlines and rivers, sharp on Retina
+  screens, so the places you click there are the ones you get when you build
+  the example; in Delta V15 it was a blocky picture of square cells. Its
+  climate reading says a cause's effect as the map's cell reading does ("Sea
+  the wind crossed: 736 mm drier") rather than a signed "-736 mm". The
+  second page ("Say what the world is for") shows a description and the
+  ideas CartoVox read from it at a size you can read, instead of the whole
+  Create screen shrunk until no word was readable.
 - Loading a recipe or sharing code into Create on a first visit puts away
   the "How do you want to begin?" question instead of leaving it over the
   loaded sheet.
@@ -936,41 +860,21 @@ This note grows as the work lands.
   across the whole screen.
 - More of Create follows your interface language: Continue with your chosen
   world, Search candidates, Search again, the seed's Copy button, the
-  Candidates step's hints and side-panel figures, and the recipe loading
-  messages and confirmations. In Deep Time, the era readings (landmasses,
-  dry land, climate, ice cover, sea level and the rest), the events since
-  the previous era, the era counter, the line that narrates each era during
-  playback, the phase above the frame, Play and Pause and the foundation
-  button are translated too.
-- Deep Time's ocean plates now keep their own sizes through the history,
-  from one great ocean plate to a few small ones, as Earth's do, while each
-  continent's plate keeps its continent and the sea at its edge. Plate sizes
-  vary as much as Earth's, and fewer coasts lie on a plate boundary.
-- The welcome's first page now shows the example world as the World map
-  draws it, with smooth edges between deserts, grassland and forest, shaded
-  ground, traced coastlines and rivers, so it stays sharp on Retina screens.
-  In Delta V15 it was a blocky picture of square cells. It also uses the
-  example world's current name, Bjornowold, and today's map of it, so the
-  places you click on the first page are the ones you get when you build the
-  example.
-- The Deep Time probe follows a drag across the era's map, reading the
-  ground under the pointer as it goes, and the arrow keys move it once the
-  map has the focus.
-- The Earth-like example from Use an example is read in full: its Build step
-  no longer lists three of its own sentences as "Not understood" and two of
-  its words as clashing.
-- A description's "The map must show …" sentence, which the reading asks
-  for, is no longer called "Not understood"; it says what the map must show
-  is yours to judge on the finished map.
-- The last picture shown while a world builds says it shows where the towns,
-  roads and landmarks fell, rather than "The map as it will open" (the world
-  opens on its styled map, which looks different).
-- The Recent searches list names its searches in your language ("Search 1 ·
-  Thorough · 12 worlds" was English in every language), and Help says Find
-  candidates searches 24 to 512 seeds, as the search depths do.
-- On A disc world, the step bar's "Your disc" makes the disc straight away
-  (Make the disc sits below the fold of a laptop window), and once it is
-  made, "Build" takes it without first clicking the disc's card.
+  Candidates step's hints and side-panel figures, the Recent searches list
+  ("Search 1 · Thorough · 12 worlds"), and the recipe loading messages and
+  confirmations; the land shapes and planet types ("Balanced Earth-like",
+  "Ice age" and the rest) with their descriptions, summaries and hover
+  lines, in the pills, the world-shape strip and the starter briefs; the
+  planet class card throughout (its stage names, why a stage is off, the
+  "What this model does not do" list and which of your planet and geography
+  won a setting); and the "Where the numbers come from" lines ("Rainfall 340
+  mm a year — set by Ice age") with the matching "set by …" notes in
+  Advanced. In Deep Time, the era readings (landmasses, dry land, climate,
+  ice cover, sea level and the rest), the events since the previous era, the
+  era counter, the line that narrates each era during playback, the phase
+  above the frame, Play and Pause and the foundation button are translated
+  too. Help says Find candidates searches 24 to 512 seeds, as the search
+  depths do.
 
 ## Imported and drawn worlds
 
@@ -1079,6 +983,22 @@ This note grows as the work lands.
   coast stays put, and the line becomes a river line, so every rebuild keeps
   the river there wherever the water can run downhill. Removing the river
   line from Edits takes its valley too, and Undo takes both back.
+- The Sculptor has a Stamp tool on the World map and on continent and region
+  maps: it sets a whole landform down at once (a volcano, caldera, crater,
+  mesa, butte, fjord trough, rift valley, atoll ring, meteor scar, ridge
+  spur, dune field or glacial cirque) or your own greyscale image (white is
+  the full height, black none; large images are reduced to 128 pixels a
+  side). Choose its size, turn, height, edge hardness (faded into the ground
+  or set down with a crisp rim) and how it meets the ground (add, raise to,
+  lower to, replace, or only its raising or cutting part), tick Dig instead
+  to sink it into the ground, and see it on the map under the pointer before
+  you click; with Mirror on, its reflection is turned as well as moved, so a
+  ridge spur, a fjord or your own image comes back facing the mirrored way.
+  Each stamp is one pending edit you can undo, and Apply rebuilds only the
+  area it reaches where it can. Flatten, and a stamp set to Raise to, Lower
+  to or Replace, come out of a quick local rebuild exactly as they would
+  from a whole rebuild, instead of standing 15 to 40 metres apart depending
+  on which rebuild ran.
 - Mirror: choose Mirror › Across the equator, or across the meridian in the
   middle of the map, and every stroke is painted again on the other side,
   shown as a dashed ring under the brush while you aim. It works for every
@@ -1096,9 +1016,12 @@ This note grows as the work lands.
 - On a continent or region map, the relief changes under the brush as you
   paint: the ground you raise, lower, smooth or flatten is redrawn at once
   with its new light and shadow, a hatch marking where it changed, and new
-  land or sea where it crosses the shore. A "Preview of your edits" note
-  above the map key and scale says it is a preview until you apply, and
-  undoing a pending stroke takes it off the map straight away.
+  land or sea where it crosses the shore. A Mountains stroke keeps the
+  texture it showed while you dragged, and a crater, a described area or an
+  island you pick up with Move island shows the moment you click. A "Preview
+  of your edits" note above the map key and scale says it is a preview until
+  you apply, and undoing a pending stroke takes it off the map straight
+  away.
 - Steady hand: a setting on every Sculptor brush (Off, Light, Strong) that
   lets the brush trail the pointer on a short leash, so a shaky mouse still
   paints a smooth coast or ridge. The stroke still ends exactly where you
@@ -1184,14 +1107,28 @@ This note grows as the work lands.
   island took them; walls, roads and railways drawn across it go too, and so
   do hollows of dry ground below sea level, which also pick the island up
   when you press on them.
-- An island moved on a region map leaves open sea where it stood, and one
-  moved out to sea stands where you set it down. In Delta V15 an islet
-  lifted off a steep coast could leave a hill of new land at its old place.
+- An island moved on a region map leaves open sea where it stood, a small
+  islet or a barrier island included, and one moved out to sea stands where
+  you set it down. In Delta V15 an islet lifted off a steep coast could
+  leave a hill of new land at its old place.
 - After a local rebuild, a realm keeps the towns its provinces were seated
   in, even where the edit moves or renumbers a seat town, and its counties,
   baronies and manors keep their seats wherever they still stand on its
   ground, so province borders stay where they were away from the edit
-  instead of the whole province being divided again.
+  instead of the whole province being divided again; roads away from the
+  edit keep their rank (trunk road, spur or track).
+- A large edit that rebuilds the whole world (a broad Raise, a new island, a
+  strait cut through a neck of land) now keeps every realm whose land is
+  still there, with its name and its capital. In Delta V15 such a rebuild
+  could end a realm that still held a few percent of the land, found a new
+  one elsewhere under the old realm's name, or move a capital to another
+  continent. A realm whose capital is gone takes the strongest town left on
+  its own land as its new capital, and the rebuild log names any realm it
+  could not keep and why: its land is gone, no town is left on it, or its
+  capital now stands with another realm's. After any rebuild, the log's
+  realm lines name a realm that ended or began as gone or new, instead of
+  reading a new realm in an old one's place as that realm's territory
+  collapsing.
 - After an edit, a region map's towns, villages and hamlets beyond the
   edit's reach keep their places and names, even where the region's finer
   rivers and lakes settle a little differently; only those near the stroke
@@ -1240,11 +1177,14 @@ This note grows as the work lands.
   length mostly moves the seasons it says so. Ice cover reads as a share of
   the globe, temperatures are rounded to one decimal, and the lab explains
   why a temperature change moves the rain about without changing its total.
-- The Coast Lab sets its coast roughness beside real coasts on Earth. On a
-  disc world its tries run on the disc's own, finer map as well as its
-  hidden globe: a new Tried on the disc's map column measures the tried
-  coast inside the rim beside the disc's coast as built, and the depth view
-  of a try shows the disc's own ground and shore.
+- The Coast Lab sets its coast roughness beside real coasts on Earth. Its
+  cross-section can be dragged along a coast, the profile under the line
+  updating as you go; with the depth view focused, the arrow keys move the
+  line (Shift for bigger steps) and Enter shows its cross-section. On a disc
+  world its tries run on the disc's own, finer map as well as its hidden
+  globe: a new Tried on the disc's map column measures the tried coast
+  inside the rim beside the disc's coast as built, and the depth view of a
+  try shows the disc's own ground and shore.
 - The Tectonics overview says in plain words how the plates were made and
   explains each kind of plate boundary on your world (continents colliding,
   sea floor sinking under land, a continent pulling apart and more) with
@@ -1265,12 +1205,15 @@ This note grows as the work lands.
   are scattered as single specks", with the technical title kept underneath.
   The Advisor's verdicts and counts are translated.
 - The rebuild review and the Edits tab quote times from rebuilds timed on
-  the current version, for the world you have open at its own detail: a
-  Quick local rebuild quotes 30–60 seconds (it used to say 15–30 and take
-  nearly 40), a Quick world's stroke no longer reads as a quarter-of-an-hour
-  rebuild, and a quick Sketch rebuild no longer reads "1 sec–30 sec". When
-  an edit has to rebuild the whole world, the tab and the review say why,
-  for example because it moves the coast.
+  the current version, for the world you have open at its own detail,
+  counting only the atlas plates the rebuild will draw again, at the world's
+  own finish: a Quick local rebuild quotes 30–60 seconds (it used to say
+  15–30 and take nearly 40), a Quick world's stroke no longer reads as a
+  quarter-of-an-hour rebuild, a Quick world with draft plates is no longer
+  told "about 8-13 min" for a rebuild that takes a minute and a half, and a
+  quick Sketch rebuild no longer reads "1 sec–30 sec". When an edit has to
+  rebuild the whole world, the tab and the review say why, for example
+  because it moves the coast.
 - The rebuild review lists how much coast an edit moves, for example "Coast:
   7,689 km² sunk under the sea", beside the area and height it changes. At
   Sketch, where rebuilding the whole world takes no longer than rebuilding
@@ -1328,84 +1271,14 @@ This note grows as the work lands.
   of land is called "Level all land", as its heading and button are; Plate
   motion no longer repeats its instructions before a plate is chosen; the
   Coast Lab and the Erosion Lab offer "Return to pending Sculpt edits" only
-  when there are edits waiting; and on a phone, reopening the Sculptor with
-  an edit pending shows the chosen tool whole in its palette.
-- The Sculptor has a Stamp tool on the World map and on continent and region
-  maps: it sets a whole landform down at once — a volcano, caldera, crater,
-  mesa, butte, fjord trough, rift valley, atoll ring, meteor scar, ridge
-  spur, dune field or glacial cirque — or your own grayscale image (white is
-  the full height, black none; large images are reduced to 128 pixels a
-  side). Choose its size, turn, height, edge softness and how it meets the
-  ground (add, raise to, lower to, replace, or only its raising or cutting
-  part), tick Dig instead to sink it into the ground, and see it on the map
-  under the pointer before you click. Each stamp is one pending edit you can
-  undo, and Apply rebuilds only the area it reaches where it can.
-- Flatten, and a stamp set to Raise to, Lower to or Replace, now come out of
-  a quick local rebuild exactly as they would from a whole rebuild. Before,
-  the quick rebuild laid them on the worn ground you see in the Sculptor
-  while a whole rebuild laid them on the ground before the rivers and ice
-  wore it, so the same edit could stand 15 to 40 metres apart depending on
-  which rebuild ran.
-- On continent and region maps the Stamp has a Hardness slider, as on the
-  World map, so a landform can be faded into the ground or set down with a
-  crisp rim.
-- With Mirror on, a stamp's reflection is turned as well as moved, so a
-  ridge spur, a fjord or your own image comes back facing the mirrored way.
-- The rebuild review's time estimate counts only the atlas plates the
-  rebuild will actually draw again, so a small sculpt on a world with an
-  atlas is no longer quoted minutes it never takes.
-- The region Sculpt panel no longer repeats each stroke's line under the
-  pending list, and an unnamed region's bar, cell card and exports call it
-  "Region 1", "Region 2" and so on, as the region list does.
-- A Mountains stroke painted on a continent or region map keeps the texture
-  it showed while you dragged; before, the measured range came back
-  different from the one under the brush.
-- On continent and region maps a crater, a described area and an island you
-  pick up with Move island show the moment you click, instead of a quarter
-  of a second later.
-- The Coast Lab cross-section can be dragged along a coast: the line follows
-  the pointer and the profile under it updates as you go. With the depth
-  view focused, the arrow keys move the line (Shift for bigger steps) and
-  Enter shows its cross-section.
-- A small sculpt now redraws only the atlas plates it reaches. In Delta V15
-  a valley covering a few per cent of the world drew all twelve plates of
-  the example world again; now the plates on other continents are kept as
-  they were, and the rebuild finishes sooner.
-- Refreshing the atlas labels no longer makes the next sculpt redraw every
-  plate.
-- The time a rebuild review quotes now prices the plates at the world's own
-  finish: a Quick world with draft plates is no longer told "about 8-13 min"
-  for a rebuild that takes a minute and a half.
-- After a rename, the plates' names are redrawn even if you close the window
-  straight after saving; the redraw carries on in the background and
-  finishes on its own.
-- Roads away from a sculpt keep their rank (trunk road, spur or track) when
-  the area round the edit is rebuilt.
-- Sculpting again in another part of the world keeps the plates an earlier
-  sculpt redrew: each edit redraws only the plates it reaches, however many
-  edits came before it. On the example world, three valleys on three
-  continents in a row each redrew four plates and kept the other eight.
-- Renaming the whole world also redraws its name on the plates in the
-  background, even if you close the window straight after saving.
-- After a rebuild, the log's realm lines name a realm that ended or began as
-  gone or new, instead of reading a new realm in an old one's place as that
-  realm's territory collapsing (4.3% to 0.1%).
-- Moving an island on a region map leaves open sea where it stood. Before, a
-  small islet could come back at its old place as a thin strip of land, and
-  a barrier island could grow back there while the moved copy stood at sea
-  too.
-- Barrier islands and lagoons on region maps keep sensible heights. Some
-  barrier islands used to stand hundreds of metres high beside their
-  lagoons.
-- A large edit that rebuilds the whole world (a broad Raise, a new island, a
-  strait cut through a neck of land) now keeps every realm whose land is
-  still there, with its name and its capital. In Delta V15 such a rebuild
-  could end a realm that still held a few percent of the land, found a new
-  one elsewhere under the old realm's name, or move a capital to another
-  continent. A realm whose capital is gone takes the strongest town left on
-  its own land as its new capital, and the rebuild log names any realm it
-  could not keep and why: its land is gone, no town is left on it, or its
-  capital now stands with another realm's.
+  when there are edits waiting; on a phone, reopening the Sculptor with an
+  edit pending shows the chosen tool whole in its palette; the region Sculpt
+  panel no longer repeats each stroke's line under the pending list; and an
+  unnamed region's bar, cell card and exports call it "Region 1", "Region 2"
+  and so on, as the region list does.
+- After you rename a place or the whole world, its names on the atlas plates
+  are redrawn in the background, even if you close the window straight after
+  saving, and the redraw finishes on its own.
 
 ## Render Studio
 
@@ -1455,6 +1328,13 @@ This note grows as the work lands.
 - Render Studio's Output size now also offers print sizes, A4, US Letter,
   A3, Tabloid and A2 at 300 dpi: the sheet is drawn as wide as the paper's
   long side, so its print PDF comes out exactly that paper's width.
+- On a continent, region or disc map, Render Studio draws that map's own
+  sheet: its ground, water, borders, places, roads, names and symbols at the
+  map's own detail, with a live preview, a map look for this picture alone,
+  a title of your own, the layers to draw, the lettering size, and Render
+  this sheet at 4K, 8K, 16K or any size as PNG, PDF or SVG. A disc's sheet
+  can be cut round, the disc on paper. Art direction, painting, artwork and
+  the tilted camera still draw the World map only.
 - A battle map or town scene can carry a compass, a scale bar, a cartouche
   and a border; the scale bar measures the scene's own grid in feet, metres,
   miles or squares.
@@ -1577,12 +1457,16 @@ This note grows as the work lands.
   including its close button and its entry in Map layers, which no longer
   say "oblique". Saved render bundles are listed by their style and size
   ("Full colour · 1K") instead of a long file code, and the tilted view's
-  title says the same.
+  title says the same. When a render bundle finishes, its Download .zip
+  button appears right where it says it finished, instead of a
+  "renders/full-4096px-…" folder name and a list further down.
 - The painting panel's rows no longer sit flush against each other, its
   status says how many strokes are on the sheet instead of counting them
   against a quota (the limits are named only when you come near them), and
   it says where strokes go: on the drawing canvas further down the panel,
-  since dragging on the map only moves the map.
+  since dragging on the map only moves the map. On the decoration canvas,
+  Escape first lets go of what you have selected and a second Escape puts
+  Render Studio away, the same on phones and desks.
 - The Export tab describes rivers in plain words (rivers drawn along their
   saved courses, small streams left off at small sizes) and no longer shows
   a stray info button under "Click preview to position"; an empty tooltip
@@ -1590,18 +1474,6 @@ This note grows as the work lands.
   object search box's hint is short enough to read whole ("Name or symbol");
   and the Visual direction menu lists its three directions the moment Render
   Studio opens, instead of staying blank for a few seconds.
-- On the decoration canvas, Escape first lets go of what you have selected;
-  a second Escape puts Render Studio away, the same on phones and desks.
-- On a continent, region or disc map, Render Studio draws that map's own
-  sheet: its ground, water, borders, places, roads, names and symbols at the
-  map's own detail, with a live preview, a map look for this picture alone,
-  a title of your own, the layers to draw, the lettering size, and Render
-  this sheet at 4K, 8K, 16K or any size as PNG, PDF or SVG. A disc's sheet
-  can be cut round, the disc on paper. Art direction, painting, artwork and
-  the tilted camera still draw the World map only.
-- When a render bundle finishes, its Download .zip button appears right
-  where it says it finished, instead of a "renders/full-4096px-…" folder
-  name and a list further down.
 
 ## Maps and exports
 
@@ -1655,7 +1527,12 @@ This note grows as the work lands.
   shore are gone, and region maps no longer show squares of pale shallow sea
   or low land along their coasts: the sea a finer step gains takes the depth
   of the sea around it and the land the height of the land around it, so a
-  small island sits in open water instead of on a flat square shelf.
+  small island sits in open water instead of on a flat square shelf. On
+  continent maps and a region's coarsest detail, the sea along a coast that
+  cuts into the land slopes down into the deeper water instead of lying as a
+  flat square a metre deep, a lone island no longer rises far above its
+  world height to make up for it, and barrier islands keep sensible heights
+  beside their lagoons instead of standing hundreds of metres high.
 - On continent and region maps, lakes have smooth shores traced from their
   water level, and plains standing a metre or so above the sea rise gently
   into the higher ground around them, instead of showing as blocks and flat
@@ -1663,7 +1540,10 @@ This note grows as the work lands.
   follow the finer ground as you zoom in, much as Sharpen as I zoom does on
   the World map: forests, grassland, bogs and the rest wind over ridges and
   hollows rather than following square blocks, and snow, rainfall and
-  temperature shade smoothly.
+  temperature shade smoothly. On a region map's finest detail the edges
+  between biomes and the other classes of the ground follow the climate and
+  the lie of the land between the coarser cells rather than running along
+  their rows.
 - Continent and region maps stay sharp as you zoom in. Zoomed in past the
   map's own cells, the hills and valleys are shaded at your screen's pixels
   with the ground's roughness carried on below the cell, instead of turning
@@ -1711,8 +1591,37 @@ This note grows as the work lands.
   cells of the step above as they do on the World map, rather than running
   as long straight diagonals, and a hollow a stream crosses now holds a pond
   with its outlet at the lowest point of its rim, or is filled in, instead
-  of being cut by a straight gorge. Big rivers run in valleys instead of
-  trenching straight through hills, and two streams never cross each other.
+  of being cut by a straight gorge. Big rivers and the rivers carried down
+  from the coarser detail keep to their valley floors, never trenching
+  straight through hills, running back up their own valley or along a
+  valley's side cut deep below the ground; they cut a narrow gorge only
+  where their course really crosses a ridge, and two streams never cross
+  each other.
+- Continent, region and disc maps now open in the World map's own controls
+  instead of a bar of their own: Map layers, Map appearance, Sculpt terrain,
+  Export, Tools, Find places, zoom, the key and the scale stand in the same
+  places on every map and act on the map you are looking at. There Map
+  layers lists only that map's own layers and counts them, the season of a
+  seasonal layer is chosen beside its title, and the map's projection,
+  names, places, borders and roads are in Map appearance. World map controls
+  that only change the World map (its detail, Sharpen as I zoom, Detail
+  preview, the time strip, lettering, Map symbols and Symbol drawing) step
+  aside while a closer map is open; its own symbols are drawn on its Large
+  map and its Render Studio sheet.
+- On a continent, region or disc map, Find places searches that map's own
+  names first, with a way on to every place of the world, and choosing a
+  name puts the search away; Minimap shows where the map lies on the world,
+  Rivers hides its rivers, and its cells and Finer detail here are in the
+  line at the top right. Split view splits the map at a divider, your view
+  on the left and a second view, chosen on the divider, on the right, under
+  the same names, rivers and borders: drag the divider across the map or
+  move it with the arrow keys, and Esc ends it. Show on map, from the place
+  finder or any other place list, moves the map you have open when the place
+  lies on it; a place off a continent or region map closes it and is shown
+  on the World map, and a disc is never left for the globe behind it. A map
+  opened from another one (its breadcrumb, the Continents panel, a saved
+  view) keeps the view you were looking at, such as Soils or Realms, where
+  it can show it, instead of switching back to the World map's view.
 - With a continent or region map open, the Planet turns to face it, holds
   still and outlines in gold the part of the map on screen, so you can
   always see where on the world you are looking; closing the map lets the
@@ -1722,7 +1631,10 @@ This note grows as the work lands.
   map's own place: it appears over that spot at the size the World map shows
   it, then grows to fill the screen, so you see where you have gone. Where
   the World map does not show it (on the far side of a globe or off screen)
-  it fades in from further out. With reduced motion it opens at rest.
+  it fades in from further out. With reduced motion it opens at rest. A
+  continent map opened at Fit sits on its own sea instead of black bands
+  either side, and its coastlines no longer run on past the map's edge in
+  straight lines.
 - Zooming in on the World map far enough over a continent whose map you have
   built carries straight on into that continent's map, just where the World
   map stops getting any sharper there, in the same place and at the same
@@ -1734,10 +1646,6 @@ This note grows as the work lands.
   equator do not shift, then settles gently into its own projection; the
   World map shows through wherever the continent's detail is still coming
   in, and the continent is read ahead while you zoom.
-- Compare, in the bar over a continent or region map, splits the map at a
-  divider: your view on the left and a second view, chosen on the divider,
-  on the right, under the same names, rivers and borders. Drag the divider
-  across the map, or move it with the arrow keys; Esc ends it.
 - On a continent or region map the number keys switch map modes as in a
   strategy game: 1 relief, 2 natural colour, 3 biomes, 4 temperature, 5
   rainfall, 6 Köppen climates, 7 realms, 8 rock types, 9 settlement, and [
@@ -1769,8 +1677,9 @@ This note grows as the work lands.
   tool by its old name, and the manual has a new section, "Which closer map
   do I want?", comparing them.
 - A continent or region map has one Export menu: the dock's Export opens the
-  open map's own, and its last item takes you back to the whole world's
-  exports.
+  open map's own, and its Exports of the whole world opens the world's
+  exports over the map instead of closing it; a disc, whose world is the
+  disc, does not offer them.
 - Continent and region maps say what they are doing. Their cards say
   "Building…" while a map is built instead of still offering Generate; when
   it finishes, Open the map in the build notice opens that map rather than
@@ -1783,18 +1692,21 @@ This note grows as the work lands.
   reads "Building finer detail…" while its build runs and takes no second
   press. Building a continent or region no longer writes a deposits file
   into your world.
-- The bar over a region map reads World › continent › region: the continent
-  is a step of its own, which opens its map (or the Continents panel when it
-  has none yet). With the Planet open the bar keeps its fields and buttons
-  together on one row where there is room, otherwise two tidy rows, with
-  View and Projection lists only as wide as their choice. Status messages
-  sit above the map's toolbar, and the status line ("Leonida: 791 m cells,
-  simulated" and the map's passing messages) reads in the bottom-left corner
-  with the map's key and scale, on disc maps too, instead of over the middle
-  of the map. Reading a cell no longer covers the map's own toolbar,
-  including Show the planet, Find's matches show over an open place card
-  instead of under it, and the Compare divider stops short of the bar and
-  the World dock.
+- A region world's Atlas opens straight on its region's own plates, without
+  a town's "city plan" title flashing over the region picture first, and
+  keeps its list of plates when you come back to it, instead of emptying it
+  and reading every plate again.
+- The top rail reads World › continent › region after Find places: the
+  continent is a step of its own, which opens its map (or the Continents
+  panel when it has none yet), and Esc steps back one thing, then to the
+  World map. The map's name, cells and passing messages ("Leonida: 791 m
+  cells, simulated") read in the bottom-left corner with its key and scale,
+  on disc maps too, instead of over the middle of the map, and the readout
+  under the key gives the latitude and longitude under the pointer, as the
+  World map does, or on a disc the distance from the hub and the bearing.
+  Reading a cell no longer covers the map's own controls, Find's matches
+  show over an open place card instead of under it, and the Split view
+  divider stops short of the dock.
 - Region map here no longer frames open ocean at the whole world's zoom:
   there it asks you to click the land the region should frame. Its size
   choices and the region's card use the units you chose in Settings.
@@ -1825,10 +1737,12 @@ This note grows as the work lands.
 - Names on the World map are sized by importance, so the greatest ocean,
   river or range is set larger than the lesser ones of its kind. Realm,
   province and faith names move off the town symbols they would print over,
-  to a clear spot beside their land, and names near the 180th meridian are
-  no longer lost: a sea or land whose middle lies on the map's edge has its
-  name moved along until it is clear, and names either side of the line keep
-  apart.
+  to a clear spot beside their land; on the Realms view at whole-world zoom
+  the lesser towns under a realm's name step aside until you zoom in, and a
+  province's or realm's name that would cover a capital waits for a closer
+  look. Names near the 180th meridian are no longer lost: a sea or land
+  whose middle lies on the map's edge has its name moved along until it is
+  clear, and names either side of the line keep apart.
 - A Large map of the whole world can carry the same names as the World map,
   set through whichever projection you export in, so a 16K world sheet is
   lettered like the map on screen, with oceans arched in the italic water
@@ -1880,9 +1794,11 @@ This note grows as the work lands.
   out.
 - A town on a river now stands on the river's bank, and a town on the sea or
   a lake stands on its shore, wherever the World map, the atlas plates,
-  Render Studio, the SVG and PDF exports, GeoJSON and the gazetteer draw it.
-  Before, every town was drawn at the middle of its map square, often
-  kilometres from the river its city plan stood on.
+  Render Studio, the SVG and PDF exports, GeoJSON and the gazetteer draw it,
+  and continent and region maps draw a river town whose city you have built
+  where its city stands on the river, as the World map does. Before, every
+  town was drawn at the middle of its map square, often kilometres from the
+  river its city plan stood on.
 - Zooming into the World map stays sharp the whole way in. The finer ground
   comes in pieces that fill the screen, the middle first, fetched while you
   zoom and pan rather than only once the map stops, so it is sharp sooner
@@ -1945,10 +1861,12 @@ This note grows as the work lands.
   river it shows: a river flowing in from beyond the view, or across a lake
   on its way in, brings its water with it instead of starting as a brook at
   the edge or being lost to a hollow that spilled the other way, and it
-  bends and meanders as wide rivers do. Rivers cross low coastal flats whole
-  instead of as short floating pieces, and small streams, there and in the
-  continent and region viewers, are drawn as smooth curves like the World
-  map's rivers rather than staircases.
+  bends and meanders as wide rivers do. A tributary joins its river where it
+  reaches it instead of running alongside to a sharp point, and no more than
+  two rivers meet at one point. Rivers cross low coastal flats whole instead
+  of as short floating pieces, and small streams, there and in the continent
+  and region viewers, are drawn as smooth curves like the World map's rivers
+  rather than staircases.
 - Rivers no longer read as a fine, even squiggle on large maps and when
   zoomed in: small streams wind in tight, uneven bends and great rivers
   sweep in broad loops, and no bend is drawn finer than the map can show.
@@ -1965,7 +1883,9 @@ This note grows as the work lands.
   a small round pool), every class map draws its lakes with rounded shores,
   and the Stream order, River regimes and Upstream catchment maps draw their
   rivers as bending lines coloured by class, with smooth coasts, instead of
-  broken staircases of squares.
+  broken staircases of squares. Köppen, soils, vegetation types, bedrock and
+  the other class maps of the ground keep smooth coasts and smooth edges
+  between their classes from 2x zoom, as biomes and realms do.
 - The World map can compare two of its views from its Maps list: choose a
   map under "Compare with" and Split view opens with it beside the map
   shown, cut at a divider you slide across, so rainfall can be read against
@@ -2118,7 +2038,10 @@ This note grows as the work lands.
   north at the top, R resets the view and Space starts or stops the spin.
   Export › Pictures › Planet picture saves the planet as the Planet card
   shows it, turned and lit the same way, as a sharp 4K picture on a
-  starfield (or on white with the light background).
+  starfield (or on white with the light background), and the planet on the
+  title screen and the globe beside a candidate in Create save the same
+  picture from a Planet picture button in the title screen's foot and a
+  download button in the corner of Create's globe.
 - The Satellite look shows the snow of the chosen season: its ground keeps
   only the snow that lies all year, and a new Season's snow switch (on by
   default) lays winter's snow over it, on the map, on the Planet and in
@@ -2227,9 +2150,11 @@ This note grows as the work lands.
 - In the Export menu, Vector map quick, Bound atlas quick A4 and Bound atlas
   say what each makes when you point at them, so the quick atlas and the one
   with choices are told apart, and the project backup's badge reads CARTOVOX
-  like the other format badges. In the Vector map dialog, Page edges and
-  Winds still look like drop-downs while they wait, and say what they are
-  waiting for.
+  like the other format badges. The menu stays inside the window on a
+  1180-pixel-wide screen instead of cutting off its 3D, heightmap and backup
+  formats at the right edge. In the Vector map dialog, Page edges and Winds
+  still look like drop-downs while they wait, and say what they are waiting
+  for.
 - Escape closes the tool panel in front on the World map (the Sculptor,
   Render Studio, a lab, the Continents panel, Trade flows beside the map)
   once nothing else needs it: a stroke or drag in progress, an open menu or
@@ -2243,7 +2168,9 @@ This note grows as the work lands.
   Sculptor, Render Studio or a tool panel, so the panel keeps its full
   height; the key's own button opens it again, and it comes back when the
   panel closes. The Planet card keeps its full height while a map key is
-  open on the other side of the map.
+  open on the other side of the map. On a phone, the Large map, Atlas plates
+  and other panels of a region or continent map can be closed again: the
+  folded Planet button no longer sits on their close button.
 - The map's resolution line wraps beside the Planet card and the "Discover
   tools" strip on narrow windows instead of losing its first words under
   them, and zoomed out it says how wide the whole world is drawn instead of
@@ -2262,96 +2189,6 @@ This note grows as the work lands.
   "Map document & saved versions" no longer have their arrow printed over
   the first letter, and the Weather panel's title fits on one line, with
   Enlarge moved down beside Sky & planet.
-- Continent, region and disc maps now open in the World map's own controls
-  instead of a bar of their own: Map layers, Map appearance, Sculpt terrain,
-  Export, Tools, Find places, zoom, the key and the scale stand in the same
-  places on every map and act on the map you are looking at.
-- On a continent, region or disc map, Map layers lists only that map's own
-  layers and counts them, the season of a seasonal layer is chosen beside
-  its title, and the map's projection, names, places, borders and roads are
-  in Map appearance.
-- On a continent, region or disc map, Find places searches that map's own
-  names first, with a way on to every place of the world; Split view
-  compares two of its views; Minimap shows where it lies on the world;
-  Rivers hides its rivers; its cells and Finer detail here are in the line
-  at the top right.
-- World map controls that only change the World map (its detail, Sharpen as
-  I zoom, Detail preview, the time strip, lettering) step aside while a
-  continent, region or disc map is open, and Render Studio says it draws the
-  World map and opens the map's own Export instead.
-- A disc world's Sculpt panel now speaks of the disc throughout, never of a
-  region or of the world's edit, and no longer offers a mirror across the
-  equator.
-- On a continent or region map, Export › Exports of the whole world opens
-  the world's exports over the map instead of closing it; a disc, whose
-  world is the disc, no longer offers them.
-- On a continent, region or disc map, Map symbols and Symbol drawing step
-  aside with the other World-only controls; the map's own symbols are drawn
-  on its Large map and its Render Studio sheet.
-- Show on map, from the place finder or any other place list, moves the
-  continent, region or disc map you have open when the place lies on it; a
-  place off a continent or region map closes it and is shown on the World
-  map, and a disc is never left for the globe behind it.
-- Choosing a name in a closer map's Find places now puts the search away, as
-  the place finder does.
-- A river town whose city you have built is drawn on continent and region
-  maps where its city stands on the river, as on the World map.
-- A disc world's map build says "Disc map" from the moment it is queued,
-  never "Region map" or the Tools' continents and regions.
-- The welcome tour's last panel now shows Bjornowold, the example world it
-  offers to build, instead of a plate from another world.
-- In the city builder, a town whose manor or trade yard takes only the end
-  of its block no longer leaves a few houses standing behind it with no
-  street to reach them.
-- A region world's Atlas keeps its list of plates when you come back to it,
-  instead of emptying it and reading every plate again.
-- On a phone, the Large map, Atlas plates and other panels of a region or
-  continent map can be closed again: the folded Planet button no longer sits
-  on their close button.
-- On continent maps and a region's coarsest detail, the sea along a coast
-  that cuts into the land no longer lies as a flat square a metre deep, and
-  a lone island no longer rises far above its world height to make up for
-  it; shallow sea patches among deeper water slope down into it.
-- The planet on the title screen and the globe beside a candidate in Create
-  can now be saved as a 4K planet picture on a starfield, as the World map's
-  Planet card could: a "Planet picture" button in the title screen's foot,
-  and a download button in the corner of Create's globe.
-- On the Realms view at whole-world zoom, a realm's name no longer prints
-  over town symbols: it moves clear where it can, the lesser towns under it
-  step aside until you zoom in, and a province's or a realm's name that
-  would cover a capital waits for a closer look.
-- A continent map opened at Fit now sits on its own sea instead of black
-  bands either side, and coastlines no longer run on past the map's edge in
-  straight lines.
-- On the World map, Köppen, soils, vegetation types, bedrock and the other
-  class maps of the ground keep smooth coasts and smooth edges between their
-  classes from 2x zoom, as biomes and realms already did, instead of a
-  staircase of squares.
-- The Export menu stays inside the window on a 1180-pixel-wide screen; its
-  3D, heightmap and backup formats were cut off at the right edge.
-- On a continent or region map, the readout under the map key gives the
-  latitude and longitude under the pointer, as the World map does; on a disc
-  it gives the distance from the hub and the bearing. It always said "Hover
-  for coordinates" before.
-- A new disc world's build ends on "Disc map ready" rather than "Region map
-  ready … open it later from Tools › Continents & regions".
-- A region world's Atlas now opens straight on its region's own plates,
-  without a town's "city plan" title flashing over the region picture first.
-- On a region map's finest detail, rivers carried down from the coarser
-  detail keep to their valley floors: they no longer run back up their own
-  valley in a long trench, or along a valley's side cut deep below the
-  ground, and they cut a narrow gorge only where their course really crosses
-  a ridge.
-- Zoomed into the World map, sharpened rivers join where a tributary reaches
-  its river instead of running alongside it to a sharp point, and no more
-  than two rivers meet at one point.
-- On a region map's finest detail, the edges between biomes and the other
-  classes of the ground follow the climate and the lie of the land between
-  the coarser cells rather than running along their rows.
-- A continent or region map opened from another one (its breadcrumb, the
-  Continents panel, a saved view) keeps the view you were looking at, such
-  as Soils or Realms, where the new map can show it, instead of switching
-  back to the World map's view.
 
 ## Writing, lore and history
 
@@ -2388,7 +2225,9 @@ This note grows as the work lands.
   chapter or into another chapter, its details going with it. A plan can
   start from a story structure (three acts, the hero's journey, fifteen
   beats or four-part kishōtenketsu): each beat becomes an empty outline
-  chapter with a note on what it asks of the story.
+  chapter with a note on what it asks of the story. On a phone the Outline
+  takes the whole page below the toolbar, its views and filters scrolling
+  away above it.
 - The Outline has a Corkboard: every scene as an index card showing its
   chapter and summary, which you can drag anywhere on the board to group and
   regroup your story. The cards keep their places with the book, even when
@@ -2417,7 +2256,9 @@ This note grows as the work lands.
   tab, and the Outline's new Ratings view draws each rating as a line across
   the book's scenes, with the chapters along the foot and a click on any dot
   opening its scene. Filters and saved collections narrow it like the
-  Plotlines and the Timeline.
+  Plotlines and the Timeline, and it downloads the ratings as a spreadsheet
+  (CSV) or a Markdown table, following its filters; the book's Markdown
+  export ends with a table of every rated scene.
 - Characters have arcs: on a character's page in the World panel, add what
   they want, what they need, their turning points and where they stand, each
   at the open chapter and tied to one of its scenes, and see how they stand
@@ -2434,12 +2275,15 @@ This note grows as the work lands.
   Z or spread, count in one chapter, leave common words out, and export the
   whole list as a spreadsheet (CSV) with a column per chapter. It lists a
   200,000-word book in a moment.
-- New lenses for revision: Adverbs tints every -ly adverb in the chapter
-  where it stands, so a pass can weigh each one (adjectives such as "lovely"
-  are left alone), and Parts of speech gives nouns, verbs, describing words
-  and adverbs each their own soft tint in your English prose, so you can see
-  at a glance where a page leans on adjectives or runs short of strong
-  verbs.
+- New lenses for revision: Adverbs tints every adverb in the chapter where
+  it stands, so a pass can weigh each one: English -ly words (adjectives
+  such as "lovely" are left alone), French -ment, Spanish and Portuguese
+  -mente and German -weise, -maßen and -wärts words, in books written in
+  those languages, counted the same way in Insights; a Polish book, whose
+  adverbs share their endings with other words, does not offer the lens and
+  says so. Parts of speech gives nouns, verbs, describing words and adverbs
+  each their own soft tint in your English prose, so you can see at a glance
+  where a page leans on adjectives or runs short of strong verbs.
 - Replace in whole book now lists every match first, each in its own words
   with what it will become, so you can tick the ones to change and skip the
   rest, then Replace accepted or Replace all. One Undo replace puts every
@@ -2451,8 +2295,9 @@ This note grows as the work lands.
   words still to write ("1,000 words a writing day to finish in 10 writing
   days"), and a day off never breaks your daily-goal streak. Under it, a
   thirty-day bar chart shows what you wrote each day and which days met your
-  daily goal. Each chapter's status (outline, draft, revising, done) shows
-  as a coloured dot in the chapter list and the Outline, and the book's word
+  daily goal, and the writing history says "on one day" rather than "on 1
+  days". Each chapter's status (outline, draft, revising, done) shows as a
+  coloured dot in the chapter list and the Outline, and the book's word
   count there counts towards the target.
 - A Session log in the Chapter panel shows the last fortnight's words for
   each book, a writing streak across every book, the words written this
@@ -2472,13 +2317,19 @@ This note grows as the work lands.
   An optional Dramatis personae page after the chapters lists each
   character's facts as they stand at the end of the book, in Read and every
   export.
-- Characters now have ages. Give a character page a Born year (and Died, if
-  they die) and every scene with a Year shows "Mira, aged 34" for its
-  people, on the scene list and the Outline cards. A Chronicle event shows
-  its participants' ages, a character's dossier gives their age at each
-  event in "In the Chronicle", and the Chronicle's event views gain
+- Characters now have ages and faiths. Give a character page a Born year
+  (and Died, if they die) and every scene with a Year shows "Mira, aged 34"
+  for its people, on the scene list and the Outline cards. A Chronicle event
+  shows its participants' ages, a character's dossier gives their age at
+  each event in "In the Chronicle", and the Chronicle's event views gain
   Lifelines: one bar per character from birth to death with their events and
-  dated scenes on it, filtered by house.
+  dated scenes on it, filtered by house. A character page's "faith:" line
+  names one of the world's faiths or the author's own words; the dossier
+  shows it and, for a faith of the world, opens that faith's page. A Quick
+  NPC kept as a character keeps their faith, a Your lore character page
+  offers the world's faiths in its Faith field, and Suggest a name finds the
+  tongue of the realms that keep a character's faith when their culture does
+  not say.
 - New Paths through the book in the Write tab's World panel: each
   character's places across the whole book, in story order, from each
   scene's Place, point of view and characters, drawn in their own colour
@@ -2577,9 +2428,12 @@ This note grows as the work lands.
   the printed sheet grows by the bleed on every side with the text block
   exactly where it was, crop marks sit in each corner outside the bleed, and
   Read outlines the bleed beyond each page and draws the safe area inside
-  it; the Paperback preset and saved presets keep both. A new book and the
-  bound atlas both start on A4, or US Letter when your system's region is
-  the United States.
+  it; the Paperback preset and saved presets keep both. A Word export takes
+  the bleed too, its page grown on the outer edge, top and bottom as
+  print-on-demand printers ask, the text left where it was on the trimmed
+  page; crop marks stay Print / PDF only and EPUB has neither, as the Print
+  settings now say. A new book and the bound atlas both start on A4, or US
+  Letter when your system's region is the United States.
 - Two new paperback running heads put the author on left-hand pages and the
   title or the chapter on right-hand pages, in Print/PDF, Word and Read,
   which shows both facing pages.
@@ -2617,7 +2471,11 @@ This note grows as the work lands.
   sets its scenes in (Kaelmor and Kaelmorn, Varrow and Varrin), pointing at
   the scene where the second first appears so you can rename one before
   readers mix them up; two names of one place never count against each
-  other.
+  other. The check reads names the way a reader hears them, in any script:
+  Élise and Elise, Caelin and Kaela, or a Cyrillic or Greek name and its
+  Latin spelling are compared as one name, a tongue's own letters (its "th"
+  or "ei") count as one letter, and two forms of one given name in a tongue
+  that marks them (Corvan and Corva) are not reported as a pair.
 - The reader's companion can include distance charts: km and travel days
   between the towns of each realm you choose, or between the capitals if you
   choose none. The realm handbooks download with a distance chart between
@@ -2725,7 +2583,11 @@ This note grows as the work lands.
   them, a row of every tag narrows Your lore to the pages that carry one,
   the gazetteer's front page and its A to Z of your lore filter by tag, a
   search for "#coast" finds them, and the Obsidian vault's Your lore index
-  carries them as tags.
+  carries them as tags. Each note on the vault's Author's Notes page carries
+  its tags in a line under its heading, so Obsidian's tag search finds the
+  note itself, the page lists every note's tags as its properties, and
+  changing a note's tags line in Obsidian and bringing the vault back
+  changes that note's tags.
 - A page of Your lore can sit under another, as a wiki's pages nest: choose
   the page it is under as you write or file it. Your lore shows the pages
   that nest as a page tree, each card says what it is under, a page in the
@@ -2736,9 +2598,16 @@ This note grows as the work lands.
   asks for when they were born and died, their people, home, allegiance and
   role; a faction for its leader, seat, members and aims; a faith, a
   creature, an item, an era and every other kind for its own, and you can
-  add fields of your own. The Compendium shows them beside the page's words,
-  as an encyclopedia does; changing a page's kind keeps everything you
-  typed. Imported pages keep the fields they came with, shown the same way.
+  add fields of your own, a field you add staying on screen while it is
+  still empty. The Compendium shows them beside the page's words, as an
+  encyclopedia does; changing a page's kind keeps everything you typed. An
+  imported page keeps the fields it came with, shown the same way, and they
+  can be changed or added to and saved like any other; if the import was
+  changed in another window first, the page is read again and what you typed
+  stays in the form to save over it. Your own lore templates carry an
+  infobox as the built-in ones do: "Save text as template" keeps the fields
+  the entry shows, filled or not, and the template puts them back in the
+  next entry's infobox.
 - A page you write in Your lore takes attachments, as an imported page does:
   Attach a file on its card adds a picture, a PDF, a document or a recording
   (each up to 8 MiB), its other files download from its page, all of them
@@ -2752,7 +2621,10 @@ This note grows as the work lands.
   now), moved a long way, now held by another realm, or not in the rebuilt
   world, each with a link to the place's page as it is now. The note is on
   the page's card in Your lore and at the top of its Compendium page, and
-  the next rebuild replaces it; your words are never changed by it.
+  the next rebuild replaces it; its Dismiss button puts it away on that page
+  until a rebuild has something new to say, and a rebuild no longer reports
+  the world's cultures as gone when nothing happened to them. Your words are
+  never changed by it.
 - Describe everything saves on its own: as soon as you leave a box, or after
   a short while in one, and when you close the CartoVox window, close the
   browser tab or leave the page. Its bar says whether your words are
@@ -2766,10 +2638,12 @@ This note grows as the work lands.
   from a Compendium page and canon decisions kept from the map, not only
   edits made in the editor itself.
 - Words typed in the Compendium's Lore editor and not yet saved are kept on
-  this computer as you type. Closing the editor, switching worlds or
-  quitting no longer loses them: opening the world's lore again puts each
-  one back in its field, and Reload the latest lore sets them aside when you
-  want a clean start.
+  this computer as you type, the raw JSON box's as well as the other
+  fields'. Closing the editor, switching worlds or quitting no longer loses
+  them: opening the world's lore again puts each one back in its field, and
+  Reload the latest lore sets them aside when you want a clean start. If the
+  lore changed in the meantime, Save JSON still warns before your JSON would
+  take that change back.
 - Typing [[ in a lore box (a faith's doctrine, a people's customs, a realm's
   history, a Chronicle event or era, a story hook or an author note) lists
   the world's names beneath it; pick one to finish the link, spelled as the
@@ -2898,7 +2772,10 @@ This note grows as the work lands.
   the tongue and the local dialect, each root with its meaning and where it
   came from (the tongue's own word, a loanword, or the parent tongue's word
   and the sound changes that changed it), how the roots were put together,
-  and what the map prints.
+  and what the map prints. A name built on a root that already means "the
+  way of", "throne of", "house of" or "the land of" reads "way of the life"
+  in its meaning, not "way of of the life"; the names themselves are
+  unchanged.
 - A tongue you define in the World Brief is always spoken in the world built
   from it. Before, it only joined the draw of languages by chance and could
   be left out entirely unless a realm was set to speak it.
@@ -3041,8 +2918,10 @@ This note grows as the work lands.
   links to it.
 - A Chronicle with no eras yet no longer shows "Era 0 of 0", a slider that
   cannot move and an empty legend, and "Edit this era" is greyed out until
-  there is an era to edit. The Compendium's History page no longer shows
-  "undefined" under an era with no description.
+  there is an era to edit. Moving an event right after opening a world works
+  first time, instead of the list redrawing under the keys or the drag and
+  snapping back to the old order. The Compendium's History page no longer
+  shows "undefined" under an era with no description.
 - History and faith pages set each event's details (status, participants,
   cause and the rest) as small print close under the event, so an era fits
   on far fewer screens, and the long Realms & geopolitics, Cultures and
@@ -3055,8 +2934,10 @@ This note grows as the work lands.
   sentence.
 - New book and New chapter start with a ready title ("Untitled book",
   "Chapter 2"); pressing Create with an empty title used to close the dialog
-  and make nothing. Before the first book, the Book list reads "No books
-  yet", and a new book's empty page says "Begin the first chapter".
+  and make nothing. After Create chapter the new chapter is ready to type
+  in, without a click into the page first. Before the first book, the Book
+  list reads "No books yet", and a new book's empty page says "Begin the
+  first chapter".
 - Greyed-out controls say what they are waiting for: in Write, Atlas and
   Candidates, which step; in the Compendium's lore editor (arms, provinces,
   armies, markets and relations), what to do first, such as "Change the
@@ -3083,65 +2964,6 @@ This note grows as the work lands.
   inside their outline, and in the Manuscript rail Add chapter and Import
   chapter stand one above the other when the rail is narrow instead of each
   breaking over two lines.
-- On a phone the book Outline now takes the whole page below the toolbar:
-  its views and filters scroll away above it, so the plotline grid and the
-  other Outline views get the full screen.
-- The look-alike names check reads names the way a reader hears them, in any
-  script: Élise and Elise, Caelin and Kaela, or a Cyrillic or Greek name and
-  its Latin spelling count as one name, a tongue's own letters (its "th" or
-  "ei") count as one letter, and two forms of one given name in a tongue
-  that marks them (Corvan and Corva) are no longer reported as a pair.
-- The Adverbs lens and the Insights adverb count read the book's own
-  language: French -ment, Spanish and Portuguese -mente and German -weise,
-  -maßen and -wärts words are marked and counted in books written in those
-  languages. A Polish book, whose adverbs share their endings with other
-  words, does not offer the lens and says so in Insights instead of counting
-  English -ly words.
-- Scene ratings leave the app: the Outline's Ratings view downloads them as
-  a spreadsheet (CSV) or a Markdown table, following its filters, and the
-  book's Markdown export ends with a table of every rated scene.
-- A book's bleed reaches its Word export: the page grows by the bleed on its
-  outer edge, top and bottom, the way print-on-demand printers ask for a
-  Word file, with the text left where it was on the trimmed page. The Print
-  settings now say in plain words that crop marks stay Print / PDF only and
-  that EPUB has neither.
-- Characters have a faith. A character page's "faith:" line names one of the
-  world's faiths or the author's own words; the dossier shows it and, for a
-  faith of the world, opens that faith's page. A Quick NPC kept as a
-  character keeps their faith, a Your lore character page offers the world's
-  faiths in its Faith field, and Suggest a name finds the tongue of the
-  realms that keep a character's faith when their culture does not say.
-- Tags on written notes reach Obsidian: each note on the Author's Notes page
-  carries its tags in a line under its heading, so Obsidian's tag search
-  finds the note itself, and the page lists every note's tags as its
-  properties. Changing a note's tags line in Obsidian and bringing the vault
-  back changes that note's tags.
-- The "Changed since the rebuild" note on a lore page has a Dismiss button:
-  once read, it stays away on that page until the next rebuild has something
-  new to say. A rebuild no longer reports the world's cultures as gone when
-  nothing happened to them.
-- An imported page's infobox can be edited in Your lore, as a page written
-  in CartoVox can: change or add its fields and save. If the import was
-  changed in another window first, the page is read again and what you typed
-  stays in the form to save over it.
-- Your own lore templates carry an infobox, as the built-in ones do: "Save
-  text as template" keeps the fields the new entry shows, filled or not, and
-  using the template puts those fields back in the next entry's infobox. A
-  field added to an infobox stays on screen while it is still empty.
-- The Lore Editor's raw JSON box keeps what you typed, as its other fields
-  do: close the editor or the app and the JSON comes back next time, and if
-  the lore changed in the meantime, Save JSON still warns before your JSON
-  would take that change back.
-- Moving an event in the Chronicle right after opening a world works first
-  time: the list no longer redraws under the keys or the drag and snaps back
-  to the old order.
-- A name built on a root that already means "the way of", "throne of",
-  "house of" or "the land of" no longer reads "way of of the life" in its
-  meaning; it reads "way of the life". Names themselves are unchanged.
-- After Create chapter, the new chapter is ready to type in; the first keys
-  no longer go nowhere until you click into the page.
-- The Plan panel's writing history says "on one day" rather than "on 1
-  days".
 
 ## Campaigns and the tabletop
 
@@ -3187,6 +3009,15 @@ This note grows as the work lands.
   changed: the days that passed, what happened in the world, the news that
   reached the party, the feasts held, the clocks the world moved, the price
   of grain and the quests opened or closed.
+- The Campaign desk has an End session button while a session is in play. It
+  asks what happened, the rewards and the next hooks, closes the session on
+  today's date (keeping a snapshot of what the party knows and moving the
+  clocks that tick at a session's end), and shows what you wrote in the
+  session's entry in Sessions, in its downloadable recap and under "Last
+  time" on the next session sheet. It then offers Plan the next session,
+  which puts the next session on the campaign board's Next session lane with
+  the hooks and the secrets still to find. Start the next session still ends
+  a session in play by itself, as before.
 - "Write the campaign into the Chronicle", beside the Today card's news,
   turns your play into history: one Chronicle era named for the campaign,
   holding every battle you applied, every border you redrew and every piece
@@ -3199,18 +3030,33 @@ This note grows as the work lands.
   from the world itself: the party starts at a real town, the first session
   comes with an opening scene and secrets about that town, the quests come
   from the world's story hooks, wars, creatures and places of power, and the
-  clock starts in the right season in the local people's calendar. Once made
-  it is an ordinary campaign, and all of it can be edited. Before the first
-  campaign the starter campaigns show whole above the empty map frame, and
-  the Campaign tab no longer keeps asking for them on a world that has none
-  to offer yet.
+  clock starts in the right season in the local people's calendar. A Sandbox
+  hexcrawl begins as its introduction says, the players' map ending at the
+  town: they are shown the towns, ports, markets and places of power, but
+  the fog hides everything more than 60 km from where the party stands, so
+  no name beyond the frontier reaches them, while your own campaign map
+  names every place, fading those the players don't know yet, with a key
+  under the map saying how many. Once made it is an ordinary campaign, and
+  all of it can be edited. Before the first campaign the starter campaigns
+  show whole above the empty map frame, and the Campaign tab no longer keeps
+  asking for them on a world that has none to offer yet.
 - The campaign's Today is a card of its own at the top of At the table, from
   the campaign's first day: its date in the campaign's calendar, today's
   festivals and those in the week ahead, and the weather where the party
   token stands on the clock's day (sky, temperature, wind, storm warnings
-  and a seven-day outlook), or, until a token is placed, a line saying how
-  to get it. Tick Players see today's weather to put the day's weather in
-  player view and the player handout.
+  and a seven-day outlook that counts only those seven days, a week at one
+  temperature saying it once rather than "25 °C to 25 °C"), or, until a
+  token is placed, a line saying how to get it. Its "Heard in" town has a
+  Services and townsfolk button, so the inns, their bills of fare,
+  innkeepers and rumours of the town where the party stands are one click
+  away. Tick Players see today's weather to put the day's weather in player
+  view and the player handout.
+- On a window narrower than 1100 pixels the Campaign desk is now a drawer:
+  the "Campaign desk" button in the campaign header opens it and its × (or
+  Escape) closes it. It starts closed, so the Player atlas, its Fullscreen
+  button and the Known regions and Known journeys cards are no longer
+  covered, and it remembers whether you left it open. On a phone the open
+  desk sits above the atlas in the page.
 - The campaign clock can read its dates in any culture's calendar
   ("Firstday, 3 Hearthmoon, 412 AR"), and board cards and battles are dated
   the same way. Calendars export to Foundry as Simple Calendar import files,
@@ -3223,32 +3069,38 @@ This note grows as the work lands.
   you advance the clock. Clocks show in the Markdown board and on cards the
   players are shown, but players never see what moves them.
 - Each campaign session has a Prep section: a strong start, and up to 20
-  secrets and clues the party may uncover, ticked off as they find them.
-  Each secret can be tied to a card on the campaign board (the abbot, the
-  cult, the drowned abbey), which then says how many of its secrets are
+  secrets and clues the party may uncover, ticked off as they find them; a
+  secret added with Enter appears in the list and clears the field straight
+  away. Each secret can be tied to a card on the campaign board (the abbot,
+  the cult, the drowned abbey), which then says how many of its secrets are
   still to be found and lists them with their session. Starting the next
   session carries the secrets not yet found over to it. Prep is yours alone,
   and downloads as a Markdown page for the table, naming the card each
   secret is about, with the board's progress clocks and, for the session in
   play, the day's weather where the party stands and the festivals ahead.
 - Print the session sheet, under At the table, makes one printable page for
-  the game master: the campaign's date and the weather where the party
-  stands, the next days' outlook, each token's supplies (the low ones
-  marked), the board's open clocks, the session's strong start and the
-  secrets not yet found with boxes to tick, the news the party's town has
-  heard (marked when you've told the players), its rumours and market price
-  changes, the "Since the last session" summary, the encounters rolled "On
-  the road", and three rumours and three encounters rolled afresh for where
-  the party stands at each print. A busy sheet stays on one page, its type
-  set a little smaller as far as it stays readable; only a sheet too full
-  for that runs on, breaking between sections.
+  the game master, showing that it is writing until the PDF arrives: the
+  campaign's date and the weather where the party stands, the next days'
+  outlook, each token's supplies (the low ones marked), the board's open
+  clocks, the session's strong start and the secrets not yet found with
+  boxes to tick, the news the party's town has heard (marked when you've
+  told the players), its rumours and market price changes, the "Since the
+  last session" summary, the encounters rolled "On the road", and three
+  rumours and three encounters rolled afresh for where the party stands at
+  each print. A busy sheet stays on one page, its type set a little smaller
+  as far as it stays readable; only a sheet too full for that runs on,
+  breaking between sections.
 - Session recap: the tabletop keeps a record of what happens at the table:
   turns and rounds, harm and healing, temporary hit points, conditions, who
   was defeated or got back up, tokens coming into view, doors, reveals,
-  areas placed and notes shown. Download the session recap (beside the
-  session notes) saves it as a Markdown page with your dice rolls in order,
-  a table of the harm and healing each token took, and your session notes.
-  Start a new recap clears it for the next session.
+  areas placed and notes shown, grouped by round, each round a heading over
+  what happened in it, the same thing said twice running one line with a
+  count, and whether initiative was rolled for every token or only for those
+  without it, and rolling for the rest when everyone has rolled adds no
+  second "Initiative rolled". Download the session recap (beside the session
+  notes) saves it as a Markdown page with your dice rolls in order, a table
+  of the harm and healing each token took, and your session notes. Start a
+  new recap clears it for the next session.
 - Campaign tokens (the party, an army, a fleet) carry rations and water as
   two counts, each used a day at a time as the clock moves; leave them blank
   not to count. Three days or fewer shows amber and none shows red on the
@@ -3311,7 +3163,9 @@ This note grows as the work lands.
   pin can be tapped to read it again), your pointer, the health bars you
   chose to share and, during a fight, the turn order of the tokens they can
   see, with whoever is acting marked, a group shown once ("Goblin ×4"),
-  defeated tokens struck through and no initiative numbers.
+  defeated tokens struck through and no initiative numbers. Opening the
+  player window on a table still all fog says the players see only fog until
+  you reveal part of the map, and how.
 - Show players here (under Vision) moves the player window and the players'
   own devices to the part of the map you are looking at, at the same zoom;
   they can still pan and zoom afterwards. Hold the players' screen blacks
@@ -3323,7 +3177,8 @@ This note grows as the work lands.
   choose a creature, how many and how they stand (a pack, a line, a ring
   round the chosen token, or guards at the doors), and the tokens arrive
   hidden from the players, sized and coloured by the creature's danger, and
-  rolling initiative together.
+  rolling initiative together. On a table whose world has no creatures of
+  yours, the list says the world's bestiary is empty and where to add one.
 - Quick NPC on the tabletop gives you someone the party might meet at the
   scene's linked place: a name in the tongue spoken there (never one the
   world already uses, in the form you choose beside the button), with how to
@@ -3367,11 +3222,12 @@ This note grows as the work lands.
 - Scene Studio has a Room tool: drag across the grid to lay a room or
   corridor and its walls are drawn for you. Draw over a room to enlarge it;
   a room drawn beside another gets a wall between them. Shift-drag lays a
-  round room, Alt-drag clears floor (a pillar, a collapsed corner), and a
-  click on a wall puts a door in it or takes it out; moving or deleting a
-  door by hand redraws the walls in one undo step. The walls stand tall
-  enough to block sight and the doors open them, so the Universal VTT and
-  Foundry exports carry both.
+  round room, Alt-drag clears floor (a pillar, a collapsed corner), a click
+  on a wall puts a door in it or takes it out, and a drag along a wall's
+  line puts a door in every cell side it passes, undone in one step; moving
+  or deleting a door by hand redraws the walls in one undo step. The walls
+  stand tall enough to block sight and the doors open them, so the Universal
+  VTT and Foundry exports carry both.
 - The Room tool can furnish what it draws: choose what the room is for
   (tavern hall, bedroom, library, storeroom, shrine, guard room, kitchen,
   throne room or crypt) and it comes with tables and stools, beds, shelves,
@@ -3458,10 +3314,22 @@ This note grows as the work lands.
   journals (a note you showed the players opens to them), and its doors as
   the table left them, open, closed, locked or secret, in the one-scene
   module and the world module alike, while the scene keeps its doors as you
-  drew them. The module also holds a copy for Foundry V12 with the same
-  Regions and no movement cost, and the scene's tabletop count lists its
-  difficult terrain and named areas. The Universal VTT format has no place
-  for drawings or notes, so they stay out of it.
+  drew them. A token's aura gives it its own light in Foundry, a faint glow
+  in the aura's colour out to the aura's radius (turn the token's light off
+  in Foundry if the aura should not light the ground). The module also holds
+  a copy for Foundry V12 with the same Regions and no movement cost, and the
+  scene's tabletop count lists its difficult terrain and named areas.
+- A scene's Universal VTT, every-floor and Atlas VTT exports carry its doors
+  as the table left them, as the Foundry module does: a door opened, locked
+  or found secret in play arrives that way, and a Doors choice beside the
+  export buttons (As left in play, As drawn) sends them as you drew them
+  instead, in every tabletop format. Include table drawings draws the pen
+  strokes and marked areas from the tabletop into the Universal VTT picture
+  (each floor's own in the every-floor ZIP) and adds the strokes to an Atlas
+  collection as drawings you can edit there. Include table notes saves the
+  notes pinned on the tabletop as a .notes.json file beside the Universal
+  VTT map, placed on its grid, and as pinned notes in an Atlas collection,
+  where notes the players were never shown stay for the game master only.
 - Scenes export an animated battle map: an eight-second loop of the scene's
   picture in which the lamps, braziers, campfires and fireplaces flicker,
   water on the floor shimmers and, if you tick it, mist drifts across. It
@@ -3501,7 +3369,14 @@ This note grows as the work lands.
   the new year's roads and borders, for up to four years, and the result
   lists each year's days under By year, or says the journey arrives before
   the year turns. A scene's Show the route fills the field in from the
-  scene.
+  scene. With a campaign open, the journal reads the campaign's own
+  calendar: each day is headed with the campaign's date ("1 Holtenatt", or
+  "2 Holtenatt to 3 Holtenatt") beside the journey's own "Day 1", and a line
+  says when the party sets out and arrives on that calendar. A journey saved
+  to the campaign remembers the day it set out, Known journeys shows "Sets
+  out … · arrives …", and saving it (or its Arrive button later) offers to
+  move the campaign clock on by the journey's days, which uses the party's
+  rations and water as the clock always does.
 - Roll the road: tick "Roll the road" under a journey's travel journal and
   every day of the trip gets an encounter check. Its chance comes from the
   country (woods and marsh are wilder than open fields), whether the party
@@ -3593,16 +3468,18 @@ This note grows as the work lands.
   town. Like the other roadside sites they can be kept as story pins, and
   players see one only once your campaign reveals it.
 - The World export menu draws a treasure map handout, in the same kind of
-  dialog as the game engine pack. Mark one of the hoards on the landmarks
-  overlay, or any named place, and it draws a small line-art map of the
-  ground around it with a dashed trail from the nearest named place to an X,
-  and clues written from what is really there: how many days' walk and which
-  way from that place, the river beside it or where two rivers meet, the
-  ground it lies in and the sea nearby. Choose old paper with stains or
-  clean ink, torn, burnt or straight edges, and a title written in the
-  script of one of the world's tongues. The players' copy leaves out the
-  coordinates and what is buried there. PNG or PDF; the same choices always
-  draw the same map.
+  dialog as the game engine pack, and the Campaign tab's Player exports list
+  it beside the player handout, vault, atlas and token sheet. Mark one of
+  the hoards on the landmarks overlay, or any named place, and it draws a
+  small line-art map of the ground around it with a dashed trail from the
+  nearest named place to an X, and clues written from what is really there:
+  how many days' walk and which way from that place, the river beside it or
+  where two rivers meet, the ground it lies in and the sea nearby. Choose
+  old paper with stains or clean ink, torn, burnt or straight edges, and a
+  title written in the script of one of the world's tongues. The players'
+  copy leaves out the coordinates and what is buried there. PNG or PDF; the
+  same choices always draw the same map, and Download waits until the hoards
+  and places have loaded.
 - New Services and townsfolk on every settlement's action row (its map card,
   the cell inspector and its dossier): what the place has, from its size,
   goods, harbour, market and people (inns and taverns, smithies, temples of
@@ -3647,7 +3524,12 @@ This note grows as the work lands.
   own settlements and scenes.
 - On the tabletop, Add token puts each new token in the next free square
   beside the middle of the map, so a second token no longer hides exactly
-  under the first.
+  under the first. The names under tokens standing side by side no longer
+  run into one another ("Mir Bram"): a name that would touch its neighbour's
+  moves over its token or a row further, and one with no room left is tucked
+  away, its token still showing its initials and its name on hover, on the
+  game master's desk, the player window and the players' own devices, at any
+  zoom.
 - On the Campaign map, a "+3" mark for places whose names did not fit no
   longer sits on top of a neighbouring place's name.
 - In Scene Studio and on the tabletop, the way back to the list of scenes is
@@ -3659,13 +3541,16 @@ This note grows as the work lands.
   to press New campaign and that the tabletop works without one. The
   campaign table's greyed-out controls say "Open or create a campaign
   first", and the Today card and session prep say "Where the party stands".
+  A campaign started from a template names its first session after its town
+  ("Session 1: Burnegardr"), and the desk's counts read "journeys: 1" rather
+  than "1 journeys".
 - The tabletop's side panel no longer cuts off the d100 button or squeezes
   the turn buttons onto two lines, its drop-down lists show the same arrow
-  as the rest of CartoVox, and its "Floor level" label stays on one line.
-  Open tabletop stands clear of the campaign panel's form, which ends at a
-  rule, and "Blank city" no longer trails off. Scene Studio's fog of war
-  controls sit with the scene's connections, usable without first opening a
-  preview.
+  as the rest of CartoVox, its Scene and Map lists are as wide as their
+  names, and its "Floor level" label stays on one line. Open tabletop stands
+  clear of the campaign panel's form, which ends at a rule, and "Blank city"
+  no longer trails off. Scene Studio's fog of war controls sit with the
+  scene's connections, usable without first opening a preview.
 - Scene Studio's status messages (saving, importing, exporting for a
   tabletop, scene links), busy notices and dialogs, the help line under its
   toolbar, the map hotspot panel, the isometric view, fog of war and
@@ -3685,110 +3570,15 @@ This note grows as the work lands.
   rolls on any of them there, saying the roll and the result. A realm or
   biome without a rumours table offers "Make a rumours table", made from its
   ground and story as the roll tables panel makes one.
-- A scene's Universal VTT, every-floor and Atlas VTT exports now carry its
-  doors as the table left them, as the Foundry module already did: a door
-  opened, locked or found secret in play arrives that way. A new Doors
-  choice beside the export buttons (As left in play, As drawn) sends the
-  doors as you drew them instead, in every tabletop format.
-- A scene's Universal VTT and Atlas VTT exports can now take the table with
-  them. Include table drawings draws the pen strokes and marked areas from
-  the tabletop into the Universal VTT picture (each floor's own in the
-  every-floor ZIP) and adds the strokes to an Atlas collection as drawings
-  you can edit there. Include table notes saves the notes pinned on the
-  tabletop as a .notes.json file beside the Universal VTT map, placed on its
-  grid, and as pinned notes in an Atlas collection, where notes the players
-  were never shown stay for the game master only.
-- A token's aura now shows in Foundry: the scene's Foundry module gives the
-  token its own light, a faint glow in the aura's colour out to the aura's
-  radius, instead of keeping the aura out of sight in the token's data. Turn
-  the token's light off in Foundry if the aura should not light the ground.
-- In Scene Studio the Room tool puts doors along a wall with one drag: drag
-  along a wall's line and every cell side you pass gets a door, undone in
-  one step. A click still adds or removes a single door, and any other drag
-  lays floor as before.
-- On a window narrower than 1100 pixels the Campaign desk is now a drawer:
-  the "Campaign desk" button in the campaign header opens it and its × (or
-  Escape) closes it. It starts closed, so the Player atlas, its Fullscreen
-  button and the Known regions and Known journeys cards are no longer
-  covered, and it remembers whether you left it open. On a phone the open
-  desk sits above the atlas in the page.
-- A secret added to a session's Prep with Enter now appears in the list and
-  clears the field straight away; before, it was saved but stayed in the
-  field, so a second Enter saved it twice.
-- A campaign started from a template names its first session after its town
-  ("Session 1: Burnegardr") instead of "Session 1: Session 1 at Burnegardr".
-- The Campaign desk's counts read "Secrets revealed: 0 · journeys: 1 ·
-  regions: 0" rather than "1 journeys".
-- The Today card's "Heard in" town has a "Services and townsfolk" button, so
-  the inns, their bills of fare, innkeepers and rumours of the town where
-  the party stands are one click from the desk.
-- "Print the session sheet" shows that it is writing until the PDF arrives.
-- Open tabletop on the Campaign desk links the table you open to that
+- Open tabletop on a campaign's desk links the table you open to that
   campaign, when the table has none yet, so its campaign tokens and clock
-  are there without choosing the campaign again.
-- Opening the player window on a table still all fog now says the players
-  see only fog until you reveal part of the map, and how.
-- On a table whose world has no creatures of yours, the encounter list says
-  the world's bestiary is empty and where to add one, instead of asking you
-  to link a world it is already linked to.
-- The tabletop's Scene and Map lists are as wide as their names, so a map
-  name is no longer cut off.
-- The treasure map's Download button waits until the hoards and places have
-  loaded, instead of failing with "Choose a hoard or a place".
-- The tabletop's session recap is grouped by round: each round is a heading
-  over what happened in it, instead of every line starting "Round 1 ·" and
-  the round's start repeating as "Round 1 began.". The same thing said twice
-  running is one line with a count, the recap says whether initiative was
-  rolled for every token or only for those without it, and rolling for the
-  rest when everyone has rolled no longer adds a second "Initiative rolled".
-- The Campaign tab's Player exports list the Treasure map handout beside the
-  player handout, vault, atlas and token sheet; it opens the same setup as
-  Export › Treasure map handout.
-- The Campaign desk has an End session button while a session is in play. It
-  asks what happened, the rewards and the next hooks, closes the session on
-  today's date (keeping a snapshot of what the party knows and moving the
-  clocks that tick at a session's end), and shows what you wrote in the
-  session's entry in Sessions, in its downloadable recap and under "Last
-  time" on the next session sheet. It then offers Plan the next session,
-  which puts the next session on the campaign board's Next session lane with
-  the hooks and the secrets still to find. Start the next session still ends
-  a session in play by itself, as before.
-- With a campaign open, Travel's journal reads the campaign's own calendar:
-  each day is headed with the campaign's date ("1 Holtenatt", or "2
-  Holtenatt to 3 Holtenatt"), the journey's own "Day 1" beside it, and a
-  line says when the party sets out and arrives on that calendar. A journey
-  saved to the campaign remembers the day it set out, Known journeys shows
-  "Sets out … · arrives …", and saving it (or its Arrive button later)
-  offers to move the campaign clock on by the journey's days, which uses the
-  party's rations and water as the clock always does.
-- On the tabletop, the names under tokens standing side by side no longer
-  run into one another ("Mir Bram"): a name that would touch its neighbour's
-  moves over its token or a row further, and one with no room left is tucked
-  away, its token still showing its initials and its name on hover. This
-  holds on the game master's desk, the player window and the players' own
-  devices, and again after zooming.
-- A Sandbox hexcrawl now begins as its introduction says, with the players'
-  map ending at the town: they are shown the towns, ports, markets and
-  places of power, but the fog hides everything more than 60 km from where
-  the party stands, so no name beyond the frontier reaches them (before,
-  they were shown no place at all). On your own campaign map every place is
-  still named, with the ones the players don't know yet faded, and a key
-  under the map says how many.
-- Open tabletop on a campaign's desk, in a world with no saved scene to play
-  on, offers Make a battle map here beside the link to Scene Studio. It lays
-  out the ground where the party token stands (its trees, rock, water, and a
-  town's houses when the party is in one) in the season on the campaign's
-  clock, saves it as a new scene named after the nearest town, and opens the
-  table on it for that campaign.
-- The campaign's "The next 7 days" weather counts only those seven days (it
-  counted today too, so a week could have 8 wet days), and a week at one
-  temperature says it once instead of "25 °C to 25 °C".
-- The city builder, opened from a world on Blank ground, no longer shows the
-  first settlement's figures ("Ankhanakhla: 248,400 people") beside the
-  blank town's own; they show while A settlement in a world is chosen.
-- "Make a battle map here" now opens the table with the campaign's party
-  already standing at the middle of the new battle map, and the table linked
-  to that campaign.
+  are there without choosing the campaign again. In a world with no saved
+  scene to play on, it offers Make a battle map here beside the link to
+  Scene Studio: it lays out the ground where the party token stands (its
+  trees, rock, water, and a town's houses when the party is in one) in the
+  season on the campaign's clock, saves it as a new scene named after the
+  nearest town, and opens the table on it for that campaign, the party
+  already standing at its middle.
 
 ## The living world
 
@@ -3827,6 +3617,12 @@ This note grows as the work lands.
   their storms carry on toward the poles, so the belt of heaviest rain is
   broader and less crowded at 40–45°, and the subpolar and polar lands get
   more rain and snow (a fifth to a third more poleward of 75°).
+- Coastal mountain ranges facing the westerlies are wetter on their seaward
+  slopes: about a quarter more rain falls on them than in Delta V15, and it
+  falls on the slopes themselves rather than on the sea just off the coast.
+  The subtropical deserts stay as dry as before; the lands behind a second
+  inland range get a little more rain, and the far north and south a little
+  less.
 - Rainforest now evaporates at the rate measured over the Amazon, so the
   deep jungle keeps more of its rain for its rivers: about half of a
   rainforest's rain runs off, as on Earth, against two fifths before, and
@@ -3835,6 +3631,15 @@ This note grows as the work lands.
   open sea must cool through the autumn before it can freeze, so the winter
   ice edge stops near 60° instead of reaching 50°, and the ice still grows
   thickest at the end of winter and shrinks back toward the poles in summer.
+- Land the last ice age's great ice sheets covered now lies a little lower,
+  because the ground they pressed down is still rising back, as Hudson Bay
+  and the Baltic are: up to about a hundred metres under the thickest old
+  ice. Those lowlands hold more lakes, and their rivers find new courses
+  through them.
+- Ice caps now begin where the Köppen map's ice-cap climate does: polar
+  lowlands whose summers stay just below freezing are drawn as ice rather
+  than green tundra, so the climate label and the land agree on every world,
+  discs included.
 - The Weather year now plays over the World map itself: tick On the map in
   the Weather panel to lay the rain, temperature, wind or any other layer
   over the map, with the wind and current particles flowing across it and
@@ -3925,21 +3730,6 @@ This note grows as the work lands.
 - A lake on terraced ground that used to keep trading water with a hollow
   beside its shore, never quite settling, now fills that hollow first and
   becomes one steady lake.
-- Coastal mountain ranges facing the westerlies are wetter on their seaward
-  slopes: about a quarter more rain falls on them than in Delta V15, and it
-  falls on the slopes themselves rather than on the sea just off the coast.
-  The subtropical deserts stay as dry as before; the lands behind a second
-  inland range get a little more rain, and the far north and south a little
-  less.
-- Land the last ice age's great ice sheets covered now lies a little lower,
-  because the ground they pressed down is still rising back, as Hudson Bay
-  and the Baltic are: up to about a hundred metres under the thickest old
-  ice. Those lowlands hold more lakes, and their rivers find new courses
-  through them.
-- Ice caps now begin where the Köppen map's ice-cap climate does: polar
-  lowlands whose summers stay just below freezing are drawn as ice rather
-  than green tundra, so the climate label and the land agree on every world,
-  discs included.
 
 ## Speed and memory
 
@@ -3958,20 +3748,29 @@ This note grows as the work lands.
 - A Full world needs about 2.5 GB less memory at its busiest, during the
   final climate (about 4.8 GB instead of 7.3 GB on the reference Mac), and
   builds a few seconds sooner; a Quick world needs about half a gigabyte
-  less (under 2 GB instead of about 2.5 GB), and Low memory Quick about 1.5
-  GB. The worlds they build are exactly the same. On a computer short of
-  memory, the work done beside a build (drawing city plans, checking the
-  saved world, compressing the saved files) waits its turn instead of piling
-  on top of it, so an 8 GB laptop is less likely to slow to a crawl or run
-  out of memory; Low memory still does one thing at a time. The memory
-  Create quotes before a Full build is no longer lower than what the build
-  needs.
+  less (under 2 GB instead of about 2.5 GB, and up to about 250 MB less
+  again while its maps are drawn), and Low memory Quick about 1.5 GB. The
+  worlds they build are exactly the same. On a computer short of memory, the
+  work done beside a build (drawing city plans, checking the saved world,
+  compressing the saved files) waits its turn instead of piling on top of
+  it, so an 8 GB laptop is less likely to slow to a crawl or run out of
+  memory; Low memory still does one thing at a time.
+- The memory Create quotes before a build matches what builds need today,
+  and is never lower than what they need: about 1.7–2.3 GB for Quick and
+  5.3–5.8 GB for Full instead of 2.0–3.0 GB and 5.6–7.1 GB, and about 9–10
+  GB for the smallest disc world at Standard instead of 13 GB. A computer
+  with little memory to spare solves more of the climate's seasons side by
+  side and builds sooner: an 8 GB laptop with 4 GB free now solves a Quick
+  world's seasons three at a time instead of one.
 - A sculpt on a world with an illustrated atlas redraws only the atlas
-  plates the edit reaches. Before, a small stroke redrew every plate, which
-  on a Quick world with twelve plates took about six minutes; now (two of
-  twelve plates in our test) the rebuild takes under a minute and a half,
-  and the time left counts only the plates it draws again, at the pace this
-  computer drew its own.
+  plates the edit reaches, however many edits came before it, and refreshing
+  the atlas labels no longer makes the next sculpt redraw every plate. In
+  Delta V15 a small stroke redrew every plate, which on a Quick world with
+  twelve plates took about six minutes; now (two of twelve plates in our
+  test) the rebuild takes under a minute and a half, three valleys on three
+  continents of the example world in a row each redraw four plates and keep
+  the other eight, and the time left counts only the plates it draws again,
+  at the pace this computer drew its own.
 - Rebuilding after a small sculpt is quicker on every world, with exactly
   the same result: the climate round the edit is solved with the same
   compiled code as the whole planet's, and the sea lanes, the rivers' drawn
@@ -4013,16 +3812,28 @@ This note grows as the work lands.
   seconds instead of twelve, and a second request on the same continent
   starts at once instead of reading the whole world again.
 - Saving lore is faster. An edit on a Sketch world saves in about 1.2
-  seconds instead of about 2, and a new description, note or timeline entry
-  about two and a half times faster again, because a save no longer works
-  out every market's goods and prices again, rewrites files and vault pages
-  whose words did not change, or redraws city plans when no name on them
-  changed. Only the parts that changed are sent back to the app, so saves on
-  big worlds answer at once. Renaming a town is faster, and renaming a town,
-  river or sea that has no city plan no longer redraws every city plan.
+  seconds instead of about 2, an edit on a Quick world (a description, a
+  note, a rename) in under a second instead of about three and a half, and a
+  new description, note or timeline entry faster again, because a save no
+  longer works out every market's goods and prices again, rewrites files and
+  vault pages whose words did not change, or redraws city plans when no name
+  on them changed. Only the parts that changed are sent back to the app, so
+  saves on big worlds answer at once. Renaming a town is faster, and
+  renaming a town, river or sea that has no city plan no longer redraws
+  every city plan.
 - Compendium pages open faster: a realm's page takes about 0.2 seconds on a
   Sketch world instead of about 0.35, and the index about 0.25 seconds
-  instead of 0.6 the first time.
+  instead of 0.6 the first time. A dossier no longer rebuilds the whole web
+  of relations to draw the page's own neighbours: the web is kept until the
+  lore, a character page, an import or a drawn tie changes, so a page's
+  neighbours on a Quick world take under a millisecond instead of about
+  twenty. The lore layer on the map opens faster too.
+- A book's Checks run about three times faster on a long book: a 40-chapter,
+  186,000-word book in a Quick world is checked in about a second instead of
+  three, with the same findings. Every "a week's ride from…" claim is
+  measured in a fraction of a second, so a book with forty journey claims
+  checks in well under a second where it took over twenty, and planning a
+  journey in the Travel tab is quicker too, most of all by sea.
 - The city builder names a large city's streets and quarters sooner: each
   request reads the world once instead of three times, and the names'
   pronunciations are worked out faster.
@@ -4030,7 +3841,9 @@ This note grows as the work lands.
   description, candidates and Advanced settings, the map's pan, zoom and
   key, the map aids and catalogue, and the Compendium's and Write's pages
   now load when first needed, so the app starts with less script; your
-  unsaved Advanced changes are restored exactly as before. The app's local
+  unsaved Advanced changes are restored exactly as before. Create fetches
+  its scripts a few at a time as it needs them, without filling the
+  developer console with "preloaded but not used" warnings. The app's local
   service answers sooner at launch, preparing only what the first screen
   asks for.
 - Render Studio opens several seconds sooner the first time in a session: it
@@ -4040,31 +3853,6 @@ This note grows as the work lands.
   time, because the sheet's files and the map's names and roads are read
   once per preview instead of twice and opening Render Studio asks for the
   summary once.
-- Opening a dossier no longer rebuilds the whole web of relations to draw
-  the page's own neighbours: the web is kept until the lore, a character
-  page, an import or a drawn tie changes, so the neighbours of a page on a
-  Quick world take under a millisecond instead of about twenty.
-- Checks run about three times faster on a long book: a 40-chapter,
-  186,000-word book in a Quick world is checked in about a second instead of
-  three, with the same findings.
-- A book's Checks measure every "a week's ride from…" claim in a fraction of
-  a second: a book with forty journey claims checks in well under a second,
-  where it took over twenty. Planning a journey in the Travel tab is quicker
-  too, most of all by sea.
-- Saving an edit to your lore (a description, a note, a rename) takes about
-  a quarter of the time it did.
-- A realm's Compendium page and the lore layer on the map open faster.
-- The memory Create quotes before a build now matches what builds need today
-  (about 1.7–2.3 GB for Quick and 5.3–5.8 GB for Full, instead of 2.0–3.0 GB
-  and 5.6–7.1 GB), so a computer with little memory to spare solves more of
-  the climate's seasons side by side and builds sooner: an 8 GB laptop with
-  4 GB free now solves a Quick world's seasons three at a time instead of
-  one.
-- A Quick world needs up to about 250 MB less memory at its busiest, while
-  its maps are drawn; it builds no slower and comes out exactly the same.
-- Create's memory figure for a disc world is now close to what the build
-  really uses: the smallest disc reads about 9–10 GB at Standard instead of
-  13 GB.
 
 ## Saving, updating and the Library
 
@@ -4251,7 +4039,10 @@ This note grows as the work lands.
   translated labels use sentence case like the English, and the reason a
   rebuild gives for redoing the whole world reads as one sentence. The
   Planet Advisor's systems and the questions they answer follow your
-  language.
+  language. German and Polish use their own quotation marks („…“ and „…”),
+  Spanish questions open with ¿, and in French a colon, semicolon, question
+  mark or closing guillemet always stays on the line with the word before
+  it.
 - The maps speak your language. Hovering the Köppen, wind, biome, relief,
   hazard and data maps reads out the class, its cause, the wind belt or the
   hazard in your language; a data map's key gives its title, each property
@@ -4261,11 +4052,15 @@ This note grows as the work lands.
   sea-level changes, landmarks and more), their descriptions and overlays,
   the oasis note on the geosites maps and the farming map's "Very low" band
   read in your language too, while Köppen and rock codes and compass points
-  stay as they are. The season picker and its "not available here" note and
-  the projection names in export messages follow the interface language. The
-  species map's browser and cards name all 108 crops, animals and plants,
-  their groups, notes, uses, needs and native realms of wild life in your
-  language, and a search still finds a species by its English name or use.
+  stay as they are. The Rock types and Rock families maps explain
+  themselves, including where the rocks came from and how many rock regions
+  you drew, and a map's key view title ("Biomes · Key") and the name a new
+  county map starts with follow your language too. The season picker and its
+  "not available here" note and the projection names in export messages
+  follow the interface language. The species map's browser and cards name
+  all 108 crops, animals and plants, their groups, notes, uses, needs and
+  native realms of wild life in your language, and a search still finds a
+  species by its English name or use.
 - The Compendium and the World panel speak your language throughout: page
   headings, captions, table headings, author questions, page buttons and the
   side panel, following a language change made while the Compendium is open;
@@ -4284,6 +4079,43 @@ This note grows as the work lands.
   and the labs' confirmations, with dates written the way your language
   writes them. Your saved lore keeps your words, and a name you gave stays
   as you wrote it.
+- Numbers follow your interface language: German, French, Spanish,
+  Portuguese and Polish write a decimal comma and space-grouped thousands
+  ("13,3 km", "2 000 km", "141,19 Mio. km²", "12,5 MB"), in the app's own
+  panels, in the sentences the app writes about your world, and in the file
+  sizes, travel days, distances, coordinates, percentages and readings
+  across Render Studio, the city builder, journeys, exports, storage, the
+  planet panel and the weather. English is unchanged.
+- Changing the interface language re-says what is already on screen straight
+  away instead of waiting for it to be redrawn: status messages, the build
+  notice, the empty and waiting messages, the ways to start a world, the
+  World map's Tools buttons, Render Studio's controls and its saved renders,
+  and, in every language, the Library's Continue panel and Advanced
+  settings.
+- More of the app speaks your language: the realm roster's verdicts (what
+  each homeland, identity, biome wish and named ally was checked against,
+  what to do about it, the verdict tags and the identity choices); Create's
+  Build step (what will be saved, the plates and lettering, how the climate
+  seasons run on your machine), the brief summary line, the climate zones on
+  the brief and the ways to start a world; Advanced settings' group names
+  and choice lists and the planet card's percentages; Render Studio's art
+  directions, recipes, base notes and reference calibration lines; the
+  Nations apply button and its notes, the printable globe and hexcrawl
+  summaries, the sculpt review's technical details, the county lens tips,
+  the command palette's "Go to" coordinates, candidate search history and
+  summaries, the map density line and the favourite-map button; the Undo and
+  Redo buttons and tips in Advanced settings and the lore editor, which name
+  the change ("changing Ocean fraction", "renaming the world to …"); the
+  lore editor's notes on where a coastal town's catch is landed; a culture's
+  unnamed months (Days outside, Leap month) in the Weather year and on the
+  Today card, and a culture calendar's name on the campaign starters; the
+  campaign's player map list and the reasons a greyed-out button gives; the
+  note that a realm or division is being framed as its own working map,
+  instead of a generic "Still working"; and the screen-reader names in the
+  lore catalogue, lore import and relationships, the minimap, split view and
+  time strip, and the rebuild review tips. The Weather year's log gives each
+  storm, heatwave, cold snap, iceberg and bloom its first day in the
+  calendar chosen beside the layer, as its steps already were.
 - Simulation health and the Planet Advisor name every finding in plain
   words, such as "Some rivers zigzag back and forth", and the Erosion Lab's
   before-and-after summary and the Climate Lab's notes about a comparison
@@ -4413,10 +4245,14 @@ This note grows as the work lands.
   changes, sea-temperature offsets, erosion and climate-adjust differences,
   monsoon swing, population growth).
 - The welcome tour's pictures of Create show the current Describe and Build
-  steps, with build times where they used to say "Not measured", and the
-  README's screenshots show the current app. The welcome's dry-place example
-  no longer names the biome twice ("Cold desert · Cold desert"), and the
-  shortlist page talks about candidate worlds rather than seeds.
+  steps, with build times where they used to say "Not measured", its last
+  panel shows Bjornowold, the example world it offers to build, instead of a
+  plate from another world, and the README's screenshots show the current
+  app. The "first hour" walk-through follows Bjornowold as you will see it:
+  every place, coordinate and number in its nine steps is the one the app
+  shows. The welcome's dry-place example no longer names the biome twice
+  ("Cold desert · Cold desert"), and the shortlist page talks about
+  candidate worlds rather than seeds.
 - In Settings, CartoVox Dark and Parchment Light name their colours under
   their titles, as the other themes do, the small theme descriptions are
   easier to read, and the Follow system line ("Currently Parchment Light")
@@ -4436,92 +4272,14 @@ This note grows as the work lands.
   at the foot of the map ("Click the map to add a measurement point") is no
   longer cut off and the campaign clock's Calendar picker stays inside its
   panel.
-- In French, a colon, semicolon, question mark or closing guillemet always
-  stays on the line with the word before it, everywhere in the app.
-- The realm roster's verdicts are said in your interface language: what each
-  homeland, identity, biome wish and named ally was checked against, what to
-  do about it, the verdict tags and the identity choices themselves.
-- The Rock types and Rock families maps explain themselves in your interface
-  language, including where the rocks came from and how many rock regions
-  you drew.
-- A culture's month you did not name (Days outside, Leap month) is called by
-  its name in your interface language in the Weather year and on the
-  campaign's Today card.
-- The Weather year's log gives each storm, heatwave, cold snap, iceberg and
-  bloom its first day in the calendar you chose beside the layer, as the
-  steps already were.
-- The lore editor's notes on where a coastal town's catch is landed are said
-  in your interface language.
-- Create's Build step (what will be saved, the plates and lettering, how the
-  climate seasons run on your machine), the brief summary line and the ways
-  to start a world are said in your interface language, as are Render
-  Studio's art directions, recipes and base notes, the favourite-map button
-  and a culture calendar's name on the campaign starters.
-- Switching the interface language now also re-says the ways to start a
-  world, the World map's Tools buttons and the empty and waiting messages
-  already on screen.
-- The land shapes and planet types in Create ("Balanced Earth-like", "Ice
-  age" and the rest) and their hover lines read in your interface language,
-  in the pills, the world-shape strip and the starter briefs.
-- Numbers follow your interface language: German, French, Spanish,
-  Portuguese and Polish write a decimal comma and space-grouped thousands
-  ("13,3 km", "2 000 km", "141,19 Mio. km²"), in the app's own panels and in
-  the sentences the app writes about your world. English is unchanged.
-- Messages already on screen when you change the interface language (status
-  messages, the build notice, Render Studio's controls and its saved
-  renders) switch to the new language straight away instead of waiting to be
-  redrawn.
-- The "first hour" walk-through now follows the example world, Bjornowold,
-  as you will see it: every place, coordinate and number in its nine steps
-  is the one the app shows.
-- The last English-style figures are gone: file sizes, travel days,
-  distances, coordinates, percentages and readings across Render Studio, the
-  city builder, journeys, exports, storage, the planet panel and the weather
-  now write your interface language's decimal comma and groups ("12,5 MB",
-  "3,2 km"). English is unchanged.
-- Create's land-shape descriptions, the planet types' summaries, the planet
-  class card and the "Where the numbers come from" lines ("Rainfall 340 mm a
-  year — set by Ice age") read in your interface language, as do the
-  matching "set by …" notes in Advanced.
-- A map's key view title ("Biomes · Key") and the name a new county map
-  starts with are in your interface language.
-- The planet class card on Create reads fully in your interface language:
-  its stage names, why a stage is off, the "What this model does not do"
-  list and the lines that say which of your planet and geography won a
-  setting.
-- More of the app speaks your language: the Nations apply button and its
-  notes, the printable globe and hexcrawl summaries, Render Studio's
-  reference calibration lines, the sculpt review's technical details, the
-  county lens tips, the command palette's "Go to" coordinates, candidate
-  search history and summaries, undo and redo tips, the map density line and
-  the climate zones on the brief.
-- German and Polish text uses its own quotation marks („…“ and „…”), and
-  Spanish questions open with ¿.
-- The Undo and Redo buttons in Advanced settings and the lore editor name
-  the change in your interface language ("changing Ocean fraction",
-  "renaming the world to …").
-- Screen-reader names in the lore catalogue, lore import and relationships,
-  the minimap, split view and time strip, and the rebuild review tips are
-  translated.
-- Opening a realm or division as its own working map says that it is framing
-  that map while you wait, in your language, instead of a generic "Still
-  working".
-- In Spanish, Portuguese and Polish (and the other languages) the Library's
-  Continue panel and Advanced settings follow a language change at once;
-  Advanced settings group names and choice lists, the campaign's player map
-  list, the reasons a greyed-out button gives and the planet card's
-  percentages are now in your language.
-- The welcome's first climate reading says a cause's effect as the map's
-  cell reading does ("Sea the wind crossed: 736 mm drier"), instead of a
-  signed "-736 mm" that read as a negative amount of sea.
-- Create opens without filling the developer console with "preloaded but not
-  used" warnings: its scripts are fetched a few at a time as they are
-  needed.
-- The city builder keeps a world's list of settlements after you plan one,
-  so you can choose and plan another town without reopening it.
 
 ## Known limits
 
+- Before you update: this version makes the ground differently from earlier
+  Deltas, so the first rebuild of a world one of them made solves the whole
+  world once, however small the edit, and the rebuild review says why
+  ("CartoVox was updated"). Edits after that rebuild only the area they
+  reach, as before.
 - Finer continent detail builds a few tiles at a time: a screenful takes a
   few minutes on a Sketch world's continent.
 - A region's finest detail is drawn to match the 1 km cells the climate is
@@ -4544,11 +4302,11 @@ This note grows as the work lands.
   how their months beat against each other is not followed.
 - Symbol packs stay on the computer they were imported on: a world or
   project backup opened elsewhere does not bring them along.
-- The full list, with what to do instead, is the Known limits page of the
-  reference guide.
 - Zoom sharpening covers the ground maps, the political and culture maps,
   the planet's winds, currents, storms and ice, and the cartographer's
   styles.
 - On a continent map, the ground finer than its own cells is drawn, not
   simulated: a plain stays fairly smooth. Building Finer detail here gives
   real finer ground.
+- The full list, with what to do instead, is the Known limits page of the
+  reference guide.
