@@ -58,6 +58,8 @@
     'btn-open-current-map': 'Open a saved world and choose an available map first.',
     'btn-download-current-map': 'Open a saved world and choose an available map first.',
     'btn-cancel-generation': 'Cancellation becomes available after a run starts.',
+    'le-apply-faith': 'Choose a faith above before applying it.',
+    'editor-stamp-shape-image': 'Choose an image first.',
     'btn-apply-resimulate': 'Make a terrain or feature edit before applying and re-simulating.',
     'btn-export-markdown': 'Open a committed world before exporting its lore as Markdown.',
     'btn-export-obsidian-zip': 'Open a committed world before exporting its Obsidian vault.',
