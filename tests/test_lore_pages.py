@@ -302,3 +302,46 @@ def test_the_browser_says_a_change_as_the_server_does():
       return catalog.changeSentence({ was_name: 'Brine', name: 'Brinehold', changes: ['renamed', 'moved'], km: 660 });
     """)
     assert result == "Brine is now called Brinehold; Brinehold moved 660 km"
+
+
+# ---------------------------------------------------------------------------
+# Attachments on written pages
+# ---------------------------------------------------------------------------
+
+def test_a_written_page_keeps_attachments_that_make_its_gallery(world):
+    import base64
+    from world.gazetteer import build_gazetteer_entry
+    from world.lore_attachments import change, listing
+    from test_lore_import import _png_bytes
+    write_note(world, "court", "# The Salt Court\n\nKings meet here.\n", {"scope": {"entries": ["realms:C1"]}})
+    empty = listing(str(world), "court")
+    assert empty["files"] == []
+    png = base64.b64encode(_png_bytes()).decode()
+    saved = change(str(world), "court", empty["revision"], name="hall.png", data=png)
+    assert saved["attached"] == "hall.png"
+    # A stale revision is refused; the same file again is the same file.
+    with pytest.raises(li.Conflict):
+        change(str(world), "court", empty["revision"], name="rules.pdf", data=base64.b64encode(b"%PDF-1.4 x").decode())
+    again = change(str(world), "court", saved["revision"], name="hall.png", data=png)
+    assert [row["name"] for row in again["files"]] == ["hall.png"]
+    pdf = change(str(world), "court", again["revision"], name="rules.pdf", data=base64.b64encode(b"%PDF-1.4 x").decode())
+    with pytest.raises(ValueError):
+        change(str(world), "court", pdf["revision"], name="fake.png", data=base64.b64encode(b"not a png").decode())
+    with pytest.raises(ValueError):
+        change(str(world), "nobody", listing(str(world), "nobody")["revision"], name="a.png", data=png)
+
+    row = by_title(world, "The Salt Court")
+    path = "codex/Lore attachments/court/hall.png"
+    assert row["pictures"] == [path] and row["files"][0]["name"] == "rules.pdf"
+    dossier = ls.dossier(str(world), row["id"])
+    assert dossier["figures"] == [{"kind": "picture", "path": path, "label": "The Salt Court"}]
+    assert dossier["attachments"][0]["path"] == "codex/Lore attachments/court/rules.pdf"
+    # The realm it is filed to shows the picture after its own figures.
+    realm = build_gazetteer_entry(str(world), "realms:C1")
+    assert [figure["path"] for figure in realm["figures"] if figure["kind"] == "picture"] == [path]
+    assert (world / path).read_bytes() == _png_bytes()
+
+    gone = change(str(world), "court", pdf["revision"], operation="detach", name="rules.pdf")
+    assert [row["name"] for row in gone["files"]] == ["hall.png"]
+    change(str(world), "court", gone["revision"], operation="detach", name="hall.png")
+    assert not (world / "codex/Lore attachments/court").exists()

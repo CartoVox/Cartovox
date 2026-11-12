@@ -411,12 +411,18 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             files = li.attachment_list(folder, report)
         except (OSError, ValueError, KeyError):
             continue
-        # The pictures each page embeds or was given: its gallery.
+        # The pictures each page embeds or was given: its gallery; and the
+        # other files it carries, to download from its page.
         pictures: Dict[str, List[str]] = {}
+        others: Dict[str, List[Dict[str, Any]]] = {}
         for row in files:
             if row["kind"] == "image" and row["exists"]:
                 for page_id in row["pages"]:
                     pictures.setdefault(page_id, []).append(row["path"])
+            elif row["exists"]:
+                for page_id in row["pages"]:
+                    others.setdefault(page_id, []).append({"name": row["name"], "path": row["path"],
+                                                           "bytes": row["bytes"]})
         selected = set(report.get("selected") or [])
         for page in report["pages"]:
             if page.get("id") not in selected or page.get("merged_into"):
@@ -450,6 +456,7 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
                 "players": page.get("players") is True,
                 "secrets": len(split_secrets(text)[1]),
                 "pictures": pictures.get(page["id"], [])[:MAX_PICTURES],
+                "files": others.get(page["id"], []),
                 "excerpt": _excerpt(text),
                 "text": text,
                 **({"is": {"id": merged.get("entity"), "name": merged.get("name"),
@@ -463,12 +470,19 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
         overrides = get_lore_overrides(world_dir)
     except Exception:  # noqa: BLE001 - an unreadable canon file is reported where it is edited
         return
+    from .lore_attachments import listing
     meta = clean_note_meta(overrides.get("note_meta"))
     for slug, text in (overrides.get("notes") or {}).items():
         text = str(text or "")
         if not text.strip():
             continue
         row = meta.get(str(slug)) or {}
+        # The files attached to it (world/lore_attachments.py): its pictures
+        # make its gallery, as an imported page's do.
+        try:
+            attached = listing(world_dir, str(slug))
+        except (OSError, ValueError):
+            attached = {"files": [], "revision": ""}
         category = row.get("category", "note")
         yield {
             "id": f"lore:note:{slug}",
@@ -486,6 +500,11 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             "saved_parent": row.get("parent"),
             "players": row.get("players") is True,
             "secrets": len(split_secrets(text)[1]),
+            "attachments": attached["files"],
+            "attachments_revision": attached["revision"],
+            "pictures": [item["path"] for item in attached["files"] if item["kind"] == "image"][:MAX_PICTURES],
+            "files": [{"name": item["name"], "path": item["path"], "bytes": item["bytes"]}
+                      for item in attached["files"] if item["kind"] != "image"],
             "excerpt": _excerpt(re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", text, count=1)),
             "text": text,
         }
@@ -805,6 +824,8 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
         "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
         "figures": _picture_figures(row, row["title"]), "lexicon": [],
+        # Its other files (a PDF of the house rules, a letter), to download.
+        "attachments": list(row.get("files") or []),
         "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Compendium."],
         "statuses": STATUS_LABELS,
         # The page tree: the pages above it, for the breadcrumbs, and the

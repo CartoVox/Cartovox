@@ -771,8 +771,61 @@
       share.addEventListener('click', () => saveSharing(row, !row.players, share));
       actions.append(change, read, dossier, share);
       card.append(actions);
+      if (row.source === 'written') card.append(attachments(row));
       if (editing === row.id) card.append(filingForm(row));
       return card;
+    }
+
+    /* A written page's files (world/lore_attachments.py): its pictures are
+       its gallery in the Compendium, its other files download from there.
+       Each change names the folder's revision, so a stale one is refused. */
+    const ATTACH_ACCEPT = '.pdf,.txt,.rtf,.docx,.odt,.epub,.xlsx,.ods,.mp3,.ogg,.wav,.m4a,.png,.jpg,.jpeg,.gif,.webp';
+    function attachments(row) {
+      const box = element('div', null, { class: 'lore-entry-files', 'data-lore-files': row.id });
+      const files = row.attachments || [];
+      if (files.length) {
+        const list = element('ul', null, { role: 'list', 'aria-label': t('Files attached to {title}', { title: row.title }) });
+        for (const file of files) {
+          const item = element('li', null);
+          item.append(element('a', file.name, { href: `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${file.path.split('/').map(encodeURIComponent).join('/')}`,
+                                                download: file.name }));
+          const off = element('button', t('Take off'), { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                         'aria-label': t('Take {name} off this page', { name: file.name }) });
+          off.disabled = busy;
+          off.addEventListener('click', () => run(async () => {
+            await api({ action: 'note-detach', slug: row.slug, revision: row.attachments_revision, name: file.name });
+            highlight = row.id;
+          }, off, t('Saving…'), t('{name} taken off this page.', { name: file.name })));
+          item.append(' ', off);
+          list.append(item);
+        }
+        box.append(list);
+      }
+      const input = element('input', null, { type: 'file', accept: ATTACH_ACCEPT, hidden: true,
+                                             'aria-label': t('Attach a file to {title}', { title: row.title }) });
+      const pick = element('button', t('Attach a file'), { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                          'data-lore-attach': row.id,
+                                                          title: t('A picture joins the page’s gallery; a PDF or other file downloads from its page') });
+      pick.disabled = busy;
+      pick.addEventListener('click', () => input.click());
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        if (file.size > 8 * 1024 * 1024) {
+          message = t('{name} is larger than 8 MiB, the most one attachment can be.', { name: file.name });
+          render();
+          return;
+        }
+        run(async () => {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let binary = '';
+          for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192));
+          await api({ action: 'note-attach', slug: row.slug, revision: row.attachments_revision, name: file.name, data: btoa(binary) });
+          highlight = row.id;
+        }, pick, t('Saving…'), t('{name} attached. It goes into the Obsidian vault with the page.', { name: file.name }));
+      });
+      box.append(input, pick);
+      return box;
     }
 
     function filingForm(row) {

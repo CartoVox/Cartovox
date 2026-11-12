@@ -107,6 +107,28 @@ def test_a_page_says_what_the_rebuild_changed_under_it(atlas_page):
     expect(page.locator(".gazetteer-article h3")).to_have_text(town["name"])
 
 
+def test_a_written_page_takes_a_picture_and_a_pdf(atlas_page):
+    from test_lore_import import _png_bytes
+    page, draft = composer(atlas_page)
+    write_entry(page, draft, "The Salt Court", "Where the kings meet.")
+    entry = page.locator("article.lore-entry", has_text="The Salt Court")
+    entry.locator('input[type="file"]').set_input_files(
+        {"name": "hall.png", "mimeType": "image/png", "buffer": _png_bytes()})
+    expect(page.locator("#lore-catalog-status")).to_contain_text("hall.png attached.")
+    entry = page.locator("article.lore-entry", has_text="The Salt Court")
+    entry.locator('input[type="file"]').set_input_files(
+        {"name": "rules.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 rules"})
+    expect(page.locator("#lore-catalog-status")).to_contain_text("rules.pdf attached.")
+    files = page.locator("article.lore-entry", has_text="The Salt Court").locator(".lore-entry-files li")
+    expect(files).to_have_count(2)
+
+    page.locator("article.lore-entry", has_text="The Salt Court").get_by_role(
+        "button", name="Open the dossier of The Salt Court", exact=True).click()
+    article = page.locator(".gazetteer-article")
+    expect(article.locator('[data-ms-section="figures"] img')).to_have_count(1)
+    expect(article.locator('[data-ms-section="attachments"] a')).to_have_text("rules.pdf")
+
+
 def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
     page, draft = composer(atlas_page)
     write_entry(page, draft, "The Salt Guild", "The guild weighs every cart.", tags="coast, #trade")

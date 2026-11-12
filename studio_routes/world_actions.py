@@ -138,6 +138,12 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             # A file attached to a record after its import, or taken off it.
             result = lore_import.attach(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), name=body.get('name'), data=body.get('data'), operation=action)
+        elif action in ('note-attach', 'note-detach'):
+            # A file attached to a page written in CartoVox (world/lore_attachments.py).
+            from world.lore_attachments import change as attach_to_note
+            result = attach_to_note(world_dir, body.get('slug'), body.get('revision'),
+                                    operation='attach' if action == 'note-attach' else 'detach',
+                                    name=body.get('name'), data=body.get('data'))
         elif action == 'set-tags':
             # An imported page's tags, kept in its own front matter (world/lore_scope.py).
             from world.lore_scope import set_page_tags
@@ -195,6 +201,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         else:
             raise ValueError('Unknown lore import action')
         if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'set-tags', 'merge', 'unmerge', 'attach', 'detach',
+                      'note-attach', 'note-detach',
                       'merge-all', 'unmerge-all', 'set-make', 'several-make',
                       'edit-record', 'merge-record', 'unmerge-record'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))

@@ -107,6 +107,9 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 /* What the last rebuild changed under a page (web/lore-catalog.js changesNote). */
 .lore-entry-changes { margin: 0 0 var(--space-2); padding: var(--space-2); border-left: 3px solid var(--warning); }
 .lore-entry-changes ul { margin: var(--space-1) 0 0; padding-left: var(--space-3); display: grid; gap: var(--space-1); }
+/* A written page's files (web/lore-catalog.js attachments). */
+.lore-entry-files { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: var(--space-2); }
+.lore-entry-files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); width: 100%; }
 /* A written page's infobox fields (web/lore-catalog.js fieldsEditor). */
 .lore-fields { display: grid; gap: 6px; margin: 6px 0; padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
 .lore-fields legend { padding: 0 var(--space-1); font-size: 0.85em; color: var(--ink-2); }

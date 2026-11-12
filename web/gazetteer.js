@@ -62,11 +62,20 @@
   /* A picture an imported page of the author's lore carries
      (world/lore_import.py attachment_list): its gallery. */
   const LORE_PICTURE_RE = /^codex\/Imported lore\/lore-[a-f0-9]{32}\/attachments\/[^/\\]+\.(?:png|jpe?g|gif|webp)$/i;
+  /* A picture attached to a page written in CartoVox (world/lore_attachments.py). */
+  const NOTE_PICTURE_RE = /^codex\/Lore attachments\/[A-Za-z0-9][A-Za-z0-9_.-]*\/[^/\\]+\.(?:png|jpe?g|gif|webp)$/i;
   function figureUrl(worldId, path) {
     const clean = String(path || '').trim();
     if (!worldId || clean.includes('..')
-        || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean) || LORE_PICTURE_RE.test(clean))) return null;
+        || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean) || LORE_PICTURE_RE.test(clean) || NOTE_PICTURE_RE.test(clean))) return null;
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
+  }
+
+  /* A file kept with a page of the author's lore, imported or written. */
+  function loreFileUrl(worldId, path) {
+    const clean = String(path || '').trim();
+    if (!worldId || clean.includes('..') || !/^codex\/(?:Imported lore\/lore-[a-f0-9]{32}\/attachments|Lore attachments\/[A-Za-z0-9][A-Za-z0-9_.-]*)\/[^/\\]+$/.test(clean)) return null;
+    return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(clean)}`;
   }
 
   /* A tongue's script sheet or the tree of tongues (GET tongues/figure),
@@ -229,7 +238,7 @@
 
   /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
      escaper; `figureSrc` maps a figure path to a URL or null. */
-  function renderers({ escapeHtml, figureSrc = () => null, tongueFigureSrc = () => null,
+  function renderers({ escapeHtml, figureSrc = () => null, tongueFigureSrc = () => null, fileSrc = () => null,
                       canInsertFigure = false, openAll = false, canAddCharacter = false, canRoll = false } = {}) {
     const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
@@ -468,6 +477,16 @@
       }).join('')}</div>`;
     }
 
+    /* A lore page's other files (a PDF, a letter, a recording), each to
+       download from the world's own files. */
+    function attachmentsHtml(rows) {
+      const files = (rows || []).filter(row => row?.path && fileSrc(row.path));
+      if (!files.length) return '';
+      const size = bytes => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`);
+      return `<details class="ms-section" data-ms-section="attachments" open><summary>${esc(t('Attached files'))}</summary><ul class="ms-items">${files.map(row =>
+        `<li><a href="${esc(fileSrc(row.path))}" download="${esc(row.name)}">${esc(row.name)}</a> <small>${esc(size(row.bytes))}</small></li>`).join('')}</ul></details>`;
+    }
+
     function pagesHtml(pages) {
       if (!pages?.length) return '';
       return `<details class="ms-section" data-ms-section="pages"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(t(row.label || 'Page'))}</small></button>`).join('')}</div></details>`;
@@ -521,6 +540,7 @@
       parts.push(tongueFiguresHtml(dossier.tongue_figures));
       parts.push(figuresHtml(dossier.figures));
       parts.push(pagesHtml(dossier.pages));
+      parts.push(attachmentsHtml(dossier.attachments));
       for (const text of dossier.caveats || []) parts.push(`<p class="ms-caveat">${esc(text)}</p>`);
       const html = parts.join('');
       return jumpHtml(html) + html;
@@ -1163,6 +1183,7 @@
     function paint() {
       return renderers({
         escapeHtml, figureSrc: path => figureUrl(view.worldId, path), canInsertFigure: false, openAll: true,
+        fileSrc: path => loreFileUrl(view.worldId, path),
         tongueFigureSrc: (kind, tongue) => tongueFigureUrl(view.worldId, kind, tongue),
         canAddCharacter: typeof request === 'function', canRoll: true,
       });
