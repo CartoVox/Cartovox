@@ -1312,6 +1312,8 @@
       writeLayoutState();
     }
     applyLayoutState();
+    // Its name and count were written before the reader's language loaded.
+    window.addEventListener('atlas:interface-language-changed', updateLayoutLauncher);
 
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
       launcher.addEventListener('click', event => {
@@ -1573,6 +1575,8 @@
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && fallbackSurface) toggleSurfaceFullscreen(fallbackSurface);
     });
+    // Labels written before the reader's language loaded are said again in it.
+    window.addEventListener('atlas:interface-language-changed', updateFullscreenButtons);
     updateFullscreenButtons();
   }
 

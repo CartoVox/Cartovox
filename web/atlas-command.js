@@ -1615,6 +1615,12 @@
         if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); syncTitle(); });
       });
       win.addEventListener('resize', () => syncUnderline());
+      // The chip was named before the reader's language loaded: say it again
+      // in that language now, not at the next poll.
+      win.addEventListener('atlas:interface-language-changed', () => {
+        chip?.querySelector('.world-chip-button')?.setAttribute('data-tip', uiText('Switch world'));
+        tick();
+      });
     }
     function dispose() {
       if (!active) return;

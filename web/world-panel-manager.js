@@ -536,6 +536,7 @@
         listen(doc, 'fullscreenchange', followMapSurfaceExit);
         listen(win, 'resize', followMapSurfaceExit);
         listen(doc, 'keydown', exitFocusOnEscape);
+        listen(win, 'atlas:interface-language-changed', updateMapFocusAction);
         updateMapFocusAction();
         return controller;
       }

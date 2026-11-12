@@ -1542,6 +1542,12 @@
           if (node('brief-reading')) stripObserver.observe(node('brief-reading'));
         }
         listen(win, 'resize', measureStrip);
+        // Built before the reader's language loaded, the strip's and the
+        // doors' names are said again once it arrives.
+        listen(win, 'atlas:interface-language-changed', () => {
+          routes?.setAttribute('aria-label', t('Ways to begin'));
+          doors?.setAttribute('aria-label', t('Begin from your own geography'));
+        });
         paneEdges();
         return controller;
       }

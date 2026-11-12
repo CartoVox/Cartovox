@@ -670,12 +670,19 @@
       }, 120);
     }
 
+    /* Marks made before the reader's language loaded still say Explain in
+       English; they are relabelled whenever the language arrives or changes. */
+    function onLanguage() {
+      doc.querySelectorAll('.hint-mark').forEach(mark => mark.setAttribute('aria-label', t('Explain')));
+    }
+
     function init() {
       if (active || !doc.body) return;
       active = true;
       scan();
       /* Changing the preference must move the page, not the next launch. */
       win.addEventListener?.(PREFERENCES_EVENT, onPreferences);
+      win.addEventListener?.('atlas:interface-language-changed', onLanguage);
       doc.addEventListener('pointerover', onPointerOver, true);
       doc.addEventListener('pointerout', onPointerOut, true);
       doc.addEventListener('pointermove', onPointerMove, true);
@@ -708,6 +715,7 @@
       doc.removeEventListener('keydown', onKey, true);
       win.removeEventListener('scroll', onScroll, true);
       win.removeEventListener?.(PREFERENCES_EVENT, onPreferences);
+      win.removeEventListener?.('atlas:interface-language-changed', onLanguage);
       if (observer) observer.disconnect();
       observer = null;
       win.clearTimeout(scanTimer);

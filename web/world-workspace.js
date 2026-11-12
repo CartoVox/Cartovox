@@ -1032,6 +1032,12 @@
         rehomeReadout();
         listen(doc, 'pointerdown', () => { userActionRevision += 1; }, true);
         listen(doc, 'keydown', () => { userActionRevision += 1; }, true);
+        // Built before the reader's language loaded, the rail's name and the
+        // tools' Keep open pins are said again once it arrives.
+        listen(win, 'atlas:interface-language-changed', () => {
+          rail.setAttribute('aria-label', t('World workspace modes'));
+          syncPins();
+        });
         return true;
       }
 

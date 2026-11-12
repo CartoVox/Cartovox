@@ -723,7 +723,9 @@
           : view?.value_scale;
         if (continuousScale) {
           const filter=context.dynamicMapFilter?.(view) || {};
-          const scale = {...continuousScale,gradient:paletteGradient(view,filter,continuousScale.gradient)};
+          // The server names its scales in English (world/map_catalog.py).
+          const scale = {...continuousScale,label:t(continuousScale.label || ''),
+            gradient:paletteGradient(view,filter,continuousScale.gradient)};
           const display = scaleDisplay(scale);
           // Significant digits keep a logarithmic low end from becoming zero.
           const number = (value) => {
