@@ -301,3 +301,19 @@ out({empty:Math.round(empty),bridges,road,placed:g.header.population.placed});
     assert any('approach' in roles for ends in result['bridges'] for roles in ends), result
     assert max(result['road']) >= 150, result
 
+
+def test_a_mining_village_has_its_smithy():
+    result = run("""
+const wards=async goods=>{
+ const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:44,settlement:{name:'Silverdelve',population:600,goods,elevation:1500,temperature:6,biome:'mountain',roadBearings:[200]}}});
+ const chunk=doc.decodeChunk(g.chunks.get('d1')),names=chunk.enums['blocks.ward'],out_={};
+ for(let i=0;i<chunk.blocks.count;i++){const w=names[chunk.blocks.ward[i]];out_[w]=(out_[w]||0)+1;}
+ return {wards:out_,placed:g.header.population.placed};
+};
+out({mine:await wards(['silver','iron','lead']),farm:await wards(['grain','wool'])});
+""", timeout=300)
+    # A mining camp of 600 whose market sells silver, iron and lead had no forge: only a
+    # town of 1,500 had smithies. A farming village of the same size still has none.
+    assert result['mine']['wards'].get('smithy') == 2 and result['mine']['placed'] == 600, result
+    assert 'smithy' not in result['farm']['wards'], result
+

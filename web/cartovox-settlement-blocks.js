@@ -171,6 +171,21 @@ function townTrades(blocks,{population,median,flow,goods}){
  }
 }
 
+/* A village or a small town whose market deals in metals (a mining camp's silver and
+   lead) has its smithies, `count` of them, on the blocks furthest out along the road in:
+   only a town of 1,500 had any, so a mining village of 600 had no forge at all. */
+function metalSmithies(blocks,count){
+ if(!(count>0))return;
+ const free=blocks.filter(b=>(b.ward==='residential'||b.ward==='toft')&&b.area>=150);
+ free.sort((p,q)=>(q.access>=CLASS.TOWN)-(p.access>=CLASS.TOWN)||q.dCore-p.dCore||p.id-q.id);
+ const chosen=[],apart=Math.max(...blocks.map(b=>dist(b.centroid,[0,0])))*.35;
+ for(const b of free){
+  if(chosen.length>=count)break;
+  if(chosen.some(c=>dist(c.centroid,b.centroid)<apart))continue;
+  b.ward='smithy';chosen.push(b);
+ }
+}
+
 /* A village's own houses: cottages, each detached in a garden plot about 14 m wide and
    32 m deep, set back from the lane on a loose line, not a town's row of houses wall to
    wall. Its farmhouses' crofts are cut as strips from the street to the back lane. */
@@ -506,6 +521,7 @@ export function assignWards(blocks,context={}){
  // The trades in their quarters, once the town's own quarters are laid. The city
  // builder's districts are given theirs city-wide instead (tradeQuarters).
  if(!village&&context.trades!==false&&population>=1500)townTrades(blocks,{population,median,flow:context.flow||null,goods:context.goods});
+ else if(context.trades!==false)metalSmithies(blocks,goodsTrades(context.goods).smithy);
  smoothWards(blocks,neighbours);
  if(!village&&context.burgage!==false&&population<=BURGAGE_TOWN_MAX)marketStreet(blocks);
  // Author districts are applied last and are never smoothed away: drawing a boundary
