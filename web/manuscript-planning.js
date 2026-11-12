@@ -117,6 +117,40 @@
       });
   }
 
+  /* Scene ratings, as yWriter charts them: every scene field the book
+     marks as a 1-10 scale (Tension, Humour, Pace) is a line across the
+     book's scenes in reading order. A scene without a rating leaves a
+     gap in that line; `keep`, the Outline's filter, narrows the scenes. */
+  const RATING_COLOURS = Object.freeze(['blue', 'red', 'green', 'orange', 'purple', 'teal', 'yellow', 'grey']);
+
+  function rating(value) {
+    const text = String(value ?? '').trim();
+    const number = Number(text);
+    return text && Number.isInteger(number) && number >= 1 && number <= 10 ? number : null;
+  }
+
+  function ratingSeries(book, keep = null) {
+    const scales = (book?.scene_fields || []).filter(row => row.scale);
+    const scenes = [];
+    const starts = [];
+    (book?.chapters || []).forEach((chapter, chapterIndex) => {
+      let first = true;
+      (chapter.scenes || []).forEach((scene, index) => {
+        if (keep && !keep(scene, chapter)) return;
+        if (first) starts.push({ at: scenes.length, number: chapterIndex + 1, title: chapter.title || chapter.file });
+        first = false;
+        scenes.push({ chapter: chapter.file, chapterNumber: chapterIndex + 1, chapterTitle: chapter.title || chapter.file,
+          index, title: scene.title || '', fields: scene.fields || {} });
+      });
+    });
+    const series = scales.map((field, order) => ({
+      id: field.id, name: field.name, colour: RATING_COLOURS[order % RATING_COLOURS.length],
+      points: scenes.map((scene, at) => ({ at, value: rating(scene.fields[field.id]) }))
+        .filter(point => point.value !== null),
+    }));
+    return { scenes: scenes.map(({ fields, ...scene }) => scene), series, starts };
+  }
+
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { escapeHtml, announceInteraction } = deps;
@@ -174,7 +208,11 @@
       const values = scene?.fields || {};
       // A field being typed in keeps its words while the list redraws.
       const typing = box.contains?.(deps.document?.activeElement) ? deps.document.activeElement.dataset.sceneField : '';
-      setHtml(box, fields().map(row => `<label><span>${escapeHtml(row.name)}</span><input type="text" maxlength="160"
+      // A field rated on a scale takes a whole number from 1 to 10.
+      const input = row => (row.scale
+        ? `<input type="number" min="1" max="10" step="1" inputmode="numeric" placeholder="1–10" title="${escapeHtml(t('Rate this scene from 1 to 10'))}"`
+        : '<input type="text" maxlength="160"');
+      setHtml(box, fields().map(row => `<label><span>${escapeHtml(row.name)}</span>${input(row)}
         data-scene-field="${escapeHtml(row.id)}" data-scene-id="${escapeHtml(scene?.id || '')}" value="${escapeHtml(values[row.id] || '')}"${scene ? '' : ' disabled'}></label>`).join(''));
       if (typing) box.querySelector?.(`[data-scene-field="${typing}"]`)?.focus?.();
     }
@@ -238,6 +276,7 @@
         </li>`).join('');
       const fieldRows = fields().map(row => `<li data-planning-row="scene_fields" data-row-id="${escapeHtml(row.id)}">
           <input type="text" maxlength="60" value="${escapeHtml(row.name)}" data-planning-name aria-label="${escapeHtml(t('Field name'))}">
+          <label class="ms-planning-scale" title="${escapeHtml(t('Each scene rates this from 1 to 10, and the Outline’s Ratings view draws it across the book'))}"><input type="checkbox" data-planning-scale${row.scale ? ' checked' : ''}> ${escapeHtml(t('1–10 scale'))}</label>
           <button type="button" class="btn btn-ghost btn-sm" data-planning-remove aria-label="${escapeHtml(t('Remove {name}', { name: row.name }))}">×</button>
         </li>`).join('');
       setHtml(box, `<section>
@@ -249,6 +288,7 @@
         <section>
           <h4>${escapeHtml(t('Scene fields'))}</h4>
           <p class="side-note">${escapeHtml(t('Your own details for every scene, such as Goal, Conflict or Stakes. Each scene fills them in the Plan tab.'))}</p>
+          <p class="side-note">${escapeHtml(t('Tick 1–10 scale for a rating such as Tension or Humour: each scene scores it and the Outline’s Ratings view draws its rise and fall.'))}</p>
           <ul class="ms-planning-list">${fieldRows}</ul>
           <button type="button" class="btn btn-ghost btn-sm" data-planning-add="scene_fields">${escapeHtml(t('Add a field'))}</button>
         </section>`);
@@ -278,8 +318,10 @@
       const id = item.dataset.rowId;
       const name = item.querySelector('[data-planning-name]');
       const colour = item.querySelector('[data-planning-colour]');
+      const scale = item.querySelector('[data-planning-scale]');
       savePlanning({ [kind]: editedList(kind, rows => rows.map(row => (row.id !== id ? row : {
         ...row, name: String(name?.value || '').trim() || row.name, ...(colour ? { colour: colour.value } : {}),
+        ...(scale ? { scale: Boolean(scale.checked) } : {}),
       }))) });
     }
 
@@ -557,8 +599,74 @@
         <ol class="ms-thread-lanes">${rows}</ol>`);
     }
 
+    /* The Ratings mode of the Outline: each 1-10 scene field as a line
+       across the book's scenes, a dot per rated scene (each opens its
+       scene), with the chapters marked along the foot and the same
+       ratings as a table beneath for the keyboard and screen readers. */
+    function renderRatings() {
+      const body = el(ids.outlineBody);
+      const info = el(ids.outlineInfo);
+      const book = currentBook();
+      if (!body) return;
+      if (!book) { setHtml(body, '<p class="ms-outline-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'); return; }
+      const chapters = book.chapters.map(chapter => (view.chapter?.chapter === chapter.file && hub.scenes
+        ? { ...chapter, scenes: hub.scenes() } : chapter));
+      const keep = filtering(filter) ? (scene, chapter) => matches(scene, chapter, filter) : null;
+      const model = ratingSeries({ ...book, chapters }, keep);
+      const rated = model.series.reduce((sum, row) => sum + row.points.length, 0);
+      if (info) info.textContent = `${book.title} · ${t('{count} ratings', { count: rated })}`;
+      if (!model.series.length) {
+        setHtml(body, `<p class="ms-outline-empty">${escapeHtml(t('No scene ratings yet. In Labels and fields, add a scene field such as Tension and tick 1–10 scale, then rate each scene in the Plan tab.'))}</p>`);
+        return;
+      }
+      if (!model.scenes.length) {
+        setHtml(body, `<p class="ms-outline-empty">${escapeHtml(keep ? t('No scenes match these filters. Clear the filters to see the book.') : t('Add text and scene breaks, then rate the scenes in the Plan tab.'))}</p>`);
+        return;
+      }
+      const count = model.scenes.length;
+      const left = 34, right = 12, top = 12, foot = 30;
+      const width = Math.max(480, left + right + count * 28);
+      const height = 220;
+      const step = (width - left - right) / count;
+      const x = at => left + (at + 0.5) * step;
+      const y = value => top + ((10 - value) / 9) * (height - top - foot);
+      const sceneName = scene => t('Chapter {number}, scene {scene}', { number: scene.chapterNumber, scene: scene.index + 1 })
+        + (scene.title ? ` · ${scene.title}` : '');
+      const grid = [1, 4, 7, 10].map(value => `<line class="ms-rating-grid" x1="${left}" x2="${width - right}" y1="${y(value)}" y2="${y(value)}"></line>
+        <text class="ms-rating-axis" x="${left - 6}" y="${y(value) + 4}" text-anchor="end">${value}</text>`).join('');
+      const ticks = model.starts.map(start => {
+        const edge = (x(start.at) - step / 2).toFixed(1);
+        return `<line class="ms-rating-chapter" x1="${edge}" x2="${edge}" y1="${top}" y2="${height - foot}"></line>
+        <text class="ms-rating-axis" x="${x(start.at).toFixed(1)}" y="${height - foot + 16}" text-anchor="middle"><title>${escapeHtml(start.title)}</title>${start.number}</text>`;
+      }).join('');
+      const lines = model.series.map(row => {
+        let path = '';
+        let last = -2;
+        for (const point of row.points) {
+          path += `${point.at === last + 1 ? 'L' : 'M'}${x(point.at).toFixed(1)} ${y(point.value).toFixed(1)} `;
+          last = point.at;
+        }
+        const dots = row.points.map(point => {
+          const scene = model.scenes[point.at];
+          return `<circle class="ms-rating-dot" data-colour="${row.colour}" cx="${x(point.at).toFixed(1)}" cy="${y(point.value).toFixed(1)}" r="4" data-outline-chapter="${escapeHtml(scene.chapter)}" data-outline-scene="${scene.index}"><title>${escapeHtml(`${row.name} ${point.value} · ${sceneName(scene)}`)}</title></circle>`;
+        }).join('');
+        return `<path class="ms-rating-line" data-colour="${row.colour}" d="${path.trim()}"></path>${dots}`;
+      }).join('');
+      const legend = model.series.map(row => `<li><span class="ms-rating-key" data-colour="${row.colour}" aria-hidden="true"></span>${escapeHtml(row.name)}</li>`).join('');
+      const head = model.series.map(row => `<th scope="col">${escapeHtml(row.name)}</th>`).join('');
+      const tableRows = model.scenes.map((scene, at) => `<tr><th scope="row"><button type="button" class="btn btn-ghost btn-sm" data-outline-chapter="${escapeHtml(scene.chapter)}" data-outline-scene="${scene.index}">${escapeHtml(sceneName(scene))}</button></th>${
+        model.series.map(row => `<td>${row.points.find(point => point.at === at)?.value ?? ''}</td>`).join('')}</tr>`).join('');
+      const summary = t('Scene ratings across {count} scenes', { count });
+      setHtml(body, `<p class="ms-timeline-lead">${escapeHtml(t('Each line is a scene field rated from 1 to 10, scene by scene in reading order; a gap is a scene not rated yet. Click a dot to open its scene.'))}</p>
+        <ul class="ms-rating-legend">${legend}</ul>
+        <div class="ms-rating-chart"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(summary)}">${grid}${ticks}${lines}
+          <text class="ms-rating-axis" x="${left}" y="${height - 2}">${escapeHtml(t('Chapter'))}</text></svg></div>
+        <details class="ms-rating-table"><summary>${escapeHtml(t('Ratings as a table'))}</summary>
+          <table><thead><tr><th scope="col">${escapeHtml(t('Scene'))}</th>${head}</tr></thead><tbody>${tableRows}</tbody></table></details>`);
+    }
+
     const planning = {
-      renderThreads,
+      renderThreads, renderRatings,
       colourOf, labelName, renderScenePlanning, renderPlanningEditor, renderOutlineFilters, outlineMatches,
       outlineFiltering, sceneFieldChips, renderCharacterFacts, savePlanning, setChapterColour, setSceneDetails,
       setSeriesFollows, dramatisText: () => dramatisText(currentBook()), bindPlanning: bind,
@@ -567,5 +675,5 @@
     return planning;
   }
 
-  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, LABEL_COLOURS });
+  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, ratingSeries, LABEL_COLOURS });
 }));

@@ -88,8 +88,13 @@ def _label(row: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 def _field(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """A scene field: its name, and ``scale`` when each scene rates it from
+    1 to 10 (yWriter's scene ratings: tension, humour, pace), which the
+    Outline's Ratings view draws across the book."""
     name = _text(row.get("name"), MAX_NAME_CHARS)
-    return {"name": name} if name else None
+    if not name:
+        return None
+    return {"name": name, "scale": True} if row.get("scale") is True else {"name": name}
 
 
 def _collection(row: Mapping[str, Any]) -> dict[str, Any] | None:
