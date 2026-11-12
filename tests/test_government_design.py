@@ -88,8 +88,8 @@ def test_authority_controls_form_and_title_without_random_or_geographic_inputs(a
     result = gov.design(choices(authority=authority))
     assert result["effective_authority"] == authority
     assert result["authority_source"] == "chosen"
-    assert result["government_type"].endswith(gov._FORMS[authority][0])
-    assert result["ruler_title"] == gov._FORMS[authority][1]
+    assert result["government_type"].endswith(gov.FORMS[authority][0])
+    assert result["ruler_title"] == gov.FORMS[authority][1]
     assert result["provenance"]["measured"] is False
     assert result["display_rows"] == [{"label": k, "value": v} for k, v in gov.describe_rows(choices(authority=authority))]
 
@@ -111,7 +111,7 @@ def test_inferred_authority_and_internal_tension_are_explained():
 def test_origin_fallback_contributes_to_type_without_overriding_other_choices(origin,authority):
     origin_only = gov.design({"origin": origin})
     assert origin_only["effective_authority"] == authority and origin_only["authority_basis"] == "origin"
-    assert origin_only["government_type"] == gov._FORMS[authority][0]
+    assert origin_only["government_type"] == gov.FORMS[authority][0]
     explicit = gov.design({"origin": origin, "authority": "hereditary"})
     assert explicit["effective_authority"] == "hereditary" and explicit["authority_source"] == "chosen"
     pillars = gov.design({"origin": origin, "pillars": ["fishing_guilds"]})

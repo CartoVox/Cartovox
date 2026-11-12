@@ -41,6 +41,7 @@ def _vocabulary():
     """The fixed tables whose words a dossier sends as messages."""
     from world.biomes import BIOME_NAMES
     from world.diplomacy import LABELS
+    from world.lore import government_types
     from world.measurements import LAND_BASIS
     from world.political_presentation import NO_REALMS_YET
     from world.route_kinds import WALL_KIND_LABELS
@@ -54,7 +55,8 @@ def _vocabulary():
             | {label.lower() for label in gazetteer.REGION_CLASS_LABELS.values()}
             | set(gazetteer.REGION_ROAD_LABELS.values()) | set(WALL_KIND_LABELS.values())
             | set(gazetteer._COMPASS) | set(gazetteer.SEASON_LABELS.values())
-            | set(gazetteer.STATUS_LABELS.values()) | {"the town", "the city", "built ground"})
+            | set(gazetteer.STATUS_LABELS.values()) | {"the town", "the city", "built ground"}
+            | government_types())
 
 
 def _said_fields(tree):
@@ -95,6 +97,11 @@ def test_each_dossier_says_its_english_from_catalog_messages(tmp_path):
             count += 1
     assert count > 300 and len(said) > 150
     assert sorted(said - known) == []
+
+
+def test_a_generated_government_is_a_message_and_an_authored_one_is_not():
+    assert gazetteer._government("Pass Confederacy").key == "Pass Confederacy"
+    assert not hasattr(gazetteer._government("The Grey Synod"), "key")
 
 
 def test_drains_say_one_sentence_per_clause_whatever_the_town():

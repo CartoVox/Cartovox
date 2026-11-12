@@ -114,10 +114,12 @@ _INSTITUTIONS = {"clan_houses": "Clan", "clergy": "Temple", "fishing_guilds": "F
                  "merchant_guilds": "Merchant Guild", "labor_councils": "Workers'",
                  "coercive_labor": "Compulsory Service", "mage_orders": "Mage Order",
                  "monastic_orders": "Monastic"}
-_FORMS = {"hereditary": ("Crown", "Sovereign"), "elected": ("Republic", "First Delegate"),
-          "council": ("Council", "Council Speaker"), "priesthood": ("Sacred Stewardship", "Sacred Steward"),
-          "collective": ("Collective", "Collective Voice"), "decentralized": ("Confederacy", "Compact Convener"),
-          "autocrat": ("Directorate", "First Director")}
+#: Each authority's form of government and its ruler's title; a design
+#: names the form after its institutions ("Temple Council").
+FORMS = {"hereditary": ("Crown", "Sovereign"), "elected": ("Republic", "First Delegate"),
+         "council": ("Council", "Council Speaker"), "priesthood": ("Sacred Stewardship", "Sacred Steward"),
+         "collective": ("Collective", "Collective Voice"), "decentralized": ("Confederacy", "Compact Convener"),
+         "autocrat": ("Directorate", "First Director")}
 
 
 def design(value: Any) -> dict | None:
@@ -144,7 +146,7 @@ def design(value: Any) -> dict | None:
                          "persecuted_refuge": "council", "free_settlers": "elected",
                          "liberation": "elected"}.get(inputs["origin"], "elected")
             authority_basis = "origin" if inputs["origin"] in ORIGINS and inputs["origin"] != "custom" else "authored_design_default"
-    form, title = _FORMS[authority]
+    form, title = FORMS[authority]
     institutions = [_INSTITUTIONS[key] for key in inputs["pillars"]]
     prefix = " and ".join(institutions)
     if not prefix:

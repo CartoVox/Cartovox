@@ -98,6 +98,15 @@ function loreFieldValue(record, field) {
   return value;
 }
 
+/* A realm's government in the reader's language: the generator's names
+   for it ("Confederacy") are catalogue messages, and an author's own word
+   is said as written. The saved lore keeps the English. */
+function governmentWord(realm) {
+  const value = realm?.government_type;
+  if (!value || realm.field_status?.government_type === 'author') return value || '';
+  return uiText(value);
+}
+
 function tradeSection(trade, field) {
   if (trade.field_status?.[field] === 'author') return [
     field === 'resources' ? 'Authored resources' : 'Authored trade routes',
@@ -211,7 +220,7 @@ ${alternatives.map(option => {
     const evidence = (option.evidence || [])
       .filter(item => item && typeof item === 'object' && item.fact)
       .map(item => item.fact).join('; ');
-    return `- **${option.type}** — ${option.description || ''}${evidence ? `\n  - Evidence: ${evidence}` : ''}`;
+    return `- **${uiText(option.type)}** — ${option.description || ''}${evidence ? `\n  - Evidence: ${evidence}` : ''}`;
   }).join('\n')}`;
 }
 
@@ -446,12 +455,12 @@ ${viewLink('questions', uiText('Open all {count} measured author questions', {co
 ${worldLoreMarkdown()}
 ## ${presentation.compact.length ? 'Promoted realms' : 'Sovereign realms'}
 ${presentation.detailed.map(r => kv([
-  [`[[${r.name}]]`, uiText('{government} · capital [[{capital}]] · [[{culture}]]', {government: r.government_type || uiText('Realm'), capital: r.capital, culture: r.culture_name})],
+  [`[[${r.name}]]`, uiText('{government} · capital [[{capital}]] · [[{culture}]]', {government: governmentWord(r) || uiText('Realm'), capital: r.capital, culture: r.culture_name})],
 ])).join('')}
 
 ${presentation.compact.length ? `## Other polities
 
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'}`).join('\n')}` : ''}
+${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${governmentWord(r) || 'Realm'}`).join('\n')}` : ''}
 
 ## Cultures
 ${lore.cultures.map(c => kv([
@@ -579,7 +588,7 @@ ${motto ? `*${motto}*` : ''}
 ${historyMarkdown(r)}
 
 ${kv([
-  [uiText('Government'), loreFieldValue(r, 'government_type')],
+  [uiText('Government'), loreFieldValue(r, 'government_type') && governmentWord(r)],
   [uiText('Capital'), `[[${r.capital}]]`],
   [uiText('Culture'), `[[${r.culture_name}]]`],
   [uiText('Ruler'), rulerSummary],
@@ -604,7 +613,7 @@ ${presentation.compact.length ? `## Other polities
 
 > Promote one in the Lore editor for a full section.
 
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land outside lakes\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
+${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${governmentWord(r) || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land outside lakes\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
 ${authoredLoreMarkdown(['faction'], 'Your factions')}
   `;
 }

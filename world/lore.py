@@ -213,6 +213,18 @@ def _coast_value(shore: Optional[float]) -> str:
     return "on the coast" if shore <= 0.0 else f"{round(shore):,} km"
 
 
+def government_types() -> frozenset:
+    """Every government a generated realm can be called: each settlement
+    pattern's alternatives, the institutions a realm's name implies and the
+    bare forms an authored design takes (world/government.py). The saved
+    lore keeps the English; the interface says these in the reader's
+    language (tools/localisation/messages.tsv)."""
+    from .government import FORMS
+    return frozenset([option[0] for options in GOVERNMENT_ALTERNATIVES.values() for option in options]
+                     + [government[0] for government in NAMED_GOVERNMENTS.values()]
+                     + [form for form, _title in FORMS.values()])
+
+
 def government_implied_by_name(name: str):
     lowered = str(name or "").lower()
     for marker, government in NAMED_GOVERNMENTS.items():
