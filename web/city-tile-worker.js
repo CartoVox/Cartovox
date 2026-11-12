@@ -43,13 +43,13 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 let view=null;
 // The light the page asked for, kept across documents: each one opened is drawn in it.
 let light=null;
-// The bundled faces the styles letter in: a worker has no stylesheet to find them in.
-const faces=loadMapFaces();
 
 self.onmessage=async event=>{
  const {id,action,payload}=event.data||{};
  try{
-  await faces;
+  // The bundled faces the job's style letters in: a worker has no stylesheet to find
+  // them in. Each is fetched once, the first time a style needs it.
+  if(typeof payload?.style==='string')await loadMapFaces(payload.style);
   if(action==='light'){
    light=payload.light||null;
    if(view)setLight(view,light);

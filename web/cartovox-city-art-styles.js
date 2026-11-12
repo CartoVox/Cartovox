@@ -46,54 +46,95 @@ function materialSet(base){
 
 /* ---- typography ----------------------------------------------------------- */
 
-const SERIF="Georgia, 'Times New Roman', serif";
-const BOOK="'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
-const SANS="'Helvetica Neue', Helvetica, Arial, sans-serif";
-/* A hand-lettered face for the old map: the app's own Newsreader italic, a book
-   italic with a pen's slope, loaded into whichever context letters the map
-   (loadMapFaces) so one plan letters alike on every system. It was the chancery hands
-   the systems carry (Apple Chancery, Lucida Calligraphy, Segoe Script, URW Chancery L),
-   one on each, and a different one on each. */
+/* The faces the styles letter in are the app's own, bundled and loaded into whichever
+   context letters the map (loadMapFaces), so one plan letters alike on every system.
+   Each style had a system stack (Georgia, Palatino, Helvetica), and Linux has none of
+   them: it lettered in whatever stood in. Each family below names its files; the
+   stacks after it are only for the moment before the face is ready.
+    - Serif, the painted styles' and the night's: Newsreader, a sturdy book face in
+      Georgia's place, with its own italic for the water.
+    - Capitals, the engraved styles' quarters and titles: Cinzel's inscribed capitals,
+      over Newsreader for their streets, in Palatino's place.
+    - Sans, the survey's: Archivo, a grotesque in Helvetica's place.
+    - Legible, the tabletop's: Atkinson Hyperlegible, clear at a battle map's small sizes.
+    - Script, the old map's: Newsreader's italic, a book italic with a pen's slope, as
+      its upright (nothing of it is slanted again). It was the chancery hand each system
+      carried (Apple Chancery, Lucida Calligraphy, Segoe Script, URW Chancery L). */
 export const SCRIPT_FAMILY='CartoVox Script';
-const SCRIPT_FILE='vendor/fonts/Newsreader-Italic-Variable.woff2';
+const MAP_FACES={
+ 'CartoVox Serif':[['Newsreader-Variable.woff2','normal','200 800'],['Newsreader-Italic-Variable.woff2','italic','200 800']],
+ 'CartoVox Capitals':[['Cinzel-Variable.woff2','normal','400 900']],
+ 'CartoVox Sans':[['Archivo-Variable.woff2','normal','100 900'],['Archivo-Italic-Variable.woff2','italic','100 900']],
+ 'CartoVox Legible':[['AtkinsonHyperlegible-Regular.woff2','normal','400'],['AtkinsonHyperlegible-Bold.woff2','normal','700'],
+  ['AtkinsonHyperlegible-Italic.woff2','italic','400'],['AtkinsonHyperlegible-BoldItalic.woff2','italic','700']],
+ [SCRIPT_FAMILY]:[['Newsreader-Italic-Variable.woff2','normal','200 800']],
+};
+const SERIF="'CartoVox Serif', Georgia, serif";
+const BOOK="'CartoVox Serif', 'Palatino Linotype', Palatino, serif";
+const CAPITALS="'CartoVox Capitals', 'Palatino Linotype', Palatino, serif";
+const SANS="'CartoVox Sans', 'Helvetica Neue', Arial, sans-serif";
+const LEGIBLE="'CartoVox Legible', Verdana, sans-serif";
 const SCRIPT=`'${SCRIPT_FAMILY}', 'Palatino Linotype', Palatino, serif`;
 
-let faces=null,scriptBytes=null;
-/** Load the bundled faces the styles letter in into this context's fonts (a page's
-    document.fonts or a worker's own): a tile worker has no stylesheet to find them in.
-    Resolves true once they are ready; false where there is no FontFace (Node). */
-export function loadMapFaces(){
- if(faces)return faces;
- const set=globalThis.document?.fonts||globalThis.fonts;
- if(!set||typeof FontFace!=='function'||typeof fetch!=='function')return faces=Promise.resolve(false);
- faces=(async()=>{
+/** The bundled families a style letters in, by name. */
+export function mapFamilies(styleId){
+ const type=styleFor(styleId).type,stacks=[type.family,...Object.values(type).map(role=>role?.family)].filter(Boolean);
+ return Object.keys(MAP_FACES).filter(family=>stacks.some(stack=>stack.includes(`'${family}'`)));
+}
+
+const loading=new Map(),loaded=new Map();
+/* One family's faces into `set`, once per context: true when they are ready. */
+function loadFamily(set,family){
+ if(loading.has(family))return loading.get(family);
+ const job=(async()=>{
   try{
-   const response=await fetch(new URL('./'+SCRIPT_FILE,import.meta.url));
-   if(!response.ok)return false;
-   const bytes=await response.arrayBuffer();
-   const face=new FontFace(SCRIPT_FAMILY,bytes,{style:'normal',weight:'200 800'});
-   await face.load();
-   set.add(face);
-   scriptBytes=new Uint8Array(bytes);
+   const faces=[];
+   for(const [file,style,weight] of MAP_FACES[family]){
+    const response=await fetch(new URL('./vendor/fonts/'+file,import.meta.url));
+    if(!response.ok)return false;
+    const bytes=await response.arrayBuffer(),face=new FontFace(family,bytes,{style,weight});
+    await face.load();
+    faces.push({face,style,weight,bytes:new Uint8Array(bytes)});
+   }
+   for(const {face} of faces)set.add(face);
+   loaded.set(family,faces.map(({style,weight,bytes})=>({style,weight,bytes})));
    return true;
   }catch{return false;}
  })();
- return faces;
+ loading.set(family,job);
+ return job;
 }
-/** The old map's face as WOFF2 bytes, once loadMapFaces has them, for an SVG to carry. */
-export function scriptFace(){return scriptBytes?{family:SCRIPT_FAMILY,bytes:scriptBytes}:null;}
 
-function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,script=false}={}){
+/** Load the bundled faces a style letters in into this context's fonts (a page's
+    document.fonts or a worker's own): a tile worker has no stylesheet to find them in.
+    Only the style's own families are fetched, each once. Resolves true once they are
+    ready; false where there is no FontFace (Node). */
+export function loadMapFaces(styleId){
+ const set=globalThis.document?.fonts||globalThis.fonts;
+ if(!set||typeof FontFace!=='function'||typeof fetch!=='function')return Promise.resolve(false);
+ return Promise.all(mapFamilies(styleId).map(family=>loadFamily(set,family))).then(ready=>ready.every(Boolean));
+}
+/** The loaded faces of the families named in `stacks` (font-family lists), as WOFF2
+    bytes for an SVG to carry: [{family, style, weight, bytes}]. */
+export function mapFaces(stacks){
+ const out=[];
+ for(const [family,faces] of loaded)if(stacks.some(stack=>String(stack).includes(`'${family}'`)))out.push(...faces.map(face=>({family,...face})));
+ return out;
+}
+
+function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,script=false,display=null}={}){
  // A script face is italic already: nothing of it is slanted again.
  const italic=value=>script?false:value;
+ // A display face letters the quarters and the title only (`display`).
+ const shown=display?{family:display}:{};
  return {
   family,pdf:sans?'sans':'serif',
   street:{size:11,weight:400,italic:false,fill:ink,halo,haloPx:2.6,tracking:0},
   arterial:{size:12.5,weight:600,italic:false,fill:ink,halo,haloPx:3,tracking:.02},
-  district:{size:15,weight:600,italic:false,fill:mix(ink,halo,.15),halo,haloPx:3,tracking:caps?.22:.04,caps},
+  district:{size:15,weight:600,italic:false,fill:mix(ink,halo,.15),halo,haloPx:3,tracking:caps?.22:.04,caps,...shown},
   water:{size:13,weight:400,italic:italic(italicWater),fill:mix(ink,'#1f5a78',.55),halo,haloPx:2.4,tracking:.12},
   landmark:{size:10.5,weight:400,italic:italic(true),fill:ink,halo,haloPx:2.4,tracking:0},
-  title:{size:30,weight:700,italic:false,fill:ink,tracking:.14,caps},
+  title:{size:30,weight:700,italic:false,fill:ink,tracking:.14,caps,...shown},
   small:{size:11,weight:400,italic:false,fill:ink,tracking:.02},
  };
 }
@@ -154,13 +195,13 @@ const HAND={
   wards:WARDS('#cfc49d','#e4d6b2','#a2765a','#e8d9b6','#4b3927','#9fb2b6'),
   materials:{tile:'#a87757',slate:'#7b7a78',thatch:'#bca274',shingle:'#8b7358',lead:'#8d8f8e',copper:'#86a594',plaster:'#d9cba8',canvas:'#b89c74'},
   fields:['#d6c99a','#cdc08d','#c4c08f','#d9c8a2','#bdbf8c'],textures:{hatch:false,paper:'fibre'},
-  type:typography(BOOK,'#3b2c1e','#ecdfc0')}),
+  type:typography(BOOK,'#3b2c1e','#ecdfc0',{display:CAPITALS})}),
  tabletop:base('tabletop','Tabletop',{paper:'#f6f1e4',land:'#c6d8b2',countryside:'#cfdfbc',water:'#8fc2da',waterDeep:'#74b0cf',road:'#ebe2cb',roof:'#c07a55',ink:'#3f3a33',
   block:'#e2d8bd',mass:'#c89a7c',shadow:'rgba(40,36,30,.32)',
   wards:WARDS('#d4e0c0','#ebe2cb','#c07a55','#f6f1e4','#3f3a33','#8fc2da'),
   materials:{tile:'#c47a52',slate:'#6f7c88',thatch:'#d3b36c',shingle:'#9b6e4b',lead:'#909aa3',copper:'#6cb39d',plaster:'#efe1c4',canvas:'#4f86c6'},
   fields:['#e0cf86','#cfd08a','#b4d08a','#e2c596','#a5cc86'],textures:{paper:'none'},
-  type:typography(SANS,'#2f2b25','#f6f1e4',{sans:true})}),
+  type:typography(LEGIBLE,'#2f2b25','#f6f1e4',{sans:true})}),
  'ink-and-wash':base('ink-and-wash','Ink and wash',{family:'wash',paper:'#f1ead8',land:'#ebe3cf',countryside:'#ede6d3',water:'#c6d3d0',waterDeep:'#a9bdbb',waterLight:'#dfe6e1',waterEdge:'#3a3a36',
   road:'#f4eee0',roof:'#6a6258',ink:'#25231f',block:'#ddd3bd',mass:'#8f877a',lot:'#e4dcc8',shadow:'rgba(30,28,24,.22)',
   bank:'#e2d8c0',green:'#d7d6be',tree:'#b4b49a',treeDark:'#5c5c4c',hedge:'#77776a',
@@ -168,7 +209,7 @@ const HAND={
   materials:{tile:'#8d8376',slate:'#77736c',thatch:'#a59c87',shingle:'#857c70',lead:'#8a8a86',copper:'#8f9a92',plaster:'#bdb4a3',canvas:'#a29a8a'},
   fields:['#e7dfc9','#e2dbc3','#dcd8c1','#e6dcc6','#d9d6bf'],reliefShadow:'#3b3a35',reliefStrength:1.25,contour:'#6b665a',contourAlpha:.35,
   textures:{hatch:true,water:'lines',paper:'fibre'},buildings:'wash',
-  type:typography(BOOK,'#25231f','#f1ead8')}),
+  type:typography(BOOK,'#25231f','#f1ead8',{display:CAPITALS})}),
  'atlas-colour':base('atlas-colour','Atlas colour',{family:'atlas',paper:'#f3eee2',land:'#e7e2d1',countryside:'#e3e4cf',water:'#a9c8d6',waterDeep:'#93b9cb',road:'#fbf8f0',roadEdge:'#b7ab93',roof:'#c99a83',ink:'#4a4038',
   block:'#e2d6c4',mass:'#cfa892',shadow:'rgba(70,55,45,.16)',
   wards:{residential:'#e9d3c3',market:'#efe2bf',green:'#cfdcb6',garden:'#d5ddb8',craft:'#e6cdbb',townhouse:'#e3c3b6',gentry:'#e2d1e0',manor:'#dacbe0',temple:'#e9dcc0',docks:'#c9d7dc',slum:'#dcc9ad',toft:'#dfe0c0',

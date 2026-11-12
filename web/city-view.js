@@ -83,9 +83,9 @@ export class CityView extends EventTarget{
   this.canvas.className='city-view-canvas';
   host.appendChild(this.canvas);
   this.ctx=this.canvas.getContext('2d',{alpha:false});
-  // The names and the furniture are lettered on the page in the styles' bundled faces:
-  // drawn again once they are ready.
-  loadMapFaces().then(ok=>{if(ok&&this.canvas.isConnected)this.requestFrame();});
+  // The names and the furniture are lettered on the page in the style's bundled faces:
+  // drawn again once they are ready (and for each style chosen later, _setStyle).
+  this._loadFaces();
   this.overlay=document.createElement('canvas');
   this.overlay.className='city-view-overlay';
   this.overlay.setAttribute('aria-hidden','true');
@@ -139,8 +139,10 @@ export class CityView extends EventTarget{
   this._legendSoon();
   this._namesSoon();
  }
+ _loadFaces(){loadMapFaces(this.style).then(ok=>{if(ok&&this.canvas.isConnected)this.requestFrame();});}
  _setStyle(style){
   this.style=style;
+  this._loadFaces();
   this._showStyle();
   this.dispatchEvent(new CustomEvent('style',{detail:{style}}));
  }

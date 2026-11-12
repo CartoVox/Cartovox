@@ -185,7 +185,7 @@ export function cartouche({x,y,title,subtitle,style,family,unit=1}){
  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.6,source:{rings:[outer]}});
  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*.7,source:{rings:[inner]}});
  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:unit*.8,source:{rings:studs}});
- const items=[text(title,x+w/2,y+11*unit+size*.7,size,{...t,fill:style.ink},family)];
+ const items=[text(title,x+w/2,y+11*unit+size*.7,size,{...t,fill:style.ink},t.family||family)];
  if(subtitle)items.push(text(subtitle,x+w/2,y+11*unit+size*1.45+sub*.6,sub,{italic:true,fill:mix(style.ink,style.paper,.2)},family));
  // A rule between the name and its line, parted by a small lozenge.
  if(subtitle){

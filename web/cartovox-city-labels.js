@@ -363,7 +363,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   const px=spec.size*scale,size=px*mpp,shown=spec.caps?text.toUpperCase():text;
   const width=measureEm(shown,{caps:spec.caps,tracking:spec.tracking,italic:spec.italic})*size;
   const pad=size*.28,corners=labelCorners(x,y,width+2*pad,size*1.25+pad,angle);
-  return {text:shown,x,y,angle,size,width,family:type.family,weight:spec.weight,italic:spec.italic,tracking:spec.tracking,fill:spec.fill,halo:spec.halo,haloPx:spec.haloPx,kind,corners};
+  return {text:shown,x,y,angle,size,width,family:spec.family||type.family,weight:spec.weight,italic:spec.italic,tracking:spec.tracking,fill:spec.fill,halo:spec.halo,haloPx:spec.haloPx,kind,corners};
  };
  const inFrame=corners=>corners.every(p=>p[0]>=frame[0]&&p[0]<=frame[2]&&p[1]>=frame[1]&&p[1]<=frame[3]);
  // A street's name is not written over a town wall: a ring street under its wall had its
