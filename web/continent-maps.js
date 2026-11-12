@@ -139,9 +139,10 @@
      of 6.65 km cells at 48 S); it is looked for from HANDOFF_CELL_PX, where
      the 16x refinement starts, and taken at HANDOFF_LATEST_CELL_PX (where
      the 32x one starts) if the continent's description has not come. The
-     map fades in (and out on the way back) over this long,
-     laid into the World map's projection, and eases into its own over
-     HANDOFF_RELAX_MS; zoomed out this much past where it took over, the
+     map fades in (and out on the way back) over this long, laid into the
+     World map's projection by a mesh of cells about HANDOFF_MESH_PX wide,
+     and eases into its own projection over HANDOFF_RELAX_MS; zoomed out
+     this much past where it took over, the
      World map takes over again. The continent's description is read ahead
      from HANDOFF_AHEAD of the zoom, however the World map is zoomed. */
   const HANDOFF_CELL_PX = 40;
@@ -149,6 +150,7 @@
   const HANDOFF_LATEST_CELL_PX = 80;
   const HANDOFF_FADE_MS = 220;
   const HANDOFF_RELAX_MS = 420;
+  const HANDOFF_MESH_PX = 120;
   const HANDOFF_BACK = 1.15;
   const HANDOFF_AHEAD = 0.1;
   // ... and the middle tiles it takes over with from this share of it.
@@ -345,71 +347,130 @@
     return { x: x0, y: y0, w: x(tile.cellX + tile.span) - x0, h: y(tile.cellY + tile.span) - y0 };
   }
 
-  /* The projective map (a homography) nearest, by least squares, to taking
-     each point of `from` to the same point of `to` ([[x, y], ...]):
-     [h11, h12, h13, h21, h22, h23, h31, h32], so that x' = (h11 x + h12 y
-     + h13) / w and y' = (h21 x + h22 y + h23) / w, w = h31 x + h32 y + 1.
-     It carries a trapezoid as well as a skew, so the meridians closing
-     toward a pole on one map and parallel on the other are taken in. Null
-     for fewer than four points or points too few to fix it. */
-  function homographyFit(from, to) {
-    if (from.length < 4 || from.length !== to.length) return null;
-    // About the points' middle and spread, so the equations are well scaled.
-    const centre = points => points.reduce((sum, [x, y]) => [sum[0] + x / points.length, sum[1] + y / points.length], [0, 0]);
-    const spread = (points, [mx, my]) => Math.max(1e-9, Math.sqrt(points.reduce((sum, [x, y]) => sum + (x - mx) ** 2 + (y - my) ** 2, 0) / points.length));
-    const cf = centre(from);
-    const ct = centre(to);
-    const sf = spread(from, cf);
-    const st = spread(to, ct);
-    const n = 8;
-    const m = Array.from({ length: n }, () => new Array(n).fill(0));
-    const r = new Array(n).fill(0);
-    from.forEach(([fx, fy], k) => {
-      const x = (fx - cf[0]) / sf;
-      const y = (fy - cf[1]) / sf;
-      const X = (to[k][0] - ct[0]) / st;
-      const Y = (to[k][1] - ct[1]) / st;
-      for (const [row, value] of [[[x, y, 1, 0, 0, 0, -x * X, -y * X], X], [[0, 0, 0, x, y, 1, -x * Y, -y * Y], Y]]) {
-        for (let i = 0; i < n; i += 1) {
-          for (let j = 0; j < n; j += 1) m[i][j] += row[i] * row[j];
-          r[i] += row[i] * value;
-        }
-      }
-    });
-    // Gaussian elimination with partial pivoting.
-    for (let col = 0; col < n; col += 1) {
-      let pivot = col;
-      for (let i = col + 1; i < n; i += 1) if (Math.abs(m[i][col]) > Math.abs(m[pivot][col])) pivot = i;
-      if (!(Math.abs(m[pivot][col]) > 1e-12)) return null;
-      [m[col], m[pivot]] = [m[pivot], m[col]];
-      [r[col], r[pivot]] = [r[pivot], r[col]];
-      for (let i = col + 1; i < n; i += 1) {
-        const f = m[i][col] / m[col][col];
-        for (let j = col; j < n; j += 1) m[i][j] -= f * m[col][j];
-        r[i] -= f * r[col];
+  /* A warp of the view laid on a grid of `cols` x `rows` cells over
+     width x height (CSS px): each grid point taken to `to(x, y)` ([x, y] or
+     null), drawn as two triangles a cell, each moved by the affine map its
+     three corners fix (meshAffine). Being exact at every grid point, it
+     carries a projection the view's whole width does not fit (a fitted
+     projective map left 25-34 px at a full screen's corners far from the
+     equator) to within a fraction of a pixel. Null where any point has no
+     place. */
+  function warpMesh(width, height, cols, rows, to) {
+    const points = [];
+    for (let j = 0; j <= rows; j += 1) {
+      for (let i = 0; i <= cols; i += 1) {
+        const x = width * i / cols;
+        const y = height * j / rows;
+        const at = to(x, y);
+        if (!at || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return null;
+        points.push([x, y, at[0] - x, at[1] - y]);
       }
     }
-    const h = new Array(n).fill(0);
-    for (let i = n - 1; i >= 0; i -= 1) {
-      let sum = r[i];
-      for (let j = i + 1; j < n; j += 1) sum -= m[i][j] * h[j];
-      h[i] = sum / m[i][i];
-    }
-    // Undo the scaling: H = T_to^-1 . Hn . T_from.
-    const [a, b, c, d, e, f, g, k] = h;
-    const T = [[1 / sf, 0, -cf[0] / sf], [0, 1 / sf, -cf[1] / sf], [0, 0, 1]];
-    const Hn = [[a, b, c], [d, e, f], [g, k, 1]];
-    const U = [[st, 0, ct[0]], [0, st, ct[1]], [0, 0, 1]];
-    const mul = (p, q) => p.map(row => [0, 1, 2].map(j => row[0] * q[0][j] + row[1] * q[1][j] + row[2] * q[2][j]));
-    const H = mul(U, mul(Hn, T));
-    const w = H[2][2];
-    return [H[0][0] / w, H[0][1] / w, H[0][2] / w, H[1][0] / w, H[1][1] / w, H[1][2] / w, H[2][0] / w, H[2][1] / w];
+    return { width, height, cols, rows, points };
   }
 
-  /* Where a homography (homographyFit) takes the point x, y. */
-  function homographyAt(h, x, y) {
-    const w = h[6] * x + h[7] * y + 1;
-    return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
+  /* The mesh's (warpMesh) triangles, its moves scaled by `strength` (1 the
+     whole warp, 0 none): [[sx, sy], [sx, sy], [sx, sy], [dx, dy], [dx, dy],
+     [dx, dy]] for each, from where it is on the view to where it is drawn. */
+  function meshTriangles(mesh, strength = 1) {
+    const { cols, rows, points } = mesh;
+    const at = (i, j) => points[j * (cols + 1) + i];
+    const src = p => [p[0], p[1]];
+    const dst = p => [p[0] + p[2] * strength, p[1] + p[3] * strength];
+    const out = [];
+    for (let j = 0; j < rows; j += 1) {
+      for (let i = 0; i < cols; i += 1) {
+        const a = at(i, j);
+        const b = at(i + 1, j);
+        const c = at(i + 1, j + 1);
+        const d = at(i, j + 1);
+        out.push([src(a), src(b), src(c), dst(a), dst(b), dst(c)]);
+        out.push([src(a), src(c), src(d), dst(a), dst(c), dst(d)]);
+      }
+    }
+    return out;
+  }
+
+  /* The affine map [a, b, c, d, e, f] (a canvas transform: x' = a x + c y
+     + e, y' = b x + d y + f) taking triangle s0 s1 s2 to d0 d1 d2. */
+  function meshAffine(s0, s1, s2, d0, d1, d2) {
+    const ux = s1[0] - s0[0];
+    const uy = s1[1] - s0[1];
+    const vx = s2[0] - s0[0];
+    const vy = s2[1] - s0[1];
+    const det = ux * vy - vx * uy;
+    if (!det) return null;
+    const px = d1[0] - d0[0];
+    const py = d1[1] - d0[1];
+    const qx = d2[0] - d0[0];
+    const qy = d2[1] - d0[1];
+    const a = (px * vy - qx * uy) / det;
+    const c = (qx * ux - px * vx) / det;
+    const b = (py * vy - qy * uy) / det;
+    const d = (qy * ux - py * vx) / det;
+    return [a, b, c, d, d0[0] - a * s0[0] - c * s0[1], d0[1] - b * s0[0] - d * s0[1]];
+  }
+
+  /* The map's picture (drawn on `scratch`) set on its canvas through the
+     hand-off's mesh at `strength`: each triangle moved by its own affine
+     map, its edges moved out by a device pixel so neighbours overlap
+     rather than leave a seam of half-covered pixels between them. */
+  function drawWarped(ctx, scratch, mesh, strength, ratio) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
+    for (const [s0, s1, s2, d0, d1, d2] of meshTriangles(mesh, strength)) {
+      const m = meshAffine(s0, s1, s2, d0, d1, d2);
+      if (!m) continue;
+      // Grown about its incentre, each edge moves out by the same distance.
+      const a = Math.hypot(d1[0] - d2[0], d1[1] - d2[1]);
+      const b = Math.hypot(d0[0] - d2[0], d0[1] - d2[1]);
+      const c = Math.hypot(d0[0] - d1[0], d0[1] - d1[1]);
+      const round = a + b + c;
+      const area = Math.abs((d1[0] - d0[0]) * (d2[1] - d0[1]) - (d2[0] - d0[0]) * (d1[1] - d0[1])) / 2;
+      if (!(round > 0) || !(area > 0)) continue;
+      const mx = (a * d0[0] + b * d1[0] + c * d2[0]) / round;
+      const my = (a * d0[1] + b * d1[1] + c * d2[1]) / round;
+      const grow = 1 + 1 / ratio / (2 * area / round);
+      ctx.save();
+      ctx.beginPath();
+      [d0, d1, d2].forEach(([x, y], k) => {
+        const px = (mx + (x - mx) * grow) * ratio;
+        const py = (my + (y - my) * grow) * ratio;
+        if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+      });
+      ctx.closePath();
+      ctx.clip();
+      ctx.setTransform(m[0], m[1], m[2], m[3], m[4] * ratio, m[5] * ratio);
+      // Only the triangle's own part of the picture, with a pixel round it.
+      const left = Math.max(0, Math.floor(Math.min(s0[0], s1[0], s2[0]) * ratio) - 2);
+      const top = Math.max(0, Math.floor(Math.min(s0[1], s1[1], s2[1]) * ratio) - 2);
+      const right = Math.min(scratch.width, Math.ceil(Math.max(s0[0], s1[0], s2[0]) * ratio) + 2);
+      const bottom = Math.min(scratch.height, Math.ceil(Math.max(s0[1], s1[1], s2[1]) * ratio) + 2);
+      if (right > left && bottom > top) {
+        ctx.drawImage(scratch, left, top, right - left, bottom - top, left, top, right - left, bottom - top);
+      }
+      ctx.restore();
+    }
+  }
+
+  /* Where the mesh (warpMesh) takes the view's point x, y at full strength. */
+  function meshAt(mesh, x, y) {
+    const { width, height, cols, rows, points } = mesh;
+    const fx = Math.max(0, Math.min(cols - 1e-9, x / width * cols));
+    const fy = Math.max(0, Math.min(rows - 1e-9, y / height * rows));
+    const i = Math.floor(fx);
+    const j = Math.floor(fy);
+    const u = fx - i;
+    const v = fy - j;
+    const at = (di, dj) => points[(j + dj) * (cols + 1) + i + di];
+    // The cell's lower-left triangle (a c d) or upper-right one (a b c).
+    const [a, b, c, d] = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+    const move = u >= v
+      ? [a[2] + (b[2] - a[2]) * u + (c[2] - b[2]) * v, a[3] + (b[3] - a[3]) * u + (c[3] - b[3]) * v]
+      : [a[2] + (c[2] - d[2]) * u + (d[2] - a[2]) * v, a[3] + (c[3] - d[3]) * u + (d[3] - a[3]) * v];
+    return [x + move[0], y + move[1]];
   }
 
   /* Where each stamp (a box in screen px: a name, a mark) is lettered on one
@@ -2034,8 +2095,10 @@
       return { cx, cy, scale: Math.min(deepest, scale) };
     }
 
-    /* The map taking over from the World map: laid over its place there and
-       faded in over it once its tiles at that place are drawn. */
+    /* The map taking over from the World map: laid over its place there,
+       warped into the World map's projection (handoffWarp), and faded in
+       over it once its tiles at that place are drawn; then it eases into
+       its own projection. */
     function takeOver() {
       const start = handoffCamera();
       if (!start) {
@@ -2049,10 +2112,9 @@
       const began = clock();
       const frameLater = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
       // Laid into the World map's projection while it fades in, so nothing
-      // shifts under the fade; then eased into its own.
+      // shifts under the fade.
       const warp = handoffWarp();
-      const sheet = el('continent-sheet');
-      if (sheet && warp) sheet.style.transform = warp.matrix;
+      open.warp = warp ? { mesh: warp.mesh, began, shown: 0, relaxFrom: 0, strength: 1 } : null;
       // How far any point of the view would have shifted under the fade
       // unwarped, and how far it is left warped (pixels), for the journeys.
       stage.setAttribute('data-handoff-shift', warp ? String(Math.round(warp.unwarped * 10) / 10) : '');
@@ -2061,7 +2123,6 @@
       const go = () => {
         if (open !== opened) {
           stage.style.opacity = '';
-          if (sheet) sheet.style.transform = '';
           return;
         }
         if (tilesWaiting && clock() - began < DIVE_WAIT_MS) {
@@ -2069,29 +2130,34 @@
           return;
         }
         stage.style.opacity = '';
-        const fade = stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
+        stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
+        if (open.warp) open.warp.shown = clock();
         showHandoffChip();
-        if (!sheet || !warp) return;
-        const relax = () => {
-          if (open !== opened) return;
-          sheet.style.transform = '';
-          sheet.animate?.([{ transform: warp.matrix }, { transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)' }],
-            { duration: HANDOFF_RELAX_MS, easing: 'ease-in-out' });
-        };
-        if (fade) fade.onfinish = relax;
-        else relax();
+        draw();
       };
       draw();
       frameLater(go);
     }
 
-    /* The projective map that lays this map's view onto the World map's
-       projection under it (CSS pixels of the sheet): fitted by least
-       squares over a grid of points across the view, each taken to its
-       place on the World map. Its `matrix` (a CSS transform) and the
-       largest distance any grid point is left from its place there
-       (`residual`, pixels). Null where the World map does not show the
-       view. */
+    /* While the hand-off's warp lasts: how strongly it is laid into the
+       World map's projection this frame (1 whole, 0 its own). It holds
+       until the fade is over, then eases off over HANDOFF_RELAX_MS. */
+    function warpStrength(now) {
+      const warp = open.warp;
+      if (!warp.relaxFrom && warp.shown && now - warp.shown >= HANDOFF_FADE_MS) warp.relaxFrom = now;
+      if (!warp.relaxFrom) return 1;
+      const t = Math.min(1, (now - warp.relaxFrom) / HANDOFF_RELAX_MS);
+      // Ease in and out.
+      return 1 - (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2);
+    }
+
+    /* The mesh (warpMesh) that lays this map's view onto the World map's
+       projection under it (CSS pixels of the canvas), its cells about
+       HANDOFF_MESH_PX wide, each grid point taken to its place on the World
+       map; the largest distance a point between the grid's is left from
+       its place there (`residual`, pixels, over a grid four times as fine)
+       and how far any would have shifted unwarped (`unwarped`). Null where
+       the World map does not show the view. */
     function handoffWarp() {
       const geometry = win.AtlasMapGeometry;
       const image = el('active-map-img');
@@ -2103,33 +2169,31 @@
       const { width, height } = size();
       const frame = open.info.frame;
       const camera = open.camera;
-      const from = [];
-      const to = [];
-      for (let i = 0; i <= 6; i += 1) {
-        for (let j = 0; j <= 4; j += 1) {
-          const x = width * i / 6;
-          const y = height * j / 4;
-          const cx = camera.cx + (x - width / 2) / camera.scale;
-          const cy = camera.cy + (y - height / 2) / camera.scale;
-          const place = laeaApi.fromFraction(frame, cx / frame.width, cy / frame.height);
-          const point = place && Number.isFinite(place.lat) ? geometry.latLonToPoint(rect, place.lat, place.lon) : null;
-          if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
-          from.push([x, y]);
-          to.push([point.x - box.left, point.y - box.top]);
-        }
-      }
-      const h = homographyFit(from, to);
-      if (!h || !h.every(Number.isFinite)) return null;
+      const toWorld = (x, y) => {
+        const cx = camera.cx + (x - width / 2) / camera.scale;
+        const cy = camera.cy + (y - height / 2) / camera.scale;
+        const place = laeaApi.fromFraction(frame, cx / frame.width, cy / frame.height);
+        const point = place && Number.isFinite(place.lat) ? geometry.latLonToPoint(rect, place.lat, place.lon) : null;
+        return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? [point.x - box.left, point.y - box.top] : null;
+      };
+      const cols = Math.max(2, Math.ceil(width / HANDOFF_MESH_PX));
+      const rows = Math.max(2, Math.ceil(height / HANDOFF_MESH_PX));
+      const mesh = warpMesh(width, height, cols, rows, toWorld);
+      if (!mesh) return null;
       let residual = 0;
       let unwarped = 0;
-      from.forEach(([x, y], k) => {
-        const [X, Y] = homographyAt(h, x, y);
-        residual = Math.max(residual, Math.hypot(X - to[k][0], Y - to[k][1]));
-        unwarped = Math.max(unwarped, Math.hypot(x - to[k][0], y - to[k][1]));
-      });
-      // The plane's homography as a CSS 4x4 matrix (column by column).
-      const matrix = `matrix3d(${h[0]}, ${h[3]}, 0, ${h[6]}, ${h[1]}, ${h[4]}, 0, ${h[7]}, 0, 0, 1, 0, ${h[2]}, ${h[5]}, 0, 1)`;
-      return { matrix, residual, unwarped };
+      for (let j = 0; j <= rows * 4; j += 1) {
+        for (let i = 0; i <= cols * 4; i += 1) {
+          const x = width * i / (cols * 4);
+          const y = height * j / (rows * 4);
+          const place = toWorld(x, y);
+          if (!place) continue;
+          const [X, Y] = meshAt(mesh, x, y);
+          residual = Math.max(residual, Math.hypot(X - place[0], Y - place[1]));
+          unwarped = Math.max(unwarped, Math.hypot(x - place[0], y - place[1]));
+        }
+      }
+      return { mesh, residual, unwarped };
     }
 
     /* The hand-off's chip: which map shows, and the way back. */
@@ -2169,7 +2233,7 @@
       }
       // The World map is in place under the map, which fades off it.
       hideHandoffChip();
-      el('continent-sheet')?.getAnimations?.().forEach(animation => animation.cancel());
+      open.warp = null;
       const closing = open;
       const fade = stage.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: HANDOFF_FADE_MS, easing: 'ease-in' });
       if (!fade) {
@@ -2245,7 +2309,6 @@
       showDrawing(false);
       releaseOver();
       hideHandoffChip();
-      if (el('continent-sheet')) el('continent-sheet').style.transform = '';
       const wasHome = open.home;
       dropTiles(open);
       open = null;
@@ -2276,8 +2339,7 @@
     }
 
     function size() {
-      // The layout size: while the hand-off lays the sheet into the World
-      // map's projection, its box on screen is warped.
+      // The layout size, whatever transform the stage is drawn with.
       const rect = canvas.clientWidth ? { width: canvas.clientWidth, height: canvas.clientHeight }
         : canvas.getBoundingClientRect();
       return { width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
@@ -2920,7 +2982,11 @@
         fit();
         if (open.camera.pending) return;
       }
-      const ctx = canvas.getContext('2d');
+      // While the hand-off's warp lasts, the map is drawn on a canvas of its
+      // own and set on the map's through the warp's mesh (drawWarped).
+      const warped = Boolean(open.warp) && open.projection === 'laea';
+      const shown = canvas.getContext('2d');
+      const ctx = warped ? scratchContext(canvas.width, canvas.height) : shown;
       const camera = open.camera;
       const info = open.info;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3007,7 +3073,7 @@
       // its tiles are in; while it moves or tiles still come, held on its
       // own layer (holdOver), so a tile coming in repaints only the tiles.
       let over = null;
-      if (resting && !waiting && !fading) {
+      if (warped || (resting && !waiting && !fading)) {
         releaseOver();
         over = paintOverGround(ctx, view, tiles, left, top, right, bottom);
         overDirty = false;
@@ -3017,6 +3083,7 @@
         waiting += 1;
       }
       if (over?.waiting) waiting += 1;
+      if (warped) setWarped(shown, ratio, now);
       placeBar();
       distanceScale()?.schedule();
       // A flight (flyTo) is busy until the map comes to rest.
@@ -3033,6 +3100,36 @@
       syncCells();
       scheduleDetail();
       schedulePlanet();
+    }
+
+    /* The canvas the map is drawn on while the hand-off's warp lasts. */
+    let scratch = null;
+
+    function scratchContext(width, height) {
+      scratch = scratch || doc.createElement('canvas');
+      if (scratch.width !== width || scratch.height !== height) {
+        scratch.width = width;
+        scratch.height = height;
+      }
+      return scratch.getContext('2d');
+    }
+
+    /* The frame drawn on the scratch canvas set on the map's through the
+       hand-off's mesh, at this frame's strength; the warp let go once it
+       has eased off. */
+    function setWarped(shown, ratio, now) {
+      const warp = open.warp;
+      const strength = warpStrength(now);
+      drawWarped(shown, scratch, warp.mesh, strength, ratio);
+      if (warp.relaxFrom && strength <= 0) {
+        open.warp = null;
+        scratch.width = 0;
+        scratch.height = 0;
+        scratch = null;
+        draw();
+      } else {
+        drawTiles();
+      }
     }
 
     /* Everything over the ground, in order: the coast, the lines, the
@@ -5111,7 +5208,7 @@
 
   const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
     deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt,
-    discPlane, discPicture, nextDetailLevel, homographyFit, homographyAt, packStamps, stampRect };
+    discPlane, discPicture, nextDetailLevel, warpMesh, meshTriangles, meshAffine, meshAt, drawWarped, packStamps, stampRect };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

@@ -228,38 +228,52 @@ def test_the_world_map_hands_its_zoom_to_the_built_continent_under_its_middle():
 
 def test_the_hand_off_lays_the_map_into_the_world_maps_projection():
     """The continent's view taken to the World map's equirectangular sheet
-    far from the equator: a homography fitted over a grid leaves its points
-    far nearer their places there than the map laid unwarped (the shift
-    the fade showed), and a projective map is fitted back exactly."""
+    far from the equator: a mesh of cells about 120 px wide, exact at its
+    grid points, leaves no point of a full-screen view (checked on a grid
+    four times as fine) more than 3 px from its place there, where the map
+    laid unwarped shifted by over 100 px (and a fitted projective map left
+    25-34 px); each triangle's affine map takes its corners exactly."""
     result = _run("""
-        const exact = [1.2, 0.1, 30, -0.05, 0.9, 12, 0.0002, -0.0001];
-        const grid = [];
-        for (let i = 0; i <= 6; i += 1) for (let j = 0; j <= 4; j += 1) grid.push([1340 * i / 6, 824 * j / 4]);
-        const back = viewer.homographyFit(grid, grid.map(([x, y]) => viewer.homographyAt(exact, x, y)));
         // A continent at 55 S seen at 40 px a World cell (0.5 degree cells):
         // equal-area about its middle to the sheet's degrees.
+        const width = 1440, height = 900;
         const lat0 = -55 * Math.PI / 180;
         const px = 80;  // screen pixels a degree on the sheet
-        const toSheet = ([x, y]) => {
-          const e = (x - 670) / px * 111.2 * Math.cos(lat0), n = -(y - 412) / px * 111.2;
+        const toSheet = (x, y) => {
+          const e = (x - width / 2) / px * 111.2 * Math.cos(lat0), n = -(y - height / 2) / px * 111.2;
           const rho = Math.hypot(e, n) / 6371, c = 2 * Math.asin(rho / 2);
           const lat = rho ? Math.asin(Math.cos(c) * Math.sin(lat0) + n / 6371 / rho * Math.sin(c) * Math.cos(lat0)) : lat0;
           const lon = rho ? Math.atan2(e / 6371 * Math.sin(c), rho * Math.cos(lat0) * Math.cos(c) - n / 6371 * Math.sin(lat0) * Math.sin(c)) : 0;
-          return [670 + lon * 180 / Math.PI * px, 412 - (lat - lat0) * 180 / Math.PI * px];
+          return [width / 2 + lon * 180 / Math.PI * px, height / 2 - (lat - lat0) * 180 / Math.PI * px];
         };
-        const placed = grid.map(toSheet);
-        const h = viewer.homographyFit(grid, placed);
+        const mesh = viewer.warpMesh(width, height, Math.ceil(width / 120), Math.ceil(height / 120), toSheet);
         let left = 0, shift = 0;
-        grid.forEach(([x, y], k) => {
-          const [X, Y] = viewer.homographyAt(h, x, y);
-          left = Math.max(left, Math.hypot(X - placed[k][0], Y - placed[k][1]));
-          shift = Math.max(shift, Math.hypot(x - placed[k][0], y - placed[k][1]));
-        });
-        console.log(JSON.stringify({ back: back.map(v => Math.round(v * 1e6) / 1e6), left, shift }));
+        for (let j = 0; j <= mesh.rows * 4; j += 1) for (let i = 0; i <= mesh.cols * 4; i += 1) {
+          const x = width * i / (mesh.cols * 4), y = height * j / (mesh.rows * 4);
+          const [X, Y] = viewer.meshAt(mesh, x, y);
+          const [tx, ty] = toSheet(x, y);
+          left = Math.max(left, Math.hypot(X - tx, Y - ty));
+          shift = Math.max(shift, Math.hypot(x - tx, y - ty));
+        }
+        // Each triangle's affine map, at half strength, takes its corners
+        // to theirs; and none of the mesh is lost.
+        let corner = 0;
+        const triangles = viewer.meshTriangles(mesh, 0.5);
+        for (const [s0, s1, s2, d0, d1, d2] of triangles) {
+          const m = viewer.meshAffine(s0, s1, s2, d0, d1, d2);
+          [[s0, d0], [s1, d1], [s2, d2]].forEach(([s, d]) => {
+            corner = Math.max(corner, Math.hypot(m[0] * s[0] + m[2] * s[1] + m[4] - d[0], m[1] * s[0] + m[3] * s[1] + m[5] - d[1]));
+          });
+        }
+        const none = viewer.warpMesh(width, height, 4, 4, (x, y) => (x > 1000 ? null : [x, y]));
+        console.log(JSON.stringify({ left, shift, corner, triangles: triangles.length, cells: mesh.cols * mesh.rows,
+          none }));
     """)
-    assert result["back"] == [1.2, 0.1, 30, -0.05, 0.9, 12, 0.0002, -0.0001]
     assert result["shift"] > 100
-    assert result["left"] < 0.5 * result["shift"]
+    assert result["left"] <= 3
+    assert result["corner"] < 1e-6
+    assert result["triangles"] == 2 * result["cells"]
+    assert result["none"] is None
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the viewer's policy")
