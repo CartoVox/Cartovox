@@ -959,7 +959,10 @@
         const restore = event.target?.closest?.('[data-describe-restore]');
         if (restore) { restoreVersion(Number(restore.dataset.describeRestore)); return; }
         const insert = event.target?.closest?.('[data-describe-insert-name]');
-        if (insert && !busy) {
+        // Not held back by a save: the press itself left a box, and its
+        // save starts before the click lands. The name is typed into the box
+        // as the author would type it, which a save in flight keeps.
+        if (insert) {
           const input = insert.closest('[data-describe-row]')?.querySelector('[data-describe-field]');
           context.insertName?.(input, 'this description');
           return;

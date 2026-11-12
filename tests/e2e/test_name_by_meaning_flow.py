@@ -3,6 +3,7 @@ meaning* offers names in the place's own tongue built from roots for the
 author's words, says which root carries which word, and the one chosen is
 locked with that meaning."""
 import json
+import re
 
 from compendium_helpers import open_compendium_section
 from test_write_flow import _open_lore_section
@@ -285,7 +286,8 @@ def test_lore_description_name_insertion_keeps_other_draft_edits(atlas_page):
     first.get_by_role("button", name="Put in name field").click()
     expect(history).to_have_value(f"The keeper {chosen} returns.")
     expect(motto).to_have_value("Keep this other draft.")
-    content.get_by_role("button", name="Apply 2 changes", exact=True).click()
-    expect(content.get_by_role("button", name="Apply changes", exact=True)).to_be_disabled()
+    # Leaving the motto saved it; the name is saved with the save button.
+    content.get_by_role("button", name=re.compile(r"^Save \d+ changes? now$")).click()
+    expect(content.get_by_role("button", name="Saved", exact=True)).to_be_disabled()
     saved = json.loads((world / "world_lore.json").read_text())["realms"][0]
     assert saved["history"] == f"The keeper {chosen} returns." and saved["motto"] == "Keep this other draft."
