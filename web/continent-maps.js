@@ -1092,7 +1092,7 @@
               <label><input type="checkbox" data-overlay="roads" checked> <span>${escapeHtml(t('Roads'))}</span></label>
             </div>
           </details>
-          <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip and lettering wait on the World map; this map’s finer detail is in the line at the top right.'))}</p>
+          <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip, lettering and symbols wait on the World map; this map’s finer detail is in the line at the top right, and its symbols are drawn on its large map and Render Studio sheet.'))}</p>
         </div>`);
       const political = el('map-political-layers');
       if (political) political.after(overlays); else stage.appendChild(overlays);

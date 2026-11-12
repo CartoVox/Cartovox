@@ -91,7 +91,8 @@ body:not(.continent-map-open) #app .continent-shell-part { display: none; }
 #app .continent-shell-part[hidden] { display: none; }
 body.continent-map-open #app :is(#map-resolution-badge, #map-projection-control, #map-polyhedral-turn-control, .map-keep-view-control,
   #map-detail-control, #map-detail-status, .map-sharpen-control, #map-refine-region, #map-political-layers,
-  #btn-map-lettering, #btn-map-timeline, #btn-map-hd, #export-dropdown-menu, .map-minimap, .map-split-img,
+  #btn-map-lettering, #btn-map-timeline, #btn-map-hd, #export-dropdown-menu,
+  .map-symbols-control, .map-symbols-drawing-control, .map-minimap, .map-split-img,
   .map-split-divider, .map-split-labels, .map-timeline, .map-timeline-frame, .map-timeline-overlay,
   #active-map-related, #map-compare-row, #btn-open-current-map, #map-download-menu, #btn-favourite-map) { display: none; }
 /* A disc has no globe for the locator to place it on. */
