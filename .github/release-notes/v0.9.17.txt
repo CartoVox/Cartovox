@@ -1305,6 +1305,8 @@ This note grows as the work lands.
   object search box's hint is short enough to read whole ("Name or symbol");
   and the Visual direction menu lists its three directions the moment Render
   Studio opens, instead of staying blank for a few seconds.
+- On the decoration canvas, Escape first lets go of what you have selected;
+  a second Escape puts Render Studio away, the same on phones and desks.
 
 ## Maps and exports
 
@@ -2716,6 +2718,9 @@ This note grows as the work lands.
   inside their outline, and in the Manuscript rail Add chapter and Import
   chapter stand one above the other when the rail is narrow instead of each
   breaking over two lines.
+- On a phone the book Outline now takes the whole page below the toolbar:
+  its views and filters scroll away above it, so the plotline grid and the
+  other Outline views get the full screen.
 
 ## Campaigns and the tabletop
 
