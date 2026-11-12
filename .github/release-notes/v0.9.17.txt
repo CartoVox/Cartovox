@@ -1909,6 +1909,20 @@ This note grows as the work lands.
   pressing Find places is no longer needed.
 - A journey's legs read as one line per leg, with its travel, distance, days
   and rest underneath, rather than squeezed into six narrow columns.
+- With Sharpen as I zoom on, the land views (soils, vegetation, natural
+  colour, Köppen climates and the rest) and the Settlement sheet now zoom in
+  as far as the relief map, where they used to stop at six times, and keep a
+  pixel of detail for every pixel of a Retina screen all the way in.
+- Zoomed in on a sheet drawn in a cartographer's style, the hand-drawn
+  mountains, tree tufts, soundings and paper grain now carry on unbroken
+  across the redrawn pieces, a nautical chart no longer repeats its title
+  panel in every piece, and on a Retina screen the redrawn sheet keeps a
+  pixel of detail for every pixel of the screen.
+- Zooming in and out of the sharpened World map no longer flashes back to
+  coarser ground when the finer ground changes how it is cut into pieces.
+- A wide basin on the sharpened World map now fills to the same level on
+  both sides of an invisible join, so its lake, rivers and valleys no longer
+  step there.
 
 ## Writing, lore and history
 
