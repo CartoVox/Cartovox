@@ -75,15 +75,17 @@
     }
 
     /* The scripts still run one after another, in the entry point's order,
-       but they are all asked for at once: fetched one at a time, a workspace
-       of a hundred files waited out a hundred round trips before its first
-       panel could draw. */
+       but the next few are asked for while the one before runs: fetched one
+       at a time, a workspace of a hundred files waited out a hundred round
+       trips before its first panel could draw. All of them asked for at
+       once, Create's sixty-odd scripts (with Planet and the brief) were
+       fetched long before their turn, and the browser warned about forty of
+       them as "preloaded but not used". */
+    const PRELOAD_AHEAD = 8;
     const preloaded = new Set();
-    function preload(group, seen = new Set()) {
-      if (seen.has(group) || groups.has(group) || !doc.createElement) return;
-      seen.add(group);
-      for (const dependency of context.dependencies?.[group] || []) preload(dependency, seen);
-      for (const source of sourceScripts(group)) {
+    function preload(sources) {
+      if (!doc.createElement) return;
+      for (const source of sources) {
         const url = new URL(source.getAttribute('src'), doc.baseURI);
         if (url.origin !== new URL(doc.baseURI).origin) continue;
         if (scripts.has(url.href) || preloaded.has(url.href)) continue;
@@ -98,11 +100,14 @@
 
     function ensure(group) {
       if (groups.has(group)) return groups.get(group);
-      preload(group);
       const pending = (async () => {
         for (const dependency of context.dependencies?.[group] || []) await ensure(dependency);
         // Preserve the entry point's dependency order, even on warm caches.
-        for (const source of sourceScripts(group)) await script(source);
+        const sources = sourceScripts(group);
+        for (let index = 0; index < sources.length; index += 1) {
+          preload(sources.slice(index, index + PRELOAD_AHEAD));
+          await script(sources[index]);
+        }
         for (const initialize of registrations.get(group) || []) await initialize();
         loaded.add(group);
       })().catch(error => {

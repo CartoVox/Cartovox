@@ -168,3 +168,19 @@ def test_a_workspace_asks_for_every_script_at_once_and_runs_them_in_order():
     assert result['before'] == {'preloaded': ['/first.js', '/second.js'], 'appended': ['/first.js']}
     assert result['preloaded'] == ['/first.js', '/second.js']
     assert result['appended'] == ['/first.js', '/second.js']
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_a_large_workspace_asks_only_a_few_scripts_ahead_of_the_one_running():
+    """Create asked for its sixty-odd scripts at once and the browser warned
+    of forty of them as preloaded but not used: eight are asked for ahead."""
+    result = run("""
+      sources.splice(0, sources.length, ...Array.from({length: 12}, (_, i) => source(`s${i}.js`, 'create')));
+      const ready = assets.ensure('create');
+      const before = [...preloaded];
+      for (let i = 0; i < 12; i += 1) { live[i].onload(); await tick(); }
+      await ready;
+      return {before, preloaded, appended};
+    """)
+    assert result['before'] == [f'/s{i}.js' for i in range(8)]
+    assert result['preloaded'] == result['appended'] == [f'/s{i}.js' for i in range(12)]
