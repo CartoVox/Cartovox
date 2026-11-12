@@ -84,7 +84,9 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # Event connections own click, place selection and Escape listeners.
     # The Design calendars button adds one (the calendar designer).
     # Undo and Redo add one click listener each; the participant picker one.
-    assert len(result["added"]) == 62
+    # Ordering the era's events by drag (start, over, drop, end) and by the
+    # keyboard adds five.
+    assert len(result["added"]) == 67
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]

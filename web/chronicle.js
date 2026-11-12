@@ -1039,11 +1039,20 @@ function renderChronicle() {
       ? `–${event.end_year - 1}` : ''}` : '';
   // Read holds no editing control: an event is a row to select, and
   // selecting it opens its editor. Every row says where the event came from.
+  // Read by era, the rows are the era's own order, so they can be dragged
+  // into another (or moved with Alt+Up and Alt+Down); read by year they
+  // follow the years.
+  const orderable = !byYear() && listed.length > 1;
+  el.events.classList.toggle('is-orderable', orderable);
+  if (orderable) el.events.title = t('Drag an event into its place, or select it and press Alt+Up or Alt+Down');
+  else el.events.removeAttribute?.('title');
   el.events.innerHTML = listed.length ? listed.map(event => {
     const from = provenance(event);
     const selected = event.id === state.historicalEditingEventId;
+    const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
+    const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('mapped') : t('unplaced'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('persists'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('mapped') : t('unplaced'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('persists'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
@@ -1056,6 +1065,33 @@ function renderChronicle() {
   const eventText = eventCount === 1 ? t('1 mapped or recorded event')
     : t('{count} mapped or recorded events', {count: eventCount});
   setChronicleStatus(`${eraText} · ${eventText}${skippedRecordNote(data)}`);
+}
+
+/* The era's events in a new order: `id` moved to `index` among them. The
+   server keeps the order and Undo names it; a list read before another
+   edit added or removed an event is refused and read again. */
+async function moveChronicleEvent(id, index) {
+  const era = activeHistoricalEra();
+  const ids = (era?.events || []).map(row => row.id);
+  const from = ids.indexOf(id);
+  const to = Math.max(0, Math.min(ids.length - 1, index));
+  if (!era || from < 0 || from === to) return false;
+  ids.splice(from, 1);
+  ids.splice(to, 0, id);
+  try {
+    await historicalMapCommand({ action: 'order_events', era_id: era.id, order: ids },
+      { region: chronicleElements().events });
+  } catch (error) {
+    setChronicleStatus(error.message, true);
+    await loadHistoricalMap();
+    return false;
+  }
+  const title = era.events.find(row => row.id === id)?.title || '';
+  setChronicleStatus(t('Moved “{title}” to place {place} of {count}', { title, place: to + 1, count: ids.length }));
+  // The moved row keeps the focus, so Alt+Up can be pressed again.
+  [...(chronicleElements().events.querySelectorAll?.('[data-chronicle-edit-event]') || [])]
+    .find(button => button.dataset.chronicleEditEvent === id)?.focus?.();
+  return true;
 }
 
 /* The world's realms, peoples, rulers and named faiths, offered for the
@@ -1775,6 +1811,51 @@ function setupChronicle() {
       if (id !== state.historicalEditingEventId || !state.chronicleEventDirty) editChronicleEvent(row, era);
     }
     openEditor('event', {opener: eventRow(state.historicalEditingEventId || id)});
+  });
+  // Dragging an event row into its place in the era, and the keyboard's
+  // way to do the same.
+  let draggedEvent = null;
+  listen(el.events, 'dragstart', event => {
+    const row = event.target?.closest?.('[data-chronicle-order]');
+    if (!row) return;
+    draggedEvent = row.dataset.chronicleOrder;
+    row.classList.add('is-dragging');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', draggedEvent);
+    }
+  });
+  listen(el.events, 'dragover', event => {
+    if (!draggedEvent || !event.target?.closest?.('[data-chronicle-order]')) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  });
+  listen(el.events, 'drop', event => {
+    const row = event.target?.closest?.('[data-chronicle-order]');
+    const id = draggedEvent;
+    draggedEvent = null;
+    if (!row || !id) return;
+    event.preventDefault();
+    const ids = (activeHistoricalEra()?.events || []).map(item => item.id);
+    // Dropped on the lower half of a row, the event goes after it.
+    const box = row.getBoundingClientRect?.();
+    const after = box ? event.clientY > box.top + box.height / 2 : false;
+    let index = ids.indexOf(row.dataset.chronicleOrder) + (after ? 1 : 0);
+    if (ids.indexOf(id) < index) index -= 1;
+    moveChronicleEvent(id, index);
+  });
+  listen(el.events, 'dragend', () => {
+    draggedEvent = null;
+    el.events.querySelectorAll?.('.is-dragging').forEach(row => row.classList.remove('is-dragging'));
+  });
+  listen(el.events, 'keydown', event => {
+    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    const row = event.target?.closest?.('[data-chronicle-order]');
+    if (!row) return;
+    event.preventDefault();
+    const ids = (activeHistoricalEra()?.events || []).map(item => item.id);
+    const at = ids.indexOf(row.dataset.chronicleOrder);
+    moveChronicleEvent(row.dataset.chronicleOrder, at + (event.key === 'ArrowUp' ? -1 : 1));
   });
   /* Escape stops a drawing, and otherwise returns to Read. */
   listen(document, 'keydown', event => {

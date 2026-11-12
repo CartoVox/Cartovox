@@ -57,9 +57,11 @@ def patch_campaign_invite(world_id: str, world_dir: str, body: Body,
 
 def patch_historical_map(_world_id: str, world_dir: str, body: Body,
                          _params: Mapping[str, str]) -> JsonResponse:
+    from world.historical_maps import ChronicleConflict, update_historical_map
     try:
-        from world.historical_maps import update_historical_map
         return JsonResponse(update_historical_map(world_dir, body))
+    except ChronicleConflict as exc:
+        return JsonResponse(error_body(exc), 409)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

@@ -56,6 +56,9 @@
   width: auto; margin-left: var(--space-5); padding: 2px var(--space-2) var(--space-2);
   font-size: var(--text-xs); color: var(--info);
 }
+/* Read by era, the events can be dragged into the era's order. */
+#app .chronicle-event-list.is-orderable article[draggable="true"] > button { cursor: grab; }
+#app .chronicle-event-list article.is-dragging { opacity: 0.5; }
 #app .date-event-entry { min-width: 0; }
 #app .date-event-entry .chronicle-connect-event { padding: var(--space-1) 0; font-size: var(--text-xs); color: var(--info); }
 #app #chronicle-date-views :is(input, select) { font-size: var(--text-base); }

@@ -588,6 +588,10 @@ def _quoted(text: Any) -> str:
     return f"“{_text(text, 120) or 'untitled'}”"
 
 
+class ChronicleConflict(ValueError):
+    """An edit made from a Chronicle that has changed since it was read."""
+
+
 def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]) -> str:
     """The edit as Undo names it, from the Chronicle as it stood before it."""
     eras = {row["id"]: row for row in data.get("eras") or []}
@@ -608,6 +612,8 @@ def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]
         return f"writing the campaign {_quoted(command.get('name'))} into the Chronicle"
     if action == "update_era":
         return f"the era {_quoted(era.get('title'))}"
+    if action == "order_events":
+        return f"the order of the events in {_quoted(era.get('title'))}"
     if action == "delete_era":
         return f"deleting the era {_quoted(era.get('title'))}"
     if action == "initialize":
@@ -739,8 +745,23 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
                 if _event_day(day) is None or _event_day(day) > math.ceil(build_calendar(cfg)['year']['days']):
                     raise ValueError('Day of year must be a whole day within this world’s year')
             event = _normalise_event(freeze_routes(world_dir, _normalise_event(raw_event)))
-            era["events"] = [row for row in era["events"] if row["id"] != event["id"]]
-            era["events"].append(event)
+            # An edited event keeps its place in the era (the author may have
+            # put it there); a new one joins the end.
+            at = next((index for index, row in enumerate(era["events"]) if row["id"] == event["id"]), None)
+            if at is None:
+                era["events"].append(event)
+            else:
+                era["events"][at] = event
+        elif action == "order_events":
+            # The era's events in the author's order: the same events, each
+            # once. A list that no longer matches the era (an event added or
+            # deleted elsewhere since) is refused rather than guessed at.
+            order = [_text(item, 100) for item in command.get("order") or []]
+            by_id = {row["id"]: row for row in era["events"]}
+            if len(order) != len(by_id) or set(order) != set(by_id):
+                raise ChronicleConflict("The era's events changed since this list was read; "
+                                        "it has been read again.")
+            era["events"] = [by_id[event_id] for event_id in order]
         elif action == "delete_event":
             event_id = _text(command.get("event_id"), 100)
             era["events"] = [row for row in era["events"] if row["id"] != event_id]

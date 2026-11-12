@@ -61,3 +61,40 @@ def test_undo_never_puts_back_over_a_chronicle_rewritten_elsewhere(tmp_path):
     with pytest.raises(ValueError):
         update_historical_map(world, {"action": "undo"})
     assert json.loads(path.read_text())["eras"][0]["title"] == "Rewritten"
+
+
+
+def _three_events(world):
+    era = _era(world)
+    for index, title in enumerate(("The wall war", "The salt treaty", "The long winter")):
+        update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+            "id": f"event_{index}", "type": "war", "title": title, "year": 40 + index}})
+    return era
+
+
+def test_events_take_the_authors_order_and_undo_puts_the_old_one_back(tmp_path):
+    world = str(tmp_path)
+    era = _three_events(world)
+    moved = update_historical_map(world, {"action": "order_events", "era_id": era,
+                                          "order": ["event_2", "event_0", "event_1"]})
+    assert [row["id"] for row in moved["eras"][0]["events"]] == ["event_2", "event_0", "event_1"]
+    assert moved["undo"]["undo"] == "the order of the events in “Founding”"
+    # Editing an event keeps the place it was given.
+    update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+        "id": "event_0", "type": "war", "title": "The wall war, retold", "year": 40}})
+    assert [row["id"] for row in load_historical_map(world)["eras"][0]["events"]] == ["event_2", "event_0", "event_1"]
+    update_historical_map(world, {"action": "undo"})
+    back = update_historical_map(world, {"action": "undo"})
+    assert [row["id"] for row in back["eras"][0]["events"]] == ["event_0", "event_1", "event_2"]
+
+
+def test_an_order_read_before_another_edit_is_refused(tmp_path):
+    from world.historical_maps import ChronicleConflict
+    world = str(tmp_path)
+    era = _three_events(world)
+    with pytest.raises(ChronicleConflict):
+        update_historical_map(world, {"action": "order_events", "era_id": era, "order": ["event_1", "event_0"]})
+    with pytest.raises(ChronicleConflict):
+        update_historical_map(world, {"action": "order_events", "era_id": era,
+                                      "order": ["event_1", "event_0", "event_0"]})
+    assert [row["id"] for row in load_historical_map(world)["eras"][0]["events"]] == ["event_0", "event_1", "event_2"]
