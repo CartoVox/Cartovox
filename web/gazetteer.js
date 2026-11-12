@@ -805,6 +805,8 @@
     const view = {
       worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
       entryId: null, dossier: null, page: null, loading: false, error: '', kind: '', history: [],
+      // The tag the A–Z of the author's lore is narrowed to, or ''.
+      tag: '',
     };
     /* Pages read in this world, newest first; kept while the app is open. */
     const HISTORY_LENGTH = 10;
@@ -843,6 +845,31 @@
       announce('completed', pinned ? t('Page unpinned') : t('Page pinned'),
         pinned ? t('{name} is unpinned.', { name: dossier.name || '' })
           : t('{name} is pinned to the Compendium’s front page.', { name: dossier.name || '' }));
+    }
+
+    /* The tags the author's lore carries (world/lore_scope.py gazetteer_rows),
+       A to Z, with how many pages carry each. */
+    function sameTag(a, b) {
+      return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+    }
+
+    function loreTags(entries) {
+      const counts = new Map();
+      for (const row of entries || []) {
+        if (row.kind !== 'lore') continue;
+        for (const tag of row.tags || []) {
+          const key = String(tag).toLowerCase();
+          counts.set(key, [counts.get(key)?.[0] || tag, (counts.get(key)?.[1] || 0) + 1]);
+        }
+      }
+      return [...counts.values()].map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => a.tag.localeCompare(b.tag));
+    }
+
+    function tagFilterHtml(tags, attribute) {
+      const chip = (tag, label, count) => `<button type="button" class="ms-chip lore-tag" ${attribute}="${escapeHtml(tag)}" aria-pressed="${sameTag(tag, view.tag) && (tag || !view.tag) ? 'true' : 'false'}">${escapeHtml(label)}${count ? `<small>${escapeHtml(String(count))}</small>` : ''}</button>`;
+      const all = attribute === 'data-gazetteer-tag' ? chip('', t('All pages'), 0) : '';
+      return `<section class="gazetteer-history gazetteer-tags"><h4>${escapeHtml(t('Your lore by tag'))}</h4><div class="ms-chips" role="group" aria-label="${escapeHtml(t('Show the pages with a tag'))}">${all}${tags.map(row => chip(row.tag, `#${row.tag}`, row.count)).join('')}</div></section>`;
     }
 
     function pinsHtml(attribute = 'data-gazetteer-id=') {
@@ -1384,7 +1411,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="random"${view.index?.entries?.length ? '' : ' disabled'}>${escapeHtml(t('Random page'))}</button>
           </div>
           ${!dossier && !view.loading && !view.error && !view.kind && !view.query.trim() && !view.group
-            ? `${pinsHtml()}${draw.historyHtml(view.history)}${draw.kindsHtml(view.index?.kinds)}` : ''}
+            ? `${pinsHtml()}${draw.historyHtml(view.history)}${draw.kindsHtml(view.index?.kinds)}${loreTags(view.index?.entries).length ? tagFilterHtml(loreTags(view.index?.entries), 'data-compendium-tag') : ''}` : ''}
           <ul id="gazetteer-results" class="manuscript-side-results"></ul>
         </div>`];
       if (view.loading) {
@@ -1408,7 +1435,12 @@
         </article>`);
       } else if (view.kind && !view.query.trim()) {
         const kindInfo = (view.index?.kinds || []).find(row => row.id === view.kind);
-        const rows = (view.index?.entries || []).filter(row => row.kind === view.kind);
+        const every = (view.index?.entries || []).filter(row => row.kind === view.kind);
+        // The author's lore is narrowed by its tags (world/lore_scope.py).
+        const tags = loreTags(every);
+        if (view.tag && !tags.some(row => sameTag(row.tag, view.tag))) view.tag = '';
+        const rows = view.tag ? every.filter(row => (row.tags || []).some(tag => sameTag(tag, view.tag))) : every;
+        if (tags.length) parts.push(tagFilterHtml(tags, 'data-gazetteer-tag'));
         parts.push(rows.length ? draw.alphabetHtml(kindInfo || { label: view.kind }, rows)
           : '<p class="ms-note gazetteer-status" role="status" data-i18n="Reading the world…">Reading the world…</p>');
       } else if (!view.query.trim() && !view.group) {
@@ -1449,6 +1481,16 @@
       if (opener && target?.contains?.(opener)) {
         view.query = '';
         show(opener.dataset.compendiumOpen || opener.dataset.gazetteerOpen);
+        return true;
+      }
+      const tagLink = event.target?.closest?.('[data-gazetteer-tag], [data-compendium-tag]');
+      if (tagLink && target?.contains?.(tagLink)) {
+        const tag = tagLink.dataset.gazetteerTag ?? tagLink.dataset.compendiumTag ?? '';
+        if (!active()) { switchTab('dossier'); selectView('gazetteer'); }
+        if (view.kind !== 'lore') browseKind('lore');
+        view.tag = tag && !sameTag(tag, view.tag) ? tag : (tagLink.dataset.compendiumTag ? tag : '');
+        render();
+        host()?.querySelector?.(`[data-gazetteer-tag="${String(view.tag).replace(/["\\]/g, '\\$&')}"]`)?.focus?.({ preventScroll: true });
         return true;
       }
       const kindLink = event.target?.closest?.('[data-gazetteer-kind], [data-compendium-kind]');
@@ -1829,7 +1871,7 @@
         .sort((a, b) => b.count - a.count).slice(0, 8);
       const browse = `<section class="compendium-home-browse"><h3>${escapeHtml(t('Browse'))}</h3><div class="ms-chips">${shelves.map(kind =>
         `<button type="button" class="ms-chip" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(kind.count))}</small></button>`).join('')}
-        <button type="button" class="ms-chip" data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${pinsHtml('data-compendium-open=')}${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
+        <button type="button" class="ms-chip" data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${loreTags(entries).length ? tagFilterHtml(loreTags(entries), 'data-compendium-tag') : ''}${pinsHtml('data-compendium-open=')}${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
       return `${map}<div class="compendium-home-side">${featuredHtml}${recent}${browse}</div>`;
     }
 

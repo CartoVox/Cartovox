@@ -1,0 +1,130 @@
+"""Tags, a page tree, kind fields, a page's web of relations, what a rebuild
+changed and attachments on the author's lore pages (world/lore_scope.py).
+
+World Anvil, Kanka, LegendKeeper and Obsidian all let a page carry tags, sit
+under a parent page, hold an infobox of fields for its kind and attachments,
+and show its neighbours; these check that pages written in CartoVox and
+imported ones do too, with the author's words never lost.
+"""
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from professionalization_world import build_professionalization_world
+from world import lore_import as li, lore_scope as ls
+from world.lore_override import get_lore_overrides, reapply_to_world, save_lore_overrides
+from test_lore_import import source
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+GUILD = "---\ntitle: The Salt Guild\ntags: [trade, coast]\nfounded: 112\n---\n\n# The Salt Guild\n\nIt weighs carts.\n"
+
+
+@pytest.fixture()
+def world(tmp_path):
+    return build_professionalization_world(tmp_path)
+
+
+def imported(world, files, conversion):
+    review, _ = li.prepare(world, files, conversion)
+    return li.commit(world, files, review["token"],
+                     [page["id"] for page in review["pages"] if not page["error"]], conversion)
+
+
+def write_note(world, slug, text, meta=None):
+    overrides = get_lore_overrides(str(world))
+    overrides["notes"] = {**(overrides.get("notes") or {}), slug: text}
+    if meta is not None:
+        overrides["note_meta"] = {**(overrides.get("note_meta") or {}), slug: meta}
+    save_lore_overrides(str(world), overrides)
+    return reapply_to_world(str(world))
+
+
+def by_title(world, title):
+    return next(row for row in ls.catalog(str(world))["entries"] if row["title"] == title)
+
+
+def node(script):
+    source = textwrap.dedent(f"""
+        const catalog = require({json.dumps((ROOT / 'web/lore-catalog.js').as_posix())});
+        process.stdout.write(JSON.stringify((() => {{ {script} }})()));
+    """)
+    process = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if process.returncode:
+        raise AssertionError(process.stderr.strip() or "node failed")
+    return json.loads(process.stdout)
+
+
+# ---------------------------------------------------------------------------
+# Tags
+# ---------------------------------------------------------------------------
+
+def test_tags_are_cleaned_as_obsidian_reads_them():
+    assert ls.clean_tags("#War, north coast; War  secret-society") == ["War", "north", "coast", "secret-society"]
+    assert ls.clean_tags(["#north coast", "kingdoms/west"]) == ["north-coast", "kingdoms/west"]
+    with pytest.raises(ValueError):
+        ls.clean_tags(["1234"])
+    with pytest.raises(ValueError):
+        ls.clean_tags(["x" * 41])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_browser_cleans_tags_the_same_way_and_a_filing_keeps_them():
+    result = node("""
+      const held = { notes: { a: '# A' }, note_meta: { a: { tags: ['war'], parent: 'lore:note:b' } } };
+      const filed = catalog.withNote(held, 'a', { category: 'faith', scope: null });
+      const retagged = catalog.withNote(filed, 'a', { category: 'faith', scope: null, tags: [] });
+      return { tags: catalog.cleanTags('#War, north coast; War  secret-society'),
+               nested: catalog.cleanTags(['#north coast', 'kingdoms/west']),
+               filed: filed.note_meta.a, retagged: retagged.note_meta.a };
+    """)
+    assert result["tags"] == ["War", "north", "coast", "secret-society"]
+    assert result["nested"] == ["north-coast", "kingdoms/west"]
+    # A save that names only the filing keeps the page's tags and parent.
+    assert result["filed"] == {"tags": ["war"], "parent": "lore:note:b", "category": "faith"}
+    assert result["retagged"] == {"parent": "lore:note:b", "category": "faith"}
+
+
+def test_front_matter_tags_are_rewritten_and_every_other_line_kept():
+    text = "---\ntitle: X\ntags:\n  - one\n  - two\nfounded: 112\n---\n\nBody.\n"
+    assert ls.with_front_tags(text, ["three"]) == "---\ntitle: X\ntags: [three]\nfounded: 112\n---\n\nBody.\n"
+    assert ls.with_front_tags(text, []) == "---\ntitle: X\nfounded: 112\n---\n\nBody.\n"
+    assert ls.with_front_tags("Body.\n", ["a"]) == "---\ntags: [a]\n---\nBody.\n"
+    assert ls.with_front_tags("---\ntags: [a]\n---\nBody.\n", []) == "Body.\n"
+    assert ls.front_tags(text) == ["one", "two"]
+
+
+def test_written_and_imported_pages_carry_tags_to_the_catalog_search_and_vault(world):
+    saved = imported(world, [source("guild.md", GUILD)], {"1": {"type": "faction", "coordinates": False}})
+    write_note(world, "blight", "# The Grey Blight\n\nA mould.\n", {"category": "phenomenon", "tags": ["coast", "#Plague"]})
+    guild = by_title(world, "The Salt Guild")
+    assert guild["tags"] == ["trade", "coast"]
+    # The front matter's tags are tags, not a custom field.
+    assert "tags" not in guild["fields"] and guild["fields"].get("founded") == "112"
+    assert by_title(world, "The Grey Blight")["tags"] == ["coast", "Plague"]
+    tags = ls.catalog(str(world))["tags"]
+    assert tags == [{"tag": "coast", "count": 2}, {"tag": "Plague", "count": 1}, {"tag": "trade", "count": 1}]
+    rows = {row["name"]: row for row in ls.gazetteer_rows(str(world))}
+    assert rows["The Salt Guild"]["tags"] == ["trade", "coast"] and "#coast" in rows["The Salt Guild"]["search"]
+    dossier = ls.dossier(str(world), guild["id"])
+    facts = {str(fact["label"]): fact["value"] for section in dossier["sections"] for fact in section.get("facts") or []}
+    assert facts["Tags"] == "#trade #coast"
+
+    # Retagging an imported page writes its own front matter, on its revision.
+    read = ls.set_page_tags(str(world), saved["report"]["id"], saved["revision"], "1", ["guilds", "coast"])
+    page = (world / "codex/Imported lore" / saved["report"]["id"] / saved["report"]["pages"][0]["file"]).read_text()
+    assert "tags: [guilds, coast]" in page and "founded: 112" in page and "It weighs carts." in page
+    with pytest.raises(li.Conflict):
+        ls.set_page_tags(str(world), saved["report"]["id"], saved["revision"], "1", ["late"])
+    assert read["revision"] != saved["revision"]
+
+    (world / "codex/_generated").mkdir(parents=True, exist_ok=True)
+    ls.write_vault_index(str(world))
+    index = (world / "codex/_generated/Your_Lore.md").read_text()
+    head = index.split("\n---\n", 1)[0]
+    assert head.startswith("---\ntags:") and '  - "cartovox/lore"' in head and '  - "Plague"' in head
+    assert "## By tag" in index and "- #coast: " in index

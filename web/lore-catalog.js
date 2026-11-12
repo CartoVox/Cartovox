@@ -105,19 +105,52 @@
 
   /** A note and its filing folded into the overrides document on the server,
       so saving one never erases the renames and notes beside it. */
-  function withNote(overrides, slug, { text, category, scope, players } = {}) {
+  function withNote(overrides, slug, { text, category, scope, players, tags } = {}) {
     const out = { ...(overrides || {}) };
     if (text !== undefined) out.notes = { ...(out.notes || {}), [slug]: text };
     const meta = { ...(out.note_meta || {}) };
-    const row = {};
+    // What this save does not name (its tags, parent, fields) stays as saved.
+    const row = { ...(meta[slug] || {}) };
+    delete row.category;
+    delete row.scope;
+    delete row.players;
     if (category && category !== 'note') row.category = category;
     if (scope) row.scope = scope;
     // Shared with the players (world/player_vault.py) until said otherwise.
     if (players ?? meta[slug]?.players === true) row.players = true;
+    if (tags !== undefined) {
+      if (tags.length) row.tags = [...tags];
+      else delete row.tags;
+    }
     if (Object.keys(row).length) meta[slug] = row;
     else delete meta[slug];
     out.note_meta = meta;
     return out;
+  }
+
+  /** Tags as world/lore_scope.py clean_tags saves them: no "#", spaces made
+      dashes, each once. Throws on a tag Obsidian would not read. */
+  const MAX_TAGS = 24;
+  const MAX_TAG = 40;
+  function cleanTags(value) {
+    const words = Array.isArray(value) ? value : String(value || '').split(/[,;\s]+/);
+    const out = [];
+    const seen = new Set();
+    for (const raw of words) {
+      const tag = String(raw || '').trim().replace(/^#+/, '').split(/\s+/).join('-')
+        .replace(/[^\p{L}\p{N}_/-]+/gu, '').replace(/^[/-]+|[/-]+$/g, '');
+      if (!tag || seen.has(tag.toLowerCase())) continue;
+      if (tag.length > MAX_TAG) throw new Error(t('A tag is at most {count} characters', { count: MAX_TAG }));
+      if (/^\d+$/.test(tag)) throw new Error(t('#{tag} needs a letter: a tag of numbers alone is no tag', { tag }));
+      seen.add(tag.toLowerCase());
+      out.push(tag);
+    }
+    if (out.length > MAX_TAGS) throw new Error(t('Use at most {count} tags on a page', { count: MAX_TAGS }));
+    return out;
+  }
+
+  function sameTags(a, b) {
+    return (a || []).join('\u0000').toLowerCase() === (b || []).join('\u0000').toLowerCase();
   }
 
   /* A DOM helper shared by both builders below. */
@@ -248,6 +281,8 @@
     let reveal = false;
     let busy = false;
     let message = '';
+    // The tag the page is narrowed to, or '' for every page.
+    let tagFilter = '';
     // Start from a template and Add several (web/lore-starters.js).
     const starters = globalThis.AtlasLoreStarters?.create({ document: doc, state, fetch: request,
       render: () => render(), announce,
@@ -359,15 +394,20 @@
     }
 
     /* Moving an entry: its category, what it applies to, or both. */
-    function saveFiling(row, category, scope, control) {
+    function saveFiling(row, category, scope, control, tags = row.tags || []) {
       return run(async () => {
         if (row.source === 'imported') {
-          await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
-                      type: category, scope });
+          let saved = await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
+                                  type: category, scope });
+          // An imported page's tags are its own front matter's, saved on the
+          // revision the record edit left.
+          if (!sameTags(tags, row.tags)) {
+            saved = await api({ action: 'set-tags', id: row.batch, revision: saved.revision, page_id: row.page, tags });
+          }
           context.importChanged?.();
         } else {
           const world = state.activeWorldId;
-          await updateOverrides(world, held => withNote(held, row.slug, { category, scope }));
+          await updateOverrides(world, held => withNote(held, row.slug, { category, scope, tags }));
           await context.refreshWorldData?.();
         }
         editing = '';
@@ -396,13 +436,14 @@
     function saveNew(draft, control) {
       const title = String(draft.title || '').trim();
       if (!title) { message = t('Give the new entry a title first.'); render(); return null; }
+      try { draft.tags = cleanTags(draft.tagsText); } catch (error) { message = error.message; render(); return null; }
       return run(async () => {
         const world = state.activeWorldId;
         const text = `# ${title}\n\n${String(draft.text || '').trim()}\n`;
         let slug = '';
         await updateOverrides(world, held => {
           slug = slugFor(title, held.notes || {});
-          return withNote(held, slug, { text, category: draft.category, scope: draft.scope });
+          return withNote(held, slug, { text, category: draft.category, scope: draft.scope, tags: draft.tags || [] });
         });
         composing = null;
         highlight = `lore:note:${slug}`;
@@ -419,6 +460,15 @@
       select.value = CATEGORY_LABELS[value] ? value : 'note';
       select.disabled = busy;
       return select;
+    }
+
+    function tagsInput(value, label, id) {
+      const input = element('input', null, { type: 'text', id, autocomplete: 'off', maxlength: '600',
+        'aria-label': `Tags of ${label}`, placeholder: t('war, north/coast, secret-society'),
+        title: t('Words that group pages across categories, separated by commas or spaces') });
+      input.value = value;
+      input.disabled = busy;
+      return input;
     }
 
     function composer() {
@@ -461,7 +511,10 @@
       save.addEventListener('click', () => saveNew(draft, save));
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { composing = null; render(); });
-      box.append(field(t('Title'), title), suggest, field(t('Category'), category), scope, field(t('Text'), text));
+      const tags = tagsInput(draft.tagsText || '', 'the new entry', 'lore-new-tags');
+      tags.addEventListener('input', () => { draft.tagsText = tags.value; });
+      box.append(field(t('Title'), title), suggest, field(t('Category'), category), field(t('Tags'), tags),
+                 scope, field(t('Text'), text));
       const world = state.activeWorldId;
       const templates = globalThis.AtlasLoreWritingTools?.templates;
       if (templates) box.append(templates({document: doc, text, category,
@@ -523,6 +576,16 @@
                                                              'data-lore-open-entry': row.is.id }));
       }
       if (links.childNodes.length) card.append(links);
+      if ((row.tags || []).length) {
+        // Each tag narrows the page to the pages that carry it.
+        const tags = element('div', null, { class: 'ms-chips lore-entry-tags', role: 'group',
+                                            'aria-label': t('Tags of {title}', { title: row.title }) });
+        for (const tag of row.tags) {
+          tags.append(element('button', `#${tag}`, { type: 'button', class: 'ms-chip lore-tag', 'data-lore-tag': tag,
+                                                     'aria-pressed': sameTags([tag], [tagFilter]) ? 'true' : 'false' }));
+        }
+        card.append(tags);
+      }
       const suggested = row.suggested_scope || [];
       if (suggested.length) {
         // An unfiled page that names places: offer to file it under them.
@@ -580,17 +643,24 @@
       const control = scopeControl(doc, { label: row.title, scope: row.saved_scope ? { ...row.saved_scope,
         entries: row.scope?.entries || [] } : null, loadTargets, onChange: value => { scope = value; },
         disabled: busy, idPrefix: 'lore-filing-scope' });
+      const tags = tagsInput((row.tags || []).join(', '), row.title, 'lore-filing-tags');
+      const tagsLabel = element('label', null, { class: 'lore-catalog-field' });
+      tagsLabel.append(element('span', t('Tags')), tags);
       const save = element('button', t('Save'), { type: 'button', class: 'btn btn-primary btn-sm',
                                                 'aria-label': `Save the category and scope of ${row.title}` });
       save.disabled = busy;
-      save.addEventListener('click', () => saveFiling(row, category.value, scope, save));
+      save.addEventListener('click', () => {
+        let chosen;
+        try { chosen = cleanTags(tags.value); } catch (error) { message = error.message; render(); return; }
+        saveFiling(row, category.value, scope, save, chosen);
+      });
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { editing = ''; render(); });
       if (row.source === 'imported' && row.pins && scopeMode(scope) !== 'map') {
         box.append(element('p', row.pins === 1 ? t('Its 1 pin on the map stays as well.') : t('Its {count} pins on the map stay as well.', { count: row.pins }),
                            { class: 'side-note' }));
       }
-      box.append(label, control, save, cancel);
+      box.append(label, tagsLabel, control, save, cancel);
       return box;
     }
 
@@ -600,6 +670,23 @@
       // A button (Start from a template, Add several, an entry's own) keeps
       // the focus through the redraw as a box being typed in does.
       Helpers.keepFocus(host() || doc, draw);
+    }
+
+    /* Every tag in use, each narrowing the page to the pages that carry it. */
+    function tagBar(tags) {
+      const bar = element('div', null, { class: 'ms-chips lore-catalog-tags', role: 'group',
+                                         'aria-label': t('Show the pages with a tag'), id: 'lore-catalog-tags' });
+      bar.append(element('span', t('Tags'), { class: 'lore-entry-suggest-label' }));
+      const all = element('button', t('All pages'), { type: 'button', class: 'ms-chip', 'data-lore-tag': '',
+                                                      'aria-pressed': tagFilter ? 'false' : 'true' });
+      bar.append(all);
+      for (const row of tags) {
+        const chip = element('button', `#${row.tag}`, { type: 'button', class: 'ms-chip lore-tag', 'data-lore-tag': row.tag,
+                                                         'aria-pressed': sameTags([row.tag], [tagFilter]) ? 'true' : 'false' });
+        chip.append(element('small', String(row.count)));
+        bar.append(chip);
+      }
+      return bar;
     }
 
     function needleOf() {
@@ -655,8 +742,13 @@
       }
       // The Compendium's search box narrows this page too.
       const needle = needleOf();
+      const known = (data.tags || []).map(row => row.tag);
+      if (tagFilter && !known.some(tag => sameTags([tag], [tagFilter]))) tagFilter = '';
       const rows = (data.entries || []).filter(row => !needle || [row.title, row.category_label, row.excerpt,
-        row.scope?.label, ...(row.aliases || [])].some(text => String(text || '').toLowerCase().includes(needle)));
+        row.scope?.label, ...(row.aliases || []), ...(row.tags || []).map(tag => `#${tag}`)]
+        .some(text => String(text || '').toLowerCase().includes(needle)))
+        .filter(row => !tagFilter || (row.tags || []).some(tag => sameTags([tag], [tagFilter])));
+      if (known.length) page.append(tagBar(data.tags));
       if (needle && !rows.length && (data.entries || []).length) {
         page.append(element('p', t('Nothing of yours mentions “{query}”.', { query: state.codexSearchQuery }), { class: 'side-note' }));
         return;
@@ -692,6 +784,15 @@
       if (!active()) return;
       const open = event.target?.closest?.('[data-lore-open-entry]');
       if (open) { event.preventDefault(); context.openGazetteer?.(open.getAttribute('data-lore-open-entry')); return; }
+      const tag = event.target?.closest?.('[data-lore-tag]');
+      if (tag) {
+        event.preventDefault();
+        const chosen = tag.getAttribute('data-lore-tag') || '';
+        tagFilter = chosen && !sameTags([chosen], [tagFilter]) ? chosen : '';
+        render();
+        doc.querySelector?.(`#lore-catalog-tags [data-lore-tag="${CSS_ESCAPE(tagFilter)}"]`)?.focus?.();
+        return;
+      }
       const jump = event.target?.closest?.('[data-lore-jump]');
       if (jump) {
         event.preventDefault();
@@ -709,8 +810,10 @@
 
     /** Open the page on one entry, or on a new one (optionally of the whole
         world), from a link anywhere in the Compendium or a dossier's Edit. */
-    function show({ entry = '', compose = null, edit = false } = {}) {
+    function show({ entry = '', compose = null, edit = false, tag = null } = {}) {
       highlight = String(entry || '');
+      // The Compendium's index opens the page narrowed to one tag.
+      if (tag !== null) tagFilter = String(tag || '');
       reveal = Boolean(highlight);
       editing = edit ? highlight : '';
       if (compose) {
@@ -736,6 +839,6 @@
     return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(value)) : String(value).replace(/["\\]/g, '\\$&');
   }
 
-  return { create, scopeControl, scopeValue, scopeMode, matchTargets, slugFor, withNote,
+  return { create, scopeControl, scopeValue, scopeMode, matchTargets, slugFor, withNote, cleanTags,
            CATEGORIES, CATEGORY_LABELS, SCOPE_KINDS, SCOPE_MODES, MAX_SCOPE_ENTRIES };
 }));

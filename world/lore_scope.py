@@ -74,6 +74,11 @@ SCOPE_KINDS = frozenset({
 MAX_SCOPE_ENTRIES = 40
 _SCOPE_ID = re.compile(r"[a-z]+:[A-Za-z0-9_.\-]{1,80}")
 MAX_NOTE_META = 2000
+#: Tags on a page of the author's lore, as Obsidian writes them: words of
+#: letters, digits, ``_``, ``-`` and ``/`` (a nested tag), no spaces.
+MAX_TAGS = 24
+MAX_TAG = 40
+_TAG_DROP = re.compile(r"[^\w/\-]+")
 
 #: A secret inside a page, written as Obsidian writes a callout: a quote whose
 #: first line is ``> [!secret]`` (a title may follow it), every line after it
@@ -104,6 +109,96 @@ def split_secrets(text: Any) -> Tuple[str, List[str]]:
     public = re.sub(r"\n{3,}", "\n\n", "\n".join(kept))
     said = [" ".join(" ".join(lines).split()) for lines in secrets]
     return public, [line for line in said if line]
+
+
+def clean_tags(value: Any) -> List[str]:
+    """Tags as they are saved: ``#`` dropped, spaces made dashes, each once.
+
+    A list, or one line of tags split by commas, semicolons or spaces. A tag
+    of digits alone is no tag in Obsidian, so it is refused by name.
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = re.split(r"[,;\s]+", value)
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("Tags are a list of words")
+    out: List[str] = []
+    seen = set()
+    for raw in value:
+        tag = _TAG_DROP.sub("", "-".join(str(raw or "").strip().lstrip("#").split())).strip("/-")
+        if not tag or tag.casefold() in seen:
+            continue
+        if len(tag) > MAX_TAG:
+            raise ValueError(f"A tag is at most {MAX_TAG} characters")
+        if tag.isdigit():
+            raise ValueError(f"#{tag} needs a letter: a tag of numbers alone is no tag")
+        seen.add(tag.casefold())
+        out.append(tag)
+    if len(out) > MAX_TAGS:
+        raise ValueError(f"Use at most {MAX_TAGS} tags on a page")
+    return out
+
+
+_FRONT = re.compile(r"\A(\ufeff?)---[ \t]*\r?\n(.*?)\r?\n?---[ \t]*(?:\r?\n|\Z)", re.S)
+_FRONT_TAGS = re.compile(r"^(?:tags|tag)[ \t]*:", re.I)
+
+
+def front_tags(text: Any) -> List[str]:
+    """The tags an imported page's own front matter gives it."""
+    from .lore_import import front_matter
+    fields, _body = front_matter(str(text or ""))
+    for key, value in fields.items():
+        if key.casefold() in ("tags", "tag"):
+            try:
+                return clean_tags(value if isinstance(value, list) else str(value or ""))
+            except ValueError:
+                return []
+    return []
+
+
+def with_front_tags(text: str, tags: List[str]) -> str:
+    """``text`` with its front matter's ``tags`` set to ``tags`` (none: the key
+    goes, and a block left empty goes with it). Every other line stays as
+    written, so a vault page's properties are its own."""
+    line = f"tags: [{', '.join(tags)}]" if tags else None
+    match = _FRONT.match(text)
+    if not match:
+        return f"---\n{line}\n---\n{text}" if line else text
+    kept: List[str] = []
+    placed = skipping = False
+    for raw in match.group(2).splitlines():
+        if skipping and re.match(r"^\s+-", raw):
+            continue
+        skipping = False
+        if _FRONT_TAGS.match(raw):
+            skipping = True
+            if line and not placed:
+                kept.append(line)
+                placed = True
+            continue
+        kept.append(raw)
+    if line and not placed:
+        kept.append(line)
+    body = text[match.end():]
+    if not any(row.strip() for row in kept):
+        return match.group(1) + body
+    return f"{match.group(1)}---\n" + "\n".join(kept) + "\n---\n" + body
+
+
+def set_page_tags(world_dir: str, batch: Any, revision: Any, page_id: Any, tags: Any) -> Dict[str, Any]:
+    """An imported page's tags, written into its own front matter (where the
+    vault and Obsidian read them); a stale ``revision`` is a Conflict."""
+    from . import lore_import as li
+    tags = clean_tags(tags)
+    folder = li.batch_folder(world_dir, batch)
+    report = li.report_at(folder)
+    page = next((row for row in report["pages"] if row.get("id") == page_id
+                 and page_id in (report.get("selected") or [])), None)
+    if page is None:
+        raise ValueError("Choose a saved imported page")
+    text = (folder / page["file"]).read_text("utf-8")
+    return li.edit_page(world_dir, batch, revision, page_id=page_id, markdown=with_front_tags(text, tags))
 
 
 def without_secrets(text: Any) -> str:
@@ -205,6 +300,12 @@ def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
         # vault, its secrets left out (world/player_vault.py).
         if meta.get("players") is True:
             row["players"] = True
+        try:
+            tags = clean_tags(meta.get("tags"))
+        except ValueError:
+            tags = []
+        if tags:
+            row["tags"] = tags
         if row:
             out[str(slug)] = row
     return out
@@ -316,7 +417,10 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
                 "revision": batch.get("revision"),
                 "page": page["id"],
                 "path": f"{li.ACTIVE}/{batch['id']}/{page['file']}",
-                "fields": dict(page.get("fields") or {}) if category != "note" else {},
+                # Its tags live in its own front matter (:func:`front_tags`).
+                "fields": {key: value for key, value in (page.get("fields") or {}).items()
+                           if str(key).casefold() not in ("tags", "tag")} if category != "note" else {},
+                "tags": front_tags(text),
                 "players": page.get("players") is True,
                 "secrets": len(split_secrets(text)[1]),
                 "pictures": pictures.get(page["id"], [])[:MAX_PICTURES],
@@ -352,6 +456,7 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             "slug": str(slug),
             "path": "codex/_generated/Author_Notes.md",
             "fields": {},
+            "tags": list(row.get("tags") or []),
             "players": row.get("players") is True,
             "secrets": len(split_secrets(text)[1]),
             "excerpt": _excerpt(re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", text, count=1)),
@@ -379,10 +484,15 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
         for row in rows:
             row.pop("text", None)
     counts: Dict[str, int] = {}
+    tags: Dict[str, List[Any]] = {}
     for row in rows:
         counts[row["category"]] = counts.get(row["category"], 0) + 1
+        for tag in row.get("tags") or []:
+            tags.setdefault(tag.casefold(), [tag, 0])[1] += 1
     return {
         "entries": rows,
+        # Every tag in use and how many pages carry it, A to Z.
+        "tags": [{"tag": tag, "count": count} for _key, (tag, count) in sorted(tags.items())],
         "categories": [{"id": key, "label": CATEGORY_LABELS[key], "plural": CATEGORY_PLURALS[key],
                         "count": counts.get(key, 0)} for key in CATEGORIES],
         "scope_kinds": sorted(SCOPE_KINDS),
@@ -471,7 +581,8 @@ def gazetteer_rows(world_dir: str) -> List[Dict[str, Any]]:
             "subtitle": f"{row['category_label']} · {row['scope']['label']}",
             "lat": None, "lon": None, "page": row.get("path"),
             "search": " ".join([row["title"], row["category_label"], row["scope"]["label"],
-                                *row.get("aliases", [])]).casefold(),
+                                *row.get("aliases", []), *(f"#{tag}" for tag in row.get("tags") or [])]).casefold(),
+            "tags": list(row.get("tags") or []),
             "rank": 1,
         })
     return rows
@@ -520,6 +631,8 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
              _fact("Applies to", scope["label"], AUTHORED)]
     if row.get("aliases"):
         facts.append(_fact("Also called", ", ".join(row["aliases"]), AUTHORED))
+    if row.get("tags"):
+        facts.append(_fact(Text("Tags"), " ".join(f"#{tag}" for tag in row["tags"]), AUTHORED))
     for key, value in (row.get("fields") or {}).items():
         facts.append(_fact(str(key), str(value), AUTHORED))
     if row.get("is"):
@@ -632,7 +745,11 @@ def write_vault_index(world_dir: str) -> bool:
             with open(overview_path, "w", encoding="utf-8") as handle:
                 handle.write(overview)
         return False
-    lines = ["# Your lore", "",
+    # Obsidian reads a page's tags from its properties: the index carries
+    # every tag the author's pages do, so its tag pane finds them here.
+    tagged = sorted({tag for row in rows for tag in row.get("tags") or []}, key=str.casefold)
+    from .codex import properties_lines
+    lines = [*properties_lines({"tags": ["cartovox/lore", *tagged]}), "", "# Your lore", "",
              "> Everything you imported or wrote, filed by what it is and what it applies to.", ""]
     for key in CATEGORIES:
         group = [row for row in rows if row["category"] == key]
@@ -645,7 +762,15 @@ def write_vault_index(world_dir: str) -> bool:
                      else ", ".join(f"[[{entry['name']}]]" for entry in scope["entries"])
                      if scope["kind"] == "entries" else scope["label"].lower())
             lines.append(f"- {_vault_link(row)} — applies to {where}"
+                         + "".join(f" #{tag}" for tag in row.get("tags") or [])
                          + (f". {row['excerpt']}" if row.get("excerpt") else ""))
+        lines.append("")
+    if tagged:
+        lines += ["## By tag", ""]
+        for tag in tagged:
+            pages = [_vault_link(row) for row in rows
+                     if tag.casefold() in {item.casefold() for item in row.get("tags") or []}]
+            lines.append(f"- #{tag}: " + ", ".join(pages))
         lines.append("")
     with open(index_path, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))

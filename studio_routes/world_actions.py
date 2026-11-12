@@ -138,6 +138,11 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             # A file attached to a record after its import, or taken off it.
             result = lore_import.attach(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), name=body.get('name'), data=body.get('data'), operation=action)
+        elif action == 'set-tags':
+            # An imported page's tags, kept in its own front matter (world/lore_scope.py).
+            from world.lore_scope import set_page_tags
+            result = set_page_tags(world_dir, body.get('id'), body.get('revision'), body.get('page_id'),
+                                   body.get('tags'))
         elif action == 'edit-page':
             result = lore_import.edit_page(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), markdown=body.get('markdown'),
@@ -187,7 +192,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = getattr(lore_import, action)(world_dir, body.get('id'), body.get('trash', False))
         else:
             raise ValueError('Unknown lore import action')
-        if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'merge', 'unmerge', 'attach', 'detach',
+        if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'set-tags', 'merge', 'unmerge', 'attach', 'detach',
                       'merge-all', 'unmerge-all', 'set-make', 'several-make',
                       'edit-record', 'merge-record', 'unmerge-record'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))

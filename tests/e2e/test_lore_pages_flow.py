@@ -1,0 +1,51 @@
+"""The author's lore pages as a wiki keeps them: tags to group and filter
+them, a page tree, an infobox of fields for each kind, the page's web of
+relations, what a rebuild changed under it and its attachments.
+"""
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from test_lore_writing_tools_flow import composer
+
+pytestmark = pytest.mark.e2e
+
+
+def write_entry(page, draft, title, text, *, tags="", category=None):
+    draft.get_by_label("Title of the new entry", exact=True).fill(title)
+    if category:
+        draft.get_by_label("Category of the new entry", exact=True).select_option(category)
+    if tags:
+        draft.get_by_label("Tags of the new entry", exact=True).fill(tags)
+    draft.get_by_label("Text of the new entry", exact=True).fill(text)
+    draft.get_by_role("button", name="Save entry", exact=True).click()
+    expect(page.locator("#lore-catalog-status")).to_contain_text(f"{title} is written.")
+
+
+def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
+    page, draft = composer(atlas_page)
+    write_entry(page, draft, "The Salt Guild", "The guild weighs every cart.", tags="coast, #trade")
+    page.get_by_role("button", name="Write a new entry", exact=True).click()
+    write_entry(page, page.locator("#lore-catalog-new"), "The Grey Blight", "A mould on the fields.", tags="coast plague")
+
+    bar = page.locator("#lore-catalog-tags")
+    expect(bar.locator('[data-lore-tag="coast"]')).to_contain_text("2")
+    bar.locator('[data-lore-tag="trade"]').click()
+    expect(page.locator("article.lore-entry")).to_have_count(1)
+    expect(page.locator("article.lore-entry")).to_contain_text("The Salt Guild")
+    expect(bar.locator('[data-lore-tag="trade"]')).to_have_attribute("aria-pressed", "true")
+    bar.get_by_role("button", name="All pages", exact=True).click()
+    expect(page.locator("article.lore-entry")).to_have_count(2)
+
+    # The page says its tags; the gazetteer's front page filters by them.
+    entry = page.locator("article.lore-entry", has_text="The Grey Blight")
+    entry.get_by_role("button", name="Open the dossier of The Grey Blight", exact=True).click()
+    article = page.locator(".gazetteer-article")
+    expect(article).to_contain_text("#coast #plague")
+    article.locator(".gazetteer-crumbs").get_by_role("button", name="Gazetteer", exact=True).click()
+    tags = page.locator(".gazetteer-tags")
+    tags.locator('[data-compendium-tag="plague"]').click()
+    expect(page.locator(".gazetteer-az .gazetteer-az-entry")).to_have_count(1)
+    expect(page.locator(".gazetteer-az")).to_contain_text("The Grey Blight")
+    expect(page.locator('.gazetteer-tags [data-gazetteer-tag="plague"]')).to_have_attribute("aria-pressed", "true")
