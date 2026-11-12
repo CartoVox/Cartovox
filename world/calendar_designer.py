@@ -940,6 +940,41 @@ def local_date(world_dir: str, lat: Optional[float], lon: Optional[float], day_o
             "festivals": list(date.get("festivals") or [])}
 
 
+#: Days one request may convert (a weather year has at most 48 steps).
+MAX_DATES = 400
+
+
+def solar_year_dates(design: Mapping[str, Any], world_calendar: Mapping[str, Any],
+                     year: int, days: Sequence[float]) -> Dict[str, Any]:
+    """Days of the solar year as a culture writes them, in the solar year
+    that starts nearest its civil year ``year`` (the Weather year's steps
+    in a chosen calendar). Each day counts from the northern spring equinox, as the
+    Weather year and the campaign clock count it; a calendar with a leap
+    month shows it in its leap years, and a step outside the civil year is
+    written in the civil year it falls in."""
+    if len(days) > MAX_DATES:
+        raise ValueError(Text("Convert at most {count} days at once", count=MAX_DATES))
+    era = int((design.get("era") or {}).get("start_year", 1))
+    index = int(year) - era
+    if abs(index) > 100_000:
+        raise ValueError(Text("Choose a year within 100,000 years of the era's first"))
+    solar_days = float(world_calendar["year"]["days"])
+    begins = civil_year_start(design, world_calendar, index)
+    # The solar year that starts nearest the civil year, so most of it is
+    # written in that civil year.
+    solar_start = round(begins / solar_days) * solar_days if solar_days > 0 else 0.0
+    keep = ("text", "long", "year", "month_name", "day_of_month", "leap_year", "leap_month", "festivals")
+    out = []
+    for day in days:
+        date = civil_date(design, world_calendar, solar_start + float(day))
+        out.append({"day_of_year": round(float(day), 3), **{key: date[key] for key in keep if key in date}})
+    leap = leap_month(design, _shape(design, world_calendar))
+    return {"calendar": str(design.get("id") or ""), "culture": str(design.get("name") or ""),
+            "year": int(year), "first_year": era,
+            **({"leap_month": {"name": leap["name"], "every": leap["every"]}} if leap else {}),
+            "dates": out}
+
+
 def find(world_dir: str, calendar_id: Any,
          world_cal: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """One calendar by its id (a culture's key), decorated; None if absent."""

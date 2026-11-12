@@ -4,17 +4,19 @@
 generated; ``PATCH`` saves one whole or forgets it. ``/calendars/sheet``
 answers a year of one calendar as SVG, PDF or PNG, ``/calendars/calendarium`` as
 a fantasy-calendar.com file for Obsidian's Calendarium and ``/calendars/foundry``
-as a Simple Calendar import file. The reads write nothing.
+as a Simple Calendar import file, and ``/calendars/dates`` writes days of the
+solar year in one calendar (the Weather year's dates). The reads write nothing.
 """
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from typing import Any
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
-from world.ui_text import error_body
+from world.ui_text import Text, error_body
 
 SHEET_TYPES = {"svg": "image/svg+xml", "pdf": "application/pdf", "png": "image/png"}
 
@@ -42,6 +44,26 @@ def get_calendars(_world_id: str, world_dir: str, _query: Query,
     from world.calendar_designer import list_calendars
     try:
         return JsonResponse(list_calendars(world_dir))
+    except (OSError, LookupError, ValueError) as exc:
+        return _error(exc)
+
+
+def get_calendar_dates(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """Days of the solar year (``days``, comma-separated, counted from the
+    northern spring equinox) as one calendar writes them in its ``year``:
+    the Weather year's dates in a culture's calendar."""
+    from world.calendar_designer import solar_year_dates
+    try:
+        design, world_cal = _calendar(world_dir, query)
+        try:
+            year = int(query_value(query, "year", "") or (design.get("era") or {}).get("start_year", 1))
+            days = [float(part) for part in str(query_value(query, "days", "") or "").split(",") if part.strip()]
+        except (TypeError, ValueError):
+            raise ValueError(Text("The year must be a whole number and the days numbers")) from None
+        if not all(math.isfinite(day) for day in days):
+            raise ValueError(Text("The year must be a whole number and the days numbers"))
+        return JsonResponse(solar_year_dates(design, world_cal, year, days))
     except (OSError, LookupError, ValueError) as exc:
         return _error(exc)
 

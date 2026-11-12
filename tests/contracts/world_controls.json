@@ -798,6 +798,8 @@
     "weather-animation-export-stop": "NESTED:btn-weather-year",
     "weather-animation-export-width": "NESTED:btn-weather-year",
     "weather-year-aurora": "NESTED:btn-weather-year",
+    "weather-year-calendar": "NESTED:btn-weather-year",
+    "weather-year-calendar-year": "NESTED:btn-weather-year",
     "weather-year-cloud": "NESTED:btn-weather-year",
     "weather-year-currents": "NESTED:btn-weather-year",
     "weather-year-drift": "NESTED:btn-weather-year",

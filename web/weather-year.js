@@ -265,6 +265,10 @@
         animation: null,
         recording: null,
         values: new Map(),
+        // The cultures' calendars the dates may be written in, and the
+        // chosen one's dates for this year's steps (world/calendar_designer.py).
+        calendars: null,
+        civil: null,
       };
       const ownedListeners = [];
       const ownedObservers = [];
@@ -385,11 +389,85 @@
           startAnimation();
           broadcast();
           loadEvents();
+          loadCalendars(version, worldId, enteringWorld);
         } catch (error) {
           if (currentWorld(version, worldId)) {
             dateHost.textContent = error.message;
           }
         }
+      }
+
+      // ---- the date in a culture's calendar -------------------------------
+
+      /* The cultures' calendars, offered beside the world's own; a world
+         without them, or one whose calendars cannot be read, offers only
+         the world calendar. Each new world starts at the world calendar. */
+      async function loadCalendars(version, worldId, enteringWorld) {
+        const select = node('weather-year-calendar');
+        if (!select) return;
+        if (enteringWorld || !year.calendars) {
+          year.calendars = null;
+          year.civil = null;
+          select.innerHTML = `<option value="">${escapeHtml(t('World calendar'))}</option>`;
+          showCalendarYear();
+          try {
+            const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/calendars`);
+            const data = await response.json();
+            if (!response.ok || !currentWorld(version, worldId)) return;
+            year.calendars = data.calendars || [];
+          } catch (_error) {
+            return;
+          }
+          select.innerHTML = `<option value="">${escapeHtml(t('World calendar'))}</option>`
+            + year.calendars.map(row => {
+              const name = say(row.i18n?.name, row.name);
+              return `<option value="${escapeHtml(row.id)}">${escapeHtml(row.culture_name ? `${row.culture_name} · ${name}` : name)}</option>`;
+            }).join('');
+        }
+        loadCivilDates();
+      }
+
+      function chosenCalendar() {
+        const id = node('weather-year-calendar')?.value || '';
+        return id ? (year.calendars || []).find(row => String(row.id) === id) || null : null;
+      }
+
+      // The year field shows with a culture's calendar, at its era's first year.
+      function showCalendarYear() {
+        const field = node('weather-year-calendar-year-field');
+        const input = node('weather-year-calendar-year');
+        const design = chosenCalendar();
+        if (field) field.hidden = !design;
+        if (input && design && !input.value) input.value = String(design.era?.start_year ?? 1);
+      }
+
+      /* This year's steps as the chosen calendar writes them, in the solar
+         year nearest its chosen year: a leap year of a calendar with a leap
+         month shows that month (world/calendar_designer.py solar_year_dates). */
+      async function loadCivilDates() {
+        const design = chosenCalendar();
+        const dates = year.index?.dates || [];
+        year.civil = null;
+        showCalendarYear();
+        if (!design || !dates.length) { renderDate(); return; }
+        const worldId = year.worldId;
+        const wanted = Number(node('weather-year-calendar-year')?.value);
+        const params = new URLSearchParams({ calendar: String(design.id),
+          days: dates.map(date => String(date.day_of_year)).join(',') });
+        if (Number.isInteger(wanted)) params.set('year', String(wanted));
+        const ticket = (year.civilTicket || 0) + 1;
+        year.civilTicket = ticket;
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/calendars/dates?${params}`);
+          const data = await response.json();
+          if (ticket !== year.civilTicket || worldId !== year.worldId) return;
+          if (!response.ok) throw new Error(data.error || t('could not read that calendar'));
+          year.civil = data;
+        } catch (error) {
+          if (ticket !== year.civilTicket) return;
+          year.civil = { error: error.message };
+        }
+        renderDate();
       }
 
       // ---- the saved weather sheet ----------------------------------------
@@ -1654,7 +1732,16 @@
         const host = node('weather-year-date');
         const date = year.index?.dates?.[year.step];
         if (!host || !date) return;
-        const parts = [`<strong>${escapeHtml(say(date.i18n?.label, date.label))}</strong>`];
+        const civil = year.civil?.dates?.[year.step];
+        // In a culture's calendar its date leads, with its festivals and
+        // the world's own day after it.
+        const parts = civil
+          ? [`<strong>${escapeHtml(civil.long || civil.text)}</strong>`,
+            ...(civil.leap_month ? [escapeHtml(t('leap month'))] : []),
+            ...(civil.festivals || []).map(name => escapeHtml(name)),
+            escapeHtml(say(date.i18n?.label, date.label))]
+          : [`<strong>${escapeHtml(say(date.i18n?.label, date.label))}</strong>`];
+        if (year.civil?.error) parts.push(escapeHtml(year.civil.error));
         if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season)));
         const moon = moonPhaseName(date.moon_phase);
         if (moon) parts.push(escapeHtml(moon));
@@ -2014,6 +2101,12 @@
         });
         listen(node('weather-year-layer'), 'change', changeLayer);
         listen(node('weather-year-steps'), 'change', () => { pause(); load(); });
+        listen(node('weather-year-calendar'), 'change', () => {
+          const input = node('weather-year-calendar-year');
+          if (input) input.value = '';
+          loadCivilDates();
+        });
+        listen(node('weather-year-calendar-year'), 'change', loadCivilDates);
         listen(node('weather-year-step'), 'input', event => {
           pause();
           setStep(event.target?.value ?? node('weather-year-step')?.value);

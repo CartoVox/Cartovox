@@ -110,3 +110,20 @@ def test_a_calendar_saved_from_an_older_copy_is_refused(world):
         cd.update_calendars(world, {"calendar": {**saved, "name": "Mine"}, "base_updated_at": held})
     ok = cd.update_calendars(world, {"calendar": {**saved, "name": "Mine"}, "base_updated_at": held + 60})
     assert ok["calendars"][0]["name"] == "Mine"
+
+
+def test_the_weather_years_days_are_written_in_a_cultures_calendar(earth):
+    # The Weather year's steps count from the spring equinox; in a leap
+    # year of the culture's calendar its leap month is among them.
+    keeper = cd.normalise(lunisolar(), earth)
+    keeper["id"] = "C1"
+    days = [index * earth["year"]["days"] / 12 for index in range(12)]
+    leap = cd.solar_year_dates(keeper, earth, 3, days)
+    assert leap["calendar"] == "C1" and leap["year"] == 3 and leap["leap_month"]["name"] == "Greymoon"
+    assert len(leap["dates"]) == 12 and leap["dates"][0]["day_of_year"] == 0
+    assert any(row.get("leap_month") for row in leap["dates"])
+    assert all(row["year"] in (3, 4) and row["text"] for row in leap["dates"])
+    common = cd.solar_year_dates(keeper, earth, 2, days)
+    assert not any(row.get("leap_month") for row in common["dates"])
+    with pytest.raises(ValueError):
+        cd.solar_year_dates(keeper, earth, 3, [0.0] * (cd.MAX_DATES + 1))

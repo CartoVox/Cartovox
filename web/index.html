@@ -5272,6 +5272,13 @@
                         <option value="24" data-i18n="24 a year">24 a year</option>
                         <option value="48" data-i18n="48 a year">48 a year</option>
                       </select></label>
+                    <label class="weather-year-field"><span data-i18n="Calendar">Calendar</span>
+                      <select id="weather-year-calendar" aria-label="The calendar the dates are written in" data-i18n-attrs="aria-label">
+                        <option value="" data-i18n="World calendar">World calendar</option>
+                      </select></label>
+                    <label id="weather-year-calendar-year-field" class="weather-year-field" hidden><span data-i18n="Year">Year</span>
+                      <input id="weather-year-calendar-year" type="number" step="1"
+                             aria-label="The year in that calendar" data-i18n-attrs="aria-label"></label>
                     <label class="weather-year-toggle"><input id="weather-year-wind"
                         type="checkbox" checked> <span data-i18n="Wind">Wind</span></label>
                     <label class="weather-year-toggle"><input id="weather-year-currents"

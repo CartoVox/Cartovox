@@ -28095,3 +28095,11 @@ glacial scour	Gletscherschliff	raclage glaciaire	erosión glaciar	erosão glacia
 landscape age	Landschaftsalter	âge du paysage	edad del paisaje	idade da paisagem	wiek krajobrazu
 wave wear	Wellenabtrag	usure des vagues	desgaste del oleaje	desgaste das ondas	ścieranie przez fale
 fjord depth	Fjordtiefe	profondeur des fjords	profundidad de los fiordos	profundidade dos fiordes	głębokość fiordów
+World calendar	Weltkalender	Calendrier du monde	Calendario del mundo	Calendário do mundo	Kalendarz świata
+leap month	Schaltmonat	mois intercalaire	mes intercalar	mês intercalar	miesiąc przestępny
+could not read that calendar	dieser Kalender konnte nicht gelesen werden	ce calendrier n’a pas pu être lu	no se pudo leer ese calendario	não foi possível ler esse calendário	nie udało się odczytać tego kalendarza
+The calendar the dates are written in	Der Kalender, in dem die Daten stehen	Le calendrier dans lequel les dates sont écrites	El calendario en el que se escriben las fechas	O calendário em que as datas são escritas	Kalendarz, w którym zapisano daty
+The year in that calendar	Das Jahr in diesem Kalender	L’année dans ce calendrier	El año en ese calendario	O ano nesse calendário	Rok w tym kalendarzu
+Convert at most {count} days at once	Rechne höchstens {count} Tage auf einmal um	Convertissez au plus {count} jours à la fois	Convierte como máximo {count} días a la vez	Converta no máximo {count} dias de uma vez	Przelicz naraz najwyżej {count} dni
+Choose a year within 100,000 years of the era's first	Wähle ein Jahr innerhalb von 100.000 Jahren nach dem ersten der Ära	Choisissez une année à moins de 100 000 ans de la première de l’ère	Elige un año a menos de 100.000 años del primero de la era	Escolha um ano a menos de 100 000 anos do primeiro da era	Wybierz rok w granicach 100 000 lat od pierwszego roku ery
+The year must be a whole number and the days numbers	Das Jahr muss eine ganze Zahl sein und die Tage Zahlen	L’année doit être un nombre entier et les jours des nombres	El año debe ser un número entero y los días, números	O ano tem de ser um número inteiro e os dias, números	Rok musi być liczbą całkowitą, a dni liczbami

@@ -53,7 +53,7 @@ from studio_routes.society import (
     get_town_services, get_town_services_file, get_more_arms, get_more_arms_file, get_trade_flows, get_trade_flows_file,
 )
 from studio_routes.calendars import (
-    get_calendar_calendarium, get_calendar_foundry, get_calendar_sheet, get_calendars,
+    get_calendar_calendarium, get_calendar_dates, get_calendar_foundry, get_calendar_sheet, get_calendars,
     get_campaign_today,
 )
 from studio_routes.living_world import (
@@ -271,6 +271,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     # The cultures' calendars (world/calendar_designer.py) and their exports.
     _world_route("/api/worlds/{world_id}/calendars/sheet", "calendars/sheet", get_calendar_sheet),
+    _world_route("/api/worlds/{world_id}/calendars/dates", "calendars/dates", get_calendar_dates),
     _world_route("/api/worlds/{world_id}/calendars/foundry", "calendars/foundry", get_calendar_foundry),
     _world_route("/api/worlds/{world_id}/calendars/calendarium", "calendars/calendarium",
                  get_calendar_calendarium),
