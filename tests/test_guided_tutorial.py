@@ -354,7 +354,7 @@ def test_the_combat_step_waits_for_a_fight_to_start_on_the_tabletop():
 
 def test_the_tabletop_tells_its_channel_what_it_just_saved():
     source = (WEB / "tabletop.js").read_text(encoding="utf-8")
-    assert "displayBus?.postMessage({...target, action, round: data.state.round || 0})" in source
+    assert "displayBus?.postMessage({...target, action, round: data.state.round || 0, ...extra})" in source
     assert "announceDisplay(command.action)" in source
     for action in ("'initiative'", "'turn'"):
         assert f"{{action: {action}" in source
