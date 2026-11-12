@@ -352,7 +352,10 @@
     if (!unavailable && activeDisabledTooltip && activeDisabledTooltip.control() === control) {
       activeDisabledTooltip.hide();
     }
-    if ('disabled' in control && control.disabled !== unavailable) {
+    // A busy control that holds the keyboard's focus is disabled by its ARIA
+    // state alone (busyControl): the native attribute would drop the focus.
+    if ('disabled' in control && control.disabled !== unavailable
+        && !(unavailable && control.dataset?.busyHeld)) {
       control.disabled = unavailable;
     }
     if (control.getAttribute?.('aria-disabled') !== String(unavailable)) {
@@ -393,6 +396,7 @@
 
   function controlIsDisabled(control) {
     if (!control) return false;
+    if (control.dataset?.busyHeld) return true;
     // Native controls use their actual disabled property as the source of
     // truth. CartoVox mirrors it to aria-disabled, but feature code historically
     // enables controls by clearing `.disabled`; treating the old ARIA mirror
@@ -414,6 +418,57 @@
       }
     });
     return controls;
+  }
+
+  /* Modules that mark their own controls busy disable them (or the fieldset
+     around them), and a disabled control drops the keyboard's focus to the
+     page. The control that had it is remembered, and when it is usable again
+     -- and nothing else has taken the focus meanwhile -- it gets it back.
+     Chromium blurs a control as it is disabled, before the observer hears of
+     it; WebKit blurs it later, so the observer still finds it focused. */
+  function keepFocusThroughDisabling(doc) {
+    let dropped = null;
+    let parked = null;
+    const lost = () => !doc.activeElement || doc.activeElement === doc.body;
+    doc.addEventListener('focusin', () => { parked = null; }, true);
+    doc.addEventListener('focusout', event => {
+      if (event.relatedTarget) return;
+      const node = event.target;
+      dropped = node;
+      // Only the blur of this very task counts: a click on the page's
+      // background must not park a control that is disabled later.
+      setTimeout(() => { if (dropped === node) dropped = null; }, 0);
+    }, true);
+    const keeper = {
+      // The control waiting for its focus back, while it is still in the
+      // page: a panel redrawn meanwhile hands the focus to its twin instead
+      // (shared-helpers.js keepFocus).
+      parked: () => (parked?.isConnected && lost() ? parked : null),
+      park(node) { parked = node; },
+      changed(target) {
+        if (parked && target.contains?.(parked)) {
+          if (!parked.isConnected) { parked = null; return; }
+          if (parked.matches?.(':disabled')) return;
+          const node = parked;
+          parked = null;
+          if (lost()) node.focus?.({ preventScroll: true });
+          return;
+        }
+        const active = doc.activeElement;
+        const candidate = active && active !== doc.body && target.contains?.(active) ? active : dropped;
+        if (candidate && target.contains?.(candidate) && candidate.matches?.(':disabled')) parked = candidate;
+      },
+    };
+    focusKeepers.set(doc, keeper);
+    return keeper;
+  }
+  const focusKeepers = new WeakMap();
+  function parkedFocus(doc) {
+    return doc ? focusKeepers.get(doc)?.parked() || null : null;
+  }
+  // A redrawn control that is still disabled waits for the focus in turn.
+  function parkFocus(doc, node) {
+    if (doc && node) focusKeepers.get(doc)?.park(node);
   }
 
   function setupDisabledExplanations(doc, reasons = {}) {
@@ -477,6 +532,7 @@
     doc.addEventListener('focusout', hide, true);
     doc.defaultView?.addEventListener?.('blur', hide);
     doc.addEventListener('scroll', hide, true);
+    const keeper = keepFocusThroughDisabling(doc);
     const observer = typeof MutationObserver === 'undefined' ? null
       : new MutationObserver(records => {
           records.forEach(record => {
@@ -495,6 +551,7 @@
               return;
             }
             const control = record.target;
+            keeper.changed(control);
             const disabled = controlIsDisabled(control);
             if (disabled) setDisabled(control, true, reasonFor(control, reasons));
             else if (control.dataset?.disabledReason) setDisabled(control, false);
@@ -586,12 +643,43 @@
     return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`;
   }
 
+  /* A natively disabled button gives up the keyboard's focus to the page, so
+     a control that has the focus when its work starts is held instead: it
+     says aria-busy and aria-disabled, keeps the focus, and its presses are
+     swallowed here until the work ends, so it still cannot start the work
+     twice. A control without the focus (a pointer press in WebKit leaves the
+     focus where it was) is disabled natively, as before. */
+  const heldDocuments = new WeakSet();
+  function swallowHeldPresses(doc) {
+    if (!doc?.addEventListener || heldDocuments.has(doc)) return;
+    heldDocuments.add(doc);
+    const swallow = event => {
+      if (!event.target?.closest?.('[data-busy-held]')) return;
+      if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    doc.addEventListener('click', swallow, true);
+    doc.addEventListener('keydown', swallow, true);
+  }
+
+  function holdsFocus(doc, control) {
+    const active = doc?.activeElement;
+    return Boolean(active && active !== doc.body
+      && (active === control || control.contains?.(active)));
+  }
+
   function busyControl(doc, control, working) {
     const saved = {
       nodes: Array.from(control.childNodes),
       disabled: controlIsDisabled(control),
       busy: control.getAttribute('aria-busy'),
     };
+    const held = !saved.disabled && holdsFocus(doc, control);
+    if (held) {
+      swallowHeldPresses(doc);
+      control.dataset.busyHeld = 'true';
+    }
     control.classList.add('is-busy');
     control.setAttribute('aria-busy', 'true');
     // Through setDisabled, so the disabled-reason tooltip says why and the
@@ -627,6 +715,7 @@
         else control.setAttribute('aria-busy', saved.busy);
         if (replaced) control.replaceChildren(...saved.nodes);
         else spinner.remove();
+        if (held) delete control.dataset.busyHeld;
         // Hand the control back as it was; whatever the caller decides next
         // (for instance "nothing left to apply") runs after this. A control
         // that was already disabled is re-disabled natively so its own
@@ -730,6 +819,8 @@
     reasonFor,
     setDisabled,
     controlIsDisabled,
+    parkedFocus,
+    parkFocus,
     explainDisabled,
     setupDisabledExplanations,
     estimateConfidence,

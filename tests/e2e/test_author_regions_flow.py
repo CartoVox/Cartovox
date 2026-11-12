@@ -151,6 +151,9 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
         # has entered its visible waiting state.
         from playwright.sync_api import expect
         expect(draft).to_contain_text("Waiting")
+        # Busy, and unavailable to a second press: natively disabled, or held
+        # by aria-disabled when it kept the keyboard's focus.
+        expect(draft).to_have_attribute("aria-busy", "true")
         expect(draft).to_be_disabled()
         assert page.evaluate("state.isGenerating")
         page.evaluate("state.isGenerating = false")

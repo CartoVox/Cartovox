@@ -196,6 +196,57 @@ states.track(doc, async () => {{
         self.assertEqual(result["after"], ["svg"])
         self.assertEqual(result["word"], "Save")
 
+    def test_a_focused_busy_button_is_held_not_disabled(self):
+        """A natively disabled button drops the keyboard's focus to the page:
+        the one with the focus is held by aria-disabled, its presses are
+        swallowed, and both come off when the work ends."""
+        script = f"""
+const states = require({json.dumps(str(MODULE))});
+const makeNode = (tag, text = '') => {{
+  const attrs = new Map(), classes = new Set();
+  return {{ tag, childNodes: text ? [{{ text }}] : [], dataset: {{}}, disabled: false,
+    get textContent() {{ return this.childNodes.map(node => node.text || node.textContent || '').join(''); }},
+    set textContent(value) {{ this.childNodes = [{{ text: value }}]; }},
+    classList: {{ add: name => classes.add(name), remove: name => classes.delete(name) }},
+    setAttribute(name, value) {{ attrs.set(name, String(value)); }},
+    getAttribute(name) {{ return attrs.has(name) ? attrs.get(name) : null; }},
+    removeAttribute(name) {{ attrs.delete(name); }},
+    replaceChildren(...nodes) {{ this.childNodes = nodes; }},
+    insertBefore(node) {{ this.childNodes.unshift(node); }},
+    contains(node) {{ return node === this; }},
+    closest(selector) {{ return selector === '[data-busy-held]' && this.dataset.busyHeld ? this : null; }},
+    get firstChild() {{ return this.childNodes[0]; }} }};
+}};
+const listeners = {{}};
+const doc = {{ createElement: tag => makeNode(tag), body: null,
+  addEventListener(type, fn) {{ listeners[type] = fn; }} }};
+const focused = makeNode('button', 'Save');
+const other = makeNode('button', 'Apply');
+doc.activeElement = focused;
+const press = target => {{
+  let stopped = false;
+  listeners.click?.({{ type: 'click', target, preventDefault() {{ stopped = true; }},
+    stopImmediatePropagation() {{}} }});
+  return stopped;
+}};
+let during;
+states.track(doc, async () => {{
+  during = {{ disabled: focused.disabled, aria: focused.getAttribute('aria-disabled'),
+    busy: focused.getAttribute('aria-busy'), swallowed: press(focused),
+    other: other.disabled }};
+}}, {{ control: [focused, other], working: 'Saving…' }}).then(() => {{
+  process.stdout.write(JSON.stringify({{ during, after: {{
+    disabled: focused.disabled, aria: focused.getAttribute('aria-disabled'),
+    held: focused.dataset.busyHeld || null, swallowed: press(focused), other: other.disabled }} }}));
+}});
+"""
+        result = json.loads(subprocess.run(["node", "-e", script], check=True,
+                                           capture_output=True, text=True).stdout)
+        self.assertEqual(result["during"], {
+            "disabled": False, "aria": "true", "busy": "true", "swallowed": True, "other": True})
+        self.assertEqual(result["after"], {
+            "disabled": False, "aria": "false", "held": None, "swallowed": False, "other": False})
+
     def test_a_section_hint_explains_its_controls(self):
         result = run_node("""
           const attrs = new Map();

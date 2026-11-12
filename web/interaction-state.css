@@ -123,7 +123,8 @@
 /* Work in progress (InteractionState.track / activity). A busy control keeps
    its place and says it is working; it is not a control that stopped. */
 .is-busy[aria-busy="true"] { cursor: progress; }
-.is-busy[aria-busy="true"]:disabled { opacity: 1; }
+.is-busy[aria-busy="true"]:disabled,
+.is-busy[aria-busy="true"][data-busy-held] { opacity: 1; }
 .busy-spinner {
   display: inline-block;
   flex: none;
