@@ -75,7 +75,10 @@ window.AtlasSceneWorkspace = {init() {
   wrap('scene-transform-guide', 'How to move, resize and rotate', [node('render-transform-help')]);
   const selection = node('render-selection-scale').closest('.render-row');
   wrap('scene-selection-transform', 'Exact selection scale and rotation', [selection]);
-  const navigation = group('scene-connections', 'Scene connections', [node('scene-navigation'), node('scene-context'), node('scene-hotspots'), node('scene-atlas-source')]);
+  // The fog of war (scene-fog.js) is made beside the hotspots and goes with
+  // them: left behind, it ended up inside the hidden preview and could not
+  // be reached until a preview was open.
+  const navigation = group('scene-connections', 'Scene connections', [node('scene-navigation'), node('scene-context'), node('scene-hotspots'), node('scene-fog'), node('scene-atlas-source')]);
   composition.append(navigation);
   node('scene-context').open = false;
   const backupRow = node('scene-backup').parentElement;
