@@ -4,7 +4,7 @@
     {
       "seed": 7,
       "custom": false,
-      "sha256": "ce5dca5ce60d650dea03ff4e21f541d910f9f5e901d3ea9d84ca8d784a24cbaa",
+      "sha256": "152e52e9eb237792d382b27154a44bc19fd99d93abbf1fb32eacc5c3ed2faadb",
       "families": [
         "shen",
         "vahlen",
@@ -17,7 +17,7 @@
     {
       "seed": 7,
       "custom": true,
-      "sha256": "c2b5a2d17c1b43821187c158fe4ec645055f72337d7e5ca0e36172323ce70fdb",
+      "sha256": "14429ff1d5996f26a0c922e1fdffe963d3f74aaef73e38dc3aec9906ec6239bd",
       "families": [
         "tongue:legacy-custom",
         "vahlen",
@@ -30,7 +30,7 @@
     {
       "seed": 13,
       "custom": false,
-      "sha256": "dcf9a7c37e6c8ad675c1710f30b9e9f4803edab6c1cf050ab7d9455b76618c10",
+      "sha256": "304b03193e8260bb8d4eab863939a2e921b5abab28ae8f85a948b417ebc7dd69",
       "families": [
         "qadir",
         "khorash",
@@ -82,7 +82,7 @@
     {
       "seed": 60613,
       "custom": false,
-      "sha256": "855458d58225fb810c01a348466f5e204bebe60b65629e0034a93092ef852946",
+      "sha256": "58db5b10ea61111b2c2f9c1f51495fa307dbdeb9a2741e4160b74139e3f87b7c",
       "families": [
         "vahlen",
         "khorash",
