@@ -316,3 +316,16 @@ def test_a_held_name_keeps_its_screen_pixels_and_its_place_while_the_map_zooms()
     assert all(abs(a - b) <= 0.5 for a, b in zip(result["offset"], result["laidOffset"]))
     assert result["below"]["s"] == pytest.approx(0.5)
     assert result["below"]["w"] == pytest.approx(113)
+
+
+def test_a_map_opened_from_another_keeps_the_view_open_on_it():
+    # Opening a continent from another continent or region map (its
+    # breadcrumb, a card, a saved view) kept the World map's view, not the
+    # one open: from Soils on one continent the next opened on Relief. The
+    # open map's view is kept where the new map draws it; the World map's
+    # hand-off zoom still takes the World map's.
+    source = (ROOT / "web" / "continent-maps.js").read_text(encoding="utf-8")
+    body = source[source.index("async function openSubject("):]
+    body = body[:body.index("open = {")]
+    assert "const kept = open && !subject.handoff && body.views?.some(row => row.id === open.view)" in body
+    assert "const catalogue = kept || continentViewFor(appState().activeLayer, body);" in body

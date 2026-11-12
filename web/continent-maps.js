@@ -1788,7 +1788,12 @@
         if (!subject.home) showPanel();
         return false;
       }
-      const catalogue = continentViewFor(appState().activeLayer, body);
+      // From another continent or region map (its breadcrumb, a card, a
+      // saved view), the view open on it where this map draws it too; else
+      // the World map's.
+      const kept = open && !subject.handoff && body.views?.some(row => row.id === open.view)
+        ? { view: open.view, season: open.season || null, projection: null } : null;
+      const catalogue = kept || continentViewFor(appState().activeLayer, body);
       // The World map's view not on this map, or on it in another
       // projection: no taking over, which would change what is shown.
       if (subject.handoff && (!catalogue || catalogue.projection || body.disc)) {
