@@ -372,6 +372,12 @@ function controls(){
  // A world's place is farmed as its own climate farms it.
  node('city-farming-row').hidden=!!state.worldId;
  node('city-eras').hidden=!open||castle;
+ // Before there is a city the column says what the page is for, not what an empty
+ // inspector and history hold; a world's own place is planned from the form alone.
+ node('city-welcome').hidden=open;
+ node('city-welcome-sizes').hidden=!!state.worldId;
+ for(const id of ['city-tool-section','city-inspector-section','city-history-section'])node(id).hidden=!open;
+ for(const button of node('city-welcome-sizes').children)button.disabled=busy;
 }
 
 function showStats(){
@@ -859,6 +865,15 @@ for(const preset of POPULATION_PRESETS){
  button.title=t('{people} people',{people:number(preset.people)});
  button.addEventListener('click',()=>setPopulation(preset.people));
  node('city-population-presets').append(button);
+}
+// The welcome card's sizes plan a blank city of that size at once.
+for(const preset of POPULATION_PRESETS.filter(p=>p.people<=60000)){
+ const button=document.createElement('button');
+ button.type='button';button.className='city-choice';
+ button.textContent=t(preset.label);
+ button.title=t('{people} people',{people:number(preset.people)});
+ button.addEventListener('click',()=>{setPopulation(preset.people);node('city-new').requestSubmit();});
+ node('city-welcome-sizes').append(button);
 }
 node('city-population-scale').addEventListener('input',()=>{node('city-population').value=String(populationFromSlider(node('city-population-scale').value));});
 node('city-population').addEventListener('input',()=>{node('city-population-scale').value=String(sliderFromPopulation(node('city-population').value));});
