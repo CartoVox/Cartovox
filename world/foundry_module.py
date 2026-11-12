@@ -479,7 +479,9 @@ def build(world_dir):
         names = ('scene.json', 'hotspots.json', 'map_documents')
         stamp = _stamp(folder, names)
         settings = map_documents.read_document(folder, 'composition')['settings']
-        appearance = settings['appearance']
+        # Its doors as the table last left them (world/tabletop.py).
+        from .tabletop import table_doors
+        appearance = table_doors(item['id'], settings['appearance'])
         geojson, extent, grid, lights = scene_features(appearance)
         columns = float(appearance['scene']['columns'])
         pixels = max(20, min(100, 2 * math.ceil(512 / columns)))

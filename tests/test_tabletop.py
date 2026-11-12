@@ -68,6 +68,27 @@ def test_live_sight_obeys_doors_range_and_never_changes_authored_state(library):
     assert inside(middle, short) and not inside(west, short)
 
 
+def test_the_foundry_export_shows_each_door_as_the_table_left_it(library):
+    from world.vtt_export import FOUNDRY_DOORS, foundry_scene, scene_features
+    identifier = house()
+    appearance = docs.read_document(scenes.resolve(identifier), 'composition')['settings']['appearance']
+    doors = table.read(identifier)['doors']
+    assert doors and table.table_doors(identifier, appearance) is appearance  # nothing changed at the table
+    act(identifier, 'door', id=doors[0]['id'], state='locked')
+    if len(doors) > 1:
+        act(identifier, 'door', id=doors[1]['id'], state='secret')
+    played = table.table_doors(identifier, appearance)
+    states = {row['id']: row['door_state'] for row in played['objects'] if row.get('kind') == 'door'}
+    assert states[doors[0]['id']] == 'locked'
+    # The author's scene is never changed.
+    assert all(row.get('door_state', 'closed') != 'locked' for row in appearance['objects'] if row.get('kind') == 'door')
+    geojson, extent, grid, _lights = scene_features(played)
+    walls = [(wall['door'], wall['ds']) for wall in foundry_scene(geojson, grid=grid, extent=extent)['walls'] if wall['door']]
+    assert FOUNDRY_DOORS['locked'] in walls
+    if len(doors) > 1:
+        assert FOUNDRY_DOORS['secret'] in walls
+
+
 def test_floors_documents_undo_and_stale_window_protection(library):
     identifier = scenes.create('Tower')['id']
     initial = table.read(identifier)

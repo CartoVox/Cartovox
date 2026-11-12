@@ -618,6 +618,24 @@ def show_display(identifier, command):
     return dict(display=display(folder, key))
 
 
+def table_doors(identifier, appearance, document='composition'):
+    """A scene's appearance with each door in the state the table last left
+    it (opened, closed, locked or found during play), for an export that
+    carries the table: its Foundry scene shows the doors as they stand."""
+    from .map_objects import DOOR_STATES
+    try:
+        doors = read(identifier, document)['state']['doors']
+    except (ValueError, FileNotFoundError):
+        return appearance
+    if not doors:
+        return appearance
+    result = deepcopy(appearance)
+    for row in result.get('objects') or []:
+        if row.get('kind') == 'door' and doors.get(row.get('id')) in DOOR_STATES:
+            row['door_state'] = doors[row['id']]
+    return result
+
+
 def foundry_pieces(identifier, width, height, grid_px, distance, document='composition'):
     """The table as Foundry VTT documents, in the scene's pixels.
 

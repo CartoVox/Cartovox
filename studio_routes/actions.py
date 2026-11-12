@@ -487,6 +487,11 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             appearance["scene"] = clean_scene(appearance["scene"])
             if kind == "plan":
                 return JsonResponse(scene_plan(appearance))
+            if kind not in ("atlas", "dd2vtt"):
+                # The Foundry scene carries the table, so its doors stand as
+                # the table left them: open, closed, locked or secret.
+                from world.tabletop import table_doors
+                appearance = table_doors(folder.name, appearance)
             geojson, extent, grid, lights = scene_features(appearance)
             name = str(body.get("name") or scene_projects.metadata(folder).get("name") or "scene")
             if kind == "atlas":
