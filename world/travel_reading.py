@@ -190,6 +190,7 @@ def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
     # point halfway along a looping route.
     port_calls = []
     endpoint_ids = {place["id"] for place in (catalog.get("_start"), catalog.get("_end")) if place}
+    path_xyz = grid.xyz[tuple(np.array(path).T)]
     for place in catalog.get("places") or []:
         if place["id"] in endpoint_ids:
             continue
@@ -198,10 +199,8 @@ def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
             continue
         row = int(np.clip(int(place["row"]) // factor, 0, grid.h - 1))
         col = int(int(place["col"]) // factor) % grid.w
-        distances = np.asarray([
-            float(grid.great_circle_km(grid.xyz[row, col], grid.xyz[cell]))
-            for cell in path
-        ])
+        # Pair by pair the same distance as one call each.
+        distances = np.asarray(grid.great_circle_km(grid.xyz[row, col], path_xyz), dtype=float)
         route_index = int(np.argmin(distances))
         if float(distances[route_index]) <= 180.0:
             port_calls.append({
@@ -407,7 +406,12 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
     for place in places or []:
         row = int(np.clip(int(place.get("row", 0)) // factor, 0, h - 1))
         col = int(int(place.get("col", 0)) // factor) % w
-        place_cells.append((place, grid.xyz[row, col]))
+        place_cells.append((place, (row, col)))
+    # Every place against a day's sampled cells at once: the same distance,
+    # pair by pair, as one call each made (a journal of forty days over a
+    # world's towns was half a million calls).
+    place_xyz = (grid.xyz[tuple(np.array([cell for _place, cell in place_cells]).T)][:, None, :]
+                 if place_cells else None)
     entries = []
     previous_realm = int(realm[path[0]]) if realm[path[0]] >= 0 else None
     previous_elev = float(elevation[path[0]])
@@ -474,11 +478,12 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             notes.append(Text("crossed into {realm}", realm=realm_name(realm_now[-1])))
             previous_realm = realm_now[-1]
         passed = []
-        for place, xyz in place_cells:
-            place_distance = min(float(grid.great_circle_km(xyz, grid.xyz[c]))
-                           for c in cells[::max(1, len(cells) // 12)])
-            if place_distance <= 45.0:
-                passed.append(place.get("name") if "name" in place else Text("a settlement"))
+        if place_cells:
+            sampled = grid.xyz[tuple(np.array(cells[::max(1, len(cells) // 12)]).T)][None, :, :]
+            nearest = grid.great_circle_km(place_xyz, sampled).min(axis=1)
+            for (place, _cell), place_distance in zip(place_cells, nearest):
+                if float(place_distance) <= 45.0:
+                    passed.append(place.get("name") if "name" in place else Text("a settlement"))
         if passed:
             notes.append(Text("passed {places}", places=Joined(passed[:2], ", ")))
         country = "water" if mode == "ship" else family(BIOMES[dominant][0] if 0 <= dominant < len(BIOMES) else "")

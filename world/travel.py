@@ -12,13 +12,18 @@ separate owners; this module coordinates one saved or dated journey.
 
 from __future__ import annotations
 
+import copy
 import os
+import threading
+from collections import OrderedDict
+from functools import lru_cache
 from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping
 
 import numpy as np
 
 from .biomes import BIOME_INDEX, BIOME_NAMES
+from .freshness import stat_stamp
 from .manifest import read_json
 from .resources import RESOURCE_NAMES
 from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
@@ -130,13 +135,27 @@ def _to_grid(plane: np.ndarray, shape) -> Any:
                      shape[1] // plane.shape[1], axis=1)
 
 
-def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> SimpleNamespace:
-    """The saved fields every journey on the planet is costed on, for one
-    season: shared by a single journey and the reach map
-    (world/travel_reach.py), so both time the same ground alike."""
-    data_path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(data_path):
-        raise FileNotFoundError("This world has no saved simulation grid")
+#: The season-free saved ground of the last worlds a journey was costed on,
+#: by the files it is read from: a book's Checks solve a journey per claim,
+#: and each read the grid, the saved routes and the slopes afresh (a sixth of
+#: a second on a Quick world). Its arrays are read-only and shared.
+_GROUND: "OrderedDict[tuple, SimpleNamespace]" = OrderedDict()
+_GROUND_KEEP = 1
+_GROUND_LOCK = threading.Lock()
+GROUND_INPUTS = ("world_data.npz", "world_config.json", "transport_source.json",
+                 "world_summary.json", "world_features.geojson")
+
+
+def _saved_ground(world_dir: str, data_path: str) -> SimpleNamespace:
+    """The saved fields every season and year of a journey shares, with the
+    current world's roads and railways on its cells."""
+    key = (os.path.realpath(world_dir),
+           tuple(stat_stamp(os.path.join(world_dir, name)) for name in GROUND_INPUTS))
+    with _GROUND_LOCK:
+        kept = _GROUND.get(key)
+        if kept is not None:
+            _GROUND.move_to_end(key)
+            return kept
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     radius = float(config.get("radius_km") or 6371.0)
     with np.load(data_path, allow_pickle=False) as data:
@@ -144,7 +163,7 @@ def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> Sim
         def field(key, default=0, dtype=None):
             return np.asarray(data[key], dtype=dtype) if key in data else np.full(land.shape, default, dtype=dtype)
         ground = SimpleNamespace(
-            config=config, radius=radius, season=season, land=land,
+            config=config, radius=radius, land=land,
             lakes=np.asarray(data["lake"], dtype=bool) if "lake" in data else np.zeros_like(land),
             elevation=np.asarray(data["elevation"], dtype=float),
             biome=np.asarray(data["biome_id"]),
@@ -159,6 +178,39 @@ def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> Sim
             channel_width=field("channel_width_m", 0., np.float32),
             channel_receiver=field("channel_receiver", -1, np.int64),
         )
+    h, w = land.shape
+    grid = ground.grid = TravelGrid(w, h, radius)
+    ground.road_code, ground.rail_code = _route_layers(world_dir, h, w)
+    elevation = ground.elevation
+    gy = np.gradient(elevation, axis=0)
+    gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
+    dy_m = max(np.pi * radius / h * 1000.0, 1.0)
+    dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
+    ground.slope = np.hypot(gy / dy_m, gx / dx_m)
+    for value in vars(ground).values():
+        if isinstance(value, np.ndarray):
+            value.flags.writeable = False
+    with _GROUND_LOCK:
+        _GROUND[key] = ground
+        while len(_GROUND) > _GROUND_KEEP:
+            _GROUND.popitem(last=False)
+    return ground
+
+
+def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> SimpleNamespace:
+    """The saved fields every journey on the planet is costed on, for one
+    season: shared by a single journey and the reach map
+    (world/travel_reach.py), so both time the same ground alike.
+
+    The arrays are read-only: they are shared by every journey on the
+    world until its files change."""
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved simulation grid")
+    ground = SimpleNamespace(**vars(_saved_ground(world_dir, data_path)))
+    ground.season = season
+    land = ground.land
+    with np.load(data_path, allow_pickle=False) as data:
         # A flyer meets the chosen season's winds where they are saved
         # (on the climate's own coarser grid, so spread to the cells).
         ground.season_wind_u, ground.season_wind_v = ground.wind_u, ground.wind_v
@@ -181,19 +233,11 @@ def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> Sim
         ground.runoff = np.asarray(data[runoff_key] if runoff_key in data else
             data["runoff_annual_mm"] if "runoff_annual_mm" in data else data["precip_annual"])
 
-    h, w = land.shape
-    grid = ground.grid = TravelGrid(w, h, radius)
     if temporal:
+        h, w = land.shape
         ground.realm, _known_realms = temporal.realm_grid(h, w)
-    road_code, rail_code = _route_layers(world_dir, h, w, **({"features": temporal.routes} if temporal else {}))
-    ground.road_code, ground.rail_code = road_code, rail_code
-    ground.roads, ground.rails = road_code >= 0, rail_code >= 0
-    elevation = ground.elevation
-    gy = np.gradient(elevation, axis=0)
-    gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
-    dy_m = max(np.pi * radius / h * 1000.0, 1.0)
-    dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
-    ground.slope = np.hypot(gy / dy_m, gx / dx_m)
+        ground.road_code, ground.rail_code = _route_layers(world_dir, h, w, features=temporal.routes)
+    ground.roads, ground.rails = ground.road_code >= 0, ground.rail_code >= 0
     return ground
 
 
@@ -398,15 +442,77 @@ def departure_day_of_year(world_dir: str, departure_day: Any):
     return (int(day) if day.is_integer() else day), float(year_days)
 
 
+class RoutingContext:
+    """The ground a run of journeys over one current world shares: each
+    season's fields, each mode's going and router, each objective's costs.
+    It holds them for as long as it is kept (a book's Checks keep one for
+    the report), so the world's seasons are not all held between runs."""
+
+    def __init__(self, world_dir: str):
+        self.world_dir = world_dir
+        self.kept: Dict[tuple, Any] = {}
+
+    def _keep(self, key, make):
+        if key not in self.kept:
+            self.kept[key] = make()
+        return self.kept[key]
+
+    def ground(self, season: str) -> SimpleNamespace:
+        return self._keep(("ground", season), lambda: load_ground(self.world_dir, season))
+
+    def surface(self, season: str, mode: str) -> Dict[str, Any]:
+        return self._keep(("surface", season, mode), lambda: mode_surface(self.ground(season), mode))
+
+    def router(self, season: str, mode: str):
+        from .transport_routing import NativeRouter
+        ground = self.ground(season)
+        return self._keep(("router", season, mode), lambda: NativeRouter(
+            self.surface(season, mode)["passable"], ground.radius,
+            diagonal_links=ground.rails if mode == "rail" else None))
+
+    def boundary(self, season: str) -> np.ndarray:
+        # Realms and land are the same in every season.
+        ground = self.ground(season)
+        return self._keep(("boundary",), lambda: _realm_boundary_mask(ground.realm, ground.land))
+
+    def cost(self, season: str, mode: str, profile: str) -> np.ndarray:
+        ground = self.ground(season)
+        return self._keep(("cost", season, mode, profile), lambda: _profile_cost(
+            self.surface(season, mode)["cost"], profile, mode=mode, roads=ground.roads,
+            fantasy=ground.fantasy, temperature=ground.temperature, boundary=self.boundary(season),
+            suitability=ground.suitability, resources=ground.resources, slope=ground.slope))
+
+
+@lru_cache(maxsize=4)
+def _summary_realm_names(path: str, stamp: tuple) -> Dict[str, str]:
+    summary = _load_json(path, {})
+    return dict((summary.get("names") or {}).get("realms") or {})
+
+
+def _realm_names(world_dir: str) -> Dict[str, str]:
+    """The current world's realm names by realm key, read once while the
+    summary stays as it is (it is the largest file a journey reads)."""
+    path = os.path.join(world_dir, "world_summary.json")
+    return dict(_summary_realm_names(os.path.realpath(path), stat_stamp(path)))
+
+
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
                        party_size: int = 4, *, year=None, history_branch="canon",
-                       year_turns=None, departure_day=None, alternatives: bool = True) -> Dict[str, Any]:
+                       year_turns=None, departure_day=None, alternatives: bool = True,
+                       brief: bool = False, context: "RoutingContext | None" = None) -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements.
 
     ``alternatives`` False leaves out the other objectives' routes (an
     itinerary's legs, :func:`solve_itinerary`, need only their own).
+    ``brief`` keeps the journey's measure (its distance, days, years and
+    history) and leaves out the reading of it: the journal, the profile,
+    supplies, stops, the sea plan, the walk to the quays and the
+    alternatives, empty or None. A book's Checks measure a journey per
+    claim and read nothing else. ``context`` (:class:`RoutingContext`)
+    shares the current world's ground between a run of journeys; a dated
+    journey reads its own year's.
 
     ``year`` reads the roads, borders and towns of that year of the world's
     history. ``year_turns`` (pairs of travel days from departure and the
@@ -434,7 +540,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     temporal = HistoricalState(world_dir, year, history_branch) if year is not None else None
     if temporal and temporal.metadata["status"] == "unavailable":
         raise ValueError(temporal.metadata["note"])
-    catalog = travel_places(world_dir, include=(start_id, end_id),
+    # The kept places themselves: only read here, and the two ends are
+    # copied before they are handed on.
+    catalog = travel_places(world_dir, include=(start_id, end_id), _shared=True,
                             **({"year": year, "history_branch": history_branch, "_history": temporal}
                                if year is not None else {}))
     by_id = {row["id"]: row for row in catalog["places"]}
@@ -452,7 +560,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                                 or mode not in end_place["modes"]):
         raise ValueError("A river boat needs a navigable river or a lake beside both places")
 
-    ground = load_ground(world_dir, season, temporal=temporal)
+    # A run of journeys over the current world (a book's Checks) shares
+    # one context's ground, going, routers and costs.
+    run = context if context is not None and temporal is None else None
+    ground = run.ground(season) if run else load_ground(world_dir, season, temporal=temporal)
     config, radius, grid = ground.config, ground.radius, ground.grid
     land, lakes, elevation, biome = ground.land, ground.lakes, ground.elevation, ground.biome
     realm, rivers, resources, fantasy = ground.realm, ground.rivers, ground.resources, ground.fantasy
@@ -469,6 +580,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         for place in catalog["places"]:
             place["row"] = int(np.clip((90 - place["lat"]) / 180 * h0, 0, h0 - 1))
             place["col"] = int(((place["lon"] + 180) / 360 * w0) % w0)
+    # The ends are handed back in the answer; the places are kept.
+    start_place, end_place = copy.deepcopy(start_place), copy.deepcopy(end_place)
     if mode == "rail" and not rails.any():
         raise ValueError("No railway is established in this historical year" if temporal else
                          "This world has no railway; draw one with the Road tool")
@@ -476,7 +589,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     def overland_cost(gait):
         return _overland_cost(ground, gait)
 
-    surface = mode_surface(ground, mode)
+    surface = run.surface(season, mode) if run else mode_surface(ground, mode)
     passable, cell_cost = surface["passable"], surface["cost"]
     edge_factor, min_factor = surface["edge_factor"], surface["min_factor"]
 
@@ -489,7 +602,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     start, goal = endpoint(start_place), endpoint(end_place)
     from .transport_routing import NativeRouter
-    router = NativeRouter(passable, radius, diagonal_links=rails if mode == "rail" else None)
+    router = (run.router(season, mode) if run else
+              NativeRouter(passable, radius, diagonal_links=rails if mode == "rail" else None))
     endpoint_access = []
     approaches = None
     if mode == "ship":
@@ -518,11 +632,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
         # This is a geographic coastal zone, not a visibility/shelter claim.
         land_share = np.isfinite(coast_distance)
-    boundary = _realm_boundary_mask(realm, land)
-    selected_cost = _profile_cost(
+    boundary = run.boundary(season) if run else _realm_boundary_mask(realm, land)
+    selected_cost = (run.cost(season, mode, profile) if run else _profile_cost(
         cell_cost, profile, mode=mode, roads=roads, fantasy=fantasy,
         temperature=temperature, boundary=boundary,
-        suitability=suitability, resources=resources, slope=slope)
+        suitability=suitability, resources=resources, slope=slope))
     path, routing_score = _astar(
         passable, selected_cost, grid, start, goal,
         current_u=current_u if mode == "ship" else None,
@@ -641,7 +755,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     # a flyer passes over them and a boat keeps to the water.
     grounded = mode not in {"ship", "riverboat"} and not flying
     door_to_door = None
-    if approaches:
+    if approaches and not brief:
         door_to_door = _door_to_door(
             grid, approaches, ground_router, overland_cost(APPROACH_WALK),
             profile=profile, roads=roads, fantasy=fantasy,
@@ -672,8 +786,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         realm_sequence = [value for index, value in enumerate(realm_sequence)
                           if not index or realm_sequence[index - 1] != value]
     border_crossings = max(0, len(realm_sequence) - 1)
-    summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
-    realm_names = (summary.get("names") or {}).get("realms") or {}
+    realm_names = {} if temporal else _realm_names(world_dir)
     realm_name = lambda value: str(temporal.realm_names.get(int(value), "Unknown realm") if temporal else
                                   realm_names.get(f"C{int(value) + 1}") or f"Realm {int(value) + 1}")
     if year_names is not None:
@@ -717,21 +830,23 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     # A flyer reads the ground beneath as the sea's face over water.
     beneath = np.maximum(elevation, 0.) if flying else elevation
     elevation_profile = (_elevation_profile(grid, path, beneath)
-                         if mode != "ship" else None)
-    current_effect = _current_advantage(path, current_u, current_v, mode, w, grid=grid, cell_cost=cell_cost)
-    wind_effect = (_flight_wind(path, edge_days, edge_factor, ground.season_wind_u,
+                         if mode != "ship" and not brief else None)
+    current_effect = (None if brief else
+                      _current_advantage(path, current_u, current_v, mode, w, grid=grid, cell_cost=cell_cost))
+    wind_effect = (None if brief else
+                   _flight_wind(path, edge_days, edge_factor, ground.season_wind_u,
                                 ground.season_wind_v, w, grid)
                    if flying else _wind_advantage(path, wind_u, wind_v, mode, w, grid=grid))
     supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff,
                              config.get("biome_vocabulary") or "terran",
                              railways=rails if mode == 'rail' else None, edge_days=edge_days,
                              land=land)
-                if mode != "ship" else None)
+                if mode != "ship" and not brief else None)
     nautical_catalog = {**catalog, "_start": start_place, "_end": end_place}
     nautical = (_nautical_plan(
         path, grid, land_share, temperature, fantasy, wind_u, wind_v,
         nautical_catalog, factor, party_size, days, distance_km, edge_days=edge_days)
-        if mode == "ship" else None)
+        if mode == "ship" and not brief else None)
     if nautical:
         nautical["coastal_buffer_km"] = round(coastal_reach, 1)
         hazards = nautical["hazards"]
@@ -766,19 +881,22 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     route_sample = path[::max(1, len(path) // 120)]
     market_stops = []
-    for place in catalog["places"]:
-        if place["id"] in {start_id, end_id}:
-            continue
-        row = int(np.clip(int(place["row"]) // factor, 0, h - 1))
-        col = int(int(place["col"]) // factor) % w
-        distance = min(float(grid.great_circle_km(grid.xyz[row, col], grid.xyz[cell]))
-                       for cell in route_sample)
-        if distance <= 180.0:
-            market_stops.append({
-                "id": place["id"], "name": place["name"],
-                "realm": place.get("realm"), "distance_from_route_km": round(distance),
-                "port": bool(place.get("port")),
-            })
+    others = [] if brief else [place for place in catalog["places"] if place["id"] not in {start_id, end_id}]
+    if others:
+        # Every town against the sampled route at once, pair by pair the
+        # same distance as one call each.
+        rows = np.clip(np.array([int(place["row"]) for place in others]) // factor, 0, h - 1)
+        cols = (np.array([int(place["col"]) for place in others]) // factor) % w
+        sampled = grid.xyz[tuple(np.array(route_sample).T)][None, :, :]
+        nearest = grid.great_circle_km(grid.xyz[rows, cols][:, None, :], sampled).min(axis=1)
+        for place, distance in zip(others, nearest):
+            distance = float(distance)
+            if distance <= 180.0:
+                market_stops.append({
+                    "id": place["id"], "name": place["name"],
+                    "realm": place.get("realm"), "distance_from_route_km": round(distance),
+                    "port": bool(place.get("port")),
+                })
     market_stops.sort(key=lambda row: (row["distance_from_route_km"], row["name"]))
 
     toll_factor = _land(mode)["toll"] if mode in LAND_COSTS else 5.0
@@ -795,7 +913,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     }
 
     coordinates = _display_coordinates(grid, path)
-    journal = _journal(
+    journal = [] if brief else _journal(
         path, grid, mode=mode, days=days, biome=biome, elevation=beneath,
         rivers=rivers if grounded else np.zeros_like(rivers),
         realm=realm, roads=roads if grounded else np.zeros_like(roads), runoff=runoff, land=land,
@@ -807,7 +925,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         edge_days=edge_days,
         coastal_zone=land_share if mode == "ship" else None, fantasy=fantasy)
     primary_cells = set(path)
-    other_profiles = PROFILES if alternatives else ()
+    other_profiles = PROFILES if alternatives and not brief else ()
     alternatives = []
     for alternate_profile in other_profiles:
         if alternate_profile == profile:

@@ -7,7 +7,7 @@ from typing import Any
 
 from .. import gazetteer as gz
 from world.travel_settings import MODES
-from world.travel import solve_travel_route
+from world.travel import RoutingContext, solve_travel_route
 from .check_coverage import error_message
 from .continuity_checks import finding, route_between
 from .scenes import journey_settings
@@ -92,6 +92,8 @@ class RouteReader:
         self.world_dir = world_dir
         self.world = world or gz._World(world_dir)
         self.cache = {}
+        # One routing context for every journey the report measures.
+        self.context = RoutingContext(world_dir)
 
     def season(self, day):
         from ..calendar import date_for_day
@@ -134,7 +136,7 @@ class RouteReader:
             try:
                 result = solve_travel_route(self.world_dir, params['from'], params['to'], mode=mode,
                     season=params['season'], profile=params['profile'], party_size=params['party_size'],
-                    **({'year': historical_year, 'history_branch': branch,
+                    brief=True, context=self.context, **({'year': historical_year, 'history_branch': branch,
                         'year_turns': params.get('year_turns')} if historical_year is not None else
                        {'history_branch': branch} if branch != 'canon' else {}))
                 self.cache[key] = {'status': 'available', 'params': params, 'result': result}

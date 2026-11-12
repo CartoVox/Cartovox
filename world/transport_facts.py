@@ -9,13 +9,16 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
 
 from .feature_routes import ROUTE_LISTS, drawn_road_name
+from .freshness import stat_stamp
 from .manifest import load_json
 from .measurements import route_length_km
+from .read_cache import ReadCache
 
 VERSION = 1
 
@@ -218,12 +221,32 @@ def is_transport_feature(row) -> bool:
         "LineString", "MultiLineString")
 
 
+#: The saved routes of the last worlds read, by the files they come from: a
+#: book's Checks, the Travel tab and the Compendium each ask for them per
+#: journey or page, and validating and drawing them is a tenth of a second on
+#: a Quick world. Each caller gets its own copy.
+_FEATURES = ReadCache(64 * 1024 * 1024, max_entries=4)
+FEATURE_INPUTS = ("transport_source.json", "world_config.json", "world_summary.json",
+                  "world_features.geojson")
+
+
 def saved_transport_features(world_dir) -> list[dict]:
     """Prefer validated native routes; optional exports are a legacy fallback.
 
     A present empty source means no routes. A damaged source is an error, never
     permission to revive a different network from an older export.
     """
+    key = (os.path.realpath(world_dir),
+           tuple(stat_stamp(os.path.join(world_dir, name)) for name in FEATURE_INPUTS))
+    kept = _FEATURES.get(key)
+    if kept is not None:
+        return kept
+    features = _saved_transport_features(world_dir)
+    _FEATURES.put(key, features)
+    return features
+
+
+def _saved_transport_features(world_dir) -> list[dict]:
     root = Path(world_dir)
 
     def optional(name):

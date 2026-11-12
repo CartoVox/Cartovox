@@ -45,6 +45,16 @@ class ReadCache:
             value = row[0]
         return copy.deepcopy(value)
 
+    def peek(self, key):
+        """The kept value itself, not a copy: for a caller that only reads
+        it and copies whatever it hands on."""
+        with self.lock:
+            row = self.entries.get(key)
+            if row is None:
+                return None
+            self.entries.move_to_end(key)
+            return row[0]
+
     def put(self, key, value):
         size = bounded_size(value, self.max_bytes)
         if size > self.max_bytes:
