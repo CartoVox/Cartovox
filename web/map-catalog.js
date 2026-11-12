@@ -724,8 +724,9 @@
               : 'Open a saved, rerenderable map before choosing drawing detail.');
         }
         if (elements.mapDetailControl) {
-          elements.mapDetailControl.title =
-            t('Open a saved world to choose map detail.');
+          const hint = t('Open a saved world to choose map detail.');
+          const control = elements.mapDetailControl;
+          if (control.getAttribute?.('data-tip') !== hint && control.title !== hint) control.title = hint;
         }
         context.renderMapLayerLegend?.(null);
         if (elements.activeMapImg && state.activeWorldId) {

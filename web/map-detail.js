@@ -385,16 +385,20 @@
         interactionState?.setDisabled?.(
           select, !mapCapability && !tiled, unavailableCopy(view));
         if (elements.mapDetailControl) {
-          elements.mapDetailControl.title = !mapCapability
-            ? unavailableCopy(view)
-            : mapCapability.mode === 'sheet_redraw'
-              ? t('2x to 4x redraw this sheet from the saved world')
-              : t('Drawing density; filters stay as they are');
-          if (view?.resolution?.tiles?.terrain) {
-            elements.mapDetailControl.title = t('Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.');
-          } else if (tiled) {
-            elements.mapDetailControl.title = t('Auto draws the visible map for your screen at every zoom. Original shows the saved drawing.');
-          }
+          const hint = view?.resolution?.tiles?.terrain
+            ? t('Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. Detail preview adds new terrain explicitly.')
+            : tiled
+              ? t('Auto draws the visible map for your screen at every zoom. Original shows the saved drawing.')
+              : !mapCapability
+                ? unavailableCopy(view)
+                : mapCapability.mode === 'sheet_redraw'
+                  ? t('2x to 4x redraw this sheet from the saved world')
+                  : t('Drawing density; filters stay as they are');
+          /* Written once and only when it changes: ui-hints moves a title
+             into data-tip, and writing two titles in a row on every sync
+             flipped the tip back and forth about 45 times a second. */
+          const control = elements.mapDetailControl;
+          if (control.getAttribute?.('data-tip') !== hint && control.title !== hint) control.title = hint;
         }
         if (!state.mapDetailPending && !mapCapability && !tiled) setStatus('');
         const refine = node('map-refine-region');
