@@ -14,6 +14,7 @@
  * carry a lead or copper dome at the end of their nave; market stalls a striped awning.
  */
 import {MATERIALS,LAYERS,hash32,rgba,darker,mix,lightOf} from './cartovox-city-art-styles.js';
+import {farmingFor} from './cartovox-city-art-vegetation.js';
 
 const NONE=0xffffffff;
 
@@ -70,12 +71,24 @@ function battlements(ring,merlons,walks){
  }
 }
 
-/** The climate a recipe describes: 'hot', 'cold' or 'temperate'. */
+/**
+ * The climate a recipe's roofs are built for, read from the same climate its country is
+ * farmed in (cartovox-city-art-vegetation.js farmingFor), so a town's roofs and fields
+ * agree: 'hot' (the desert, and anywhere 22 degrees or warmer), 'tropical', 'warm' (the
+ * vineyards' and olive groves' country), 'cold' (the tundra, a year's mean of 5 degrees
+ * or under, high mountains) or 'temperate'. Before, a mountain fortress farmed as cold
+ * country was roofed in tile, a town among olive groves in slate and thatch, and a
+ * tropical town in a desert's tile and plaster with no thatch.
+ */
 export function climateOf(recipe){
- const b=recipe?.settlement||{},t=Number(b.temperature);
- if(['desert','tropical','steppe'].includes(b.biome)||t>=22)return b.biome==='steppe'&&!(t>=22)?'temperate':'hot';
- if(b.biome==='tundra'||t<=3)return 'cold';
- return 'temperate';
+ const t=Number(recipe?.settlement?.temperature);
+ switch(farmingFor({recipe})){
+  case 'desert':return 'hot';
+  case 'tropical':return 'tropical';
+  case 'cold':return 'cold';
+  case 'mediterranean':return t>=22?'hot':'warm';
+  default:return t>=22?'hot':'temperate';
+ }
 }
 
 /** Material weights by ward in a temperate place: [tile, slate, thatch, shingle]. */
@@ -123,7 +136,11 @@ export function chunkMaterials(chunk,ctx){
   const w=[...(WARD_WEIGHTS[ward]||WARD_WEIGHTS.residential)];
   if(r<.35){w[1]+=w[2]*.8;w[2]*=.2;}
   else if(r>.75&&t.storeys[i]<=1){w[2]+=w[0]*.4;w[0]*=.6;}
-  if(ctx.climate==='cold'){w[1]+=w[0]*.5;w[3]+=w[0]*.3;w[0]*=.2;}
+  // Cold country roofs in slate and shingle that bear the snow; warm country in tile,
+  // the olive and vine country's; the tropics in tile at the core and thatch round it.
+  if(ctx.climate==='cold'){w[1]+=w[0]*.5;w[3]+=w[0]*.3+w[2]*.5;w[0]*=.2;w[2]*=.5;}
+  else if(ctx.climate==='warm'){w[0]+=w[1]*.7+w[2]*.8+w[3]*.6;w[1]*=.3;w[2]*=.2;w[3]*=.4;}
+  else if(ctx.climate==='tropical'){w[0]+=w[1]+w[3]*.7;w[2]*=1.5;w[1]=0;w[3]*=.3;}
   out[i]=index(['tile','slate','thatch','shingle'][pickWeighted(w,u)]);
  }
  return out;

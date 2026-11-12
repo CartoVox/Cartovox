@@ -421,6 +421,8 @@ function codeFor(chunk,key,value){
    or a castle keeps its own. Before, a desert city of 20,000 was gabled in tile like a
    town in the rain. */
 export function roofFor(recipe){
+ // The desert biome is the desert farming reads too (cartovox-city-art-vegetation.js
+ // farmingFor), so the flat roofs and the palm gardens come together.
  if(recipe?.settlement?.biome!=='desert')return null;
  return b=>b.church||b.castle||b.abbey||b.kind==='stall'?b.roof||'gable':'flat';
 }

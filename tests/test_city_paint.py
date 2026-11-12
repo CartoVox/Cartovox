@@ -121,7 +121,13 @@ const temperate=count({climate:'temperate',core:[0,0],reach:600});
 const again=count({climate:'temperate',core:[0,0],reach:600});
 const hot=count({climate:'hot',core:[0,0],reach:600}),cold=count({climate:'cold',core:[0,0],reach:600});
 const churches=[...chunk.buildings.kind].filter(k=>chunk.enums['buildings.kind'][k]==='church').length;
-out({temperate,again,hot,cold,churches,climates:[roofs.climateOf({settlement:{biome:'desert'}}),roofs.climateOf({settlement:{temperature:-4}}),roofs.climateOf({settlement:{}})]});
+const warm=count({climate:'warm',core:[0,0],reach:600}),tropical=count({climate:'tropical',core:[0,0],reach:600});
+// One climate reading for the roofs and the fields: a mountain fortress at 1,800 m and
+// 4 degrees, farmed as cold country, was roofed in tile.
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const places=[{biome:'desert'},{temperature:-4},{},{elevation:1800,temperature:4},{temperature:5},{elevation:1800,temperature:14},{temperature:18},{biome:'tropical',temperature:26},{temperature:24}];
+const climates=places.map(s=>roofs.climateOf({settlement:s})),farming=places.map(s=>veg.farmingFor({recipe:{settlement:s}}));
+out({temperate,again,hot,cold,warm,tropical,churches,climates,farming});
 """)
     t, hot, cold = result['temperate'], result['hot'], result['cold']
     assert t == result['again']
@@ -129,7 +135,12 @@ out({temperate,again,hot,cold,churches,climates:[roofs.climateOf({settlement:{bi
     assert hot.get('thatch', 0) == 0 and hot.get('tile', 0) > t.get('tile', 0)
     assert cold.get('slate', 0) > t.get('slate', 0)
     assert t.get('lead', 0) + t.get('copper', 0) >= result['churches']
-    assert result['climates'] == ['hot', 'cold', 'temperate']
+    assert result['climates'] == ['hot', 'cold', 'temperate', 'cold', 'cold', 'temperate', 'warm', 'tropical', 'hot']
+    assert [c == 'cold' for c in result['climates']] == [f == 'cold' for f in result['farming']]
+    warm, tropical = result['warm'], result['tropical']
+    assert warm.get('tile', 0) > t.get('tile', 0) and warm.get('thatch', 0) < t.get('thatch', 0)
+    assert tropical.get('thatch', 0) > t.get('thatch', 0) and tropical.get('slate', 0) == 0
+    assert cold.get('thatch', 0) < t.get('thatch', 0)
 
 
 def test_labels_never_overlap_at_any_zoom():

@@ -463,12 +463,25 @@ export function farmingFor(header){
  if(biome==='desert')return 'desert';
  if(biome==='tundra')return 'cold';
  if(biome==='steppe')return 'steppe';
- // A mountain place, as cold as a tundra's edge or high above the plough's line, is
- // grazed round a few small fields: a fortress at 1,800 m and 4 degrees was farmed in
- // a lowland's strips and orchards to the sheet's edge.
- if(Number.isFinite(t)&&t<=5||Number(s.elevation)>=1600&&!(t>=12))return 'cold';
+ if(coldPlace(s))return 'cold';
  if(Number.isFinite(t)&&t>=15)return 'mediterranean';
  return 'temperate';
+}
+
+/* A year's mean temperature (degrees) at or under which a place is cold country, and the
+   height (metres) above which it is unless it is warm (12 degrees or more). */
+const COLD_MEAN_C=5,COLD_HEIGHT_M=1600,WARM_MEAN_C=12;
+/**
+ * Whether a settlement (recipe.settlement) stands in cold country: as cold as a tundra's
+ * edge, or high in the mountains above the plough's line. One reading for its farming
+ * (rough grazing round a few small fields) and its roofs (slate and shingle): a fortress
+ * at 1,800 m and 4 degrees was farmed in a lowland's strips and orchards to the sheet's
+ * edge, and then, farmed as a cold place, still roofed in tile (the roofs went cold only
+ * at 3 degrees).
+ */
+export function coldPlace(s){
+ const t=Number(s?.temperature);
+ return s?.biome==='tundra'||Number.isFinite(t)&&t<=COLD_MEAN_C||Number(s?.elevation)>=COLD_HEIGHT_M&&!(t>=WARM_MEAN_C);
 }
 
 /* A field's use under a farming other than the temperate one, from a draw `u` of its own. */
