@@ -1835,6 +1835,23 @@ This note grows as the work lands.
   pole used to stay blurry.
 - Where two pieces of finer ground meet, their heights match more closely
   and fewer small rivers stop at the join.
+- Zooming and panning continent and region maps is smooth: names, rivers,
+  borders and roads glide with the map while it moves and are laid out
+  afresh the moment it rests, and the Planet panel is only redrawn when it
+  actually changes, so it no longer slows the map beside it.
+- Zoomed far into a continent or region map, coastlines and lake shores are
+  no longer drawn along the map's square cells: they wander naturally below
+  the cell, with small bays and headlands, and the land, the sea and the
+  coastline drawn over them always agree. Every place keeps the side of the
+  shore it is on, and narrow spits and channels stay whole.
+- When zooming in on the World map carries on into a built continent's map,
+  the continent's map now arrives laid into the World map's shape, so places
+  far from the equator no longer shift as it fades in, and it then settles
+  gently into its own projection. The continent's map is read ahead while
+  you zoom, so the change-over no longer pauses to load it.
+- Zooming in on the World map now hands over to a built continent's map just
+  where the World map stops getting any sharper there, and a small chip says
+  "Showing the … continent map" with a World map button to go back.
 
 ## Writing, lore and history
 
