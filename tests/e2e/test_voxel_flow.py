@@ -241,10 +241,11 @@ def test_surface_switches_release_gpu_resources_and_preserve_detail(atlas_page):
             expect(page.locator('#voxel-detail')).to_have_value('2048')
             assert not page.locator('#voxel-detail option[value="2048"]').evaluate('(option) => option.disabled')
     # Every old scene is disposed. What remains: the current surface colour,
-    # the shadow map's colour and depth, and three.js's own 16x16 lighting
-    # lookup (one per renderer, shared by every lit material, never freed).
+    # the sky behind a landscape (747601269), the shadow map's colour and
+    # depth, and three.js's own 16x16 lighting lookup (one per renderer,
+    # shared by every lit material, never freed).
     assert page.evaluate('terrainTestRenderer.info.memory.geometries') <= 5
-    assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 4
+    assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 5
     page.locator('#voxel-close').click()
     assert page.evaluate('terrainTestRenderer.info.memory.geometries') == 0
     assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 1
