@@ -737,6 +737,19 @@ SHEET_SEA_PX = 80
 _SHEETS: Dict[str, Dict[str, Any]] = {}
 
 
+def stamp_catalog() -> Dict[str, Any]:
+    """The painting tools' stamps, defaults and limits, without the sheet.
+
+    Render Studio's catalogue carries this. The editor asks for the sheet of
+    the look it paints in (``GET /api/render-studio?painting_look=``) the
+    first time a stamp is shown, so opening Render Studio no longer waits
+    some five seconds while every stamp is painted in a look it may not use.
+    """
+    return {"stamps": list(STAMPS), "defaults": STAMP_DEFAULTS, "look": None, "stamp_style": "drawn",
+            "limits": {"strokes": MAX_STROKES, "stroke_points": MAX_STROKE_POINTS,
+                       "points": MAX_POINTS, "dabs": MAX_DABS, "stamps": MAX_STAMPS}}
+
+
 def stamp_sheet(map_style: Optional[str] = None, custom_ramp=None, stamp_style: Optional[str] = None) -> Dict[str, Any]:
     """Every painting stamp as a small PNG, for the editor's live preview.
 

@@ -176,13 +176,18 @@ def test_browser_accepts_what_the_server_keeps():
 
 
 def test_catalogue_carries_every_stamp_for_the_editor():
-    sheet = rs.catalog()["painting"]
-    assert sheet["stamps"] == list(painting.STAMPS)
-    assert "art" in sheet["stamps"]  # the author's own artwork: drawn from the sheet's assets, not the sheet
+    tools = rs.catalog()["painting"]
+    assert tools["stamps"] == list(painting.STAMPS)
+    assert "art" in tools["stamps"]  # the author's own artwork: drawn from the sheet's assets, not the sheet
+    assert set(tools["defaults"]) == set(painting.STAMPS)
+    # The pictures are the look's sheet, asked for when a stamp is first
+    # shown: painting them all held up Render Studio's opening by seconds.
+    assert "sprites" not in tools
+    sheet = painting.stamp_sheet()
+    assert {key: sheet[key] for key in tools} == tools
     for key in ["hill", "volcano", *painting.TREE_STAMPS, *(f"mountain-{snow}" for snow in range(4))]:
         assert len(sheet["sprites"][key]) == 4
         assert sheet["sprites"][key][0]["src"].startswith("data:image/png;base64,")
-    assert set(sheet["defaults"]) == set(painting.STAMPS)
 
 
 def test_painted_sheet_renders_through_the_objects_layer(world, tmp_path):

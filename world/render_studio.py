@@ -3982,7 +3982,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "lighting_defaults": map_lighting.DEFAULT,
         "scene_sun_defaults": scene_height.DEFAULT,
         "scene_sun_qualities": sorted(scene_height.MAX_SHADOW_STEPS),
-        "painting": map_painting.stamp_sheet(),
+        "painting": map_painting.stamp_catalog(),
         "art_directions": list(cartography.ART_DIRECTIONS),
         "showcase_briefs": list(cartography.SHOWCASE_BRIEFS),
         "showcase_correction_areas": list(cartography.SHOWCASE_CORRECTION_AREAS),
