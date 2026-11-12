@@ -292,6 +292,8 @@ export function autoPattern(type,d,eras){
  */
 export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null,relief=null}){
  const {cols}=grid,cellM2=grid.cell*grid.cell;
+ const crossroads=Math.max(0,Math.min(.3,Number(recipe?.worldContext?.crossroads?.growth)||0));
+ const landings=crossroads?(net.bridges||[]).flatMap(b=>[b.a,b.b]):[];
  const barrier=new Uint8Array(grid.n);
  for(const line of net.lines)if(line.kind!=='bridge')rasterLine(grid,line.points,line.width,i=>{barrier[i]=1;});
  const label=new Int32Array(grid.n).fill(-1);
@@ -420,6 +422,10 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true});
   d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
+  // A city where the world's highways meet or cross its river (world/settlement_context.py
+  // crossroads_growth) is built up the more at the meeting: its centre's districts and
+  // those at the high roads' bridges hold that share more people for their ground.
+  if(crossroads&&!Number.isFinite(over.density)&&(d.hasCentre||landings.some(p=>r.cells.some(i=>{const q=cellCentre(grid,i);return Det.hypot(q[0]-p[0],q[1]-p[1])<grid.cell*3;}))))d.density*=1+crossroads;
   d.locked=!!over.locked;
   if(Number.isInteger(over.seed))d.seed=over.seed>>>0;
   if(over.name)d.name=String(over.name).slice(0,80);

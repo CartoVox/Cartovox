@@ -854,9 +854,11 @@ async function describePlace(){
   if(!response.ok)throw Error(answer.error||response.status);
   if(node('city-place').value!==id)return;
   const place=answer.settlement||{},evidence=answer.context?.evidence||{};
-  const people=Number(answer.recipe?.settlement?.population||place.population||0);
+  const people=Number(answer.recipe?.settlement?.population||place.population||0),world=Number(place.population||0);
   about.textContent=t('{name}: {people} people, {biome}, {height} m above the sea.',{name:place.name||id,
-   people:number(people),biome:t(String(evidence.biome||'')),height:number(Math.round(Number(evidence.elevation)||0))});
+   people:number(world||people),biome:t(String(evidence.biome||'')),height:number(Math.round(Number(evidence.elevation)||0))});
+  // A town where the world's highways meet is planned larger than the World map's figure.
+  if(world&&people>world)about.textContent+=' '+t('Planned for {people} people: the world’s roads meet there.',{people:number(people)});
   placeForm={name:place.name||'',people};
   followPlace();
  }catch(error){about.textContent=t('This place could not be read: {error}',{error:error.message||String(error)});}

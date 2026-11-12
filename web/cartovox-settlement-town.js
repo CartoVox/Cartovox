@@ -205,7 +205,8 @@ function attempt(archetype,radius,seed,context){
  const wards=context.wards;
  // How built-up the middle of the town is: a village keeps its gardens, a town's core is
  // built up in continuous rows, a city's more so (cartovox-settlement-lots.js).
- const dense=context.population>=5000?1:context.population>=1500?.8:context.population>1000?.55:.25;
+ // A town at a crossroads is built up the more, as its trade drew people to its market.
+ const dense=Math.min(1,(context.population>=5000?1:context.population>=1500?.8:context.population>1000?.55:.25)+context.crossroads);
  const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense,village:context.village,hamlet:context.hamlet}));
  // A church's length from the place it serves: a chapel of twenty metres in a hamlet, a
  // parish church of forty in a market town, a great church of a hundred in a capital.
@@ -256,8 +257,11 @@ function fieldShore(water,reach){
 export function planTown(recipe,options={}){
  const b=recipe.settlement||{};
  const village=villagePlan(recipe),hamlet=hamletPlan(recipe);
- // A hamlet's homes are farmsteads, each a household of its family and its hands.
- const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(hamlet?FARMSTEAD_PEOPLE:village?4:8))));
+ // A hamlet's homes are farmsteads, each a household of its family and its hands. A
+ // town where the world's highways meet (crossroads, below) houses more to a plot: its
+ // trade drew people faster than its ground was let.
+ const crossroads=Math.max(0,Math.min(.3,Number(recipe.worldContext?.crossroads?.growth)||0));
+ const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(hamlet?FARMSTEAD_PEOPLE:village?4:8*(1+crossroads/2)))));
  const seed=recipe.seed>>>0;
  const s=streams(seed);
  let archetype=options.archetype||chooseArchetype(recipe,s.stream('plan.archetype'));
@@ -298,6 +302,9 @@ export function planTown(recipe,options={}){
   // A village's houses are cottages, each detached in its garden (tunedWards).
   wards:tunedWards(plan,{village}),
   village,hamlet,
+  // A town where the world's highways meet or cross its river (world/settlement_context.py
+  // crossroads_growth): grown by that share, and built up the more for it.
+  crossroads,
   slumShare:plan.slumShare,
   districts:plan.districts||[],
   // The regional tilt and, under a hilltop town, its hill; the valley sides (at most

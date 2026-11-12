@@ -452,6 +452,55 @@ def _neighbour_roads(rows, site, lat, lon, radius, existing, want=3, grid=None):
 # The block planner's own plans (web/cartovox-settlement-plan.js ARCHETYPES), weighted
 # by what the world says of the site. The first of each pair is the footprint bias the
 # form offers beside it; the second is the plan itself.
+#: How much a town grows for each trunk road past the two of a through road (a spur road
+#: counts half), for its river crossing, and at most, as a share of its people.
+JUNCTION_GROWTH = 0.08
+CROSSING_GROWTH = 0.10
+CROSSROADS_MAX = 0.30
+
+
+def crossroads_growth(roads, surface, river):
+    """How much larger the city builder plans a town where the world's highways meet.
+
+    A market drew trade, and with it people, where roads crossed and where a road crossed
+    a river. The World map's own sizes (world/settlement_population.py) read the ground
+    that feeds a place and its port or river trade, not the roads, which are routed after
+    the places stand. The town's plan takes the roads in: every trunk road past a through
+    road's two (a spur road half one) adds :data:`JUNCTION_GROWTH`, and a world road on
+    each bank of its river (the town is its bridge) :data:`CROSSING_GROWTH`, up to
+    :data:`CROSSROADS_MAX`. The World map's figure is left as it is.
+    """
+    from .route_kinds import rank_of
+    weights = {'trunk': 1.0, 'spur': .5}
+    seen, weight = [], 0.0
+    for road in roads or []:
+        bearing = _number(road.get('bearing_deg'))
+        if bearing is None:
+            continue
+        # Two roads leaving within 40 degrees of each other are one road out.
+        if any(abs((bearing - other + 180) % 360 - 180) < 40 for other in seen):
+            continue
+        seen.append(bearing)
+        weight += weights.get(rank_of(road.get('kind')), 0.0)
+    junction = max(0.0, weight - 2.0)
+    crossing = False
+    flow = _number((river or {}).get('flow_bearing_deg')) if surface == 'river' else None
+    if flow is not None:
+        # A road leaving across the river's line (not along its valley) on each side of it.
+        sides = {math.copysign(1, math.sin(math.radians(b - flow))) for b in seen
+                 if abs(math.sin(math.radians(b - flow))) > .34}
+        crossing = len(sides) == 2
+    growth = min(CROSSROADS_MAX, JUNCTION_GROWTH * junction + (CROSSING_GROWTH if crossing else 0.0))
+    return {'roads': len(seen), 'road_weight': round(weight, 2), 'river_crossing': crossing, 'growth': round(growth, 3)}
+
+
+def crossroads_basis(crossroads):
+    """The words the population's basis gains for a town grown at its crossroads."""
+    where = ('road junction and river crossing' if crossroads['river_crossing'] and crossroads['road_weight'] > 2
+             else 'river crossing' if crossroads['river_crossing'] else 'road junction')
+    return f"; grown {round(crossroads['growth'] * 100)}% for its {where}"
+
+
 def layout_suggestion(seed, population, evidence, surface=None):
     """Stable design variety, biased by regional evidence rather than city tier alone.
 
@@ -955,6 +1004,12 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         local_roads.append({'bearing_deg': round((float(only['bearing_deg']) + 180) % 360, 1), 'kind': 'main',
                             'route_id': 'through-road', 'basis': 'through road'})
     evidence['neighbour_approaches'] = local_roads
+    # A town where the world's highways meet, or where one crosses its river, is planned
+    # larger than the World map's figure, and denser at its crossing (crossroads_growth).
+    crossroads = crossroads_growth(street_roads, surface, river)
+    if crossroads['growth'] > 0:
+        population = max(1, min(MAX_POPULATION, int(round(population * (1 + crossroads['growth'])))))
+        population_source += crossroads_basis(crossroads)
     crops = _json(folder,'domestication.json',{})
     centres = crops.get('centres') or []
     origin = evidence.get('farming_origin')
@@ -1016,7 +1071,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     aquifer = _aquifer_at(_json(folder, 'aquifers.json', {}), evidence.get('aquifer_id'))
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
-    context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Region map ground ({refined['fine_cell_km']} km cells) for height, climate, relief, rivers and roads; other evidence from the world grid" if region_ground else f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
+    context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'crossroads':crossroads,'scope':(f"Region map ground ({refined['fine_cell_km']} km cells) for height, climate, relief, rivers and roads; other evidence from the world grid" if region_ground else f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
     recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':_walled(folder, site, population, capital, (lon, lat), radius),'temple':True,'capital':capital,'citadel':capital,'plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
     # What the town's market credits it with making (the lore's Markets, world/markets.py,
     # as its Services and townsfolk sheet reads them): the plan gives those trades their
