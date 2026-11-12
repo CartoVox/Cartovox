@@ -4027,6 +4027,17 @@ This note grows as the work lands.
 - Switching the interface language now also re-says the ways to start a
   world, the World map's Tools buttons and the empty and waiting messages
   already on screen.
+- The land shapes and planet types in Create ("Balanced Earth-like", "Ice
+  age" and the rest) and their hover lines read in your interface language,
+  in the pills, the world-shape strip and the starter briefs.
+- Numbers follow your interface language: German, French, Spanish,
+  Portuguese and Polish write a decimal comma and space-grouped thousands
+  ("13,3 km", "2 000 km", "141,19 Mio. km²"), in the app's own panels and in
+  the sentences the app writes about your world. English is unchanged.
+- Messages already on screen when you change the interface language (status
+  messages, the build notice, Render Studio's controls and its saved
+  renders) switch to the new language straight away instead of waiting to be
+  redrawn.
 
 ## Known limits
 
