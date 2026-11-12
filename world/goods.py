@@ -328,6 +328,10 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: boo
     minerals = _minerals(world_dir, strict=strict)
     if minerals is None:
         missing.append("worked deposit evidence")
+    from .deposit_edits import UNREADABLE_NOTE, read_or_note
+    if read_or_note(world_dir)[1]:
+        # The deposits stand as the rock placed them; the markets say why.
+        missing.append(UNREADABLE_NOTE)
     sea_known = bool(sampled) and all(value["sea_known"] for value in sampled.values())
     if not sea_known and any(place.get("port") for place in places.values()):
         missing.append("marine habitat evidence (saved sea ice)")

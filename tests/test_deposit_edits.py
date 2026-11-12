@@ -220,6 +220,36 @@ def test_an_unreadable_file_is_refused(tmp_path):
     assert (world / deposit_edits.FILE).read_text() == "{"
 
 
+def test_every_reader_passes_over_an_unreadable_file_and_says_so(tmp_path):
+    from studio_routes.world_actions import post_deposits
+    from world import goods, kml_export
+    world = _world(tmp_path)
+    placed = deposits.build(str(world))
+    (world / deposit_edits.FILE).write_text("{")
+    deposits._MEMORY.clear()
+    result = deposits.world_deposits(str(world), write_cache=False)
+    # The deposits stand as placed, and the reason is kept.
+    assert result["deposits"] == placed["deposits"] and result["edits_unreadable"]
+    payload = deposits.route_payload(str(world))
+    assert payload["edits"]["unreadable"] and payload["edits"]["goods"] == []
+    assert deposits.geojson_features(str(world))
+    assert deposit_edits.own_goods(str(world)) == []
+    # The markets read the placed deposits and name what they passed over.
+    goods._MINERALS.clear()
+    summary = json.loads((world / "world_summary.json").read_text())
+    places = {f"C{k}": row for k, row in enumerate(summary["cradles"], 1)}
+    reading = goods.read(str(world), places)
+    assert deposit_edits.UNREADABLE_NOTE in reading["evidence"]["missing"]
+    # The exports and the lore overlay's mines read them too.
+    assert kml_export._deposit_model(str(world))["deposits"] == placed["deposits"]
+    from world import route_sites
+    assert len(route_sites._mines(str(world))) == sum(1 for row in placed["deposits"] if row["worked"])
+    # A save is still refused, and the file kept for the author to mend.
+    response = post_deposits("synthetic", str(world), {"revision": 0, "action": "put", "id": "x",
+                                                        "record": None}, {})
+    assert response.status >= 400 and (world / deposit_edits.FILE).read_text() == "{"
+
+
 def test_a_hidden_mine_stays_out_of_a_player_view(tmp_path, monkeypatch):
     from world import player_handout
     feature = {"id": "site_mine_tin-01", "category": "mines", "secret": True, "lat": 0, "lon": 0}

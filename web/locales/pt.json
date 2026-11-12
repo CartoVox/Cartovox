@@ -22606,6 +22606,7 @@
     "Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.": "O computador pode perguntar se o CartoVox pode aceitar ligações de entrada. Permita apenas em redes privadas.",
     "Your currency: {text}": "A sua moeda: {text}",
     "Your decision: {decision}": "A sua decisão: {decision}",
+    "Your deposit edits could not be read, so the deposits stand as the rock placed them. Mend deposit_edits.json or restore it from a revision; until then no deposit edit is saved.": "Não foi possível ler as tuas alterações às jazidas, por isso as jazidas ficam como a rocha as colocou. Repara deposit_edits.json ou restaura-o a partir de uma revisão; até lá nenhuma alteração de jazida é guardada.",
     "Your disc": "O seu disco",
     "Your draft has not changed.": "O teu rascunho não mudou.",
     "Your drawing": "O teu desenho",

@@ -1601,9 +1601,14 @@ def build(world_dir: str) -> Dict[str, Any]:
     shape = fields["land"].shape
     rows, cols = shape
     # The author's own edits (world/deposit_edits.py), laid over the placed
-    # deposits; none on a world whose author made none.
+    # deposits; none on a world whose author made none. A file that cannot
+    # be read is passed over and said (``edits_unreadable``), so no reader
+    # of the deposits fails on it; only a save refuses it.
     from . import deposit_edits
-    edits = deposit_edits.read(world_dir) if deposit_edits.has_edits(world_dir) else None
+    edits, unreadable = deposit_edits.read_or_note(world_dir)
+    if unreadable:
+        import logging
+        logging.getLogger(__name__).warning("%s: %s (%s)", world_dir, deposit_edits.UNREADABLE_NOTE, unreadable)
     kinds = {row["id"]: row for row in (edits or {}).get("kinds") or []}
     unmatched: List[Dict[str, Any]] = []
     if edits:
@@ -1708,6 +1713,8 @@ def build(world_dir: str) -> Dict[str, Any]:
         # restore them), and the edits whose deposit a rebuild took away.
         out.update(edits_revision=edits["revision"], kinds=list(kinds.values()),
                    removed=removed, unmatched=unmatched)
+    if unreadable:
+        out["edits_unreadable"] = unreadable
     return out
 
 
@@ -1964,6 +1971,8 @@ def route_payload(world_dir: str, *, minerals: Optional[Sequence[str]] = None,
             "kinds": result.get("kinds") or [],
             "removed": result.get("removed") or [],
             "unmatched": result.get("unmatched") or [],
+            # Why the edits were passed over, when their file cannot be read.
+            **({"unreadable": result["edits_unreadable"]} if result.get("edits_unreadable") else {}),
             "grades": list(GRADES), "sizes": list(SIZES),
             "shapes": list(_edit_shapes()),
             "market_goods": _market_goods(world_dir),

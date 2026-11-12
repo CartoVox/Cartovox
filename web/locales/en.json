@@ -22606,6 +22606,7 @@
     "Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.": "Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.",
     "Your currency: {text}": "Your currency: {text}",
     "Your decision: {decision}": "Your decision: {decision}",
+    "Your deposit edits could not be read, so the deposits stand as the rock placed them. Mend deposit_edits.json or restore it from a revision; until then no deposit edit is saved.": "Your deposit edits could not be read, so the deposits stand as the rock placed them. Mend deposit_edits.json or restore it from a revision; until then no deposit edit is saved.",
     "Your disc": "Your disc",
     "Your draft has not changed.": "Your draft has not changed.",
     "Your drawing": "Your drawing",

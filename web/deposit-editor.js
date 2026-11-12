@@ -322,6 +322,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="undo"${busy || !undo.length ? ' disabled' : ''}>${escapeHtml(t('Undo'))}</button>
         </div>
         <p id="deposits-edit-status" class="side-note" role="status" aria-live="polite">${escapeHtml(message)}</p>
+        ${lists.unreadable ? `<p class="side-note deposit-edit-unreadable" data-deposits-unreadable>${escapeHtml(t('Your deposit edits could not be read, so the deposits stand as the rock placed them. Mend deposit_edits.json or restore it from a revision; until then no deposit edit is saved.'))}</p>` : ''}
         <details class="deposit-edit-list" data-deposits-goods${goods.length ? ' open' : ''}><summary>${escapeHtml(t('Your market goods ({count})', { count: goods.length }))}</summary>
           <p class="side-note">${escapeHtml(t('Goods of your own that worked deposits or species yield, carried and priced by the markets.'))}</p><ul>
           ${goods.map(row => `<li><span>${escapeHtml(row.name)}<small>${escapeHtml(groupLabel(row.group))}${row.unit ? ` · ${escapeHtml(t('per {unit}', { unit: row.unit }))}` : ''}</small></span>
