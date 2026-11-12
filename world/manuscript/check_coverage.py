@@ -7,7 +7,6 @@ opens the numerical archive or runs a check.
 from __future__ import annotations
 
 from functools import cached_property
-import json
 import os
 from pathlib import Path
 from typing import Any, Callable
@@ -90,9 +89,11 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
 
 def read_json_input(root: str | Path, name: str, *, optional: bool = False) -> dict:
     """Unlike presentation readers, a check must report damaged input."""
+    from ..manifest import load_json
     try:
-        with (Path(root) / name).open(encoding="utf-8") as stream:
-            value = json.load(stream)
+        # Through the saved-file reader, so a report's shared reads parse
+        # each large file once (world/manuscript/links.py).
+        value = load_json(Path(root) / name)
     except FileNotFoundError:
         if optional:
             return {}

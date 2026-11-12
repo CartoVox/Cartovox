@@ -38,7 +38,8 @@ from __future__ import annotations
 import functools
 import os
 import re
-from collections import Counter
+import threading
+from collections import Counter, OrderedDict
 from typing import Any, Iterable, Mapping
 
 #: Words the namer and the gazetteer use around a proper name. They are
@@ -854,13 +855,64 @@ def book_context(world_dir: str, texts: list[str], entries: list[Mapping[str, An
                  if isinstance(row, dict)]
     names.extend(str(row.get("canonical") or "") for row in registry.get("records") or []
                  if isinstance(row, dict))
-    vocabulary = lower_vocabulary(texts) | vault_vocabulary(world_dir)
-    # The book's own names, written often enough to be its spelling of them.
-    name_counts, display = book_name_counts(texts, vocabulary)
+    readings = [_text_words(text) for text in texts]
+    vocabulary = set().union(*(reading[0] for reading in readings)) | vault_vocabulary(world_dir)
+    # The book's own names, written often enough to be its spelling of them:
+    # as book_name_counts and book_word_counts count them, chapter by chapter.
+    name_counts: Counter = Counter()
+    display: dict[str, str] = {}
+    counts: Counter = Counter()
+    for _lower, words, capitalised, forms in readings:
+        for folded, uses in capitalised.items():
+            if folded not in vocabulary:
+                name_counts[folded] += uses
+                display.setdefault(folded, forms[folded])
+        counts.update(words)
     frequent = [display[name] for name, uses in name_counts.items() if uses >= MIN_BOOK_NAME_USES]
     return {"names": WorldNames(names, vocabulary, also_known=generated),
-            "vocabulary": vocabulary, "counts": book_word_counts(texts),
+            "vocabulary": vocabulary, "counts": counts,
             "book_names": WorldNames(frequent, vocabulary), "name_counts": name_counts}
+
+
+#: Each chapter's words as book_context counts them, by its text: a run of
+#: Checks read every word of the book three times over, and an edit changes
+#: one chapter. Bounded by the characters held.
+_TEXT_WORDS: "OrderedDict[str, tuple]" = OrderedDict()
+_TEXT_WORDS_CHARS = 32 * 1024 * 1024
+_TEXT_WORDS_LOCK = threading.Lock()
+_text_chars = [0]
+
+
+def _text_words(text: str) -> tuple:
+    """One text's lower-case words (lower_vocabulary), its words by count
+    (book_word_counts) and its capitalised name candidates by count with
+    the form each is first written in (book_name_counts, before the book's
+    vocabulary is taken away). Callers only read them."""
+    with _TEXT_WORDS_LOCK:
+        kept = _TEXT_WORDS.get(text)
+        if kept is not None:
+            _TEXT_WORDS.move_to_end(text)
+            return kept
+    lower = lower_vocabulary([text])
+    words: Counter = Counter()
+    capitalised: Counter = Counter()
+    forms: dict[str, str] = {}
+    for match in _WORD.finditer(_clean(text)):
+        word = _bare(match.group(0))
+        folded = word.casefold()
+        words[folded] += 1
+        if len(folded) >= MIN_NAME_LETTERS and word[:1].isupper() and folded not in GEO_TERMS:
+            capitalised[folded] += 1
+            forms.setdefault(folded, word)
+    reading = (frozenset(lower), words, capitalised, forms)
+    with _TEXT_WORDS_LOCK:
+        if text not in _TEXT_WORDS:
+            _TEXT_WORDS[text] = reading
+            _text_chars[0] += len(text)
+        while _text_chars[0] > _TEXT_WORDS_CHARS and len(_TEXT_WORDS) > 1:
+            gone, _reading = _TEXT_WORDS.popitem(last=False)
+            _text_chars[0] -= len(gone)
+    return reading
 
 
 _VAULT_WORDS: dict[str, tuple[Any, set[str]]] = {}

@@ -708,5 +708,10 @@ def _finding_actions(issue: dict[str, Any], chapter: str) -> list[dict[str, Any]
 
 def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     """Check independent families and report completeness and saved-input identity."""
+    from ..manifest import shared_reads
     from .check_report import continuity_report as report
-    return report(world_dir, book)
+    # A report's readers ask for the same saved files again and again (the
+    # summary five times); inside the scope each is parsed once, and the
+    # summary is held between reports while it is unchanged.
+    with shared_reads():
+        return report(world_dir, book)
