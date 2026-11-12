@@ -583,6 +583,48 @@ This note grows as the work lands.
   beyond. Before, a twin town of 9,000 on a broad river, with roads from
   north and south and a market drawn on each bank, stood wholly on the north
   bank with no bridge and no road south.
+- A town can stand by a salt flat: choose Salt flat from the Water list of a
+  new town, or draw one with the Water tool, and a world town beside a salt
+  pan or a seasonal salt lake has its own. The flat is drawn as white crust
+  with a faint shore and, close up, its cracked plates; the town is built
+  round it and its roads may run across it, no jetty, quay or boat comes to
+  it, no field is laid on it, and its salt pans are cut in the crust at its
+  edge with the salt house on the shore beside them. Before, the nearest a
+  map-maker could come was a lake, with its jetties and quays, standing in
+  for the salt.
+- A mining town's workings and a salt town's pans are named on the map close
+  up, as Silver Adit, Iron Shaft, Smelter, Stamp Mill and Salt House, and
+  have their own entries in the map's key and the illustrated sheet's key. A
+  GeoJSON export lists every adit, shaft, spoil heap, ore yard, mill, salt
+  pan, salt house and track, and an SVG export is grouped into layers
+  (ground, fields, water, streets, buildings, names and so on), with the
+  workings and salt flats each picked out together. Before, none of them
+  were named, keyed or exported.
+- A city of tens of thousands high in the mountains stands among the
+  mountains as a small upland town does: their sides rise round it past its
+  edge, opening into valleys where its roads come in, and its streets and
+  quarters are laid out exactly as on level ground. Before, a mountain city
+  of 40,000 at 1,700 metres stood on a level plain that ran to the edge of
+  its map.
+- An island town has a quay all the way round its shore, with blocks of
+  houses facing it, and its road comes in along the middle of its causeway
+  from the mainland. Before, a port of 3,000 on its island could leave half
+  its shore as bare fields, and its road could stop short where the causeway
+  began.
+- An island capital stands on an island big enough to hold it. Before, an
+  island capital of 60,000 ran out of room for about 10,000 people and
+  strung the rest along its causeway for nine kilometres, leaving a map
+  seven by ten kilometres with the city in one corner.
+- A jungle river town stands in a clearing in the jungle, with its
+  plantations and paddies round it. Before, a tropical town with no world
+  under it was surrounded by open farmland right to the edge of its map.
+- A market town where three or more roads meet holds its fair in a Fair
+  Field beside one of its roads out: open grass with booths along its sides
+  and pens for livestock at the far end. Before, a crossroads fair town of
+  3,000 had nowhere on its map for its fair.
+- A port at the head of a fjord has its harbour in the middle of the head,
+  below its market. Before, a fjord port of 4,000 had its harbour in a
+  corner at the far edge of the town.
 
 ## Create
 
