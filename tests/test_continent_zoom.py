@@ -224,3 +224,39 @@ def test_the_world_map_hands_its_zoom_to_the_built_continent_under_its_middle():
     """)
     # The smallest built frame holding the point; an unbuilt one never.
     assert result == {"inner": 2, "outer": 1, "none": None}
+
+
+def test_the_hand_off_lays_the_map_into_the_world_maps_projection():
+    """The continent's view taken to the World map's equirectangular sheet
+    far from the equator: a homography fitted over a grid leaves its points
+    far nearer their places there than the map laid unwarped (the shift
+    the fade showed), and a projective map is fitted back exactly."""
+    result = _run("""
+        const exact = [1.2, 0.1, 30, -0.05, 0.9, 12, 0.0002, -0.0001];
+        const grid = [];
+        for (let i = 0; i <= 6; i += 1) for (let j = 0; j <= 4; j += 1) grid.push([1340 * i / 6, 824 * j / 4]);
+        const back = viewer.homographyFit(grid, grid.map(([x, y]) => viewer.homographyAt(exact, x, y)));
+        // A continent at 55 S seen at 40 px a World cell (0.5 degree cells):
+        // equal-area about its middle to the sheet's degrees.
+        const lat0 = -55 * Math.PI / 180;
+        const px = 80;  // screen pixels a degree on the sheet
+        const toSheet = ([x, y]) => {
+          const e = (x - 670) / px * 111.2 * Math.cos(lat0), n = -(y - 412) / px * 111.2;
+          const rho = Math.hypot(e, n) / 6371, c = 2 * Math.asin(rho / 2);
+          const lat = rho ? Math.asin(Math.cos(c) * Math.sin(lat0) + n / 6371 / rho * Math.sin(c) * Math.cos(lat0)) : lat0;
+          const lon = rho ? Math.atan2(e / 6371 * Math.sin(c), rho * Math.cos(lat0) * Math.cos(c) - n / 6371 * Math.sin(lat0) * Math.sin(c)) : 0;
+          return [670 + lon * 180 / Math.PI * px, 412 - (lat - lat0) * 180 / Math.PI * px];
+        };
+        const placed = grid.map(toSheet);
+        const h = viewer.homographyFit(grid, placed);
+        let left = 0, shift = 0;
+        grid.forEach(([x, y], k) => {
+          const [X, Y] = viewer.homographyAt(h, x, y);
+          left = Math.max(left, Math.hypot(X - placed[k][0], Y - placed[k][1]));
+          shift = Math.max(shift, Math.hypot(x - placed[k][0], y - placed[k][1]));
+        });
+        console.log(JSON.stringify({ back: back.map(v => Math.round(v * 1e6) / 1e6), left, shift }));
+    """)
+    assert result["back"] == [1.2, 0.1, 30, -0.05, 0.9, 12, 0.0002, -0.0001]
+    assert result["shift"] > 100
+    assert result["left"] < 0.5 * result["shift"]

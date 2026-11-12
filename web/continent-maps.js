@@ -130,12 +130,20 @@
   const DETAIL_SETTLE_MS = 700;
   /* Taking over from the World map: once its own cells are this many
      screen pixels across (past the finest ground Sharpen as I zoom makes,
-     web/map-sharpen.js, sharp to about three pixels a refined cell); the
-     map fades in (and out on the way back) over this long; zoomed out this
-     much past where it took over, the World map takes over again. */
+     web/map-sharpen.js, sharp to about three pixels a refined cell). The
+     map fades in (and out on the way back) over this long,
+     laid into the World map's projection, and eases into its own over
+     HANDOFF_RELAX_MS; zoomed out this much past where it took over, the
+     World map takes over again. The continent's description is read ahead
+     from HANDOFF_AHEAD of the zoom, however the World map is zoomed. */
   const HANDOFF_CELL_PX = 48;
   const HANDOFF_FADE_MS = 220;
+  const HANDOFF_RELAX_MS = 420;
   const HANDOFF_BACK = 1.15;
+  const HANDOFF_AHEAD = 0.1;
+  // ... and the middle tiles it takes over with from this share of it.
+  const HANDOFF_WARM = 0.5;
+  const HANDOFF_WARM_TILES = 4;
   /* The tile pictures a map holds (each a 512-pixel square, about a
      megabyte decoded) and fetches at once; a tile asked for and then off
      the view this long is let go, its fetch stopped; a tile that failed is
@@ -318,6 +326,73 @@
     const x0 = x(tile.cellX);
     const y0 = y(tile.cellY);
     return { x: x0, y: y0, w: x(tile.cellX + tile.span) - x0, h: y(tile.cellY + tile.span) - y0 };
+  }
+
+  /* The projective map (a homography) nearest, by least squares, to taking
+     each point of `from` to the same point of `to` ([[x, y], ...]):
+     [h11, h12, h13, h21, h22, h23, h31, h32], so that x' = (h11 x + h12 y
+     + h13) / w and y' = (h21 x + h22 y + h23) / w, w = h31 x + h32 y + 1.
+     It carries a trapezoid as well as a skew, so the meridians closing
+     toward a pole on one map and parallel on the other are taken in. Null
+     for fewer than four points or points too few to fix it. */
+  function homographyFit(from, to) {
+    if (from.length < 4 || from.length !== to.length) return null;
+    // About the points' middle and spread, so the equations are well scaled.
+    const centre = points => points.reduce((sum, [x, y]) => [sum[0] + x / points.length, sum[1] + y / points.length], [0, 0]);
+    const spread = (points, [mx, my]) => Math.max(1e-9, Math.sqrt(points.reduce((sum, [x, y]) => sum + (x - mx) ** 2 + (y - my) ** 2, 0) / points.length));
+    const cf = centre(from);
+    const ct = centre(to);
+    const sf = spread(from, cf);
+    const st = spread(to, ct);
+    const n = 8;
+    const m = Array.from({ length: n }, () => new Array(n).fill(0));
+    const r = new Array(n).fill(0);
+    from.forEach(([fx, fy], k) => {
+      const x = (fx - cf[0]) / sf;
+      const y = (fy - cf[1]) / sf;
+      const X = (to[k][0] - ct[0]) / st;
+      const Y = (to[k][1] - ct[1]) / st;
+      for (const [row, value] of [[[x, y, 1, 0, 0, 0, -x * X, -y * X], X], [[0, 0, 0, x, y, 1, -x * Y, -y * Y], Y]]) {
+        for (let i = 0; i < n; i += 1) {
+          for (let j = 0; j < n; j += 1) m[i][j] += row[i] * row[j];
+          r[i] += row[i] * value;
+        }
+      }
+    });
+    // Gaussian elimination with partial pivoting.
+    for (let col = 0; col < n; col += 1) {
+      let pivot = col;
+      for (let i = col + 1; i < n; i += 1) if (Math.abs(m[i][col]) > Math.abs(m[pivot][col])) pivot = i;
+      if (!(Math.abs(m[pivot][col]) > 1e-12)) return null;
+      [m[col], m[pivot]] = [m[pivot], m[col]];
+      [r[col], r[pivot]] = [r[pivot], r[col]];
+      for (let i = col + 1; i < n; i += 1) {
+        const f = m[i][col] / m[col][col];
+        for (let j = col; j < n; j += 1) m[i][j] -= f * m[col][j];
+        r[i] -= f * r[col];
+      }
+    }
+    const h = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      let sum = r[i];
+      for (let j = i + 1; j < n; j += 1) sum -= m[i][j] * h[j];
+      h[i] = sum / m[i][i];
+    }
+    // Undo the scaling: H = T_to^-1 . Hn . T_from.
+    const [a, b, c, d, e, f, g, k] = h;
+    const T = [[1 / sf, 0, -cf[0] / sf], [0, 1 / sf, -cf[1] / sf], [0, 0, 1]];
+    const Hn = [[a, b, c], [d, e, f], [g, k, 1]];
+    const U = [[st, 0, ct[0]], [0, st, ct[1]], [0, 0, 1]];
+    const mul = (p, q) => p.map(row => [0, 1, 2].map(j => row[0] * q[0][j] + row[1] * q[1][j] + row[2] * q[2][j]));
+    const H = mul(U, mul(Hn, T));
+    const w = H[2][2];
+    return [H[0][0] / w, H[0][1] / w, H[0][2] / w, H[1][0] / w, H[1][1] / w, H[1][2] / w, H[2][0] / w, H[2][1] / w];
+  }
+
+  /* Where a homography (homographyFit) takes the point x, y. */
+  function homographyAt(h, x, y) {
+    const w = h[6] * x + h[7] * y + 1;
+    return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
   }
 
   /* Tiles nearest the middle of the view (frame cells cx, cy) first. */
@@ -772,10 +847,12 @@
       stage.setAttribute('role', 'region');
       stage.setAttribute('aria-label', t('Continent map'));
       stage.innerHTML = `
-        <canvas class="continent-canvas" id="continent-canvas" tabindex="0"
-                aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"
-                aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'))}"></canvas>
-        <canvas class="continent-over" id="continent-over" aria-hidden="true" hidden></canvas>
+        <div class="continent-sheet" id="continent-sheet">
+          <canvas class="continent-canvas" id="continent-canvas" tabindex="0"
+                  aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"
+                  aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'))}"></canvas>
+          <canvas class="continent-over" id="continent-over" aria-hidden="true" hidden></canvas>
+        </div>
         <div class="continent-swipe" id="continent-swipe" hidden>
           <div class="continent-swipe-line" aria-hidden="true"></div>
           <div class="continent-swipe-chip" role="group" aria-label="${escapeHtml(t('Compare'))}">
@@ -1704,12 +1781,68 @@
         const cell = worldCellPx();
         if (cell >= HANDOFF_CELL_PX) {
           continueFromWorld();
-        } else if (cell >= HANDOFF_CELL_PX / 4) {
+        } else if (cell >= HANDOFF_CELL_PX * HANDOFF_AHEAD) {
           // Nearing it: the continents, and the map under the middle, are
           // read now, so taking over waits for neither.
           readAhead();
+          if (cell >= HANDOFF_CELL_PX * HANDOFF_WARM) warmAhead();
         }
       }));
+    }
+
+    /* Any move of the World map (buttons, keys, a pinch, a pan): nearing
+       the hand-off zoom, the map under the middle is read ahead, and nearer
+       still its tiles where it will take over, once a frame at most. */
+    let movedFrame = 0;
+
+    function onWorldMoved() {
+      if (open || handingOff || movedFrame) return;
+      movedFrame = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => {
+        movedFrame = 0;
+        if (open || handingOff || !el('tab-studio')?.classList.contains('active')) return;
+        const cell = worldCellPx();
+        if (cell >= HANDOFF_CELL_PX * HANDOFF_AHEAD) readAhead();
+        if (cell >= HANDOFF_CELL_PX * HANDOFF_WARM && cell < HANDOFF_CELL_PX) warmAhead();
+      });
+    }
+
+    /* The tiles the map will take over with, asked for once ahead of the
+       hand-off (the server draws and keeps them; the answers are dropped):
+       those under the World map's view at the level its zoom at the
+       hand-off draws, so taking over does not wait on the server drawing
+       them (DIVE_WAIT_MS). */
+    let warmed = '';
+
+    async function warmAhead() {
+      const ahead = readAheadMap;
+      const body = ahead ? await ahead.read : null;
+      if (!body || open || readAheadMap !== ahead) return;
+      const catalogue = continentViewFor(appState().activeLayer, body);
+      if (!catalogue || catalogue.projection || body.disc) return;
+      const now = handoffCamera(body);
+      const cell = worldCellPx();
+      if (!now || !(cell > 0)) return;
+      const scale = Math.min(body.base_pixels_per_cell * 2 ** body.max_level, now.scale * HANDOFF_CELL_PX / cell);
+      const level = levelFor(body, scale, win.devicePixelRatio || 1);
+      const box = el('map-viewport')?.getBoundingClientRect();
+      if (!box) return;
+      const halfW = box.width / 2 / scale;
+      const halfH = box.height / 2 / scale;
+      // The middle ones only: the browser fetches six at a time from the
+      // app, and a flood of them held back the map's own when it opened.
+      const tiles = byCentre(tilesFor(body, level, now.cx - halfW, now.cy - halfH, now.cx + halfW, now.cy + halfH),
+        now.cx, now.cy).slice(0, HANDOFF_WARM_TILES);
+      const key = `${ahead.world}|${body.number}|${catalogue.view}|${level}|${tiles.map(tile => `${tile.x},${tile.y}`).join(';')}`;
+      if (!tiles.length || key === warmed) return;
+      warmed = key;
+      const base = `/api/worlds/${encodeURIComponent(ahead.world)}/continent-tile?number=${body.number}`;
+      const look = appearanceQuery();
+      for (const tile of tiles) {
+        const at = `${base}&level=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${body.revision}`;
+        win.fetch(`${at}&view=${encodeURIComponent(catalogue.view)}${catalogue.season ? `&season=${catalogue.season}` : ''}${look}`,
+          { priority: 'low' }).catch(() => {});
+        win.fetch(`${at}&kind=geography${look}`, { priority: 'low' }).catch(() => {});
+      }
     }
 
     /* Screen pixels across one of the World map's own cells, or 0. */
@@ -1747,8 +1880,9 @@
       const worldId = appState().activeWorldId;
       if (!worldId || busy) return;
       if (listingWorld !== worldId) {
+        // The continents first, then at once the map under the middle.
         await load();
-        return;
+        if (listingWorld !== worldId || open) return;
       }
       const row = continentUnderWorld();
       const describe = row ? `continent-map?number=${row.number}` : null;
@@ -1783,13 +1917,13 @@
        cell as the World map gives that much ground there (the mean of the
        two directions: the World map's sheet is not equal-area). Null where
        the World map's middle is off this map. */
-    function handoffCamera() {
+    function handoffCamera(info = open.info) {
       const geometry = win.AtlasMapGeometry;
       const image = el('active-map-img');
       const laeaApi = laea();
       const middle = worldMiddle();
       if (!geometry || !image || !laeaApi || !middle) return null;
-      const frame = open.info.frame;
+      const frame = info.frame;
       const at = laeaApi.toFraction(frame, middle.lat, middle.lon);
       if (!at || !(at.fx > 0 && at.fx < 1 && at.fy > 0 && at.fy < 1)) return null;
       const rect = geometry.geoRectForImage(image, bridge().currentGeoFrame?.() || null);
@@ -1807,7 +1941,7 @@
       const down = Math.hypot(south.x - north.x, south.y - north.y) / (2 * reach);
       const scale = Math.sqrt(across * down);
       if (!(scale > 0)) return null;
-      const deepest = open.info.base_pixels_per_cell * 2 ** open.info.max_level;
+      const deepest = info.base_pixels_per_cell * 2 ** info.max_level;
       return { cx, cy, scale: Math.min(deepest, scale) };
     }
 
@@ -1825,10 +1959,20 @@
       const opened = open;
       const began = clock();
       const frameLater = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+      // Laid into the World map's projection while it fades in, so nothing
+      // shifts under the fade; then eased into its own.
+      const warp = handoffWarp();
+      const sheet = el('continent-sheet');
+      if (sheet && warp) sheet.style.transform = warp.matrix;
+      // How far any point of the view would have shifted under the fade
+      // unwarped, and how far it is left warped (pixels), for the journeys.
+      stage.setAttribute('data-handoff-shift', warp ? String(Math.round(warp.unwarped * 10) / 10) : '');
+      stage.setAttribute('data-handoff-warp', warp ? String(Math.round(warp.residual * 10) / 10) : '');
       stage.style.opacity = '0';
       const go = () => {
         if (open !== opened) {
           stage.style.opacity = '';
+          if (sheet) sheet.style.transform = '';
           return;
         }
         if (tilesWaiting && clock() - began < DIVE_WAIT_MS) {
@@ -1836,10 +1980,66 @@
           return;
         }
         stage.style.opacity = '';
-        stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
+        const fade = stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
+        if (!sheet || !warp) return;
+        const relax = () => {
+          if (open !== opened) return;
+          sheet.style.transform = '';
+          sheet.animate?.([{ transform: warp.matrix }, { transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)' }],
+            { duration: HANDOFF_RELAX_MS, easing: 'ease-in-out' });
+        };
+        if (fade) fade.onfinish = relax;
+        else relax();
       };
       draw();
       frameLater(go);
+    }
+
+    /* The projective map that lays this map's view onto the World map's
+       projection under it (CSS pixels of the sheet): fitted by least
+       squares over a grid of points across the view, each taken to its
+       place on the World map. Its `matrix` (a CSS transform) and the
+       largest distance any grid point is left from its place there
+       (`residual`, pixels). Null where the World map does not show the
+       view. */
+    function handoffWarp() {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const laeaApi = laea();
+      if (!geometry || !image || !laeaApi || !canvas || !open?.camera) return null;
+      const rect = geometry.geoRectForImage(image, bridge().currentGeoFrame?.() || null);
+      if (!rect) return null;
+      const box = canvas.getBoundingClientRect();
+      const { width, height } = size();
+      const frame = open.info.frame;
+      const camera = open.camera;
+      const from = [];
+      const to = [];
+      for (let i = 0; i <= 6; i += 1) {
+        for (let j = 0; j <= 4; j += 1) {
+          const x = width * i / 6;
+          const y = height * j / 4;
+          const cx = camera.cx + (x - width / 2) / camera.scale;
+          const cy = camera.cy + (y - height / 2) / camera.scale;
+          const place = laeaApi.fromFraction(frame, cx / frame.width, cy / frame.height);
+          const point = place && Number.isFinite(place.lat) ? geometry.latLonToPoint(rect, place.lat, place.lon) : null;
+          if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+          from.push([x, y]);
+          to.push([point.x - box.left, point.y - box.top]);
+        }
+      }
+      const h = homographyFit(from, to);
+      if (!h || !h.every(Number.isFinite)) return null;
+      let residual = 0;
+      let unwarped = 0;
+      from.forEach(([x, y], k) => {
+        const [X, Y] = homographyAt(h, x, y);
+        residual = Math.max(residual, Math.hypot(X - to[k][0], Y - to[k][1]));
+        unwarped = Math.max(unwarped, Math.hypot(x - to[k][0], y - to[k][1]));
+      });
+      // The plane's homography as a CSS 4x4 matrix (column by column).
+      const matrix = `matrix3d(${h[0]}, ${h[3]}, 0, ${h[6]}, ${h[1]}, ${h[4]}, 0, ${h[7]}, 0, 0, 1, 0, ${h[2]}, ${h[5]}, 0, 1)`;
+      return { matrix, residual, unwarped };
     }
 
     /* Zoomed out past where the map took over: the World map again, at the
@@ -1864,6 +2064,7 @@
         win.updateMapTransform?.();
       }
       // The World map is in place under the map, which fades off it.
+      el('continent-sheet')?.getAnimations?.().forEach(animation => animation.cancel());
       const closing = open;
       const fade = stage.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: HANDOFF_FADE_MS, easing: 'ease-in' });
       if (!fade) {
@@ -1938,6 +2139,7 @@
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
       showDrawing(false);
       releaseOver();
+      if (el('continent-sheet')) el('continent-sheet').style.transform = '';
       const wasHome = open.home;
       dropTiles(open);
       open = null;
@@ -1968,7 +2170,10 @@
     }
 
     function size() {
-      const rect = canvas.getBoundingClientRect();
+      // The layout size: while the hand-off lays the sheet into the World
+      // map's projection, its box on screen is warped.
+      const rect = canvas.clientWidth ? { width: canvas.clientWidth, height: canvas.clientHeight }
+        : canvas.getBoundingClientRect();
       return { width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
     }
 
@@ -2739,7 +2944,12 @@
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       for (const tile of tiles) {
-        let entry = coast(tile);
+        // A tile's coast is asked for once its picture is in: asked for
+        // with it, the coasts took the browser's six connections to the app
+        // ahead of the pictures, and a map taking over from the World map
+        // waited on them. Until then the nearest coarser coast held stands in.
+        let entry = heldImage(tile.level, tile.x, tile.y) ? coast(tile)
+          : heldCoast(tile.level, tile.x, tile.y) || { paths: null };
         let at = tile;
         let clip = null;
         if (!entry.paths) {
@@ -4610,6 +4820,7 @@
       doc.addEventListener('keydown', onModeKey, true);
       // The World map zoomed past its deepest over a built continent.
       doc.addEventListener('wheel', onWorldWheel, { passive: true });
+      doc.addEventListener('cartovox:map-moved', onWorldMoved);
       doc.addEventListener('click', event => {
         if (!open || !event.target.closest?.('#btn-fold-planet, #btn-toggle-planet, #world-planet .panel-close, [aria-controls~="world-planet"]')) return;
         win.setTimeout(() => {
@@ -4668,7 +4879,7 @@
 
   const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
     deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt,
-    discPlane, discPicture, nextDetailLevel };
+    discPlane, discPicture, nextDetailLevel, homographyFit, homographyAt };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

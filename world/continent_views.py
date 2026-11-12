@@ -1706,7 +1706,6 @@ def continent_heightmap(world_dir: str, number: int, bits: int = 16) -> tuple:
 def describe(world_dir: str, number: int) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views on offer and the catalogue
     views each stands for: what the browser needs to open a continent."""
-    from .continent_catalog import viewer
     from .continents import analyse, _find
     from .continent_detail import summary
     record = _record(world_dir, number)
@@ -1731,8 +1730,38 @@ def describe(world_dir: str, number: int) -> Dict[str, Any]:
         "seasons": list(SEASONS),
         # Every view: this module's, then the World map's painters'
         # (world/continent_catalog.py), grouped as on the World map.
-        **viewer(world_dir, VIEWS, CATALOG_VIEWS),
+        **world_viewer(world_dir),
     }
+
+
+_VIEWERS: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+
+
+def world_viewer(world_dir: str) -> Dict[str, Any]:
+    """The views on offer and the catalogue views each stands for
+    (continent_catalog.viewer), kept while none of the world's own files
+    has changed: worked out afresh, it read some 180 of the world's files
+    and was most of the two seconds a continent's description took, the
+    wait before the World map hands its zoom to a continent."""
+    from .continent_catalog import viewer
+    root = os.path.realpath(world_dir)
+    stamps = []
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if entry.is_file():
+                info = entry.stat()
+                stamps.append((entry.name, info.st_mtime_ns, info.st_size))
+    key = (root, tuple(sorted(stamps)))
+    with _LOCK:
+        if key in _VIEWERS:
+            _VIEWERS.move_to_end(key)
+            return _VIEWERS[key]
+    made = viewer(world_dir, VIEWS, CATALOG_VIEWS)
+    with _LOCK:
+        _VIEWERS[key] = made
+        while len(_VIEWERS) > 8:
+            _VIEWERS.popitem(last=False)
+    return made
 
 
 def _names(rows, value) -> Optional[str]:
