@@ -3150,6 +3150,25 @@ This note grows as the work lands.
 - Each language now uses one word for each CartoVox idea (settings, rebuild,
   realm, sheet, lore, recipe, the World Brief and more), so a button and the
   sentence that explains it say the same thing.
+- The tools that arrived late in this release work from the keyboard and
+  with a screen reader. The focus no longer falls back to the top of the
+  page when a panel redraws or closes: Start from a template and Add several
+  in Your lore, Back to the town on an inn's card, Roll again on a rolled
+  road, adding or removing a stop on the way, closing a research item beside
+  its chapter, saving a room in the room key, a thread mark on a comment,
+  the House choice in Lifelines and Decorate the seas all keep it where you
+  were. The treasure map and game engine pack dialogs close back to the
+  Export button, and a city export moves the focus to Stop while it works
+  and back to Export when it is done.
+- Buttons that read the same on every row now say which row they are for:
+  each campaign starter's Start this campaign, each inn's Open the inn's
+  card, each person's Make a character page, each stop's Remove, each day's
+  Roll again, each research item's Link, Rename and Remove, and each mark on
+  a thread in the Outline. The room key groups each room's fields under its
+  number, and a Lifelines bar tells a screen reader the events and scenes
+  its dots stand for.
+- A Compendium page's More menu is walked with the arrow keys only, as a
+  menu is; choosing from it puts the focus back on More.
 
 ## Known limits
 
