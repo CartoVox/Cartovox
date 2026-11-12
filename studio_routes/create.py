@@ -189,7 +189,9 @@ def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:
     profile = str(body.get("planet_profile") or "earthlike")
     geography = str(body.get("geography") or "balanced")
     try:
-        return JsonResponse(resolve_planet(profile, geography))
+        # The card's stages, limits and clash notes are interface text
+        # (world/planet_classes.py), each with its message beside it.
+        return JsonResponse(sidecars(resolve_planet(profile, geography)))
     except ValueError as error:
         return JsonResponse(error_body(error), 400)
 

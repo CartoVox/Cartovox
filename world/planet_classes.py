@@ -55,7 +55,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 CLASSIFICATION_SCHEMA_VERSION = 1
 
@@ -70,25 +70,25 @@ ONTOLOGY_NOTE = (
 # ---------------------------------------------------------------------------
 
 CAPABILITIES: Tuple[Dict[str, str], ...] = (
-    {"id": "tectonics", "label": "Tectonics and terrain",
-     "note": "Plates, orogeny, a solid surface with elevation."},
-    {"id": "orbit", "label": "Orbit and seasons",
-     "note": "Obliquity, eccentricity, stellar forcing, a diurnal cycle."},
-    {"id": "atmosphere", "label": "Atmosphere and climate",
-     "note": "Circulation, temperature, precipitation. A compact pressure "
-             "response — not composition, chemistry or radiative transfer."},
-    {"id": "hydrosphere", "label": "Water and rivers",
-     "note": "Oceans, drainage, lakes. Water specifically: the solvent is "
-             "not a parameter."},
-    {"id": "glaciation", "label": "Glacial history",
-     "note": "A bounded cold-phase reconstruction."},
-    {"id": "tides", "label": "Tides",
-     "note": "Equilibrium forcing from a satellite, amplified by shelf shape."},
-    {"id": "ecology", "label": "Biomes",
-     "note": "A fixed Earth/Köppen vocabulary, consumed by settlement, "
-             "resources, travel and rendering."},
-    {"id": "settlement", "label": "Peoples and settlement",
-     "note": "Habitability, cradles, realms, routes, names, lore."},
+    {"id": "tectonics", "label": Text("Tectonics and terrain"),
+     "note": Text("Plates, orogeny, a solid surface with elevation.")},
+    {"id": "orbit", "label": Text("Orbit and seasons"),
+     "note": Text("Obliquity, eccentricity, stellar forcing, a diurnal cycle.")},
+    {"id": "atmosphere", "label": Text("Atmosphere and climate"),
+     "note": Text("Circulation, temperature, precipitation. A compact pressure "
+                  "response — not composition, chemistry or radiative transfer.")},
+    {"id": "hydrosphere", "label": Text("Water and rivers"),
+     "note": Text("Oceans, drainage, lakes. Water specifically: the solvent is "
+                  "not a parameter.")},
+    {"id": "glaciation", "label": Text("Glacial history"),
+     "note": Text("A bounded cold-phase reconstruction.")},
+    {"id": "tides", "label": Text("Tides"),
+     "note": Text("Equilibrium forcing from a satellite, amplified by shelf shape.")},
+    {"id": "ecology", "label": Text("Biomes"),
+     "note": Text("A fixed Earth/Köppen vocabulary, consumed by settlement, "
+                  "resources, travel and rendering.")},
+    {"id": "settlement", "label": Text("Peoples and settlement"),
+     "note": Text("Habitability, cradles, realms, routes, names, lore.")},
 )
 
 CAPABILITY_IDS = tuple(entry["id"] for entry in CAPABILITIES)
@@ -98,15 +98,15 @@ CAPABILITY_IDS = tuple(entry["id"] for entry in CAPABILITIES)
 #: the specific things the model does not do, listed where an author reads the
 #: classification rather than buried in a design note.
 STANDING_LIMITS: Tuple[str, ...] = (
-    "Atmospheric pressure is a compact response, not composition, chemistry "
-    "or radiative transfer.",
-    "Gravity has limited downstream influence: it does not yet consistently "
-    "affect climate, erosion and terrain limits.",
-    "Hydrology assumes water, and biomes use a fixed Earth/Köppen vocabulary.",
-    "Stellar luminosity is modelled; spectrum is not, so albedo and "
-    "photosynthetic energy do not respond to the colour of the star.",
-    "Volatile inventory is not represented — requested land share stands in "
-    "for the whole hydrosphere.",
+    Text("Atmospheric pressure is a compact response, not composition, chemistry "
+         "or radiative transfer."),
+    Text("Gravity has limited downstream influence: it does not yet consistently "
+         "affect climate, erosion and terrain limits."),
+    Text("Hydrology assumes water, and biomes use a fixed Earth/Köppen vocabulary."),
+    Text("Stellar luminosity is modelled; spectrum is not, so albedo and "
+         "photosynthetic energy do not respond to the colour of the star."),
+    Text("Volatile inventory is not represented — requested land share stands in "
+         "for the whole hydrosphere."),
 )
 
 
@@ -146,8 +146,8 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "inapplicable": {},
         },
         "limits": (
-            "Two worlds in this class may still resolve oceanic, arid, "
-            "glaciated or mixed — the class sets the regime, not the map.",
+            Text("Two worlds in this class may still resolve oceanic, arid, "
+                 "glaciated or mixed — the class sets the regime, not the map."),
         ),
         "confidence": "high",
         "references": ("Köppen–Geiger climate classification",
@@ -173,14 +173,14 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
                          "ecology", "settlement"),
             "optional": ("tides",),
             "inapplicable": {
-                "glaciation": "There is no persistent ice to reconstruct a "
-                              "cold phase from.",
+                "glaciation": Text("There is no persistent ice to reconstruct a "
+                                   "cold phase from."),
             },
         },
         "limits": (
-            "The greenhouse effect is an explicit temperature offset rather "
-            "than a radiative balance, so it cannot run away or recover on "
-            "its own.",
+            Text("The greenhouse effect is an explicit temperature offset rather "
+                 "than a radiative balance, so it cannot run away or recover on "
+                 "its own."),
         ),
         "confidence": "medium",
         "references": ("Palaeocene–Eocene thermal maximum as a loose analogue",),
@@ -207,10 +207,10 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "inapplicable": {},
         },
         "limits": (
-            "CartoVox still gives this world rivers, biomes and cities. Whether "
-            "0.26 bar could sustain them is a question the model does not ask.",
-            "Low gravity does not thin the atmosphere or steepen the terrain "
-            "limits here; it is carried as a number, not as a cause.",
+            Text("CartoVox still gives this world rivers, biomes and cities. Whether "
+                 "0.26 bar could sustain them is a question the model does not ask."),
+            Text("Low gravity does not thin the atmosphere or steepen the terrain "
+                 "limits here; it is carried as a number, not as a cause."),
         ),
         "confidence": "low",
         "references": ("Mars as a loose analogue for pressure and radius",),
@@ -224,7 +224,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "summary": Text("A rocky world with one face permanently lit: a substellar "
                         "ocean or desert, a terminator ring, a frozen night side."),
         "supported": False,
-        "unsupported_reason": (
+        "unsupported_reason": Text(
             "The permanent day/night control offers stationary stellar forcing "
             "with an approximate climate response. A fully synchronous planet "
             "class requires coupled circulation and rotation physics beyond this model."),
@@ -234,11 +234,11 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "required": ("tectonics", "hydrosphere"),
             "optional": (),
             "inapplicable": {
-                "orbit": "There are no seasons to resolve; illumination is "
-                         "fixed in longitude.",
-                "atmosphere": "The circulation is substellar-to-antistellar, "
-                              "not zonal, so the existing solver does not "
-                              "apply.",
+                "orbit": Text("There are no seasons to resolve; illumination is "
+                              "fixed in longitude."),
+                "atmosphere": Text("The circulation is substellar-to-antistellar, "
+                                   "not zonal, so the existing solver does not "
+                                   "apply."),
             },
         },
         "limits": (),
@@ -252,7 +252,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "familiar": Text("Moon or large asteroid"),
         "summary": Text("A rocky or icy surface with no meaningful atmosphere."),
         "supported": False,
-        "unsupported_reason": (
+        "unsupported_reason": Text(
             "With no atmosphere there are no winds, no rain, no rivers and no "
             "biomes. Almost every stage after tectonics would have to be "
             "switched off rather than parameterised."),
@@ -262,13 +262,13 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "required": ("tectonics",),
             "optional": ("tides",),
             "inapplicable": {
-                "atmosphere": "There is no atmosphere to circulate.",
-                "hydrosphere": "No liquid is stable at the surface.",
-                "glaciation": "Ice does not flow without an atmosphere to "
-                              "deliver it.",
-                "ecology": "The biome vocabulary describes a wet, lit "
-                           "biosphere.",
-                "settlement": "Habitability is scored from climate and water.",
+                "atmosphere": Text("There is no atmosphere to circulate."),
+                "hydrosphere": Text("No liquid is stable at the surface."),
+                "glaciation": Text("Ice does not flow without an atmosphere to "
+                                   "deliver it."),
+                "ecology": Text("The biome vocabulary describes a wet, lit "
+                                "biosphere."),
+                "settlement": Text("Habitability is scored from climate and water."),
             },
         },
         "limits": (),
@@ -283,7 +283,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "summary": Text("A global ocean beneath an ice shell, with no exposed "
                         "coastline at all."),
         "supported": False,
-        "unsupported_reason": (
+        "unsupported_reason": Text(
             "The interesting surface is the ice shell — ridges, chaos "
             "terrain, cryovolcanism — and the interesting water is under it. "
             "CartoVox draws coastlines between land and sea, which this world "
@@ -294,15 +294,15 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "required": (),
             "optional": ("tides",),
             "inapplicable": {
-                "tectonics": "An ice shell fractures; it does not subduct "
-                             "into orogens.",
-                "atmosphere": "There is no substantial atmosphere.",
-                "hydrosphere": "The ocean has no shore and no drainage "
-                               "network.",
-                "ecology": "Any biosphere would be chemosynthetic and "
-                           "unlit.",
-                "settlement": "Nothing in the settlement model applies under "
-                              "ten kilometres of ice.",
+                "tectonics": Text("An ice shell fractures; it does not subduct "
+                                  "into orogens."),
+                "atmosphere": Text("There is no substantial atmosphere."),
+                "hydrosphere": Text("The ocean has no shore and no drainage "
+                                    "network."),
+                "ecology": Text("Any biosphere would be chemosynthetic and "
+                                "unlit."),
+                "settlement": Text("Nothing in the settlement model applies under "
+                                   "ten kilometres of ice."),
             },
         },
         "limits": (),
@@ -316,7 +316,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "familiar": Text("Jupiter-like"),
         "summary": Text("A deep hydrogen–helium envelope with no solid surface."),
         "supported": False,
-        "unsupported_reason": (
+        "unsupported_reason": Text(
             "There is no surface to put terrain on. Bands, storms and "
             "vertical structure are a different model family, not unusual "
             "values passed through the terrestrial pipeline."),
@@ -326,13 +326,13 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "required": (),
             "optional": (),
             "inapplicable": {
-                "tectonics": "There is no solid surface.",
-                "hydrosphere": "There is no surface for liquid to stand on.",
-                "glaciation": "There is no surface to scour.",
-                "ecology": "There is no surface biosphere to classify.",
-                "settlement": "There is nowhere to settle.",
-                "atmosphere": "The circulation is banded and deep; the "
-                              "surface-climate solver does not describe it.",
+                "tectonics": Text("There is no solid surface."),
+                "hydrosphere": Text("There is no surface for liquid to stand on."),
+                "glaciation": Text("There is no surface to scour."),
+                "ecology": Text("There is no surface biosphere to classify."),
+                "settlement": Text("There is nowhere to settle."),
+                "atmosphere": Text("The circulation is banded and deep; the "
+                                   "surface-climate solver does not describe it."),
             },
         },
         "limits": (),
@@ -346,7 +346,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "familiar": Text("Titan-like"),
         "summary": Text("Rivers, lakes and rain of something other than water."),
         "supported": False,
-        "unsupported_reason": (
+        "unsupported_reason": Text(
             "Hydrology assumes water throughout — its phase diagram, its "
             "density, its erosive behaviour — and the biome vocabulary "
             "describes a water-based biosphere. The solvent is not a "
@@ -357,11 +357,11 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "required": ("tectonics", "orbit"),
             "optional": ("tides",),
             "inapplicable": {
-                "hydrosphere": "The solvent is not a parameter of this "
-                               "model.",
-                "ecology": "Köppen classes describe water-based climate and "
-                           "life.",
-                "settlement": "Habitability is scored for water-based life.",
+                "hydrosphere": Text("The solvent is not a parameter of this "
+                                    "model."),
+                "ecology": Text("Köppen classes describe water-based climate and "
+                                "life."),
+                "settlement": Text("Habitability is scored for water-based life."),
             },
         },
         "limits": (),
@@ -517,16 +517,16 @@ GEOGRAPHY_FIELDS: frozenset = frozenset({
 FORCED_FIELDS: Dict[str, Dict[str, str]] = {
     "high_obliquity": {
         "craton_max_latitude_deg":
-            "past about 54° of tilt the poles collect more sunlight across "
-            "the year than the equator does, so polar ground is where this "
-            "planet is habitable at all",
+            Text("past about 54° of tilt the poles collect more sunlight across "
+                 "the year than the equator does, so polar ground is where this "
+                 "planet is habitable at all"),
     },
     "macrotidal": {
         "coastal_plain_m":
-            "a forty-metre tidal range floods and drains a belt of coast "
-            "that no ordinary margin profile describes",
+            Text("a forty-metre tidal range floods and drains a belt of coast "
+                 "that no ordinary margin profile describes"),
         "coastal_transition_km":
-            "the intertidal belt reaches far inland on every low shore",
+            Text("the intertidal belt reaches far inland on every low shore"),
     },
 }
 
@@ -550,6 +550,13 @@ def _setting_name(field: str) -> str:
         return field
 
 
+def _shown(value: Any) -> Any:
+    """A config value as the note writes it: a number in the reader's figures."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return Figure(value)
+    return value
+
+
 def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
             ) -> Dict[str, Any]:
     """Merge a planet profile with a geography, and report where they disagree.
@@ -570,9 +577,9 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
     profile = planet_profile(profile_id)
     entry = planet_class(profile["class_id"])
     if not entry["supported"]:
-        raise ValueError(
-            f"{entry['name']} is a documented concept, not a buildable class: "
-            f"{entry['unsupported_reason']}")
+        raise ValueError(Text(
+            "{name} is a documented concept, not a buildable class: {reason}",
+            name=entry["name"], reason=entry["unsupported_reason"]))
 
     geography = dict(PRESETS[geography_id]["config"])
     planetary = dict(PRESETS[profile["preset"]]["config"]) if profile["preset"] else {}
@@ -591,14 +598,17 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
         # its machine id ("target_land_fraction" reached the brief). "asked
         # for 0.23; sets 0.52" is two numbers about nothing, and an author
         # cannot judge whether they mind losing a value they cannot identify.
-        head = (f"{_setting_name(field)}: {PRESETS[geography_id]['name']} asks "
-                f"{geography[field]}, {profile['name']} sets {value}.")
+        head = Text("{setting}: {geography} asks {wanted}, {planet} sets {value}.",
+                    setting=Text(_setting_name(field)),
+                    geography=PRESETS[geography_id]["name"],
+                    wanted=_shown(geography[field]), planet=profile["name"],
+                    value=_shown(value))
         if reason is not None:
-            note = f"{head} The planet wins — {reason}."
+            note = Text("{head} The planet wins — {reason}.", head=head, reason=reason)
         elif planet_wins:
-            note = f"{head} The planet wins."
+            note = Text("{head} The planet wins.", head=head)
         else:
-            note = f"{head} Your geography wins."
+            note = Text("{head} Your geography wins.", head=head)
         overridden.append({
             "field": field,
             "owner": owner,

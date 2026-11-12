@@ -26,8 +26,14 @@ def catalog():
 def _said(tree, found):
     if isinstance(tree, dict):
         for name, message in (tree.get("i18n") or {}).items():
-            assert english(message) == tree[name], name
-            found |= keys(message)
+            # A list of sentences carries a message per sentence (or None).
+            pairs = (zip(message, tree[name]) if isinstance(message, list)
+                     else [(message, tree[name])])
+            for said, written in pairs:
+                if said is None:
+                    continue
+                assert english(said) == written, name
+                found |= keys(said)
         for item in tree.values():
             _said(item, found)
     elif isinstance(tree, list):

@@ -147,8 +147,11 @@
         }
       }
 
-      function renderPlanetClassCard(data) {
+      function renderPlanetClassCard(resolved) {
         const card = doc.getElementById('planet-class-card');
+        // The stages, clash notes and limits carry their messages
+        // (world/planet_classes.py); the resolved config stays as sent.
+        const data = said(resolved);
         const found = (taxonomy.catalog?.classes || [])
           .find(row => row.class_id === data.class_id);
         const entry = found ? said(found) : null;
@@ -274,7 +277,12 @@
           if (!pill || !host.contains(pill)) return;
           select(pill.dataset.profile);
         });
-        listen(doc.defaultView, 'atlas:interface-language-changed', renderPlanetPills);
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => {
+          renderPlanetPills();
+          if (taxonomy.resolved && doc.getElementById('planet-class-card')) {
+            renderPlanetClassCard(taxonomy.resolved);
+          }
+        });
         readyPromise = initializePlanetClassification().catch(error => {
           const card = doc.getElementById('planet-class-card');
           if (card && initialized) card.textContent = error.message;
