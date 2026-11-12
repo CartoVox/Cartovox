@@ -1025,6 +1025,7 @@
     "id:campaign-template-save": "button",
     "id:campaign-token-all-characters": "input",
     "id:campaign-token-sheet": "button",
+    "id:campaign-treasure-map": "button",
     "id:campaign-unavailable-exit": "button",
     "id:campaign-vault": "button",
     "id:candidate-filter": "select",
