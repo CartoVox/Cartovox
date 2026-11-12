@@ -361,6 +361,31 @@ This note grows as the work lands.
   city comes out at most 8,192 pixels a side rather than always one metre a
   pixel), and the button says Generate castle when you plan a castle on its
   own.
+- A river town seen whole has its river's name on the map: a river too
+  narrow at that scale for its name between its banks is named along its
+  course, on a stretch the map key and title leave clear, and the map's
+  style, key and export buttons sit above the map rather than over its top.
+  Before, a town of 30,000 fitted into a laptop's window showed no names at
+  all once the map key was on.
+- The map's own strip of choices above a city keeps to one row: the season,
+  the sun and the tilted view are under a More button beside the style, map
+  key, places and export. Before, the strip wrapped to two rows over the top
+  of the map in a laptop's window.
+- A new blank city starts as a market town of 3,000 people, planned in
+  moments, with a Market town choice beside Village and Town; the larger
+  sizes are still a click away, and a world's town still opens at its own
+  size. Before, a blank city started at 200,000 people.
+- A lake, river or bay the city builder draws for a blank city is named
+  properly, in the city's own language, a small lake as a pond, rather than
+  labelled with the bare word "lake" or "river".
+- Before a city exists, the city builder's right-hand column is a short card
+  saying what you can do there, with Village, Market town, Town and City
+  buttons that plan a city of that size in one click. Before, it held an
+  empty inspector and an empty history.
+- The city builder lists what its planners could not do (a granary or well
+  with no room, the ground running out before everyone had a home) under
+  Notes on the plan, in your language; a plan still saves these notes in
+  English, so it reads the same whoever opens it.
 
 ## Create
 
