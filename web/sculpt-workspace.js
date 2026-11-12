@@ -195,8 +195,13 @@ window.AtlasSculptWorkspace = {mount() {
     if (!button || !catalogue.hidden) return;
     const bounds = button.getBoundingClientRect(), viewport = palette.getBoundingClientRect();
     const top = viewport.top + picker.getBoundingClientRect().height;
-    if (viewport.height && (bounds.top < top || bounds.bottom > viewport.bottom))
-      palette.scrollTop += bounds.top - top - 28;
+    if (!viewport.height || (bounds.top >= top && bounds.bottom <= viewport.bottom)) return;
+    // It comes to rest a little under the picker; in a short palette (a
+    // phone, with an edit pending) that rest could leave its foot below the
+    // view, so then it rises until the foot shows, never past the picker.
+    let shift = bounds.top - top - 28;
+    if (bounds.bottom - shift > viewport.bottom) shift = Math.min(Math.ceil(bounds.bottom - viewport.bottom), bounds.top - top);
+    palette.scrollTop += shift;
   }
   function showCatalogue(show, {focus = true} = {}) {
     catalogue.hidden = !show;
