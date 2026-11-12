@@ -118,3 +118,32 @@ def test_the_crest_deepens_the_shadow():
     assert ridges[row, 63:75].mean() < mean_ground[row, 63:75].mean()
     # Upwind of the range nothing has come down.
     assert ridges[row, 40:60].min() > 0.99
+
+
+def test_the_air_climbs_onto_the_land_it_rises_to():
+    # Packet docs/scientific-evidence/windward-slopes-2026-11-12. The slope
+    # term read the centred gradient, which put half of a coast's rise over
+    # the sea in front of it: the last sea cell before the westerlies'
+    # ranges rained more than the slope behind it.
+    grid, climate = _climate(2500.0)
+    row = int(np.argmin(np.abs(grid.lat2d_deg[:, 0])))
+    u = np.full(grid.lat2d.shape, 10.0)
+    v = np.zeros_like(u)
+    ground = climate._rain_rise_ground()
+    climb = climate._upwind_climb(u, v, ground)
+    east, north = climate._rain_terrain_gradient(ground)
+    centred = np.maximum(u * east + v * north, 0.0) / 1000.0
+    # Centred, the sea before the coast climbs as hard as the coast.
+    assert centred[row, 29] >= 0.9 * centred[row, 30]
+    assert climb[row, 29] < 0.6 * climb[row, 30]
+    assert np.all(climb[row, :27] < 1e-9)
+    # The range's rise lifts the air over the range, not before it.
+    assert 50 + int(np.argmax(centred[row, 50:70])) < RANGE_COLUMNS.start
+    assert 50 + int(np.argmax(climb[row, 50:70])) in range(RANGE_COLUMNS.start,
+                                                          RANGE_COLUMNS.stop)
+    # Nothing climbs down the lee.
+    assert np.all(climb[row, 64:120] < 1e-9)
+    # The climbs add up to the ground's own rise from the sea to the crest.
+    crest = int(np.argmax(ground[row, :100]))
+    risen = climb[row, :crest + 1].sum() * grid.dlat_km * 1000.0 / 10.0
+    assert risen == pytest.approx(ground[row, crest] - ground[row, 0], rel=0.03)

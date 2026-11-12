@@ -332,6 +332,18 @@ LATENT_HEAT_VAPORISATION = 2.5e6
 SLOPE_CONDENSATION = 0.15
 SLOPE_CONDENSATION_STORM = 1.0
 
+#: The descent that holds a slope's condensation back (packet
+#: docs/scientific-evidence/windward-slopes-2026-11-12). The air forced up a
+#: range condenses whatever the flow's divergence says about the cell: a
+#: layer blown over rising ground thins and speeds up, so the carrier
+#: diverges over every windward crest without sinking (its top rises at
+#: V . grad h). Read cell by cell, that divergence held the slope term to
+#: 0.69 of its lift on the windward slopes of the westerlies and 0.45 at
+#: their crests. Only the large-scale descent, the carrier's divergence over
+#: this distance (the storm tracks' own scale, ``STORM_TRACK_SMOOTHING_KM``),
+#: suppresses it, so the subtropical highs still hold their slopes dry.
+SLOPE_DESCENT_SMOOTHING_KM = 900.0
+
 #: Sub-grid crests (packet docs/scientific-evidence/crest-heights-2026-11-07).
 #: Air crossing a range comes down into its lee from the ridges, not from
 #: the mean height of the ground under it. The height the lee descent falls
@@ -2124,7 +2136,7 @@ class Climate:
         return wander
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
-                      _terrain_gradient=None, _pace=None, _cancel=None,
+                      _terrain_gradient=None, _rise_ground=None, _pace=None, _cancel=None,
                       _initial=None, _window=None, sunlight=None,
                       _land_evaporation=None, _barrier=None, pressure=None, decl=0.0):
         """
@@ -2275,10 +2287,19 @@ class Climate:
         subs = np.maximum(div, 0.0)
         subs_ref = _area_quantile(subs, g.cell_area_km2,
                                   1.0 - SUBSIDENCE_REFERENCE_SHARE)
+        sverdrup = 0.0
         if pressure is not None:
-            subs = np.maximum(div + self._sverdrup_descent(pressure, decl), 0.0)
+            sverdrup = self._sverdrup_descent(pressure, decl)
+            subs = np.maximum(div + sverdrup, 0.0)
         subs_n = np.clip(subs / max(subs_ref, 1e-12), 0.0, 1.0)
         suppress = 1.0 - cfg.subsidence_suppression * subs_n
+        # A slope's condensation is held back by the large-scale descent
+        # alone (``SLOPE_DESCENT_SMOOTHING_KM``), read against the same
+        # reference.
+        broad = np.maximum(g.smooth_km(div, SLOPE_DESCENT_SMOOTHING_KM) + sverdrup, 0.0)
+        slope_suppress = 1.0 - cfg.subsidence_suppression * np.clip(
+            broad / max(subs_ref, 1e-12), 0.0, 1.0)
+        broad = sverdrup = None
 
         # Storm tracks. Most mid-latitude rain is frontal: travelling cyclones
         # lift moist air along their fronts as they run along the westerlies
@@ -2396,11 +2417,17 @@ class Climate:
                       * suppress * RAINOUT_EFFICIENCY)
         # Moist air forced up a slope beyond the inner tropics condenses as
         # it climbs, harder in the storms (``SLOPE_CONDENSATION_STORM``). It
-        # rains with the other lifts, below.
+        # rains with the other lifts, below. The climb is the one the air
+        # makes into each cell from the cell upwind of it (``_upwind_climb``),
+        # so a coast's rise lifts the air over the land it rises to, not over
+        # the sea in front of it.
+        climb = self._upwind_climb(u, v, _rise_ground if _rise_ground is not None
+                                   else self._rain_rise_ground())
         slope_lift = (
             (SLOPE_CONDENSATION + (SLOPE_CONDENSATION_STORM - SLOPE_CONDENSATION) * storm)
-            * upslope * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
-            * (1.0 - self._inner_tropics()) * suppress * RAINOUT_EFFICIENCY)
+            * climb * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
+            * (1.0 - self._inner_tropics()) * slope_suppress * RAINOUT_EFFICIENCY)
+        climb = slope_suppress = None
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
         recycle = cfg.land_recycle * np.clip(
@@ -3066,9 +3093,26 @@ class Climate:
         ridge = np.clip(rest, 0.0, spread)
         return ground + CREST_RELIEF_SIGMAS * np.where(self.land, ridge, 0.0)
 
-    def _rain_terrain_gradient(self):
-        return self.g.gradient(self.g.smooth(
-            np.maximum(self.elev, 0.0), passes=3, weight=0.5))
+    def _rain_rise_ground(self):
+        """The ground the rain's lifts climb, metres: the land lightly
+        smoothed, the sea at 0."""
+        return self.g.smooth(np.maximum(self.elev, 0.0), passes=3, weight=0.5)
+
+    def _rain_terrain_gradient(self, ground=None):
+        return self.g.gradient(self._rain_rise_ground() if ground is None else ground)
+
+    def _upwind_climb(self, u, v, ground):
+        """How fast air blown by ``u``/``v`` (m/s) climbs ``ground``
+        (metres), m/s: the ground's rise into each cell from one cell upwind,
+        at the wind's speed, and nothing where it descends. The rises add up
+        along a path to the ground's own rise whatever the grid, and each is
+        counted where the air arrives on the higher ground. The centred
+        gradient counted the rise from a coast to the first land cell half
+        over the sea before it, which rained more than the slope behind it."""
+        speed, heading_e, heading_n = self._heading(u, v)
+        step_km = float(self.g.dlat_km)
+        rise = ground - self._along_wind(ground, -heading_e, -heading_n, step_km)
+        return np.maximum(speed * rise / (step_km * 1000.0), 0.0)
 
     # ------------------------------------------------------------------
     # Driver
@@ -3147,7 +3191,8 @@ class Climate:
         wind_constants = self._wind_constants()
         barrier = self._blocking_barrier()
         surface_ratio = self._surface_wind_ratio()
-        terrain_gradient = self._rain_terrain_gradient()
+        rise_ground = self._rain_rise_ground()
+        terrain_gradient = self._rain_terrain_gradient(rise_ground)
 
         # Pass 1: temperature and winds without ocean currents, so we can build
         # the currents; pass 2 folds the resulting SST anomalies back in.
@@ -3405,6 +3450,7 @@ class Climate:
                                           sst_anomaly=circulation_sst,
                                           _wander=wander,
                                           _terrain_gradient=terrain_gradient,
+                                          _rise_ground=rise_ground,
                                           _pace=season_pace(si, offset),
                                           _cancel=probe_cancel,
                                           _initial=initial_state(si, offset),
