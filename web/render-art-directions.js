@@ -104,9 +104,11 @@
     return result;
   }
 
+  const DIRECTION_NAMES = Object.freeze({adventure: 'Adventure', engraved: 'Engraved', tabletop: 'Tabletop'});
+
   function mountPicker(container, directions, choose) {
     const doc = container.ownerDocument;
-    const names = {adventure: 'Adventure', engraved: 'Engraved', tabletop: 'Tabletop'};
+    const names = DIRECTION_NAMES;
     container.classList.add('map-direction-cards');
     container.setAttribute('role', 'group');
     container.setAttribute('aria-label', t('Illustrated art directions'));
@@ -171,6 +173,8 @@
     function definitions() { return validateCatalog(studio.catalog?.art_directions || []); }
     function selected() { return definitions().find(item => item.id === node('render-art-direction')?.value); }
     function describe() {
+      // Chosen before the catalogue came: render() describes it on arrival.
+      if (!studio.catalog) return;
       const direction = selected(); if (!direction) return;
       if (chosen && chosen !== direction.id) {
         node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
@@ -197,10 +201,7 @@
       try { definitions = validateCatalog(studio.catalog.art_directions); }
       catch (error) { node('render-art-direction-panel').hidden = true; message(error.message); return; }
       node('render-art-direction-panel').hidden = false;
-      if (!select.options.length) definitions.forEach(direction => {
-        const option = doc.createElement('option'); option.value = direction.id;
-        option.textContent = direction.label; select.append(option);
-      });
+      listChoices();
       const applied = studio.appearance?.art_direction;
       if (applied !== observedApplied) {
         chosen = ids.includes(applied) ? applied : context() === 'local' ? 'tabletop' : 'adventure';
@@ -246,7 +247,19 @@
         message(t('{direction} applied. Undo restores the previous composition.', {direction: direction.label}));
       } catch (error) { message(error.message); }
     }
+    /* The three directions in the menu, by the short names the cards
+       carry. The menu used to stay blank for the seconds the catalogue takes
+       on a cold start (fresh-eyes walk, Delta V16); the choices are known
+       here, so they show at once and only the descriptions wait. */
+    function listChoices() {
+      const select = node('render-art-direction'); if (!select || select.options.length) return;
+      for (const id of ids) {
+        const option = doc.createElement('option'); option.value = id;
+        option.textContent = t(DIRECTION_NAMES[id]); select.append(option);
+      }
+    }
     function init() {
+      listChoices();
       listen('render-art-direction', 'change', describe);
       listen('btn-render-art-direction-preview', 'click', previewSelected);
       listen('btn-render-art-direction-apply', 'click', applySelected);

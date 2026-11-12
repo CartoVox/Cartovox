@@ -673,7 +673,8 @@
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || stage.hidden) return;
         stage.hidden = true;
-        const home = previewHome?.isConnected ? previewHome : doc.getElementById('render-task-view-export');
+        const home = previewHome?.isConnected ? previewHome
+          : doc.getElementById('render-preview-dock') || doc.getElementById('render-task-view-export');
         if (image && home) home.prepend(image);
         recipes?.refreshFurnitureHandles?.();
         doc.getElementById('btn-render-preview-large')?.focus();
@@ -776,7 +777,7 @@
             doc.getElementById('render-preview-stage-body')?.append(image);
           } else if (!context.sceneOnly) {
             const target = doc.getElementById(destination === 'look' ? 'render-art-direction-preview' : 'render-task-view-export');
-            if (target) target.prepend(image);
+            if (target) target.prepend(image.closest?.('.render-preview-dock') || image);
           }
           selectTask(destination);
           return true;
@@ -1112,6 +1113,56 @@
       //: The tasks whose changes the composed preview shows.
       const PREVIEW_TASKS = new Set(['look', 'layers', 'export']);
 
+      /* The preview in a dock that stays at the top of its task while the
+         controls under it scroll: editing a layer low in the list scrolled
+         the picture out of sight (fresh-eyes walk, Delta V16). Its head
+         folds it away, and carries Larger preview to every task. The live
+         canvas and the furniture handles sit over the picture inside it. */
+      function previewDock(image) {
+        const dock = doc.createElement('div');
+        dock.id = 'render-preview-dock';
+        dock.className = 'render-preview-dock';
+        const head = doc.createElement('div');
+        head.className = 'render-preview-dock-head';
+        const title = doc.createElement('span');
+        title.textContent = t('Preview');
+        title.dataset.i18n = 'Preview';
+        const fold = doc.createElement('button');
+        fold.type = 'button';
+        fold.id = 'btn-render-preview-fold';
+        fold.className = 'btn btn-ghost btn-sm';
+        fold.setAttribute('aria-controls', 'render-preview-img');
+        head.append(title, fold);
+        // The dock shows only with a picture in it, so the button no longer
+        // waits on a drawn preview to unhide it.
+        const larger = doc.getElementById('btn-render-preview-large');
+        if (larger) {
+          larger.classList.remove('hidden');
+          head.append(larger);
+        }
+        dock.append(head, image);
+        showPreviewFold(false, dock, fold);
+        return dock;
+      }
+
+      function showPreviewFold(folded, dock, fold) {
+        dock.classList.toggle('is-folded', folded);
+        fold.setAttribute('aria-expanded', String(!folded));
+        fold.textContent = folded ? t('Show') : t('Hide');
+        fold.title = folded ? t('Show the preview above the controls')
+          : t('Fold the preview away to give the controls the room');
+      }
+
+      function togglePreviewFold() {
+        const dock = doc.getElementById?.('render-preview-dock');
+        const fold = doc.getElementById?.('btn-render-preview-fold');
+        if (!dock || !fold) return;
+        const folded = !dock.classList.contains('is-folded');
+        showPreviewFold(folded, dock, fold);
+        // A live preview is not redrawn while out of sight; catch it up.
+        if (!folded && live?.active()) live.update({ redraw: true });
+      }
+
       function selectTask(name, focus = false) {
         const panel = doc.getElementById?.('render-studio');
         const tabs = panel?.querySelectorAll?.('[data-render-task]');
@@ -1129,14 +1180,15 @@
            Export, a colour or a coast style changed under Layers painted a
            picture nobody could see (fresh-eyes walk, Delta V16). */
         const preview = doc.getElementById?.('render-preview-img');
+        const dock = preview?.closest?.('.render-preview-dock') || preview;
         const home = panel.querySelector(`[data-render-task-view="${name}"]`);
         // Only from one task's top to another's: the larger preview and an
         // art direction being tried keep the picture they show.
-        if (preview && home && PREVIEW_TASKS.has(name) && preview.parentElement !== home
-            && preview.parentElement?.matches?.('[data-render-task-view]')) {
+        if (dock && home && PREVIEW_TASKS.has(name) && dock.parentElement !== home
+            && dock.parentElement?.matches?.('[data-render-task-view]')) {
           const canvas = doc.getElementById?.('render-preview-live');
-          home.prepend(preview);
-          if (canvas) preview.after(canvas);
+          home.prepend(dock);
+          if (canvas && dock === preview) preview.after(canvas);
         }
       }
 
@@ -1193,7 +1245,7 @@
           const estimate = doc.getElementById('render-estimate');
           if (estimate) views.export.prepend(estimate);
           const preview = doc.getElementById('render-preview-img');
-          if (preview) views.export.prepend(preview);
+          if (preview) views.export.prepend(previewDock(preview));
           const documents = body.querySelector('.map-document-controls');
           if (documents) {
             const details = doc.createElement('details'); details.className = 'render-document-details';
@@ -1302,6 +1354,7 @@
         });
         listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
         listen(doc.getElementById?.('btn-render-preview-large'), 'click', openPreviewStage);
+        listen(doc.getElementById?.('btn-render-preview-fold'), 'click', togglePreviewFold);
         listen(doc.getElementById?.('btn-render-preview-stage-close'), 'click', closePreviewStage);
         listen(doc.getElementById?.('btn-render-bundle'), 'click', () => startBundle());
         listen(doc.getElementById?.('btn-render-map-detail'), 'click', () => {

@@ -2418,6 +2418,15 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-task-commands .btn { height: auto; min-height: var(--control-h-sm); padding-block: 2px; white-space: normal; }
 .render-task-commands #btn-map-document-save { flex: none; white-space: nowrap; }
 .render-task-commands > p:empty { display: none; }
+/* History folds beside Undo, Redo and Save rather than on a row of its
+   own: on a 1180x720 window that row was a third of a layer list's room
+   once the preview stays in sight (fresh-eyes walk, Delta V16). */
+@media (min-width: 900px) {
+  .render-task-commands { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
+  .render-task-commands > :not(.btn-row, .render-history-steps) { grid-column: 1 / -1; }
+  .render-task-commands > .render-history-steps { grid-column: 2; grid-row: 1; margin: 0; }
+  .render-task-commands > .render-history-steps[open] { grid-column: 1 / -1; grid-row: auto; }
+}
 /* On a phone the buttons are 40 px touch targets and the sheet can be as
    short as 271 px (390x720): the row keeps no padding of its own above or
    below them, and the task keeps a narrower margin, so Preview and Create
@@ -2456,6 +2465,37 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #tab-studio .render-task-scroll .render-composition-controls { display:block; }
   #app #tab-studio .render-task-scroll .render-task-view { overflow:visible; }
   .render-task-scroll .render-task-tabs { position:sticky; top:0; z-index:1; background:var(--dock-bg); }
+}
+/* The preview dock (render-studio.js previewDock): it stays at the top of
+   its task while the controls under it scroll, and folds to one line. The
+   picture stands beside its buttons and takes a share of the panel's height
+   (the task column is the size container), so on a 1180x720 window the
+   layer list keeps most of the task; Larger preview shows it at map size. */
+@media (min-width: 900px) {
+  #app #tab-studio .render-task-scroll { container: render-task / size; }
+}
+#app #tab-studio .render-preview-dock {
+  position: sticky; top: calc(-1 * var(--space-3)); z-index: 2;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2);
+  box-sizing: border-box; width: calc(100% + var(--space-3) * 2); max-width: none;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line); background: var(--dock-bg);
+}
+#app #tab-studio .render-preview-dock:not(:has(> .render-preview-img:not(.hidden))) { display: none; }
+.render-preview-dock-head { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-1); max-width: 14rem; }
+.render-preview-dock-head > span { flex: 1 0 100%; text-align: right; color: var(--ink-2); font: 550 var(--text-sm)/1.4 var(--sans); }
+#app #tab-studio .render-preview-dock > .render-preview-img {
+  grid-column: 1; grid-row: 1; justify-self: start;
+  width: auto; max-width: 100%; max-height: 160px; max-height: clamp(56px, 22cqh, 220px); margin: 0;
+}
+#app #tab-studio .render-preview-dock.is-folded > :not(.render-preview-dock-head) { display: none; }
+#app #tab-studio .render-preview-dock.is-folded > .render-preview-dock-head { grid-column: 1 / -1; max-width: none; }
+.render-preview-dock.is-folded > .render-preview-dock-head > span { flex: 1 0 auto; text-align: left; }
+#app #tab-studio #render-art-direction-preview .render-preview-dock { position: static; width: auto; margin: 0 0 var(--space-3); }
+/* A bottom sheet scrolls as one, under its sticky tabs: the dock rides with it. */
+@media (max-width: 899px) {
+  #app #tab-studio .render-preview-dock { position: static; width: auto; margin: 0 0 var(--space-2); padding-inline: 0; }
 }
 .render-task-actions { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); background: var(--dock-surface); }
 .render-task-actions .btn { height: auto; min-height: var(--control-h); padding-inline: var(--space-2); white-space: normal; }
