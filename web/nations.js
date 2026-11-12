@@ -1649,9 +1649,17 @@
         <p class="side-note nations-wild">${swatch('#767a6c')}${escape(t('Wilderness · {share}', { share: shareText(ui.data?.wilderness?.share) }))}</p>`;
     }
 
+    /* The panel is redrawn whole on every change; the keyboard keeps its
+       place through it (shared-helpers.js keepFocus). */
     function render() {
       const host = body();
       if (!host) return;
+      const keep = globalThis.AtlasHelpers?.keepFocus;
+      if (keep) keep(host, () => draw(host));
+      else draw(host);
+    }
+
+    function draw(host) {
       // What is typed into a new nation's form survives a redraw.
       if (ui.adding && node('nations-new-name')) readAddForm();
       if (!worldId()) {
@@ -1670,8 +1678,6 @@
         syncButtons();
         return;
       }
-      const focused = host.contains?.(doc.activeElement) ? doc.activeElement : null;
-      const focusKey = focused ? (focused.id || focused.dataset?.nationsField || focused.dataset?.nationsAction) : null;
       host.innerHTML = `${explainer()}
         <div class="nations-tools">
           <button type="button" class="btn btn-primary btn-sm" data-nations-action="add"${ui.busy ? ' disabled' : ''} data-i18n="Add a nation">Add a nation</button>
@@ -1681,10 +1687,6 @@
         ${modeMarkup()}
         ${waitingMarkup()}
         <section class="nations-section" aria-label="Nations" data-i18n-attrs="aria-label">${listMarkup()}</section>`;
-      if (focusKey) {
-        const again = node(focusKey) || host.querySelector?.(`[data-nations-field="${focusKey}"]`);
-        again?.focus?.();
-      }
       syncButtons();
       scheduleOverlay();
     }

@@ -370,7 +370,18 @@
       return output.join('\n');
     }
 
+    /* The page is drawn again when the world record arrives or changes (a
+       rename, an edit, the markets read late), often while the author is on
+       one of its buttons; the keyboard keeps its place through it
+       (shared-helpers.js keepFocus). */
     function renderActiveCodexView() {
+      const keep = globalThis.AtlasHelpers?.keepFocus;
+      const page = elements.dossierContent;
+      if (keep && page) keep(page, drawActiveCodexView);
+      else drawActiveCodexView();
+    }
+
+    function drawActiveCodexView() {
       const view = state.activeCodexView;
       const world = state.activeWorldData;
       const lore = world?.lore || null;

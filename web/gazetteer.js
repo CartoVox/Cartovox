@@ -950,7 +950,7 @@
       view.entryId = null;
       view.dossier = null;
       render();
-      return loadIndex().then(() => { render(); return null; });
+      return loadIndex().then(() => { redrawInPlace(); return null; });
     }
 
     function back() {
@@ -1224,6 +1224,14 @@
       reveal(doc.getElementById?.('gazetteer-search'), { focus: true });
     }
 
+    /* The index arriving late redraws the page while the author may be on
+       one of its controls; the keyboard keeps its place through it. */
+    function redrawInPlace() {
+      const target = host();
+      if (target) Helpers.keepFocus(target, render);
+      else render();
+    }
+
     function render() {
       if (!active()) return;
       const target = host();
@@ -1292,7 +1300,7 @@
       }, { once: true }));
       renderResults();
       renderPage();
-      if (indexStale(worldId)) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) render(); });
+      if (indexStale(worldId)) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) redrawInPlace(); });
     }
 
     function onClick(event) {
@@ -1325,7 +1333,7 @@
         const kind = kindLink.dataset.gazetteerKind || kindLink.dataset.compendiumKind;
         if (!active()) { switchTab('dossier'); selectView('gazetteer'); }
         browseKind(kind);
-        if (indexStale(forWorld())) loadIndex().then(() => { if (active() && view.kind === kind) render(); });
+        if (indexStale(forWorld())) loadIndex().then(() => { if (active() && view.kind === kind) redrawInPlace(); });
         return true;
       }
       if (event.target?.closest?.('[data-compendium-action="random"]') && target?.contains?.(event.target)) {

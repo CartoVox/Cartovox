@@ -342,8 +342,24 @@ overlay.addEventListener('moved',({detail:{target,to}})=>{
 
 /* ---- page ------------------------------------------------------------- */
 
+/* Working disables the form, and a disabled control drops the keyboard's
+   focus to the page. The control that had it hands it to Cancel while the
+   work runs and gets it back when it is done, as a city export does. */
+let busyFocus=null;
+function keepBusyFocus(busy){
+ const active=document.activeElement,lost=!active||active===document.body;
+ if(busy&&busyFocus?.disabled&&(lost||active===busyFocus))node('city-cancel').focus();
+ if(busy||!busyFocus)return;
+ const back=busyFocus;busyFocus=null;
+ if(!back.isConnected||back.disabled||!(lost||active===node('city-cancel')||active===back))return;
+ back.focus();
+ // A welcome size is hidden once its city stands: Generate takes the focus instead.
+ if(document.activeElement!==back)node('city-generate').focus();
+}
 function controls(){
  const busy=state.busy||editor.busy,open=!!state.doc,sketch=isSketch(state.doc),planned=open&&!sketch;
+ const active=document.activeElement;
+ if(busy&&!busyFocus&&active&&active!==document.body&&active!==node('city-cancel'))busyFocus=active;
  for(const id of ['city-generate','city-name','city-population','city-population-scale','city-seed','city-water','city-farming'])node(id).disabled=busy;
  node('city-cancel').disabled=!busy;
  node('city-save').disabled=busy||!planned;
@@ -379,6 +395,7 @@ function controls(){
  node('city-welcome-sizes').hidden=!!state.worldId;
  for(const id of ['city-tool-section','city-inspector-section','city-history-section'])node(id).hidden=!open;
  for(const button of node('city-welcome-sizes').children)button.disabled=busy;
+ keepBusyFocus(busy);
 }
 
 function showStats(){

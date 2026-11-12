@@ -1038,7 +1038,16 @@ function downloadTrackWeather(track) {
   return true;
 }
 
+/* The side panel's lists (regions, journeys, characters, snapshots) are
+   drawn again on every change; the keyboard keeps its place through it
+   (shared-helpers.js keepFocus). */
 function renderCampaignStudio() {
+  const scope = typeof document === 'undefined' ? null
+    : document.getElementById?.('campaign-workspace') || document;
+  return Helpers.keepFocus(scope, drawCampaignStudio);
+}
+
+function drawCampaignStudio() {
   const el = campaignElements();
   const campaign = activeCampaign();
   drawInvitation();

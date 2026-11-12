@@ -201,12 +201,12 @@
     for (const row of data.state.templates) {
       const div = document.createElement('div'); div.className = 'tabletop-template-row';
       const label = document.createElement('span'); label.textContent = areaLabel(row);
-      const colour = document.createElement('input'); colour.type = 'color'; colour.value = row.color;
+      const colour = document.createElement('input'); colour.type = 'color'; colour.value = row.color; colour.dataset.area = row.id;
       colour.setAttribute('aria-label', t('Colour of {area}', {area: label.textContent}));
       colour.addEventListener('change', () => change({action: 'template-update', template: {...row, color: colour.value}}, t('Area colour saved.')));
       const turns = [[-15, '↺'], [15, '↻']].map(([degrees, mark]) => {
         const el = button(mark, () => change({action: 'template-update', template: turnArea(row, degrees)}, t('Area turned.')));
-        el.className = 'btn btn-ghost btn-sm';
+        el.className = 'btn btn-ghost btn-sm'; el.dataset.areaTurn = `${row.id}:${degrees}`;
         el.setAttribute('aria-label', t(degrees < 0 ? 'Turn {area} left' : 'Turn {area} right', {area: label.textContent}));
         el.disabled = row.shape === 'circle';
         return el;
@@ -217,7 +217,7 @@
       move.title = t('Focus and press the arrow keys to move the area; Shift for bigger steps');
       move.addEventListener('keydown', event => moveAreaByKey(event, row.id));
       const remove = button(t('Remove'), () => change({action: 'template-remove', id: row.id}, t('Area removed.')));
-      remove.className = 'btn btn-ghost btn-sm'; remove.setAttribute('aria-label', t('Remove {area}', {area: label.textContent}));
+      remove.className = 'btn btn-ghost btn-sm'; remove.dataset.areaRemove = row.id; remove.setAttribute('aria-label', t('Remove {area}', {area: label.textContent}));
       div.append(label, colour, move, ...turns, remove); list.append(div);
     }
   }
@@ -311,9 +311,9 @@
     li.classList.toggle('is-defeated', row.defeated);
     li.classList.toggle('is-grouped', Boolean(row.group));
     const name = button(`${row.initiative} · ${row.group ? row.group + ' · ' : ''}${row.name}`, () => selectToken(row.id));
-    name.className = 'tabletop-turn-name';
+    name.className = 'tabletop-turn-name'; name.dataset.turnToken = row.id;
     const hp = document.createElement('input');
-    hp.className = 'tabletop-turn-hp'; hp.inputMode = 'text'; hp.maxLength = 12;
+    hp.className = 'tabletop-turn-hp'; hp.inputMode = 'text'; hp.maxLength = 12; hp.dataset.turnHp = row.id;
     hp.placeholder = (row.hp === null ? t('HP') : row.max_hp ? `${row.hp}/${row.max_hp}` : String(row.hp)) + (row.temp_hp ? ` +${row.temp_hp}` : '');
     hp.setAttribute('aria-label', t('Hit points of {name}: type -8 to hurt, +5 to heal, t5 for temporary hit points', {name: row.name}));
     const state = health(row);
@@ -326,7 +326,7 @@
       change({action: 'hp', id: row.id, ...command}, command.temp_hp !== undefined ? t('Temporary hit points set.') : command.hp !== undefined ? t('Hit points set.') : command.delta < 0 ? t('Harm applied.') : t('Healing applied.'));
     });
     const defeated = document.createElement('label'); defeated.className = 'tabletop-check tabletop-turn-defeated';
-    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = row.defeated;
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = row.defeated; box.dataset.turnDefeated = row.id;
     box.addEventListener('change', () => change({action: 'defeated', id: row.id, defeated: box.checked}, box.checked ? t('Marked defeated; its turns are passed over.') : t('Back in the fight.')));
     defeated.append(box, document.createTextNode(' ' + t('Defeated')));
     li.append(name, hp, defeated);
@@ -346,6 +346,7 @@
       const el = button(row.state === 'open' ? '○' : '▣', () => change({action: 'door', id: row.id, state: row.state === 'open' ? 'closed' : 'open'}, row.state === 'open' ? t('Door closed.') : t('Door opened.')));
       el.className = 'tabletop-door-marker'; el.dataset.state = row.state; el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.title = row.name + ' · ' + t(row.state);
       el.setAttribute('aria-label', t('{name} · {state}. Toggle door', {name: row.name, state: t(row.state)})); el.disabled = busy || loading;
+      el.dataset.door = row.id;
       node('tabletop-door-markers').append(el);
     }
   }
@@ -355,7 +356,7 @@
     node('tabletop-token-list').replaceChildren();
     for (const row of data.state.tokens) {
       const el = button(`${row.name} · ${t(row.visible ? 'shared when revealed' : 'GM only')}${row.hp === null ? '' : ' · ' + t('HP {hp}', {hp: row.hp})}`, () => selectToken(row.id));
-      el.setAttribute('aria-pressed', String(selected === row.id)); node('tabletop-token-list').append(el);
+      el.setAttribute('aria-pressed', String(selected === row.id)); el.dataset.tokenRow = row.id; node('tabletop-token-list').append(el);
     }
     if (!data.state.tokens.length) node('tabletop-token-list').textContent = t('No tokens yet.');
     node('tabletop-turn-list').replaceChildren();
@@ -367,7 +368,7 @@
     node('tabletop-doors').replaceChildren();
     for (const row of data.doors) {
       const div = document.createElement('div'); div.className = 'tabletop-door-row'; const label = document.createElement('span'); label.textContent = row.name || t('Door');
-      const select = document.createElement('select'); select.setAttribute('aria-label', t('{name} state', {name: label.textContent}));
+      const select = document.createElement('select'); select.setAttribute('aria-label', t('{name} state', {name: label.textContent})); select.dataset.door = row.id;
       ['closed', 'open', 'locked', 'secret'].forEach(state => select.add(new Option(t(state), state))); select.value = row.state;
       select.addEventListener('change', () => change({action: 'door', id: row.id, state: select.value}, t('Door state saved.')));
       div.append(label, select); node('tabletop-doors').append(div);
@@ -436,7 +437,14 @@
     if (reset) fit(); else transform();
     updateTitle();
   }
-  async function change(command, message = 'Table saved.') {
+  /* Saving disables the inspector and redraws its lists, which would drop
+     the keyboard's focus to the page: the control that had it, or its twin
+     in the redrawn list, gets it back (shared-helpers.js keepFocus). */
+  function change(command, message = 'Table saved.') {
+    const keep = globalThis.AtlasHelpers?.keepFocus;
+    return keep ? keep(document, () => save(command, message)) : save(command, message);
+  }
+  async function save(command, message) {
     if (busy || loading || !data || player) return false;
     busy = true; controls(); drawDoors(); status('Saving table…');
     try {

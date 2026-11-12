@@ -925,7 +925,7 @@
           busy = false;
           // The author may have gone on to another page; this one only
           // redraws itself where it is still the page shown.
-          if (showing()) Helpers.keepTyping(doc, render);
+          if (showing()) Helpers.keepFocus(doc, render);
           if (edits.size && !failure) scheduleSave();
         }
         return true;

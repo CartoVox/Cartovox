@@ -501,8 +501,15 @@
       return divisionPicker = picker;
     }
     let selectedLandmark = null;
+    /* The stack is built afresh on every change (a box ticked, a style
+       reset, the language changed); the keyboard keeps its place through it
+       (shared-helpers.js keepFocus). */
     function renderLayers() {
       const host = node('render-layers');
+      if (!host) return;
+      Helpers.keepFocus(host, () => drawLayers(host));
+    }
+    function drawLayers(host) {
       const openedStyles = new Set([...host.querySelectorAll?.('[data-layer-id] > details[open]') || []].map(details => details.parentElement.dataset.layerId));
       host.replaceChildren();
       const order = visibleOrder();

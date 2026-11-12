@@ -1055,10 +1055,19 @@
         });
       }
 
-      function renderMapCatalog({reveal = true} = {}) {
+      /* Both bars are drawn afresh on every change. A control in the map
+         list (a map, its Make button, More maps) keeps the keyboard's focus
+         through it (shared-helpers.js keepFocus); a category tab hands it to
+         the tab now chosen, as tabs do. */
+      function renderMapCatalog(options) {
+        const keep = (context.window || globalThis).AtlasHelpers?.keepFocus;
+        if (keep && doc.activeElement?.closest?.('#layer-bar')) keep(doc, () => drawMapCatalog(options));
+        else drawMapCatalog(options);
+      }
+
+      function drawMapCatalog({reveal = true} = {}) {
         discovery?.syncWorld();
-        const focusedBar = doc.activeElement?.closest?.(
-          '#layer-bar, #map-category-bar')?.id || null;
+        const focusedBar = doc.activeElement?.closest?.('#map-category-bar')?.id || null;
         const groups = state.mapCatalogGroups.filter(group =>
           catalogViewsForGroup(group.id).length > 0);
         if (!state.mapCatalog.length) {
@@ -1132,8 +1141,7 @@
         }
         if (focusedBar) {
           node(focusedBar)
-            ?.querySelector?.(
-              '[role="tab"][aria-selected="true"], .layer-btn[aria-pressed="true"]')
+            ?.querySelector?.('[role="tab"][aria-selected="true"]')
             ?.focus?.();
         }
         discovery?.render(groupEntries.length);

@@ -449,34 +449,101 @@
     canon: 'Your canon',
   });
 
-  /* Redraw without taking the author out of the box they are typing in.
-     A page that builds its boxes afresh (the Compendium after a refresh of
-     the saved world, say) keeps their drafts; this puts the focus back in
-     the same box, found by its id, label and data-* keys, at the same
-     place in its text, as Describe everything does for its own redraws. */
-  function keepTyping(doc, redraw) {
-    const box = doc?.activeElement;
-    const typing = box && /^(INPUT|TEXTAREA|SELECT)$/.test(box.tagName || '') ? box : null;
-    const marks = typing ? [...typing.attributes].filter(({ name }) =>
-      name === 'id' || name === 'aria-label' || name.startsWith('data-'))
-      .map(({ name, value }) => [name, value]) : [];
-    const caret = typing ? {
-      value: typing.value, start: typing.selectionStart, end: typing.selectionEnd,
-      direction: typing.selectionDirection, scroll: typing.scrollTop,
-    } : null;
-    const result = redraw();
-    if (!typing || typing.isConnected || !marks.length) return result;
-    const twin = [...doc.querySelectorAll(typing.tagName)].find(node =>
-      marks.every(([name, value]) => node.getAttribute(name) === value));
-    if (!twin) return result;
-    if (doc.activeElement !== twin) twin.focus({ preventScroll: true });
-    if (twin.value !== caret.value || caret.start == null) return result;
-    try {
-      twin.setSelectionRange(caret.start, caret.end, caret.direction || 'none');
-    } catch (_error) {
-      // Boxes such as checkboxes have no caret.
+  /* Redraw without losing the keyboard's place. A panel that builds its
+     controls afresh (innerHTML) throws away the one with the focus, and the
+     focus falls to the page. keepFocus remembers that control by its id,
+     name, label and data-* keys -- or, for a control with none, its words --
+     and where it stood, then puts the focus on its twin in the redrawn
+     panel: the control of the same kind sharing the most of those keys (a
+     key that says a state, Show or Hide, may change), the nearest such one
+     when several tie; a box keeps its place in its text, as Describe
+     everything does for its own redraws. A control the redraw kept gets the
+     focus back if disabling it dropped the focus meanwhile; after a redraw
+     that leaves the focus somewhere, nothing is moved.
+     `scope` is the panel (or the document) the redraw replaces; `redraw` may
+     return a promise, and the focus comes back when it settles. */
+  const FOCUS_KEYS = new Set(['id', 'name', 'aria-label', 'href']);
+  // What kind of control it is: these must agree, and never match alone.
+  const FOCUS_KINDS = ['type', 'role'];
+  // Written onto a control by the hint, disabled-reason and busy layers, so
+  // the old control has them and its fresh twin may not yet.
+  const FOCUS_PASSING = new Set(['data-tip', 'data-disabled-reason',
+    'data-original-disabled-title', 'data-busy-held']);
+  function focusMarks(node) {
+    const marks = [...node.attributes].filter(({ name }) => !FOCUS_PASSING.has(name)
+      && (FOCUS_KEYS.has(name) || name.startsWith('data-')))
+      .map(({ name, value }) => [name, value]);
+    // Radio buttons and checkboxes of one group differ by their value alone.
+    if (/^(radio|checkbox)$/.test(node.type || '') && node.hasAttribute('value')) {
+      marks.push(['value', node.getAttribute('value')]);
     }
-    twin.scrollTop = caret.scroll;
+    return marks;
+  }
+  function keepFocus(scope, redraw) {
+    const doc = scope?.ownerDocument || scope;
+    // A control disabled while it worked has already dropped the focus to
+    // the page; it is the one whose twin takes it (interaction-state.js).
+    const active = doc?.activeElement && doc.activeElement !== doc.body ? doc.activeElement
+      : globalThis.AtlasInteractionState?.parkedFocus?.(doc);
+    const focused = active && active !== doc.body && active !== scope
+      && scope.contains?.(active) ? active : null;
+    if (!focused) return redraw();
+    const marks = focusMarks(focused);
+    const words = node => String(node.textContent || '').replace(/\s+/g, ' ').trim();
+    const said = words(focused);
+    const peers = () => [...scope.querySelectorAll(focused.tagName)].filter(node =>
+      FOCUS_KINDS.every(name => node.getAttribute(name) === focused.getAttribute(name)));
+    const likeness = node => (marks.length
+      ? marks.filter(([name, value]) => node.getAttribute(name) === value).length
+      : Number(!focusMarks(node).length && words(node) === said));
+    const place = peers().indexOf(focused);
+    const twinOf = () => {
+      let twin = null;
+      let best = 0;
+      let gap = Infinity;
+      peers().forEach((node, index) => {
+        const alike = likeness(node);
+        const apart = Math.abs(index - place);
+        if (alike > best || (alike && alike === best && apart < gap)) {
+          twin = node;
+          best = alike;
+          gap = apart;
+        }
+      });
+      return twin;
+    };
+    const caret = 'selectionStart' in focused ? {
+      value: focused.value, start: focused.selectionStart, end: focused.selectionEnd,
+      direction: focused.selectionDirection, scroll: focused.scrollTop,
+    } : null;
+    // True when `node` took the focus, or is disabled and will take it when
+    // it is usable again; false when it cannot (hidden, gone).
+    const take = node => {
+      node.focus({ preventScroll: true });
+      if (doc.activeElement === node) return true;
+      if (!node.matches?.(':disabled')) return false;
+      globalThis.AtlasInteractionState?.parkFocus?.(doc, node);
+      return true;
+    };
+    const settle = () => {
+      const now = doc.activeElement;
+      if (now && now !== doc.body && now.isConnected) return;
+      // Kept, but disabled while it worked: the control itself takes it.
+      if (focused.isConnected) { take(focused); return; }
+      const twin = twinOf();
+      if (!twin || !take(twin) || doc.activeElement !== twin) return;
+      if (caret && caret.start != null && twin.value === caret.value) {
+        try {
+          twin.setSelectionRange(caret.start, caret.end, caret.direction || 'none');
+        } catch (_error) {
+          // Boxes such as checkboxes have no caret.
+        }
+        twin.scrollTop = caret.scroll;
+      }
+    };
+    const result = redraw();
+    if (result && typeof result.then === 'function') return result.finally(settle);
+    settle();
     return result;
   }
 
@@ -602,6 +669,6 @@
     loreDetail,
     nameRegistry,
     adoptWorldLore,
-    keepTyping,
+    keepFocus,
   };
 }));

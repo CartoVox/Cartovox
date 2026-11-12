@@ -173,6 +173,9 @@
         chip.addEventListener('click', () => {
           chosen = chosen.filter(item => item.id !== row.id);
           drawChips(); emit();
+          // The chip is gone: the focus goes to the first one left, or to
+          // the search box when none is.
+          (chips.querySelector('button') || search).focus();
         });
         chips.append(chip);
       }
@@ -548,12 +551,9 @@
     /* The page is drawn again when the catalog arrives, which a refresh of
        the saved world starts while the author may be writing a new entry. */
     function render() {
-      // A button with an id (Start from a template, Add several) keeps the
-      // focus through the redraw as a box being typed in does.
-      const held = doc.activeElement;
-      const id = held?.id && held.closest?.('.lore-catalog') ? held.id : '';
-      Helpers.keepTyping(doc, draw);
-      if (id && !held.isConnected) doc.getElementById?.(id)?.focus?.({ preventScroll: true });
+      // A button (Start from a template, Add several, an entry's own) keeps
+      // the focus through the redraw as a box being typed in does.
+      Helpers.keepFocus(host() || doc, draw);
     }
 
     function needleOf() {

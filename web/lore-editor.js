@@ -451,7 +451,7 @@ async function refreshWorldData({ redrawLabels = true } = {}) {
   // A refresh can land while the author is typing (a label redraw finishes
   // in the background); the pages it redraws keep their drafts, and this
   // keeps the author in the box they were typing in.
-  Helpers.keepTyping(document, () => {
+  Helpers.keepFocus(document, () => {
     renderActiveCodexView();
     renderWorldDashboard(world);
     populateLoreEditor();
