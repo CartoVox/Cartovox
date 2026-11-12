@@ -1,5 +1,6 @@
 """A book's planning vocabulary: colour labels, custom scene fields, saved
-scene collections and character facts that change from chapter to chapter.
+scene collections, character facts that change from chapter to chapter and
+each character's arc of beats.
 
 All of it lives in ``manuscript.json`` beside the chapters, never in the
 prose, and each list is replaced whole by one ``set_planning`` command, so
@@ -22,6 +23,12 @@ MAX_COLOUR_LABELS = 16
 MAX_SCENE_FIELDS = 12
 MAX_COLLECTIONS = 24
 MAX_CHARACTER_FACTS = 600
+MAX_ARC_BEATS = 1_000
+#: The beats an arc is made of, as Plottr and Campfire chart them: what the
+#: character wants, what they need, a turning point, and how they stand at
+#: a chapter.
+ARC_KINDS = ("want", "need", "turn", "state")
+MAX_BEAT_CHARS = 300
 MAX_NAME_CHARS = 60
 MAX_VALUE_CHARS = 160
 #: What a saved collection may filter on: the Outline's own filter fields.
@@ -31,6 +38,7 @@ LABEL_ID_RE = re.compile(r"^l[0-9]{1,4}$")
 FIELD_ID_RE = re.compile(r"^f[0-9]{1,4}$")
 _COLLECTION_ID_RE = re.compile(r"^c[0-9]{1,4}$")
 _FACT_ID_RE = re.compile(r"^k[0-9]{1,5}$")
+_BEAT_ID_RE = re.compile(r"^b[0-9]{1,5}$")
 #: The corkboard: where the author has put each scene's card, keyed by
 #: "<chapter uid>/<scene id>" (the chapter's own id, which a rename keeps),
 #: in board pixels.
@@ -116,6 +124,19 @@ def _fact(row: Mapping[str, Any]) -> dict[str, Any] | None:
             "from": start}
 
 
+def _beat(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """One beat of a character's arc: its kind, its words, the chapter it
+    belongs to and, when it is placed, the scene there (its scene id)."""
+    character = _text(row.get("character"), MAX_VALUE_CHARS)
+    chapter = _text(row.get("chapter"), 200)
+    text = _text(row.get("text"), MAX_BEAT_CHARS)
+    kind = str(row.get("kind") or "").strip().lower()
+    if not character or not chapter or not text or kind not in ARC_KINDS:
+        return None
+    return {"character": character, "kind": kind, "text": text, "chapter": chapter,
+            "scene": _text(row.get("scene"), 60)}
+
+
 def _corkboard(value: Any, *, strict: bool) -> dict[str, list[int]]:
     """Each placed card's [x, y]; a card never placed is laid out by the
     board itself, so an unplaced or vanished scene needs no entry."""
@@ -153,6 +174,8 @@ def normalise_planning(data: Mapping[str, Any] | None, *, strict: bool = False) 
                              "Collections", _collection, strict=strict),
         "character_facts": _rows(data.get("character_facts"), _FACT_ID_RE, "k", MAX_CHARACTER_FACTS,
                                  "Character facts", _fact, strict=strict),
+        "character_arcs": _rows(data.get("character_arcs"), _BEAT_ID_RE, "b", MAX_ARC_BEATS,
+                                "Arc beats", _beat, strict=strict),
         "corkboard": _corkboard(data.get("corkboard"), strict=strict),
     }
 
@@ -195,13 +218,17 @@ def set_planning(manifest: dict[str, Any], updates: Any) -> None:
     which can see the other books), or "" for none.
     """
     if not isinstance(updates, Mapping) or not any(key in updates for key in PLANNING_KEYS + ("series_follows",)):
-        raise ManuscriptError("Send colour_labels, scene_fields, collections, character_facts, corkboard "
-                              "or series_follows")
+        raise ManuscriptError("Send colour_labels, scene_fields, collections, character_facts, "
+                              "character_arcs, corkboard or series_follows")
     cleaned = normalise_planning({key: updates[key] for key in PLANNING_KEYS if key in updates}, strict=True)
     if "character_facts" in updates:
         files = {row["file"] for row in manifest["chapters"]}
         if any(row["from"] not in files for row in cleaned["character_facts"]):
             raise ManuscriptError("A character fact must start at one of the book's chapters")
+    if "character_arcs" in updates:
+        files = {row["file"] for row in manifest["chapters"]}
+        if any(row["chapter"] not in files for row in cleaned["character_arcs"]):
+            raise ManuscriptError("An arc beat must belong to one of the book's chapters")
     for key in PLANNING_KEYS:
         if key in updates:
             manifest[key] = cleaned[key]

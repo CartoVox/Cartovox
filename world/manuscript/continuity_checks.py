@@ -78,7 +78,7 @@ KIND_LABELS = {
     "kind": "Wrong kind", "renamed": "Old name", "removed-place": "Removed place",
     "festival": "Festival day", "fact": "Character fact", "variant": "Spelling variant",
     "thread": "Setup and payoff", "lookalike": "Look-alike names",
-    "lookalike-place": "Look-alike place names",
+    "lookalike-place": "Look-alike place names", "arc": "Character arc",
 }
 #: The words a line of canon uses about a kind of finding (see ``canon.py``);
 #: kinds not listed are settled by a line saying the words the book quotes.

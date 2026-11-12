@@ -229,6 +229,7 @@
        mentions, and the open dossier with its vault page. */
     function renderWorld() {
       hub.renderCharacterFacts?.();
+      hub.renderCharacterArc?.();
       const groups = el(ids.sideGroups);
       if (groups && typeof groups.querySelectorAll === 'function') {
         groups.querySelectorAll('[data-group]').forEach(button => {

@@ -202,6 +202,10 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     from .threads import book_threads, thread_issues
     threads, threads_error = _read(lambda: book_threads(book_dir, manifest, texts), [])
     thread_found = thread_issues(threads, len(manifest["chapters"])) if not threads_error else {}
+    # Each character's arc of beats, read across the book (arcs.py).
+    from .arcs import arc_issues
+    arc_found, arcs_error = _read(lambda: arc_issues(manifest.get("character_arcs") or [],
+                                                     manifest["chapters"], scene_lists), {})
     chapters, misfits = [], set()
     totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0,
               "low_confidence": 0, "settled": 0, "accepted": 0}
@@ -321,6 +325,9 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         marked = sum(bool(note.get("thread")) for note in row.get("annotations") or [])
         issues += coverage.run("threads", 1 if text_error else marked,
             lambda: thread_found.get(row["file"], []), blocked=text_error or threads_error, default=[])
+        beats = sum(beat.get("chapter") == row["file"] for beat in manifest.get("character_arcs") or [])
+        issues += coverage.run("arcs", beats, lambda: arc_found.get(row["file"], []),
+                               blocked=arcs_error, default=[])
         issues += coverage.run("facts", 1 if text_error else passages if has_facts else 0,
             lambda: fact_issues(manifest, row["file"], segments, labels, series),
             blocked=text_error or series_error, default=[])

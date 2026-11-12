@@ -151,6 +151,39 @@
     return { scenes: scenes.map(({ fields, ...scene }) => scene), series, starts };
   }
 
+  /* Character arcs, as Plottr and Campfire chart them
+     (world/manuscript/arcs.py): each character's beats -- what they want,
+     what they need, a turning point, how they stand -- in reading order,
+     each tied to a chapter and, once placed, one of its scenes.
+     `chapters` may carry the open chapter's live scenes. */
+  const ARC_KINDS = Object.freeze(['want', 'need', 'turn', 'state']);
+  const ARC_KIND_NAMES = Object.freeze({ want: 'Want', need: 'Need', turn: 'Turning point', state: 'Where they stand' });
+
+  function arcRows(book, chapters = book?.chapters || []) {
+    const order = new Map(chapters.map((row, index) => [row.file, index]));
+    const people = new Map();
+    (book?.character_arcs || []).forEach((beat, position) => {
+      const at = order.get(beat.chapter);
+      if (at === undefined) return;
+      const sceneIndex = beat.scene ? (chapters[at].scenes || []).findIndex(scene => scene.id === beat.scene) : -1;
+      const key = fold(beat.character);
+      if (!people.has(key)) people.set(key, { name: beat.character, beats: [] });
+      people.get(key).beats.push({ ...beat, at, sceneIndex, position, placed: sceneIndex >= 0 });
+    });
+    const place = beat => (beat.sceneIndex < 0 ? 1e6 : beat.sceneIndex);
+    return [...people.values()].map(row => ({
+      ...row, beats: row.beats.sort((a, b) => a.at - b.at || place(a) - place(b) || a.position - b.position),
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /* How a character stands at chapter `file`: the latest State beat up to it. */
+  function arcStateAt(book, character, file) {
+    const row = arcRows(book).find(entry => fold(entry.name) === fold(character));
+    const here = (book?.chapters || []).findIndex(chapter => chapter.file === file);
+    if (!row || here < 0) return null;
+    return row.beats.filter(beat => beat.kind === 'state' && beat.at <= here).pop() || null;
+  }
+
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { escapeHtml, announceInteraction } = deps;
@@ -524,6 +557,84 @@
     }
 
     // ------------------------------------------------------------------
+    // A character's arc, on their page in the World panel
+    // ------------------------------------------------------------------
+
+    function arcCharacter() {
+      const dossier = view.sideDossier;
+      const page = view.sidePage;
+      if (dossier?.kind === 'characters') return dossier.name || page?.title || '';
+      return page && /^codex\/characters\//.test(String(page.path || '')) ? page.title : '';
+    }
+
+    function kindOptions(selected = 'turn') {
+      return ARC_KINDS.map(kind => `<option value="${kind}"${kind === selected ? ' selected' : ''}>${escapeHtml(t(ARC_KIND_NAMES[kind]))}</option>`).join('');
+    }
+
+    function renderCharacterArc() {
+      const box = el('manuscript-side-arc');
+      if (!box) return;
+      const book = currentBook();
+      const name = arcCharacter();
+      if (!book || !name) { box.hidden = true; setHtml(box, ''); return; }
+      if (box.contains?.(deps.document?.activeElement)) return;
+      box.hidden = false;
+      const row = arcRows(book).find(entry => fold(entry.name) === fold(name));
+      const beats = row?.beats || [];
+      const file = view.chapter?.chapter;
+      const scenes = file ? (hub.scenes?.() || []) : [];
+      const current = hub.selectedScene?.()?.id || '';
+      const state = file ? arcStateAt(book, name, file) : null;
+      const sceneName = beat => {
+        const where = t('Chapter {number}', { number: beat.at + 1 });
+        return beat.placed ? `${where} · ${t('Scene {number}', { number: beat.sceneIndex + 1 })}` : `${where} · ${t('no scene yet')}`;
+      };
+      const items = beats.map(beat => `<li data-arc-kind="${beat.kind}">
+          <button type="button" class="ms-arc-open" data-arc-open="${escapeHtml(beat.chapter)}" data-arc-scene="${beat.placed ? beat.sceneIndex : ''}">
+            <span class="ms-arc-kind">${escapeHtml(t(ARC_KIND_NAMES[beat.kind]))}</span> ${escapeHtml(beat.text)}
+            <small>${escapeHtml(sceneName(beat))}</small></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-arc-remove="${escapeHtml(beat.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: beat.text }))}">×</button>
+        </li>`).join('');
+      const sceneOptions = scenes.map((scene, index) => `<option value="${escapeHtml(scene.id)}"${scene.id === current ? ' selected' : ''}>${escapeHtml(t('Scene {number}', { number: index + 1 }))}${scene.title ? ` · ${escapeHtml(scene.title)}` : ''}</option>`).join('');
+      setHtml(box, `<details class="ms-character-arc"${beats.length ? ' open' : ''}>
+          <summary>${escapeHtml(t('Arc of {name}', { name }))}${beats.length ? ` <span class="ms-fact-count">${beats.length}</span>` : ''}</summary>
+          ${state ? `<p class="ms-arc-now">${escapeHtml(t('At this chapter: {state}', { state: state.text }))}</p>` : ''}
+          ${items ? `<ol class="ms-arc-list">${items}</ol>` : `<p class="side-note">${escapeHtml(t('What they want and need, their turning points and how they stand at a chapter, each tied to a scene. The Outline’s Arcs view lays every arc across the book.'))}</p>`}
+          ${file ? `<div class="ms-fact-form ms-arc-form">
+            <select id="manuscript-arc-kind" aria-label="${escapeHtml(t('Kind of beat'))}">${kindOptions()}</select>
+            <input type="text" id="manuscript-arc-text" maxlength="300" placeholder="${escapeHtml(t('What happens to them'))}" aria-label="${escapeHtml(t('Beat'))}">
+            <select id="manuscript-arc-scene" aria-label="${escapeHtml(t('Scene'))}"><option value="">${escapeHtml(t('No scene yet'))}</option>${sceneOptions}</select>
+            <button type="button" class="btn btn-ghost btn-sm" id="manuscript-arc-add">${escapeHtml(t('Add to the arc here'))}</button>
+          </div>` : `<p class="side-note">${escapeHtml(t('Open a chapter to add a beat there.'))}</p>`}
+        </details>`);
+    }
+
+    async function addBeat() {
+      const book = currentBook();
+      const file = view.chapter?.chapter;
+      const character = arcCharacter();
+      const text = String(el('manuscript-arc-text')?.value || '').trim();
+      if (!book || !file || !character || !text) {
+        announceInteraction?.('unavailable', t('Beat not added'), t('Say what happens to them.'));
+        return null;
+      }
+      const beat = { character, kind: String(el('manuscript-arc-kind')?.value || 'turn'), text,
+        chapter: file, scene: String(el('manuscript-arc-scene')?.value || '') };
+      const result = await savePlanning({ character_arcs: [...(book.character_arcs || []), beat] });
+      deps.document?.activeElement?.blur?.();
+      renderCharacterArc();
+      return result;
+    }
+
+    async function removeBeat(id) {
+      const book = currentBook();
+      if (!book) return null;
+      const result = await savePlanning({ character_arcs: (book.character_arcs || []).filter(row => row.id !== id) });
+      renderCharacterArc();
+      return result;
+    }
+
+    // ------------------------------------------------------------------
     // Wiring
     // ------------------------------------------------------------------
 
@@ -556,6 +667,16 @@
       });
       listen(el('manuscript-side-facts'), 'change', event => {
         if (event?.target?.id === 'manuscript-fact-series') setSeriesFollows(event.target.value);
+      });
+      listen(el('manuscript-side-arc'), 'click', event => {
+        if (event?.target?.closest?.('#manuscript-arc-add')) { addBeat(); return; }
+        const remove = event?.target?.closest?.('[data-arc-remove]');
+        if (remove) { removeBeat(remove.dataset.arcRemove); return; }
+        const open = event?.target?.closest?.('[data-arc-open]');
+        if (open) hub.openOutlineTarget?.(open.dataset.arcOpen, open.dataset.arcScene === '' ? null : open.dataset.arcScene);
+      });
+      listen(el('manuscript-side-arc'), 'keydown', event => {
+        if (event?.key === 'Enter' && event.target?.id === 'manuscript-arc-text') { event.preventDefault?.(); addBeat(); }
       });
       listen(el('manuscript-side-facts'), 'keydown', event => {
         if (event?.key === 'Enter' && event.target?.closest?.('.ms-fact-form input')) { event.preventDefault?.(); addFact(); }
@@ -597,6 +718,40 @@
       setHtml(body, `<p class="ms-timeline-lead" data-i18n="Each lane is a thread: filled dots are its setups, rings its payoffs. Checks report a setup never paid off, a payoff before its setup, and a long wait between them.">Each lane is a thread: filled dots are its setups, rings its payoffs. Checks report a setup never paid off, a payoff before its setup, and a long wait between them.</p>
         <div class="ms-thread-ruler" aria-hidden="true"><span class="ms-thread-ruler-label" data-i18n="Chapter">Chapter</span><div>${ruler}</div></div>
         <ol class="ms-thread-lanes">${rows}</ol>`);
+    }
+
+    /* The Arcs mode of the Outline: a row per character with beats, a
+       column per chapter, each beat a card in its chapter's cell that
+       opens its scene. A beat not yet placed in a scene is dashed. */
+    function renderArcs() {
+      const body = el(ids.outlineBody);
+      const info = el(ids.outlineInfo);
+      const book = currentBook();
+      if (!body) return;
+      if (!book) { setHtml(body, '<p class="ms-outline-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'); return; }
+      const chapters = book.chapters.map(chapter => (view.chapter?.chapter === chapter.file && hub.scenes
+        ? { ...chapter, scenes: hub.scenes() } : chapter));
+      const rows = arcRows(book, chapters);
+      const count = rows.reduce((sum, row) => sum + row.beats.length, 0);
+      if (info) info.textContent = `${book.title} · ${t('{count} beats', { count })}`;
+      if (!rows.length) {
+        setHtml(body, `<p class="ms-outline-empty">${escapeHtml(t('No arcs yet. Open a character’s page in the World panel and add what they want, what they need and their turning points, each at its chapter.'))}</p>`);
+        return;
+      }
+      const head = chapters.map((chapter, index) => `<th scope="col" title="${escapeHtml(chapter.title || chapter.file)}">${index + 1}</th>`).join('');
+      const lines = rows.map(row => {
+        const cells = chapters.map((chapter, index) => {
+          const beats = row.beats.filter(beat => beat.at === index).map(beat => {
+            const label = `${t(ARC_KIND_NAMES[beat.kind])}: ${beat.text}`;
+            const scene = beat.placed ? ` data-outline-scene="${beat.sceneIndex}"` : '';
+            return `<button type="button" class="ms-arc-beat${beat.placed ? '' : ' ms-arc-unplaced'}" data-arc-kind="${beat.kind}" data-outline-chapter="${escapeHtml(chapter.file)}"${scene} title="${escapeHtml(beat.placed ? label : `${label} · ${t('no scene yet')}`)}"><span class="ms-arc-kind">${escapeHtml(t(ARC_KIND_NAMES[beat.kind]))}</span> ${escapeHtml(beat.text)}</button>`;
+          }).join('');
+          return `<td>${beats}</td>`;
+        }).join('');
+        return `<tr><th scope="row">${escapeHtml(row.name)}</th>${cells}</tr>`;
+      }).join('');
+      setHtml(body, `<p class="ms-timeline-lead">${escapeHtml(t('Each row is a character’s arc across the chapters: wants, needs, turning points and states. A dashed beat has no scene yet. Click a beat to open its scene.'))}</p>
+        <div class="ms-arc-grid"><table><thead><tr><th scope="col">${escapeHtml(t('Character'))}</th>${head}</tr></thead><tbody>${lines}</tbody></table></div>`);
     }
 
     /* The Ratings mode of the Outline: each 1-10 scene field as a line
@@ -666,7 +821,7 @@
     }
 
     const planning = {
-      renderThreads, renderRatings,
+      renderThreads, renderRatings, renderArcs, renderCharacterArc,
       colourOf, labelName, renderScenePlanning, renderPlanningEditor, renderOutlineFilters, outlineMatches,
       outlineFiltering, sceneFieldChips, renderCharacterFacts, savePlanning, setChapterColour, setSceneDetails,
       setSeriesFollows, dramatisText: () => dramatisText(currentBook()), bindPlanning: bind,
@@ -675,5 +830,6 @@
     return planning;
   }
 
-  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, ratingSeries, LABEL_COLOURS });
+  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, ratingSeries, arcRows,
+    arcStateAt, ARC_KINDS, LABEL_COLOURS });
 }));

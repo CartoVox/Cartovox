@@ -150,6 +150,29 @@
 .ms-fact-since { font-size: var(--text-xs); }
 .ms-fact-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
 .ms-fact-series { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+/* A character's arc on their page (web/manuscript-planning.js
+   renderCharacterArc) and every arc across the book in the Outline's Arcs
+   view (renderArcs): the beat's kind marks its left edge. */
+.ms-character-arc > summary { cursor: pointer; color: var(--ink-2); font-size: var(--text-sm); }
+.ms-arc-now { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+.ms-arc-list { margin: var(--space-2) 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.ms-arc-list li { display: flex; align-items: flex-start; gap: var(--space-1); }
+.ms-arc-open { flex: 1 1 auto; min-width: 0; padding: var(--space-1) var(--space-2); border: 0; border-left: 3px solid var(--line-strong); background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ms-arc-open small { display: block; color: var(--ink-3); font-size: var(--text-xs); }
+.ms-arc-kind { color: var(--ink-3); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+[data-arc-kind="want"] > .ms-arc-open, .ms-arc-beat[data-arc-kind="want"] { border-left-color: var(--accent); }
+[data-arc-kind="need"] > .ms-arc-open, .ms-arc-beat[data-arc-kind="need"] { border-left-color: var(--success); }
+[data-arc-kind="turn"] > .ms-arc-open, .ms-arc-beat[data-arc-kind="turn"] { border-left-color: var(--warning); }
+[data-arc-kind="state"] > .ms-arc-open, .ms-arc-beat[data-arc-kind="state"] { border-left-color: var(--ink-3); }
+.ms-arc-grid { overflow-x: auto; border: 1px solid var(--line); background: var(--bg-raised); }
+.ms-arc-grid table { border-collapse: collapse; }
+.ms-arc-grid th, .ms-arc-grid td { padding: var(--space-1); border: 1px solid var(--line); vertical-align: top; text-align: left; font-size: var(--text-sm); }
+.ms-arc-grid thead th { color: var(--ink-3); font-size: var(--text-xs); text-align: center; font-variant-numeric: tabular-nums; }
+.ms-arc-grid tbody th { white-space: nowrap; font-weight: 600; }
+.ms-arc-grid td { min-width: 120px; max-width: 200px; }
+.ms-arc-beat { display: block; width: 100%; margin: 0 0 var(--space-1); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: var(--text-xs); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ms-arc-beat.ms-arc-unplaced { border-style: dashed; }
+.ms-arc-beat:focus-visible, .ms-arc-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Place picker and the world card under the scene form. */
 .manuscript-scene-place { position: relative; }

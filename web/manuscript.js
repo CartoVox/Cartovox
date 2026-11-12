@@ -368,6 +368,7 @@
       outlineCorkboard: 'manuscript-outline-corkboard',
       outlineThreads: 'manuscript-outline-threads',
       outlineRatings: 'manuscript-outline-ratings',
+      outlineArcs: 'manuscript-outline-arcs',
       plotlineFilters: 'manuscript-plotline-filters',
       plotlineCharacter: 'manuscript-plotline-character',
       plotlinePlace: 'manuscript-plotline-place',

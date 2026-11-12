@@ -707,7 +707,7 @@
       const toggle = el(ids.outlineToggle);
       if (box) box.classList?.toggle?.('hidden', !view.outlineOpen);
       if (box?.dataset) box.dataset.outlineMode = view.outlineMode;
-      for (const mode of ['chapters', 'plotlines', 'timeline', 'corkboard', 'threads', 'ratings']) {
+      for (const mode of ['chapters', 'plotlines', 'timeline', 'corkboard', 'threads', 'ratings', 'arcs']) {
         el(ids[`outline${mode[0].toUpperCase()}${mode.slice(1)}`])?.setAttribute?.('aria-pressed', String(view.outlineMode === mode));
       }
       const filters = el(ids.plotlineFilters);
@@ -728,6 +728,7 @@
       if (view.outlineMode === 'corkboard') { hub.renderCorkboard?.(); return; }
       if (view.outlineMode === 'threads') { hub.renderThreads?.(); return; }
       if (view.outlineMode === 'ratings') { hub.renderRatings?.(); return; }
+      if (view.outlineMode === 'arcs') { hub.renderArcs?.(); return; }
       const body = el(ids.outlineBody);
       const info = el(ids.outlineInfo);
       const book = currentBook();
@@ -797,7 +798,7 @@
     }
 
     async function setOutlineMode(mode) {
-      if (!['chapters', 'plotlines', 'timeline', 'corkboard', 'threads', 'ratings'].includes(mode) || !await flush()) return false;
+      if (!['chapters', 'plotlines', 'timeline', 'corkboard', 'threads', 'ratings', 'arcs'].includes(mode) || !await flush()) return false;
       view.outlineMode = mode;
       return setOutlineOpen(true);
     }
@@ -1111,6 +1112,7 @@
       listen(el(ids.outlineCorkboard), 'click', () => { setOutlineMode('corkboard'); });
       listen(el(ids.outlineThreads), 'click', () => { setOutlineMode('threads'); });
       listen(el(ids.outlineRatings), 'click', () => { setOutlineMode('ratings'); });
+      listen(el(ids.outlineArcs), 'click', () => { setOutlineMode('arcs'); });
       listen(el('manuscript-structure-menu'), 'click', event => {
         const choice = event?.target?.closest?.('[data-structure]');
         if (choice) addStructure(choice.dataset.structure);

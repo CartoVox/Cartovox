@@ -31,6 +31,7 @@ LABELS = {
     "lookalikes": "Look-alike character names",
     "place_lookalikes": "Look-alike place names",
     "threads": "Setup and payoff threads",
+    "arcs": "Character arcs",
     "canon": "Author canon", "accepted": "Accepted findings",
     "historical_state": "Dated map state",
 }

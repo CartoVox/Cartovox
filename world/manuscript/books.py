@@ -352,6 +352,10 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
     for fact in manifest.get("character_facts") or []:
         if fact["from"] == row["file"]:
             fact["from"] = stem
+    # So does an arc beat in it.
+    for beat in manifest.get("character_arcs") or []:
+        if beat["chapter"] == row["file"]:
+            beat["chapter"] = stem
     row["file"] = stem
     row["title"] = stem
     row["updated_at"] = int(time.time())
