@@ -494,8 +494,16 @@ def test_a_far_edit_keeps_the_regions_peoples_without_settling_them_again(
     assert rp.status(str(world), rid, "standard") == "stale"
 
 
+#: A heightmap stamp (world/sculpt_stamp.py) at the same corner, standing on
+#: the level it was placed on.
+CORNER_STAMP = {"tool": "stamp", "path": [{"lat": 2.41, "lon": 178.44}], "radius_km": 1.5,
+                "stamp_shape": "volcano", "stamp_blend": "raise", "bearing_deg": 20.0,
+                "hardness": 0.8}
+
+
+@pytest.mark.parametrize("edit", [{}, CORNER_STAMP], ids=["raise", "stamp"])
 def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
-        tmp_path, small_levels):  # noqa: F811
+        tmp_path, small_levels, edit):  # noqa: F811
     import shutil
     world, rid = _built(tmp_path)
     steps = _steps(world, rid)
@@ -504,9 +512,11 @@ def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
     # A small raise at the region's north-west corner. Its volume is spread
     # over its world cell, which lifts the rest of the region by under a
     # centimetre: less than the step above's heights are read to.
-    corner = _stroke(path=[{"lat": 2.42, "lon": 178.42}, {"lat": 2.40, "lon": 178.46}],
-                     radius_km=1.5, delta_m=10.0)
+    corner = _stroke(**{"path": [{"lat": 2.42, "lon": 178.42}, {"lat": 2.40, "lon": 178.46}],
+                        "radius_km": 1.5, "delta_m": 10.0, **edit})
     record = rsc.fold(str(world), rid, "standard", corner)["record"]
+    assert record["tool"] == corner["tool"]
+    assert ("base_m" in record) == (corner["tool"] == "stamp")
     _apply_to_world(world, [record])
     session = rg.generate(str(world), rid, "standard", workers=1, room=_room())
     done = session["measured"]["by_step"][-1]

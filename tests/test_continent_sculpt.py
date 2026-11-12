@@ -422,3 +422,42 @@ def test_a_raise_stroke_painted_out_at_sea_stands_on_the_continent(tmp_path, sma
         assert mask.any() == marked
         if not marked:
             assert np.array_equal(laid, cs.lay_on(base, window, crop, edits, RADIUS))
+
+
+def test_a_continent_stamp_folds_back_and_its_tiles_match_a_fresh_build(tmp_path, small_tiles):
+    """A heightmap stamp (world/sculpt_stamp.py) painted on a continent is
+    measured, folded and laid on the tiles as every stroke is: its level is
+    pinned where it was placed, the world rises by its mean, only the tiles
+    it reaches are built again, and built afresh from the same world and
+    edits the continent is the same bytes; undone, both maps are as they
+    were."""
+    world = tmp_path / "world_stamp"
+    _saved_world(tmp_path, "world_stamp")
+    first = gen.generate(str(world), 1, workers=1)
+    with np.load(world / "world_data.npz") as data:
+        world_before = data["elevation"].astype(float)
+    stamp = {"tool": "stamp", "path": [{"lat": 8.0, "lon": 168.0}], "radius_km": 90.0,
+             "delta_m": 600.0, "bearing_deg": 40.0, "hardness": 0.8, "strength": 1.0,
+             "stamp_shape": "caldera", "stamp_blend": "replace"}
+    folded = cs.fold(str(world), 1, stamp)
+    record = folded["record"]
+    assert record["tool"] == "stamp" and record["base_m"] is not None
+    assert cs.validate_fold(record)["stamp_shape"] == "caldera"
+    assert folded["summary"]["fine_raised_m"] > 50.0
+    _apply_to_world(world, [record])
+    cn._ANALYSES.clear()
+    second = gen.generate(str(world), 1, workers=1)
+    measured = second["generation"]["measured"]
+    assert 0 < measured["tiles_built"] < len(second["levels"]["standard"]["tiles"])
+    with np.load(world / "world_data.npz") as data:
+        rose = data["elevation"].astype(float).ravel() - world_before.ravel()
+    assert np.allclose(rose[record["fold"]["cells"]], record["fold"]["delta_m"], atol=1e-3)
+    gen.delete(str(world), 1)
+    afresh = gen.generate(str(world), 1, workers=1)
+    assert _digests(afresh) == _digests(second)
+    _apply_to_world(world, [])
+    np.savez_compressed(world / "world_data.npz", **{
+        **{name: np.asarray(v) for name, v in np.load(world / "world_data.npz").items()},
+        "elevation": world_before.astype(np.float32)})
+    cn._ANALYSES.clear()
+    assert _digests(gen.generate(str(world), 1, workers=1)) == _digests(first)

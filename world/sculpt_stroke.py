@@ -41,7 +41,7 @@ import numpy as np
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
-    "crater", "weather", "erode", "shore",
+    "crater", "weather", "erode", "shore", "stamp",
 )
 #: Weather wears crests down to the smoothed ground at full strength and
 #: fills hollows toward it at this share: material comes off the heights
@@ -332,6 +332,12 @@ def validate_stroke(operation: Mapping[str, Any], *,
         params.update(validate_crater(operation))
         params["affect"] = "all"
         params["keep_coast"] = False
+    if tool == "stamp":
+        # One centre and a shape laid on a square round it
+        # (world/sculpt_stamp.py).
+        from .sculpt_stamp import validate as validate_stamp
+        params.update(validate_stamp(operation))
+        params["pressure"] = "none"
     return params
 
 
@@ -451,6 +457,8 @@ def stroke_weights(grid, params: Mapping[str, Any]
         return polygon_weights(grid, params["polygon"],
             radius_km=params["radius_km"], hardness=params["hardness"],
             feather=params.get("polygon_falloff") == "inward-v1")
+    if params["tool"] == "stamp":
+        return stamp_weights(grid, params)
     nodes = params["nodes"]
     radius_km = float(params["radius_km"])
     hardness = float(params["hardness"])
@@ -531,6 +539,27 @@ def stroke_weights(grid, params: Mapping[str, Any]
             nearest[cells] = np.where(closer, side * distance, held)
     if cliff:
         weights *= cliff_face(nearest, cliff_face_km(grid, radius_km))
+    return weights, first, last
+
+
+def stamp_weights(grid, params: Mapping[str, Any]) -> Tuple[np.ndarray, int, int]:
+    """A stamp's edge weights over the rows its square can reach, as
+    :func:`stroke_weights` returns a stroke's (world/sculpt_stamp.py)."""
+    from . import sculpt_stamp
+    lat, lon, _p = params["nodes"][0]
+    centre = _unit(lat, lon)
+    reach = sculpt_stamp.reach(params, grid.radius_km)
+    first, last = _row_band(grid, [centre], reach)
+    columns = _segment_columns(grid, [centre], reach)
+    weights = np.zeros((last - first + 1, grid.w), dtype=np.float64)
+    xyz = grid.xyz[first:last + 1]
+    if columns is not None:
+        xyz = xyz[:, columns]
+    u, v = sculpt_stamp.frame(params, xyz, grid.radius_km)
+    if columns is None:
+        weights[:] = sculpt_stamp.edge_weights(params, u, v)
+    else:
+        weights[:, columns] = sculpt_stamp.edge_weights(params, u, v)
     return weights, first, last
 
 
@@ -668,7 +697,12 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
                                         math.pi * grid.radius_km / grid.h)
         out[first:last + 1] = band
         return
-    if tool == "raise":
+    if tool == "stamp":
+        from . import sculpt_stamp
+        xyz = grid.xyz[first:last + 1][selected]
+        u, v = sculpt_stamp.frame(params, xyz, grid.radius_km)
+        new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
+    elif tool == "raise":
         new = h + w * abs(delta)
     elif tool == "lower":
         new = h - w * abs(delta)
@@ -792,6 +826,9 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
         kind = {"impact": "impact crater", "maar": "maar"}.get(params["crater_kind"], "caldera")
         line = f"{kind} · {round(2.0 * rim_radius_km(params)):,} km across"
         return line + (" · keeps a lake when rain allows" if params["keep_lake"] else "")
+    if params["tool"] == "stamp":
+        from .sculpt_stamp import describe
+        return describe(params)
     if params["fill"] == "polygon":
         line = (f"{params['tool']} · polygon, {len(nodes)} corners"
                 f" · {round(params['radius_km']):,} km brush")

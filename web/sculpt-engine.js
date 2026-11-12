@@ -439,7 +439,7 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
-    'crater', 'erode', 'shore',
+    'crater', 'erode', 'shore', 'stamp',
   ]);
   /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
      which the browser does not run under the pointer: the server measures
@@ -502,6 +502,8 @@
       craterKind: CRATER_KINDS.includes(op.crater_kind) ? op.crater_kind : 'impact',
       depthShare: numberIn(op.depth_share, CRATER.depthShare, CRATER.minShare, CRATER.maxShare),
       keepLake: Boolean(op.keep_lake),
+      // A stamp's shape, blend, turn and level (world/sculpt_stamp.py).
+      ...(op.tool === 'stamp' ? stampSettings(op) : {}),
     };
   }
 
@@ -549,6 +551,7 @@
       live stroke can add one segment at a time. */
   function strokeWeights(grid, params, weights, segmentFrom = 0, side = null) {
     if (params.polygon) return polygonWeights(grid, params.polygon, weights, params);
+    if (params.tool === 'stamp') return stampWeights(grid, params, weights);
     const { nodes, radiusKm, hardness, pressure } = params;
     const sizeByPressure = pressure === 'size' || pressure === 'both';
     const strengthByPressure = pressure === 'strength' || pressure === 'both';
@@ -912,6 +915,244 @@
     return { lat: grid.latDeg[row], lon: grid.lonDeg[best % grid.w], height: field[best] };
   }
 
+  /* ---------------------------------------------------------------------
+     Heightmap stamps (world/sculpt_stamp.py): a whole landform, or the
+     author's own grayscale image, set down on a square round one centre.
+     The same arithmetic, cell for cell. */
+  const STAMP_SHAPES = Object.freeze([
+    'volcano', 'caldera', 'crater', 'mesa', 'butte', 'fjord', 'rift',
+    'atoll', 'meteor_scar', 'ridge_spur', 'dune_field', 'cirque',
+  ]);
+  const STAMP_BLENDS = Object.freeze(['add', 'raise', 'lower', 'replace', 'max', 'min']);
+  /* The blends whose surface stands on a level (the others only add). */
+  const STAMP_LEVELLED = Object.freeze(['raise', 'lower', 'replace']);
+  const STAMP_MAX_SIDE = 256;
+  const STAMP_MIN_SIDE = 2;
+  const stampImages = new Map();
+
+  function stampTaper(t, start, width) {
+    return 1.0 - smoothstep((t - start) / width);
+  }
+
+  const STAMP_FUNCTIONS = Object.freeze({
+    volcano: (u, v, r) => Math.max(0, 1 - r) ** 1.6 - 0.28 * Math.exp(-((r / 0.09) ** 2)),
+    caldera: (u, v, r) => Math.max(0, 1 - r) ** 0.7 - 0.55 * stampTaper(r, 0.28, 0.1),
+    crater: (u, v, r) => (r < 0.62 ? -(1 - (r / 0.62) ** 2) : 0)
+      + 0.3 * Math.exp(-(((r - 0.62) / 0.12) ** 2)),
+    mesa: (u, v, r) => stampTaper(r, 0.55, 0.18),
+    butte: (u, v, r) => Math.max(stampTaper(r, 0.28, 0.08), 0.35 * stampTaper(r, 0.3, 0.45)),
+    fjord: (u, v) => -stampTaper(Math.abs(u), 0.1, 0.12) * stampTaper(Math.abs(v), 0.7, 0.28),
+    rift: (u, v) => {
+      const across = Math.abs(u);
+      const floor = -stampTaper(across, 0.14, 0.06);
+      const shoulders = 0.4 * Math.exp(-(((across - 0.32) / 0.1) ** 2));
+      return (floor + shoulders) * stampTaper(Math.abs(v), 0.65, 0.3);
+    },
+    atoll: (u, v, r) => Math.exp(-(((r - 0.68) / 0.07) ** 2)) - 0.2 * stampTaper(r, 0.5, 0.12),
+    meteor_scar: (u, v) => {
+      const e = Math.sqrt((u / 0.25) ** 2 + (v / 0.8) ** 2);
+      return (e < 1 ? -(1 - e * e) : 0) + 0.25 * Math.exp(-(((e - 1) / 0.15) ** 2));
+    },
+    ridge_spur: (u, v) => {
+      const t = (v + 1) * 0.5;
+      const width = 0.1 + 0.2 * (1 - t);
+      return (1 - 0.7 * t) * Math.exp(-((u / width) ** 2)) * stampTaper(Math.abs(v), 0.8, 0.2);
+    },
+    dune_field: (u, v, r) => {
+      const phase = v * 4.5 + 0.35 * Math.sin(u * 3.1);
+      const p = phase - Math.floor(phase);
+      return (p < 0.7 ? p / 0.7 : (1 - p) / 0.3) * stampTaper(r, 0.65, 0.35);
+    },
+    cirque: (u, v) => {
+      const d = Math.sqrt(u * u + (v * 0.8 + 0.1) ** 2);
+      const opening = v > -0.2 ? 1 : stampTaper(-v, 0.2, 0.4);
+      return -stampTaper(d, 0.35, 0.25) * opening
+        + 0.35 * Math.exp(-(((d - 0.62) / 0.1) ** 2)) * smoothstep((v + 0.1) / 0.3);
+    },
+  });
+
+  /** An image stamp's pixels, 0 black to 1 white, top row first; null when
+      the record does not hold a readable image of its own size. */
+  function stampPixels(image) {
+    const width = Math.trunc(Number(image?.width));
+    const height = Math.trunc(Number(image?.height));
+    const data = typeof image?.data === 'string' ? image.data : '';
+    if (!(width >= STAMP_MIN_SIDE && width <= STAMP_MAX_SIDE
+      && height >= STAMP_MIN_SIDE && height <= STAMP_MAX_SIDE) || !data) return null;
+    const key = `${width}x${height}:${data}`;
+    if (stampImages.has(key)) return stampImages.get(key);
+    let binary;
+    try { binary = globalThis.atob(data); } catch (error) { return null; }
+    if (binary.length !== width * height) return null;
+    const values = new Float64Array(width * height);
+    for (let i = 0; i < values.length; i += 1) values[i] = binary.charCodeAt(i) / 255;
+    const pixels = { width, height, values };
+    if (stampImages.size >= 16) stampImages.delete(stampImages.keys().next().value);
+    stampImages.set(key, pixels);
+    return pixels;
+  }
+
+  /** The stamp's own settings, as world/sculpt_stamp.validate reads them. */
+  function stampSettings(op) {
+    const shape = op.stamp_shape === 'image' || STAMP_SHAPES.includes(op.stamp_shape)
+      ? op.stamp_shape : 'volcano';
+    const pixels = shape === 'image' ? stampPixels(op.stamp_image) : null;
+    const longer = pixels ? Math.max(pixels.width, pixels.height) : 1;
+    const bearing = Number(op.bearing_deg ?? 0);
+    const base = op.base_m === undefined || op.base_m === null ? NaN : Number(op.base_m);
+    return {
+      stampShape: shape,
+      stampBlend: STAMP_BLENDS.includes(op.stamp_blend) ? op.stamp_blend : 'add',
+      stampBearingDeg: Number.isFinite(bearing) ? ((bearing % 360) + 360) % 360 : 0,
+      stampPixels: pixels,
+      stampExtent: pixels ? [pixels.width / longer, pixels.height / longer] : [1, 1],
+      stampBaseM: Number.isFinite(base) ? clip(base, -12000, 12000) : null,
+    };
+  }
+
+  /** The angular radius (radians) of a cap holding the whole square. */
+  function stampReach(params, planetKm) {
+    const [ex, ey] = params.stampExtent;
+    const ratio = params.radiusKm * Math.sqrt(ex * ex + ey * ey) / planetKm;
+    return ratio < 1 ? Math.asin(ratio) : Math.PI / 2;
+  }
+
+  /** The square's own coordinates [u, v] (right and up, -1 to 1 at its
+      sides) of the cell at unit vector (x, y, z); null behind the planet. */
+  function stampFrame(params, x, y, z, planetKm) {
+    const [lat, lon] = params.nodes[0];
+    const a = lat * DEG;
+    const b = lon * DEG;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const cb = Math.cos(b);
+    const sb = Math.sin(b);
+    if (x * ca * cb + y * ca * sb + z * sa <= 0) return null;
+    const east = (x * -sb + y * cb + z * 0.0) * planetKm;
+    const north = (x * (-sa * cb) + y * (-sa * sb) + z * ca) * planetKm;
+    const turn = params.stampBearingDeg * DEG;
+    const ct = Math.cos(turn);
+    const st = Math.sin(turn);
+    const up = north * ct + east * st;
+    const right = east * ct - north * st;
+    const [ex, ey] = params.stampExtent;
+    return [right / (params.radiusKm * ex), up / (params.radiusKm * ey)];
+  }
+
+  /** Weight in [0, 1]: 0 outside the square, the brush falloff across it. */
+  function stampEdge(params, uv) {
+    if (!uv) return 0;
+    return falloff(Math.max(Math.abs(uv[0]), Math.abs(uv[1])), params.hardness);
+  }
+
+  /** The stamp's shape at [u, v] (inside the square). */
+  function stampValue(params, uv) {
+    const [u, v] = uv;
+    const pixels = params.stampPixels;
+    if (!pixels) {
+      const shape = STAMP_FUNCTIONS[params.stampShape] || STAMP_FUNCTIONS.volcano;
+      return shape(u, v, Math.sqrt(u * u + v * v));
+    }
+    const { width: cols, height: rows, values } = pixels;
+    const px = clip((u + 1) * 0.5 * cols - 0.5, 0, cols - 1);
+    const py = clip((1 - v) * 0.5 * rows - 0.5, 0, rows - 1);
+    const x0 = Math.min(Math.floor(px), cols - 2);
+    const y0 = Math.min(Math.floor(py), rows - 2);
+    const fx = px - x0;
+    const fy = py - y0;
+    const at = (r, c) => values[r * cols + c];
+    const top = at(y0, x0) * (1 - fx) + at(y0, x0 + 1) * fx;
+    const bottom = at(y0 + 1, x0) * (1 - fx) + at(y0 + 1, x0 + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+  }
+
+  /** The ground's own level under a stamp: heights `hs` weighted by `ws`. */
+  function stampFooting(hs, ws) {
+    let total = 0;
+    let sum = 0;
+    for (let k = 0; k < ws.length; k += 1) {
+      total += ws[k];
+      sum += ws[k] * hs[k];
+    }
+    return total > 0 ? sum / total : 0;
+  }
+
+  /** New heights of cells on ground `hs`, with edge weights `ws` (> 0) and
+      the shape's values `ss` there (world/sculpt_stamp.heights). */
+  function stampHeights(params, hs, ws, ss) {
+    const blend = params.stampBlend;
+    const out = new Float64Array(hs.length);
+    let level = 0;
+    if (STAMP_LEVELLED.includes(blend)) {
+      level = params.stampBaseM === null ? stampFooting(hs, ws) : params.stampBaseM;
+    }
+    for (let k = 0; k < hs.length; k += 1) {
+      const h = hs[k];
+      const lift = params.deltaM * ss[k];
+      const share = ws[k] * params.strength;
+      let gap;
+      if (blend === 'add') gap = lift;
+      else if (blend === 'max') gap = Math.max(lift, 0);
+      else if (blend === 'min') gap = Math.min(lift, 0);
+      else {
+        gap = level + lift - h;
+        if (blend === 'raise') gap = Math.max(gap, 0);
+        else if (blend === 'lower') gap = Math.min(gap, 0);
+      }
+      let next = h + share * gap;
+      if (params.keepCoast) {
+        next = h > 0 ? Math.max(next, KEEP_COAST_MARGIN_M) : Math.min(next, -KEEP_COAST_MARGIN_M);
+      }
+      out[k] = next;
+    }
+    return out;
+  }
+
+  /** A stamp's edge weights onto `weights` over the cells its square can
+      reach; answers the rows it touched, as strokeWeights does. */
+  function stampWeights(grid, params, weights) {
+    if (!params.nodes.length) return null;
+    const [lat, lon] = params.nodes[0];
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    visitCaps(grid, [[lat * DEG, lon * DEG]], stampReach(params, grid.radiusKm),
+      (index, row, column) => {
+        const cl = grid.cosLat[row];
+        const weight = stampEdge(params, stampFrame(params, cl * grid.cosLon[column],
+          cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm));
+        if (!(weight > 0)) return;
+        weights[index] = Math.max(weights[index], weight);
+        if (row < r0) r0 = row;
+        if (row > r1) r1 = row;
+      });
+    return Number.isFinite(r0) ? [r0, r1] : null;
+  }
+
+  /** A stamp applied to `out` (world/sculpt_stroke.apply_stroke). */
+  function applyStamp(grid, out, params, weights, span) {
+    const cells = [];
+    const hs = [];
+    const ws = [];
+    const ss = [];
+    for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
+      const weight = weights[i];
+      if (!(weight > 0)) continue;
+      const h = out[i];
+      if (params.affect === 'land' && !(h > 0)) continue;
+      if (params.affect === 'sea' && !(h <= 0)) continue;
+      const row = Math.floor(i / grid.w);
+      const column = i - row * grid.w;
+      const cl = grid.cosLat[row];
+      cells.push(i);
+      hs.push(h);
+      ws.push(weight);
+      ss.push(stampValue(params, stampFrame(params, cl * grid.cosLon[column],
+        cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm)));
+    }
+    const next = stampHeights(params, hs, ws, ss);
+    cells.forEach((i, k) => { out[i] = next[k]; });
+  }
+
   /* A measured stroke's change, in its place in the list: exactly what the
      rebuild applies there, when the edits before it are the ones it was
      measured after (the editor measures again when they change). */
@@ -944,6 +1185,10 @@
     if (params.tool === 'crater') {
       const { cells, next } = craterChange(grid, params, out, weights, span);
       cells.forEach((i, k) => { out[i] = next[k]; });
+      return span;
+    }
+    if (params.tool === 'stamp') {
+      applyStamp(grid, out, params, weights, span);
       return span;
     }
     const extras = strokeExtras(grid, params, out);
@@ -2694,6 +2939,17 @@
     summitNear,
     CRATER,
     CRATER_KINDS,
+    STAMP_SHAPES,
+    STAMP_BLENDS,
+    STAMP_LEVELLED,
+    STAMP_MAX_SIDE,
+    stampSettings,
+    stampReach,
+    stampFrame,
+    stampEdge,
+    stampValue,
+    stampFooting,
+    stampHeights,
     applyBrush,
     applyFootprint,
     applyFold,

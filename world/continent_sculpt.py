@@ -340,6 +340,10 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
     cliff's face, as ``sculpt_stroke.stroke_weights`` weighs a world's cells."""
     if params.get("polygon"):
         return _polygon_weights(params, lat, lon)
+    if params["tool"] == "stamp":
+        from . import sculpt_stamp
+        u, v = sculpt_stamp.frame(params, _unit(lat, lon), params["planet_radius_km"])
+        return sculpt_stamp.edge_weights(params, u, v)
     planet = float(params["planet_radius_km"])
     radius_km = float(params["radius_km"])
     xyz = _unit(lat, lon)
@@ -419,7 +423,12 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
         out[selected] = crater_heights(params, h, np.arccos(cosine) * params["planet_radius_km"],
                                        cell_km)
         return out
-    if tool in ("raise", "cliff"):
+    if tool == "stamp":
+        from . import sculpt_stamp
+        u, v = sculpt_stamp.frame(params, _unit(lat[selected], lon[selected]),
+                                  params["planet_radius_km"])
+        new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
+    elif tool in ("raise", "cliff"):
         new = h + w * abs(delta)
     elif tool == "lower":
         new = h - w * abs(delta)
@@ -486,6 +495,28 @@ def snap_caldera(raw: Mapping[str, Any], params: Dict[str, Any], z: np.ndarray,
     point = {"lat": round(float(lat.ravel()[peak]), 6), "lon": round(float(lon.ravel()[peak]), 6)}
     record = {**dict(raw), "path": [point], "lat": point["lat"], "lon": point["lon"]}
     return record, {**params, "nodes": [(point["lat"], point["lon"], 1.0)]}
+
+
+def pin_stamp_level(raw: Mapping[str, Any], params: Dict[str, Any], z: np.ndarray,
+                    lat: np.ndarray, lon: np.ndarray, reached: np.ndarray
+                    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """A stamp whose surface stands on the ground's level, with that level
+    measured here, on the map's own cells as they stand, and kept in the
+    record: each tile then lays the same surface, where measuring it again
+    on the tile's own share of the stamp would leave a step at the tile's
+    edge (world/sculpt_stamp.py). Any other edit is returned as it is."""
+    from . import sculpt_stamp
+    if (params.get("tool") != "stamp" or params.get("base_m") is not None
+            or params.get("stamp_blend") not in sculpt_stamp.LEVELLED):
+        return dict(raw), params
+    weights = np.where(reached, cell_weights(params, lat, lon, 0.0), 0.0)
+    selected = weights > 0.0
+    if params["affect"] == "land":
+        selected &= z > 0.0
+    elif params["affect"] == "sea":
+        selected &= z <= 0.0
+    level = round(sculpt_stamp.footing(z[selected], weights[selected]), 3)
+    return {**dict(raw), "base_m": level}, {**params, "base_m": level}
 
 
 def edit_params(operation: Mapping[str, Any], planet_radius_km: float,
@@ -638,6 +669,7 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
     lon = np.nan_to_num(lon_all[box])
     reached = reached_all[box]
     raw, params = snap_caldera(raw, params, z[box], lat, lon, reached)
+    raw, params = pin_stamp_level(raw, params, z[box], lat, lon, reached)
     after = stroke_ground(params, z[box], lat, lon, frame.cell_km, reached=reached)
     change = np.where(reached, after - z[box], 0.0)
     every = world_cells(world_grid, np.nan_to_num(lat_all), np.nan_to_num(lon_all))

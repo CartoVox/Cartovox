@@ -204,6 +204,42 @@ def test_the_edit_is_worn_inside_the_footprint_as_a_full_rebuild_wears_it(worlds
     assert np.abs(local - full).max() < 1.0
 
 
+def test_a_stamped_volcano_rebuilds_locally_as_a_full_rebuild_does(worlds):
+    """A heightmap stamp (world/sculpt_stamp.py) is a painted stroke of one
+    centre: its square is the footprint, rebuilt locally the world outside
+    it is the saved world, and inside its ground is the full rebuild's to
+    the tolerance the ridge above is held to."""
+    lat, lon = _ridge_site(worlds.built)
+    stamp = {"id": "edit_local_stamp", "mode": "stroke", "tool": "stamp",
+             "path": [{"lat": lat, "lon": lon}], "radius_km": 250.0, "delta_m": 1000.0,
+             "bearing_deg": 30.0, "hardness": 0.8, "strength": 1.0,
+             "stamp_shape": "volcano", "stamp_blend": "add"}
+    edits = {"elevation_nudges": [stamp]}
+    local, log, captured = _rebuild(worlds.built, worlds.root / "stamp-local", edits, True)
+    full, _log, _captured = _rebuild(worlds.built, worlds.root / "stamp-full", edits, False)
+    try:
+        assert "solves that area again" in log and "not possible" not in log, log[-2000:]
+        influence = _footprint(worlds.built, edits, captured)
+        assert influence.local, influence.report["blockers"]
+        outside = ~influence.masks["ground"]
+        saved = _fields(worlds.built, "elevation", "precip_annual", "is_river")
+        stamped = _fields(local, "elevation", "precip_annual", "is_river")
+        for name in saved:
+            assert np.array_equal(saved[name][outside], stamped[name][outside]), name
+        land = _fields(worlds.built, "land")["land"].astype(bool)
+        cone = influence.masks["height"] & land
+        assert cone.sum() >= 3
+        before, after, whole = (_fields(world, "elevation")["elevation"].astype(float)[cone]
+                                for world in (worlds.built, local, full))
+        sculpted = before + np.asarray(influence.delta, dtype=float)[cone]
+        assert (after - before).max() > 300.0
+        assert np.mean(np.abs(after - whole)) < 0.25 * np.mean(np.abs(sculpted - whole))
+        assert np.abs(after - whole).max() < 1.0
+    finally:
+        shutil.rmtree(local)
+        shutil.rmtree(full)
+
+
 def _line_points(world: Path, cells: int = 7):
     """Two points a straight run of ``cells`` land cells apart, away from ice
     and well inland, on the saved grid."""
@@ -332,18 +368,25 @@ def test_a_coast_moved_into_a_new_landmass_or_strait_rebuilds_the_whole_world():
     assert "ocean currents" in coast_reason(grid, land, none, wide)
 
 
-def test_a_stroke_from_a_finer_map_keeps_its_mean_where_it_was_painted(worlds):
+STAMP_FOLD = {"tool": "stamp", "stamp_shape": "mesa", "stamp_blend": "replace",
+              "base_m": 400.0, "bearing_deg": 15.0}
+
+
+@pytest.mark.parametrize("painted", [{"tool": "raise"}, STAMP_FOLD], ids=["raise", "stamp"])
+def test_a_stroke_from_a_finer_map_keeps_its_mean_where_it_was_painted(worlds, painted):
     """A stroke painted on a region map folds into the world as its mean over
     its world cell. The world's wear leaves it (the region erodes its
     shape): rebuilt in full or locally, that cell rises by exactly the fold,
     and the rest of the world's ground is the saved world's
-    (docs/scientific-evidence/stroke-footprint-2026-10-30)."""
+    (docs/scientific-evidence/stroke-footprint-2026-10-30). A stamp painted
+    there is held so too."""
     lat, lon = _ridge_site(worlds.built)
     h, w = _fields(worlds.built, "land")["land"].shape
     row, col = int((90.0 - lat) / (180.0 / h)), int((lon + 180.0) / (360.0 / w))
+    path = ([{"lat": lat, "lon": lon}] if painted["tool"] == "stamp"
+            else [{"lat": lat, "lon": lon - 0.1}, {"lat": lat, "lon": lon + 0.1}])
     fold = {"id": "edit_region_footprint", "mode": "fold", "domain": "terrain",
-            "action": "reshape", "tool": "raise",
-            "path": [{"lat": lat, "lon": lon - 0.1}, {"lat": lat, "lon": lon + 0.1}],
+            "action": "reshape", **painted, "path": path,
             "radius_km": 2.5, "hardness": 0.3, "strength": 1.0, "delta_m": 300.0,
             "made_on": {"map": "region", "region": "r0123456789", "level": "standard",
                         "step": 1, "detail_km": 1.28},

@@ -49,9 +49,10 @@
 
   /* The tools painted here: every continent tool but the crater, which is
      placed with one click and measured (world/craters.py), and the moved
-     island, which has its own picture. */
+     island, which has its own picture. A stamp (world/sculpt_stamp.py) is
+     placed with one click too, and painted at once where it lands. */
   const LIVE_TOOLS = Object.freeze(['raise', 'lower', 'smooth', 'weather', 'shore', 'flatten',
-    'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'cliff', 'canyon', 'mesa']);
+    'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'cliff', 'canyon', 'mesa', 'stamp']);
   /* world/continent_sculpt.REGION_MIN_RADIUS_KM and the World map's own. */
   const REGION_MIN_RADIUS_KM = 0.1;
   const MIN_RADIUS_KM = 5.0;
@@ -154,6 +155,42 @@
     }
   }
 
+  /** A stamp's edge weights at the cells `cells` (indices into lat/lon), as
+      world/continent_sculpt.cell_weights weighs them. */
+  function layStamp(params, lat, lon, weights, cells) {
+    const engine = engineOf();
+    for (const i of cells) {
+      const [x, y, z] = unit(lat[i], lon[i]);
+      weights[i] = engine.stampEdge(params, engine.stampFrame(params, x, y, z, params.planetKm));
+    }
+  }
+
+  /** A stamp laid on ground `z` at the cells `cells` it weighs, written to
+      `out` (world/continent_sculpt.stroke_ground's stamp): its level is
+      read over every cell it reaches, so it is laid whole, never in parts. */
+  function stampGround(params, z, lat, lon, weights, cells, reached, out) {
+    const engine = engineOf();
+    const picked = [];
+    const hs = [];
+    const ws = [];
+    const ss = [];
+    for (const i of cells) {
+      if (reached && !reached[i]) continue;
+      const w = weights[i];
+      const h = z[i];
+      if (!(w > 0)) continue;
+      if (params.affect === 'land' && !(h > 0)) continue;
+      if (params.affect === 'sea' && !(h <= 0)) continue;
+      const [x, y, zz] = unit(lat[i], lon[i]);
+      picked.push(i);
+      hs.push(h);
+      ws.push(w);
+      ss.push(engine.stampValue(params, engine.stampFrame(params, x, y, zz, params.planetKm)));
+    }
+    const next = engine.stampHeights(params, hs, ws, ss);
+    picked.forEach((i, k) => { out[i] = next[k]; });
+  }
+
   /** world/regional_refinement_places._box_mean: the mean over a (2r+1)
       square, edges repeated, on a w x h field. */
   function boxMean(field, w, h, radius) {
@@ -251,6 +288,12 @@
     const weights = new Float64Array(n);
     const cells = new Uint32Array(n);
     for (let i = 0; i < n; i += 1) cells[i] = i;
+    if (params.tool === 'stamp') {
+      const out = Float64Array.from(z);
+      layStamp(params, lat, lon, weights, cells);
+      stampGround(params, z, lat, lon, weights, cells, reached, out);
+      return out;
+    }
     const side = params.tool === 'cliff'
       ? { plain: new Float64Array(n), signed: new Float64Array(n).fill(Infinity) } : null;
     laySegments(params, lat, lon, cellKm, weights, cells, 0, Infinity, side);
@@ -541,6 +584,17 @@
       const cells = [];
       for (let r = box.r0; r < box.r1; r += 1) {
         for (let c = box.c0; c < box.c1; c += 1) cells.push(r * ground.cols + c);
+      }
+      if (params.tool === 'stamp') {
+        // One centre: the whole stamp at once, on the ground under it.
+        layStamp(params, ground.lat, ground.lon, stroke.weights, cells);
+        for (const i of cells) current[i] = applied[i];
+        stampGround(params, applied, ground.lat, ground.lon, stroke.weights, cells,
+          ground.reached, current);
+        stroke.laid = segments;
+        stroke.box = box;
+        markBox(box.r0, box.r1, box.c0, box.c1);
+        return;
       }
       laySegments(params, ground.lat, ground.lon, ground.cellKm, stroke.weights, cells,
         from, segments, stroke.side);
