@@ -2337,6 +2337,21 @@ This note grows as the work lands.
   ready … open it later from Tools › Continents & regions".
 - A region world's Atlas now opens straight on its region's own plates,
   without a town's "city plan" title flashing over the region picture first.
+- On a region map's finest detail, rivers carried down from the coarser
+  detail keep to their valley floors: they no longer run back up their own
+  valley in a long trench, or along a valley's side cut deep below the
+  ground, and they cut a narrow gorge only where their course really crosses
+  a ridge.
+- Zoomed into the World map, sharpened rivers join where a tributary reaches
+  its river instead of running alongside it to a sharp point, and no more
+  than two rivers meet at one point.
+- On a region map's finest detail, the edges between biomes and the other
+  classes of the ground follow the climate and the lie of the land between
+  the coarser cells rather than running along their rows.
+- A continent or region map opened from another one (its breadcrumb, the
+  Continents panel, a saved view) keeps the view you were looking at, such
+  as Soils or Realms, where the new map can show it, instead of switching
+  back to the World map's view.
 
 ## Writing, lore and history
 
