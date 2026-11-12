@@ -1090,8 +1090,10 @@ def get_deposits(_world_id: str, world_dir: str, query: Query,
     """Named, pinpointed mineral and gem deposits placed from the world's
     own geology, filtered by ``mineral``/``group`` (repeatable or comma
     separated), ``status`` (worked/undiscovered/known) and ``q``; with ``lat`` and
-    ``lon`` the ones within ``radius_km`` of that point, nearest first."""
-    from world import deposits
+    ``lon`` the ones within ``radius_km`` of that point, nearest first, and the
+    ``ground`` there (land, shelf or ocean) by the rule a deposit added there
+    is held to."""
+    from world import deposit_edits, deposits
 
     try:
         lat = query_value(query, "lat", "")
@@ -1108,6 +1110,7 @@ def get_deposits(_world_id: str, world_dir: str, query: Query,
                 "schema_version": deposits.SCHEMA_VERSION,
                 "deposits": deposits.deposits_near(
                     world_dir, latitude, longitude, radius_km=radius, limit=12),
+                "ground": deposit_edits.ground_at(world_dir, latitude, longitude),
             })
         return JsonResponse(deposits.route_payload(
             world_dir,

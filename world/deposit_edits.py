@@ -481,6 +481,14 @@ def _where(world_dir: str, lat: float, lon: float):
     return on_land, (not on_land) and -SHELF_DEPTH_M < elevation < 0.0 and crust
 
 
+def ground_at(world_dir: str, lat: float, lon: float) -> str:
+    """``land``, ``shelf`` or ``ocean`` at a point, by the rule an added or
+    moved deposit is held to, so the editor can refuse a spot in the open
+    ocean as it is clicked rather than after the form is filled in."""
+    on_land, shelf = _where(world_dir, lat, lon)
+    return "land" if on_land else "shelf" if shelf else "ocean"
+
+
 def may_lie_offshore(mineral: str, kinds: Mapping[str, Any]) -> bool:
     """Oil and gas, and an author's kind of the oil and gas group, may lie
     under the shelf sea, as the generator places them; every other kind on land."""

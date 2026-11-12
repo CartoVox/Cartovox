@@ -23,6 +23,14 @@
   const SHAPE_LABELS = Object.freeze({
     round: 'Round', cut: 'Cut stone', triangle: 'Triangle', drop: 'Drop', square: 'Square', star: 'Star',
   });
+  /* Grade and size in sentence case, as Status beside them reads; the saved
+     values stay the lowercase words (world/deposit_edits.py). */
+  const GRADE_LABELS = Object.freeze({
+    poor: 'Poor', workable: 'Workable', rich: 'Rich', legendary: 'Legendary',
+  });
+  const SIZE_LABELS = Object.freeze({
+    small: 'Small', medium: 'Medium', large: 'Large', vast: 'Vast',
+  });
   /* The two pin shapes no group has; the four group shapes are the layer's. */
   const EXTRA_SHAPES = Object.freeze({
     square: 'M-4.6-4.6H4.6V4.6H-4.6Z',
@@ -51,6 +59,10 @@
       message = text || '';
       const line = node('deposits-edit-status');
       if (line) line.textContent = message;
+      // And beside Save, where a refusal is seen: the panel's line can sit
+      // below the form, out of sight.
+      const formLine = node('deposit-card')?.querySelector?.('[data-deposit-form-status]');
+      if (formLine) formLine.textContent = message;
     }
 
     async function send(body, done) {
@@ -119,8 +131,11 @@
       if (!card) return;
       const own = row?.author_edit || {};
       const lists = edits();
-      const grades = (lists.grades || ['poor', 'workable', 'rich', 'legendary']).map(value => [value, t(value)]);
-      const sizes = (lists.sizes || ['small', 'medium', 'large', 'vast']).map(value => [value, t(value)]);
+      // Under the shelf sea only oil and gas lie (world/deposit_edits.py).
+      const shelf = !row && point?.ground === 'shelf';
+      const offshore = (data()?.minerals || []).find(item => item.offshore)?.id;
+      const grades = (lists.grades || Object.keys(GRADE_LABELS)).map(value => [value, t(GRADE_LABELS[value] || value)]);
+      const sizes = (lists.sizes || Object.keys(SIZE_LABELS)).map(value => [value, t(SIZE_LABELS[value] || value)]);
       // The listed goods, then the author's own ("Your goods" below).
       const goods = (lists.market_goods || []).map(good => [good.id, good.own ? t('{good} (yours)', { good: good.label }) : good.label]);
       const groups = (data()?.groups || []).map(group => [group.id, group.label]);
@@ -130,7 +145,8 @@
           <strong>${escapeHtml(row ? t('Edit deposit') : t('Add a deposit'))}</strong></div>
           <button type="button" class="icon-btn" data-deposit-edit="cancel" data-panel-close aria-label="Close deposit editor" data-i18n-attrs="aria-label">×</button></div>
         <label class="deposit-edit-field"><span>${escapeHtml(t('Kind'))}</span>
-          <select name="mineral" required>${kindOptions(row ? row.mineral : (own.mineral || 'silver'))}</select></label>
+          <select name="mineral" required>${kindOptions(row ? row.mineral : (own.mineral || (shelf && offshore) || 'silver'))}</select></label>
+        ${shelf ? `<p class="side-note">${escapeHtml(t('This spot is under the shallow shelf sea, where only oil and gas lie; every other kind lies on land.'))}</p>` : ''}
         <fieldset class="deposit-edit-kind hidden" data-deposit-new-kind>
           <legend>${escapeHtml(t('A kind of my own'))}</legend>
           <label class="deposit-edit-field"><span>${escapeHtml(t('Name of the kind'))}</span>
@@ -147,6 +163,7 @@
         <label class="deposit-edit-check"><input type="checkbox" name="secret"${own.secret ? ' checked' : ''}> <span>${escapeHtml(t('Hidden from players'))}</span></label>
         <label class="deposit-edit-field"><span>${escapeHtml(t('Notes'))}</span>
           <textarea name="notes" rows="3" maxlength="2000">${escapeHtml(own.notes || '')}</textarea></label>
+        <p class="side-note" data-deposit-form-status role="status" aria-live="polite"></p>
         <div class="deposit-card-actions">
           <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('Save'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="cancel">${escapeHtml(t('Cancel'))}</button>
@@ -272,9 +289,31 @@
         const answer = await send({ action: 'move', ...naming(held.row), changes: { lat, lon } }, t('Deposit moved.'));
         if (answer) context.open?.(answer.id);
       } else {
-        form(null, { lat, lon });
+        /* No kind lies in the open ocean: refused at the click, as Move is,
+           not after the form was filled in (fresh-eyes walk, Delta V16).
+           The pick stays armed for a spot nearer the coast. */
+        const ground = await groundAt(lat, lon);
+        if (ground === 'ocean') {
+          setPlacing(held);
+          say(t('Oil and gas lie on land or under the shallow shelf sea, not the open ocean. Choose a spot nearer the coast.'));
+          return true;
+        }
+        form(null, { lat, lon, ground });
       }
       return true;
+    }
+
+    /* The ground at a point (land, shelf or ocean); null when it cannot be
+       read, and the save still holds the rule. */
+    async function groundAt(lat, lon) {
+      if (!state.activeWorldId) return null;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/deposits?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&radius_km=1`);
+        if (!response.ok) return null;
+        return (await response.json()).ground || null;
+      } catch (_error) {
+        return null;
+      }
     }
 
     function act(action, row) {
@@ -290,8 +329,13 @@
       }
     }
 
-    function addAt(lat, lon) {
-      form(null, { lat: Number(lat), lon: Number(lon) });
+    async function addAt(lat, lon) {
+      const ground = await groundAt(Number(lat), Number(lon));
+      if (ground === 'ocean') {
+        say(t('Oil and gas lie on land or under the shallow shelf sea, not the open ocean. Choose a spot nearer the coast.'));
+        return;
+      }
+      form(null, { lat: Number(lat), lon: Number(lon), ground });
     }
 
     async function undoLast() {

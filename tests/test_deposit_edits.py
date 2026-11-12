@@ -101,6 +101,20 @@ def test_move_follows_the_land_and_sea_rule(tmp_path):
         _change(world, action="move", id=moved["edit_id"], changes={"lat": 80.0, "lon": 0.0})
 
 
+def test_the_ground_at_a_point_is_read_by_the_rule_an_added_deposit_meets(tmp_path):
+    """The editor refuses a spot in the open ocean as it is clicked: the
+    ground it reads is the one an added deposit is held to."""
+    world = _world(tmp_path)
+    record = next(row for row in _fresh(world)["deposits"] if not row.get("offshore"))
+    lat, lon = _land_point(world, record)
+    assert deposit_edits.ground_at(str(world), lat, lon) == "land"
+    sea = deposit_edits.ground_at(str(world), 80.0, 0.0)
+    assert sea in ("shelf", "ocean")
+    if sea == "ocean":
+        with pytest.raises(ValueError, match="open ocean"):
+            _change(world, action="add", deposit={"mineral": "petroleum", "lat": 80.0, "lon": 0.0})
+
+
 def test_remove_lists_it_and_restore_brings_it_back(tmp_path):
     world = _world(tmp_path)
     record = _fresh(world)["deposits"][0]
