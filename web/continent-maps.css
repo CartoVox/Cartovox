@@ -1,8 +1,11 @@
 /* Continent maps (continent-maps.js): the Continents drawer, positioned
    with the other map tools (world-workspace.css), and the continent viewer,
-   a canvas over the World map with its own bar: the scope switch, the view,
-   the season, the overlays and Find; a named thing's card and a focus's
-   summary beside it. Dock palette throughout, as the drawers. */
+   a canvas over the World map in the World map's own chrome (one map
+   shell, docs/design/one-map-shell.md): the scope in the top rail, the
+   search under Find places, the season in Map layers, the projection and
+   overlays in Map appearance, the cells in the resolution line; a named
+   thing's card and a focus's summary beside it. Dock palette throughout,
+   as the drawers. */
 @layer workspaces {
 
 #app {
@@ -80,15 +83,23 @@
 }
 #app .continent-over[hidden] { display: none; }
 /* Under the World/Maps pill (continent-maps.js places it). */
-#app .continent-bar {
-  position: absolute; top: var(--space-2); left: var(--space-2);
-  display: flex; flex-wrap: wrap; align-items: center;
-  gap: var(--space-1) var(--space-3);
-  max-width: calc(100% - var(--space-4) * 2);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--dock-line);
-  background: var(--dock-surface); color: var(--dock-ink);
-  font: 500 var(--text-xs)/1.3 var(--sans);
+/* One map shell: a closer map's own parts stand in the World map's slots
+   (continent-maps.js fitIntoShell) and show only while one is open; the
+   World controls they stand for, which act on the World sheet alone, give
+   way meanwhile. */
+body:not(.continent-map-open) #app .continent-shell-part { display: none; }
+#app .continent-shell-part[hidden] { display: none; }
+body.continent-map-open #app :is(#map-resolution-badge, #map-projection-control, #map-polyhedral-turn-control, .map-keep-view-control,
+  #map-detail-control, #map-detail-status, .map-sharpen-control, #map-refine-region, #map-political-layers,
+  #btn-map-lettering, #btn-map-timeline, #btn-map-hd, #export-dropdown-menu, .map-minimap, .map-split-img,
+  .map-split-divider, .map-split-labels, .map-timeline, .map-timeline-frame, .map-timeline-overlay,
+  #active-map-related, #map-compare-row, #btn-open-current-map, #map-download-menu, #btn-favourite-map) { display: none; }
+/* A disc has no globe for the locator to place it on. */
+body.disc-world-open #app #btn-map-minimap { display: none; }
+/* The scope, at the end of the top rail. */
+#app .world-task-rail > .continent-scope {
+  padding-left: var(--space-2); margin-left: var(--space-1);
+  border-left: 1px solid var(--dock-line);
 }
 #app .continent-scope { display: flex; align-items: center; gap: var(--space-1); }
 #app .continent-scope button {
@@ -106,21 +117,28 @@
 #app .continent-field { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 #app .continent-field[hidden] { display: none; }
 #app .continent-field span { color: var(--dock-ink-3); }
-/* A view computed on the world and resampled (world/continent_catalog.py). */
+/* The season of a seasonal layer, beside its title in Map layers' head. */
+#app .continent-season { display: inline-flex; align-items: center; gap: var(--space-1); font: 500 var(--text-xs)/1.3 var(--sans); }
+#app .continent-season span { color: var(--dock-ink-3); }
+/* The map's cells, where its field comes from, and Finer detail here, in
+   the resolution line at the top right (the World map's badge's place). */
+body.continent-map-open #app #tab-studio #map-viewport > .map-dock-resolution { z-index: 7; }
+#app .continent-resolution {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: var(--dock-surface); backdrop-filter: blur(12px); pointer-events: auto;
+  font: 500 var(--text-xs)/1.4 var(--mono); color: var(--dock-ink-2);
+}
+#app .continent-resolution .continent-finer { font: 600 var(--text-xs)/1.3 var(--sans); white-space: nowrap; }
 #app .continent-detail {
   padding: 0 var(--space-1); border: 1px solid var(--dock-line);
   border-radius: var(--r-sm); color: var(--dock-ink-3); white-space: nowrap;
 }
-/* The cells badge stands as tall as the row it sits in, its words in the
-   middle, so it lines up with the fields and buttons beside it. */
-#app .continent-cells { display: inline-flex; align-items: center; align-self: stretch; }
-#app .continent-cells[hidden] { display: none; }
-#app .continent-detail[hidden] { display: none; }
-#app .continent-overlays {
-  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
-  margin: 0; padding: 0; border: 0;
-}
-#app .continent-overlays label { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+#app .continent-cells { font: 600 var(--text-xs)/1.3 var(--mono); color: var(--dock-ink); }
+#app .continent-cells[hidden],
+#app .continent-detail[hidden],
+#app .continent-finer[hidden] { display: none; }
+#app .continent-appearance-note { margin: var(--space-1) 0 0; }
 /* The map's status line ("Leonida: 791 m cells, simulated"), read in the
    World map's readout stack at the bottom left with its key and scale
    (continent-maps.js buildStage), in the readout line's own look, so the
@@ -206,22 +224,28 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 }
 #app .continent-living:empty, #app .continent-living[hidden] { display: none; }
 
-/* Find, in the bar: the matches drop under it (continent-maps.js places
-   them below the search box), over a card left open at the map's left
-   edge, which used to cover them and take their clicks. */
-#app .continent-find { display: flex; align-items: center; min-width: 0; }
-#app .continent-find input {
-  width: 10rem; max-width: 100%; min-width: 0;
+/* Find places' search on a closer map: under the rail's Find places,
+   where the World map's place finder opens (continent-maps.js placeFind);
+   the matches drop under it. */
+#app .continent-find-pop {
+  position: absolute; z-index: 4; display: grid; gap: var(--space-1);
+  width: min(20rem, calc(100% - var(--space-4))); box-sizing: border-box;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--dock-line); background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument);
+}
+#app .continent-find-pop[hidden] { display: none; }
+#app .continent-find-pop input {
+  width: 100%; box-sizing: border-box; min-width: 0;
   padding: 2px var(--space-1);
   border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
   font: 400 var(--text-xs)/1.3 var(--sans);
 }
+#app .continent-find-pop .continent-field { display: grid; }
+#app .continent-find-world { justify-self: start; white-space: normal; text-align: left; }
 #app .continent-find-results {
-  position: absolute; z-index: 3;
-  width: min(20rem, calc(100% - var(--space-4)));
-  max-height: min(60%, 26rem); overflow-y: auto;
-  padding: var(--space-1);
-  border: 1px solid var(--dock-line); background: var(--dock-surface); color: var(--dock-ink);
+  max-height: min(50vh, 26rem); overflow-y: auto;
+  border-top: 1px solid var(--dock-line);
 }
 #app .continent-find-results[hidden] { display: none; }
 #app .continent-find-empty { margin: var(--space-1); color: var(--dock-ink-3); font: 400 var(--text-xs)/1.4 var(--sans); }
@@ -294,26 +318,20 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 #app .continent-map-type:disabled { opacity: .5; cursor: not-allowed; }
 #app .continent-focus-note { margin: 0; color: var(--dock-ink-3); font-size: var(--text-2xs); }
 
-/* Export › Large map…: a menu in the bar and a panel where the card stands
+/* Export › Large map…: the map's own menu opens from the dock's Export,
+   where the World's does, and a panel stands where the card stands
    (large-map-export.js); opening it closes the card. The Planet holds the right. */
-#app .continent-export-menu { position: relative; }
-#app .continent-export-button {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
-  font: 600 var(--text-xs)/1.3 var(--sans); white-space: nowrap; cursor: pointer;
-}
-#app .continent-export-button:hover,
-#app .continent-export-button[aria-expanded="true"] { border-color: var(--dock-accent-hi); }
 #app .continent-export-items {
-  position: absolute; z-index: 3; top: calc(100% + var(--space-1)); right: 0;
-  display: grid; min-width: 10rem; padding: var(--space-1);
+  position: absolute; z-index: 5; bottom: calc(100% + var(--space-1)); left: 0;
+  display: grid; width: max-content; min-width: 12rem; max-width: 18rem; padding: var(--space-1);
   border: 1px solid var(--dock-line); background: var(--dock-surface);
+  box-shadow: var(--shadow-instrument);
 }
 #app .continent-export-items[hidden] { display: none; }
 #app .continent-export-items button {
   min-height: 24px; padding: var(--space-1) var(--space-2);
   border: 0; background: none; color: var(--dock-ink); text-align: left;
-  font: 500 var(--text-xs)/1.3 var(--sans); white-space: nowrap; cursor: pointer;
+  font: 500 var(--text-xs)/1.3 var(--sans); white-space: normal; cursor: pointer;
 }
 #app .continent-export-items button:hover,
 #app .continent-export-items button:focus-visible { background: var(--dock-bg-hover); }
@@ -349,54 +367,11 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 #app .continent-reading-note { margin: 0 0 var(--space-2); color: var(--dock-ink-2); }
 #app .continent-reading-head { margin: var(--space-2) 0 var(--space-1); font: 600 var(--text-xs)/1.3 var(--sans); }
 
-/* On a phone the bar spans the map under its floating tools (continent-
-   maps.js placeBar): each field takes a row of its own, its select as wide
-   as the bar, so a long view or projection name is shown whole; the
-   overlays are spaced as touch targets. */
-@media (max-width: 760px) {
-  /* placeBar stops the bar above the key and scale: the rest scrolls. */
-  #app .continent-bar { display: grid; justify-items: start; overflow-y: auto; overscroll-behavior: contain; }
-  #app .continent-bar .continent-field,
-  #app .continent-bar .continent-find { justify-self: stretch; display: grid; gap: 2px; }
-  #app .continent-bar .continent-field select,
-  #app .continent-bar .continent-find input { width: 100%; min-width: 0; }
-  #app .continent-overlays { gap: var(--space-1) var(--space-3); }
-  #app .continent-overlays label { min-height: 24px; }
-  /* Room between the last overlay and Export, both touch targets. */
-  #app .continent-export-menu { margin-top: var(--space-2); }
-  /* Export sits at the foot of the bar's left here, over the map's scale
-     line: its menu opens rightwards and upwards, over the bar. */
-  #app .continent-export-items { top: auto; right: auto; bottom: calc(100% + var(--space-1)); left: 0; }
-  /* The bar scrolls, so it clips what overhangs it: a long item (a 16-bit
-     heightmap, in Polish) wraps inside the bar's width instead. */
-  #app .continent-export-items { width: max-content; max-width: 15rem; }
-  #app .continent-export-items button { white-space: normal; }
-  /* While more of the bar is below, it fades out at its foot (continent-
-     maps.js shadeBar), as Create's panes do: it reads as a list that
-     scrolls, and the overlays and Export are there under the fold. */
-  #app .continent-bar.can-scroll-down {
-    -webkit-mask-image: linear-gradient(to top, transparent, black var(--space-5));
-    mask-image: linear-gradient(to top, transparent, black var(--space-5));
-  }
-}
-
-/* The grid (continent-grid.js): the World map's grid card, set in the bar
-   under the overlays, its Lines popover opening in the bar's flow so a
-   phone's scrolling bar never cuts it off. */
-#app .continent-bar .continent-grid {
-  position: static; transform: none; flex: 1 1 100%;
-  max-width: 100%; padding: 0; border: 0;
-  background: none; box-shadow: none; backdrop-filter: none;
-}
-#app .continent-bar .continent-grid[hidden] { display: none; }
-#app .continent-bar .continent-grid .map-grid-lines-panel {
-  position: static; transform: none; flex: 1 1 100%;
-  width: min(360px, 100%);
-}
-/* With a continent open the World map's own grid card and degrees are
-   behind it: the bar's grid is the one shown. */
-body.continent-map-open #app #map-viewport > .map-grid-card,
+/* The grid (continent-grid.js): its card stands where the World map's
+   grid card does, which is behind the closer map meanwhile. */
+body.continent-map-open #app #map-viewport > .map-grid-card:not(.continent-grid),
 body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
+#app #map-viewport > .continent-grid[hidden] { display: none; }
 /* A disc world (docs/design/disc-worlds.md): the disc is the world, so its
    hidden globe's card, its toggle and the World map's degree readout give
    way while the disc is open. */
@@ -466,7 +441,6 @@ body.disc-world-open #app .export-disc-note { display: block; }
 /* Sculpting on the continent (continent-sculpt.js): a side panel under the
    bar, its tools, its settings and the edits waiting to be applied. */
 #app .continent-stage[data-sculpt="on"] .continent-canvas { cursor: crosshair; }
-#app .continent-sculpt-toggle[aria-pressed="true"] { border-color: var(--dock-accent-hi); color: var(--dock-ink); }
 #app .continent-sculpt {
   gap: var(--space-2); overflow-y: auto;
   padding: var(--space-2) var(--space-3) var(--space-3);
@@ -562,6 +536,5 @@ body.disc-world-open #app .export-disc-note { display: block; }
 }
 #app .continent-swipe-close:hover { color: var(--dock-ink); }
 #app .continent-finer[aria-busy="true"] { cursor: progress; }
-#app .continent-compare-toggle[aria-pressed="true"] { border-color: var(--dock-accent-hi); color: var(--dock-ink); }
 
 }

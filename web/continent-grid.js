@@ -335,7 +335,7 @@
     return `${step}°`;
   }
 
-  /* The grid's controls in the viewer's bar and its state. `viewer`:
+  /* The grid's card and its state. `viewer`:
      current() (the open map: info, camera, worldId, region), view() (the
      screen: width, height, project, unproject), redraw(), stage(). */
   function create({ doc, win, viewer }) {
@@ -422,12 +422,12 @@
       };
     }
 
-    /* The switch, spacing and Lines in the viewer's bar. */
+    /* The spacing and Lines in a grid card where the World map's stands,
+       at the top of the map (one map shell); Map aids' Grid switches it. */
     function build() {
       if (grid.built) return;
-      const bar = el('continent-bar');
-      const overlays = bar?.querySelector('.continent-overlays');
-      if (!bar || !overlays || !Extras()?.createLinesPanel) return;
+      const host = el('map-viewport');
+      if (!host || !Extras()?.createLinesPanel) return;
       grid.built = true;
       const make = (tag, className, attrs = {}) => {
         const node = doc.createElement(tag);
@@ -437,10 +437,6 @@
         });
         return node;
       };
-      const label = make('label');
-      grid.nodes.toggle = make('input', null, { type: 'checkbox', id: 'continent-grid-toggle', 'data-grid-toggle': '' });
-      label.append(grid.nodes.toggle, ` ${t('Grid')}`);
-      overlays.appendChild(label);
       const card = make('div', 'map-grid-card continent-grid', { id: 'continent-grid', role: 'group',
         'aria-label': t('Map grid'), hidden: '' });
       grid.nodes.card = card;
@@ -455,8 +451,11 @@
       });
       grid.nodes.note = make('span', 'map-grid-note', { role: 'status' });
       card.append(grid.nodes.title, grid.nodes.size, grid.lines.toggle, grid.nodes.note, grid.lines.panel);
-      overlays.after(card);
-      grid.nodes.toggle.addEventListener('change', () => setOn(grid.nodes.toggle.checked));
+      host.appendChild(card);
+      // The map under the card pans on a press: the card keeps its own.
+      for (const type of ['pointerdown', 'mousedown', 'wheel', 'dblclick', 'click']) {
+        card.addEventListener(type, event => event.stopPropagation());
+      }
       grid.nodes.size.addEventListener('change', () => {
         grid.size[kind()] = grid.nodes.size.value;
         remember();
@@ -475,8 +474,7 @@
     function syncControls() {
       build();
       if (!grid.built) return;
-      grid.nodes.toggle.checked = grid.on;
-      grid.nodes.card.hidden = !grid.on;
+      grid.nodes.card.hidden = !grid.on || !viewer.current();
       if (!grid.on) grid.lines.setOpen(false);
       const choices = offered().map(String);
       const key = choices.join(',');
@@ -544,8 +542,12 @@
 
     /* A map opened, or the viewer closed. */
     function sync() {
-      if (viewer.current()) syncControls();
-      else grid.lines?.setOpen(false);
+      if (viewer.current()) {
+        syncControls();
+        return;
+      }
+      grid.lines?.setOpen(false);
+      if (grid.nodes.card) grid.nodes.card.hidden = true;
     }
 
     remembered();

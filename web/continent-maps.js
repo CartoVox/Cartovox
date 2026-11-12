@@ -994,62 +994,6 @@
                     aria-label="${escapeHtml(t('Close Compare'))}">×</button>
           </div>
         </div>
-        <div class="continent-bar" id="continent-bar">
-          <div class="continent-scope" role="navigation" aria-label="${escapeHtml(t('Map scope'))}">
-            <button type="button" class="continent-scope-world" id="continent-scope-world"
-                    title="${escapeHtml(t('Back to the world (Esc)'))}">${escapeHtml(t('World'))}</button>
-            <span class="continent-scope-dot" aria-hidden="true">›</span>
-            <button type="button" class="continent-scope-continent" id="continent-scope-continent" hidden></button>
-            <span class="continent-scope-dot continent-scope-dot-continent" aria-hidden="true" hidden>›</span>
-            <button type="button" class="continent-scope-here" id="continent-scope-here" aria-current="page"></button>
-          </div>
-          <div class="continent-find" role="search">
-            <label class="continent-field"><span class="sr-only">${escapeHtml(t('Find'))}</span>
-              <input type="search" id="continent-find-input" autocomplete="off" spellcheck="false"
-                     placeholder="${escapeHtml(t('A name on this continent'))}"
-                     aria-controls="continent-find-results"></label>
-          </div>
-          <label class="continent-field"><span>${escapeHtml(t('View'))}</span>
-            <select id="continent-view-select"
-                    title="${escapeHtml(t('Keys 1 to 9 open common views (1 relief, 3 biomes, 4 temperature, 7 realms); [ and ] step through the list'))}"></select></label>
-          <label class="continent-field" id="continent-season-field" hidden><span>${escapeHtml(t('Season'))}</span>
-            <select id="continent-season-select"></select></label>
-          <label class="continent-field"><span class="sr-only">${escapeHtml(t('Projection'))}</span>
-            <select id="continent-projection-select"></select></label>
-          <span class="continent-detail continent-cells" id="continent-cells" hidden></span>
-          <span class="continent-detail" id="continent-detail" hidden
-                title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
-          <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
-                  aria-pressed="false">${escapeHtml(t('Sculpt'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm continent-compare-toggle" id="continent-compare-toggle"
-                  aria-pressed="false" aria-controls="continent-swipe"
-                  title="${escapeHtml(t('Compare two views side by side: drag the divider across the map'))}">${escapeHtml(t('Compare'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm continent-finer" id="continent-finer" hidden
-                  title="${escapeHtml(t('Build finer detail for the place on screen, within the disk budget'))}">${escapeHtml(t('Finer detail here'))}</button>
-          <fieldset class="continent-overlays">
-            <legend class="sr-only">${escapeHtml(t('Overlays'))}</legend>
-            <label><input type="checkbox" id="continent-labels-toggle" data-overlay="labels" checked> ${escapeHtml(t('Labels'))}</label>
-            <label><input type="checkbox" data-overlay="places" checked> ${escapeHtml(t('Places'))}</label>
-            <label><input type="checkbox" data-overlay="borders" checked> ${escapeHtml(t('Borders'))}</label>
-            <label><input type="checkbox" data-overlay="roads" checked> ${escapeHtml(t('Roads'))}</label>
-            <label><input type="checkbox" data-overlay="rivers" checked> ${escapeHtml(t('Rivers'))}</label>
-          </fieldset>
-          <div class="continent-export-menu">
-            <button type="button" class="continent-export-button" id="continent-export-button"
-                    aria-haspopup="menu" aria-expanded="false" aria-controls="continent-export-items">${escapeHtml(t('Export'))}</button>
-            <div class="continent-export-items" id="continent-export-items" role="menu" hidden>
-              <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map'))}</button>
-              <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
-              <button type="button" role="menuitem" data-continent-export="heightmap"
-                      id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
-              <button type="button" role="menuitem" data-continent-export="engine-pack"
-                      id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
-              <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
-            </div>
-          </div>
-        </div>
-        <div class="continent-find-results" id="continent-find-results" hidden
-             aria-label="${escapeHtml(t('Places found'))}"></div>
         <aside class="continent-panel continent-dossier" id="continent-dossier" hidden
                aria-labelledby="continent-dossier-title"></aside>
         <aside class="continent-panel continent-focus" id="continent-focus" hidden
@@ -1065,7 +1009,16 @@
                   title="${escapeHtml(t('Back to the World map'))}"
                   aria-label="${escapeHtml(t('Back to the World map'))}">${escapeHtml(t('World map'))}</button>
         </p>
-        <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>`;
+        <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>
+        <div class="continent-find-pop" id="continent-find" role="search" hidden>
+          <label class="continent-field"><span class="sr-only">${escapeHtml(t('Find'))}</span>
+            <input type="search" id="continent-find-input" autocomplete="off" spellcheck="false"
+                   placeholder="${escapeHtml(t('A name on this continent'))}"
+                   aria-controls="continent-find-results"></label>
+          <button type="button" class="text-btn continent-find-world" id="continent-find-world">${escapeHtml(t('Search every place of the world'))}</button>
+          <div class="continent-find-results" id="continent-find-results" hidden
+               aria-label="${escapeHtml(t('Places found'))}"></div>
+        </div>`;
       const container = el('map-container');
       if (container?.parentElement === viewport) container.after(stage); else viewport.prepend(stage);
       // The status line ("Leonida: 791 m cells, simulated") reads with the
@@ -1074,8 +1027,87 @@
       const readout = el('map-dock-readout');
       if (readout) readout.prepend(el('continent-note'));
       canvas = stage.querySelector('canvas');
+      fitIntoShell();
       wireStage();
       return stage;
+    }
+
+    /* One map shell (docs/design/one-map-shell.md): what only a closer map
+       has stands in the World map's own slots, beside the World control it
+       stands for, and shows while a closer map is open
+       (body.continent-map-open, continent-maps.css). */
+    function fitIntoShell() {
+      const part = (html) => {
+        const holder = doc.createElement('div');
+        holder.innerHTML = html.trim();
+        return holder.firstElementChild;
+      };
+      // The scope, at the end of the top rail: World › continent › here.
+      const scope = part(`<nav class="continent-scope" id="continent-scope" aria-label="${escapeHtml(t('Map scope'))}">
+          <button type="button" class="continent-scope-world" id="continent-scope-world"
+                  title="${escapeHtml(t('Back to the world (Esc)'))}">${escapeHtml(t('World'))}</button>
+          <span class="continent-scope-dot" aria-hidden="true">›</span>
+          <button type="button" class="continent-scope-continent" id="continent-scope-continent" hidden></button>
+          <span class="continent-scope-dot continent-scope-dot-continent" aria-hidden="true" hidden>›</span>
+          <button type="button" class="continent-scope-here" id="continent-scope-here" aria-current="page"></button>
+        </nav>`);
+      (el('world-task-rail') || stage).appendChild(scope);
+      // The season of a layer that has seasons, beside its title in Map layers.
+      const season = part(`<label class="continent-season" id="continent-season-field" hidden>
+          <span>${escapeHtml(t('Season'))}</span>
+          <select id="continent-season-select"></select></label>`);
+      const title = el('active-map-view-title');
+      if (title) title.after(season); else stage.appendChild(season);
+      // The map's own projections where Map appearance has the World's.
+      const projection = part(`<label class="map-detail-control map-projection-control continent-projection-control"
+                 id="continent-projection-control">
+          <span>${escapeHtml(t('Projection'))}</span>
+          <select id="continent-projection-select" aria-label="${escapeHtml(t('Map projection'))}"></select></label>`);
+      const worldProjection = el('map-projection-control');
+      if (worldProjection) worldProjection.after(projection); else stage.appendChild(projection);
+      // The map's own detail in the resolution line at the top right.
+      const resolution = part(`<span class="map-resolution-badge continent-resolution" id="continent-resolution"
+                role="status" aria-live="polite">
+          <span class="continent-cells" id="continent-cells" hidden></span>
+          <span class="continent-detail" id="continent-detail" hidden
+                title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
+          <button type="button" class="text-btn continent-finer" id="continent-finer" hidden
+                  title="${escapeHtml(t('Build finer detail for the place on screen, within the disk budget'))}">${escapeHtml(t('Finer detail here'))}</button>
+        </span>`);
+      const badge = el('map-resolution-badge');
+      if (badge) badge.after(resolution); else stage.appendChild(resolution);
+      // The map's own names, places, borders and roads where Map appearance
+      // has the World's Borders and places; its rivers are Map aids' Rivers.
+      const overlays = part(`<div class="map-political-layers continent-overlay-layers" id="continent-overlay-layers">
+          <details class="map-political-fold continent-overlays">
+            <summary><strong class="map-political-title">${escapeHtml(t('Borders and places'))}</strong></summary>
+            <div class="map-political-list">
+              <label><input type="checkbox" id="continent-labels-toggle" data-overlay="labels" checked> <span>${escapeHtml(t('Names'))}</span></label>
+              <label><input type="checkbox" data-overlay="places" checked> <span>${escapeHtml(t('Places'))}</span></label>
+              <label><input type="checkbox" data-overlay="borders" checked> <span>${escapeHtml(t('Borders'))}</span></label>
+              <label><input type="checkbox" data-overlay="roads" checked> <span>${escapeHtml(t('Roads'))}</span></label>
+            </div>
+          </details>
+          <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip and lettering wait on the World map; this map’s finer detail is in the line at the top right.'))}</p>
+        </div>`);
+      const political = el('map-political-layers');
+      if (political) political.after(overlays); else stage.appendChild(overlays);
+      // The map's own exports open from the dock's Export.
+      const exports = part(`<div class="continent-export-items" id="continent-export-items" role="menu" hidden
+             aria-label="${escapeHtml(t('Export this map'))}">
+          <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map'))}</button>
+          <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
+          <button type="button" role="menuitem" data-continent-export="heightmap"
+                  id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
+          <button type="button" role="menuitem" data-continent-export="engine-pack"
+                  id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
+          <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
+        </div>`);
+      const dropdown = el('btn-export-dropdown')?.parentElement;
+      if (dropdown) dropdown.appendChild(exports); else stage.appendChild(exports);
+      for (const node of [scope, season, projection, resolution, overlays, exports]) {
+        node.classList.add('continent-shell-part');
+      }
     }
 
     /* The living world over the open map: the Weather panel's year, the
@@ -1105,7 +1137,7 @@
         // The map's own rectangle on screen, and what floats over it.
         frame: { x: (0 - camera.cx) * camera.scale + width / 2, y: (0 - camera.cy) * camera.scale + height / 2,
           width: frame.width * camera.scale, height: frame.height * camera.scale },
-        avoid: [el('continent-bar'), el('world-task-rail')].map(relative).filter(Boolean),
+        avoid: [el('world-task-rail'), el('continent-find')].map(relative).filter(Boolean),
         project(lon, lat) {
           const at = laea()?.toFraction(frame, lat, lon);
           if (!at) return null;
@@ -1418,7 +1450,7 @@
       // disc world's globe never: the disc is the world.
       const disc = Boolean(open.home && open.info.disc);
       back.hidden = disc;
-      stage?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
+      el('continent-scope')?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
       back.textContent = open.home ? t('Show the planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
       // World › continent › region: the continent a region lies on, a step
@@ -1426,7 +1458,7 @@
       const crumb = el('continent-scope-continent');
       const continent = open.region && !open.home ? open.info.continent : null;
       crumb.hidden = !continent;
-      stage?.querySelector('.continent-scope-dot-continent')?.toggleAttribute('hidden', !continent);
+      el('continent-scope')?.querySelector('.continent-scope-dot-continent')?.toggleAttribute('hidden', !continent);
       if (continent) {
         const name = continent.name || t('Continent {number}', { number: continent.number });
         crumb.textContent = name;
@@ -1435,8 +1467,10 @@
           ? t('Open the continent map of {name}', { name })
           : t('{name} has no continent map yet: build it in the Continents panel', { name });
       }
-      el('continent-view-select').innerHTML = viewOptions(open.info, open.view);
       const current = open.info.views.find(view => view.id === open.view);
+      // Map layers' head names the open map's view, as it names the World's.
+      const title = el('active-map-view-title');
+      if (title && current) title.textContent = t(current.title);
       const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
       el('continent-detail').hidden = current?.detail !== 'world';
@@ -1446,11 +1480,12 @@
       syncFiner();
       // A disc is drawn on its own plane only: its globe's projections
       // would show the globe.
-      el('continent-projection-select').closest('label').hidden = Boolean(open.info.disc);
+      el('continent-projection-control').hidden = Boolean(open.info.disc);
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();
       syncCells();
+      syncShell();
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
         ...open.info.seasons.map(season => `<option value="${season}"${season === open.season ? ' selected' : ''}>${escapeHtml(t(SEASON_LABELS[season] || season))}</option>`)].join('');
     }
@@ -1491,12 +1526,10 @@
     }
 
     function syncCompare() {
-      const toggle = el('continent-compare-toggle');
       const swipe = el('continent-swipe');
-      if (!toggle || !swipe) return;
+      if (!swipe) return;
       const on = Boolean(open?.compare);
-      toggle.setAttribute('aria-pressed', String(on));
-      toggle.hidden = !open;
+      if (open) win.AtlasMapShell?.instance?.press('btn-map-split', on);
       swipe.hidden = !on;
       if (!on) return;
       const left = open.info.views.find(row => row.id === open.view);
@@ -1506,7 +1539,7 @@
     }
 
     /* The divider where the split is; hidden on a reprojected sheet. Its
-       line runs from under the map's bar to over the World dock at the
+       line runs from under the top rail to over the World dock at the
        foot of the map where it passes them, so it never crosses their
        controls. */
     function placeSwipe(width) {
@@ -1524,7 +1557,7 @@
         return rect && rect.height > 0 && x >= rect.left - SWIPE_CLEAR_PX && x <= rect.right + SWIPE_CLEAR_PX
           ? rect : null;
       };
-      const bar = across(el('continent-bar'));
+      const bar = across(el('world-task-rail'));
       const dock = across(doc.getElementById('map-dock'));
       const top = bar ? Math.max(0, bar.bottom - box.top + SWIPE_CLEAR_PX) : 0;
       const bottom = dock && dock.top > box.top + top ? Math.max(0, box.bottom - dock.top + SWIPE_CLEAR_PX) : 0;
@@ -1572,7 +1605,6 @@
         if (open?.handoff) returnToWorld();
         else close();
       });
-      stage.querySelector('#continent-compare-toggle').addEventListener('click', () => setCompare(!open?.compare));
     }
 
     function setProjection(projection) {
@@ -1780,11 +1812,8 @@
       // C6's names and Find on a continent; a region's own places and
       // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
-      // Sculpting reaches the world through a continent's or a region's
-      // tiles (continent-sculpt.js).
-      el('continent-sculpt-toggle').hidden = !win.AtlasContinentSculpt;
       stage.setAttribute('data-revision', String(body.revision || ''));
-      for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
+      for (const box of el('continent-overlay-layers').querySelectorAll('[data-overlay]')) box.checked = true;
       measuring()?.reset();
       grid()?.sync();
       fit();
@@ -2316,7 +2345,7 @@
       if (!open) return;
       const worldLayer = open.worldLayer;
       closeCard();
-      closeFind();
+      closeFind(true);
       closeExportMenu();
       closePlates();
       exporter?.close();
@@ -2344,6 +2373,8 @@
       const wasHome = open.home;
       dropTiles(open);
       open = null;
+      // The shell's toggles say the World map's states again.
+      win.AtlasMapShell?.instance?.release();
       gridLayer?.sync();
       // The World map's Grid and Measure buttons say the World map's again,
       // and its grid is drawn again with any line marked meanwhile.
@@ -2360,8 +2391,10 @@
       doc.body.classList.remove('disc-world-open');
       announceMap();
       unmarkLibrary();
-      // The World map's key shows the world's view again.
-      win.renderMapLayerLegend?.(win.currentMapView?.());
+      // The World map's key, and Map layers' head, show the world's view again.
+      const worldView = win.currentMapView?.();
+      win.renderMapLayerLegend?.(worldView);
+      if (worldView?.title && el('active-map-view-title')) el('active-map-view-title').textContent = t(worldView.title);
       if (inspectorOpened) {
         el('cell-inspector')?.classList.add('hidden');
         inspectorOpened = false;
@@ -3040,7 +3073,7 @@
         const busy = paintSheet(ctx, width, height, ratio);
         placeSwipe(width);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        placeBar();
+        placeShell();
         stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
         // The map's own tiles are not drawn: their fetches stop.
         releaseOver();
@@ -3121,7 +3154,7 @@
       }
       if (over?.waiting) waiting += 1;
       if (warped) setWarped(shown, ratio, now, tilesIn, pictures);
-      placeBar();
+      placeShell();
       distanceScale()?.schedule();
       // A flight (flyTo) is busy until the map comes to rest.
       tilesWaiting = waiting;
@@ -3416,7 +3449,8 @@
       drawingTimer = win.setTimeout(() => {
         drawingTimer = 0;
         if (stage?.getAttribute('aria-busy') !== 'true' || !open) return;
-        const bar = el('continent-bar')?.getBoundingClientRect();
+        const rail = el('world-task-rail');
+        const bar = rail?.offsetParent ? rail.getBoundingClientRect() : null;
         const box = stage.getBoundingClientRect();
         chip.style.top = `${Math.max(8, Math.round((bar ? bar.bottom : box.top) - box.top + 8))}px`;
         chip.hidden = false;
@@ -3535,7 +3569,8 @@
       const y1 = Math.min(view.height, frame.y + frame.height);
       if (!(x1 > x0 && y1 > y0)) return;
       const key = [x0, y0, x1, y1, open.camera.cx * 100, open.camera.cy * 100, open.camera.scale * 1e4,
-        view.width, view.height, globeShown ? 1 : 0].map(Math.round).join(',');
+        view.width, view.height, globeShown ? 1 : 0, open.minimap === undefined ? 2 : Number(open.minimap)]
+        .map(Math.round).join(',');
       if (key === planetKey) return;
       const middle = view.unproject((x0 + x1) / 2, (y0 + y1) / 2);
       if (!middle) return;
@@ -3563,12 +3598,16 @@
             middle.lon + PLANET_RING_DEG * Math.sin(angle) / cosine]);
         }
       }
-      if (globeShown) {
-        hideLocator();
-        globe.showPlace(middle.lat, middle.lon, ring);
-      } else {
-        paintLocator(middle, ring);
-      }
+      if (globeShown) globe.showPlace(middle.lat, middle.lon, ring);
+      // Map aids' Minimap shows or puts away the locator; untouched, it
+      // shows while the Planet is put away.
+      if (open.minimap ?? !globeShown) paintLocator(middle, ring); else hideLocator();
+      win.AtlasMapShell?.instance?.press('btn-map-minimap', locatorShown());
+    }
+
+    function locatorShown() {
+      const node = el('continent-locator');
+      return Boolean(node && !node.hidden);
     }
 
     // -- the locator: where the map lies on the world, without the Planet --
@@ -3932,8 +3971,8 @@
       return bottom;
     }
 
-    /* A select in the bar as wide as the choice it shows, not its longest
-       option: the bar's View and Projection lists hold long names. */
+    /* A select as wide as the choice it shows, not its longest option:
+       the Compare chip's list holds long names. */
     let measureContext = null;
     function fitSelect(select) {
       const chosen = select?.selectedOptions?.[0];
@@ -3948,119 +3987,40 @@
       select.style.width = `${Math.ceil(text + edges + 4)}px`;
     }
 
-    /* The bar's width on one row, whatever room it has now. */
-    function barRowWidth(bar) {
-      const { width, maxWidth } = bar.style;
-      bar.style.width = 'max-content';
-      bar.style.maxWidth = 'none';
-      const row = Math.ceil(bar.getBoundingClientRect().width) + 2;
-      bar.style.width = width;
-      bar.style.maxWidth = maxWidth;
-      return row;
-    }
-
-    /* The bar sits beside the World/Maps pill that floats over the map, in
-       the same row, so the drawers under the pill never cover it. */
-    function placeBar() {
-      const bar = el('continent-bar');
-      const rail = el('world-task-rail');
-      if (!bar || !stage) return;
-      for (const select of bar.querySelectorAll('.continent-field select')) fitSelect(select);
+    /* What only a closer map has stands in the World map's own slots
+       (fitIntoShell); what floats over the map -- the search under Find
+       places, the panels, the results -- is placed under the top rail. */
+    function placeShell() {
+      if (!stage) return;
       const box = stage.getBoundingClientRect();
-      if (!rail || !rail.offsetParent) {
-        bar.style.top = '8px';
-        bar.style.left = '8px';
-        bar.style.maxWidth = '';
-      } else {
-        const pill = rail.getBoundingClientRect();
-        // The untried-tools strip shares the pill's row: the bar goes after it.
-        const strip = el('untried-tools');
-        const stripBox = strip?.offsetParent ? strip.getBoundingClientRect() : null;
-        const right = stripBox && stripBox.width && Math.abs(stripBox.top - pill.top) < pill.height
-          ? Math.max(pill.right, stripBox.right) : pill.right;
-        const left = Math.round(right - box.left + 8);
-        // The Planet holds the top right corner: the bar stops short of it,
-        // or its overlays and Export sit under the panel.
-        const planet = el('world-planet');
-        const planetBox = planet?.offsetParent ? planet.getBoundingClientRect() : null;
-        const room = planetBox && planetBox.width && planetBox.left > box.left
-          && planetBox.top < box.top + box.height / 2 ? planetBox.left - box.left : box.width;
-        // Too narrow beside it: under it instead, across the map, and under
-        // everything that floats over the map's top -- the pill's second
-        // row of tools (Saved views, Find places) and the Planet -- so none
-        // of them covers the bar and its fields have the map's width. A bar
-        // that would wrap onto more rows beside the pill than under it, short
-        // of the Planet, goes under it: with the Planet open its fields and
-        // buttons keep to one or two rows.
-        const row = barRowWidth(bar);
-        const rows = width => Math.ceil(row / Math.max(width, 1));
-        const under = rows(room - 16) < rows(room - left - 8);
-        const beside = room - left > 320 && !under;
-        if (beside) {
-          bar.style.left = `${left}px`;
-          bar.style.top = `${Math.max(8, Math.round(pill.top - box.top))}px`;
-          bar.style.maxWidth = `${Math.max(200, Math.round(room - left - 8))}px`;
-        } else if (under) {
-          bar.style.left = '8px';
-          bar.style.top = `${Math.max(8, Math.round(railBottom(rail) - box.top + 8))}px`;
-          bar.style.maxWidth = `${Math.max(200, Math.round(room - 16))}px`;
-        } else {
-          let under = railBottom(rail);
-          if (planetBox && planetBox.width && planetBox.top < box.top + box.height / 2) {
-            under = Math.max(under, planetBox.bottom);
-          }
-          bar.style.left = '8px';
-          bar.style.top = `${Math.max(8, Math.round(under - box.top + 8))}px`;
-          bar.style.maxWidth = `${Math.max(200, Math.round(box.width - 16))}px`;
-        }
-      }
-      // The map's own cards at the right (the Planet, the inspector) stand
-      // over the stage: the bar stops short of them and wraps.
-      const own = bar.getBoundingClientRect();
-      for (const id of ['world-planet', 'world-context-panel']) {
-        const card = el(id);
-        if (!card?.offsetParent) continue;
-        const rect = card.getBoundingClientRect();
-        if (!rect.width || rect.left <= own.left || rect.left >= own.right
-            || rect.top >= own.bottom || rect.bottom <= own.top) continue;
-        bar.style.maxWidth = `${Math.max(200, Math.round(rect.left - own.left - 8))}px`;
-      }
-      // On a phone the bar runs down the map and can reach the key and the
-      // scale in the bottom-left corner, which would cover Export and take
-      // its clicks: it stops above them and scrolls instead.
-      const readout = el('map-dock-readout');
-      if (box.width <= 760 && readout?.offsetParent) {
-        const floor = Math.min(box.bottom, readout.getBoundingClientRect().top);
-        const top = bar.getBoundingClientRect().top;
-        bar.style.maxHeight = `${Math.max(120, Math.round(floor - top - 8))}px`;
-      } else {
-        bar.style.maxHeight = '';
-      }
-      shadeBar(bar);
+      placeFind(box);
       placePanels(box);
-      placeResults();
+      placeGridCard();
     }
 
-    /* A bar that scrolls (on a phone, placeBar) fades out at its foot while
-       more of it is below, so the overlays and Export under the fold read
-       as there (continent-maps.css). */
-    function shadeBar(bar = el('continent-bar')) {
-      if (!bar) return;
-      const below = bar.scrollHeight - bar.clientHeight - bar.scrollTop;
-      bar.classList.toggle('can-scroll-down', below > 2);
-    }
-
-    /* The card and the focus summary stand at the left, under the pill and
-       the bar: the map's own panels (the Planet, the inspector) hold the
-       right. */
-    function placePanels(box = stage.getBoundingClientRect()) {
-      const bar = el('continent-bar');
+    /* The grid card stands at the top middle, as the World map's does; a
+       rail grown by the scope would run under it, so it stands below it. */
+    function placeGridCard() {
+      const card = el('continent-grid');
       const rail = el('world-task-rail');
-      // On a phone the bar runs down the map (placeBar): a panel there
-      // stands over the bar, under the pill's tools, with the map's height.
+      if (!card || card.hidden || !rail?.offsetParent) return;
+      const at = card.getBoundingClientRect();
+      const under = rail.getBoundingClientRect();
+      if (at.left >= under.right || at.right <= under.left || at.top >= under.bottom || at.bottom <= under.top) return;
+      const host = card.parentElement.getBoundingClientRect();
+      card.style.top = `${Math.round(under.bottom - host.top + 8)}px`;
+    }
+
+    /* The card and the focus summary stand at the left, under the top rail
+       and the search under Find places: the map's own panels (the Planet,
+       the inspector) hold the right. */
+    function placePanels(box = stage.getBoundingClientRect()) {
+      const rail = el('world-task-rail');
+      const search = el('continent-find');
       const narrow = box.width <= 760;
-      const under = Math.max(bar && !narrow ? bar.getBoundingClientRect().bottom : box.top,
-        rail?.offsetParent ? (narrow ? railBottom(rail) : rail.getBoundingClientRect().bottom) : box.top);
+      const under = Math.max(box.top,
+        rail?.offsetParent ? (narrow ? railBottom(rail) : rail.getBoundingClientRect().bottom) : box.top,
+        search && !search.hidden ? search.getBoundingClientRect().bottom : box.top);
       const top = Math.max(8, Math.round(under - box.top + 8));
       // Above the scale and readout in the bottom-left corner.
       const readout = el('map-dock-readout');
@@ -4073,10 +4033,9 @@
         panel.style.maxHeight = `${Math.max(160, Math.round(box.height - top - bottom))}px`;
         if (id === 'continent-focus') panel.style.bottom = `${bottom}px`;
       }
-      // The World map's cell inspector stands at the map's top left, where
-      // the bar is here: a fine cell's reading covered Show the planet and
-      // the bar's other controls. It stands under the bar too while a
-      // reading of this map is open.
+      // The World map's cell inspector stands at the map's top left: a fine
+      // cell's reading covered the scope in the rail. It stands under the
+      // rail too while a reading of this map is open.
       const inspector = el('cell-inspector');
       const host = inspector?.offsetParent;
       if (host && !inspector.classList.contains('hidden') && el('cell-inspector-body')?.dataset.continentCell) {
@@ -4413,13 +4372,21 @@
       }
     }
 
-    function closeFind() {
+    /* The results go; `away` puts the search itself away too. */
+    function closeFind(away = false) {
       const results = el('continent-find-results');
       if (results) {
         results.hidden = true;
         results.innerHTML = '';
       }
       win.clearTimeout(findTimer);
+      if (!away) return;
+      const search = el('continent-find');
+      if (search && !search.hidden) {
+        search.hidden = true;
+        el('btn-place-finder')?.removeAttribute('aria-expanded');
+        if (stage && !stage.hidden) placePanels();
+      }
     }
 
     async function find(text) {
@@ -4434,20 +4401,33 @@
       results.innerHTML = ok ? gazetteer().resultsHtml(body, 12, { region: Boolean(current.region) })
         : `<p class="continent-find-empty">${escapeHtml(body.error || t('The names could not be read.'))}</p>`;
       results.hidden = false;
-      placeResults();
     }
 
-    /* The results drop under the bar, below the search box. */
-    function placeResults() {
-      const results = el('continent-find-results');
-      const bar = el('continent-bar');
-      const input = el('continent-find-input');
-      if (!results || results.hidden || !bar || !stage) return;
-      const box = stage.getBoundingClientRect();
-      const anchor = (input || bar).getBoundingClientRect();
-      const left = Math.max(8, Math.min(Math.round(anchor.left - box.left), Math.round(box.width - results.offsetWidth - 8)));
-      results.style.left = `${left}px`;
-      results.style.top = `${Math.round(bar.getBoundingClientRect().bottom - box.top + 4)}px`;
+    /* The search under Find places in the top rail, where the World map's
+       place finder opens: this map's own names. */
+    function placeFind(box = stage.getBoundingClientRect()) {
+      const search = el('continent-find');
+      if (!search || search.hidden) return;
+      const rail = el('world-task-rail');
+      const anchor = el('btn-place-finder');
+      const under = rail?.offsetParent ? railBottom(rail) : box.top;
+      const from = anchor?.offsetParent ? anchor.getBoundingClientRect().left : box.left + 8;
+      const left = Math.max(8, Math.min(Math.round(from - box.left), Math.round(box.width - search.offsetWidth - 8)));
+      search.style.left = `${left}px`;
+      search.style.top = `${Math.max(8, Math.round(under - box.top + 4))}px`;
+    }
+
+    function toggleFind() {
+      const search = el('continent-find');
+      if (!search) return;
+      if (!search.hidden) {
+        closeFind(true);
+        return;
+      }
+      search.hidden = false;
+      el('btn-place-finder')?.setAttribute('aria-expanded', 'true');
+      placeShell();
+      el('continent-find-input')?.focus({ preventScroll: true });
     }
 
     /* A drag or a wheel takes the camera back from a flight. */
@@ -4576,8 +4556,9 @@
 
     function closeExportMenu() {
       const items = el('continent-export-items');
-      if (items) items.hidden = true;
-      el('continent-export-button')?.setAttribute('aria-expanded', 'false');
+      if (!items || items.hidden) return;
+      items.hidden = true;
+      el('btn-export-dropdown')?.setAttribute('aria-expanded', 'false');
     }
 
     /* The world's own exports are for the World map: back to it, then its
@@ -4592,7 +4573,7 @@
       const items = el('continent-export-items');
       if (!items) return;
       items.hidden = !items.hidden;
-      el('continent-export-button')?.setAttribute('aria-expanded', items.hidden ? 'false' : 'true');
+      el('btn-export-dropdown')?.setAttribute('aria-expanded', items.hidden ? 'false' : 'true');
       if (!items.hidden) items.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     }
 
@@ -4709,7 +4690,7 @@
       if (!open) return;
       win.AtlasEnginePack?.open({
         document: doc, worldId: open.worldId, name: open.info.name || '',
-        menuButton: el('continent-export-button'),
+        menuButton: el('btn-export-dropdown'),
         ...(open.region ? {scope: 'region', region: open.region, level: open.level || 'standard'}
           : {scope: 'continent', number: open.number}),
       });
@@ -4717,7 +4698,6 @@
 
     function onStageClick(event) {
       const target = event.target;
-      if (target.closest?.('#continent-export-button')) { toggleExportMenu(); return; }
       const exportItem = target.closest?.('[data-continent-export]');
       if (exportItem) {
         const kind = exportItem.dataset.continentExport;
@@ -4898,15 +4878,13 @@
         } else return;
         event.preventDefault();
       });
-      stage.querySelector('#continent-scope-world').addEventListener('click', close);
-      stage.querySelector('#continent-scope-continent').addEventListener('click', openParent);
+      el('continent-scope-world').addEventListener('click', close);
+      el('continent-scope-continent').addEventListener('click', openParent);
       wireSwipe();
       stage.querySelector('#continent-locator').addEventListener('click', onLocatorClick);
-      stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
-      stage.querySelector('#continent-finer').addEventListener('click', () => addDetail());
-      stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));
-      stage.querySelector('#continent-projection-select').addEventListener('change', event => setProjection(event.target.value));
-      stage.querySelector('#continent-season-select').addEventListener('change', event => {
+      el('continent-finer').addEventListener('click', () => addDetail());
+      el('continent-projection-select').addEventListener('change', event => setProjection(event.target.value));
+      el('continent-season-select').addEventListener('change', event => {
         if (!open) return;
         open.season = event.target.value || null;
         markLibrary();
@@ -4915,7 +4893,12 @@
         draw();
       });
       stage.addEventListener('click', onStageClick);
-      const input = stage.querySelector('#continent-find-input');
+      el('continent-export-items').addEventListener('click', onStageClick);
+      el('continent-find-world').addEventListener('click', () => {
+        closeFind(true);
+        win.AtlasMapShell?.instance?.worldClick('btn-place-finder');
+      });
+      const input = el('continent-find-input');
       input.addEventListener('input', () => {
         win.clearTimeout(findTimer);
         findTimer = win.setTimeout(() => find(input.value), 180);
@@ -4925,16 +4908,20 @@
           event.preventDefault();
           win.clearTimeout(findTimer);
           find(input.value);
-        } else if (event.key === 'Escape' && (input.value || !el('continent-find-results').hidden)) {
-          // Esc clears the search before it leaves anything else.
+        } else if (event.key === 'Escape') {
+          // Esc clears the search, then puts the search away, before it
+          // leaves anything else.
           event.preventDefault();
           event.stopPropagation();
-          input.value = '';
-          closeFind();
+          if (input.value || !el('continent-find-results').hidden) {
+            input.value = '';
+            closeFind();
+          } else {
+            closeFind(true);
+          }
         }
       });
-      stage.querySelector('.continent-bar').addEventListener('scroll', () => shadeBar(), { passive: true });
-      stage.querySelector('.continent-overlays').addEventListener('change', event => {
+      el('continent-overlay-layers').addEventListener('change', event => {
         const key = event.target?.dataset?.overlay;
         if (!open || !key) return;
         open.overlays[key] = Boolean(event.target.checked);
@@ -4952,46 +4939,55 @@
       if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(() => draw()).observe(stage);
     }
 
-    /* The World map's Grid and Measure buttons work on the map that is
-       open: its grid, and measuring on its own frame. */
-    function onMapAidButton(event) {
-      if (!open) return;
-      /* The dock's Sculpt terrain sculpts the map that is open: on a
-         continent or region map that is its own Sculpt, whose strokes
-         reach the world through its tiles, not the World Sculptor, which
-         paints on the world sheet hidden under it. */
-      if (event.target.closest?.('[data-world-edit-map]') && win.AtlasContinentSculpt) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        sculpt()?.toggle();
-        return;
-      }
-      /* One Export door for the map that is open: the dock's Export opens
-         the continent's or region's own, whose last item leads to the
-         world's (fresh-eyes walkthrough, Delta V16). The world's menu
-         described the World map's projection while a continent showed. */
-      if (event.target.closest?.('#btn-export-dropdown')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        toggleExportMenu();
-        return;
-      }
-      const id = event.target.closest?.('button')?.id;
-      if (id !== 'btn-map-grid' && id !== 'btn-map-measure') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (id === 'btn-map-grid') grid()?.toggle(); else measuring()?.toggle();
+    /* The open map as the shell's engine (map-shell.js): the World map's
+       zoom, Map aids, Sculpt terrain, Export, Find places and Render Studio
+       act on this map while it is open. */
+    function shellEngine() {
+      return Object.freeze({
+        isOpen: () => Boolean(open),
+        zoomIn: () => zoomBy(1.6),
+        zoomOut: () => zoomBy(1 / 1.6),
+        fit: () => { fit(); draw(); },
+        grid: () => grid()?.toggle(),
+        measure: () => measuring()?.toggle(),
+        // Its own Sculpt, whose strokes reach the world through its tiles,
+        // not the World Sculptor, which paints on the world sheet.
+        sculpt: () => (win.AtlasContinentSculpt ? sculpt()?.toggle() : null),
+        // One Export door: the map's own, whose last item leads to the
+        // world's (fresh-eyes walkthrough, Delta V16).
+        exports: () => toggleExportMenu(),
+        compare: () => setCompare(!open?.compare),
+        minimap: () => {
+          // A disc has no globe to place itself on.
+          if (open.info.disc) return;
+          open.minimap = !locatorShown();
+          planetKey = '';
+          syncPlanet();
+        },
+        rivers: () => {
+          open.overlays.rivers = !open.overlays.rivers;
+          syncShell();
+          draw();
+        },
+        find: () => toggleFind(),
+        // Render Studio draws the World sheet: said plainly, with the
+        // map's own picture offered instead.
+        render: () => {
+          note(t('Render Studio draws the World map. A picture of this map is Export › Large map.'));
+          const items = el('continent-export-items');
+          if (items?.hidden) toggleExportMenu();
+        },
+        offers: layerId => layerId === VECTOR_SHEET || Boolean(continentViewFor(layerId, open?.info)),
+      });
     }
 
-    /* The map's own zoom buttons zoom the continent while it is open. */
-    function onZoomButton(event) {
-      if (!open) return;
-      const id = event.target.closest?.('button')?.id;
-      const factor = { 'btn-zoom-in': 1.6, 'btn-zoom-out': 1 / 1.6 }[id];
-      if (!factor && id !== 'btn-zoom-reset') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (factor) zoomBy(factor); else { fit(); draw(); }
+    /* The shell's toggles say this map's state while it is open. */
+    function syncShell() {
+      const shell = win.AtlasMapShell?.instance;
+      if (!shell || !open) return;
+      shell.press('btn-map-split', Boolean(open.compare));
+      shell.press('btn-map-rivers', open.overlays.rivers);
+      shell.press('btn-map-minimap', locatorShown());
     }
 
     /* Map modes, as a strategy game's map has them (Crusader Kings' realm,
@@ -5049,6 +5045,7 @@
       if (gridLayer?.closeLines()) return;
       if (measurer?.isOn()) measurer.setOn(false);
       else if (sculptor?.active()) sculptor.hide();
+      else if (!el('continent-find')?.hidden) closeFind(true);
       else if (open.compare) setCompare(false);
       else if (!el('continent-export-items')?.hidden) closeExportMenu();
       else if (exporter?.isOpen()) exporter.close();
@@ -5149,8 +5146,12 @@
       ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
         host.addEventListener(type, event => event.stopPropagation());
       });
-      doc.addEventListener('click', onZoomButton, true);
-      doc.addEventListener('click', onMapAidButton, true);
+      win.AtlasMapShell?.instance?.attach(shellEngine());
+      // A click anywhere but the map's own Export menu puts it away (the
+      // stage's own clicks are onStageClick's).
+      doc.addEventListener('click', event => {
+        if (!event.target.closest?.('#continent-export-items')) closeExportMenu();
+      });
       doc.addEventListener('click', onLibraryClick, true);
       doc.addEventListener('keydown', onKey);
       doc.addEventListener('keydown', onModeKey, true);

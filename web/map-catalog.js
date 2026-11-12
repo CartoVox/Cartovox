@@ -220,6 +220,11 @@
          arrives after this controller is made: it is created on first use,
          by when opening a world has loaded it. */
       let tasks = null;
+      // A continent, region or disc map opened or closed: Map layers lists
+      // that map's own layers, or the World's again.
+      doc.addEventListener?.('cartovox:own-map', () => {
+        if (state.mapCatalog.length) renderMapCatalog({reveal: false});
+      });
       function mapTasks() {
         if (!tasks) {
           tasks = (context.mapTasks || win.AtlasMapTasks)?.create({
@@ -763,9 +768,16 @@
         return !depth.hidesMap?.(view?.id);
       }
 
+      /* Whether the map showing draws a layer: every layer on the World
+         map, a continent's, region's or disc's own while one is open (one
+         map shell, map-shell.js). */
+      function offeredHere(view) {
+        return (context.window || globalThis).AtlasMapShell?.instance?.offers?.(view.id) ?? true;
+      }
+
       function shownViews() {
         return state.mapCatalog.filter(
-          view => mapMatchesEvidence(view) && mapMatchesDepth(view));
+          view => mapMatchesEvidence(view) && mapMatchesDepth(view) && offeredHere(view));
       }
 
       function catalogViewsForGroup(groupId) {
@@ -785,7 +797,7 @@
         if (!depth?.isEssentials?.()) return 0;
         // Not `.filter(mapMatchesEvidence)`: filter passes the index as the
         // second argument, which this function reads as an evidence class.
-        const all = state.mapCatalog.filter(view => mapMatchesEvidence(view));
+        const all = state.mapCatalog.filter(view => mapMatchesEvidence(view) && offeredHere(view));
         const kept = all.filter(view => mapMatchesDepth(view, { held: true }));
         const count = views => state.mapCatalogGroups.reduce(
           (total, group) => total + mapLibraryEntriesForGroup(
