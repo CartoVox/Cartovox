@@ -151,6 +151,34 @@
     return { scenes: scenes.map(({ fields, ...scene }) => scene), series, starts };
   }
 
+  /* The ratings as rows for a spreadsheet or a Markdown table: a header,
+     then a row per rated scene in reading order -- its chapter's number
+     and title, its scene number and title, and each field's rating. */
+  function ratingRows(model, heads) {
+    const rows = [[heads.chapter, heads.chapterTitle, heads.scene, heads.title, ...model.series.map(row => row.name)]];
+    model.scenes.forEach((scene, at) => {
+      const values = model.series.map(row => row.points.find(point => point.at === at)?.value ?? '');
+      if (values.every(value => value === '')) return;
+      rows.push([scene.chapterNumber, scene.chapterTitle, scene.index + 1, scene.title, ...values]);
+    });
+    return rows;
+  }
+
+  function ratingCsv(rows) {
+    const cell = value => {
+      const text = String(value ?? '');
+      return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    return rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  }
+
+  function ratingMarkdown(rows, title) {
+    const cell = value => String(value ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+    const [head, ...body] = rows;
+    return [`# ${title}`, '', `| ${head.map(cell).join(' | ')} |`, `|${head.map(() => ' --- ').join('|')}|`,
+      ...body.map(row => `| ${row.map(cell).join(' | ')} |`)].join('\n') + '\n';
+  }
+
   /* Character arcs, as Plottr and Campfire chart them
      (world/manuscript/arcs.py): each character's beats -- what they want,
      what they need, a turning point, how they stand -- in reading order,
@@ -651,6 +679,10 @@
       listen(editor, 'change', onEditorChange);
       listen(editor, 'click', event => { onEditorClick(event); });
       listen(el('manuscript-planning-menu'), 'toggle', () => { renderPlanningEditor(); });
+      listen(el(ids.outlineBody), 'click', event => {
+        const button = event?.target?.closest?.('[data-rating-export]');
+        if (button) exportRatings(button.dataset.ratingExport);
+      });
       listen(el('manuscript-outline-filter-text'), 'input', event => { setFilter('text', event?.target?.value); });
       listen(el('manuscript-outline-filter-colour'), 'change', event => { setFilter('colour', event?.target?.value); });
       listen(el('manuscript-outline-filter-status'), 'change', event => { setFilter('status', event?.target?.value); });
@@ -821,7 +853,29 @@
         <div class="ms-rating-chart"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(summary)}">${grid}${ticks}${lines}
           <text class="ms-rating-axis" x="${left}" y="${height - 2}">${escapeHtml(t('Chapter'))}</text></svg></div>
         <details class="ms-rating-table"><summary>${escapeHtml(t('Ratings as a table'))}</summary>
-          <table><thead><tr><th scope="col">${escapeHtml(t('Scene'))}</th>${head}</tr></thead><tbody>${tableRows}</tbody></table></details>`);
+          <table><thead><tr><th scope="col">${escapeHtml(t('Scene'))}</th>${head}</tr></thead><tbody>${tableRows}</tbody></table></details>
+        <div class="ms-rating-export">
+          <button type="button" class="btn btn-ghost btn-sm" data-rating-export="csv">${escapeHtml(t('Download CSV'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rating-export="md">${escapeHtml(t('Download as Markdown'))}</button>
+        </div>`);
+    }
+
+    /* The ratings the view shows (its filters too) as a file. */
+    function exportRatings(kind) {
+      const book = currentBook();
+      if (!book) return;
+      const chapters = book.chapters.map(chapter => (view.chapter?.chapter === chapter.file && hub.scenes
+        ? { ...chapter, scenes: hub.scenes() } : chapter));
+      const keep = filtering(filter) ? (scene, chapter) => matches(scene, chapter, filter) : null;
+      const rows = ratingRows(ratingSeries({ ...book, chapters }, keep),
+        { chapter: t('Chapter'), chapterTitle: t('Chapter title'), scene: t('Scene'), title: t('Title') });
+      const title = t('{title} scene ratings', { title: book.title || '' });
+      const Helpers = globalThis.AtlasHelpers;
+      if (!Helpers?.saveBlob || !globalThis.Blob) return;
+      const blob = kind === 'csv'
+        ? new globalThis.Blob([ratingCsv(rows)], { type: 'text/csv' })
+        : new globalThis.Blob([ratingMarkdown(rows, title)], { type: 'text/markdown' });
+      Helpers.saveBlob(blob, `${Helpers.safeFilename(title)}.${kind === 'csv' ? 'csv' : 'md'}`, { document: globalThis.document });
     }
 
     const planning = {
@@ -834,6 +888,7 @@
     return planning;
   }
 
-  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, ratingSeries, arcRows,
+  return Object.freeze({ create, matches, filtering, factsAt, dramatisText, threadLanes, ratingSeries, ratingRows,
+    ratingCsv, ratingMarkdown, arcRows,
     arcStateAt, ARC_KINDS, LABEL_COLOURS });
 }));

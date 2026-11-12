@@ -741,6 +741,7 @@ def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) ->
     for _key, heading, text in _matter(style, "back"):
         parts.extend(["", f"## {heading}", "", text])
     parts.extend(_arcs_markdown(manifest, pages, code))
+    parts.extend(_ratings_markdown(manifest, pages, code))
     return "\n".join(parts).rstrip() + "\n"
 
 
@@ -777,6 +778,39 @@ def _arcs_markdown(manifest: dict[str, Any], pages: list[dict[str, Any]], code: 
                 where = f"{where}, {words('Scene {number}', code, number=number)}"
             kind = words(_ARC_KIND_WORDS[beat["kind"]], code)
             lines.append(f"- **{kind}** ({where}): {beat['text']}")
+    return lines
+
+
+def scene_rating(value: Any) -> int | None:
+    """A scene field's value as a 1-10 rating, or None (the Outline's rule)."""
+    text = str(value if value is not None else "").strip()
+    return int(text) if text.isdigit() and 1 <= int(text) <= 10 else None
+
+
+def _ratings_markdown(manifest: dict[str, Any], pages: list[dict[str, Any]], code: str) -> list[str]:
+    """The book's scene ratings after its arcs: a table with a row per
+    rated scene in reading order and a column per 1-10 scene field, as the
+    Outline's Ratings view draws them; nothing when no scene is rated."""
+    scales = [row for row in manifest.get("scene_fields") or [] if row.get("scale")]
+    if not scales:
+        return []
+    by_file = {row.get("file"): row for row in manifest.get("chapters") or []}
+    rows = []
+    for number, page in enumerate(pages, 1):
+        saved = {row.get("id"): row for row in (by_file.get(page.get("file")) or {}).get("scenes") or []}
+        for index, scene_id in enumerate(page.get("scene_ids") or [], 1):
+            scene = saved.get(scene_id) or {}
+            values = [scene_rating((scene.get("fields") or {}).get(field.get("id"))) for field in scales]
+            if any(value is not None for value in values):
+                title = str(scene.get("title") or "").replace("|", "\\|")
+                rows.append([str(number), str(index), title, *("" if value is None else str(value) for value in values)])
+    if not rows:
+        return []
+    head = [words("Chapter", code), words("Scene", code), words("Title", code),
+            *(str(field["name"]).replace("|", "\\|") for field in scales)]
+    lines = ["", "## " + words("Scene ratings", code), "", "| " + " | ".join(head) + " |",
+             "|" + "|".join(" --- " for _ in head) + "|"]
+    lines.extend("| " + " | ".join(row) + " |" for row in rows)
     return lines
 
 

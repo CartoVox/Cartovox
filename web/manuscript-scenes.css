@@ -296,6 +296,7 @@
 .ms-rating-table { margin-top: var(--space-2); font-size: var(--text-sm); }
 .ms-rating-table table { border-collapse: collapse; margin-top: var(--space-1); }
 .ms-rating-table th, .ms-rating-table td { padding: 2px var(--space-2); border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; }
+.ms-rating-export { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .ms-timeline-when { color: var(--accent); font-size: var(--text-xs); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; text-transform: uppercase; }
 .ms-timeline-flag { display: inline-block; margin: 0 var(--space-2) var(--space-2); padding: 0 var(--space-1); border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--ink-2); font-size: var(--text-xs); }
 .ms-plotline-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }

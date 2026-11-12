@@ -81,3 +81,36 @@ def test_ratings_are_drawn_in_reading_order_with_gaps_and_the_outline_filter():
         ("One", 0, 1), ("One", 1, 1), ("Two", 0, 2)]
     assert [(start["at"], start["number"]) for start in every["starts"]] == [(0, 1), (2, 2)]
     assert filtered["series"][0]["points"] == [{"at": 0, "value": 7}] and len(filtered["scenes"]) == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_ratings_view_downloads_its_ratings_as_csv_and_markdown():
+    book = {
+        "scene_fields": [{"id": "f2", "name": "Tension", "scale": True}],
+        "chapters": [{"file": "One", "title": "One, the Ford", "scenes": [
+            {"id": "s0", "title": "A | B", "fields": {"f2": "3"}}, {"id": "s1", "fields": {}}]}],
+    }
+    script = f"""
+        const Planning = require({json.dumps((ROOT / 'web' / 'manuscript-planning.js').as_posix())});
+        const rows = Planning.ratingRows(Planning.ratingSeries({json.dumps(book)}),
+          {{ chapter: 'Chapter', chapterTitle: 'Chapter title', scene: 'Scene', title: 'Title' }});
+        process.stdout.write(JSON.stringify([rows, Planning.ratingCsv(rows), Planning.ratingMarkdown(rows, 'Book')]));
+    """
+    rows, csv, markdown = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True,
+                                                    check=True).stdout)
+    # The unrated scene is left out; the CSV quotes the comma.
+    assert rows == [["Chapter", "Chapter title", "Scene", "Title", "Tension"], [1, "One, the Ford", 1, "A | B", 3]]
+    assert csv.splitlines()[1] == '1,"One, the Ford",1,A | B,3'
+    assert "| 1 | One, the Ford | 1 | A \\| B | 3 |" in markdown
+
+
+def test_the_markdown_export_ends_with_the_books_scene_ratings(tmp_path):
+    from world.manuscript.export import export_book
+    world = _world(tmp_path)
+    _run(world, action="set_planning", planning={"scene_fields": [{"name": "Tension", "scale": True}]})
+    _run(world, action="set_scene", chapter="One", scene="s1", details={"fields": {"f1": "8"}})
+    result = export_book(world, "Book", "markdown")
+    text = Path(result["path"]).read_text(encoding="utf-8")
+    table = text[text.index("## Scene ratings"):]
+    assert "| Chapter | Scene | Title | Tension |" in table
+    assert "| 1 | 2 |  | 8 |" in table
