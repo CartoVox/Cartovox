@@ -739,6 +739,12 @@ def atlas_page(
           // test_cell_inspector_groups_flow.py drives the folding itself.
           localStorage.setItem('cartovox.cellInspectorGroups.v1',
                                JSON.stringify(['why', 'terrain', 'climate', 'water', 'life', 'story']));
+          // Below 1100 px the campaign desk is a drawer, closed until opened
+          // (campaign.js). The journeys use the desk, so it starts open as an
+          // author who has opened it once finds it; on the compact layout it
+          // then sits in the page as it always has.
+          // test_campaign_desk_drawer_flow.py drives the drawer itself.
+          localStorage.setItem('cartovox.campaignDesk.v1', 'open');
           sessionStorage.setItem('cartovox.e2eInitialized', 'true');
         }
     """ % json.dumps(atlas_server.version))

@@ -73,6 +73,7 @@ STATE_OWNERSHIP = {
     "cartovox.customThemes.v1": ("app-settings.js", CLEAR, ""),
     "cartovox.layoutPreferences.v1": ("dashboard-shell.js", CLEAR, ""),
     "cartovox.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
+    "cartovox.campaignDesk.v1": ("campaign.js", CLEAR, ""),
     "cartovox.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
     "cartovox.worldPanelCollapsed": (
         "workspace-navigation.js", CLEAR, ""),

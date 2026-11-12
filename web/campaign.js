@@ -323,6 +323,8 @@ function campaignElements() {
     title: document.getElementById('campaign-title'),
     playerSummary: document.getElementById('campaign-summary'),
     playerControls: document.getElementById('campaign-player-controls'),
+    deskToggle: document.getElementById('campaign-desk-toggle'),
+    deskClose: document.getElementById('campaign-desk-close'),
     playerMap: document.getElementById('campaign-player-map'),
     present: document.getElementById('campaign-present'),
     handout: document.getElementById('campaign-handout'),
@@ -1153,6 +1155,46 @@ function readSavedPlayerMode() {
   }
 }
 
+// Below 1100 px the desk stood under the Player atlas and covered its
+// bottom: Fullscreen, the known regions and the journeys. There it is a
+// drawer the campaign header opens, closed until the author opens it and
+// remembered after that. Wider, it is the column beside the map as before.
+const CAMPAIGN_DESK_KEY = 'cartovox.campaignDesk.v1';
+const CAMPAIGN_DESK_DRAWER = '(max-width: 1099px)';
+
+function campaignDeskIsDrawer() {
+  return document.defaultView?.matchMedia?.(CAMPAIGN_DESK_DRAWER).matches === true;
+}
+
+function readCampaignDeskOpen() {
+  try {
+    return localStorage.getItem(CAMPAIGN_DESK_KEY) === 'open';
+  } catch (_) {
+    return false;
+  }
+}
+
+function setCampaignDesk(open, options = {}) {
+  const el = campaignElements();
+  el.workspace?.classList?.toggle('campaign-desk-open', open);
+  el.deskToggle?.setAttribute?.('aria-expanded', String(open));
+  if (open) {
+    // A desk folded to its rail on a wide screen opens whole in the drawer.
+    const desk = el.workspace?.querySelector?.('.campaign-author-tools');
+    if (desk?.classList?.contains('is-panel-collapsed')) {
+      desk.querySelector(':scope > .panel-collapse-bar button')?.click();
+    }
+  }
+  if (options.persist !== false) {
+    try {
+      localStorage.setItem(CAMPAIGN_DESK_KEY, open ? 'open' : 'closed');
+    } catch (_) { /* private storage may be unavailable */ }
+  }
+  if (options.focus && campaignDeskIsDrawer()) {
+    (open ? el.deskClose : el.deskToggle)?.focus({ preventScroll: !open });
+  }
+}
+
 function setCampaignPlayerUnavailable(reason) {
   const panel = document.getElementById('campaign-player-unavailable');
   const text = document.getElementById('campaign-unavailable-reason');
@@ -1701,6 +1743,16 @@ function setupCampaignStudio() {
   if (initialized) return controller;
   initialized = true;
   const el = campaignElements();
+  setCampaignDesk(readCampaignDeskOpen(), { persist: false });
+  listen(el.deskToggle, 'click', () => {
+    setCampaignDesk(!el.workspace?.classList?.contains('campaign-desk-open'), { focus: true });
+  });
+  listen(el.deskClose, 'click', () => setCampaignDesk(false, { focus: true }));
+  listen(el.workspace?.querySelector?.('.campaign-author-tools'), 'keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !campaignDeskIsDrawer()) return;
+    event.preventDefault();
+    setCampaignDesk(false, { focus: true });
+  });
   listen(el.editor, 'input', saveCampaignDraft);
   listen(el.editor, 'change', saveCampaignDraft);
   listen(el.editor?.querySelector?.('.campaign-section-nav'), 'click', event => {
@@ -1762,6 +1814,7 @@ function setupCampaignStudio() {
       createCampaignProfile();
       return;
     }
+    setCampaignDesk(true);
     document.querySelector('.campaign-author-tools')?.scrollIntoView({
       behavior: 'smooth', block: 'start',
     });

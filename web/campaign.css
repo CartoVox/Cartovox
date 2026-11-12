@@ -332,3 +332,39 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-starter ul { padding-left: 1.1em; }
 #app .campaign-starter button { justify-self: start; height: auto; min-height: var(--control-h); white-space: normal; }
 }
+
+/* Below 1100 px the desk is a drawer (campaign.js setCampaignDesk): stacked
+   under the Player atlas it took the bottom of the screen and covered the
+   map's Fullscreen button and the known-regions and journeys cards. The
+   campaign header opens it; its own × closes it. From 761 px it lies over
+   the atlas's left side; on a phone it opens in the page above the atlas,
+   which scrolls as one. */
+@layer workspaces {
+#app .campaign-desk-toggle,
+#app .campaign-desk-close { display: none; }
+#app .campaign-desk-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+#app .campaign-desk-head > div { min-width: 0; }
+}
+@media (max-width: 1099px) {
+@layer workspaces {
+  #app .campaign-desk-toggle { display: inline-flex; flex: none; }
+  #app .campaign-desk-toggle[aria-expanded="true"] { border-color: var(--accent-line); color: var(--ink); }
+  #app .campaign-desk-close { display: inline-flex; flex: none; }
+  #app .collapsible-side > .side-head.campaign-desk-head { align-items: center; padding-right: 0; }
+  body.campaign-player-presenting #app .campaign-desk-toggle { display: none; }
+  #app #campaign-workspace > .campaign-author-tools > .panel-collapse-bar { display: none; }
+  #app #campaign-workspace:not(.campaign-desk-open) > .campaign-author-tools { display: none; }
+  #app #campaign-workspace > .campaign-author-tools { max-height: none; border-top: 0; }
+}
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+@layer workspaces {
+  #app #tab-campaign { position: relative; }
+  #app #campaign-workspace > .campaign-author-tools {
+    position: absolute; inset: 0 auto 0 0; z-index: 30;
+    width: min(380px, 100%);
+    border-right: 1px solid var(--line-strong);
+    box-shadow: var(--shadow-2);
+  }
+}
+}

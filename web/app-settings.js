@@ -606,6 +606,7 @@
       CUSTOM_THEME_KEY,
       'cartovox.layoutPreferences.v1',
       'cartovox.collapsedPanels.v1',
+      'cartovox.campaignDesk.v1',
       'cartovox.workspaceTabs.v1',
       'cartovox.worldPanelCollapsed',
       'cartovox.mapClassesCollapsed',

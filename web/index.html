@@ -6660,9 +6660,14 @@
         <div id="campaign-workspace" class="campaign-layout">
           <aside class="side-panel campaign-author-tools" data-collapsible
                  data-collapse-icon-only="true" data-collapse-label="Campaign controls">
-            <div class="side-head">
-              <span class="eyebrow" data-i18n="Campaign desk">Campaign desk</span>
-              <h2 data-i18n="Control what the table knows">Control what the table knows</h2>
+            <div class="side-head campaign-desk-head">
+              <div>
+                <span class="eyebrow" data-i18n="Campaign desk">Campaign desk</span>
+                <h2 data-i18n="Control what the table knows">Control what the table knows</h2>
+              </div>
+              <!-- Below 1100 px the desk is a drawer (campaign.js setCampaignDesk). -->
+              <button type="button" id="campaign-desk-close" class="icon-btn campaign-desk-close" data-panel-close
+                      aria-label="Close campaign desk" data-i18n-attrs="aria-label">×</button>
             </div>
             <div class="campaign-profile-row">
               <label class="travel-field"><span data-i18n="Campaign">Campaign</span>
@@ -6779,6 +6784,8 @@
                 <h1 id="campaign-title" data-i18n-ignore>No campaign selected</h1>
                 <p id="campaign-summary"></p>
               </div>
+              <button type="button" id="campaign-desk-toggle" class="btn btn-secondary campaign-desk-toggle"
+                      aria-expanded="false" data-i18n="Campaign desk">Campaign desk</button>
               <div id="campaign-player-controls" class="btn-row hidden">
                 <select id="campaign-player-map" class="select" aria-label="Player map layer" data-i18n-attrs="aria-label"></select>
                 <button type="button" id="campaign-board-open" class="btn btn-secondary" aria-expanded="false"
