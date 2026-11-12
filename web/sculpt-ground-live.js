@@ -257,7 +257,9 @@
       next = h + (soft - h) * w * strength * share;
     } else if (tool === 'flatten') next = h + (params.targetM - h) * w * strength;
     else if (tool === 'coast') next = h + (0.0 - h) * w * strength;
-    else if (tool === 'land') {
+    else if ((tool === 'land' || tool === 'sea') && params.overwrite) {
+      next = h + (params.targetM - h) * w * strength;
+    } else if (tool === 'land') {
       next = h < params.targetM ? h + (params.targetM - h) * w * strength : h;
     } else if (tool === 'sea') {
       next = h > params.targetM ? h + (params.targetM - h) * w * strength : h;

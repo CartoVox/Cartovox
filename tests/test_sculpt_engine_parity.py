@@ -760,3 +760,44 @@ def test_an_erode_stroke_is_the_change_the_server_measured_in_both_engines():
     assert float(np.abs(alone - elevation).max()) == 0.0
     elsewhere = dict(erode, measured=dict(measured, grid=[grid.h * 2, grid.w * 2]))
     assert float(np.abs(_browser(grid, elevation, [elsewhere]) - elevation).max()) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Overwrite (world/crisp_coasts.py, world/sculpt_stroke.OVERWRITE_TOOLS): the
+# new land replaces the ground instead of building on it.
+
+@pytest.mark.parametrize("tool, target", [("land", 250.0), ("sea", -600.0)])
+def test_an_overwriting_paint_stroke_is_the_same_in_both_engines(tool, target):
+    _assert_same([dict(STROKE, tool=tool, target_m=target, overwrite=True),
+                  dict(STROKE, tool=tool, target_m=target, overwrite=True, fill="polygon",
+                       path=POLYGONS["concave"])])
+
+
+@pytest.mark.parametrize("island", [
+    {"aspect": 2, "bearing_deg": 20, "irregularity": 0.6},
+    {"crisp": True, "aspect": 1.6, "bearing_deg": 35},
+    {"shape": "ring", "inner_share": 0.45},
+    {"shape": "polygon", "crisp": True, "polygon": [
+        {"lat": 28, "lon": 0}, {"lat": 28, "lon": 22}, {"lat": 12, "lon": 22},
+        {"lat": 12, "lon": 0}]},
+    {"shape": "polygon", "polygon": [
+        {"lat": 30, "lon": 170}, {"lat": 25, "lon": -170}, {"lat": 10, "lon": -175},
+        {"lat": 14, "lon": 175}, {"lat": 20, "lon": 178}]},
+])
+def test_an_overwriting_island_is_the_same_in_both_engines(island):
+    _assert_same([dict({"mode": "island", "lat": 20.0, "lon": 10.0, "radius_km": 700,
+                        "delta_m": 1300, "overwrite": True}, **island)])
+
+
+def test_islands_of_one_drawing_spare_each_other_in_both_engines():
+    """Two overwriting islands placed together share a group: the second's
+    cleared margin leaves the first standing, in both engines."""
+    first = {"mode": "island", "shape": "polygon", "overwrite": True,
+             "overwrite_group": "svg_1", "radius_km": 500, "delta_m": 900,
+             "lat": 20, "lon": 5, "polygon": [
+                 {"lat": 24, "lon": 0}, {"lat": 24, "lon": 9}, {"lat": 16, "lon": 9},
+                 {"lat": 16, "lon": 0}]}
+    second = dict(first, lon=14, polygon=[
+        {"lat": 24, "lon": 10}, {"lat": 24, "lon": 19}, {"lat": 16, "lon": 19},
+        {"lat": 16, "lon": 10}])
+    _assert_same([first, second])

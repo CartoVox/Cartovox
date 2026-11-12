@@ -31,6 +31,16 @@ centres, rounding a square's corners. A crisp island (``crisp: true`` on a
   the exports, with no generated detail or coast form inside
   :data:`EDGE_BAND_CELLS` world cells of it.
 
+- **Overwrite.** ``overwrite: true`` replaces the ground instead of
+  building on it (:func:`apply`, :func:`overwrite_dome`): inside the outline
+  the ground is the island's own heights, higher ground included, and
+  beyond it, out to :func:`overwrite_margin_km`, old land the outline does
+  not cover comes down to the sea round it (:func:`surrounding_sea_m`,
+  never deeper than the island's shelf),
+  fading back into the old ground over the margin's outer part, so a coast
+  drawn over an old one is the new coast alone. Islands placed together
+  from one drawing share an ``overwrite_group``, and none clears another.
+
 A round island without ``crisp`` is the tool's old dome, cell for cell, and
 nothing here runs for it. A ring or a polygon island without ``crisp`` is
 built the same way as a crisp one but its coast is drawn as a natural one.
@@ -74,6 +84,17 @@ EDGE_BAND_CELLS = 1.5
 #: a cell, not a third of one.
 RAMP_M_PER_CELL = 60.0
 RAMP_CELLS = 1.5
+#: An overwriting island's margin: this share of its radius beyond its
+#: outline, and never less than this many world cells, so a redrawn coast a
+#: little inside the old one still clears the old one.
+OVERWRITE_MARGIN_SHARE = 0.25
+OVERWRITE_MARGIN_CELLS = 2.0
+#: Over the margin's outer part (from this share of it outward) the cleared
+#: ground fades back into the old one, so its far edge is no cliff or ring.
+OVERWRITE_FADE_START = 0.6
+#: The round dome's footprint reaches twice its radius; it fades over the
+#: last quarter of it.
+DOME_FADE_START = 0.75
 
 
 def is_island(operation: Any) -> bool:
@@ -100,6 +121,57 @@ def is_outlined(operation: Any) -> bool:
         return is_crisp(operation) or shape_of(operation) != "round"
     except ValueError:
         return False
+
+
+def overwrites(operation: Any) -> bool:
+    """True when the island replaces the ground under it (``overwrite``)."""
+    return is_island(operation) and operation.get("overwrite") is True
+
+
+def overwrite_group(operation: Mapping[str, Any]) -> Optional[str]:
+    """The drawing an overwriting island was placed with, or None."""
+    group = operation.get("overwrite_group")
+    return str(group) if isinstance(group, str) and group else None
+
+
+def overwrite_margin_km(grid, radius_km: float) -> float:
+    """How far beyond its outline an overwriting island clears old land."""
+    cell_km = math.pi * float(grid.radius_km) / float(grid.h)
+    return max(OVERWRITE_MARGIN_CELLS * cell_km, OVERWRITE_MARGIN_SHARE * float(radius_km))
+
+
+def surrounding_sea_m(heights: np.ndarray) -> float:
+    """The sea floor round an island: the median of the sea cells among
+    ``heights``, or the shelf when there are none (an island drawn in the
+    middle of a continent)."""
+    values = np.asarray(heights, dtype=np.float64)
+    sea = values[values <= 0.0]
+    return float(np.median(sea)) if sea.size else SHELF_M
+
+
+def overwrite_fade(t: np.ndarray, start: float) -> np.ndarray:
+    """1 out to ``start`` of the way across a margin, then a cosine to 0
+    at its edge."""
+    t = np.asarray(t, dtype=np.float64)
+    u = np.clip((t - start) / (1.0 - start), 0.0, 1.0)
+    return np.where(t >= 1.0, 0.0, 0.5 * (1.0 + np.cos(np.pi * u)))
+
+
+def overwrite_dome(old: np.ndarray, target: np.ndarray, distance_km: np.ndarray,
+                   radius_km: float) -> np.ndarray:
+    """The round dome's footprint (``override.apply_elevation_nudges``),
+    overwriting: the land the dome stands for (``target`` above the sea)
+    is ``target`` exactly; below its coast old ground higher than the
+    dome's shelf (or a shallower sea round it) comes down to it, fading into
+    the old ground over the footprint's last quarter, and deeper sea rises
+    to the shelf as the dome has always raised it."""
+    old = np.asarray(old, dtype=np.float64)
+    land = target > 0.0
+    # Never deeper than the dome's own shelf, nor than a shallow sea round it.
+    floor = np.maximum(target, surrounding_sea_m(old[~land]))
+    fade = overwrite_fade(np.asarray(distance_km) / (2.0 * float(radius_km)), DOME_FADE_START)
+    lowered = old + (floor - old) * fade
+    return np.where(land, target, np.where(old > floor, lowered, np.maximum(old, target)))
 
 
 def inner_share(operation: Mapping[str, Any]) -> float:
@@ -269,17 +341,25 @@ def _inside(x: np.ndarray, y: np.ndarray, vx: np.ndarray, vy: np.ndarray) -> np.
     return inside
 
 
-def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
+          keep: Optional[np.ndarray] = None) -> np.ndarray:
     """Raise the island inside its outline, in place, toward a dome from
     :data:`SHORE_M` at the edge to the summit at the point furthest from it;
     the cells touching the edge outside stand at least on the shelf. Only
-    ever raises, as the round dome does."""
+    ever raises, as the round dome does -- unless it overwrites
+    (:func:`overwrites`): then the inside is the dome exactly and the margin
+    is cleared (:func:`_clear_margin`), sparing the cells of ``keep``.
+    Answers the cells the outline holds."""
     summit = max(SUMMIT_MIN_M, abs(float(operation.get("delta_m", 1500.0))))
     shapes = loops(operation, grid.radius_km)
     inside = island_mask(grid, operation)
+    replace = overwrites(operation)
+    centre_lat, centre_lon = _centre(shapes[0][0])
+    if replace:
+        # Read before the island is raised: the margin lies outside it.
+        _clear_margin(grid, out, operation, shapes[0][0], centre_lat, centre_lon, keep)
     if inside.any():
         rows, cols = np.nonzero(inside)
-        centre_lat, centre_lon = _centre(shapes[0][0])
         x, y = _plane(grid.lat_deg[rows], grid.lon_deg[cols], centre_lat, centre_lon,
                       grid.radius_km)
         distance = np.full(rows.shape, np.inf)
@@ -288,14 +368,58 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
             distance = np.minimum(distance, _edge_distance(x, y, vx, vy))
         share = np.clip(distance / max(float(distance.max()), 1e-6), 0.0, 1.0)
         height = SHORE_M + (summit - SHORE_M) * (1.0 - (1.0 - share) ** 2)
-        out[rows, cols] = np.maximum(out[rows, cols], height)
+        out[rows, cols] = height if replace else np.maximum(out[rows, cols], height)
     shelf = _grown(inside) & ~inside
     if shapes[1:]:
         # The lagoon's floor, within a cell of its shore, too.
         from .terrain_protection import polygon_mask
         lagoon = polygon_mask(grid, [tuple(point) for point in shapes[1][0]])
+        if replace:
+            # A lagoon drawn over old land is a lagoon: water on the shelf.
+            out[lagoon] = np.minimum(out[lagoon], SHELF_M)
         shelf |= lagoon & _grown(~lagoon)
     out[shelf] = np.maximum(out[shelf], SHELF_M)
+    return inside
+
+
+def _clear_margin(grid, out: np.ndarray, operation: Mapping[str, Any], corners: np.ndarray,
+                  centre_lat: float, centre_lon: float, keep: Optional[np.ndarray]) -> None:
+    """An overwriting island's margin, in place: old ground outside the
+    outline and within :func:`overwrite_margin_km` of it that stands above
+    the sea round the island comes down to it -- the shelf, or a shallower
+    sea's floor -- fading back into the old ground over the margin's outer
+    part. Deeper sea is left as it is: a trench there would ring the island."""
+    from .terrain_protection import polygon_mask
+    radius = max(10.0, float(operation.get("radius_km", 200.0)))
+    margin = overwrite_margin_km(grid, radius)
+    k = math.pi * float(grid.radius_km) / 180.0
+    reach_deg = margin / k
+    lat_deg = np.asarray(grid.lat_deg, dtype=np.float64)
+    near = np.nonzero((lat_deg >= float(corners[:, 0].min()) - reach_deg)
+                      & (lat_deg <= float(corners[:, 0].max()) + reach_deg))[0]
+    if not near.size:
+        return
+    vx, vy = _plane(corners[:, 0], corners[:, 1], centre_lat, centre_lon, grid.radius_km)
+    rows = np.repeat(near, grid.w)
+    cols = np.tile(np.arange(grid.w), near.size)
+    x, y = _plane(lat_deg[rows], np.asarray(grid.lon_deg, dtype=np.float64)[cols],
+                  centre_lat, centre_lon, grid.radius_km)
+    close = ((x > float(vx.min()) - margin) & (x < float(vx.max()) + margin)
+             & (y > float(vy.min()) - margin) & (y < float(vy.max()) + margin))
+    outline = polygon_mask(grid, [tuple(point) for point in corners])
+    close &= ~outline[rows, cols]
+    if keep is not None:
+        close &= ~keep[rows, cols]
+    rows, cols, x, y = rows[close], cols[close], x[close], y[close]
+    distance = _edge_distance(x, y, vx, vy)
+    band = distance < margin
+    rows, cols, distance = rows[band], cols[band], distance[band]
+    if not rows.size:
+        return
+    old = np.asarray(out[rows, cols], dtype=np.float64)
+    floor = max(surrounding_sea_m(old), SHELF_M)
+    fade = overwrite_fade(distance / margin, OVERWRITE_FADE_START)
+    out[rows, cols] = np.where(old > floor, old + (floor - old) * fade, old)
 
 
 def crisp_islands(operations: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:

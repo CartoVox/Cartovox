@@ -451,6 +451,9 @@
      woodland_from_strokes), never the ground: the live terrain is untouched
      and the trees show in Quick look and after Apply. */
   const WOODLAND_TOOLS = Object.freeze(['forest', 'clearing']);
+  /* Paint land only raises and Paint sea only sinks, unless the stroke
+     overwrites (world/sculpt_stroke.OVERWRITE_TOOLS). */
+  const OVERWRITE_TOOLS = Object.freeze(['land', 'sea']);
   /* What a full-strength forest and clearing do to `forest_cover`
      (world/sculpt_stroke.py FOREST_GAIN, CLEARING_FLOOR). */
   const FOREST_GAIN = 2.0;
@@ -489,6 +492,9 @@
       scaleKm: numberIn(op.scale_km, 0, 0, 5000),
       affect: ['all', 'land', 'sea'].includes(op.affect) ? op.affect : 'all',
       keepCoast: Boolean(op.keep_coast),
+      // Overwrite: Paint land and Paint sea set the ground to their target
+      // both ways (world/sculpt_stroke.OVERWRITE_TOOLS).
+      overwrite: op.overwrite === true && OVERWRITE_TOOLS.includes(op.tool),
       pressure: ['none', 'strength', 'size', 'both'].includes(op.pressure)
         ? op.pressure : 'none',
       side: op.side === 'right' ? 'right' : 'left',
@@ -711,6 +717,7 @@
     }
     else if (tool === 'flatten') next = base + (params.targetM - base) * weight * strength;
     else if (tool === 'coast') next = base + (0.0 - base) * weight * strength;
+    else if (params.overwrite) next = base + (params.targetM - base) * weight * strength;
     else if (tool === 'land') {
       next = base < params.targetM
         ? base + (params.targetM - base) * weight * strength : base;
@@ -1451,6 +1458,92 @@
   const ISLAND_RING_INNER = 0.5;
   const ISLAND_SHORE_M = 20.0;
   const ISLAND_SHELF_M = -240.0;
+  /* An overwriting island (crisp_coasts.overwrites): its margin, the share
+     of it over which the cleared ground fades back into the old, and the
+     round dome's fade over the last quarter of its footprint. */
+  const OVERWRITE_MARGIN_SHARE = 0.25;
+  const OVERWRITE_MARGIN_CELLS = 2.0;
+  const OVERWRITE_FADE_START = 0.6;
+  const DOME_FADE_START = 0.75;
+
+  function islandOverwrites(op) {
+    return Boolean(op) && op.mode === 'island' && op.overwrite === true;
+  }
+
+  function overwriteGroup(op) {
+    return typeof op?.overwrite_group === 'string' && op.overwrite_group ? op.overwrite_group : null;
+  }
+
+  /** crisp_coasts.surrounding_sea_m: the median sea cell, or the shelf. */
+  function surroundingSeaM(heights) {
+    const sea = [];
+    for (const value of heights) if (value <= 0) sea.push(value);
+    return sea.length ? median(sea) : ISLAND_SHELF_M;
+  }
+
+  /** crisp_coasts.overwrite_fade. */
+  function overwriteFade(t, start) {
+    if (t >= 1) return 0;
+    const u = clip((t - start) / (1 - start), 0, 1);
+    return 0.5 * (1 + Math.cos(Math.PI * u));
+  }
+
+  /** crisp_coasts._clear_margin, in place: old ground outside the outline
+      and within the margin standing above the sea round the island comes
+      down to it, fading back into the old ground over the margin's outer
+      part; `keep` (or null) holds the cells of the island's siblings.
+      Returns the row span. */
+  function clearIslandMargin(grid, out, op, corners, plane, outline, keep) {
+    const radius = Math.max(10, Number(op.radius_km ?? 200));
+    const cellKm = Math.PI * grid.radiusKm / grid.h;
+    const margin = Math.max(OVERWRITE_MARGIN_CELLS * cellKm, OVERWRITE_MARGIN_SHARE * radius);
+    const reachDeg = margin / (Math.PI * grid.radiusKm / 180);
+    const lats = corners.map(c => c[0]);
+    const lo = Math.min(...lats) - reachDeg;
+    const hi = Math.max(...lats) + reachDeg;
+    const vertices = corners.map(([la, lon]) => plane(la, lon));
+    const xs = vertices.map(v => v[0]);
+    const ys = vertices.map(v => v[1]);
+    const x0 = Math.min(...xs) - margin;
+    const x1 = Math.max(...xs) + margin;
+    const y0 = Math.min(...ys) - margin;
+    const y1 = Math.max(...ys) + margin;
+    const cells = [];
+    const distances = [];
+    for (let row = 0; row < grid.h; row += 1) {
+      const lat = grid.latDeg[row];
+      if (lat < lo || lat > hi) continue;
+      for (let col = 0; col < grid.w; col += 1) {
+        const i = row * grid.w + col;
+        if (outline[i] || (keep && keep[i])) continue;
+        const [x, y] = plane(lat, grid.lonDeg[col]);
+        if (!(x > x0 && x < x1 && y > y0 && y < y1)) continue;
+        let best = Infinity;
+        for (let e = 0; e < vertices.length; e += 1) {
+          const [ax, ay] = vertices[(e + vertices.length - 1) % vertices.length];
+          const [bx, by] = vertices[e];
+          const dx = bx - ax;
+          const dy = by - ay;
+          const length = dx * dx + dy * dy;
+          const t = length <= 0 ? 0 : clip(((x - ax) * dx + (y - ay) * dy) / length, 0, 1);
+          best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+        }
+        if (best < margin) { cells.push(i); distances.push(best); }
+      }
+    }
+    if (!cells.length) return null;
+    const floor = Math.max(surroundingSeaM(cells.map(i => out[i])), ISLAND_SHELF_M);
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    cells.forEach((i, n) => {
+      const old = out[i];
+      if (old > floor) out[i] = old + (floor - old) * overwriteFade(distances[n] / margin, OVERWRITE_FADE_START);
+      const row = Math.floor(i / grid.w);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    });
+    return [r0, r1];
+  }
 
   function islandShape(op) {
     const shape = String(op?.shape || 'round');
@@ -1534,13 +1627,17 @@
     return out;
   }
 
-  function applyOutlinedIsland(grid, out, op) {
+  /** crisp_coasts.apply, in place. An overwriting island spares the cells
+      of `keep` (its siblings', or null) and marks its own in `raised`. */
+  function applyOutlinedIsland(grid, out, op, keep = null, raised = null) {
     const loops = islandOutlines(op, grid.radiusKm).map(loop => ({
       corners: polygonCorners(loop.points), cells: polygonCells(grid, loop.points), land: loop.land }));
     if (!loops.length || !loops[0].corners) return null;
+    const replace = islandOverwrites(op);
     const summit = Math.max(50.0, Math.abs(Number(op.delta_m ?? 1500)));
     const inside = new Uint8Array(grid.size);
     for (const i of loops[0].cells) inside[i] = 1;
+    const outline = replace ? Uint8Array.from(inside) : null;
     let lagoon = null;
     if (loops[1]) {
       lagoon = new Uint8Array(grid.size);
@@ -1557,11 +1654,17 @@
     const cosC = Math.cos(centreLat * DEG);
     const plane = (lat, lon) => [((((lon - centreLon + 180) % 360) + 360) % 360 - 180) * cosC * k,
       (lat - centreLat) * k];
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    if (replace) {
+      // Overwrite (crisp_coasts.apply): the margin is cleared first; it
+      // lies outside the outline, so the island's own cells are untouched.
+      const span = clearIslandMargin(grid, out, op, corners, plane, outline, keep);
+      if (span) { r0 = span[0]; r1 = span[1]; }
+    }
     const edges = loops.filter(loop => loop.corners).map(loop => loop.corners.map(([la, lo]) => plane(la, lo)));
     const cells = [];
     const distances = [];
-    let r0 = Infinity;
-    let r1 = -Infinity;
     for (let i = 0; i < grid.size; i += 1) {
       if (!inside[i]) continue;
       const row = Math.floor(i / grid.w);
@@ -1586,8 +1689,16 @@
     const furthest = Math.max(1e-6, ...distances);
     cells.forEach((i, n) => {
       const share = clip(distances[n] / furthest, 0, 1);
-      out[i] = Math.max(out[i], ISLAND_SHORE_M + (summit - ISLAND_SHORE_M) * (1 - (1 - share) ** 2));
+      const height = ISLAND_SHORE_M + (summit - ISLAND_SHORE_M) * (1 - (1 - share) ** 2);
+      out[i] = replace ? height : Math.max(out[i], height);
     });
+    if (replace) {
+      // A lagoon drawn over old land is a lagoon: water on the shelf.
+      if (lagoon) {
+        for (let i = 0; i < grid.size; i += 1) if (lagoon[i]) out[i] = Math.min(out[i], ISLAND_SHELF_M);
+      }
+      if (raised) for (let i = 0; i < grid.size; i += 1) if (inside[i]) raised[i] = 1;
+    }
     const shelf = grownMask(grid, inside);
     if (lagoon) {
       const open = new Uint8Array(grid.size);
@@ -1656,6 +1767,28 @@
         const raised = Math.max(out[i], target);
         const alpha = clip(weight[k] * strength, 0, 1);
         out[i] = out[i] * (1.0 - alpha) + raised * alpha;
+      }
+    } else if (mode === 'island' && islandOverwrites(op)) {
+      // Overwrite (crisp_coasts.overwrite_dome): the land the dome stands
+      // for exactly; old ground below its coast brought down to its shelf,
+      // fading into the old ground over the footprint's last quarter.
+      const summit = Math.max(50.0, Math.abs(deltaM));
+      const shelf = ISLAND_SHELF_M;
+      const target = Float64Array.from(weight, value => shelf + (summit - shelf) * value);
+      const below = [];
+      for (let k = 0; k < n; k += 1) if (!(target[k] > 0)) below.push(out[cells[k]]);
+      const seaM = surroundingSeaM(below);
+      for (let k = 0; k < n; k += 1) {
+        const i = cells[k];
+        if (target[k] > 0) {
+          out[i] = target[k];
+          continue;
+        }
+        const floor = Math.max(target[k], seaM);
+        const old = out[i];
+        out[i] = old > floor
+          ? old + (floor - old) * overwriteFade(distances[k] / (2 * radiusKm), DOME_FADE_START)
+          : Math.max(old, target[k]);
       }
     } else if (mode === 'island') {
       const summit = Math.max(50.0, Math.abs(deltaM));
@@ -2720,6 +2853,7 @@
       protectedSet: new Set(),
       rangeRaise: null,
       rangeCut: null,
+      islandGroups: new Map(),
     };
   }
 
@@ -2762,7 +2896,15 @@
     } else if (mode === 'built_island') {
       span = applyStroke(grid, out, builtIslandStroke(op));
     } else if (isOutlinedIsland(op)) {
-      span = applyOutlinedIsland(grid, out, op);
+      // Overwriting islands placed together from one drawing spare each
+      // other (crisp_coasts.overwrite_group).
+      const group = islandOverwrites(op) ? overwriteGroup(op) : null;
+      let raised = null;
+      if (group) {
+        if (!sequence.islandGroups.has(group)) sequence.islandGroups.set(group, new Uint8Array(grid.size));
+        raised = sequence.islandGroups.get(group);
+      }
+      span = applyOutlinedIsland(grid, out, op, raised ? Uint8Array.from(raised) : null, raised);
     } else if (mode === 'island_move') {
       const ride = { cells: [], sources: [], weight: null };
       span = applyIslandMove(grid, out, op, ride);

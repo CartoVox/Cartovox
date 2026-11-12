@@ -32,7 +32,8 @@ from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
 from .range_brush import range_delta, validate_range_path
 from .sculpt_stroke import PortableNoise, apply_stroke
 from .built_islands import ground_stroke as built_ground_stroke
-from .crisp_coasts import apply as apply_outlined_island, is_outlined as is_outlined_island
+from .crisp_coasts import (apply as apply_outlined_island, is_outlined as is_outlined_island,
+                           overwrite_dome, overwrite_group, overwrites as island_overwrites)
 from .flat_land import level_height, level_land
 from .hydrology import Hydrology
 from .tides import Tides
@@ -391,6 +392,9 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     # met its trunk. Carved courses combine by their deepest cut likewise.
     range_raise = None
     range_cut = None
+    # Overwriting islands placed together from one drawing: the cells each
+    # one raised, so a later one's cleared margin spares its siblings.
+    island_groups: Dict[str, np.ndarray] = {}
     from .terrain_snapshot import baked
     for nudge in enabled_operations(nudges):
         if baked(nudge) or nudge.get("mode") in ("plate_motion", "mountain_guide"):
@@ -513,7 +517,10 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # outline the author drew, with no apron beyond it
             # (world/crisp_coasts). A round one without a crisp edge is the
             # dome below.
-            apply_outlined_island(grid, out, nudge)
+            group = overwrite_group(nudge) if island_overwrites(nudge) else None
+            raised = apply_outlined_island(grid, out, nudge, keep=island_groups.get(group))
+            if group is not None:
+                island_groups[group] = raised | island_groups.get(group, False)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -608,7 +615,13 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 summit_m = max(50.0, abs(delta_m))
                 shelf_m = -240.0
                 target = shelf_m + (summit_m - shelf_m) * falloff
-                out[mask] = np.maximum(out[mask], target)
+                if island_overwrites(nudge):
+                    # Overwrite: the dome replaces the ground it stands on
+                    # and lays its shelf down to the sea round it
+                    # (world/crisp_coasts.overwrite_dome).
+                    out[mask] = overwrite_dome(out[mask], target, dist_km[mask], radius_km)
+                else:
+                    out[mask] = np.maximum(out[mask], target)
             elif mode == "roughen":
                 # The browser's live engine replays this brush too, so the
                 # lattice comes from the portable noise both languages share.

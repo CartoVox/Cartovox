@@ -66,6 +66,10 @@ WOODLAND_TOOLS = ("forest", "clearing")
 #: the same numbers a drawn region asks for (region_briefs.WOODLAND_MULTIPLIER).
 FOREST_GAIN = 2.0
 CLEARING_FLOOR = 0.35
+#: The tools that only ever move the ground one way toward their target --
+#: Paint land raises, Paint sea sinks -- unless they overwrite
+#: (``overwrite: true``), when they set it to the target both ways.
+OVERWRITE_TOOLS = ("land", "sea")
 #: Which cells a stroke may change, judged on the ground before the stroke.
 AFFECT = ("all", "land", "sea")
 #: How the pen's pressure is spent.
@@ -318,6 +322,9 @@ def validate_stroke(operation: Mapping[str, Any], *,
                             "noise scale"),
         "affect": affect,
         "keep_coast": bool(operation.get("keep_coast", False)),
+        # Overwrite: Paint land and Paint sea set the ground to their
+        # target, lowering higher land and raising deeper sea too.
+        "overwrite": operation.get("overwrite") is True and tool in OVERWRITE_TOOLS,
         "pressure": pressure_mode,
         "side": side,
         "fill": fill,
@@ -726,6 +733,8 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         new = h + (params["target_m"] - h) * w * strength
     elif tool == "coast":
         new = h + (0.0 - h) * w * strength
+    elif tool in OVERWRITE_TOOLS and params["overwrite"]:
+        new = h + (params["target_m"] - h) * w * strength
     elif tool == "land":
         target = params["target_m"]
         new = np.where(h < target, h + (target - h) * w * strength, h)

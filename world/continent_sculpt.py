@@ -442,6 +442,10 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
         new = h + (params["target_m"] - h) * w * strength
     elif tool == "coast":
         new = h + (0.0 - h) * w * strength
+    elif tool in ("land", "sea") and params.get("overwrite"):
+        # Overwrite sets the ground to the target both ways
+        # (world/sculpt_stroke.OVERWRITE_TOOLS).
+        new = h + (params["target_m"] - h) * w * strength
     elif tool == "land":
         target = params["target_m"]
         new = np.where(h < target, h + (target - h) * w * strength, h)
