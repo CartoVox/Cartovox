@@ -3408,6 +3408,18 @@ This note grows as the work lands.
   keeps have a word of their own.
 - The oasis note on the geosites maps and the "Very low" band of the farming
   map, the two lines with a "less than" sign, now read in your language too.
+- In French, the Landmarks overlay and every landmark are now « lieux
+  remarquables », so « repère » means only a map pin; landmarks used to line
+  up a reference image are « points de calage », and a city's temples and
+  castles are « monuments ».
+- Each language now speaks to you in one voice throughout: German always
+  uses du, French vous, Spanish tú, Polish the informal singular, and
+  Portuguese is European Portuguese in its formal voice everywhere, without
+  the Brazilian words and "-ando" forms that had crept in.
+- Translated labels and messages use sentence case like the English, and the
+  reason a rebuild gives for redoing the whole world now reads as one
+  sentence in every language instead of starting mid-sentence with a
+  capital.
 
 ## Known limits
 
