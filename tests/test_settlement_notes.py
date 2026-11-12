@@ -45,3 +45,27 @@ out({saved,said:m.sayNote(saved,say),kind:m.sayNote(kind,say),other:m.sayNote('S
     assert result['said'] == '[Granaries: {sited} of {wanted} could be sited beside the main roads.]{"sited":"2","wanted":"4"}'
     assert result['kind'].endswith('{"kind":"Markt"}'), result
     assert result['other'] == 'Something else.' and result['every'], result
+
+
+def test_a_notes_figures_are_shown_in_the_readers_decimal_mark_and_saved_in_english():
+    result = run("""
+const {createRequire}=await import('node:module');
+createRequire(import.meta.url)('./web/formatting.js');
+const m=await import('./web/cartovox-settlement-notes.js');
+const conduits=await import('./web/cartovox-settlement-conduits.js');
+const say=(key,values)=>values?Object.values(values).join('|'):key;
+const saved=m.note('The ground ran out: the land within reach holds about {placed} of {people} people.',{placed:(12345).toLocaleString('en'),people:(20000).toLocaleString('en')});
+const shown={};
+for(const lang of ['en','de','fr']){
+ globalThis.__atlasInterfaceLanguage={language:()=>lang};
+ shown[lang]=[m.sayNote(saved,say),conduits.waterNetworkSummary({outlets_needed:3,fountains:2,square_wells:0,conduits:2,pipe_m:1200,aqueduct_m:0,demand_m3_day:212.5,lifts:0})];
+}
+out({saved,shown});
+""")
+    # The plan saves its notes in English; a German or French reader read "12,345" (a
+    # comma for a thousands mark) among translated words.
+    assert result['saved'] == 'The ground ran out: the land within reach holds about 12,345 of 20,000 people.'
+    assert result['shown']['en'][0] == '12,345|20,000'
+    assert result['shown']['de'][0] == '12\u00a0345|20\u00a0000' and result['shown']['fr'][0] == result['shown']['de'][0], result
+    assert '1,200 m' in result['shown']['en'][1] and '212.5 m³' in result['shown']['en'][1], result
+    assert '1\u00a0200 m' in result['shown']['de'][1] and '212,5 m³' in result['shown']['de'][1], result

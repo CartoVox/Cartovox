@@ -21,6 +21,9 @@ import {countryWay,siteName} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import {goodsTrades} from './cartovox-settlement-blocks.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
+/* A figure in the reader's groups and decimal mark (web/formatting.js); in English, and
+   in a worker without the formatter, as toLocaleString('en') wrote it. */
+const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
@@ -216,7 +219,7 @@ export function validateCityInput(input){
  for(const key of Object.keys(input))if(!['version','recipe','id','name','site','terrain','intent','style','state','author'].includes(key))throw Error(t('Unknown city option: {key}',{key}));
  if(!isObject(input.recipe)||!isObject(input.recipe.settlement))throw Error(t('A city input carries a settlement recipe.'));
  const population=input.recipe.settlement.population;
- if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(t('Population must be a whole number from 1 to {count}.',{count:LIMITS.population.toLocaleString('en')}));
+ if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(t('Population must be a whole number from 1 to {count}.',{count:shownNumber(LIMITS.population)}));
  const checked=validateRecipe({...input.recipe,settlement:{...input.recipe.settlement,population:Math.min(population,STUDIO_POPULATION)}});
  if(checked.engine==='castle')throw Error(t('A castle on its own is planned by the castle planner: choose Plan › Fort or castle.'));
  if((checked.planner??'blocks')!=='blocks')throw Error(t('Cities use the blocks street planner.'));

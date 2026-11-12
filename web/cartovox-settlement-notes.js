@@ -69,9 +69,21 @@ function compiled(){
  return patterns;
 }
 
+/* A figure the note saved in English ("12,345", "2.5") as the reader writes it
+   (web/formatting.js, so an English reader sees the saved text), or null for a value
+   that is not a figure or a page without the formatter. */
+const ENGLISH_FIGURE=/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/;
+function figure(text){
+ const found=ENGLISH_FIGURE.exec(text),format=globalThis.AtlasFormatting?.localeString;
+ if(!found||!format)return null;
+ const digits=found[1]?found[1].length-1:0;
+ return format(Number(text.replace(/,/g,'')),{minimumFractionDigits:digits,maximumFractionDigits:digits},'en');
+}
+
 /**
  * A saved note in the reader's language: `say` is the page's t(key, values). Its values
- * are said too when they are catalogue words (a landmark's kind, "Railway").
+ * are said too: figures in the reader's decimal mark and groups, catalogue words (a
+ * landmark's kind, "Railway") in their words. The saved note stays English.
  */
 export function sayNote(text,say){
  const saved=String(text);
@@ -79,7 +91,7 @@ export function sayNote(text,say){
   const found=re.exec(saved);
   if(!found)continue;
   const values={};
-  names.forEach((name,i)=>{values[name]=say(found[i+1]);});
+  names.forEach((name,i)=>{values[name]=figure(found[i+1])??say(found[i+1]);});
   return say(template,values);
  }
  return saved;

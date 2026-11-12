@@ -20,6 +20,9 @@ export const CHUNK_VERSION=1;
 export const ENGINE={id:'cartovox-city',version:'1.0.0'};
 const MAGIC=[0x43,0x56,0x44,0x31];// "CVD1"
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
+/* A figure in the reader's groups and decimal mark (web/formatting.js); in English, and
+   in a worker without the formatter, as toLocaleString('en') wrote it. */
+const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 
 /** Container limits. They cap the container, never the plan: a city that fits the
     population cap (owner decision D2) always fits these. */
@@ -159,7 +162,7 @@ export function checkChunk(chunk){
   if(!Number.isInteger(chunk.next_serial?.[cls])||chunk.next_serial[cls]<0)throw Error(uiText('The next {kind} serial is missing.',{kind:cls}));
   for(let i=0;i<n;i++)if(t.serial[i]>=chunk.next_serial[cls])throw Error(uiText('A {kind} serial is not below the next serial.',{kind:cls}));
  }
- if(features>LIMITS.chunkFeatures)throw Error(uiText('A district holds at most {count} features.',{count:LIMITS.chunkFeatures.toLocaleString('en')}));
+ if(features>LIMITS.chunkFeatures)throw Error(uiText('A district holds at most {count} features.',{count:shownNumber(LIMITS.chunkFeatures)}));
  return chunk;
 }
 
@@ -274,7 +277,7 @@ export function validateHeader(header){
  if(!Number.isInteger(header.seed)||header.seed<0||header.seed>2147483647)throw Error(uiText('The city seed must be a whole number.'));
  if(!isObject(header.engine)||header.engine.id!==ENGINE.id||typeof header.engine.version!=='string')throw Error(uiText('The city names the engine that planned it.'));
  const people=header.population;
- if(!isObject(people)||!Number.isInteger(people.target)||people.target<1||people.target>LIMITS.population)throw Error(uiText('A city holds 1 to {count} people.',{count:LIMITS.population.toLocaleString('en')}));
+ if(!isObject(people)||!Number.isInteger(people.target)||people.target<1||people.target>LIMITS.population)throw Error(uiText('A city holds 1 to {count} people.',{count:shownNumber(LIMITS.population)}));
  if(!Number.isInteger(people.placed)||people.placed<0)throw Error(uiText('The placed population must be a whole number.'));
  const frame=header.frame;
  if(!isObject(frame)||frame.units!=='m'||frame.axes!=='x-east-y-south')throw Error(uiText('A city frame is in metres, x east and y south.'));
@@ -309,7 +312,7 @@ export function validateHeader(header){
   if(!isObject(d.counts))throw Error(uiText('Each district counts its features.'));
   for(const cls of CLASS_ORDER){if(!Number.isInteger(d.counts[cls])||d.counts[cls]<0)throw Error(uiText('Each district counts its features.'));features+=d.counts[cls];}
  }
- if(features>LIMITS.documentFeatures)throw Error(uiText('A city holds at most {count} features.',{count:LIMITS.documentFeatures.toLocaleString('en')}));
+ if(features>LIMITS.documentFeatures)throw Error(uiText('A city holds at most {count} features.',{count:shownNumber(LIMITS.documentFeatures)}));
  if(!Number.isInteger(header.revision)||header.revision<0)throw Error(uiText('A city has a revision.'));
  return header;
 }

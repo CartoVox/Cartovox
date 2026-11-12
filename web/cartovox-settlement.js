@@ -31,6 +31,9 @@ import {note} from './cartovox-settlement-notes.js';
 const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
   ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
+/* A figure in the reader's groups and decimal mark (web/formatting.js); in English, and
+   in a worker without the formatter, as toLocaleString('en') wrote it. */
+const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 export {waterReport} from './cartovox-settlement-water.js';
 export const VERSION='4.2.0';
 export const PALETTES={
@@ -1393,7 +1396,7 @@ export const SCENE_LIMITS={features:50000,bytes:48*1024*1024};
 export function renderScene(scene,overrides={}){
  const limits={...SCENE_LIMITS,...overrides.limits};
  dict(scene,'Scene');bounded(scene,limits.bytes,'Scene');if(scene.format!=='cartovox-settlement-scene'||scene.version!==1)throw Error(t('Use CartoVox scene geometry v1.'));
- if(!Array.isArray(scene.features)||scene.features.length>limits.features)throw Error(t('A scene supports up to {count} features.',{count:limits.features.toLocaleString('en')}));
+ if(!Array.isArray(scene.features)||scene.features.length>limits.features)throw Error(t('A scene supports up to {count} features.',{count:shownNumber(limits.features)}));
  const r=validateRecipe(scene.recipe);if(overrides.palette)r.palette=overrides.palette;if(overrides.skin)r.skin=validateSkin(overrides.skin);
  let primitiveCost=0;for(const feature of scene.features){const glyph=r.skin?.glyphs?.[feature.properties?.kind];if(glyph)primitiveCost+=glyph.reduce((n,shape)=>n+shape.points.length,0);}
  if(primitiveCost>2000000)throw Error(t('Custom artwork is too detailed for this map size. Simplify its polygons or reduce population.'));
