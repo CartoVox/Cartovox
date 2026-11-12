@@ -21,11 +21,12 @@ derives it at the procedural steps below them:
   came from.
 * **A procedural step** keeps no surface: it is derived when read
   (:func:`procedural_surface`), as its climate is. Each fine cell takes the
-  surface of one of the finest simulated cells round it, read between their
-  centres through a smooth wander and leaned toward the higher or lower of
-  them by its own ground's height, so a class's edge is an irregular line
-  over the fine relief, not the cells' squares; then its own ground and
-  water speak:
+  surface of one of the four finest simulated cells round it, through a
+  smooth wander: the one whose climate is nearest its own (its temperature
+  by the lapse rate on its own ground, its rain read between their
+  centres), as a sharpened window's biomes are drawn, so a class's edge
+  follows the fine relief and the climate, not the cells' rows; then its
+  own ground and water speak:
   - above the tree line it is alpine, and ice where its warmest month (by
     the lapse rate on its own height) is below freezing; an alpine cell
     above whose own ground drops below the tree line takes the nearest host
@@ -48,7 +49,7 @@ from __future__ import annotations
 import os
 import time
 import zlib
-from typing import Any, Dict, List, Mapping, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -62,7 +63,10 @@ from .region_steps import LevelCrop
 #: region-surface-3: the modern resource families (continent-surface-2).
 #: region-surface-4: ice from Köppen's line, a warmest season below 0 °C
 #: (biomes.ICE_CAP_WARMEST_C; continent-surface-3).
-ALGORITHM = "region-surface-4"
+#: region-surface-5: a procedural step's classes are read by the climate
+#: between the simulated cells as well as their weights (_climate_cost), so
+#: an edge follows the climate's line, as a sharpened window's biomes do.
+ALGORITHM = "region-surface-5"
 
 #: The step above's ground a finer step's surface reads at each of its cells
 #: (where no tile of the step stores a cell, and the folded deserts' aridity).
@@ -358,7 +362,7 @@ GROUND_LEAN_SPREAD_M = 10.0
 
 def _read_between(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int,
                   classes: np.ndarray, heights: np.ndarray, fine_z: np.ndarray,
-                  s0: int, t0: int) -> tuple:
+                  s0: int, t0: int, climate: Optional[Mapping[str, np.ndarray]] = None) -> tuple:
     """Each fine cell's simulated cell, as a flat index into the coarse
     window (``classes`` and ``heights`` its simulated cells', from row
     ``s0`` and column ``t0``): of the four whose centres surround it, read
@@ -368,7 +372,15 @@ def _read_between(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int,
     the simulated cells' centres, round their corners rather than along
     their sides, over the fine ridges and hollows; a cell whose four agree
     keeps its own class. Also returns the simulated cells' heights read
-    there."""
+    there.
+
+    Given its ``climate`` (:func:`_climate_cost`), each class weighs less
+    by how far its nearest corner's climate is from the fine cell's own
+    (:data:`CLIMATE_LEAN`), as a sharpened window's biomes are chosen by
+    their climate: read by weight alone, a class's edge ran along a row of
+    simulated cells for kilometres, bent only by the wander; read by the
+    climate between their centres it follows the climate's own line, which
+    crosses the rows, and the fine ground's warmth and cold."""
     height, width = classes.shape
     y = (rows[:, None] + 0.5) / ratio - 0.5 + _wander(rows, cols, ratio, seed)
     x = (cols[None, :] + 0.5) / ratio - 0.5 + _wander(rows, cols, ratio, seed + 1)
@@ -393,8 +405,53 @@ def _read_between(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int,
     # The corners of one class weigh together; within the winning class,
     # the corner that weighs most.
     total = sum(np.where(kind == kind[k], score[k], 0.0) for k in range(4))
+    if climate is not None:
+        # Less the climate's distance of the class's nearest corner.
+        apart = _climate_cost(climate, flat)
+        nearest = np.stack([np.where(kind == kind[k], apart, np.inf).min(axis=0)
+                            for k in range(4)])
+        total = total - CLIMATE_LEAN * nearest
     best = np.argmax(total + 1e-6 * score, axis=0)
     return np.take_along_axis(flat, best[None], axis=0)[0], smooth
+
+
+#: How much a class weighs less, against its corners' reading weights (which
+#: sum to one), for each unit of :func:`_climate_cost` its nearest corner's
+#: climate stands from the fine cell's.
+CLIMATE_LEAN = 2.0
+#: The least spread of the simulated cells' climates round a fine cell its
+#: distance is measured against, in degrees and in the log of the rain:
+#: cells whose climates are the same within these choose by weight alone.
+CLIMATE_SPREAD_C = 0.25
+CLIMATE_SPREAD_LOG_RAIN = 0.03
+#: A fine cell of the other kind (land or sea) than a simulated cell is no
+#: analogue of it, whatever its climate.
+CLIMATE_OTHER_GROUND = 100.0
+
+
+def _climate_cost(climate: Mapping[str, np.ndarray], corners: np.ndarray) -> np.ndarray:
+    """How far a fine cell's climate is from each of the simulated cells
+    round it (``corners``, flat indices into the simulated cells' window,
+    stacked), as a sharpened window weighs a parent biome by its climate
+    (regional_refinement_simulation._downscale_biomes): the annual
+    temperature (the fine cell's by the lapse rate on its own ground) and
+    the log of the rain, each over the spread of the corners' own (no less
+    than :data:`CLIMATE_SPREAD_C`, :data:`CLIMATE_SPREAD_LOG_RAIN`), so a
+    class's edge follows the climate's line between cells a fraction of a
+    degree apart. ``climate`` holds the fine cells' ``temp``, ``rain`` and
+    ``land`` and the simulated cells' ``coarse_temp``, ``coarse_rain`` and
+    ``coarse_land``."""
+    temp = np.asarray(climate["coarse_temp"], dtype=float).ravel()[corners]
+    rain = np.log(np.maximum(np.asarray(climate["coarse_rain"], dtype=float).ravel()[corners],
+                             1.0))
+    land = np.asarray(climate["coarse_land"], dtype=bool).ravel()[corners]
+    temp_spread = np.maximum(np.ptp(temp, axis=0), CLIMATE_SPREAD_C)
+    rain_spread = np.maximum(np.ptp(rain, axis=0), CLIMATE_SPREAD_LOG_RAIN)
+    cost = ((np.asarray(climate["temp"], dtype=float) - temp) / temp_spread) ** 2
+    cost = cost + ((np.log(np.maximum(np.asarray(climate["rain"], dtype=float), 1.0)) - rain)
+                   / rain_spread) ** 2
+    return cost + np.where(land == np.asarray(climate["land"], dtype=bool), 0.0,
+                           CLIMATE_OTHER_GROUND)
 
 
 def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequence[int],
@@ -418,19 +475,22 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     ring = SEARCH_CELLS
     s0, s1 = (r0 + off_r) // ratio - ring, -(-(r1 + off_r) // ratio) + ring
     t0, t1 = (c0 + off_c) // ratio - ring, -(-(c1 + off_c) // ratio) + ring
-    wanted = [*names, "biome_id", "canopy", "elevation", "land"]
+    wanted = [*names, "biome_id", "canopy", "elevation", "land", "temp_annual",
+              "precip_annual"]
     coarse = level_fields(world_dir, rid, level, list(dict.fromkeys(wanted)),
                           step=simulated.step, window=(s0, s1, t0, t1), plan=plan)
     fine = level_fields(world_dir, rid, level,
-                        ["elevation", "land", "lake", "is_river", "temp_warmest"],
+                        ["elevation", "land", "lake", "is_river", "temp_warmest",
+                         "temp_annual", "precip_annual"],
                         step=sf.step, window=(r0, r1, c0, c1), plan=plan)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg, _report = load_saved_config(config)
     # Each fine cell's simulated cell, as a flat index into the coarse window:
-    # the one its surface is read from (``parent``), read between the simulated cells' centres and leaned by the
-    # fine ground (:func:`_read_between`), so a class's edge runs as an
-    # irregular line over the fine relief rather than the simulated cells'
-    # squares.
+    # the one its surface is read from (``parent``): of the four whose
+    # centres surround it, the one whose climate is nearest its own, its
+    # temperature by the lapse rate on its own ground (:func:`_read_between`,
+    # :func:`_climate_cost`), so a class's edge follows the fine relief and
+    # the climate between the simulated cells, not their rows.
     width = t1 - t0
     rows = np.arange(r0, r1) + off_r
     cols = np.arange(c0, c1) + off_c
@@ -438,8 +498,11 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     biome_c = np.asarray(coarse["biome_id"], dtype=np.int64)
     land_c = np.asarray(coarse["land"], dtype=bool)
     z_c = np.asarray(coarse["elevation"], dtype=float)
+    climate = {"temp": fine["temp_annual"], "rain": fine["precip_annual"],
+               "land": fine["land"], "coarse_temp": coarse["temp_annual"],
+               "coarse_rain": coarse["precip_annual"], "coarse_land": land_c}
     parent, z_between = _read_between(rows, cols, ratio, seed, biome_c, z_c, fine["elevation"],
-                                      s0, t0)
+                                      s0, t0, climate=climate)
     idx = BIOME_INDEX
     wet_ids = [idx[key] for key in (*WETLAND_CLASSES, "flooded_grassland")]
     host = land_c & ~np.isin(biome_c, [idx[key] for key in (

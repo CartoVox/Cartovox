@@ -194,3 +194,41 @@ def test_a_procedural_steps_classes_run_between_the_simulated_cells():
 def ds_bilinear(field, factor):
     from world import downscale as ds
     return ds._bilinear(np.asarray(field, dtype=float), factor)
+
+
+def test_a_procedural_steps_class_edge_follows_the_climate_not_the_rows():
+    """Two classes split where the simulated cells' temperature passes 11
+    degrees, rising down the rows and a little across: by weight alone the
+    edge is their staircase; by the climate read between them it is the
+    climate's own line, nearer 11 degrees all along it."""
+    ratio = 8
+    rows_c, cols_c = np.mgrid[0:10, 0:10].astype(float)
+    coarse_t = 8.0 + 0.5 * rows_c + 0.2 * cols_c
+    classes = np.where(coarse_t < 11.0, 1, 2)
+    heights = np.full(classes.shape, 50.0)
+    rows = np.arange(8, 72)
+    cols = np.arange(8, 72)
+    fine_t = ds_bilinear(coarse_t, ratio)[8:72, 8:72]
+    fine_z = np.full(fine_t.shape, 50.0)
+    climate = {"temp": fine_t, "rain": np.full(fine_t.shape, 800.0),
+               "land": np.ones(fine_t.shape, dtype=bool), "coarse_temp": coarse_t,
+               "coarse_rain": np.full(classes.shape, 800.0),
+               "coarse_land": np.ones(classes.shape, dtype=bool)}
+
+    def off_line(parent):
+        read = classes.ravel()[parent]
+        edge = np.zeros(read.shape, dtype=bool)
+        edge[:-1] |= read[:-1] != read[1:]
+        edge[:, :-1] |= read[:, :-1] != read[:, 1:]
+        return float(np.abs(fine_t[edge] - 11.0).mean())
+
+    plain, _ = rsf._read_between(rows, cols, ratio, 7, classes, heights, fine_z, 0, 0)
+    read, _ = rsf._read_between(rows, cols, ratio, 7, classes, heights, fine_z, 0, 0,
+                                climate=climate)
+    assert off_line(read) < 0.8 * off_line(plain)
+    # The same cells read in a smaller window.
+    small = {**climate, "temp": fine_t[20:60, 30:70], "rain": climate["rain"][20:60, 30:70],
+             "land": climate["land"][20:60, 30:70]}
+    part, _ = rsf._read_between(rows[20:60], cols[30:70], ratio, 7, classes, heights,
+                                fine_z[20:60, 30:70], 0, 0, climate=small)
+    assert np.array_equal(part, read[20:60, 30:70])

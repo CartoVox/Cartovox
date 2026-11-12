@@ -63,7 +63,9 @@ from . import region_maps as rm
 #: level's finer simulated step where it is built. 7: a procedural step's
 #: classes read between the simulated cells' centres over its own ground,
 #: its other measures smoothly (region_surface._read_between, level_fields).
-VERSION = 7
+#: 8: a procedural step's classes read by the climate between the simulated
+#: cells as well as their weights (region_surface._climate_cost).
+VERSION = 8
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
