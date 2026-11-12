@@ -2,6 +2,7 @@
 plans at once with exact undo, names from the world, drawing on blank ground before the
 first plan, a world's place opened as its city and back, and a blank city from Make."""
 import pytest
+from playwright.sync_api import expect
 
 from clipped_text import format_rows, scan
 from test_city_builder_flow import BUILDER, status, tiles_settled
@@ -198,7 +199,11 @@ def test_the_make_menu_opens_the_city_builder_for_a_blank_city(atlas_page):
     frame.get_by_text('Generate a city or open a saved one to see it here.', exact=True).wait_for()
     # Opened on the world: its settlements to choose from, or blank ground.
     frame.locator('#city-place option').first.wait_for(state='attached')
-    frame.locator('#city-place-about').get_by_text(' people, ', exact=False).wait_for()
+    # The chosen settlement is described, but said only once it is what will
+    # be planned (754d015d1): beside Blank ground the line stays folded.
+    about = frame.locator('#city-place-about')
+    about.get_by_text(' people, ', exact=False).wait_for(state='attached')
+    expect(about).to_be_hidden()
     assert frame.locator('#city-start-world').is_enabled()
     frame.locator('#city-population').fill('2500')
     frame.get_by_role('button', name='Generate city', exact=True).click()
