@@ -28,6 +28,9 @@
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, previousWorld = null, previousCampaign = '';
   let invite = null, inviteBusy = false, inviteOpener = null, invitePolling = false, quickNpc = null;
   const seenPings = new Set();
+  // A pinned note being written, and the notes the player window has shown.
+  let pinDraft = null, noteCard = null, notesKnown = false, noteTimer = null;
+  const seenNotes = new Set();
   const status = (key, values = {}) => {
     statusMessage = {key, values};
     const translated = {...values};
@@ -94,6 +97,8 @@
       node('tabletop-turn').disabled = !data.state.tokens.some(row => row.initiative !== null);
       node('tabletop-turn-back').disabled = !data.state.active;
       node('tabletop-template-clear').disabled = !data.state.templates.length;
+      node('tabletop-drawing-clear').disabled = !data.state.drawings.length;
+      node('tabletop-recap-clear').disabled = !data.state.events.length;
       node('tabletop-quick-npc').disabled = !context?.scene?.link;
       node('tabletop-copy-party').disabled = !previousParty.length;
       node('tabletop-scene-pins').querySelectorAll('[data-unavailable]').forEach(el => {el.disabled = true;});
@@ -175,6 +180,83 @@
     c.lineWidth = Math.max(2, canvas.width / 400);
     for (const row of data.state.templates || []) {
       c.strokeStyle = row.color; c.fillStyle = row.color + '40'; areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();
+    }
+  }
+  /* Pen strokes, under the players' fog like the areas, so the players
+     see a drawing only where they have explored. */
+  function strokePath(c, row, width, height) {
+    c.lineWidth = row.width * width / 400; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath();
+    row.points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x / 100 * width, y / 100 * height));
+    if (row.points.length === 1) c.lineTo(row.points[0][0] / 100 * width + .01, row.points[0][1] / 100 * height);
+  }
+  function drawDrawings() {
+    if (!data || !image.naturalWidth) return;
+    const canvas = node('tabletop-drawings'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    const c = canvas.getContext('2d');
+    for (const row of data.state.drawings || []) {c.strokeStyle = row.color; strokePath(c, row, canvas.width, canvas.height); c.stroke();}
+  }
+  /* The drawing under a point, the latest first, for the eraser. */
+  function strokeAt(at) {
+    const c = node('tabletop-drawings').getContext('2d'), width = image.naturalWidth, height = image.naturalHeight;
+    return [...data.state.drawings].reverse().find(row => {
+      strokePath(c, row, width, height);
+      c.lineWidth = Math.max(c.lineWidth, 6) + 12 / Math.max(.3, zoom);
+      return c.isPointInStroke(at.x / 100 * width, at.y / 100 * height);
+    });
+  }
+  /* A stroke keeps at most 400 points (world/tabletop.py): a long one keeps
+     every so many, with its last. */
+  function strokePoints(points) {
+    const rounded = points.map(p => [Number(p.x.toFixed(3)), Number(p.y.toFixed(3))]);
+    if (rounded.length <= 400) return rounded;
+    const step = (rounded.length - 1) / 399;
+    return Array.from({length: 400}, (_, i) => rounded[Math.round(i * step)]);
+  }
+  /* Pinned notes. The game master's pins open the note; the players' window
+     shows the shown ones, and opens a note when it is newly shown. */
+  function drawPins() {
+    const layer = node('tabletop-pins'); layer.replaceChildren();
+    if (!data) return;
+    for (const row of data.state.pins || []) {
+      const el = document.createElement(player ? 'div' : 'button');
+      el.className = 'tabletop-pin'; el.dataset.pin = row.id;
+      el.style.left = row.x + '%'; el.style.top = row.y + '%';
+      el.textContent = row.title;
+      if (!player) {
+        el.type = 'button'; el.classList.toggle('is-hidden', !row.shown);
+        el.setAttribute('aria-label', t(row.shown ? '{title} · shown to the players' : '{title} · GM only', {title: row.title}));
+        el.disabled = busy || loading;
+        el.addEventListener('click', () => openPin(row));
+      }
+      layer.append(el);
+    }
+  }
+  function drawPinList() {
+    const list = node('tabletop-pin-list'); list.replaceChildren();
+    for (const row of data.state.pins) {
+      const el = button(`${row.title} · ${t(row.shown ? 'Shown to the players' : 'GM only')}`, () => openPin(row));
+      el.dataset.pinRow = row.id; list.append(el);
+    }
+    if (!data.state.pins.length) list.textContent = t('No notes pinned yet.');
+  }
+  function openPin(row) {
+    if (busy || loading) return;
+    pinDraft = {...row};
+    node('tabletop-pin-title').value = row.title; node('tabletop-pin-text').value = row.text; node('tabletop-pin-shown').checked = row.shown;
+    node('tabletop-pin-remove').hidden = !row.id;
+    node('tabletop-pin-form').hidden = false; tab('fog'); node('tabletop-pin-title').focus();
+  }
+  function closePin() {pinDraft = null; node('tabletop-pin-form').hidden = true;}
+  function drawPointers(rows) {
+    const layer = node('tabletop-pings');
+    for (const row of rows || []) {
+      if (seenPings.has(row.id)) continue;
+      seenPings.add(row.id);
+      const ping = document.createElement('span'); ping.className = 'tabletop-ping is-pointer';
+      ping.style.left = row.x + '%'; ping.style.top = row.y + '%';
+      const label = document.createElement('span'); label.textContent = t('Game master'); ping.append(label);
+      layer.append(ping); setTimeout(() => ping.remove(), 4000);
     }
   }
   /* The placed area under a point, the topmost first, for dragging it. */
@@ -259,11 +341,13 @@
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = name;
       el.classList.toggle('is-defeated', Boolean(row.defeated));
       el.append(label);
-      const state = !player && health(row);
+      // The game master's health bar; players see one only for a token whose
+      // health is shared, as a share of its maximum, never its hit points.
+      const share = player ? row.health : health(row) && Math.max(0, Math.min(1, row.hp / row.max_hp)) * 100;
+      const state = player ? (share === undefined ? null : share <= 0 ? 'down' : share <= 50 ? 'bloodied' : 'healthy') : health(row);
       if (state) {
-        // The game master's health bar (players never receive hit points).
         const bar = document.createElement('span'); bar.className = 'tabletop-token-hp'; bar.dataset.health = state;
-        bar.style.setProperty('--hp', Math.max(0, Math.min(1, row.hp / row.max_hp)) * 100 + '%');
+        bar.style.setProperty('--hp', share + '%');
         el.append(bar);
       }
       layer.append(el);
@@ -374,7 +458,9 @@
       div.append(label, select); node('tabletop-doors').append(div);
     }
     if (!data.doors.length) node('tabletop-doors').textContent = t('No authored doors on this floor.');
-    drawTemplateList();
+    drawTemplateList(); drawPinList();
+    node('tabletop-drawing-count').textContent = data.state.drawings.length ? t('{count} drawings on the table', {count: data.state.drawings.length}) : t('No drawings yet.');
+    node('tabletop-recap-count').textContent = t('{count} moments kept for the recap', {count: data.state.events.length});
     node('tabletop-snap').checked = data.state.snap; node('tabletop-visibility').value = data.state.visibility;
     if (!notesDirty) node('tabletop-notes').value = data.state.notes;
     document.querySelectorAll('.tabletop-unit').forEach(el => {el.textContent = data.grid.unit;});
@@ -384,14 +470,45 @@
     if (!player || !data) return;
     const active = data.state.tokens.find(row => row.id === data.state.active);
     node('tabletop-player-turn').textContent = data.state.round ? t('Round {round}', {round: data.state.round}) + (active ? ' · ' + t("{name}'s turn", {name: active.label}) : '') : '';
+    // The turn order the players may know (world/tabletop.py): the tokens
+    // they can see, a group once, the one acting marked.
+    const order = node('tabletop-player-order'); order.replaceChildren();
+    for (const slot of data.state.round ? data.state.order || [] : []) {
+      const rows = slot.map(id => data.state.tokens.find(row => row.id === id)).filter(Boolean);
+      if (!rows.length) continue;
+      const labels = [...new Set(rows.map(row => row.label))];
+      const li = document.createElement('li');
+      li.textContent = labels.length === 1 && rows.length > 1 ? t('{name} ×{count}', {name: labels[0], count: rows.length}) : labels.join(', ');
+      li.classList.toggle('is-active', slot.includes(data.state.active));
+      li.classList.toggle('is-defeated', rows.every(row => row.defeated));
+      order.append(li);
+    }
     node('tabletop-player-rolls').replaceChildren();
     data.state.log.slice(-3).forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row); node('tabletop-player-rolls').append(li);});
     node('tabletop-player-info').hidden = !data.state.round && !data.state.log.length;
+    drawNoteCard();
+  }
+  /* A note the game master has just shown opens on the player window, until
+     another is shown, it is hidden again, or a minute passes. */
+  function drawNoteCard() {
+    const pins = data.state.pins || [];
+    for (const id of [...seenNotes]) if (!pins.some(row => row.id === id)) seenNotes.delete(id);
+    const fresh = pins.filter(row => !seenNotes.has(row.id));
+    fresh.forEach(row => seenNotes.add(row.id));
+    if (notesKnown && fresh.length) {
+      noteCard = fresh[fresh.length - 1].id;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => {noteCard = null; if (data) drawNoteCard();}, 60000);
+    }
+    notesKnown = true;
+    const note = pins.find(row => row.id === noteCard);
+    node('tabletop-player-note').hidden = !note;
+    if (note) {node('tabletop-player-note-title').textContent = note.title; node('tabletop-player-note-text').textContent = note.text;}
   }
   function sync() {
     if (!data) return;
     node('tabletop-scale').textContent = t('Floor {floor} · {size} {unit} per cell', {floor: data.floor, size: data.grid.cell_size, unit: data.grid.unit}) + (data.grid.grid === 'none' ? ' · ' + t('gridless') : '');
-    drawFog(); drawTemplates(); drawTokens(); drawLists(); drawPlayerInfo();
+    drawFog(); drawTemplates(); drawDrawings(); drawPins(); drawTokens(); drawLists(); drawPlayerInfo();
   }
   function updateTitle() {
     document.title = `${t(player ? 'Players' : 'Tabletop')} · ${player || !data ? 'CartoVox' : data.name + ' · CartoVox'}`;
@@ -403,7 +520,8 @@
       'tabletop-measure', 'tabletop-token-list', 'tabletop-token-heading',
       'tabletop-token-source', 'tabletop-round', 'tabletop-rolls', 'tabletop-doors',
       'tabletop-door-markers', 'tabletop-related', 'tabletop-source',
-      'tabletop-player-turn', 'tabletop-player-rolls']) {
+      'tabletop-player-turn', 'tabletop-player-rolls', 'tabletop-player-order', 'tabletop-pin-list',
+      'tabletop-drawing-count', 'tabletop-recap-count']) {
       node(id).lang = event.detail.failed ? 'en' : event.detail.language;
     }
     const source = node('tabletop-source').value;
@@ -432,7 +550,7 @@
     imageUrl = url; image.src = url; renderKey = expected;
     await image.decode();
     sheet.style.width = image.naturalWidth + 'px'; sheet.style.height = image.naturalHeight + 'px';
-    drawFog(); drawTemplates(); drawTokens(); // Paint the opaque player fog before showing a map.
+    drawFog(); drawTemplates(); drawDrawings(); drawPins(); drawTokens(); // Paint the opaque player fog before showing a map.
     sheet.hidden = false; node('tabletop-empty').hidden = true;
     if (reset) fit(); else transform();
     updateTitle();
@@ -458,7 +576,7 @@
       } catch (error) {status('{message} The picture could not refresh: {error}. Reload saved table to retry.', {message, error: error.message});}
       return true;
     } catch (error) {status(error.message); sync(); return false;}
-    finally {busy = false; controls(); drawDoors();}
+    finally {busy = false; controls(); drawDoors(); drawPins();}
   }
   function fillToken(row) {
     draft = {...row}; selected = row.id || null;
@@ -467,6 +585,7 @@
     keys.forEach(key => {node('tabletop-token-' + key.replaceAll('_', '-')).value = row[key] ?? '';});
     node('tabletop-token-conditions').value = conditionText(row.conditions || [], true);
     node('tabletop-token-visible').checked = row.visible || false;
+    node('tabletop-token-show-health').checked = row.show_health || false;
     node('tabletop-token-source').textContent = row.source ? t('Source: {source}', {source: row.source}) : '';
     const character = sameWorld(row.source_world, worldIdentity()) ? context?.characters.find(item => item.id === row.source) : null;
     node('tabletop-token-lore').hidden = !character || !context?.scene.link;
@@ -498,7 +617,7 @@
   function newToken(values = {}) {
     if (!data || busy || loading) return;
     if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
-    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', ...freeSpot(), size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: [], notes: '', visible: false, source: '', temp_hp: null, group: '', ...values});
+    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', ...freeSpot(), size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: [], notes: '', visible: false, source: '', temp_hp: null, group: '', show_health: false, ...values});
     tokenDirty = true; controls(); node('tabletop-token-name').focus();
   }
   function relatedContext() {
@@ -563,7 +682,7 @@
     if (invite?.open && id !== scene) closeInvite(scene);
     const version = ++epoch; scene = id; map = document; floor = chosenFloor; data = null; context = null;
     loading = true; selected = null; draft = null; tokenDirty = notesDirty = false; renderKey = ''; drag = null;
-    node('tabletop-token-form').hidden = true; sheet.hidden = true; node('tabletop-empty').hidden = true;
+    node('tabletop-token-form').hidden = true; sheet.hidden = true; node('tabletop-empty').hidden = true; closePin();
     controls(); status('Opening saved scene and table…');
     try {
       const results = await Promise.all([json(base() + suffix()), json(base() + '/context'), json(`/api/scenes/${scene}/map-documents`)]);
@@ -588,6 +707,11 @@
     const canvas = node('tabletop-guide'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
     if (!drag?.from || !drag.to || drag.kind === 'pan' || drag.kind === 'token') return;
     const c = canvas.getContext('2d'), a = drag.from, b = drag.to;
+    if (drag.kind === 'stroke') {
+      c.strokeStyle = node('tabletop-pen-color').value;
+      strokePath(c, {width: 3, points: drag.points.map(p => [p.x, p.y])}, canvas.width, canvas.height); c.stroke();
+      return;
+    }
     c.strokeStyle = '#ffdc8a'; c.fillStyle = '#ffdc8a33'; c.lineWidth = 3 / Math.max(.3, zoom); c.setLineDash([6 / zoom, 4 / zoom]);
     if (drag.kind === 'area-move') {
       const row = shiftArea(drag.row, a, b);
@@ -608,9 +732,17 @@
   }
   board.addEventListener('wheel', event => {if (!data || sheet.hidden) return; event.preventDefault(); const box = board.getBoundingClientRect(); zoomAt(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - box.left, event.clientY - box.top);}, {passive: false});
   board.addEventListener('pointerdown', event => {
-    if (event.button || !data || loading || sheet.hidden || event.target.closest('.tabletop-door-marker') || (busy && !player)) return;
+    if (event.button || !data || loading || sheet.hidden || event.target.closest('.tabletop-door-marker, .tabletop-pin') || (busy && !player)) return;
     board.focus({preventScroll: true}); const from = point(event), token = event.target.closest('[data-token]');
     if (!player && tool === 'sight') {change({action: 'fog', op: 'sight', x: from.x, y: from.y}, t('Sight revealed into manual fog.')); return;}
+    if (!player && tool === 'erase') {
+      const row = strokeAt(from);
+      if (row) change({action: 'draw-remove', id: row.id}, t('Drawing erased.')); else status('Click on a drawing to erase it.');
+      return;
+    }
+    if (!player && tool === 'point') {pointAt(from); return;}
+    if (!player && tool === 'pin') {openPin({id: '', title: '', text: '', shown: false, x: Number(from.x.toFixed(3)), y: Number(from.y.toFixed(3))}); return;}
+    if (!player && tool === 'draw') {drag = {kind: 'stroke', from, to: from, points: [from]}; board.setPointerCapture(event.pointerId); event.preventDefault(); return;}
     if (!player && tool === 'select' && token) {
       if (tokenDirty) {status('Save or cancel the token edit before moving.'); return;}
       selected = token.dataset.token; const row = data.state.tokens.find(row => row.id === selected);
@@ -629,6 +761,11 @@
     if (!drag) return;
     if (drag.kind === 'pan') {offset = {x: drag.offset.x + event.clientX - drag.start.x, y: drag.offset.y + event.clientY - drag.start.y}; transform(); return;}
     drag.to = point(event);
+    if (drag.kind === 'stroke') {
+      const last = drag.points[drag.points.length - 1];
+      if (Math.hypot(drag.to.x - last.x, drag.to.y - last.y) > .25) {drag.points.push(drag.to); guide();}
+      return;
+    }
     if (drag.kind === 'token') {
       const x = Math.max(0, Math.min(100, drag.row.x + (event.clientX - drag.start.x) / drag.width * 100)),
         y = Math.max(0, Math.min(100, drag.row.y + (event.clientY - drag.start.y) / drag.height * 100));
@@ -641,6 +778,10 @@
     if (finished.kind === 'token') {
       if (finished.position) await change({action: 'move', id: finished.row.id, ...finished.position}, t('Token moved.'));
       if (data) selectToken(finished.row.id);
+    }
+    else if (finished.kind === 'stroke') {
+      await change({action: 'draw', drawing: {points: strokePoints(finished.points), color: node('tabletop-pen-color').value, width: 3}}, t('Drawing kept; players see it where they have explored.'));
+      guide();
     }
     else if (finished.kind === 'area-move') {
       const row = shiftArea(finished.row, finished.from, finished.to);
@@ -672,7 +813,7 @@
         let target = displayTarget;
         if (!target) try {target = JSON.parse(localStorage.getItem(channelKey));} catch (_) { /* unchanged URL */ }
         if (target && goodScene(target.scene) && /^[A-Za-z0-9_-]{1,80}$/.test(target.document) && Number.isInteger(target.floor) && target.floor >= -5 && target.floor <= 10 && (target.scene !== scene || target.document !== map || target.floor !== floor)) {
-          ++epoch; scene = target.scene; map = target.document; floor = target.floor; data = null; renderKey = ''; sheet.hidden = true;
+          ++epoch; scene = target.scene; map = target.document; floor = target.floor; data = null; renderKey = ''; sheet.hidden = true; notesKnown = false;
         }
       }
       if (!goodScene(scene) || loading || busy || drag || (!player && (tokenDirty || notesDirty))) return;
@@ -685,6 +826,7 @@
         if (!player && selected && !tokenDirty) selectToken(selected);
         await render(epoch, player && !renderKey); if (player) status(''); else status('Saved table refreshed.');
       }
+      if (player) drawPointers(next.pointer);
     } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status('{error}. Trying again…', {error: error.message});}
     finally {setTimeout(poll, 1500);}
   }
@@ -720,7 +862,7 @@
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
     document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
-    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area, or drag a placed area to move it; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
+    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area, or drag a placed area to move it; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.', draw: 'Drag on the map to draw; players see it where they have explored.', erase: 'Click on a drawing to erase it.', point: 'Click a place to point at it on the player window.', pin: 'Click the map where the note belongs.'})[tool]);
   }));
   node('tabletop-new-token').addEventListener('click', () => newToken());
   /* A quick NPC (world/quick_npc.py): a new, unsaved token named in the
@@ -768,6 +910,7 @@
     if (row.temp_hp === 0) row.temp_hp = null;
     row.initiative_bonus = Number(node('tabletop-token-initiative-bonus').value) || 0;
     row.visible = node('tabletop-token-visible').checked;
+    row.show_health = node('tabletop-token-show-health').checked;
     if (await change({action: 'token', token: row}, t('Token saved.'))) {tokenDirty = false; selectToken(row.id); controls(); return true;}
     return false;
   }
@@ -839,6 +982,86 @@
     }
     if (completed) {previousParty = []; node('tabletop-copy-party').hidden = true;}
   });
+  node('tabletop-drawing-clear').addEventListener('click', () => change({action: 'draw-clear'}, t('Every drawing erased.')));
+  /* The pointer is a moment, not part of the table: it is not saved, and
+     the player window shows it for a few seconds (world/tabletop.py point). */
+  async function pointAt(at) {
+    try {
+      const value = await json(base(), {action: 'point', document: map, floor: data.floor, x: Number(at.x.toFixed(3)), y: Number(at.y.toFixed(3))});
+      drawPointers([value.pointer]); status('Pointed out on the player window.');
+    } catch (error) {status(error.message);}
+  }
+  node('tabletop-pin-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!pinDraft || !node('tabletop-pin-form').reportValidity()) return;
+    const row = {...pinDraft, id: pinDraft.id || makeId(), title: node('tabletop-pin-title').value.trim(),
+      text: node('tabletop-pin-text').value, shown: node('tabletop-pin-shown').checked};
+    if (!row.title) {status('Give the note a title.'); return;}
+    if (await change({action: 'pin', pin: row}, row.shown ? t('Note saved and shown to the players.') : t('Note saved for you alone.'))) closePin();
+  });
+  node('tabletop-pin-cancel').addEventListener('click', closePin);
+  node('tabletop-pin-remove').addEventListener('click', async () => {
+    if (pinDraft?.id && await change({action: 'pin-remove', id: pinDraft.id}, t('Note removed.'))) closePin();
+  });
+  /* The session recap as Markdown: what the table kept (world/tabletop.py
+     events) and the dice log, in the order they happened, then the harm and
+     healing each token took and the session notes. */
+  const AREA_SHAPES = {circle: 'Circle', cone: 'Cone', line: 'Line', square: 'Square'};
+  function eventText(row) {
+    const values = {name: row.name, value: row.value};
+    switch (row.kind) {
+      case 'harm': return t('{name} took {value} harm.', values);
+      case 'heal': return t('{name} was healed by {value}.', values);
+      case 'hp': return t("{name}'s hit points were set to {value}.", values);
+      case 'temp': return t('{name} has {value} temporary hit points.', values);
+      case 'defeated': return t('{name} was defeated.', values);
+      case 'standing': return t('{name} is back in the fight.', values);
+      case 'conditions': return row.value ? t('{name}: {value}.', values) : t('{name} is free of conditions.', values);
+      case 'initiative': return t('Initiative rolled.');
+      case 'round': return t('Round {value} began.', values);
+      case 'turn': return t("{name}'s turn", values) + '.';
+      case 'end': return t('The fight ended in round {value}.', values);
+      case 'shown': return t('{name} came into view.', values);
+      case 'removed': return t('{name} left the table.', values);
+      case 'encounter': return t('{name} ×{count} placed, hidden.', {name: row.name, count: row.value});
+      case 'door': return t('{name}: {state}.', {name: row.name || t('Door'), state: t(row.value)});
+      case 'reveal': return row.value === 'all' ? t('The whole map was revealed.') : t('Part of the map was revealed.');
+      case 'area': return t('An area was placed: {shape}.', {shape: t(AREA_SHAPES[row.value] || row.value)});
+      case 'pin': return t('The players were shown “{name}”.', values);
+      default: return '';
+    }
+  }
+  function recap() {
+    const events = data.state.events.map(row => ({at: row.at, round: row.round, text: eventText(row)}));
+    const since = events.length ? events[0].at : 0;
+    const rolls = data.state.log.filter(row => row.at >= since).map(row => ({at: row.at, round: null,
+      text: t('Roll {roll} · {who}', {roll: rollText(row), who: t(row.public ? 'Shared' : 'GM only')})}));
+    const rows = [...events, ...rolls].sort((a, b) => a.at - b.at);
+    const name = context?.scene?.name || data.name;
+    const lines = [`# ${t('Session recap')} · ${name}`, '', new Date().toLocaleString(), '', `## ${t('What happened')}`, ''];
+    for (const row of rows) lines.push(`- ${row.round ? t('Round {round}', {round: row.round}) + ' · ' : ''}${row.text}`);
+    if (!rows.length) lines.push(t('Nothing has happened at this table yet.'));
+    const tally = new Map();
+    for (const row of data.state.events.filter(row => row.kind === 'harm' || row.kind === 'heal')) {
+      const sums = tally.get(row.name) || {harm: 0, heal: 0}; sums[row.kind] += row.value; tally.set(row.name, sums);
+    }
+    if (tally.size) {
+      lines.push('', `## ${t('Harm and healing')}`, '', `| ${t('Token')} | ${t('Harm taken')} | ${t('Healing')} |`, '|---|---:|---:|');
+      for (const [who, sums] of tally) lines.push(`| ${who.replaceAll('|', '/')} | ${sums.harm} | ${sums.heal} |`);
+    }
+    if (data.state.notes.trim()) lines.push('', `## ${t('Session notes')}`, '', data.state.notes.trim());
+    return lines.join('\n') + '\n';
+  }
+  node('tabletop-recap').addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([recap()], {type: 'text/markdown'})), link = document.createElement('a');
+    link.href = url; link.download = `${(context?.scene?.name || 'scene').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'scene'}-recap.md`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status('The session recap is downloaded.');
+  });
+  node('tabletop-recap-clear').addEventListener('click', () => {
+    if (!window.confirm(t('Start a new recap? What this one holds so far is forgotten; download it first to keep it.'))) return;
+    change({action: 'events-clear'}, t('A new recap begins.'));
+  });
   /* The players' picture as a PNG handout: exactly what the player window
      shows (the map under their fog, their tokens and the placed areas),
      with a strip naming the map and its scale. Read from the players' own
@@ -855,6 +1078,7 @@
     for (const row of view.state.templates || []) {
       areaPath(c, row, width, height); c.fillStyle = row.color + '40'; c.strokeStyle = row.color; c.lineWidth = Math.max(2, width / 400); c.fill(); c.stroke();
     }
+    for (const row of view.state.drawings || []) {c.strokeStyle = row.color; strokePath(c, row, width, height); c.stroke();}
     c.drawImage(fog, 0, 0);
     const cell = width / data.grid.columns;
     c.textAlign = 'center'; c.textBaseline = 'top';

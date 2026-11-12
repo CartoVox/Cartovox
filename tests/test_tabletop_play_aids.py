@@ -1,0 +1,131 @@
+"""The table's play aids: pen strokes, pinned notes, a pointer, shared health,
+the players' turn order and the session recap's record of what happened."""
+import json
+
+import pytest
+
+from world import scene_projects as scenes, tabletop as table
+from test_tabletop import act
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenes, 'data_root', lambda: str(tmp_path))
+    return tmp_path
+
+
+def everything_revealed(name='Arena'):
+    identifier = scenes.create(name)['id']
+    act(identifier, 'options', snap=False)
+    act(identifier, 'fog', op='all')
+    return identifier
+
+
+def test_strokes_are_drawn_erased_and_cleared_and_players_see_them(library):
+    identifier = everything_revealed()
+    result = act(identifier, 'draw', drawing=dict(points=[[10, 10], [20, 25.12345], [30, 30]], color='#ff0000', width=3))
+    stroke = result['state']['drawings'][0]
+    assert stroke['points'][1] == [20, 25.123] and stroke['width'] == 3
+    act(identifier, 'draw', drawing=dict(points=[[50, 50]], color='#00ff00', width=1))
+    assert len(table.read(identifier, player=True)['state']['drawings']) == 2
+    act(identifier, 'draw-remove', id=stroke['id'])
+    assert [row['color'] for row in table.read(identifier)['state']['drawings']] == ['#00ff00']
+    act(identifier, 'draw-clear')
+    assert table.read(identifier)['state']['drawings'] == []
+    for bad in (dict(points=[], color='#ff0000', width=3), dict(points=[[0, 0]], color='red', width=3),
+                dict(points=[[0, 0]], color='#ff0000', width=40), dict(points=[[0, 101]], color='#ff0000', width=2),
+                dict(points=[[0, 0]] * (table.MAX_STROKE_POINTS + 1), color='#ff0000', width=2)):
+        with pytest.raises(ValueError):
+            act(identifier, 'draw', drawing=bad)
+
+
+def test_pinned_notes_reach_players_only_once_shown(library):
+    identifier = everything_revealed()
+    result = act(identifier, 'pin', pin=dict(title='Carved warning', text='Turn back, the well is cursed', x=40, y=60))
+    note = result['state']['pins'][0]
+    assert not note['shown']
+    assert table.read(identifier, player=True)['state']['pins'] == []
+    assert 'cursed' not in json.dumps(table.read(identifier, player=True))
+    act(identifier, 'pin', pin=note | dict(shown=True))
+    shown = table.read(identifier, player=True)['state']['pins']
+    assert shown == [dict(id=note['id'], x=40, y=60, title='Carved warning', text='Turn back, the well is cursed')]
+    act(identifier, 'pin-remove', id=note['id'])
+    assert table.read(identifier, player=True)['state']['pins'] == []
+    with pytest.raises(ValueError):
+        act(identifier, 'pin', pin=dict(title='  '))
+
+
+def test_pointer_shows_on_the_player_view_without_saving_the_table(library, monkeypatch):
+    identifier = everything_revealed()
+    before = table.read(identifier)
+    marked = table.save(identifier, dict(action='point', document='composition', x=25, y=75))
+    assert marked['pointer']['x'] == 25
+    after = table.read(identifier)
+    assert after['revision'] == before['revision']
+    assert [(row['x'], row['y']) for row in table.read(identifier, player=True)['pointer']] == [(25, 75)]
+    now = table.time.time()
+    monkeypatch.setattr(table.time, 'time', lambda: now + table.POINTER_SECONDS + 1)
+    assert table.read(identifier, player=True)['pointer'] == []
+    with pytest.raises(ValueError):
+        table.save(identifier, dict(action='point', x=120, y=10))
+
+
+def test_shared_health_is_a_share_never_the_hit_points(library):
+    identifier = everything_revealed()
+    act(identifier, 'token', token=dict(name='Ogre', label='Ogre', visible=True, hp=30, max_hp=40, x=20, y=20))
+    act(identifier, 'token', token=dict(name='Hag', label='Old woman', visible=True, hp=12, max_hp=12, x=60, y=20))
+    tokens = table.read(identifier, player=True)['state']['tokens']
+    assert all('health' not in row for row in tokens)
+    ogre = next(row for row in table.read(identifier)['state']['tokens'] if row['name'] == 'Ogre')
+    act(identifier, 'token', token=ogre | dict(show_health=True))
+    act(identifier, 'hp', id=ogre['id'], delta=-19)
+    tokens = {row['label']: row for row in table.read(identifier, player=True)['state']['tokens']}
+    assert tokens['Ogre']['health'] == 28 and 'health' not in tokens['Old woman']
+    dumped = json.dumps(table.read(identifier, player=True))
+    for forbidden in ('"hp"', 'max_hp', 'show_health', '"11"'):
+        assert forbidden not in dumped
+
+
+def test_players_turn_order_lists_only_what_they_can_see_without_numbers(library):
+    identifier = everything_revealed()
+    for name, visible, initiative, group in [('Rogue', True, 18, ''), ('Assassin', False, 15, ''),
+                                             ('Goblin 1', True, 12, 'Goblins'), ('Goblin 2', True, 12, 'Goblins'),
+                                             ('Cleric', True, 5, '')]:
+        act(identifier, 'token', token=dict(name=name, label=name, visible=visible, initiative=initiative, group=group, x=30, y=30))
+    gm = {row['name']: row['id'] for row in table.read(identifier)['state']['tokens']}
+    order = table.read(identifier, player=True)['state']['order']
+    assert [set(slot) for slot in order] == [{gm['Rogue']}, {gm['Goblin 1'], gm['Goblin 2']}, {gm['Cleric']}]
+    assert 'initiative' not in json.dumps(table.read(identifier, player=True))
+
+
+def test_the_recap_record_follows_the_fight(library):
+    identifier = everything_revealed()
+    act(identifier, 'token', token=dict(name='Ogre', label='Ogre', hp=10, max_hp=10, initiative=10, x=20, y=20))
+    act(identifier, 'token', token=dict(name='Hero', label='Hero', kind='party', visible=True, hp=8, max_hp=12, initiative=15, x=40, y=20))
+    ogre, hero = table.read(identifier)['state']['tokens']
+    act(identifier, 'turn')
+    act(identifier, 'hp', id=ogre['id'], delta=-12)
+    act(identifier, 'hp', id=hero['id'], delta=7)
+    act(identifier, 'conditions', id=hero['id'], conditions='Blessed 3')
+    act(identifier, 'token', token=table.read(identifier)['state']['tokens'][0] | dict(visible=True))
+    act(identifier, 'pin', pin=dict(title='Map of the mine', shown=True))
+    act(identifier, 'end-combat')
+    events = table.read(identifier)['state']['events']
+    assert [(row['kind'], row['name'], row['value']) for row in events] == [
+        ('reveal', '', 'all'), ('shown', 'Hero', None), ('round', '', 1), ('turn', 'Hero', None),
+        ('harm', 'Ogre', 12), ('defeated', 'Ogre', None), ('heal', 'Hero', 4), ('conditions', 'Hero', 'Blessed'),
+        ('shown', 'Ogre', None), ('pin', 'Map of the mine', None), ('end', '', 1)]
+    assert 'events' not in table.read(identifier, player=True)['state']
+    act(identifier, 'events-clear')
+    assert table.read(identifier)['state']['events'] == []
+
+
+def test_a_table_saved_before_the_play_aids_still_opens(library):
+    identifier = everything_revealed()
+    folder = scenes.resolve(identifier)
+    saved = json.loads((folder / table.FILENAME).read_text())
+    for state in saved['maps'].values():
+        for key in ('drawings', 'pins', 'events'):
+            state.pop(key)
+    (folder / table.FILENAME).write_text(json.dumps(saved))
+    assert table.read(identifier)['state']['drawings'] == []

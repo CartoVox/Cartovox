@@ -29,6 +29,17 @@ TEMPLATE_SHAPES = ('circle', 'cone', 'line', 'square')
 TEMPLATE_COLOUR = '#f08a5d'
 #: Conditions on one token; each may count down a number of rounds.
 MAX_CONDITIONS = 12
+#: Pen strokes drawn on one map, and the points one stroke keeps.
+MAX_DRAWINGS = 100
+MAX_STROKE_POINTS = 400
+#: Notes pinned on one map; a shown note can be read on the player window.
+MAX_PINS = 40
+#: What happened at the table, kept for the session recap (oldest go first).
+MAX_EVENTS = 300
+EVENT_KINDS = ('harm', 'heal', 'hp', 'temp', 'defeated', 'standing', 'conditions', 'initiative', 'round',
+               'turn', 'end', 'shown', 'removed', 'encounter', 'door', 'reveal', 'area', 'pin')
+#: How long the game master's pointer stays on the player window.
+POINTER_SECONDS = 6
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 MAP_KEY = re.compile(r'[A-Za-z0-9_-]{1,80}@-?\d{1,2}')
 #: NdS, optionally keeping the highest or lowest K (2d20kh1 is advantage),
@@ -73,7 +84,7 @@ def token(value):
     defaults = dict(id=uuid4().hex, name='Token', label='Token', kind='npc', color='#ae7857',
                     x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
                     initiative=None, initiative_bonus=0, defeated=False, conditions=[], notes='', source='',
-                    source_world=None, temp_hp=None, group='')
+                    source_world=None, temp_hp=None, group='', show_health=False)
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop token')
     result = {**defaults, **value}
@@ -84,7 +95,7 @@ def token(value):
         _text(result[key], limit, empty=key not in ('name', 'label'))
     result['conditions'] = conditions(result['conditions'])
     if result['kind'] not in ('party', 'npc', 'marker') or type(result['visible']) is not bool \
-            or type(result['defeated']) is not bool \
+            or type(result['defeated']) is not bool or type(result['show_health']) is not bool \
             or not isinstance(result['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', result['color']):
         raise ValueError('Invalid token kind, visibility or colour')
     for key, low, high in [('x', 0, 100), ('y', 0, 100), ('size', .25, 10), ('vision', 0, 1000),
@@ -143,17 +154,73 @@ def template(value):
     return dict(value)
 
 
+def drawing(value):
+    """A pen stroke on the table: its points (percent of the sheet), colour and width."""
+    if not isinstance(value, dict) or set(value) != {'id', 'points', 'color', 'width'} \
+            or not isinstance(value['id'], str) or not ID.fullmatch(value['id']) \
+            or not isinstance(value['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value['color']) \
+            or type(value['width']) is not int or not 1 <= value['width'] <= 12 \
+            or not isinstance(value['points'], list) or not 1 <= len(value['points']) <= MAX_STROKE_POINTS:
+        raise ValueError('Invalid tabletop drawing')
+    points = []
+    for point in value['points']:
+        if not isinstance(point, list) or len(point) != 2:
+            raise ValueError('Invalid tabletop drawing')
+        points.append([round(_number(point[0], 0, 100), 3), round(_number(point[1], 0, 100), 3)])
+    return dict(value, points=points)
+
+
+def pin(value):
+    """A note pinned on the table. ``shown`` lets the players read it."""
+    defaults = dict(id=uuid4().hex, x=50, y=50, title='Note', text='', shown=False)
+    if not isinstance(value, dict) or set(value) - set(defaults):
+        raise ValueError('Invalid tabletop note')
+    result = {**defaults, **value}
+    if not isinstance(result['id'], str) or not ID.fullmatch(result['id']) or type(result['shown']) is not bool:
+        raise ValueError('Invalid tabletop note')
+    _text(result['title'], 80, empty=False); _text(result['text'], 2000)
+    for key in ('x', 'y'):
+        _number(result[key], 0, 100)
+    result['title'] = result['title'].strip()
+    return result
+
+
+def _event_row(value):
+    if not isinstance(value, dict) or set(value) != {'at', 'round', 'kind', 'name', 'value'} \
+            or value['kind'] not in EVENT_KINDS or type(value['round']) is not int or not 0 <= value['round'] <= 100000:
+        raise ValueError('Invalid tabletop event')
+    _number(value['at'], 0, 1e12); _text(value['name'], 80)
+    if value['value'] is not None and not isinstance(value['value'], str):
+        _number(value['value'], -100000, 100000)
+    elif isinstance(value['value'], str):
+        _text(value['value'], 600)
+    return value
+
+
+def _event(state, kind, name='', value=None):
+    """Note what happened for the session recap."""
+    row = dict(at=time.time(), round=state['round'], kind=kind, name=name[:80], value=value)
+    state['events'] = (state['events'] + [_event_row(row)])[-MAX_EVENTS:]
+
+
 def empty_map():
     return dict(tokens=[], doors={}, fog=[], fog_undo=[], visibility='manual', snap=True,
-                round=0, active=None, log=[], notes='', campaign='', campaign_world=None, templates=[])
+                round=0, active=None, log=[], notes='', campaign='', campaign_world=None, templates=[],
+                drawings=[], pins=[], events=[])
 
 
 def clean_map(value):
     if isinstance(value, dict):
         value.setdefault('campaign_world', None)
-        value.setdefault('templates', [])
+        for key in ('templates', 'drawings', 'pins', 'events'):
+            value.setdefault(key, [])
     if not isinstance(value, dict) or set(value) != set(empty_map()):
         raise ValueError('Invalid tabletop map state')
+    for key, limit, check, what in [('drawings', MAX_DRAWINGS, drawing, 'drawings'), ('pins', MAX_PINS, pin, 'notes'),
+                                    ('events', MAX_EVENTS, _event_row, 'events')]:
+        if not isinstance(value[key], list) or len(value[key]) > limit:
+            raise ValueError(f'A tabletop map holds up to {limit} {what}')
+        value[key] = [check(row) for row in value[key]]
     if not isinstance(value['templates'], list) or len(value['templates']) > MAX_TEMPLATES:
         raise ValueError(f'A tabletop map holds up to {MAX_TEMPLATES} areas')
     value['templates'] = [template(row) for row in value['templates']]
@@ -351,11 +418,52 @@ def _view(folder, value, document, player=False, floor=None):
     visible = [row for row in state['tokens'] if row['visible'] and (
         any(_inside((row['x'], row['y']), p) for p in polygons) if state['visibility'] == 'party'
         else _shown((row['x'], row['y']), state['fog']))]
+    seen = {row['id'] for row in visible}
+    # The turn order as the players may know it: the slots of the tokens they
+    # can see, in order, without the initiative numbers.
+    order = [[row['id'] for row in slot if row['id'] in seen] for slot in _slots(state)]
     return {**result, 'name': 'Encounter map', 'state': dict(visibility=state['visibility'], fog=state['fog'] if state['visibility'] == 'manual' else [],
-            tokens=[{k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions', 'defeated')} for row in visible],
-            active=state['active'] if state['active'] in {row['id'] for row in visible} else None,
+            tokens=[_player_token(row) for row in visible],
+            active=state['active'] if state['active'] in seen else None,
             round=state['round'], log=[row for row in state['log'] if row['public']],
-            templates=state['templates'])}
+            templates=state['templates'], drawings=state['drawings'], order=[slot for slot in order if slot],
+            pins=[{k: row[k] for k in ('id', 'x', 'y', 'title', 'text')} for row in state['pins'] if row['shown']]),
+            'pointer': pointers(folder, key)}
+
+
+def _player_token(row):
+    """A token as the players see it. A token whose health the game master
+    shares carries its share of its maximum (a whole percent), never the
+    hit points themselves."""
+    result = {k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions', 'defeated')}
+    if row['show_health'] and row['hp'] is not None and row['max_hp']:
+        result['health'] = max(0, min(100, round(row['hp'] / row['max_hp'] * 100)))
+    return result
+
+
+#: The game master's recent pointer marks, per scene folder and map: in
+#: memory only, as a pointer is a moment and not part of the table.
+_POINTERS = {}
+_POINTERS_LOCK = threading.Lock()
+
+
+def pointers(folder, key):
+    now = time.time()
+    with _POINTERS_LOCK:
+        rows = [row for row in _POINTERS.get((str(folder), key), []) if now - row['at'] < POINTER_SECONDS]
+        _POINTERS[(str(folder), key)] = rows
+        return [dict(row) for row in rows]
+
+
+def point(identifier, document, floor, x, y):
+    """Show the players a place: a pointer mark on the player window."""
+    folder = scenes.resolve(identifier); scenes.metadata(folder)
+    _, key, _ = _map(folder, read_folder(folder), document, floor)
+    row = dict(id=uuid4().hex, x=round(_number(x, 0, 100), 3), y=round(_number(y, 0, 100), 3), at=time.time())
+    with _POINTERS_LOCK:
+        _POINTERS[(str(folder), key)] = (_POINTERS.get((str(folder), key), []) + [row])[-10:]
+    notify()
+    return dict(pointer=row)
 
 
 def foundry_pieces(identifier, width, height, grid_px, distance, document='composition'):
@@ -612,6 +720,10 @@ def _hurt(row, command):
 @documents.synchronized
 def save(identifier, command):
     folder = scenes.resolve(identifier); scenes.metadata(folder)
+    if command.get('action') == 'point':
+        # A pointer is shown, not saved: no revision to match or bump.
+        return point(identifier, command.get('document', 'composition'), command.get('floor'),
+                     command.get('x'), command.get('y'))
     value = read_folder(folder)
     if type(command.get('revision')) is not int or command['revision'] != value['revision']:
         raise documents.DocumentConflict('This table changed in another window. Reload saved table before editing; your pending change was not written.')
@@ -625,6 +737,8 @@ def save(identifier, command):
         row = token(command.get('token'))
         _snap(row, appearance['scene'], state['snap'])
         index = next((i for i, item in enumerate(state['tokens']) if item['id'] == row['id']), None)
+        if row['visible'] and (index is None or not state['tokens'][index]['visible']):
+            _event(state, 'shown', row['name'])
         if index is None: state['tokens'].append(row)
         else: state['tokens'][index] = row
     elif action == 'encounter':
@@ -636,6 +750,7 @@ def save(identifier, command):
         for row in rows:
             _snap(row, appearance['scene'], state['snap'])
         state['tokens'].extend(rows)
+        _event(state, 'encounter', creature['name'], len(rows))
     elif action == 'move':
         row = next((row for row in state['tokens'] if row['id'] == command.get('id')), None)
         if not row: raise ValueError('That token is no longer on the table')
@@ -646,12 +761,17 @@ def save(identifier, command):
         if stair and (not start or start['id'] != stair['id']):
             climbed = _climb(folder, value, document, state, row, stair)
     elif action == 'remove':
+        gone = next((row for row in state['tokens'] if row['id'] == command.get('id')), None)
+        if gone: _event(state, 'removed', gone['name'])
         state['tokens'] = [row for row in state['tokens'] if row['id'] != command.get('id')]
         if state['active'] == command.get('id'): state['active'] = None
     elif action == 'door':
         if command.get('id') not in {row['id'] for row in door_rows(appearance, state)}:
             raise ValueError('That door is no longer on this floor')
         state['doors'][command['id']] = command.get('state')
+        door = next(row for row in door_rows(appearance, state) if row['id'] == command['id'])
+        if command.get('state') in ('closed', 'open', 'locked', 'secret'):
+            _event(state, 'door', door['name'] or '', command['state'])
     elif action == 'options':
         for field in ('visibility', 'snap', 'notes', 'campaign'):
             if field in command: state[field] = command[field]
@@ -683,22 +803,35 @@ def save(identifier, command):
                 row['initiative'] = _roll('d20', False)['total'] + row['initiative_bonus']
                 if row['group']: groups[row['group']] = row['initiative']
         if scope == 'all': state.update(round=0, active=None)
+        _event(state, 'initiative', '', scope)
     elif action == 'turn':
+        before = state['round']
         _turn(state, command.get('step', 1))
+        if state['round'] != before and command.get('step', 1) == 1: _event(state, 'round', '', state['round'])
+        _event(state, 'turn', _token_row(state, state['active'])['name'])
     elif action == 'hp':
-        _hurt(_token_row(state, command.get('id')), command)
+        row = _token_row(state, command.get('id'))
+        before = dict(hp=row['hp'] if row['hp'] is not None else row['max_hp'], temp=row['temp_hp'] or 0, defeated=row['defeated'])
+        _hurt(row, command)
+        _hp_events(state, row, command, before)
     elif action == 'conditions':
-        _token_row(state, command.get('id'))['conditions'] = conditions(command.get('conditions'))
+        row = _token_row(state, command.get('id'))
+        row['conditions'] = conditions(command.get('conditions'))
+        _event(state, 'conditions', row['name'], ', '.join(item['name'] for item in row['conditions']))
     elif action == 'defeated':
         row = _token_row(state, command.get('id'))
         if type(command.get('defeated')) is not bool: raise ValueError('Say whether the token is defeated')
+        if row['defeated'] != command['defeated']: _event(state, 'defeated' if command['defeated'] else 'standing', row['name'])
         row['defeated'] = command['defeated']
-    elif action == 'end-combat': state.update(round=0, active=None)
+    elif action == 'end-combat':
+        if state['round']: _event(state, 'end', '', state['round'])
+        state.update(round=0, active=None)
     elif action == 'template':
         row = template({'id': uuid4().hex, **(command.get('template') or {})})
         if len(state['templates']) >= MAX_TEMPLATES:
             raise ValueError(f'Up to {MAX_TEMPLATES} areas can stand on one map; remove one first')
         state['templates'].append(row)
+        _event(state, 'area', '', row['shape'])
     elif action == 'template-update':
         # Moved, turned or recoloured: the same area under its own identity.
         row = template(command.get('template'))
@@ -708,6 +841,26 @@ def save(identifier, command):
     elif action == 'template-remove':
         state['templates'] = [row for row in state['templates'] if row['id'] != command.get('id')]
     elif action == 'template-clear': state['templates'] = []
+    elif action == 'draw':
+        row = drawing({'id': uuid4().hex, **(command.get('drawing') or {})})
+        if len(state['drawings']) >= MAX_DRAWINGS:
+            raise ValueError(f'Up to {MAX_DRAWINGS} drawings can stand on one map; erase one first')
+        state['drawings'].append(row)
+    elif action == 'draw-remove':
+        state['drawings'] = [row for row in state['drawings'] if row['id'] != command.get('id')]
+    elif action == 'draw-clear': state['drawings'] = []
+    elif action == 'pin':
+        row = pin(command.get('pin'))
+        index = next((i for i, item in enumerate(state['pins']) if item['id'] == row['id']), None)
+        if index is None and len(state['pins']) >= MAX_PINS:
+            raise ValueError(f'Up to {MAX_PINS} notes can be pinned on one map; remove one first')
+        if row['shown'] and (index is None or not state['pins'][index]['shown']):
+            _event(state, 'pin', row['title'])
+        if index is None: state['pins'].append(row)
+        else: state['pins'][index] = row
+    elif action == 'pin-remove':
+        state['pins'] = [row for row in state['pins'] if row['id'] != command.get('id')]
+    elif action == 'events-clear': state['events'] = []
     elif action == 'fog':
         op = command.get('op')
         if op == 'undo':
@@ -729,6 +882,7 @@ def save(identifier, command):
                 raise ValueError('Drag across a larger area')
             _fog_change(state, state['fog'] + [step])
         else: raise ValueError('Unknown tabletop fog operation')
+        if op in ('all', 'party', 'sight', 'reveal'): _event(state, 'reveal', '', op)
     elif action == 'restore': state = clean_map(deepcopy(command.get('state')))
     else: raise ValueError('Unknown tabletop action')
     clean_map(state)
@@ -737,6 +891,20 @@ def save(identifier, command):
     result = _view(folder, value, document, floor=int(key.rsplit('@', 1)[1]))
     if climbed: result['stairs'] = climbed
     return result
+
+
+def _hp_events(state, row, command, before):
+    """The recap's line for a change of hit points, and a fall or a rise."""
+    if 'temp_hp' in command:
+        _event(state, 'temp', row['name'], row['temp_hp'] or 0)
+    elif 'hp' in command:
+        _event(state, 'hp', row['name'], row['hp'])
+    elif command['delta'] < 0:
+        _event(state, 'harm', row['name'], -command['delta'])
+    else:
+        _event(state, 'heal', row['name'], (row['hp'] or 0) - (before['hp'] or 0))
+    if row['defeated'] != before['defeated']:
+        _event(state, 'defeated' if row['defeated'] else 'standing', row['name'])
 
 
 def _stair(appearance, state, x, y):
