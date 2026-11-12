@@ -218,3 +218,46 @@ def test_a_built_in_tongues_endings_can_be_written_over_in_the_lexicon(tmp_path)
         lexicon.edit(world, {"action": "forms", "family": "tongue:valoric", "forms": {"marks": False}})
     with pytest.raises(KeyError):
         lexicon.edit(world, {"action": "forms", "family": "klingon", "forms": {"marks": False}})
+
+
+def _line(changes, **daughter):
+    from world.names import installed_tongues
+    brief = [{"name": "Valoric", "flavours": {"latin": 2, "norse": 1}},
+             {"name": "Low Valoric", "parent": "valoric", "changes": changes, **daughter}]
+    specs = tg.family_specs_for(brief)
+    with installed_tongues(specs):
+        parent = gf.forms_of("tongue:valoric", specs["tongue:valoric"])
+        child = gf.forms_of("tongue:low-valoric", specs["tongue:low-valoric"])
+    return brief, parent, child
+
+
+def test_a_daughter_tongue_inherits_its_parents_endings_worn_by_its_sound_changes():
+    brief, parent, child = _line("")
+    assert {form: child[form] for form in FORMS} == {form: parent[form] for form in FORMS}
+    assert child["inherited"] == "tongue:valoric" and not child["authored"]
+    # A change at the end of a root reaches the endings; one at the start does not.
+    _brief, parent, worn = _line("a > o / _#")
+    assert parent["feminine"][0] == "a" and worn["feminine"][0] == "o"
+    assert worn["masculine"] == parent["masculine"] and worn["neutral"] == parent["neutral"]
+    _brief, parent, start = _line("u > o / #_")
+    assert {form: start[form] for form in FORMS} == {form: parent[form] for form in FORMS}
+    # A change that would make two forms sound alike leaves those endings be.
+    _brief, parent, merged = _line("e > a / _#")
+    assert parent["neutral"][0] == "e" and merged["neutral"] == parent["neutral"]
+    # The daughter's names in a form end as the worn endings say, in its card's preview.
+    preview = tg.preview(_line("a > o / _#")[0][1], seed=2, kin=_line("a > o / _#")[0])["family"]["given"]
+    assert preview["forms"]["feminine"] == worn["feminine"]
+    assert all(gf.classify(row["name"], worn) == "feminine" for row in preview["names"]["feminine"])
+
+
+def test_a_daughters_own_endings_and_a_parent_without_forms_hold():
+    _brief, _parent, own = _line("a > o / _#", given_forms={"feminine": "ise"})
+    assert own["authored"] and own["feminine"] == ["ise"]
+    # The forms it left empty still come down its line.
+    assert own["masculine"] == _line("a > o / _#")[2]["masculine"]
+    from world.names import installed_tongues
+    brief = [{"name": "Valoric", "flavours": {"latin": 2}, "given_forms": {"marks": False}},
+             {"name": "Low Valoric", "parent": "valoric", "changes": "a > o / _#"}]
+    specs = tg.family_specs_for(brief)
+    with installed_tongues(specs):
+        assert gf.forms_of("tongue:low-valoric", specs["tongue:low-valoric"])["marks"] is False

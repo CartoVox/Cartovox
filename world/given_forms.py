@@ -10,6 +10,11 @@ their own endings on the tongue's card in the World Brief (beside its
 Sounds), or say the tongue makes no distinction, and then every form is one
 pool of names.
 
+A daughter tongue (one an author made descend from another, world/tongues.py)
+does not draw endings of its own: it inherits its parent's, worn by its own
+sound changes the way its roots are, so the parent's feminine "-a" may be
+the daughter's "-o" -- unless the author wrote the daughter its own.
+
 A name in a form is the tongue's ordinary given name with its ending taken
 off and the form's put on: the roots and their meaning stay, so "Corvan"
 (raven + kin) may be the feminine "Corva" or the neutral "Corve". Family
@@ -38,6 +43,8 @@ FORM_LABELS = {"feminine": "Feminine", "masculine": "Masculine", "neutral": "Neu
 PRONOUNS = {"feminine": "she/her", "masculine": "he/him", "neutral": "they/them"}
 MAX_ENDINGS = 6
 MAX_ENDING_CHARS = 5
+#: How far back a daughter's line is followed for its endings, at most.
+MAX_GENERATIONS = 8
 #: How the people a world generates are shared among the forms, when the
 #: author has turned that on: mostly feminine and masculine, a few neutral.
 CAST_SHARES = (("feminine", 0.45), ("masculine", 0.45), ("neutral", 0.10))
@@ -180,16 +187,64 @@ def derive(key: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _apart(forms: Mapping[str, Sequence[str]]) -> bool:
+    """Whether no ending of one form is the end of another form's."""
+    return not any(a.endswith(b) or b.endswith(a)
+                   for form in FORMS for other in FORMS if form < other
+                   for a in forms.get(form) or [] for b in forms.get(other) or [])
+
+
+def inherited(spec: Mapping[str, Any], _depth: int = 0) -> Optional[Dict[str, Any]]:
+    """A daughter tongue's endings: its parent's, run through the daughter's
+    sound changes, or None for a tongue with no parent among the installed
+    tongues (``names.family_specs``).
+
+    An ending closes a name, so a change at the end of a root reaches it and
+    one at the start of a root does not. A change that would wear an ending
+    away, or make it sound like another form's, leaves that ending as the
+    parent had it, so the daughter's names still say their form."""
+    from . import sound_changes
+    from .names import family_specs
+    parent_key = str(spec.get("parent") or "")
+    tongue = spec.get("tongue") if isinstance(spec.get("tongue"), Mapping) else None
+    if not parent_key or tongue is None or _depth >= MAX_GENERATIONS:
+        return None
+    parent_spec = family_specs().get(parent_key)
+    if not parent_spec:
+        return None
+    parent = forms_of(parent_key, parent_spec, _depth=_depth + 1)
+    if not parent.get("marks"):
+        return {"marks": False, "inherited": parent_key}
+    rules, _notes = sound_changes.parse(tongue.get("changes"))
+    rules = [rule for rule in rules if rule["before"][:1] != ["#"]]
+    vowels = list((parent_spec.get("sounds") or {}).get("vowels") or sound_changes.DEFAULT_VOWELS)
+    old = {form: list(parent.get(form) or []) for form in FORMS}
+    worn = {form: [_clean_ending(sound_changes.apply(ending, rules, vowels)) or ending for ending in endings]
+            for form, endings in old.items()}
+    if not _apart(worn):
+        for form in FORMS:
+            others = {other: worn[other] for other in FORMS if other != form}
+            worn[form] = [new if _apart({form: [new], **others}) else was
+                          for new, was in zip(worn[form], old[form])]
+    if not _apart(worn):
+        worn = old
+    out: Dict[str, Any] = {"marks": True, "inherited": parent_key}
+    for form in FORMS:
+        out[form] = list(dict.fromkeys(worn[form]))
+    return out
+
+
 def forms_of(key: str, spec: Optional[Mapping[str, Any]],
-             override: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+             override: Optional[Mapping[str, Any]] = None, _depth: int = 0) -> Dict[str, Any]:
     """The forms a tongue gives: the author's, where they wrote any, over
-    the derived ones. ``authored`` says whether the author said anything.
+    its own -- a daughter's inherited ones (:func:`inherited`), any other
+    tongue's derived ones. ``authored`` says whether the author said anything.
 
     A tongue the author defined keeps its endings on its card in the World
     Brief; ``override`` is what they wrote for a built-in family in the
     Lexicon (:func:`family_forms`), and is read for built-in families only."""
     spec = spec or {}
-    derived = derive(key, spec)
+    derived = inherited(spec, _depth) or derive(key, spec)
     tongue = spec.get("tongue") if isinstance(spec.get("tongue"), Mapping) else {}
     authored = normalise(tongue.get("given_forms"))
     if authored is None and not str(key).startswith("tongue:"):

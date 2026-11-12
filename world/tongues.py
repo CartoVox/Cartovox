@@ -1191,6 +1191,18 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
     names: List[Dict[str, Any]] = []
     example: Optional[Dict[str, Any]] = None
     limit = _syllable_limit(max_syllables)
+    # Its given names in each form, and the endings each form takes; a
+    # daughter's come from its line, so the line is installed to read them.
+    line = {key: spec}
+    step = spec
+    while step.get("parent") and step["parent"] not in line and len(line) <= MAX_GENERATIONS:
+        parent = relatives.get(step["parent"].split(":", 1)[-1])
+        if not parent:
+            break
+        step = build_family(parent, relatives)
+        line[key_for(parent["id"])] = step
+    with installed_tongues(line):
+        given = given_samples(key, spec, seed=int(seed), count=3)
     with installed_tongues({key: spec}):
         language = Language(key, int(seed) * 7919 + 11)
         rng = np.random.default_rng(int(seed) * 104729 + 7)
@@ -1244,8 +1256,7 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
             "cognates": [{"meaning": m.get("meaning"), "from": m["was"], "to": m["form"]}
                          for bank in ("stems", "prefixes", "suffixes") for m in spec[bank]
                          if m.get("was")][:COGNATES_SHOWN],
-            # Its given names in each form, and the endings each form takes.
-            "given": given_samples(key, spec, seed=int(seed), count=3),
+            "given": given,
         },
         "warnings": warnings,
     }
