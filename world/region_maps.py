@@ -113,6 +113,22 @@ PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2}
 #: tile reaches its kind's peak above, a step of a few small tiles (a small
 #: region's coarse steps) far less.
 WORKER_BASE_BYTES = 400 * 1024 ** 2
+#: The base above was measured on a Quick world (720 x 360 cells), and a
+#: simulated step's worker holds the world's fields whole
+#: (region_generation._read_world: 487 bytes a cell, and about as much again
+#: in what it works out from them): a worker on a smaller world holds less,
+#: this much less for each cell fewer. A Sketch disc 2,000 km across built
+#: its first step's 16 full tiles on 14 workers at 0.65-0.83 GB each, 9.1 GB
+#: for the whole build at its busiest, against 13.1 GB estimated before
+#: (docs/scientific-evidence/disc-memory-2026-11-12). Larger worlds were not
+#: measured and keep the Quick world's base.
+QUICK_WORLD_CELLS = 720 * 360
+WORLD_BYTES_PER_CELL = 950
+#: A simulated step's workers do not all reach their peaks at once: when
+#: that disc's build was at its busiest its workers held 84% of their own
+#: peaks, and the 1,000 km region's 800 m step on a Quick world 92% (738 MB
+#: of 800). A procedural worker's figure is already what it held then.
+SIMULATED_TOGETHER_SHARE = 0.85
 #: A procedural step's tile worker reads the step above, not the world: it
 #: holds about 330 MB on its first tile, and the allocator keeps a little
 #: more of each tile after, about 510 MB after sixty. Measured on the whole
@@ -140,7 +156,19 @@ def worker_peak(sf) -> int:
         largest = max(largest, rows * cols)
     full = (TILE_CELLS + 2 * HALO_CELLS) ** 2
     top = PEAK_BYTES_PER_WORKER[cost_kind(sf)]
-    return int(WORKER_BASE_BYTES + (top - WORKER_BASE_BYTES) * min(1.0, largest / full))
+    base = WORKER_BASE_BYTES
+    fewer = QUICK_WORLD_CELLS - world_cells(sf)
+    return int(base + (top - base) * min(1.0, largest / full)
+               - WORLD_BYTES_PER_CELL * max(0, fewer))
+
+
+def world_cells(sf) -> int:
+    """The cells of the world a step's chain starts from, from its cell and
+    radius (2 x rows x rows); a Quick world's when unknown."""
+    if sf.world_cell_km <= 0.0:
+        return QUICK_WORLD_CELLS
+    rows = int(round(math.pi * float(sf.frame.radius_km) / sf.world_cell_km))
+    return 2 * rows * rows
 
 
 def worker_bytes(sf, tiles_each: int = 1) -> int:
@@ -512,6 +540,7 @@ def level_chain(world_cell_km: float, side_km: float, level: str) -> List[Dict[s
         done += step_octaves
         steps.append({"step": index, "kind": kind, "factor": 2 ** step_octaves,
                       "cell_km": cells[done] if octaves else target,
+                      "world_cell_km": float(world_cell_km),
                       # Each cell, in the level's finest cells.
                       "units": 2 ** (octaves - done)})
     return steps
@@ -547,6 +576,9 @@ class StepFrame:
         self.level = f"step-{self.step}"
         #: A tile's rows and columns (:func:`tile_sides`).
         self.tile_cells = tuple(int(v) for v in tile_cells)
+        #: The world's cell this level's chain starts from (0 when unknown):
+        #: a simulated step's tile workers each hold the world's fields.
+        self.world_cell_km = float(step.get("world_cell_km") or 0.0)
 
     @property
     def cells(self) -> int:
@@ -744,8 +776,10 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
         workers_used = max(workers_used, workers)
         # One worker is the build's own process: the step's tiles are built
         # in it, one after another.
+        together = each if sf.kind == "procedural" and sf.step > 0 \
+            else int(each * SIMULATED_TOGETHER_SHARE)
         busiest = max(busiest, max(MAIN_BYTES, each) if workers <= 1
-                      else MAIN_BYTES + workers * each)
+                      else MAIN_BYTES + workers * together)
         step_seconds = took(tiles, workers, survey, work, surveyed)
         seconds += step_seconds
         unlimited += took(tiles, wanted, survey, work, surveyed)

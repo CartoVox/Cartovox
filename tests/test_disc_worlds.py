@@ -74,6 +74,27 @@ def test_the_disc_plan_says_each_level_and_its_globe_before_there_is_a_world():
     assert set(dw.CLIMATE_SAYS) == {(sun, span) for sun in dw.SUNS for span in dw.SPANS}
 
 
+def test_the_smallest_disc_s_memory_is_what_its_build_held():
+    """The smallest disc read 13.1 GB at Standard: every worker at a Quick
+    world's full-tile peak at once. Built on the reference Mac on 14 workers
+    its whole build held 9.1 GB at its busiest (docs/scientific-evidence/
+    disc-memory-2026-11-12); the estimate is within a fifth of that, and a
+    region on a Quick world reads as it did."""
+    room = {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1024 ** 4,
+            "memory_available_bytes": 120 * 1024 ** 3, "memory_total_bytes": 128 * 1024 ** 3,
+            "cpus": 15}
+    standard = dw.plan(dw.clean_disc({"size": "2000km"}), room)["levels"]["standard"]
+    assert standard["estimate"]["workers"] == 14
+    measured = 9.1
+    peak = standard["estimate"]["peak_bytes"] / 1024 ** 3
+    assert abs(peak - measured) <= 0.2 * measured, peak
+    shape = rm.region_shape(rm.clean_extent({"kind": "centre", "lat": 30, "lon": 10,
+                                             "width": 300, "height": 300}), 6371.0)
+    sf = rm.frame_steps(shape, rm.level_chain(math.pi * 6371.0 / 360, shape.side_km,
+                                              "standard"))[0]
+    assert rm.world_cells(sf) == rm.QUICK_WORLD_CELLS
+
+
 # ---------------------------------------------------------------------------
 # Where a place is, and the Edge
 # ---------------------------------------------------------------------------
