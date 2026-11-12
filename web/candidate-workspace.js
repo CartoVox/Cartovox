@@ -124,12 +124,15 @@
         if (menu) {
           const markup = records.length ? records.map(row => {
             const count = row.kind === 'variations' ? row.variations?.length : row.results?.length;
+            // In the reader's language: the list read "Search 1 · Thorough ·
+            // 12 worlds" in every language.
             const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep', 120: 'Extended', 256: 'Exhaustive',
-              512: 'Maximum' }[row.searchResult?.budget] || '';
+              512: 'Maximum' }[row.searchResult?.budget];
             const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
-            const label = [`Search ${row.id}`, row.kind === 'variations'
-              ? `${count || 0} variations`
-              : [depth, `${count || 0} worlds`].filter(Boolean).join(' · '), brief].filter(Boolean).join(' · ');
+            const label = [t('Search {id}', { id: row.id }), row.kind === 'variations'
+              ? t('{count} variations', { count: count || 0 })
+              : [depth ? t(depth) : '', t('{count} worlds', { count: count || 0 })].filter(Boolean).join(' · '),
+            brief].filter(Boolean).join(' · ');
             return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
           }).join('') : '<option value="" data-i18n="No searches yet">No searches yet</option>';
           if (menu.innerHTML !== markup) menu.innerHTML = markup;
