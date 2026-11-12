@@ -200,8 +200,12 @@ const QUAY_REACH_M=45;
 function frontedQuays(streets,buildings){
  const grid=boxGrid(buildings.map(b=>b.ring),64);
  const fronts=([a,b])=>{
-  const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],r=QUAY_REACH_M+Det.hypot(b[0]-a[0],b[1]-a[1])/2;
-  return grid.near([m[0]-r,m[1]-r],[m[0]+r,m[1]+r]).some(ring=>pointInRing(m,ring)||ring.some((q,j)=>distToSegment(m,q,ring[(j+1)%ring.length])<=r));
+  const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/8)),r=QUAY_REACH_M;
+  for(let k=0;k<=n;k++){
+   const m=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];
+   if(grid.near([m[0]-r,m[1]-r],[m[0]+r,m[1]+r]).some(ring=>ring.some((q,j)=>distToSegment(m,q,ring[(j+1)%ring.length])<=r)))return true;
+  }
+  return false;
  };
  const lonely=streets.map(s=>s.role==='quay'&&s.points.length===2&&!fronts(s.points));
  if(!lonely.some(Boolean))return streets;
@@ -240,6 +244,28 @@ function frontedQuays(streets,buildings){
  return streets.filter((s,i)=>!drop.has(i));
 }
 
+/* A bridge whose far end meets no street (the quay there fronted no house, so it is not
+   drawn) carries a road on over the fields: the start of it, a road in that
+   extendApproaches runs on to the sheet's edge. A delta village's bridge led to an empty
+   wharf on the far bank. */
+function bridgeRoads(streets,village){
+ const key=p=>`${Math.round(p[0]*10)},${Math.round(p[1]*10)}`,ends=new Map();
+ for(const s of streets)for(const p of [s.points[0],s.points.at(-1)])ends.set(key(p),(ends.get(key(p))||0)+1);
+ const out=[];
+ for(const s of streets){
+  if(s.role!=='bridge')continue;
+  const [a,b]=[s.points[0],s.points.at(-1)];
+  for(const [end,from] of [[b,a],[a,b]]){
+   if(ends.get(key(end))!==1||ends.get(key(from))<2)continue;
+   const l=Det.hypot(end[0]-from[0],end[1]-from[1]);
+   if(!l)continue;
+   const u=[(end[0]-from[0])/l,(end[1]-from[1])/l];
+   out.push({points:[end,[end[0]+u[0]*12,end[1]+u[1]*12]],cls:'main',role:'approach',width:village?4:5,flags:STREET_FLAGS.approachSpur,bridgehead:true});
+  }
+ }
+ return out;
+}
+
 /* The roads in run on to the edge of the sheet, over dry ground: the town planner stops
    them at the edge of its own plan, which on a city's wider sheet left them ending in
    the fields. A road's loose outer end is carried on, straight; the planner's shorter
@@ -259,7 +285,8 @@ function extendApproaches(streets,field,builtRadius){
    // Only an end that leads outward: a road's inner end can lie past the built edge too
    // (an island's causeway road, cut where it meets the town's first block), and carried
    // on it ran back across the town to the far shore, over its blocks.
-   if(ends.get(key(end))===1&&r>=builtRadius*1.05&&Det.hypot(before[0],before[1])<r)loose.push({street,last,end,before,r,bearing:Det.atan2(end[1],end[0])});
+   // A bridge's road (bridgeRoads) runs on from its far end wherever that stands.
+   if(ends.get(key(end))===1&&(street.bridgehead?last:r>=builtRadius*1.05&&Det.hypot(before[0],before[1])<r))loose.push({street,last,end,before,r,bearing:Det.atan2(end[1],end[0])});
   }
  }
  loose.sort((a,b)=>b.r-a.r);
@@ -1092,6 +1119,7 @@ export function fillDistrict(spec){
  const town=planTown(recipe,options);
  const village=town.village;
  let streets=frontedQuays(streetPieces(town,village),town.buildings);
+ streets.push(...bridgeRoads(streets,village));
  // A hamlet's farmsteads stand in their closes off its road and a lane or two: the
  // back lanes, loops and alleys a village's plan lays round them are its closes' hedges
  // and the fields' edge, not lanes.

@@ -272,3 +272,32 @@ out({walls:fort.header.plan.walls.map(w=>({name:w.name,width:w.width_m,towers:w.
     assert result['open'] == 0, result
     assert result['islands'] >= 2 and result['placed'] == [800, 400], result
 
+
+def test_a_delta_villages_bridge_leads_on_and_no_empty_wharf_is_drawn():
+    result = run("""
+const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:71,settlement:{name:'Fenmouth',population:400},
+ waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:20,riverWidthM:30,riverForm:'anastomosing',floodplainWidthM:900}}});
+const chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'];
+const line=(t,k)=>{const r=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);return r;};
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const houses=[];for(let k=0;k<chunk.buildings.count;k++)houses.push(line(chunk.buildings,k));
+const streets=[];for(let k=0;k<chunk.streets.count;k++)streets.push({role:roles[chunk.streets.role[k]],pts:line(chunk.streets,k)});
+const near=p=>houses.some(r=>r.some((q,j)=>seg(p,q,r[(j+1)%r.length])<=45));
+let empty=0;
+for(const s of streets)if(s.role==='quay'){
+ const [a,b]=[s.pts[0],s.pts.at(-1)],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/8));
+ let any=false;for(let k=0;k<=n&&!any;k++)any=near([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
+ if(!any)empty+=Math.hypot(b[0]-a[0],b[1]-a[1]);
+}
+const meets=p=>streets.filter(s=>s.role!=='bridge'&&s.pts.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.5));
+const bridges=streets.filter(s=>s.role==='bridge').map(s=>[s.pts[0],s.pts.at(-1)].map(p=>meets(p).map(s=>s.role)));
+const road=streets.filter(s=>s.role==='approach').map(s=>s.pts.reduce((sum,p,i)=>i?sum+Math.hypot(p[0]-s.pts[i-1][0],p[1]-s.pts[i-1][1]):0,0));
+out({empty:Math.round(empty),bridges,road,placed:g.header.population.placed});
+""", timeout=300)
+    # Its far bank had a wharf 120 m long with nothing on it, the bridge's only landing.
+    # The bridge now carries a road on over the floodplain from its far end.
+    assert result['empty'] == 0 and result['placed'] == 400, result
+    assert result['bridges'] and all(all(ends) for ends in result['bridges']), result
+    assert any('approach' in roles for ends in result['bridges'] for roles in ends), result
+    assert max(result['road']) >= 150, result
+
