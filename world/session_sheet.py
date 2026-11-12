@@ -71,6 +71,10 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
     day = campaign_day(world_dir, campaign["id"], 3)
     sessions = sorted(campaign.get("sessions") or [], key=lambda row: row["number"])
     session = sessions[-1] if sessions else None
+    # The recap the table opens with: the last session that ended, as its
+    # End session wrote it (world/campaign.py end_session).
+    ended = [row for row in sessions if row["end_day"] is not None]
+    last = ended[-1] if ended else None
     supplies = sorted(({"name": token.get("name") or "Token", "kind": token.get("kind") or "",
                         "days": _days(token.get("supplies_days")), "water": _days(token.get("water_days"))}
                        for token in campaign.get("tokens") or []
@@ -107,6 +111,10 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
                                   "card": cards.get(row.get("card_id") or "", "")}
                                  for row in session.get("secrets") or []]}
                     if session else None),
+        "last_time": ({"number": last["number"], "title": last.get("title") or "",
+                       "summary": last.get("summary") or "", "rewards": last.get("rewards") or "",
+                       "hooks": last.get("hooks") or ""}
+                      if last and (last.get("summary") or last.get("rewards") or last.get("hooks")) else None),
         "rolled": rolled,
         "road": _road(campaign),
         "living": _living(world_dir, campaign),
@@ -226,6 +234,17 @@ def markdown(sheet: Mapping[str, Any]) -> str:
     else:
         lines.append("- No clock is running.")
     lines.append("")
+
+    last = sheet.get("last_time")
+    if last:
+        lines += [f"## Last time: session {last['number']}" + (f", {last['title']}" if last["title"] else ""), ""]
+        if last["summary"]:
+            lines += [last["summary"], ""]
+        if last["rewards"]:
+            lines += [f"- Rewards: {last['rewards']}"]
+        if last["hooks"]:
+            lines += [f"- Threads to pick up: {last['hooks']}"]
+        lines.append("")
 
     lines += ["## Strong start", ""]
     lines.append((session or {}).get("strong_start") or "No strong start written for this session yet.")

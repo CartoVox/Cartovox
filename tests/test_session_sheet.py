@@ -117,3 +117,16 @@ def test_a_secret_about_a_board_card_names_it_while_the_board_holds_it(world):
     sheet = session_sheet.build(world, today=datetime.date(2026, 11, 11), randbelow=lambda n: 0)
     assert sheet["session"]["secrets"][1]["card"] == "A plain note"
     assert "- ☐ The bell rings under water *(about A plain note)*" in session_sheet.markdown(sheet)
+
+
+def test_the_sheet_opens_with_last_time_as_end_session_wrote_it(world):
+    campaigns.update_campaigns(world, {"action": "end_session", "summary": "They crossed the marsh.",
+                                       "rewards": "40 gold", "hooks": "Who rang the bell?"})
+    campaigns.update_campaigns(world, {"action": "start_session", "title": "The drowned abbey"})
+    sheet = session_sheet.build(world, today=datetime.date(2026, 11, 11), randbelow=lambda n: 0)
+    assert sheet["last_time"] == {"number": 1, "title": "Into the marsh", "summary": "They crossed the marsh.",
+                                  "rewards": "40 gold", "hooks": "Who rang the bell?"}
+    text = session_sheet.markdown(sheet)
+    assert "## Last time: session 1, Into the marsh" in text
+    assert "- Rewards: 40 gold" in text and "- Threads to pick up: Who rang the bell?" in text
+    assert text.index("## Last time") < text.index("## Strong start")

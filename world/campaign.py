@@ -446,6 +446,11 @@ def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
         # the secrets and clues the party may find, ticked off as they do.
         "strong_start": _text(value.get("strong_start"), 600),
         "secrets": anno.normalise_children(value.get("secrets"), _normalise_secret, MAX_SECRETS),
+        # Written when the session ends (``end_session``): what happened, what
+        # the party gained, and the threads the next session picks up.
+        "summary": _text(value.get("summary"), 4000),
+        "rewards": _text(value.get("rewards"), 1200),
+        "hooks": _text(value.get("hooks"), 1200),
     }
 
 
@@ -966,6 +971,16 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                 key: command[key] for key in ("day", "start_day_of_year", "weather_shown") if key in command}})
         elif action == "set_calendar":
             campaign["calendar"] = _text(command.get("calendar"), 80)
+        elif action == "end_session":
+            # The session in play closes today with what the game master
+            # writes of it; the next one starts when they press Start.
+            playing = next((row for row in campaign["sessions"] if row["end_day"] is None), None)
+            if playing is None:
+                raise ValueError("No session is in play: start one first")
+            for key in ("summary", "rewards", "hooks"):
+                if key in command:
+                    playing[key] = _text(command.get(key), 4000 if key == "summary" else 1200)
+            report = {"ticked": _close_session(campaign, playing)}
         elif action == "start_session":
             # The session in play ends today, and the party's discoveries up to
             # now are kept as a snapshot named after it, so the board can be
@@ -973,21 +988,16 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             today = campaign["clock"]["day"]
             sessions = campaign["sessions"]
             number = max((row["number"] for row in sessions), default=0) + 1
-            # Secrets the party has not found yet wait for the next session.
-            unfound = []
-            ended = False
-            for row in sessions:
-                if row["end_day"] is None:
-                    ended = True
-                    unfound += [secret for secret in row["secrets"] if not secret["found"]]
-                    row["end_day"] = max(row["start_day"], today)
-                    snapshot = discovery.capture(campaign, f"End of session {row['number']}"
-                                                 + (f": {row['title']}" if row["title"] else ""), "")
-                    campaign["snapshots"].append(snapshot)
-                    campaign["snapshots"], _dropped = discovery.prune(campaign["snapshots"])
+            # Secrets the party has not found yet wait for the next session:
+            # the one in play, or the last one ended with End session.
+            previous = next((row for row in sessions if row["end_day"] is None), None)
+            ended = previous is not None
+            if previous is None and sessions:
+                previous = max(sessions, key=lambda row: row["number"])
+            unfound = [secret for secret in (previous or {}).get("secrets") or [] if not secret["found"]]
             # Clocks set to move at the end of a session move now.
             if ended:
-                report = {"ticked": campaign_board.session_end(campaign["board"])}
+                report = {"ticked": _close_session(campaign, previous)}
             sessions.append(_normalise_session({"number": number, "start_day": today,
                                                 "title": command.get("title") or "",
                                                 "played_on": command.get("played_on") or "",
@@ -995,8 +1005,12 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             campaign["sessions"] = sessions[-MAX_SESSIONS:]
             # The new session opens with what changed in the world since
             # the one before it began (world/living_world.py).
-            if ended:
+            if previous is not None:
                 report = {**(report or {}), "since": campaign["id"]}
+        elif action == "plan_next_session":
+            # A card for the next session on the board's "Next session" lane,
+            # carrying the threads the last one left open.
+            report = {"card_id": _plan_next_session(campaign)}
         elif action == "reveal_news":
             from .living_world import reveal
             reveal(campaign, command.get("news"), command.get("revealed", True))
@@ -1215,9 +1229,57 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["restock"] = report["restock"]
     elif report is not None and "chronicle" in report:
         result["chronicle"] = report["chronicle"]
+    elif report is not None and "card_id" in report:
+        result["card_id"] = report["card_id"]
     elif report is not None:
         result["snapshot_report"] = report
     return result
+
+
+def _close_session(campaign: Dict[str, Any], session: Dict[str, Any]) -> list:
+    """End a session today: its last day, a snapshot of what the party
+    knows named after it, and the board's session-end clocks ticked (their
+    titles are returned)."""
+    session["end_day"] = max(session["start_day"], campaign["clock"]["day"])
+    snapshot = discovery.capture(campaign, f"End of session {session['number']}"
+                                 + (f": {session['title']}" if session["title"] else ""), "")
+    campaign["snapshots"].append(snapshot)
+    campaign["snapshots"], _dropped = discovery.prune(campaign["snapshots"])
+    return campaign_board.session_end(campaign["board"])
+
+
+def _plan_next_session(campaign: Dict[str, Any]) -> str:
+    """Put the next session on the board, or find the card already there.
+
+    The card is a session card in the "Next session" lane (the first lane
+    when that one was removed), named for the session's number. Its notes
+    are the hooks the last session ended on and the secrets still to find,
+    so planning starts from where play stopped. Pressing it twice opens the
+    same card rather than adding another.
+    """
+    sessions = campaign["sessions"]
+    last = max(sessions, key=lambda row: row["number"]) if sessions else None
+    number = (last["number"] + 1) if last and last["end_day"] is not None else (last["number"] if last else 1)
+    title = f"Session {number}"
+    board = campaign["board"]
+    existing = next((card for card in board["cards"] if card["kind"] == "session" and card["title"] == title), None)
+    if existing is not None:
+        return existing["id"]
+    if len(board["cards"]) >= campaign_board.MAX_CARDS:
+        raise ValueError(f"A board holds at most {campaign_board.MAX_CARDS} cards")
+    lanes = [lane["id"] for lane in board["lanes"]]
+    lane = "lane_next" if "lane_next" in lanes else lanes[0]
+    lines = []
+    if last and last.get("hooks"):
+        lines += ["Threads from last time:", "", last["hooks"], ""]
+    unfound = [secret["text"] for secret in (last or {}).get("secrets") or [] if not secret["found"]]
+    if unfound:
+        lines += ["Secrets still to find:", *[f"- {text}" for text in unfound], ""]
+    card = campaign_board.clean({"lanes": board["lanes"], "cards": [{
+        "lane": lane, "kind": "session", "title": title, "body": "\n".join(lines).strip(),
+        "day": campaign["clock"]["day"]}]})["cards"][0]
+    board["cards"].append(card)
+    return card["id"]
 
 
 def _since_last_session(world_dir: str, result: Mapping[str, Any], campaign_id: str) -> Dict[str, Any] | None:

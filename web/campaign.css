@@ -294,6 +294,13 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-session-prep > summary { cursor: pointer; color: var(--ink); font-size: var(--text-sm); }
 #app .campaign-session-start { display: grid; gap: var(--space-1); }
 #app .campaign-session-start textarea { width: 100%; }
+/* End session's form, and what it wrote in the session's log row. */
+#app .campaign-session-end { display: grid; gap: var(--space-2); border-left: 2px solid var(--rule); padding-left: var(--space-2); }
+#app .campaign-session-end[hidden] { display: none; }
+#app .campaign-session-end label { display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
+#app .campaign-session-end textarea { width: 100%; }
+#app .campaign-session-recap { display: grid; gap: var(--space-1); color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
+#app .campaign-session-recap p { margin: 0; white-space: pre-line; }
 #app .campaign-session-label { color: var(--ink-2); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; }
 #app .campaign-secret-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 #app .campaign-secret-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }

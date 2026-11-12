@@ -825,6 +825,13 @@
 
     // Every campaign render (a save, a load, player mode) redraws the board.
     doc.addEventListener('atlas:campaign-rendered', render);
+    // Plan the next session (web/campaign-table.js) opens the card it made.
+    doc.addEventListener('atlas:campaign-board-open-card', event => {
+      if (!event.detail?.id || playerMode()) return;
+      mount();
+      setOpen(true, {focus: false});
+      openCard(event.detail.id);
+    });
     // Text drawn here follows a change of interface language at once.
     doc.defaultView?.addEventListener('atlas:interface-language-changed', render);
     return Object.freeze({mount, render, open: () => setOpen(true), close: () => setOpen(false)});

@@ -152,3 +152,34 @@ def test_old_campaigns_open_with_an_empty_table(tmp_path):
     assert campaign["clock"] == {"day": 0, "start_day_of_year": 0.0, "weather_shown": False}
     assert campaign["sessions"] == campaign["tokens"] == campaign["quests"] == campaign["operations"] == []
     assert campaign["clock_label"].startswith("Day 1")
+
+
+def test_ending_a_session_keeps_its_recap_and_the_next_one_picks_up_its_threads(world):
+    session = act(world, action="start_session", title="Into the marsh")["sessions"][0]
+    act(world, action="save_session", session={**session, "secrets": [
+        {"text": "The ferryman is the abbot's son", "found": True}, {"text": "The bell rings under water"}]})
+    act(world, action="advance_clock", days=2)
+    data = campaigns.update_campaigns(world, {"action": "end_session", "summary": "They crossed the marsh.",
+                                              "rewards": "40 gold", "hooks": "Who rang the bell?"})
+    campaign = next(row for row in data["campaigns"] if row["id"] == data["active_id"])
+    ended = campaign["sessions"][0]
+    assert (ended["end_day"], ended["summary"], ended["rewards"], ended["hooks"]) == (
+        2, "They crossed the marsh.", "40 gold", "Who rang the bell?")
+    assert campaign["snapshots"][-1]["label"] == "End of session 1: Into the marsh"
+    with pytest.raises(ValueError, match="No session is in play"):
+        act(world, action="end_session", summary="Again")
+    # Planning puts session 2 on the board's Next session lane with the
+    # hooks and the secrets still to find; planning again opens the same card.
+    data = campaigns.update_campaigns(world, {"action": "plan_next_session"})
+    card = next(row for row in data["campaigns"][0]["board"]["cards"] if row["id"] == data["card_id"])
+    assert (card["title"], card["kind"], card["lane"]) == ("Session 2", "session", "lane_next")
+    assert "Who rang the bell?" in card["body"] and "- The bell rings under water" in card["body"]
+    assert "abbot" not in card["body"]
+    assert campaigns.update_campaigns(world, {"action": "plan_next_session"})["card_id"] == data["card_id"]
+    # Starting the next session carries the unfound secret on, and takes
+    # no second snapshot of the session already ended.
+    data = campaigns.update_campaigns(world, {"action": "start_session", "title": "The drowned abbey"})
+    campaign = next(row for row in data["campaigns"] if row["id"] == data["active_id"])
+    assert [row["text"] for row in campaign["sessions"][1]["secrets"]] == ["The bell rings under water"]
+    assert [row["label"] for row in campaign["snapshots"]].count("End of session 1: Into the marsh") == 1
+    assert "since_last_session" in data

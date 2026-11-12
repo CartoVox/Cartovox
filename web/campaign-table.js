@@ -143,6 +143,23 @@
           </div>
           <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
                   title="Snapshots what the party knows, then opens a new session" data-i18n="Start the next session" data-i18n-attrs="title">Start the next session</button>
+          <button type="button" id="campaign-session-end" class="btn btn-ghost btn-sm" hidden aria-expanded="false" aria-controls="campaign-session-end-form"
+                  title="Write what happened, the rewards and the hooks, then close the session" data-i18n="End session" data-i18n-attrs="title">End session</button>
+          <form id="campaign-session-end-form" class="campaign-session-end" hidden>
+            <strong id="campaign-session-end-title"></strong>
+            <label><span data-i18n="What happened">What happened</span>
+              <textarea id="campaign-session-summary" rows="3" maxlength="4000"></textarea></label>
+            <label><span data-i18n="Rewards">Rewards</span>
+              <textarea id="campaign-session-rewards" rows="2" maxlength="1200" placeholder="Treasure, experience, favours owed" data-i18n-attrs="placeholder"></textarea></label>
+            <label><span data-i18n="Next hooks">Next hooks</span>
+              <textarea id="campaign-session-hooks" rows="2" maxlength="1200" placeholder="Threads the next session picks up" data-i18n-attrs="placeholder"></textarea></label>
+            <div class="btn-row">
+              <button type="submit" id="campaign-session-end-save" class="btn btn-primary btn-sm" data-i18n="End the session">End the session</button>
+              <button type="button" id="campaign-session-end-cancel" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button>
+            </div>
+          </form>
+          <button type="button" id="campaign-session-plan" class="btn btn-ghost btn-sm" hidden
+                  title="Puts the next session on the campaign board, with the hooks and the secrets still to find" data-i18n="Plan the next session" data-i18n-attrs="title">Plan the next session</button>
           <button type="button" id="campaign-session-sheet" class="btn btn-ghost btn-sm"
                   title="One page to run the session from: the date and weather, supplies, open clocks, the strong start and secrets, and rumours and encounters rolled for where the party stands"
                   data-i18n="Print the session sheet" data-i18n-attrs="title">Print the session sheet</button>
@@ -444,7 +461,7 @@
         ${secrets.length < 20 ? `<div class="campaign-snapshot-capture">
           <input maxlength="240" data-secret-new="${id}" placeholder="${escapeHtml(t('A secret or clue the party may find'))}" aria-label="${escapeHtml(t('New secret or clue'))}">
           <button type="button" class="btn btn-ghost btn-sm" data-secret-add="${id}">${escapeHtml(t('Add'))}</button></div>` : ''}
-        <button type="button" class="btn btn-ghost btn-sm" data-session-download="${id}">${escapeHtml(t('Download prep (Markdown)'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-session-download="${id}">${escapeHtml(session.end_day === null ? t('Download prep (Markdown)') : t('Download recap (Markdown)'))}</button>
       </details>`;
     }
 
@@ -476,8 +493,48 @@
         for (const row of data.festivals_ahead || []) lines.push(`- ${t('{name} in {count} days', {name: row.name, count: row.in_days})}`);
         lines.push('');
       }
+      if (session.summary) lines.push(`## ${t('What happened')}`, '', session.summary, '');
+      if (session.rewards) lines.push(`## ${t('Rewards')}`, '', session.rewards, '');
+      if (session.hooks) lines.push(`## ${t('Next hooks')}`, '', session.hooks, '');
       if (session.notes) lines.push(`## ${t('Notes')}`, '', session.notes, '');
       return lines.join('\n').trimEnd() + '\n';
+    }
+    /* What End session wrote of a closed session, read in its log row. */
+    function recapMarkup(session) {
+      if (!session.summary && !session.rewards && !session.hooks) return '';
+      return `<div class="campaign-session-recap">
+        ${session.summary ? `<p>${escapeHtml(session.summary)}</p>` : ''}
+        ${session.rewards ? `<p>${escapeHtml(t('Rewards: {text}', {text: session.rewards}))}</p>` : ''}
+        ${session.hooks ? `<p>${escapeHtml(t('Next hooks: {text}', {text: session.hooks}))}</p>` : ''}
+      </div>`;
+    }
+    /* End session and Plan the next session follow the session in play:
+       End while one is, Plan once the last one has ended. */
+    function syncSessionButtons(current) {
+      const sessions = current?.sessions || [];
+      const playing = sessions.find(row => row.end_day === null);
+      const end = node('campaign-session-end'), plan = node('campaign-session-plan'), form = node('campaign-session-end-form');
+      if (!end || !plan || !form) return;
+      end.hidden = playerMode() || !playing;
+      plan.hidden = playerMode() || Boolean(playing) || !sessions.length;
+      if (!playing && !form.hidden) closeEndForm();
+    }
+    function openEndForm(current) {
+      const playing = current?.sessions?.find(row => row.end_day === null);
+      if (!playing) return;
+      const form = node('campaign-session-end-form');
+      form.dataset.session = playing.id;
+      node('campaign-session-end-title').textContent = t('End session {number}', {number: playing.number});
+      node('campaign-session-summary').value = playing.summary || '';
+      node('campaign-session-rewards').value = playing.rewards || '';
+      node('campaign-session-hooks').value = playing.hooks || '';
+      form.hidden = false;
+      node('campaign-session-end').setAttribute('aria-expanded', 'true');
+      node('campaign-session-summary').focus();
+    }
+    function closeEndForm() {
+      node('campaign-session-end-form').hidden = true;
+      node('campaign-session-end')?.setAttribute('aria-expanded', 'false');
     }
     async function saveSecrets(current, sessionId, change, message, focus = false) {
       const session = current.sessions.find(row => row.id === sessionId);
@@ -507,8 +564,10 @@
           <strong>${escapeHtml(session.title ? t('Session {number}: {title}', {number: session.number, title: session.title}) : t('Session {number}', {number: session.number}))}</strong>
           <span class="side-note">${escapeHtml(session.end_day === null ? t('from day {day}, in play', {day: session.start_day + 1}) : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1}))}</span>
           <textarea rows="3" maxlength="8000" data-session-notes="${escapeHtml(session.id)}" aria-label="${escapeHtml(t('Notes for session {number}', {number: session.number}))}" placeholder="What happened; only you see these notes" data-i18n-attrs="placeholder">${escapeHtml(session.notes || '')}</textarea>
+          ${recapMarkup(session)}
           ${prepMarkup(session)}
         </div>`).join('') : '<p class="side-note" data-i18n="No sessions yet.">No sessions yet.</p>';
+      syncSessionButtons(current);
       node('campaign-tokens').innerHTML = (current?.tokens || []).map(token => `
         <div class="campaign-table-row" data-token="${escapeHtml(token.id)}">
           <input maxlength="80" value="${escapeHtml(shownName(token.name))}" data-token-field="name" aria-label="Token name" data-i18n-attrs="aria-label">
@@ -878,6 +937,49 @@
         }
         const since = result?.since_last_session ? living?.showDigest(result.since_last_session) : '';
         if (since) node('campaign-table-status').textContent += ` ${since}`;
+      });
+      node('campaign-session-end').addEventListener('click', () => {
+        if (node('campaign-session-end-form').hidden) openEndForm(active());
+        else closeEndForm();
+      });
+      node('campaign-session-end-cancel').addEventListener('click', () => {
+        closeEndForm();
+        node('campaign-session-end').focus();
+      });
+      node('campaign-session-end-form').addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        closeEndForm();
+        node('campaign-session-end').focus();
+      });
+      // The session closes with what the game master wrote of it: kept in
+      // its log row, its recap Markdown and the next session sheet's
+      // "Last time" (world/session_sheet.py).
+      node('campaign-session-end-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = node('campaign-session-end-form');
+        const playing = active()?.sessions?.find(row => row.id === form.dataset.session && row.end_day === null);
+        if (!playing) { closeEndForm(); return; }
+        const result = await command({action: 'end_session', summary: node('campaign-session-summary').value.trim(),
+          rewards: node('campaign-session-rewards').value.trim(), hooks: node('campaign-session-hooks').value.trim()}, null,
+        {control: node('campaign-session-end-save'), working: t('Ending…')});
+        if (!result) return;
+        closeEndForm();
+        const current = active();
+        status(t('Session {number} ended on {day}. What happened is in its log and on the next session sheet.',
+          {number: playing.number, day: current?.clock_label || ''}));
+        if (result.clocks_ticked?.length) {
+          node('campaign-table-status').textContent += ` ${t('Clocks moved on: {names}.', {names: result.clocks_ticked.join(', ')})}`;
+        }
+        renderLists(current);
+        node('campaign-session-plan').focus();
+      });
+      node('campaign-session-plan').addEventListener('click', async () => {
+        const result = await command({action: 'plan_next_session'}, null,
+          {control: node('campaign-session-plan'), working: t('Planning…')});
+        if (!result?.card_id) return;
+        status(t('The next session is on the board, with the hooks and the secrets still to find.'));
+        doc.dispatchEvent(new CustomEvent('atlas:campaign-board-open-card', {detail: {id: result.card_id}}));
       });
       node('campaign-calendar').addEventListener('change', event => {
         const label = event.target.selectedOptions?.[0]?.textContent || '';
