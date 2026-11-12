@@ -475,3 +475,24 @@ out({id,big:id&&at(id,800000),cap:districts.PARK_MAX_M2});
     # wood with paths, more ground than its old town: a park now takes a district of up
     # to twenty hectares, and a bigger one is houses.
     assert result['id'] and result['big'] not in (None, 'park') and result['cap'] == 200000, result
+
+
+def test_a_town_has_a_well_in_its_market_and_an_oasis_town_its_pool():
+    result = run("""
+const props=async(settlement,extra={})=>{
+ const recipe=recipeFor(4000,{seed:31,...extra});
+ Object.assign(recipe.settlement,{walls:true},settlement);
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const kinds=chunk.enums['props.kind'],out_=[];
+ for(let i=0;i<(chunk.props?.count||0);i++)if(kinds[chunk.props.kind[i]]!=='tree')out_.push([kinds[chunk.props.kind[i]],chunk.props.size?.[i]]);
+ return out_;
+};
+out({town:await props({}),oasis:await props({biome:'desert'},{waterSystem:{version:1,basis:'authored',surface:'none',springCount:2}}),
+ river:await props({biome:'desert'},{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:100,riverWidthM:20}})});
+""", timeout=300)
+    # A desert oasis town of 4,000 had no water anywhere on its sheet, and no town had a
+    # well. A town's market place has its well; an oasis town's (a desert town with no
+    # river, lake or sea) has the pool its springs fill; a desert town on a river its well.
+    assert [k for k, _ in result['town']] == ['well'], result
+    assert [k for k, _ in result['oasis']] == ['pond'] and result['oasis'][0][1] >= 8, result
+    assert [k for k, _ in result['river']] in (['well'], []), result

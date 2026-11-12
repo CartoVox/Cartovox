@@ -631,6 +631,33 @@ function deepest(ring){
 }
 
 /**
+ * A town's water in its market place, which had none drawn: its well, or in an oasis
+ * town (a desert town with no river, lake or sea) the pool its springs fill, where the
+ * place has room for one, the market's well where it has not. A desert oasis town of
+ * 4,000 had no water anywhere on its sheet. Stands clear of the market house and the
+ * stalls' buildings, on dry ground. Returns the props ({at, kind, size}).
+ */
+function townWater(town,{wet,oasis}){
+ const market=town.blocks.find(b=>b.ward==='market');
+ const inner=market&&deepest(market.ring);
+ if(!inner)return [];
+ const free=(p,clear)=>pointInRing(p,market.ring)&&!wet(p)&&!town.buildings.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<clear));
+ const round=p=>p.map(x=>Math.round(x*100)/100);
+ const edge=p=>Math.min(...market.ring.map((q,i)=>distToSegment(p,q,market.ring[(i+1)%market.ring.length])));
+ // Spots from the place's middle outwards, nearest first.
+ const spots=[inner.at];
+ for(const reach of [6,12,18,24])for(let k=0;k<8;k++)spots.push([inner.at[0]+reach*Det.cos(k*Math.PI/4),inner.at[1]+reach*Det.sin(k*Math.PI/4)]);
+ // The pool: as wide as the place holds, up to 20 m, a few metres clear of its edge and
+ // of the market house.
+ if(oasis)for(let r=Math.min(10,inner.depth-6);r>=4;r--){
+  const at=spots.find(p=>edge(p)>=r+4&&free(p,r+2));
+  if(at)return [{at:round(at),kind:'pond',size:r*2}];
+ }
+ const at=spots.find(p=>free(p,2.5));
+ return at?[{at:round(at),kind:'well',size:2.4}]:[];
+}
+
+/**
  * A village's heart, as villages had them: a pond on the green where the green has
  * room for one, else a well by the green or the market; and on a river or stream its
  * mill, the house that stands nearest the water, turned to a mill (`mill: true`, kind
@@ -917,6 +944,8 @@ export function fillDistrict(spec){
  if(village)town.buildings.push(...farmsteads(town,recipe.seed>>>0));
  // A market town's coaching inns on its high street, and its market house.
  else if(recipe.settlement.population<=MARKET_TOWN_MAX)town.buildings.push(...marketTown(town,streets,{seed:recipe.seed>>>0,population:recipe.settlement.population}));
+ // A town's well in its market place; an oasis town's spring-fed pool there.
+ if(!village)heart.push(...townWater(town,{wet,oasis:recipe.settlement.biome==='desert'&&validateWaterSystem(recipe.waterSystem).surface==='none'&&!options.field?.water?.length}));
  // A village within a day's ride of its faith's seat has its abbey by it, and a lane
  // from the abbey's gate to the village.
  let abbey=null;
