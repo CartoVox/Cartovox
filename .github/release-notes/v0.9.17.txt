@@ -3626,6 +3626,11 @@ This note grows as the work lands.
   the summary once instead of twice.
 - Opening a world spends less time preparing the Campaign tab's starter
   campaigns.
+- A Full world now needs about 1.3 GB less memory at its busiest (about 4.8
+  GB instead of 6.1 GB on the reference Mac) and builds a few seconds
+  sooner; a Quick world needs about 450 MB less (under 2 GB instead of 2.4
+  GB), and Low memory Quick about 1.5 GB. The worlds they build are exactly
+  the same.
 
 ## Saving, updating and the Library
 
