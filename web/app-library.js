@@ -9,6 +9,9 @@
     // The Library shell's words in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // The Full tier's grid (world/generation_quality.py): a world this fine
+    // or finer is a large one to open.
+    const LARGE_WORLD_CELLS = 1440 * 720;
     function create(environment) {
       const { Formatting, actions, elements, services, state } = environment;
 
@@ -171,7 +174,13 @@
         // command palette, a rebuilt draft) still dim the dashboard.
         const control = options.control || null;
         const openingNavigationRevision = state.primaryNavigationRevision || 0;
-        const name = state.savedWorlds.find(world => world.id === worldId)?.name;
+        const listed = state.savedWorlds.find(world => world.id === worldId);
+        const name = listed?.name;
+        // Only a world of the Full grid or finer is called large while it
+        // opens: a Sketch world slow on a cold start was told it was a large
+        // world (fresh-eyes walk, Delta V16).
+        const grid = listed?.manifest?.resolved_config || {};
+        const large = Number(grid.width) * Number(grid.height) >= LARGE_WORLD_CELLS;
         let opened = false;
         return actions.trackWork(async () => {
           try {
@@ -328,7 +337,9 @@
           region: elements.worldDashboard,
           notice: {
             title: name ? t('Still opening {name}', { name }) : t('Still opening this world'),
-            detail: t('A large world has many panels to fill. It is opening; nothing else is needed.'),
+            detail: large
+              ? t('A large world has many panels to fill. It is opening; nothing else is needed.')
+              : t('Its panels are still filling. It is opening; nothing else is needed.'),
           },
         });
       }
