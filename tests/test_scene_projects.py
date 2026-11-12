@@ -147,3 +147,20 @@ def test_a_standalone_scene_may_show_the_furniture_a_flat_scene_carries():
     assert 'compass' not in scenes.LAYERS
     with pytest.raises(ValueError, match='Standalone scenes'):
         scenes.require_local({'layers': ['scene', 'legend'], 'appearance': local})
+
+
+def test_listing_scenes_waits_on_no_save_unless_an_import_needs_recovering(library, monkeypatch):
+    # Recovery takes the library's write lock, which queues behind every save
+    # of every document; a hotspots read beside a long Compendium save
+    # answered 409. Listing only recovers when an import left a staging folder.
+    from world import scene_tree, world_scene_import
+    scene = scenes.create('Listed')
+    called = []
+    monkeypatch.setattr(scene_tree, 'recover', lambda folder: called.append('tree'))
+    monkeypatch.setattr(world_scene_import, 'recover', lambda folder: called.append('world'))
+    assert [row['id'] for row in scenes.listing()['scenes']] == [scene['id']]
+    assert called == []
+    (scenes.root() / '.tree-import-interrupted').mkdir()
+    (scenes.root() / (world_scene_import.PREFIX + 'interrupted')).mkdir()
+    scenes.listing()
+    assert called == ['tree', 'world']

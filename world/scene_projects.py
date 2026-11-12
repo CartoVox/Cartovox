@@ -108,9 +108,17 @@ def saved_state(folder):
 
 def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
     from .scene_tree import recover
-    recover(root())
-    from .world_scene_import import recover as recover_world
-    recover_world(root())
+    from .world_scene_import import PREFIX, recover as recover_world
+    # Recovery takes the library's write lock, which waits behind any save
+    # of any document; a read that took it whenever it listed scenes failed
+    # as "busy" beside a long Compendium save. Only an interrupted import
+    # leaves a staging folder behind, so only then is there anything to
+    # recover (one that is running now holds the lock and is not ours).
+    folder = root()
+    if folder.is_dir() and any(folder.glob('.tree-import-*')):
+        recover(folder)
+    if folder.is_dir() and any(folder.glob(PREFIX + '*')):
+        recover_world(folder)
     result = {'scenes': [], 'trash': [], 'damaged': []}
     for category, parent in (('scenes', root()), ('trash', root() / '.trash')):
         for folder in sorted(parent.glob('scene_*')):
