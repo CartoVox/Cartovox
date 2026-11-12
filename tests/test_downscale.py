@@ -284,7 +284,7 @@ class ErosionTests(unittest.TestCase):
 class ContractTests(unittest.TestCase):
     def test_only_the_declared_scales_are_accepted(self):
         fields = fields_for(ramp_world())
-        for bad in (0, 1, 3, 5, 16, -2):
+        for bad in (0, 1, 3, 5, 32, -2):
             with self.assertRaises(ValueError, msg=str(bad)):
                 ds.downscale_window(fields, bounds=(30.0, 10.0, -40.0, -10.0),
                                     scale=bad, seed=1)

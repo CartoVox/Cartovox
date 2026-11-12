@@ -2,6 +2,7 @@
 lie, and the route that draws them (web/map-sharpen.js,
 world/sharpen_window.py, GET …/downscale/sharpen)."""
 
+import io
 import json
 from pathlib import Path
 import shutil
@@ -111,7 +112,7 @@ def test_a_tile_is_half_to_one_screen_wide_and_drawn_at_the_screens_pixels():
           sketch: sharpen.tileCells(2, { width: 360, height: 180 }),
         }));
     """)
-    assert result["scales"] == [2, 2, 2, 4, 4, 8, 8]
+    assert result["scales"] == [2, 2, 2, 4, 4, 8, 16]
     assert 640 <= result["low"] and result["high"] < 1280, result
     assert result["pixels"] == [512, 1024, 2048, 2048, 256]
     assert result["sketch"] == 64

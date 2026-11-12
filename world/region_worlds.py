@@ -983,8 +983,8 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
     bounds = ds.clamp_bounds(float(pl.max()), float(pl.min()),
                              lon + float(east_of.min()), lon + float(east_of.max()))
     across = max((bounds[0] - bounds[1]) / lat_step, (bounds[3] - bounds[2]) / lon_step, 1.0)
-    scale = max(ds.ALLOWED_SCALES)
-    while scale > min(ds.ALLOWED_SCALES) and across * scale > pixels * PREVIEW_CELLS_PER_PIXEL:
+    scale = max(ds.HD_SCALES)
+    while scale > min(ds.HD_SCALES) and across * scale > pixels * PREVIEW_CELLS_PER_PIXEL:
         scale //= 2
     scale = ds.fit_scale(bounds, scale, height, width)
     sea = float(getattr(cfg, "sea_level_m", 0.0))

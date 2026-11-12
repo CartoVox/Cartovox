@@ -125,8 +125,12 @@ import numpy as np
 SCHEMA_VERSION = 26
 
 #: Refinement factors an author may ask for. Beyond eight the generated
-#: component dominates what the simulation contributed.
-ALLOWED_SCALES = (2, 4, 8)
+#: component dominates what the simulation contributed: sixteen is asked
+#: for only by the World map zoomed past eight (web/map-sharpen.js), where
+#: the alternative is the eighth's cells magnified.
+ALLOWED_SCALES = (2, 4, 8, 16)
+#: The refinements an HD region and a region world's preview draw.
+HD_SCALES = (2, 4, 8)
 
 #: Extra coarse cells carried around the requested window so that depression
 #: filling and flow routing never see the edge from inside the region asked

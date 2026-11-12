@@ -61,7 +61,9 @@
   // web/map-extras.js REAL_DETAIL_CELL_PX: a cell this many screen pixels
   // wide reads as a block.
   const CELL_PX = 5;
-  const SCALES = [2, 4, 8];
+  // world/downscale.py ALLOWED_SCALES: past 8x the World map keeps
+  // refining, to 16x, rather than magnify 8x's cells.
+  const SCALES = [2, 4, 8, 16];
   // Fine cells along a tile's side. A refinement is chosen when a fine cell
   // is 2.5 to 5 screen pixels (wantedScale), so a tile is 640 to 1,280
   // pixels on screen: a view needs four to twelve of them.
@@ -130,9 +132,10 @@
   const PROBES = 9;
 
   /* The refinement a view wants: 2x once a cell is five pixels, 4x at ten,
-     8x at twenty (web/map-extras.js wantedScale). */
+     8x at twenty (web/map-extras.js wantedScale), 16x at forty: a fine
+     cell is 2.5 to 5 screen pixels, until 16x's grow past that. */
   function wantedScale(cellPixels) {
-    return cellPixels >= 20 ? 8 : cellPixels >= 10 ? 4 : 2;
+    return cellPixels >= 40 ? 16 : cellPixels >= 20 ? 8 : cellPixels >= 10 ? 4 : 2;
   }
 
   /* Saved cells along a tile's side at `scale` on a grid of `size`: a
