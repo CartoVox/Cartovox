@@ -781,6 +781,45 @@ ${authoredLoreMarkdown(['faith'], 'Your faiths')}
   `;
 }
 
+/* The coins each realm strikes (world/coinage.py, GET coinage), read once
+   for the world as it is saved and drawn when they arrive, as the vault's
+   Trade page lists them (world/codex.py _write_trade). */
+const CODEX_COIN_REALMS = 24;
+const coinCache = { world: null, worldData: null, rows: null, pending: null };
+
+function realmCoins() {
+  const world = state.activeWorldId;
+  if (!world || typeof request !== 'function') return null;
+  if (coinCache.world === world && coinCache.worldData === state.activeWorldData) return coinCache.rows;
+  if (coinCache.pending && coinCache.world === world) return coinCache.rows;
+  Object.assign(coinCache, { world, worldData: state.activeWorldData, rows: coinCache.world === world ? coinCache.rows : null });
+  const job = request(`/api/worlds/${encodeURIComponent(world)}/coinage?limit=${CODEX_COIN_REALMS}`)
+    .then(response => (response.ok ? response.json() : null))
+    .then(body => {
+      if (coinCache.world !== world) return;
+      coinCache.rows = Array.isArray(body?.realms) ? body.realms : [];
+      if (state.activeWorldId === world && state.activeCodexView === 'trade') renderActiveCodexView();
+    })
+    .catch(() => { if (coinCache.world === world) coinCache.rows = []; })
+    .finally(() => { if (coinCache.pending === job) coinCache.pending = null; });
+  coinCache.pending = job;
+  return coinCache.rows;
+}
+
+function coinsHtml(rows) {
+  if (!rows?.length) return '';
+  const items = rows.filter(row => (row.coins || []).length).map(row => {
+    const coins = row.coins;
+    const said = coins.map((coin, index) => {
+      const next = coins[index + 1];
+      const worth = coin.of_next && next ? `, ${coin.of_next} ${next.name}` : '';
+      return `${escapeHtml(coin.name)} (${escapeHtml(uiText(coin.metal))}${escapeHtml(worth)})`;
+    }).join(' · ');
+    return `<li><strong>${escapeHtml(row.realm?.name || '')}</strong>: ${said}</li>`;
+  });
+  return items.length ? `<p><strong>${escapeHtml(uiText('Coins'))}</strong></p><ul class="codex-coins">${items.join('')}</ul>` : '';
+}
+
 function generateTradeMarkdown(lore) {
   const t = lore.trade || {};
   const currency = loreFieldValue(t, 'currency_system');
@@ -792,6 +831,8 @@ function generateTradeMarkdown(lore) {
 ${currency
     ? kv([[uiText('Currency'), currency]])
     : authorPrompt("What medium of exchange fits this world's connections and goods?")}
+
+${coinsHtml(realmCoins())}
 
 ${(lore.markets || []).length ? `## ${uiText('Suggested market prices')}
 

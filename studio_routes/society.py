@@ -174,6 +174,10 @@ def get_coinage(_world_id: str, world_dir: str, query: Query,
         summary, lore = _world(world_dir)
         realm = (query_value(query, "realm", "") or "").strip()
         ids = [realm] if realm else [str(row.get("id")) for row in lore.get("realms") or [] if row.get("id")]
+        # The Compendium's Trade page asks for the first realms only, as the vault's lists them.
+        limit = str(query_value(query, "limit", "") or "")
+        if limit.isdigit() and int(limit) > 0:
+            ids = ids[:int(limit)]
         from world.ui_text import sidecars
         return JsonResponse(sidecars({"realms": [coinage(world_dir, rid, summary=summary, lore=lore) for rid in ids]}))
     except (OSError, LookupError, ValueError, KeyError) as exc:
