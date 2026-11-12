@@ -897,6 +897,15 @@
                   t('finished in {time}', { time: formatDuration(elapsed) });
               }
               elements.btnViewGeneratedWorld?.classList?.remove('hidden');
+              /* The last picture's caption said the maps and story were
+                 "still being written" under "World ready" (fresh-eyes walk,
+                 Delta V16): once the build ends it is the finished map. */
+              if (!node('generation-preview')?.classList?.contains('hidden')) {
+                const tag = node('generation-preview-tag');
+                if (tag) tag.textContent = t('Finished');
+                const note = node('generation-preview-note');
+                if (note) note.textContent = t('The world is built. Open the map to see every layer.');
+              }
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               keepLogAtEnd(followingLog);
 

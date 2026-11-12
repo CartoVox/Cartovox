@@ -194,6 +194,7 @@
           <select name="good_deposits" multiple size="5">${chosen(kinds, good?.deposits)}</select></label>
         <label class="deposit-edit-field"><span>${escapeHtml(t('Towns near these species yield it'))}</span>
           <select name="good_species" multiple size="5">${chosen(species, good?.species)}</select></label>
+        <p class="side-note">${escapeHtml(t('Ctrl-click (Cmd-click on a Mac) to choose several in a list.'))}</p>
         <p class="side-note">${escapeHtml(t('Markets carry it wherever a town works such a deposit or lives near such a species, and price it along their routes like any other good.'))}</p>
         <div class="deposit-card-actions">
           <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('Save'))}</button>
@@ -207,11 +208,18 @@
         const values = new FormData(formNode);
         const name = String(values.get('good_name') || '').trim();
         if (!name) { say(t('Give the good a name')); return; }
+        const deposits = values.getAll('good_deposits').map(String);
+        const yielders = values.getAll('good_species').map(String);
+        /* A good nothing yields sells nowhere: saying only "saved" left a
+           newcomer looking for it in the markets (fresh-eyes walk, Delta V16). */
+        const done = deposits.length || yielders.length
+          ? t('{name} is one of your market goods now.', { name })
+          : t('{name} is saved, but no market sells it until a deposit kind or a species yields it.', { name });
         void send({ action: 'good', good: {
           ...(good ? { id: good.id } : {}), name, group: values.get('good_group'),
           unit: String(values.get('good_unit') || '').trim(), price: Number(values.get('good_price')),
-          deposits: values.getAll('good_deposits').map(String), species: values.getAll('good_species').map(String),
-        } }, t('Good {name} kept.', { name })).then(answer => { if (answer) context.closeCard?.(); });
+          deposits, species: yielders,
+        } }, done).then(answer => { if (answer) context.closeCard?.(); });
       });
       formNode.querySelector('input[name="good_name"]')?.focus?.();
     }
@@ -225,7 +233,7 @@
         if (!name) { say(t('Give the kind a name')); return; }
         const made = await send({ action: 'kind', kind: {
           name, group: values.get('kind_group'), shape: values.get('kind_shape'), good: values.get('kind_good') || null,
-        } }, t('Kind {name} kept.', { name }));
+        } }, t('{name} is a deposit kind of your own now.', { name }));
         if (!made) return;
         mineral = made.id;
       }

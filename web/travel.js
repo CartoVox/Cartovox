@@ -1697,7 +1697,20 @@
     }, value);
 
     function daysText(days) {
-      return t('{days} days', { days: (Math.round((Number(days) || 0) * 10) / 10).toLocaleString() });
+      const value = Math.round((Number(days) || 0) * 10) / 10;
+      return value === 1 ? t('1 day') : t('{days} days', { days: value.toLocaleString() });
+    }
+
+    /* An itinerary's days and borders in words: "1 days resting · 0 realm
+       borders" read as a template (fresh-eyes walk, Delta V16). */
+    function itineraryFacts(result) {
+      const borders = Number(result.border_crossings) || 0;
+      return [
+        t('{days} on the move', { days: daysText(result.moving_days) }),
+        Number(result.rest_days) > 0 ? t('{days} resting', { days: daysText(result.rest_days) }) : '',
+        borders === 0 ? t('No realm borders') : borders === 1 ? t('1 realm border')
+          : t('{count} realm borders', { count: borders }),
+      ].filter(Boolean).join(' · ');
     }
 
     /* A journey on a region world's region (world/region_travel.py): hours
@@ -1819,8 +1832,7 @@
           <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: result.travel_days.toLocaleString() }))}</strong></article>
           <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
         </div>
-        <p class="travel-key-facts">${escapeHtml(t('{moving} days on the move · {resting} days resting · {borders} realm borders', {
-          moving: result.moving_days, resting: result.rest_days, borders: result.border_crossings }))}</p>
+        <p class="travel-key-facts">${escapeHtml(itineraryFacts(result))}</p>
         <p class="travel-estimate-note">${escapeHtml(t('Each leg is solved as its own journey and sets out the day the last rest ends. Explore departure weather for conditions along the way.'))}</p>`;
       if (el.overview) el.overview.hidden = false;
       desk?.shown();
@@ -2059,7 +2071,13 @@
         else renderTravelRoute(result);
         if (el.note) el.note.textContent = '';
       } catch (error) {
-        if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) el.note.textContent = error.message;
+        if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) {
+          el.note.textContent = error.message;
+          /* The note sits under the town tools: with stops open it was
+             below the fold, and a failed journey looked like nothing
+             happening (fresh-eyes walk, Delta V16). */
+          el.note.scrollIntoView?.({ block: 'nearest' });
+        }
       } finally {
         if (version === solveVersion) {
           solving = false;

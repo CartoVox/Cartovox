@@ -959,7 +959,9 @@
             const empty = doc.createElement('div');
             empty.className = 'empty-state';
             const note = doc.createElement('p');
-            note.textContent = t('No render bundles for this world yet.');
+            // Scene Studio lists a scene's own bundles, not a world's.
+            note.textContent = context.sceneOnly ? t('No render bundles for this scene yet.')
+              : t('No render bundles for this world yet.');
             empty.appendChild(note);
             host.appendChild(empty);
           }
@@ -1107,6 +1109,9 @@
         renderControls();
       }
 
+      //: The tasks whose changes the composed preview shows.
+      const PREVIEW_TASKS = new Set(['look', 'layers', 'export']);
+
       function selectTask(name, focus = false) {
         const panel = doc.getElementById?.('render-studio');
         const tabs = panel?.querySelectorAll?.('[data-render-task]');
@@ -1119,6 +1124,19 @@
         }
         for (const view of panel.querySelectorAll('[data-render-task-view]')) {
           view.hidden = view.dataset.renderTaskView !== name;
+        }
+        /* The preview goes with the tabs whose changes it shows: kept under
+           Export, a colour or a coast style changed under Layers painted a
+           picture nobody could see (fresh-eyes walk, Delta V16). */
+        const preview = doc.getElementById?.('render-preview-img');
+        const home = panel.querySelector(`[data-render-task-view="${name}"]`);
+        // Only from one task's top to another's: the larger preview and an
+        // art direction being tried keep the picture they show.
+        if (preview && home && PREVIEW_TASKS.has(name) && preview.parentElement !== home
+            && preview.parentElement?.matches?.('[data-render-task-view]')) {
+          const canvas = doc.getElementById?.('render-preview-live');
+          home.prepend(preview);
+          if (canvas) preview.after(canvas);
         }
       }
 
