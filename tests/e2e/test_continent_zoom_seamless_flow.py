@@ -89,3 +89,102 @@ def test_continent_and_region_maps_zoom_deep_covered_and_at_screen_pixels(atlas_
         _zoom_deep(page, info, "region-tile")
     finally:
         shutil.rmtree(world_dir / "regions" / rid, ignore_errors=True)
+
+
+# The World map centred on a place (degrees) at a zoom.
+CENTRE_WORLD = """([lat, lon, zoom]) => {
+  const image = document.getElementById('active-map-img');
+  const stage = document.getElementById('map-container');
+  const plate = AtlasMapGeometry.geoRectInLayout(image, null);
+  const at = AtlasMapGeometry.latLonToFraction(lat, lon);
+  const x = plate.left + at.x * plate.width, y = plate.top + at.y * plate.height;
+  state.mapZoom = zoom;
+  state.mapPan = { x: -(x - stage.clientWidth / 2) * zoom, y: -(y - stage.clientHeight / 2) * zoom };
+  updateMapTransform();
+}"""
+
+# Screen pixels across one of the World map's own cells.
+WORLD_CELL_PX = """() => {
+  const image = document.getElementById('active-map-img');
+  const columns = currentMapView().resolution.simulation_dimensions.width;
+  return AtlasMapGeometry.geoRectInLayout(image, null).width * state.mapZoom / columns;
+}"""
+
+# A steady wheel zoom on the continent's canvas, one event a frame.
+WHEEL_ON_MAP = """(direction) => {
+  const canvas = document.getElementById('continent-canvas');
+  const box = canvas.getBoundingClientRect();
+  let left = 40;
+  const tick = () => {
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 40 * direction, clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2, bubbles: true, cancelable: true }));
+    left -= 1;
+    if (left > 0) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}"""
+
+
+@pytest.mark.viewports('desktop', reason='one large screen is enough for the hand-off')
+def test_the_world_map_hands_over_in_its_projection_and_the_moving_map_holds_its_names(atlas_page):
+    from world import continent_generation as gen
+    from world import continents as cn
+    page = atlas_page.page
+    world_dir = _build_world()
+    rows = cn.analyse(str(world_dir))["continents"]
+    number = min(rows, key=lambda c: c["frames"]["standard"].frame.w
+                 * c["frames"]["standard"].frame.h)["number"]
+    if cn.continent_record(str(world_dir), number).get("status") != "generated":
+        gen.generate(str(world_dir), number, workers=1)
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    world_id = page.evaluate("() => state.activeWorldId")
+    info = page.evaluate("([id, n]) => fetch(`/api/worlds/${id}/continent-map?number=${n}`).then(r => r.json())",
+                         [world_id, number])
+
+    # Zoomed in on the World map over the continent, the continent's map
+    # takes over where the World map stops gaining detail there, laid
+    # into the World map's projection (nearer its places than unwarped),
+    # and a chip says which map shows.
+    page.evaluate(CENTRE_WORLD, [info["frame"]["lat0"], info["frame"]["lon0"], 2])
+    box = page.locator("#map-viewport").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    for _ in range(120):
+        page.mouse.wheel(0, -50)
+        page.evaluate(NEXT_FRAME)
+        if page.evaluate("() => AtlasContinentMaps.instance.isOpen()"):
+            break
+    page.wait_for_function("() => AtlasContinentMaps.instance.isOpen()", timeout=60_000)
+    # Not before the World map's sharpening stops gaining detail there: its
+    # cells at least the 16x refinement's 40 pixels.
+    assert page.evaluate(WORLD_CELL_PX) >= 40
+    page.wait_for_function(SETTLED, timeout=180_000)
+    chip = page.locator("#continent-handoff")
+    chip.wait_for(state="visible", timeout=30_000)
+    assert info["name"] in chip.inner_text()
+    stage = page.locator("#continent-stage")
+    shift, warp = stage.get_attribute("data-handoff-shift"), stage.get_attribute("data-handoff-warp")
+    if shift:
+        assert float(warp) < float(shift)
+
+    # Zooming, the names and lines ride on their own layer, moved with the
+    # map; at rest they are drawn on the map again.
+    page.evaluate(WHEEL_ON_MAP, -1)
+    page.wait_for_function("""() => { const over = document.getElementById('continent-over');
+      return !over.hidden && /matrix/.test(over.style.transform); }""", timeout=30_000)
+    page.wait_for_function(SETTLED, timeout=180_000)
+    assert page.locator("#continent-over").is_hidden()
+    assert stage.get_attribute("data-labels") == "ready"
+
+    # A still Planet is not drawn again.
+    if page.evaluate("() => Boolean(window.planetGlobe?.renderer && document.getElementById('globe-canvas')?.offsetParent)"):
+        page.wait_for_function("() => !window.planetGlobe.placeTarget", timeout=30_000)
+        page.evaluate("() => { window.__frames0 = window.planetGlobe.renderer.info.render.frame; }")
+        page.evaluate("() => new Promise(done => { let n = 30; const tick = () => (--n ? requestAnimationFrame(tick) : done()); requestAnimationFrame(tick); })")
+        assert page.evaluate("() => window.planetGlobe.renderer.info.render.frame") == page.evaluate("() => window.__frames0")
+
+    # The chip's way back: the World map again.
+    page.locator("#continent-handoff-back").click()
+    page.wait_for_function("() => !AtlasContinentMaps.instance.isOpen()", timeout=30_000)

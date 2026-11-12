@@ -128,15 +128,25 @@
      the map is at rest once it has not moved for this long. */
   const DETAIL_CELL_PX = 4;
   const DETAIL_SETTLE_MS = 700;
-  /* Taking over from the World map: once its own cells are this many
-     screen pixels across (past the finest ground Sharpen as I zoom makes,
-     web/map-sharpen.js, sharp to about three pixels a refined cell). The
+  /* Taking over from the World map where Sharpen as I zoom
+     (web/map-sharpen.js) stops gaining detail over a built continent: there
+     it draws the continent's own picture (world/sharpen_window.py), each
+     of the continent's cells with at most HANDOFF_CONTINENT_CELL_PX pixels
+     (its MAX_CELL_PX), so once a continent cell is that wide on screen the
+     World map only magnifies it, while the continent's own map goes on
+     drawing its ground at the pixels. That zoom depends on the continent's
+     cells and latitude (52 pixels a World cell on the sandbox's continent
+     of 6.65 km cells at 48 S); it is looked for from HANDOFF_CELL_PX, where
+     the 16x refinement starts, and taken at HANDOFF_LATEST_CELL_PX (where
+     the 32x one starts) if the continent's description has not come. The
      map fades in (and out on the way back) over this long,
      laid into the World map's projection, and eases into its own over
      HANDOFF_RELAX_MS; zoomed out this much past where it took over, the
      World map takes over again. The continent's description is read ahead
      from HANDOFF_AHEAD of the zoom, however the World map is zoomed. */
-  const HANDOFF_CELL_PX = 48;
+  const HANDOFF_CELL_PX = 40;
+  const HANDOFF_CONTINENT_CELL_PX = 8;
+  const HANDOFF_LATEST_CELL_PX = 80;
   const HANDOFF_FADE_MS = 220;
   const HANDOFF_RELAX_MS = 420;
   const HANDOFF_BACK = 1.15;
@@ -931,6 +941,12 @@
         <canvas class="continent-locator" id="continent-locator" hidden
                 aria-label="${escapeHtml(t('Where this map lies on the world: click to go there'))}"></canvas>
         <p class="continent-note" id="continent-note" role="status" aria-live="polite"></p>
+        <p class="continent-handoff" id="continent-handoff" hidden>
+          <span id="continent-handoff-text"></span>
+          <button type="button" class="continent-handoff-back" id="continent-handoff-back"
+                  title="${escapeHtml(t('Back to the World map'))}"
+                  aria-label="${escapeHtml(t('Back to the World map'))}">${escapeHtml(t('World map'))}</button>
+        </p>
         <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>`;
       const container = el('map-container');
       if (container?.parentElement === viewport) container.after(stage); else viewport.prepend(stage);
@@ -1427,6 +1443,11 @@
         setCompare(true, event.target.value);
       });
       stage.querySelector('#continent-swipe-close').addEventListener('click', () => setCompare(false));
+      // The hand-off's way back: the World map where this map is looking.
+      stage.querySelector('#continent-handoff-back').addEventListener('click', () => {
+        if (open?.handoff) returnToWorld();
+        else close();
+      });
       stage.querySelector('#continent-compare-toggle').addEventListener('click', () => setCompare(!open?.compare));
     }
 
@@ -1760,9 +1781,10 @@
       };
     }
 
-    /* Zoomed in on the World map past where its own ground stays sharp
-       (its cells HANDOFF_CELL_PX screen pixels across, beyond the finest
-       ground Sharpen as I zoom makes) over a continent whose map is built,
+    /* Zoomed in on the World map past where its own ground gains detail
+       (the continent's cells HANDOFF_CONTINENT_CELL_PX screen pixels
+       across, beyond the finest Sharpen as I zoom draws them) over a
+       continent whose map is built,
        the zoom carries on into that map: it takes over laid over the World
        map's view (handoffCamera), the World map's view on it, and fades in
        once its tiles there are drawn, so the zoom goes on into the
@@ -1780,7 +1802,16 @@
         if (open || handingOff) return;
         const cell = worldCellPx();
         if (cell >= HANDOFF_CELL_PX) {
-          continueFromWorld();
+          // The continent's cells on screen, from its description read
+          // ahead; without it, the latest zoom.
+          const body = readAheadMap?.world === appState().activeWorldId ? readAheadMap.body : null;
+          const scale = body ? handoffCamera(body)?.scale || 0 : 0;
+          if (scale >= HANDOFF_CONTINENT_CELL_PX || (!body && cell >= HANDOFF_LATEST_CELL_PX)) {
+            continueFromWorld();
+          } else {
+            readAhead();
+            warmAhead();
+          }
         } else if (cell >= HANDOFF_CELL_PX * HANDOFF_AHEAD) {
           // Nearing it: the continents, and the map under the middle, are
           // read now, so taking over waits for neither.
@@ -1802,7 +1833,7 @@
         if (open || handingOff || !el('tab-studio')?.classList.contains('active')) return;
         const cell = worldCellPx();
         if (cell >= HANDOFF_CELL_PX * HANDOFF_AHEAD) readAhead();
-        if (cell >= HANDOFF_CELL_PX * HANDOFF_WARM && cell < HANDOFF_CELL_PX) warmAhead();
+        if (cell >= HANDOFF_CELL_PX * HANDOFF_WARM) warmAhead();
       });
     }
 
@@ -1822,7 +1853,9 @@
       const now = handoffCamera(body);
       const cell = worldCellPx();
       if (!now || !(cell > 0)) return;
-      const scale = Math.min(body.base_pixels_per_cell * 2 ** body.max_level, now.scale * HANDOFF_CELL_PX / cell);
+      // The scale it will take over at: its cells HANDOFF_CONTINENT_CELL_PX wide.
+      const scale = Math.min(body.base_pixels_per_cell * 2 ** body.max_level,
+        Math.max(now.scale, HANDOFF_CONTINENT_CELL_PX));
       const level = levelFor(body, scale, win.devicePixelRatio || 1);
       const box = el('map-viewport')?.getBoundingClientRect();
       if (!box) return;
@@ -1887,9 +1920,14 @@
       const row = continentUnderWorld();
       const describe = row ? `continent-map?number=${row.number}` : null;
       if (!describe || (readAheadMap?.world === worldId && readAheadMap.describe === describe)) return;
-      readAheadMap = { world: worldId, describe,
-        read: getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
-          .then(({ ok, body }) => (ok ? body : null), () => null) };
+      const entry = { world: worldId, describe, body: null };
+      entry.read = getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
+        .then(({ ok, body }) => (ok ? body : null), () => null)
+        .then(body => {
+          entry.body = body;
+          return body;
+        });
+      readAheadMap = entry;
     }
 
     async function continueFromWorld() {
@@ -1981,6 +2019,7 @@
         }
         stage.style.opacity = '';
         const fade = stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
+        showHandoffChip();
         if (!sheet || !warp) return;
         const relax = () => {
           if (open !== opened) return;
@@ -2042,6 +2081,20 @@
       return { matrix, residual, unwarped };
     }
 
+    /* The hand-off's chip: which map shows, and the way back. */
+    function showHandoffChip() {
+      const chip = el('continent-handoff');
+      if (!chip || !open?.handoff) return;
+      el('continent-handoff-text').textContent = t('Showing the {name} continent map', { name: open.info.name || '' });
+      chip.hidden = false;
+      placeNote();
+    }
+
+    function hideHandoffChip() {
+      const chip = el('continent-handoff');
+      if (chip) chip.hidden = true;
+    }
+
     /* Zoomed out past where the map took over: the World map again, at the
        zoom it gave over at, its middle where this map's was. */
     function returnToWorld() {
@@ -2064,6 +2117,7 @@
         win.updateMapTransform?.();
       }
       // The World map is in place under the map, which fades off it.
+      hideHandoffChip();
       el('continent-sheet')?.getAnimations?.().forEach(animation => animation.cancel());
       const closing = open;
       const fade = stage.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: HANDOFF_FADE_MS, easing: 'ease-in' });
@@ -2139,6 +2193,7 @@
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
       showDrawing(false);
       releaseOver();
+      hideHandoffChip();
       if (el('continent-sheet')) el('continent-sheet').style.transform = '';
       const wasHome = open.home;
       dropTiles(open);
@@ -3733,6 +3788,16 @@
     /* The status line stands above the World dock at the foot of the map:
        at the stage's foot it sat under the dock, so "Fine detail is
        coming…" and the budget's word were never seen. */
+    /* The hand-off's chip stands just above the note line, centred as it is. */
+    function placeHandoffChip(line, box) {
+      const chip = el('continent-handoff');
+      if (!chip || chip.hidden) return;
+      const bottom = parseFloat(line.style.bottom) || 8;
+      const lift = line.textContent ? line.getBoundingClientRect().height + 6 : 0;
+      chip.style.bottom = `${Math.round(bottom + lift)}px`;
+      chip.style.maxWidth = `${Math.max(160, Math.round(box.width - 32))}px`;
+    }
+
     function placeNote(box = stage?.getBoundingClientRect()) {
       const line = el('continent-note');
       if (!line || !box) return;
@@ -3742,6 +3807,7 @@
       line.style.bottom = `${Math.max(8, Math.round(box.bottom - top + 8))}px`;
       line.style.left = '';
       line.style.maxWidth = '';
+      placeHandoffChip(line, box);
       if (!line.textContent) return;
       // The key and scale hold the bottom-left corner and the zoom buttons
       // the right: the line keeps to the room between them in its row
