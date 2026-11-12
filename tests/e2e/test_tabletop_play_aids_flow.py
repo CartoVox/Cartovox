@@ -99,3 +99,49 @@ def test_drawings_pointer_notes_health_order_and_recap_reach_the_table(atlas_pag
     players.screenshot(path=str(tmp_path / 'tabletop-play-aids-players.png'))
     assert not errors and not player_errors
     players.close()
+
+
+def test_the_players_screen_is_held_and_moved_and_tokens_show_their_aura_and_height(atlas_page, tmp_path):
+    identifier = scenes.create('Bridge of crows')['id']
+    act(identifier, 'options', snap=False)
+    act(identifier, 'fog', op='all')
+    act(identifier, 'token', token=dict(name='Sir Brannoc', label='Brannoc', kind='party', visible=True, x=40, y=50,
+                                        aura=10, elevation=30, facing=90, initiative=15))
+    gm = open_table(atlas_page, identifier)
+    errors = []; gm.on('pageerror', lambda e: errors.append(str(e)))
+    players, player_errors = player_window(gm)
+
+    # The aura, the height badge and the facing show on the player window.
+    expect(players.locator('.tabletop-aura')).to_have_count(1, timeout=10000)
+    expect(players.locator('.tabletop-token-elevation')).to_contain_text('+30')
+    expect(players.locator('.tabletop-token-facing')).to_have_count(1)
+
+    # The turn marker stands under the token whose turn it is.
+    gm.get_by_role('button', name='Turns & dice', exact=True).click()
+    gm.locator('#tabletop-turn').click()
+    expect(players.locator('.tabletop-turn-marker')).to_have_count(1, timeout=10000)
+
+    # Holding the screen covers the player window with its caption, until released.
+    gm.get_by_role('button', name='Vision', exact=True).click()
+    gm.locator('#tabletop-hold-caption').fill('Back in five minutes')
+    gm.locator('#tabletop-hold').click()
+    expect(gm.locator('#tabletop-status')).to_have_text("The players' screen is held.")
+    expect(players.locator('#tabletop-player-hold')).to_be_visible(timeout=10000)
+    expect(players.locator('#tabletop-player-hold-caption')).to_have_text('Back in five minutes')
+    gm.locator('#tabletop-hold-release').click()
+    expect(players.locator('#tabletop-player-hold')).to_be_hidden(timeout=10000)
+
+    # Show players here moves the player window to the desk's view.
+    gm.locator('#tabletop-show-here').click()
+    expect(gm.locator('#tabletop-status')).to_have_text('The players now see what you see.')
+    fitted = table.read(identifier, player=True)['display']['view']['span']
+    gm.locator('#tabletop-zoom-in').click(); gm.locator('#tabletop-zoom-in').click()
+    before = players.locator('#tabletop-sheet').evaluate('el => el.style.transform')
+    gm.locator('#tabletop-status').evaluate("el => { el.textContent = ''; }")
+    gm.locator('#tabletop-show-here').click()
+    expect(gm.locator('#tabletop-status')).to_have_text('The players now see what you see.')
+    players.wait_for_function("t => document.getElementById('tabletop-sheet').style.transform !== t", arg=before, timeout=10000)
+    assert table.read(identifier, player=True)['display']['view']['span'] < fitted / 1.4
+    players.screenshot(path=str(tmp_path / 'tabletop-display-players.png'))
+    assert not errors and not player_errors
+    players.close()
