@@ -4956,14 +4956,14 @@
 
     // -- input -------------------------------------------------------------
 
-    /* The pointer's place in the world's degrees, in the readout under the
-       map key, as the World map says it. A continent or region map left
-       "Hover for coordinates" standing however the pointer moved. A disc
-       has no degrees, and a map shown in another projection is a sheet
-       read only by a click. */
+    /* The pointer's place in the readout under the map key, as the World
+       map says it: degrees, or on a disc its distance from the hub and its
+       bearing, as the cell card says. A continent, region or disc map left
+       "Hover for coordinates" standing however the pointer moved. A map
+       shown in another projection is a sheet read only by a click. */
     function showHoverPlace(event) {
       const readout = el('map-mouse-coords');
-      if (!readout || !open?.camera || open.info.disc || open.projection !== 'laea') return;
+      if (!readout || !open?.camera || open.projection !== 'laea') return;
       if (measurer?.isOn()) return;
       const rect = canvas.getBoundingClientRect();
       const { width, height } = size();
@@ -4974,7 +4974,11 @@
       const inside = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1;
       const place = inside ? laea()?.fromFraction(frame, fx, fy) : null;
       let text = t('Move onto the map');
-      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+      const disc = open.info.disc;
+      if (disc?.globe_radius_km && place && Number.isFinite(place.lat)) {
+        text = discPlane.inside(disc, place.lat, place.lon) ? discPlane.where(disc, place.lat, place.lon)
+          : t('The Edge');
+      } else if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const decimal = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
         const lat = Math.abs(place.lat).toFixed(1);
         const lon = Math.abs(place.lon).toFixed(1);
@@ -5029,7 +5033,7 @@
       canvas.addEventListener('pointercancel', () => { drag = null; });
       canvas.addEventListener('pointerleave', () => {
         const readout = el('map-mouse-coords');
-        if (readout && open && !open.info.disc) readout.textContent = t('Hover for coordinates');
+        if (readout && open) readout.textContent = t('Hover for coordinates');
       });
       canvas.addEventListener('wheel', event => {
         if (!open) return;
