@@ -105,9 +105,6 @@ KEEP_ENGLISH = {
 STAYS_ENGLISH = {
     ('web/campaign-table.js', 'option title', 'Held by'): 'a saved board card title; said where it is shown',
     ('web/campaign-table.js', 'option title', 'Operation'): 'a saved board card title; said where it is shown',
-    ('web/map-key-view.js', 'option title', '· Key'): "a saved map view's layer title",
-    ('web/regional-projects.js', 'option title', '· county'): "a new county map's saved name",
-    ('web/render-studio.js', 'option title', '· oblique'): "a saved map view's title",
     ('web/manuscript-read.js', 'textContent', 'Contents'): "the book's own print language, not the interface's",
     ('web/manuscript-read.js', 'matterPage()', 'Dramatis personae'): "the book's own print language, said by say()",
     ('web/manuscript-read.js', 'matterPage()', 'Glossary'): "the book's own print language, said by say()",
@@ -120,7 +117,6 @@ STAYS_ENGLISH = {
     ('web/manuscript-scenes.js', 'insertChapterFigure()', 'journey'): 'a figure kind',
     ('web/manuscript-scenes.js', 'insertChapterFigure()', 'calendar'): 'a figure kind',
     ('web/manuscript-scenes.js', 'insertChapterFigure()', 'weather'): 'a figure kind',
-    ('web/map-sharpen.js', 'hide()', 'failed'): "a status state (hide(state, reason))",
     ('web/tongues.js', 'soundField()', 'k t str sh r l n m'): 'example letters, not words',
     ('web/tongues.js', 'soundField()', 'a e i o ei'): 'example letters, not words',
     ('web/tongues.js', 'soundField()', 'CV CVC (C)V(N)'): 'an example syllable pattern',

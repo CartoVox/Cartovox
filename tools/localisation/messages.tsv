@@ -28472,3 +28472,5 @@ Coasts: {metres} m coastline break, {km} km shelf	Küsten: Küstenknick bei {met
 Great rivers: a river from {area} km² of drainage	Große Flüsse: ein Fluss ab {area} km² Einzugsgebiet	Grands fleuves : une rivière à partir de {area} km² de bassin	Grandes ríos: un río a partir de {area} km² de cuenca	Grandes rios: um rio a partir de {area} km² de bacia	Wielkie rzeki: rzeka od {area} km² zlewni
 set in your brief	in deinen Vorgaben festgelegt	défini dans votre brief	fijado en tu propuesta	definido na sua proposta	ustawione w twoich założeniach
 from your {label} words	aus deinen Worten zu {label}	d’après vos mots pour {label}	de tus palabras de {label}	das suas palavras de {label}	z twoich słów w polu {label}
+{map} · Key	{map} · Legende	{map} · légende	{map} · leyenda	{map} · legenda	{map} · legenda
+{name} · county	{name} · Grafschaft	{name} · comté	{name} · condado	{name} · condado	{name} · hrabstwo

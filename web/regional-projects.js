@@ -1149,7 +1149,8 @@ async function openCountyLens(project, lon, lat) {
     .sort((a, b) => kmTo(a) - kmTo(b))[0];
   try {
     await regionalProjectCommand({
-      action: 'create', title: town ? town.name : `${project.title} · county`,
+      // The author's to rename, so it is named in the language they read.
+      action: 'create', title: town ? town.name : t('{name} · county', { name: project.title }),
       lat, lon, radius_km: radius, view: project.view || 'relief', parent_project_id: project.id,
     }, { render: false, busy: { region: regionalProjectElements().map, working: 'Opening…' } });
     // Keep the parent visible while the child inherits it. Rendering a world
