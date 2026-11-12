@@ -766,6 +766,13 @@ This note grows as the work lands.
   from one great ocean plate to a few small ones, as Earth's do, while each
   continent's plate keeps its continent and the sea at its edge. Plate sizes
   vary as much as Earth's, and fewer coasts lie on a plate boundary.
+- The welcome's first page now shows the example world as the World map
+  draws it, with smooth edges between deserts, grassland and forest, shaded
+  ground, traced coastlines and rivers, so it stays sharp on Retina screens.
+  In Delta V15 it was a blocky picture of square cells. It also uses the
+  example world's current name, Bjornowold, and today's map of it, so the
+  places you click on the first page are the ones you get when you build the
+  example.
 
 ## Imported and drawn worlds
 
