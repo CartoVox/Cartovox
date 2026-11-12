@@ -681,6 +681,14 @@ This note grows as the work lands.
   ("170 000 years", "-25 486 years" on the seasons chart), and after an
   orbit preset it names the spin lock by its menu choice ("Spins freely")
   instead of "none".
+- While a Deep Time cycle is simulating, the right-hand pane no longer
+  offers Continue drawing or to simulate the journey; it says the cycle is
+  running and that you can draw again when it finishes.
+- In Describe and in placed areas, "volcanic" now means volcanic ground
+  (volcanoes and volcanic islands, raised and rough) and no longer always
+  becomes the Firelands, a place of power. Add fire or magic to the words
+  ("a volcanic land of fire", "magical volcanoes"), or say "firelands", to
+  get one.
 
 ## Imported and drawn worlds
 
@@ -1931,6 +1939,14 @@ This note grows as the work lands.
 - After an edit rebuilds the continent or region map you are looking at, the
   build dock no longer offers "Continent map ready · Open the map" for the
   map already on screen.
+- The "?" beside the map's resolution line now comes early in the Tab order,
+  where it stands at the map's top right, instead of being the last stop on
+  the page.
+- Messages such as "Export ready" now appear above the map's toolbar and
+  zoom buttons instead of covering the Tools button.
+- The Sky & planet window has one name everywhere: the World Tools button
+  (once "Day & night") and the World panel's figure (once "Against Earth")
+  are both called Sky & planet. Searching "day and night" still finds it.
 
 ## Writing, lore and history
 
@@ -2611,6 +2627,14 @@ This note grows as the work lands.
   sentence that names it. A page of your lore that is named only inside
   another page's secret is listed as "In a secret: …", so you know not to
   share it.
+- Typing [[ in the Manuscript now labels a province or county page
+  "Division" rather than "Divisions", and the kind beside each suggestion
+  appears in your language.
+- In German, French, Spanish, Portuguese and Polish, the Compendium's
+  featured realm now reads "capital …" in your language, and the names of
+  saved versions (such as "Initial generation") appear translated in Recent
+  changes and the World panel's revision history. Your saved lore itself
+  stays as written.
 
 ## Campaigns and the tabletop
 
@@ -3136,6 +3160,9 @@ This note grows as the work lands.
   title, and a realm's, town's or other place's page shows the pictures of
   the pages filed to it, after its own, each marked "From" the page it
   belongs to.
+- Scene maps opened inside CartoVox show a single "Back to the world" (or
+  "Back to the place") link; the extra World Library button is gone, since
+  the Library tab is already at the top of the window.
 
 ## The living world
 
@@ -3281,6 +3308,10 @@ This note grows as the work lands.
   direction, its closest approach walks the other way through the seasons,
   and the orbit's own slow turn shortens that walk instead of lengthening
   it. The Planet panel's gyroscope turns the same way.
+- The Weather panel's date line now says the moon and the season in plain
+  words: "half moon, growing" instead of "first quarter", and "the weather
+  of midwinter" or "weather between midwinter and spring" instead of "solved
+  season".
 
 ## Speed and memory
 
@@ -3773,6 +3804,9 @@ This note grows as the work lands.
   explain marks, Keep open, Create's ways to begin and the sea-depth key now
   read in your language from the moment the app opens, instead of staying in
   English until something redrew them.
+- At 1440 × 900 and other desktop sizes, a tutorial or tour card in a
+  bottom-left or top-left corner now stands beside the left-hand rail
+  instead of covering its Layout, Review, Settings and Help buttons.
 
 ## Known limits
 
