@@ -677,6 +677,10 @@ This note grows as the work lands.
   draws a small chart of how strong each hemisphere's summers are over the
   whole cycle of the seasons, marks the year you are building, and says in
   how many years each hemisphere's summers will be strongest.
+- The Planet panel writes long periods the way the rest of the app does
+  ("170 000 years", "-25 486 years" on the seasons chart), and after an
+  orbit preset it names the spin lock by its menu choice ("Spins freely")
+  instead of "none".
 
 ## Imported and drawn worlds
 
@@ -1029,6 +1033,14 @@ This note grows as the work lands.
   handouts and exports keep working with the deposits as the rock placed
   them, and the Deposits panel says what happened and how to mend it.
   Nothing overwrites the file until it is mended.
+- In the Deposits panel, saving a market good of your own now says it is one
+  of your market goods, or warns that no market sells it until a deposit
+  kind or a species yields it; the lists of deposits and species that yield
+  it say that Ctrl-click (Cmd-click on a Mac) picks several. The deposit
+  form's close button sits in its corner.
+- The cell inspector's "Map cell" heading stays on one line: Keep open now
+  ends the place name's row instead of squeezing between it and Report this
+  place.
 
 ## Render Studio
 
@@ -1207,6 +1219,11 @@ This note grows as the work lands.
   box no longer lingers by the Preview button after a preview finishes; and
   the object search box's hint is short enough to read whole ("Name or
   symbol").
+- Render Studio's preview now stays in sight under Look and Layers as well
+  as Export, so a colour, opacity or coast style changed under Layers shows
+  on the picture straight away.
+- The Symbol pack choice's hint names where packs are imported: Artwork ›
+  Draw and arrange › Custom art library › Your symbol packs.
 
 ## Maps and exports
 
@@ -1852,6 +1869,11 @@ This note grows as the work lands.
 - Zooming in on the World map now hands over to a built continent's map just
   where the World map stops getting any sharper there, and a small chip says
   "Showing the … continent map" with a World map button to go back.
+- The treasure map handout opens in the same kind of dialog as the game
+  engine pack, with its close button in the corner and the app's own
+  colours, instead of a plain white-framed box.
+- When a world finishes building, its last provisional picture is captioned
+  as finished instead of still saying the maps and story are being written.
 
 ## Writing, lore and history
 
@@ -2508,6 +2530,13 @@ This note grows as the work lands.
   character's culture from the world itself: a culture's name or its
   people's name (Hill Clans, Hillish) draws names in the tongue its realms
   speak, not only a culture written as a tongue or realm name.
+- Add several's Preview the pages is an ordinary button rather than a bar
+  across the whole form.
+- The name forge lists two realms and a count beside each tongue ("Dominion
+  of Jarloy, Herejarl and 27 more") instead of a trailing "…" that read as
+  cut off, and its switch for giving the world's people feminine, masculine
+  or neutral names stands with the choices instead of under twenty forged
+  names.
 
 ## Campaigns and the tabletop
 
@@ -2971,6 +3000,22 @@ This note grows as the work lands.
 - Quick NPC has a Form choice beside it. A quick NPC you keep as a character
   page gets the pronouns that go with its name, and a quick NPC never has a
   name the world already uses.
+- Before the first campaign, the starter campaigns show whole above the
+  empty map frame instead of being cut off inside it under a Fullscreen
+  button with nothing to enlarge.
+- An inn's card shows its sign's own name and meaning and its beds and
+  coinage in plain sight; they were folded behind an "i", leaving a stray
+  "·" after the inn's name.
+- A journey with stops reads "72 days on the move · 1 day resting · No realm
+  borders" rather than "1 days resting · 0 realm borders", and a journey
+  that cannot be solved scrolls its reason into view instead of leaving it
+  below the town tools.
+- With no rooms yet, the room key's downloads, New draws and room-number
+  switch wait for the first room. Scene Studio says "No render bundles for
+  this scene yet" rather than "for this world".
+- The city builder marks the size button matching the population (a fresh
+  blank city shows Market town chosen), and exporting a city as a 3D model
+  or GeoJSON no longer says it is "drawn in the Plan style".
 
 ## The living world
 
@@ -3573,6 +3618,8 @@ This note grows as the work lands.
   reason a rebuild gives for redoing the whole world now reads as one
   sentence in every language instead of starting mid-sentence with a
   capital.
+- Escape now closes Trade flows, which is shown beside the map; while it
+  stood open, Escape closed no tool panel at all.
 
 ## Known limits
 
