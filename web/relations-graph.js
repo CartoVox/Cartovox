@@ -192,7 +192,9 @@
       const edges = near ? every.filter(edge => near.has(edge.from) && near.has(edge.to)) : every;
       const tied = new Set(edges.flatMap(edge => [edge.from, edge.to]));
       if (focus) tied.add(focus);
-      const nodes = (data.nodes || []).filter(node => tied.has(node.id));
+      // Every realm is on the web, tied or not (world/relations_graph.py keeps
+      // them), so the first tie of a world without any can be drawn.
+      const nodes = (data.nodes || []).filter(node => tied.has(node.id) || (!near && node.group === 'realm'));
       const width = 900, height = Math.max(420, Math.min(900, 260 + nodes.length * 6));
       const sheet = {x: 0, y: 0, w: width, h: height};
       const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${nodes.length}`;
@@ -217,7 +219,7 @@
                   <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dx="${spot.dx}" dy="${spot.dy}" text-anchor="${spot.anchor}">${escapeHtml(node.name)}</text>
                   <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</title></g>`;
       }).join('');
-      const names = (data.nodes || []).filter(node => everyone.has(node.id))
+      const names = (data.nodes || []).filter(node => everyone.has(node.id) || node.group === 'realm')
         .sort((a, b) => String(a.name).localeCompare(String(b.name)));
       const focusControl = `<label data-i18n="Focus on">Focus on <select id="relations-focus" aria-label="Focus the web on one name" data-i18n-attrs="aria-label">
           <option value="" data-i18n="Everyone">Everyone</option>${names.map(node => `<option value="${escapeHtml(node.id)}"${node.id === focus ? ' selected' : ''}>${
