@@ -4977,7 +4977,12 @@
           const items = el('continent-export-items');
           if (items?.hidden) toggleExportMenu();
         },
-        offers: layerId => layerId === VECTOR_SHEET || Boolean(continentViewFor(layerId, open?.info)),
+        offers: layerId => {
+          if (layerId === VECTOR_SHEET) return true;
+          const target = continentViewFor(layerId, open?.info);
+          // A disc is drawn on its own plane only: no globe views.
+          return Boolean(target) && !(open?.info.disc && target.projection && target.projection !== 'laea');
+        },
       });
     }
 

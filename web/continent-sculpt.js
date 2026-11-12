@@ -661,9 +661,14 @@
         // A disc has no equator; its middle meridian is a line through the hub.
         const mirror = el('continent-sculpt-mirror');
         if (isDisc(open) && settings.mirror === 'equator') settings.mirror = 'off';
-        mirror.querySelector('option[value="equator"]').hidden = isDisc(open);
-        mirror.querySelector('option[value="meridian"]').textContent = isDisc(open)
-          ? t('Across a line through the hub') : t("Across the map's middle meridian");
+        const kind = isDisc(open) ? 'disc' : 'globe';
+        if (mirror.dataset.kind !== kind) {
+          const rows = [['off', t('No mirror')]];
+          if (kind === 'globe') rows.push(['equator', t('Across the equator')]);
+          rows.push(['meridian', kind === 'disc' ? t('Across a line through the hub') : t("Across the map's middle meridian")]);
+          mirror.innerHTML = rows.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join('');
+          mirror.dataset.kind = kind;
+        }
         mirror.value = settings.mirror;
         el('continent-sculpt-title').textContent = named.title;
         el('continent-sculpt-draw-legend').textContent = named.drawGroup;
