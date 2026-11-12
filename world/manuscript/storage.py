@@ -361,15 +361,37 @@ MAX_GOAL_DAYS = 400
 #: The most words an hour of the day keeps over a book's whole life.
 MAX_HOUR_WORDS = 100_000_000
 _DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+#: Every day of the week, Monday first (Python's ``date.weekday()``).
+ALL_WRITING_DAYS = (0, 1, 2, 3, 4, 5, 6)
+
+
+def clean_writing_days(value: Any) -> list[int] | None:
+    """The weekdays the author writes on, Monday 0 to Sunday 6, sorted;
+    None for a value that names none of them."""
+    if not isinstance(value, (list, tuple)):
+        return None
+    days = set()
+    for day in value:
+        try:
+            number = int(day)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= number <= 6:
+            days.add(number)
+    return sorted(days) or None
 
 
 def normalise_goals(value: Any) -> dict[str, Any]:
     """The book's daily word goal, its whole-book target and finish date,
-    the words written per calendar day, and the words written in each hour
-    of the day (0-23, the writer's own clock) since the book began."""
-    goals = {"daily_words": 0, "book_words": 0, "deadline": "", "log": {}, "hours": [0] * 24}
+    the weekdays the author writes on (a day off counts towards neither
+    the words a day still needed nor a broken streak), the words written
+    per calendar day, and the words written in each hour of the day (0-23,
+    the writer's own clock) since the book began."""
+    goals = {"daily_words": 0, "book_words": 0, "deadline": "", "writing_days": list(ALL_WRITING_DAYS),
+             "log": {}, "hours": [0] * 24}
     if not isinstance(value, Mapping):
         return goals
+    goals["writing_days"] = clean_writing_days(value.get("writing_days")) or list(ALL_WRITING_DAYS)
     try:
         goals["daily_words"] = max(0, min(MAX_GOAL_WORDS, int(value.get("daily_words") or 0)))
     except (TypeError, ValueError):

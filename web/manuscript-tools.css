@@ -100,6 +100,11 @@ body[data-manuscript-dim] .ProseMirror > :not(.ms-dim) { opacity: 1; }
    readout (its width is the share written), then thirty days of bars. */
 .manuscript-goal-book { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-1) var(--space-2); margin-top: var(--space-1); }
 .manuscript-goal-book label { display: grid; gap: var(--space-1); min-width: 0; }
+/* Writing days: seven small toggles, Monday first; they wrap rather than clip. */
+.manuscript-book-days { margin: 0; padding: 0; border: 0; min-width: 0; }
+.manuscript-book-days legend { padding: 0; margin-bottom: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
+.ms-writing-days { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.ms-writing-day { display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-xs); white-space: nowrap; }
 .manuscript-book-progress { --ms-book-share: 0%; }
 .manuscript-book-progress:not(:empty) { padding-bottom: var(--space-1); background: linear-gradient(var(--accent), var(--accent)) left bottom / var(--ms-book-share) 2px no-repeat, linear-gradient(var(--line), var(--line)) left bottom / 100% 2px no-repeat; }
 .manuscript-goal-history { display: grid; gap: var(--space-1); margin-top: var(--space-1); }

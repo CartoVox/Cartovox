@@ -79,21 +79,36 @@
      way Scrivener's and Dabble's project targets read: the words still to
      write, and how many a day that asks for from today (inclusive) to the
      finish date (inclusive). `target` falls back to the chapters' own
-     targets when the book has none. */
-  function bookPace({ words = 0, target = 0, deadline = '', today = '' } = {}) {
+     targets when the book has none. `writingDays` are the weekdays the
+     author writes on (Monday 0 to Sunday 6, as manuscript.json keeps
+     them); only those days share out the words left, as Dabble's days
+     off and Scrivener's writing days do. */
+  function bookPace({ words = 0, target = 0, deadline = '', today = '', writingDays = null } = {}) {
     const goal = Math.max(0, Number(target) || 0);
     const done = Math.max(0, Number(words) || 0);
     if (!goal) return null;
     const left = Math.max(0, goal - done);
     const share = Math.min(100, Math.round((done / goal) * 100));
-    const pace = { goal, done, left, share, days: null, perDay: null, late: false };
+    const pace = { goal, done, left, share, days: null, perDay: null, late: false, everyDay: true };
     if (!deadline || !today || !left) return pace;
     const start = Date.UTC(...today.split('-').map((part, index) => Number(part) - (index === 1 ? 1 : 0)));
     const end = Date.UTC(...deadline.split('-').map((part, index) => Number(part) - (index === 1 ? 1 : 0)));
-    const days = Math.round((end - start) / 86400000) + 1;
-    if (!Number.isFinite(days)) return pace;
-    if (days < 1) return { ...pace, late: true, days: 0 };
-    return { ...pace, days, perDay: Math.ceil(left / days) };
+    const span = Math.round((end - start) / 86400000) + 1;
+    if (!Number.isFinite(span)) return pace;
+    if (span < 1) return { ...pace, late: true, days: 0 };
+    const chosen = new Set((writingDays || []).map(Number).filter(day => day >= 0 && day <= 6));
+    if (!chosen.size || chosen.size === 7) return { ...pace, days: span, perDay: Math.ceil(left / span) };
+    let days = 0;
+    for (let step = 0; step < span; step += 1) {
+      if (chosen.has(weekdayOf(start + step * 86400000))) days += 1;
+    }
+    if (!days) return { ...pace, days: 0, everyDay: false, noDays: true };
+    return { ...pace, days, everyDay: false, perDay: Math.ceil(left / days) };
+  }
+
+  /* The weekday of a UTC midnight in milliseconds, Monday 0 to Sunday 6. */
+  function weekdayOf(time) {
+    return (new Date(time).getUTCDay() + 6) % 7;
   }
 
   /* The last `count` days of the goal log, oldest first, today last. */
@@ -1056,9 +1071,51 @@
       const command = { action: 'set_goal', book: book.id };
       if ('book_words' in fields) command.book_words = Math.max(0, Math.floor(Number(fields.book_words) || 0));
       if ('deadline' in fields) command.deadline = String(fields.deadline || '');
+      if ('writing_days' in fields) command.writing_days = fields.writing_days;
       const result = await runCommand(command);
       renderGoal();
       return result;
+    }
+
+    /* The weekdays the author writes on, one box each, Monday first and
+       named in the interface language. Unticking the last one is undone:
+       a book always has a day to be written on. */
+    function writingDays(current) {
+      const days = Array.isArray(current?.writing_days) ? current.writing_days.map(Number) : [];
+      return days.length ? days : [0, 1, 2, 3, 4, 5, 6];
+    }
+
+    function renderBookDays(book, current) {
+      const boxes = el(ids.bookDaysList);
+      if (!boxes) return;
+      const language = globalThis.AtlasInterfaceLanguage?.language?.() || 'en';
+      // The names are drawn again only when the interface language changes.
+      if (boxes.dataset?.language !== language) {
+        const names = new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' });
+        const long = new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' });
+        // 1 January 2024 was a Monday.
+        const markup = Array.from({ length: 7 }, (_, day) => {
+          const date = new Date(Date.UTC(2024, 0, 1 + day));
+          return `<label class="ms-writing-day" title="${escapeHtml(long.format(date))}"><input type="checkbox" data-writing-day="${day}"><span>${escapeHtml(names.format(date))}</span></label>`;
+        }).join('');
+        setHtml(boxes, markup);
+        if (boxes.dataset) boxes.dataset.language = language;
+      }
+      const chosen = new Set(writingDays(current));
+      for (const box of boxes.querySelectorAll?.('[data-writing-day]') || []) {
+        box.checked = chosen.has(Number(box.dataset.writingDay));
+        box.disabled = !book;
+      }
+    }
+
+    function onWritingDay(event) {
+      const box = event?.target;
+      const host = el(ids.bookDays);
+      if (!box?.dataset || !('writingDay' in box.dataset) || !host) return;
+      const days = [...host.querySelectorAll('[data-writing-day]')]
+        .filter(item => item.checked).map(item => Number(item.dataset.writingDay));
+      if (!days.length) { box.checked = true; return; }
+      setBookGoal({ writing_days: days });
     }
 
     function renderBookPace(book, current) {
@@ -1078,16 +1135,22 @@
         if (String(deadline.value ?? '') !== String(current.deadline || '')) deadline.value = current.deadline || '';
       }
       if (!line) return;
+      renderBookDays(book, current);
       const pace = book ? bookPace({
         words: Number(book.words || 0) + view.todayWritten,
         target: current.book_words || book.target_words, deadline: current.deadline, today: today(),
+        writingDays: writingDays(current),
       }) : null;
       if (!pace) { line.textContent = ''; return; }
       let text = t('{done} of {goal} words · {share}%', {
         done: pace.done.toLocaleString(), goal: pace.goal.toLocaleString(), share: pace.share });
       if (!pace.left) text += ` · ${t('target reached')}`;
       else if (pace.late) text += ` · ${t('the finish date has passed; {left} words to go', { left: pace.left.toLocaleString() })}`;
-      else if (pace.perDay) {
+      else if (pace.noDays) text += ` · ${t('no writing day is left before the finish date; {left} words to go', { left: pace.left.toLocaleString() })}`;
+      else if (pace.perDay && !pace.everyDay) {
+        text += ` · ${t('{perDay} words a writing day to finish in {days} writing days', {
+          perDay: pace.perDay.toLocaleString(), days: pace.days.toLocaleString() })}`;
+      } else if (pace.perDay) {
         text += ` · ${t('{perDay} words a day to finish in {days} days', {
           perDay: pace.perDay.toLocaleString(), days: pace.days.toLocaleString() })}`;
       }
@@ -1121,13 +1184,19 @@
       setHtml(host, markup);
     }
 
-    function streak(log, target) {
+    /* Days in a row the goal was met, back from today. A day off (a
+       weekday the author does not write on) neither breaks the run nor
+       adds to it, unless the goal was met on it anyway. */
+    function streak(log, target, daysOn = [0, 1, 2, 3, 4, 5, 6]) {
       let days = 0;
+      const on = new Set(daysOn);
       const date = new Date(deps.now ? deps.now() : Date.now());
       for (let step = 0; step < 400; step += 1) {
         const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
         const words = Number(log[key] || 0) + (step === 0 ? view.todayWritten : 0);
+        const dayOff = !on.has((date.getDay() + 6) % 7);
         if (words >= Math.max(1, target)) days += 1;
+        else if (dayOff) { /* a rest day: the run carries on past it */ }
         else if (step > 0 || words === 0) break;
         date.setDate(date.getDate() - 1);
       }
@@ -1146,7 +1215,7 @@
       if (!progress) return;
       if (!book) { progress.textContent = ''; return; }
       const done = Number((current.log || {})[today()] || 0) + view.todayWritten;
-      const run = streak(current.log || {}, current.daily_words);
+      const run = streak(current.log || {}, current.daily_words, writingDays(current));
       progress.textContent = current.daily_words
         ? t('{done} of {goal} words today', { done: done.toLocaleString(), goal: current.daily_words.toLocaleString() })
           + (run ? ` · ${t('{count}-day streak', { count: run })}` : '')
@@ -1331,6 +1400,7 @@
       listen(el(ids.goalWords), 'change', event => { setDailyGoal(event?.target?.value); });
       listen(el(ids.bookTarget), 'change', event => { setBookGoal({ book_words: event?.target?.value }); });
       listen(el(ids.bookDeadline), 'change', event => { setBookGoal({ deadline: event?.target?.value }); });
+      listen(el(ids.bookDays), 'change', onWritingDay);
       listen(el(ids.shortcutsOpen), 'click', () => { openShortcuts(); });
       listen(el(ids.shortcutsClose), 'click', () => { el(ids.shortcutsDialog)?.close?.(); });
       listen(document, 'keydown', onShortcut);

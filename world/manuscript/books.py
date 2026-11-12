@@ -858,13 +858,15 @@ def reply_to_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, t
 
 @locked_write
 def set_goal(world_dir: str, book: Any, daily_words: Any = None, *,
-             book_words: Any = None, deadline: Any = None) -> dict[str, Any]:
-    """The book's daily word target, whole-book target and finish date.
+             book_words: Any = None, deadline: Any = None,
+             writing_days: Any = None) -> dict[str, Any]:
+    """The book's daily word target, whole-book target, finish date and
+    the weekdays the author writes on.
 
     Only the values given change, so the Plan tab can save one field at a
     time. An empty deadline clears it.
     """
-    from .storage import _DATE_RE, normalise_goals
+    from .storage import _DATE_RE, clean_writing_days, normalise_goals
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
     goals = dict(manifest.get("goals") or {})
@@ -879,6 +881,11 @@ def set_goal(world_dir: str, book: Any, daily_words: Any = None, *,
         if deadline and not _DATE_RE.match(str(deadline)):
             raise ManuscriptError("The finish date must be YYYY-MM-DD")
         goals["deadline"] = str(deadline or "")
+    if writing_days is not None:
+        days = clean_writing_days(writing_days)
+        if days is None:
+            raise ManuscriptError("Choose at least one day of the week to write on")
+        goals["writing_days"] = days
     manifest["goals"] = normalise_goals(goals)
     _save_manifest(book_dir, manifest)
     return _book_summary(book_dir)
@@ -1337,7 +1344,8 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     elif action == "set_goal":
         result = {"book": set_goal(
             world_dir, book, command.get("daily_words"),
-            book_words=command.get("book_words"), deadline=command.get("deadline"))}
+            book_words=command.get("book_words"), deadline=command.get("deadline"),
+            writing_days=command.get("writing_days"))}
     elif action in ("add_idea", "set_idea", "delete_idea"):
         result = {"book": change_idea(world_dir, book, action, command.get("idea"), command.get("text"))}
     elif action == "log_words":

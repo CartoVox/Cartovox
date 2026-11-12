@@ -393,6 +393,8 @@
       goalProgress: 'manuscript-goal-progress',
       bookTarget: 'manuscript-book-target',
       bookDeadline: 'manuscript-book-deadline',
+      bookDays: 'manuscript-book-days',
+      bookDaysList: 'manuscript-book-days-list',
       bookProgress: 'manuscript-book-progress',
       goalHistory: 'manuscript-goal-history',
       focusToggle: 'manuscript-focus-toggle',
