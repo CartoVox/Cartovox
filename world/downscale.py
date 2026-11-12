@@ -123,7 +123,10 @@ import numpy as np
 #: (channel_wander.flat_courses ``waters``).
 #: 26: a relief plate's edge row and column are not darkened as coast.
 #: 27: a window beside a pole reports the rows up to it (``_pole_margins``).
-SCHEMA_VERSION = 27
+#: 28: neighbouring windows meet: the cut, the runoff, the rain's budget,
+#: the river threshold, the courses' hold and the lakes are read off the
+#: world round each cell, not off the window.
+SCHEMA_VERSION = 28
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -194,16 +197,45 @@ FLAT_GRAIN = 0.9
 FLAT_GRAIN_CELLS = 12
 FLAT_GRAIN_SALT = 0x5F1A7
 
-#: Most a channel cuts in one pass, as a multiple of the 99th-percentile cut.
+#: Most a channel cuts in one pass, as a multiple of the reference cut.
 INCISION_CEILING = 3.0
 
 #: Stream-power incision, dz = -K * A^m * S^n. The exponents are the standard
-#: detachment-limited pair; K is set per window from the relief so that total
-#: incision is a fixed share of the relief present rather than an absolute
-#: depth that would flatten a plain and barely scratch a range.
+#: detachment-limited pair; K is set from the relief round each cell so that
+#: total incision is a fixed share of the relief present rather than an
+#: absolute depth that would flatten a plain and barely scratch a range.
 STREAM_POWER_M = 0.5
 STREAM_POWER_N = 1.0
 EROSION_STRENGTH = 0.22
+
+#: The stream power, per metre of the relief round a cell, a pass cuts a
+#: channel by ``EROSION_STRENGTH / EROSION_PASSES`` of that relief at, by
+#: the fine cell's size in kilometres; and the share less each later pass's
+#: is. They are what each window's own 99th-percentile power was, per metre
+#: of its relief, on a Quick world's tiles at 2x to 32x (geometric means of
+#: eight windows each; docs/scientific-evidence/zoom-seamless-2026-11-11).
+#: Set by each window's own statistics, two neighbouring tiles cut the same
+#: ground by different amounts: their heights parted by tens of metres
+#: where they meet, and a small river ran out at the edge of one.
+EROSION_POWER_KM = (1.66, 3.33, 6.65, 13.3, 26.6)
+EROSION_POWER_PER_M = (0.45e-3, 0.48e-3, 0.61e-3, 0.81e-3, 0.96e-3)
+EROSION_PASS_DECAY = 0.94
+#: The relief round a cell is the height range (3rd to 97th percentile) of
+#: the world's land within this many fine cells of it, plus
+#: ``RELIEF_REACH_CELLS`` saved cells: about the ground a window at that
+#: refinement held, read off the saved grid wherever the window lies.
+RELIEF_REACH_FINE = 128
+RELIEF_REACH_CELLS = 8
+
+#: The rainfall a fine cell's runoff is reckoned against: the world's own,
+#: smoothed over this many saved cells (a Gaussian's sigma). A window's own
+#: mean set it before, and two neighbours' rivers differed by the ratio of
+#: their means.
+RUNOFF_REFERENCE_CELLS = 8.0
+#: The orographic rain moved about a window is put back over this many
+#: saved cells (a Gaussian's sigma), so each part of the window keeps the
+#: rain the world gives it; the window's whole total was put back before.
+RAIN_BUDGET_CELLS = 2.0
 
 
 def _rng(seed: int, lat0: float, lon0: float, scale: int):
@@ -416,10 +448,12 @@ def downscale_precipitation(coarse_precip: np.ndarray,
     coarse grid cannot see either, because at 26 km a mountain range is two
     cells wide and has no windward side.
 
-    Total water over the window is preserved: this moves rain from the lee to
-    the windward face rather than creating it. Without a wind field the
-    result is the coarse field resampled, which is the honest answer when
-    there is nothing to say about direction.
+    Water is preserved near where it fell: this moves rain from the lee to
+    the windward face rather than creating it, and puts it back over a few
+    saved cells (``RAIN_BUDGET_CELLS``), so the same ground gets the same
+    rain in every window that holds it. Without a wind field the result is
+    the coarse field resampled, which is the honest answer when there is
+    nothing to say about direction.
     """
     base = _bilinear(coarse_precip, scale)
     if wind_u is None or wind_v is None:
@@ -441,12 +475,21 @@ def downscale_precipitation(coarse_precip: np.ndarray,
     factor = np.clip(1.0 + ascent * OROGRAPHIC_GAIN_PER_M * 1000.0,
                      RAIN_SHADOW_MIN, OROGRAPHIC_MAX)
     out = base * factor
-    # Conserve the window's water budget: redistribute, never manufacture.
-    total_before = float(base.sum())
-    total_after = float(out.sum())
-    if total_after > 1e-9:
-        out *= total_before / total_after
-    return out
+    # Conserve the water budget round each saved cell: redistribute, never
+    # manufacture. Smoothed, so the correction draws no cell edges, and cut
+    # off at two and a half sigmas, so a window's edge reaches no further
+    # in than its margin.
+    import cv2
+    sigma = float(RAIN_BUDGET_CELLS)
+    size = 2 * int(math.ceil(2.5 * sigma)) + 1
+
+    def budget(field):
+        return cv2.GaussianBlur(_block_mean(field, scale).astype(np.float64), (size, size), sigma,
+                                borderType=cv2.BORDER_REFLECT)
+
+    before, after = budget(base), budget(out)
+    ratio = np.where(after > 1e-9, before / np.maximum(after, 1e-9), 1.0)
+    return out * _bilinear(ratio, scale)
 
 
 def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
@@ -612,11 +655,81 @@ def strahler_orders(receiver: np.ndarray, channels: np.ndarray,
             "orders": order.reshape(np.asarray(receiver).shape)}
 
 
+def runoff_reference(precip: np.ndarray, rows, columns, scale: int) -> np.ndarray:
+    """The rain a window's fine cells' runoff is reckoned against: the
+    world's annual rain (``precip``, the saved grid) smoothed over
+    RUNOFF_REFERENCE_CELLS saved cells, round the world east to west, at
+    the window's ``rows`` and ``columns`` (saved-grid indices), drawn
+    smoothly at ``scale``."""
+    import cv2
+
+    precip = np.asarray(precip, dtype=np.float64)
+    reach = int(math.ceil(4 * RUNOFF_REFERENCE_CELLS))
+    wrapped = np.pad(precip, ((0, 0), (reach, reach)), mode="wrap")
+    smooth = cv2.GaussianBlur(wrapped, (0, 0), float(RUNOFF_REFERENCE_CELLS),
+                              borderType=cv2.BORDER_REFLECT)[:, reach:-reach]
+    return _bilinear(smooth[np.ix_(np.asarray(rows), np.asarray(columns))], scale)
+
+
+def erosion_power(km_per_cell: float) -> float:
+    """The stream power per metre of relief a pass cuts at its base rate on
+    fine cells ``km_per_cell`` across (EROSION_POWER_PER_M), read between
+    the measured sizes on their logarithms and held at the ends."""
+    return float(np.exp(np.interp(math.log(max(float(km_per_cell), 1e-6)),
+                                  np.log(EROSION_POWER_KM), np.log(EROSION_POWER_PER_M))))
+
+
+def local_relief(elevation: np.ndarray, land: np.ndarray, rows: Tuple[int, int],
+                 columns: Tuple[int, int], scale: int) -> np.ndarray:
+    """The relief round each fine cell of a window of the saved grid
+    (``rows`` and ``columns``, first and one past last, the columns as the
+    window counts them, past either edge of the grid), at ``scale``.
+
+    The 3rd to 97th percentile range of the world's land within
+    RELIEF_REACH_FINE fine cells and RELIEF_REACH_CELLS saved cells, read
+    at points of a lattice on the world's cells and drawn smoothly between
+    them: every window that holds a cell gives it the same relief.
+    """
+    height, width = elevation.shape
+    reach = max(RELIEF_REACH_CELLS, int(round(RELIEF_REACH_FINE / scale)) + RELIEF_REACH_CELLS)
+    spacing = max(2, reach // 2)
+    row0, row1 = rows
+    col0, col1 = columns
+    anchor_rows = np.arange(math.floor(row0 / spacing) - 1, math.ceil(row1 / spacing) + 2)
+    anchor_cols = np.arange(math.floor(col0 / spacing) - 1, math.ceil(col1 / spacing) + 2)
+    elevation = np.asarray(elevation, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    anchors = np.zeros((anchor_rows.size, anchor_cols.size))
+    for a, anchor_row in enumerate(anchor_rows):
+        centre = anchor_row * spacing
+        span = np.arange(max(0, centre - reach), min(height, centre + reach + 1))
+        if span.size == 0:
+            continue
+        for b, anchor_col in enumerate(anchor_cols):
+            cols = np.arange(anchor_col * spacing - reach, anchor_col * spacing + reach + 1) % width
+            heights = elevation[np.ix_(span, cols)][land[np.ix_(span, cols)]]
+            if heights.size >= 4:
+                low, high = np.percentile(heights, [3, 97])
+                anchors[a, b] = high - low
+    fine_rows = (row1 - row0) * scale
+    fine_cols = (col1 - col0) * scale
+
+    def between(count, start, first):
+        at = (start + (np.arange(count) + 0.5) / scale - 0.5) / spacing - first
+        index = np.clip(np.floor(at).astype(int), 0, None)
+        return index, np.clip(at - index, 0.0, 1.0)
+
+    i, ty = between(fine_rows, row0, anchor_rows[0])
+    j, tx = between(fine_cols, col0, anchor_cols[0])
+    down = anchors[i] * (1 - ty)[:, None] + anchors[i + 1] * ty[:, None]
+    return down[:, j] * (1 - tx)[None, :] + down[:, j + 1] * tx[None, :]
+
+
 def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
           cell_area: np.ndarray, km_per_cell: float, *,
           passes: int = EROSION_PASSES,
           strength: float = EROSION_STRENGTH, turn=None,
-          rise=1e-3, hold=None) -> Dict[str, np.ndarray]:
+          rise=1e-3, hold=None, relief=None) -> Dict[str, np.ndarray]:
     """Cut valleys into generated terrain with stream-power incision.
 
     This is the step that turns noise into a landscape. Fractal relief has
@@ -634,6 +747,13 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     land) lowers the surface the water is routed over, not the ground: the
     most active channels run along the courses it holds and cut their
     valleys there.
+
+    ``relief`` is the relief round each cell (``local_relief``); without it
+    the patch's own. A channel is cut by its stream power over
+    ``erosion_power``, the power that cuts its share of that relief, and
+    never more than INCISION_CEILING times its share: a cut set by the
+    patch's own most active channels differed from one window to the next
+    over the same ground.
     """
     elevation = np.asarray(elevation, dtype=float).copy()
     land = np.asarray(land, dtype=bool)
@@ -645,12 +765,15 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
                 "accumulation": np.zeros(elevation.shape),
                 "receiver": np.full(elevation.shape, -1, dtype=np.int64)}
 
-    relief = float(np.percentile(elevation[land], 97)
-                   - np.percentile(elevation[land], 3))
+    if relief is None:
+        relief = float(np.percentile(elevation[land], 97)
+                       - np.percentile(elevation[land], 3))
+    relief = np.maximum(relief, 0.0)
+    reference = erosion_power(km_per_cell)
     filled = elevation
     accumulation = np.zeros(elevation.shape)
     receiver = np.full(elevation.shape, -1, dtype=np.int64)
-    for _ in range(int(passes)):
+    for step in range(int(passes)):
         routed = elevation if hold is None else elevation - hold(elevation, land)
         filled = fill_depressions(routed, drains, epsilon=rise, settled=True)
         flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0), turn=turn)
@@ -659,15 +782,16 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
         slope = _steepest_descent(filled, km_per_cell)
         power = (np.maximum(accumulation, 0.0) ** STREAM_POWER_M
                  * np.maximum(slope, 0.0) ** STREAM_POWER_N)
-        peak = float(np.percentile(power[land], 99)) if land.any() else 0.0
-        if peak <= 0.0:
+        if not np.any(power[land] > 0.0):
             break
-        # Normalised so one pass removes at most `strength`/passes of the
-        # window's relief from the most active channels.
-        # The few channels above the 99th percentile cut at most
-        # INCISION_CEILING times as much: unbounded, a trunk river crossing
-        # the window's steepest ground was cut kilometres below the sea.
-        incision = (np.minimum(power / peak, INCISION_CEILING) * relief
+        # A channel at the reference power removes `strength`/passes of the
+        # relief round it in one pass; each later pass's reference is a
+        # little less, as the cut ground's own most active channels were.
+        # The most active cut at most INCISION_CEILING times as much:
+        # unbounded, a trunk river crossing steep ground was cut kilometres
+        # below the sea.
+        share = power / (reference * EROSION_PASS_DECAY ** step * np.maximum(relief, 1.0))
+        incision = (np.minimum(share, INCISION_CEILING) * relief
                     * (strength / max(passes, 1)))
         elevation = np.where(land, elevation - np.clip(incision, 0.0, None),
                              elevation)
@@ -757,22 +881,30 @@ def _wandering(grid: "_WindowGrid", land: np.ndarray, seed: int):
 #: Depth of standing water, metres, on the filled ground of a world's lake
 #: before a window draws it as lake.
 LAKE_MIN_DEPTH_M = 0.5
-#: Share of a filled hollow that must lie in the world's lake cells for a
-#: window to draw it as that lake.
-LAKE_MIN_SHARE = 0.5
+#: How far past the world's lake cells a window's hollow holds water, in
+#: world cells (a Gaussian's sigma), and the level of the blurred cells its
+#: rounded shore is drawn at.
+LAKE_SHORE_CELLS = 0.5
+LAKE_SHORE_LEVEL = 0.15
 #: A window's lake colour.
 LAKE_RGB = np.array([86.0, 140.0, 186.0])
 
 
 def standing_lakes(coarse_lake, elevation: np.ndarray, filled: np.ndarray,
-                   land: np.ndarray, scale: int) -> np.ndarray:
-    """The world's lakes on a window's ground: the water the window's fill
-    stands in each hollow that lies mostly within the world's lake cells,
-    so the shore follows the window's own relief rather than the world's
-    cell edges. A hollow reaching far beyond the world's lake (a filled
-    plain round a small lake) holds water only where it lies within the
-    lake's cells, their outline rounded so no shore runs along a cell edge.
-    A window of a world without lakes has none.
+                   land: np.ndarray, scale: int, surface=None) -> np.ndarray:
+    """The world's lakes on a window's ground: the ground below each lake's
+    surface in and about the world's lake cells, so the shore follows the
+    window's own relief rather than the world's cell edges. Water stands
+    within LAKE_SHORE_CELLS of the lake's cells, their outline rounded so no
+    shore runs along a cell edge, wherever it joins the water over the
+    lake's own cells. A window of a world without lakes has none.
+
+    ``surface`` is the world's lake surface on its cells (its filled
+    hydrology surface, ``hydrology_filled_elevation_m``), read on to the
+    cells beside each lake; without it, the window's own fill (``filled``).
+    The window's fill spilled a hollow running past its edge out there, and
+    a lake stood on one side of a tile's edge and not the other: every
+    window reads the world's surface alike.
     """
     if coarse_lake is None:
         return np.zeros(elevation.shape, dtype=bool)
@@ -781,17 +913,23 @@ def standing_lakes(coarse_lake, elevation: np.ndarray, filled: np.ndarray,
     core = np.asarray(coarse_lake, dtype=float) > 0.5
     if not core.any():
         return np.zeros(elevation.shape, dtype=bool)
-    wet = land & (filled - elevation > LAKE_MIN_DEPTH_M)
-    count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=8)
     inside = _expand(core, scale).astype(bool)
-    size = np.bincount(labels.ravel(), minlength=count)
-    within = np.bincount(labels[wet & inside], minlength=count)
-    mostly = within >= LAKE_MIN_SHARE * np.maximum(size, 1)
-    mostly[0] = False
-    soft = cv2.GaussianBlur(inside.astype(np.float32), (0, 0), max(0.5 * scale, 0.5)) > 0.35
-    reaching = (within > 0) & ~mostly
-    reaching[0] = False
-    return wet & (mostly[labels] | (reaching[labels] & soft))
+    shore = cv2.GaussianBlur(inside.astype(np.float32), (0, 0), max(LAKE_SHORE_CELLS * scale, 0.5),
+                             borderType=cv2.BORDER_REPLICATE) > LAKE_SHORE_LEVEL
+    if surface is None:
+        level = np.asarray(filled, dtype=float)
+    else:
+        # Each lake's surface carried a cell on round it, the higher of two
+        # lakes' where they meet.
+        held = np.where(core, np.asarray(surface, dtype=float), -np.inf).astype(np.float32)
+        carried = cv2.dilate(held, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_REPLICATE)
+        level = _expand(np.where(core, held, carried), scale).astype(float)
+    wet = land & shore & (level - np.asarray(elevation, dtype=float) > LAKE_MIN_DEPTH_M)
+    count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=8)
+    joined = np.zeros(count, dtype=bool)
+    joined[np.unique(labels[wet & inside])] = True
+    joined[0] = False
+    return joined[labels]
 
 
 def _steepest_descent(field: np.ndarray, km_per_cell: float) -> np.ndarray:
@@ -1203,15 +1341,21 @@ def _course_hold(courses, rows, columns, width: int, scale: int, shape, sea_leve
                 & (np.hypot(np.diff(cy), np.diff(cx)) < 2.0 * scale))
         fixed.extend(((float(cy[k]), float(cx[k])), (float(cy[k + 1]), float(cx[k + 1])), 1.0)
                      for k in np.flatnonzero(step))
-        # The course's own cells, upstream first, every third of a cell.
+        # The course's own cells, upstream first, every third of a cell or
+        # closer, each leg sampled from its own ends: sampled from where the
+        # run entered the window, two windows drew a course through
+        # different cells and held each other's banks a valley deep.
         for run in np.split(np.arange(b - a), np.flatnonzero(~step) + 1):
             if run.size < 2:
                 continue
-            along = np.concatenate(([0.0], np.cumsum(np.hypot(np.diff(cy[run]),
-                                                              np.diff(cx[run])))))
-            at = np.linspace(0.0, along[-1], max(int(along[-1] * 3.0), 1) + 1)
-            r = np.floor(np.interp(at, along, cy[run])).astype(np.int64)
-            c = np.floor(np.interp(at, along, cx[run])).astype(np.int64)
+            legs = np.hypot(np.diff(cy[run]), np.diff(cx[run]))
+            counts = np.maximum((legs * 3.0).astype(np.int64), 1)
+            leg = np.repeat(np.arange(legs.size), counts)
+            t = (np.arange(leg.size) - np.repeat(np.cumsum(counts) - counts, counts)) / counts[leg]
+            t = np.append(t, 1.0)
+            leg = np.append(leg, legs.size - 1)
+            r = np.floor(cy[run][leg] + (cy[run][leg + 1] - cy[run][leg]) * t).astype(np.int64)
+            c = np.floor(cx[run][leg] + (cx[run][leg + 1] - cx[run][leg]) * t).astype(np.int64)
             keep = (r >= 0) & (r < shape[0]) & (c >= 0) & (c < shape[1])
             r, c = r[keep], c[keep]
             if r.size < 2:
@@ -1457,8 +1601,14 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     channels_held = held_channels(courses, rows, columns, width, scale, fine_elevation.shape)
     inflow = _world_inflow(fields, rows, columns, height, width, scale, float(planet_radius_km),
                            fine_elevation, fine_land, rim, margin)
+    # Cut by the relief round each cell, read off the saved grid, not by
+    # the window's own: two windows over the same ground cut it alike.
+    world_land = (elevation > sea) if fields.get("land") is None \
+        else np.asarray(fields["land"]) > 0.5
+    relief = local_relief(elevation, world_land, (row0, row1), (col0, col1), scale)
     carved = erode(fine_elevation, fine_land, drains, cell_area + inflow, km_per_cell,
-                   turn=_wandering(window_grid, fine_land, seed), rise=flat_rise, hold=hold)
+                   turn=_wandering(window_grid, fine_land, seed), rise=flat_rise, hold=hold,
+                   relief=relief)
     # Rivers cut their valleys down to the sea, not below it, as a child
     # map's do: a channel steeper than the most active one would otherwise
     # be cut without bound.
@@ -1523,7 +1673,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         km_per_cell))
 
     filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise, settled=True)
-    fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale)
+    fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale,
+                               surface=take("hydrology_filled_elevation_m"))
     coarse_biome = take("biome_id") if biomes else None
     fine_biome = None
     if coarse_biome is not None:
@@ -1536,8 +1687,11 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
             (lattice(BIOME_WARP_SALTS[0], 3), lattice(BIOME_WARP_SALTS[1], 3)))
     runoff = np.ones(fine_elevation.shape)
     if fine_precip is not None:
-        reference = float(np.mean(fine_precip)) or 1.0
-        runoff = np.clip(fine_precip / reference, 0.05, 8.0)
+        # Against the world's rain round the cell (``runoff_reference``),
+        # not the window's mean, so every window that holds a cell gives it
+        # the same runoff.
+        reference = runoff_reference(fields["precip_annual"], rows, columns, scale)
+        runoff = np.clip(fine_precip / np.maximum(reference, 1e-6), 0.05, 8.0)
     # The water is routed over the ground less the courses' hold; the lakes
     # stand in the ground's own hollows (above).
     held_ground = fine_elevation
@@ -1552,11 +1706,15 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                            + np.where(fine_land, inflow, 0.0),
                            turn=_wandering(window_grid, fine_land, seed), ground=held_ground)
     accumulation = flow["accumulation"]
+    # A channel drains RIVER_MIN_CATCHMENT_CELLS of its own row's cells: the
+    # window's median cell set it before, and a tile north of another
+    # asked a fifth more of its rivers at 56 degrees.
     channel_threshold = (float(np.median(cell_area))
                          * RIVER_MIN_CATCHMENT_CELLS)
     # A river stops at a lake's shore, as on the world map; within one the
     # routing crossed the filled bed, ruled along the steps of its cells.
-    rivers = fine_land & ~fine_built & ~fine_lake & (accumulation >= channel_threshold)
+    rivers = (fine_land & ~fine_built & ~fine_lake
+              & (accumulation >= cell_area * RIVER_MIN_CATCHMENT_CELLS))
 
     # Trim the margin so nothing edge-affected is reported. Beside a pole
     # there is no margin to trim, only the pole: the rows up to it are
@@ -1671,7 +1829,8 @@ MIN_SPAN_DEG = 2.0
 #: months, for the window's own biomes (_window_biomes).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
                  "wind_u", "wind_v", "biome_id", "lake", "temp_warmest", "temp_coldest",
-                 "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id", "is_river")
+                 "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id", "is_river",
+                 "hydrology_filled_elevation_m")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).

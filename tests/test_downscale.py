@@ -162,7 +162,9 @@ class ClimateTests(unittest.TestCase):
         # sea's floor says nothing about how warm it is.
         land = result["land"]
         high = land & (elevation > np.percentile(elevation[land], 90))
-        low = land & (elevation < np.percentile(elevation[land], 10))
+        # At or below: the valley floors cut down to the sea stand level,
+        # and strictly below their level only stray rim cells were left.
+        low = land & (elevation <= np.percentile(elevation[land], 10))
         self.assertGreater(float(temperature[low].mean()),
                            float(temperature[high].mean()))
 
@@ -177,9 +179,26 @@ class ClimateTests(unittest.TestCase):
         blown = ds.downscale_precipitation(
             coarse, elevation, 4, np.full((20, 20), 10.0),
             np.zeros((20, 20)), 6.0)
+        # The water is put back over a couple of saved cells, not over the
+        # window: on one ridge filling the window it is within a tenth.
         self.assertAlmostEqual(float(blown.sum()), float(plain.sum()),
-                               delta=float(plain.sum()) * 1e-6)
+                               delta=float(plain.sum()) * 0.1)
         self.assertGreater(float(blown.std()), float(plain.std()))
+
+    def test_two_overlapping_windows_rain_alike_where_they_overlap(self):
+        # Ridges every few cells under a steady wind; a second window starts
+        # eight saved cells in. Away from both windows' edges they rain the
+        # same: the budget was the window's total, and it differed.
+        rng = np.random.default_rng(3)
+        coarse = 600.0 + 400.0 * rng.random((24, 40))
+        y, x = np.indices((96, 160))
+        elevation = 900.0 * np.sin(x / 5.0) ** 2 + 300.0 * np.cos(y / 7.0) + 40.0 * x
+        wind = np.full((24, 40), 10.0), np.zeros((24, 40))
+        whole = ds.downscale_precipitation(coarse, elevation, 4, *wind, 6.0)
+        part = ds.downscale_precipitation(coarse[:, 8:], elevation[:, 32:], 4,
+                                          wind[0][:, 8:], wind[1][:, 8:], 6.0)
+        inner = (slice(24, -24), slice(24, -24))
+        self.assertTrue(np.allclose(whole[:, 32:][inner], part[inner], rtol=1e-3))
 
     def test_without_a_wind_field_no_direction_is_asserted(self):
         coarse = np.full((10, 10), 500.0)
@@ -737,6 +756,71 @@ def test_a_river_from_beyond_is_let_in_past_a_lake_one_cell_short_of_the_window(
     row, column = where[0] // scale
     assert (row, column) == (10 - rows[0], margin - 1)
     assert inflow.sum() > 0.9e8
+
+
+def test_neighbouring_windows_cut_route_and_flood_the_ground_they_share_alike():
+    # Two windows of a rough world side by side, each reaching two saved
+    # cells under the other as the World map's tiles do. Every statistic a
+    # window used to read off itself (its relief and most active channel
+    # for the cut, its mean rain for the runoff, its rain's total, its
+    # median cell for the river threshold) is now read off the world round
+    # each cell, so where they overlap their ground and rivers agree. (What
+    # is left is the fill and the catchments, which are a window's own:
+    # before, the heights parted by 1.6 m at the median and 12 m at the
+    # 95th percentile, the rain by 17 mm, and a river cell in a hundred.)
+    elevation = ramp_world()
+    fields = fields_for(elevation)
+    fields["precip_annual"] = 500.0 + 30.0 * np.indices(elevation.shape)[1]
+    west = ds.downscale_window(fields, bounds=(31.0, 16.0, -32.0, -21.0), scale=4, seed=11)
+    east = ds.downscale_window(fields, bounds=(31.0, 16.0, -27.0, -16.0), scale=4, seed=11)
+    step = 3.0 / 4
+    a = int(round((-27.0 - west["extent"][2]) / step))
+    b = int(round((-27.0 - east["extent"][2]) / step))
+    width = int(round(6.0 / step))
+    for name, median, high in (("elevation", 0.1, 3.0), ("precip_mm", 1.0, 20.0)):
+        gap = np.abs(np.asarray(west[name])[:, a:a + width] - np.asarray(east[name])[:, b:b + width])
+        assert np.median(gap) < median and np.percentile(gap, 95) < high, name
+    assert np.array_equal(np.asarray(west["is_river"])[:, a:a + width],
+                          np.asarray(east["is_river"])[:, b:b + width])
+
+
+def test_the_relief_and_runoff_a_window_reads_are_the_worlds_round_each_cell():
+    rng = np.random.default_rng(8)
+    elevation = rng.normal(500.0, 400.0, (40, 80))
+    land = elevation > 0.0
+    precip = 300.0 + 1000.0 * rng.random((40, 80))
+    whole = ds.local_relief(elevation, land, (4, 30), (-6, 40), 4)
+    part = ds.local_relief(elevation, land, (10, 30), (10, 40), 4)
+    assert np.allclose(whole[24:, 64:], part)
+    # Past the grid's east edge the columns wrap.
+    wrapped = ds.local_relief(elevation, land, (10, 30), (74, 90), 8)
+    assert np.allclose(wrapped[:, 48:], ds.local_relief(elevation, land, (10, 30), (80, 90), 8))
+    assert whole.min() >= 0.0
+    rows, columns = np.arange(5, 30), np.arange(-6, 40) % 80
+    reference = ds.runoff_reference(precip, rows, columns, 4)
+    inner = ds.runoff_reference(precip, rows[3:], columns[10:], 4)
+    assert np.allclose(reference[16:, 44:], inner[4:, 4:])
+    assert 300.0 < reference.min() and reference.max() < 1300.0
+
+
+def test_a_windows_lake_stands_to_the_worlds_surface_however_the_window_falls():
+    # A bowl under a world's lake whose surface is 140 m: the lake is the
+    # bowl below it, joined to the lake's own cells, whatever the window's
+    # fill says (here a fill spilled out at the window's edge, standing no
+    # water at all).
+    scale = 4
+    yy, xx = np.mgrid[:16, :16]
+    bowl = 100.0 + 2.0 * ((yy - 7.5) ** 2 + (xx - 7.5) ** 2)
+    coarse_lake = np.zeros((4, 4))
+    coarse_lake[1:3, 1:3] = 1.0
+    surface = np.full((4, 4), 140.0)
+    land = np.ones(bowl.shape, dtype=bool)
+    lake = ds.standing_lakes(coarse_lake, bowl, bowl, land, scale, surface=surface)
+    assert lake.any() and np.all(bowl[lake] < 140.0 - ds.LAKE_MIN_DEPTH_M)
+    assert lake[7, 7] and not lake[0, 0]
+    # A hollow below the surface but cut off from the lake stays dry.
+    bowl[0, 0] = 50.0
+    assert not ds.standing_lakes(coarse_lake, bowl, bowl, land, scale, surface=surface)[0, 0]
 
 
 def test_a_window_holds_the_world_maps_course_down_and_never_up_it():
