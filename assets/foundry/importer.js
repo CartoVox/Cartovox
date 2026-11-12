@@ -91,7 +91,11 @@ async function perform(data) {
   }
   const sceneNames = new Map(data.scenes.map(row => [row.key, row.document.name]));
   function journalPages(row) {
-    const pages = structuredClone(row.pages);
+    // A page keeps its journal's level, except a page marked GM only (a
+    // shared lore page's secrets), which players never see. No page is
+    // ever given more than its journal.
+    const pages = structuredClone(row.pages).map(({ ownership, ...page }) =>
+      ownership?.default === 0 ? { ...page, ownership: { default: 0 } } : page);
     if (pages[0]?.type === 'text' && row.sceneLinks?.length) {
       const escape = value => String(value).replace(/[&<>"'{}\[\]]/g,
         char => `&#${char.charCodeAt(0)};`);

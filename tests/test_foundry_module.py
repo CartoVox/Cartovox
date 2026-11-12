@@ -86,11 +86,16 @@ def test_gm_module_includes_complete_written_and_accepted_lore_without_attachmen
     text = next(row for row in notes if row['name'] == 'Long secret')['pages'][0]['text']['content']
     assert 'Paragraph 8' in text and '&lt;script&gt;secret&lt;/script&gt;' in text
     assert '<script>' not in text
-    # The page shared with the players is open to them, and its secret stays out.
+    # The page shared with the players is open to them; its secret is on a
+    # second page only the GM can open.
     song = next(row for row in notes if row['name'] == 'Harbour song')
     assert song['ownership'] == {'default': 2}
-    assert 'Sailors sing it' in song['pages'][0]['text']['content']
-    assert 'smugglers' not in json.dumps(song)
+    shown, secrets = song['pages']
+    assert 'Sailors sing it' in shown['text']['content'] and 'ownership' not in shown
+    assert 'smugglers' not in json.dumps(shown)
+    assert secrets['name'] == module.SECRETS_PAGE and secrets['ownership'] == {'default': 0}
+    assert 'The song names the smugglers.' in secrets['text']['content']
+    assert all(len(row['pages']) == 1 for row in notes if row is not song)
     assert all(row['ownership'] == {'default': 0} for row in notes if row is not song)
     assert not any(name.endswith(('.md', '.pdf', '.docx')) for name in archive.namelist())
 
@@ -219,7 +224,8 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         getFlag:(module,key)=>data.flags?.[module]?.[key]});
       const data={schema:1,module:id,name:'Saved world',journals:[{key:'place',name:'Place',
         pages:[{name:'Place',type:'text',text:{format:1,content:'original'}}],sceneLinks:['world']},
-        {key:'shared',name:'Shared',ownership:{default:2},pages:[{name:'Shared',type:'text',text:{format:1,content:'song'}}]},
+        {key:'shared',name:'Shared',ownership:{default:2},pages:[{name:'Shared',type:'text',ownership:{default:3},text:{format:1,content:'song'}},
+          {name:'Secrets (GM only)',type:'text',ownership:{default:0},text:{format:1,content:'smugglers'}}]},
         {key:'owned',name:'Owned',ownership:{default:3},pages:[{name:'Owned',type:'text',text:{format:1,content:'x'}}]}],
         scenes:[{key:'world',document:{_id:'1234567890abcdef',name:'World',width:200,height:100,
           background:{src:'modules/'+id+'/map.png'},grid:{type:0},
@@ -254,6 +260,9 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         assert.equal(game.journal.contents.length,3);assert.equal(game.scenes.contents.length,1);
         // Shared with the players: observers. Any other level asked for is GM only.
         assert.equal(game.journal.contents[1].ownership.default,2);assert.equal(game.journal.contents[2].ownership.default,0);
+        // Its secrets page is GM only; the shown page keeps the journal's level.
+        const shared=game.journal.contents[1].pages.contents;
+        assert.equal(shared[0].ownership,undefined);assert.equal(shared[1].ownership.default,0);
         const journal=game.journal.contents[0];journal.name='GM edited';
         const scene=game.scenes.contents[0];scene.name='My map';
         assert.deepEqual(scene.regions[0].behaviors.map(row=>row.type),['executeMacro']);

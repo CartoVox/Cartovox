@@ -116,6 +116,18 @@ def _journal(key, name, content):
                 text=dict(format=1, content=content))], ownership={'default': 0})
 
 
+#: The name of a shared journal's GM-only page of secrets.
+SECRETS_PAGE = 'Secrets (GM only)'
+
+
+def _secrets_page(secrets):
+    """A shared lore page's secrets as a page of its own that only the GM
+    can open (page ownership 0 inside an observer journal)."""
+    items = ''.join('<li>' + _text(line) + '</li>' for line in secrets)
+    return dict(name=SECRETS_PAGE, type='text', text=dict(format=1, content='<ul>' + items + '</ul>'),
+                ownership={'default': 0})
+
+
 def _dossier_html(dossier):
     pieces = [f"<h1>{_text(dossier.get('name'))}</h1>"]
     if dossier.get('subtitle'):
@@ -293,7 +305,7 @@ def _calendars(world_dir, world_name, journals):
 
 def build(world_dir):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
-    from .lore_scope import with_lore, catalog, without_secrets
+    from .lore_scope import with_lore, catalog, split_secrets
     from .regional_projects import load_regional_projects
     from .regional_art import ART_VIEWS
     from .world_hotspots import read_file
@@ -338,16 +350,19 @@ def build(world_dir):
                 # Export the complete accepted/written note, not the six-paragraph
                 # gazetteer preview. Treat its source as text, never executable HTML.
                 # A page shared with the players arrives open to them (an
-                # observer journal), without its secret blocks.
+                # observer journal) without its secret blocks; the secrets
+                # follow as a second page only the GM can open.
                 shared = row.get('players') is True
-                text = without_secrets(row.get('text') or '') if shared else row.get('text') or ''
+                public, secrets = split_secrets(row.get('text') or '') if shared else (row.get('text') or '', [])
                 body = '<h1>' + _text(row['title']) + '</h1><p>' + _text(
                     row['category_label'] + ' · ' + row['scope']['label']) + '</p>'
                 body += '<p>' + _text('Imported note' if row['source'] == 'imported' else 'Your note') + '</p>'
-                body += '<pre style="white-space:pre-wrap">' + _text(text) + '</pre>'
+                body += '<pre style="white-space:pre-wrap">' + _text(public) + '</pre>'
                 journals.append(_journal(entry['id'], entry['name'], body))
                 if shared:
                     journals[-1]['ownership'] = {'default': OBSERVER}
+                if secrets:
+                    journals[-1]['pages'].append(_secrets_page(secrets))
                 continue
             journals.append(_journal(entry['id'], entry['name'], _dossier_html(
                 build_gazetteer_entry(str(root), entry['id'], world=world))))
@@ -579,7 +594,8 @@ def build(world_dir):
     assets['README.txt'] = (f'CartoVox: {name}\n\nExtract {module_id} into Foundry Data/modules/. '
         'Restart Foundry, enable this module in your game, then Configure Settings > Module Settings '
         '> Import CartoVox world. Only a GM can import. Enabling never imports automatically.\n\n'
-        'Lore pages you shared with the players arrive open to them, without their secrets; every other '
+        'Lore pages you shared with the players arrive open to them; their secrets follow on a second page, '
+        '"Secrets (GM only)", that only the GM can open. Every other '
         'imported scene, journal and roll table is GM-only. Grant player access in Foundry when ready. '
         'Roll tables are editable story suggestions, not simulated events. Their weights and ranges match the author edition. '
         'Gazetteer story material, Your lore (including accepted imported note text) and hotspot notes may contain spoilers. Manuscripts, books and '
