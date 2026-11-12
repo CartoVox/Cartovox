@@ -495,14 +495,20 @@ def put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
     # Map renders can write caches for several seconds. Wait for their HTTP
     # reads (including file transmission) before moving either directory.
     with moving(kept_dir, os.path.join(worlds_root, world_id)):
+        from .document_lock import document_lock
         from .jobs import REGISTRY
-        # A new job may have started while a preview was finishing. Recheck
-        # after the wait and reserve the registry until replacement is done.
-        with REGISTRY.lock:
-            if any(REGISTRY.jobs.get(item, {}).get("status") in {"running", "queued"}
-                   for item in (kept_id, world_id)):
-                raise RuntimeError("Wait for the running job to finish first.")
-            return _put_back(worlds_root, kept_id)
+        # The document lock only now, with the readers gone: a reader holds
+        # its folder while it waits for the lock, so taking the lock before
+        # the move's wait (as every other save does) left both waiting.
+        with document_lock(kept_dir):
+            # A new job may have started while a preview was finishing.
+            # Recheck after the wait and reserve the registry until
+            # replacement is done.
+            with REGISTRY.lock:
+                if any(REGISTRY.jobs.get(item, {}).get("status") in {"running", "queued"}
+                       for item in (kept_id, world_id)):
+                    raise RuntimeError("Wait for the running job to finish first.")
+                return _put_back(worlds_root, kept_id)
 
 
 def _put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:

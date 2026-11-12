@@ -322,3 +322,44 @@ def test_the_restore_api_still_blocks_live_jobs(tmp_path, monkeypatch, busy_targ
                                    {"worlds_root": lambda: str(worlds)})
     assert response.status == 409 and response.body["reason"] == "busy"
     assert public.exists() and (source / "world.json").read_bytes() == before
+
+
+def test_use_this_version_waits_for_a_reader_that_needs_the_document_lock(tmp_path, monkeypatch):
+    """A page reading the kept copy holds its folder (world/folder_access.py)
+    and then waits for the document lock to read a snapshot. Use this version
+    waits for that reader before it moves the folders; with the server's save
+    wrapper holding the document lock across that wait, the reader could not
+    finish and both waited for ever (the version-update journeys, gate of
+    2026-11-12). The request goes through the same wrapper here."""
+    import threading
+    from world.document_lock import document_lock
+    from world.folder_access import reading
+    from world.manifest import update_manifest
+
+    _, worlds, source = _library(tmp_path, monkeypatch)
+    _, public = _stage(worlds, source)
+    version_update.recover_staged_copies(str(worlds))
+    update_manifest(str(source), {"project_status": "incomplete"})
+    started, read = threading.Event(), threading.Event()
+
+    def reader():
+        with reading(str(public)):
+            started.set()
+            # Use this version starts waiting for this reader meanwhile.
+            threading.Event().wait(0.3)
+            with document_lock(str(public), timeout=None, shared=True):
+                read.set()
+
+    threading.Thread(target=reader, daemon=True).start()
+    assert started.wait(5)
+    handler = type("Handler", (), {"command": "POST"})()
+    handler._resolve_world_dir = lambda world_id, must_exist=False: str(worlds / world_id)
+    result = {}
+    restore = threading.Thread(daemon=True, target=lambda: result.update(
+        studio.StudioHandler._with_project_edit(
+            handler, f"/api/worlds/{public.name}/version-update", {"action": "put-back"},
+            lambda: version_update.put_back(str(worlds), public.name))))
+    restore.start()
+    restore.join(10)
+    assert not restore.is_alive(), "Use this version and a reader waited for each other"
+    assert read.is_set() and result["world_id"] == source.name
