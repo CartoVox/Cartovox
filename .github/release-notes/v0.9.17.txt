@@ -3297,6 +3297,24 @@ This note grows as the work lands.
   panel, Nations, Render Studio's layers, the World map's list of maps and
   the tabletop. The Blank city page moves the focus to Cancel while a city
   is drawn and back when it is done.
+- In German, French, Spanish, Portuguese and Polish, tectonic plates and
+  their motion (in Deep Time, the Tectonic Director and the Planet Advisor)
+  are no longer called by the atlas word for plates or the word for
+  animation; a key as a pin icon or heraldic charge is a key, not a map
+  legend; and the Planet Advisor's systems and the questions they answer
+  follow your language.
+- The species map's card now gives each species' note, its uses, its need
+  ranges and the realms of wild life it is native to in your language; the
+  realms keep their own names, and a search still finds a species by its
+  English use.
+- A data map's key gives its title, each property it can show, the
+  property's unit, its colour gradient choices and the note on what it
+  leaves out in your language, as the map list's tooltips now do.
+- The class names on data maps (rock types, geological units, coastal
+  landforms, natural regions, snow depths and seasons, lake and river kinds,
+  sea-level changes, landmarks and more), their descriptions and overlays
+  now read in your language, in the key and when you hover; Köppen and rock
+  codes stay as they are.
 
 ## Known limits
 
