@@ -4,7 +4,7 @@ dangerous.
 
 The points are the realm's settlements and the towns its roads and lanes
 reach beyond its border, the high passes its roads climb over and its
-places of power. The links are the world's own recorded roads, tracks and
+places of power and its great caves and lava tubes. The links are the world's own recorded roads, tracks and
 sea lanes (transport_source.json): each is timed along its own cells over
 the ground the Journey Lab costs a journey on (world/travel.py
 ``mode_surface``), by the chosen overland mode on land and by ship at sea,
@@ -14,7 +14,7 @@ that climbs above PASS_M is split at its highest point by a pass.
 The sheet is laid out as the map has it, then nudged apart so no two
 points overlap. It comes as SVG, PDF and PNG in a game master's version
 and a players' one (only what a campaign's fog shows, no hazards, no
-places of power the table has not found), as JSON, and as a Foundry VTT
+places of power or caves the table has not found), as JSON, and as a Foundry VTT
 scene: the sheet as the background, every point a map note and every link
 a drawing labelled with its number and days.
 """
@@ -183,6 +183,7 @@ def pointcrawl(world_dir: str, *, realm: str = "", mode: str = "foot", season: s
                           "km": round(km), "days": round(days, 1), "hazards": hazards,
                           "dangerous": bool(set(hazards) - {"a border"})})
     _places_of_power(world_dir, ground, realm, nodes, edges, mode)
+    _caves(world_dir, ground, realm, nodes, edges, mode)
     _number(edges, nodes)
     _layout(nodes)
     return {
@@ -241,6 +242,49 @@ def _places_of_power(world_dir, ground, realm, nodes, edges, mode):
         edges.append({"a": nearest["id"], "b": node_id, "kind": "wild", "mode": mode, "route": None,
                       "name": Text("Off the road to {place}", place=nodes[node_id]["name"]), "km": round(km * 1.5),
                       "days": round(days, 1), "hazards": ["wild magic"], "dangerous": True})
+
+
+#: The world's caves a pointcrawl visits (world/geosite_caves.py), and what
+#: one is called when the world has not named it.
+CAVE_KINDS = {"karst_cave": "Cave", "lava_tube": "Lava tube"}
+
+
+def _cave_sites(world_dir):
+    """The world's caves and lava tubes; none if its geosites cannot be read."""
+    from .geosites import world_geosites
+    try:
+        sites = world_geosites(world_dir).get("sites") or []
+    except (OSError, KeyError, ValueError, TypeError):
+        return []
+    return [site for site in sites if site.get("kind") in CAVE_KINDS and site.get("lat") is not None]
+
+
+def _caves(world_dir, ground, realm, nodes, edges, mode):
+    """The realm's great caves and lava tubes, each a point of its own
+    joined by a track to the nearest point, timed as a place of power's is."""
+    near = [node for node in nodes.values() if not node["beyond"] and node["kind"] not in ("pass", "power", "cave")]
+    if not near:
+        return
+    owners = [int(ground.realm[_cell(ground, node["lat"], node["lon"])]) for node in near]
+    owners = [owner for owner in owners if owner >= 0]
+    if not owners:
+        return
+    home = max(set(owners), key=owners.count)
+    for site in _cave_sites(world_dir):
+        lat, lon = float(site["lat"]), float(site["lon"])
+        if int(ground.realm[_cell(ground, lat, lon)]) != home:
+            continue
+        nearest = min(near, key=lambda node: _km(node, lat, lon, ground.radius))
+        km = _km(nearest, lat, lon, ground.radius)
+        # The geosite's own id, which a campaign reveals it by.
+        node_id = str(site.get("id") or f"cave-{len(nodes)}")
+        nodes[node_id] = {"id": node_id, "name": str(site.get("name") or "") or Text(CAVE_KINDS[site["kind"]]),
+                          "kind": "cave", "cave": site["kind"], "length_km": site.get("length_km"),
+                          "lat": lat, "lon": lon, "realm": realm, "beyond": False, "port": False}
+        days = km * 1.5 / float(MODES[mode]["speed_km_day"])
+        edges.append({"a": nearest["id"], "b": node_id, "kind": "wild", "mode": mode, "route": None,
+                      "name": Text("Off the road to {place}", place=nodes[node_id]["name"]), "km": round(km * 1.5),
+                      "days": round(days, 1), "hazards": ["the dark under the ground"], "dangerous": True})
 
 
 def _km(node, lat, lon, radius) -> float:
@@ -313,10 +357,11 @@ def for_players(result: Dict[str, Any], world_dir: str, campaign_id: str = "") -
         fog, revealed = found.get("fog"), set(found.get("revealed_feature_ids") or [])
     shown = {node["id"] for node in result["nodes"]
              if campaign_fog.visible(fog, node["lon"], node["lat"])
-             and (node["kind"] != "power" or node["id"] in revealed)}
+             and (node["kind"] not in ("power", "cave") or node["id"] in revealed)}
     nodes = [dict(node) for node in result["nodes"] if node["id"] in shown]
     for node in nodes:
         node.pop("power", None)
+        node.pop("length_km", None)
     edges = [{key: value for key, value in edge.items() if key not in ("hazards", "dangerous")}
              for edge in result["edges"] if edge["a"] in shown and edge["b"] in shown]
     return {**result, "nodes": nodes, "edges": edges, "players": True}
@@ -326,7 +371,8 @@ def for_players(result: Dict[str, Any], world_dir: str, campaign_id: str = "") -
 INK, PAPER, SEA, DANGER = "#2c281d", "#fbf8f0", "#2f5d7c", "#9c2a1f"
 LINE_STYLES = {"sea": (SEA, (0, (5, 3)), 1.4), "wild": (INK, (0, (1, 2.5)), 1.1),
                "trunk": (INK, "solid", 2.4), "spur": (INK, "solid", 1.8), "track": (INK, "solid", 1.1)}
-NODE_STYLES = {"capital": ("s", 11), "city": ("o", 9), "town": ("o", 6.5), "pass": ("^", 8), "power": ("*", 13)}
+NODE_STYLES = {"capital": ("s", 11), "city": ("o", 9), "town": ("o", 6.5), "pass": ("^", 8), "power": ("*", 13),
+               "cave": ("D", 8)}
 
 
 def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "", language: str = "en") -> bytes:
@@ -401,7 +447,8 @@ def foundry_zip(result: Dict[str, Any], *, title: str = "", language: str = "en"
     notes = [{"x": node["x"], "y": node["y"], "text": say(node["name"], language)[:80], "entryId": None,
               "texture": {"src": "icons/svg/" + ("tower.svg" if node["kind"] in ("capital", "city")
                                                  else "mountain.svg" if node["kind"] == "pass"
-                                                 else "aura.svg" if node["kind"] == "power" else "village.svg")},
+                                                 else "aura.svg" if node["kind"] == "power"
+                                                 else "cave.svg" if node["kind"] == "cave" else "village.svg")},
               "iconSize": 32, "fontSize": 22,
               "flags": {"cartovox": {"pointcrawl": node["id"], "kind": node["kind"]}}} for node in result["nodes"]]
     drawings = []

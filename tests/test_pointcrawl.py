@@ -109,3 +109,26 @@ def test_the_names_the_sheet_gives_its_own_points_are_said_in_the_readers_langua
     assert f'Col de {road}' in [note['text'] for note in notes]
     said = next(node for node in sidecars(result)['nodes'] if node['kind'] == 'pass')
     assert said['i18n']['name'] == {'key': '{road} pass', 'values': {'road': road}}
+
+
+def test_the_realms_caves_are_points_the_players_see_once_found(root, monkeypatch):
+    first = pointcrawl.pointcrawl(root, realm='West')
+    town = next(node for node in first['nodes'] if node['id'] == 'C2')
+    # One cave in the West, one lava tube far off in the East's land.
+    sites = [{'id': 'cv1', 'kind': 'karst_cave', 'name': 'The Weeping Hollow', 'lat': town['lat'] + 1,
+              'lon': town['lon'], 'length_km': 40},
+             {'id': 'lt1', 'kind': 'lava_tube', 'name': '', 'lat': town['lat'], 'lon': 170.0}]
+    monkeypatch.setattr(pointcrawl, '_cave_sites', lambda _dir: sites)
+    result = pointcrawl.pointcrawl(root, realm='West')
+    caves = [node for node in result['nodes'] if node['kind'] == 'cave']
+    assert [node['name'] for node in caves] == ['The Weeping Hollow']
+    track = next(edge for edge in result['edges'] if edge['b'] == caves[0]['id'])
+    assert track['kind'] == 'wild' and track['dangerous'] and track['a'] in {'C1', 'C2', 'C3', 'C4'}
+    # The players see it only once the campaign has revealed it.
+    assert caves[0]['id'] not in {node['id'] for node in pointcrawl.for_players(result, root)['nodes']}
+    json.dump({'active_id': 'c1', 'campaigns': [{'id': 'c1', 'name': 'Table', 'revealed_feature_ids': ['cv1']}]},
+              open(f'{root}/campaigns.json', 'w'))
+    assert 'cv1' in {node['id'] for node in pointcrawl.for_players(result, root)['nodes']}
+    with zipfile.ZipFile(io.BytesIO(pointcrawl.foundry_zip(result))) as archive:
+        notes = json.loads(archive.read('pointcrawl-scene.json'))['notes']
+    assert any(note['texture']['src'] == 'icons/svg/cave.svg' for note in notes)
