@@ -2305,17 +2305,6 @@ def plan_row(plan: Any) -> List[int]:
 PLATE_REACH_SHARE = 0.10
 PLATE_REACH_MIN_CELLS = 6
 
-#: The numbers of reaches, lakes, courses and deltas a reach record carries:
-#: places in the world's lists, which an edit anywhere renumbers.
-_REACH_NUMBERS = frozenset({
-    "id", "upstream_reaches", "downstream_reach", "lake_outlet_reach", "lake_inflow_reaches",
-    "distributary_of", "distributary_reaches", "culvert_inflow_reaches", "culvert_outlet_reach",
-    "inlet_branch_ids", "outlet_branch_ids", "through_lakes", "source_lakes",
-    "drainage_basin_id", "course", "delta_index"})
-#: A delta's number among the world's fans: a local rebuild that takes out
-#: three fans and builds two renumbers every fan after them.
-_DELTA_NUMBERS = frozenset({"fan_index"})
-
 
 def plate_reach(plate: Mapping[str, Any], grid: Any) -> np.ndarray:
     """The cells a plate reads: its frame and the margin round it, as a mask."""
@@ -2365,36 +2354,120 @@ def _cells_in(path: Any, reach: np.ndarray) -> Optional[np.ndarray]:
     return cells if reach[rows, cells[:, 1] % reach.shape[1]].any() else None
 
 
-def _rivers_in(hydro: Any, names: Mapping[str, Any], reach: np.ndarray) -> List[Any]:
-    """The named rivers a plate over ``reach`` can letter: each course that
-    touches it, its number (world/river_courses.py ``numbered_courses``, with
-    the kept ``feature_order``) and its names on both banks."""
+def _courses_in(hydro: Any, order: Any, reach: np.ndarray) -> List[int]:
+    """The numbers of the river courses that touch ``reach``, each by the
+    number it is named under now (world/river_courses.py
+    ``numbered_courses``, with the kept ``feature_order``)."""
     from .river_courses import course_stretches, numbered_courses
-    order = (names.get("feature_order") or {}).get("rivers")
-    named = names.get("rivers") or {}
-    far = names.get("rivers_far") or {}
-    rows = []
+    numbers = []
     for number, course in numbered_courses(hydro, order):
         cells = [np.asarray(path, dtype=np.int64).reshape(-1) for path in course_stretches(hydro, course)]
         cells = np.concatenate(cells) if cells else np.zeros(0, dtype=np.int64)
         if cells.size and reach.ravel()[np.clip(cells, 0, reach.size - 1)].any():
-            names_on = [named.get(f"R{number}"), far.get(f"R{number}")]
-            # A course with no name letters nothing: it is drawn from the
-            # reaches and fields, and its number moves with every course
-            # numbered after the named ones.
-            if any(names_on):
-                rows.append([number, *names_on])
-    return rows
+            numbers.append(int(number))
+    return numbers
 
 
-def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
-                       names: Mapping[str, Any], shown_lakes: Any) -> str:
-    """What one plate is drawn from inside its widened frame, as a digest.
+def _site_cell(site: Any) -> Optional[List[int]]:
+    """A named site's ``[row, col]``, or None."""
+    try:
+        return [int(site["row"]), int(site["col"])]
+    except (KeyError, TypeError, ValueError):
+        return None
 
-    The fields it crops, the towns, forts, roads, sea lanes, railways, river
-    reaches, deltas, places of power and leylines that touch it, the names of
-    the realms and towns on it, every other kind of name whole, the plate's
-    own record, the render settings and the code.
+
+#: What a plate draws from a river reach (world/atlas_stages.py, the
+#: hydrography stage, and world/river_display.py). The hydraulic figures a
+#: reach also carries (peak and low flow, bankfull size, bed, permanence)
+#: are not drawn, nor are the numbers of reaches, lakes and courses, which
+#: are places in the world's lists that an edit anywhere renumbers.
+_REACH_DRAWN = ("path", "geometry_xy", "lake_crossing_xy", "stream_order", "drainage_km2",
+                "mean_discharge_m3s", "ends_in_sea", "basin_km2", "path_drainage_km2")
+#: What a plate draws from a delta (the same stage); not its number among
+#: the world's fans, which a local rebuild that builds one fewer moves.
+_DELTA_DRAWN = ("row", "col", "dy", "dx", "reach_km", "drainage_km2", "built")
+
+
+def plate_story_digest(names: Mapping[str, Any], keys: Mapping[str, Any],
+                       title: Any = None) -> str:
+    """The names one plate letters, as a digest: its title, the realms,
+    towns, rivers and places of power ``keys`` (:func:`plate_reach_record`)
+    finds on it, the lakes and seas named at a cell inside it, and the
+    world's, continents' and ranges' names whole.
+
+    Read from the names alone, so a redraw of the labels (Refresh atlas
+    labels, world/deferred_atlas.py) can say what its plates now letter
+    without the simulation (:func:`restamp_plates`).
+    """
+    names = names or {}
+    keys = keys or {}
+    present = set(keys.get("realms") or [])
+    towns = set(keys.get("towns") or [])
+    sites = {tuple(cell) for cell in keys.get("sites") or []}
+
+    def inside(site: Any) -> bool:
+        cell = _site_cell(site) if isinstance(site, Mapping) else None
+        return cell is not None and tuple(cell) in sites
+
+    named = names.get("rivers") or {}
+    far = names.get("rivers_far") or {}
+    powers = names.get("powers") or {}
+    # Only the kinds of name a plate letters; a lake's number is the
+    # routing's label, renumbered by any rebuild, and its drawing is cropped.
+    story = {
+        "title": title,
+        "realms": {key: value for key, value in (names.get("realms") or {}).items()
+                   if str(key)[1:].isdigit() and int(str(key)[1:]) - 1 in present},
+        "cities": {key: value for key, value in (names.get("cities") or {}).items()
+                   if key in towns},
+        "lakes": [{key: value for key, value in site.items() if key != "lake_id"}
+                  for site in names.get("lake_sites") or [] if inside(site)],
+        # A sea or bay is lettered only on a plate its named cell is on
+        # (world/atlas.py, open water). Fed whole, a gulf beside an edit
+        # that grew a few square kilometres reached every plate.
+        **{kind: [site for site in names.get(kind) or [] if inside(site)]
+           for kind in ("ocean_sites", "water_sites")},
+        **{kind: names.get(kind) for kind in ("world", "continents", "ranges")},
+        # A river's name only where the plate can letter it: the courses that
+        # touch it, by the number each is named under now. Fed whole, the
+        # renumbering a local rebuild makes round its edit (two ranks
+        # swapped, a lake's order) reached every plate, and no plate was
+        # ever kept: a small sculpt redrew the whole atlas. A course with no
+        # name letters nothing: it is drawn from the reaches and fields, and
+        # its number moves with every course numbered after the named ones.
+        # The names it letters, not the numbers they are kept under: a
+        # rebuild that adds a river or re-sites a place of power elsewhere
+        # renumbers those after it.
+        "rivers": sorted([named.get(f"R{number}") or "", far.get(f"R{number}") or ""]
+                         for number in keys.get("rivers") or []
+                         if named.get(f"R{number}") or far.get(f"R{number}")),
+        "powers": sorted(str(powers.get(f"P{index}") or "") for index in keys.get("powers") or []),
+        # Which measured rank each continent and range number names
+        # (world/atlas.py); the deserts' order is not lettered on a plate.
+        "feature_order": {bucket: order for bucket, order in (names.get("feature_order") or {}).items()
+                          if bucket in ("continents", "ranges")},
+    }
+    digest = hashlib.sha256()
+    _feed(digest, story)
+    return digest.hexdigest()
+
+
+def _reach_of(ground: str, story: str) -> str:
+    return hashlib.sha256(f"{ground}:{story}".encode()).hexdigest()
+
+
+def plate_reach_record(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
+                       names: Mapping[str, Any], shown_lakes: Any) -> Dict[str, Any]:
+    """What one plate is drawn from inside its widened frame:
+    ``{"reach", "ground", "story_keys"}``.
+
+    ``ground`` digests the fields it crops, the towns, forts, roads, sea
+    lanes, railways, river reaches, deltas, places of power and leylines
+    that touch it (as the plate draws them, not by their numbers in the
+    world's lists), the plate's own record, the render settings and the
+    code; ``story_keys`` are the realms, towns, rivers, places of power and
+    named sites on it, whose names :func:`plate_story_digest` reads; and
+    ``reach`` is the two together, which a local rebuild compares.
     """
     reach = plate_reach(plate, grid)
     rows = np.flatnonzero(reach.any(axis=1))
@@ -2424,64 +2497,58 @@ def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
                                      ("t", getattr(civ, "towns", None)))
              for index, record in enumerate(records or [], 1)
              if isinstance(record, Mapping) and at(record.get("row"), record.get("col"))}
+    # Each line by its course and what it is, not its number or place in the
+    # world's list: a local rebuild that routes one road fewer near its edit
+    # moves the numbers past the end (world/local_peoples.py ``slots``), and
+    # the sea lanes it keeps come back in another order.
     lines = {}
     for kind, extras in (("roads", ("road_class", "road_kind", "road_names")),
                          ("sea_lanes", ("sea_lane_names", "sea_lane_access")),
                          ("railways", ("railway_class", "railway_names"))):
         rows_of = [list(getattr(settle, extra, None) or []) for extra in extras]
-        lines[kind] = [[index, cells, [row[index] if index < len(row) else None
-                                       for row in rows_of]]
-                       for index, path in enumerate(getattr(settle, kind, None) or [])
-                       for cells in [_cells_in(path, reach)] if cells is not None]
+        lines[kind] = sorted(
+            ([cells, [row[index] if index < len(row) else None for row in rows_of]]
+             for index, path in enumerate(getattr(settle, kind, None) or [])
+             for cells in [_cells_in(path, reach)] if cells is not None),
+            key=lambda line: (line[0].shape, line[0].tobytes(), repr(line[1])))
     if getattr(settle, "walls", None):
         # The author's walls (world/walls.py), counted only by a world that
         # has one, so a plate without walls keeps the digest it had.
         kinds = list(getattr(settle, "wall_class", None) or [])
         titles = list(getattr(settle, "wall_names", None) or [])
-        lines["walls"] = [[index, cells, kinds[index] if index < len(kinds) else None,
+        lines["walls"] = [[cells, kinds[index] if index < len(kinds) else None,
                            titles[index] if index < len(titles) else None]
                           for index, path in enumerate(settle.walls)
                           for cells in [_cells_in(path, reach)] if cells is not None]
-    present = (set(int(v) for v in np.unique(crop(realm))) if crop(realm) is not None
-               else set())
+    present = (sorted(int(v) for v in np.unique(crop(realm))) if crop(realm) is not None
+               else [])
     names = names or {}
-    # Only the kinds of name a plate letters; a lake's number is the
-    # routing's label, renumbered by any rebuild, and its drawing is cropped.
-    story = {
-        "realms": {key: value for key, value in (names.get("realms") or {}).items()
-                   if str(key)[1:].isdigit() and int(str(key)[1:]) - 1 in present},
-        "cities": {key: value for key, value in (names.get("cities") or {}).items()
-                   if key in towns},
-        "lakes": [{key: value for key, value in site.items() if key != "lake_id"}
-                  for site in names.get("lake_sites") or []
-                  if isinstance(site, Mapping) and at(site.get("row"), site.get("col"))],
-        **{kind: names.get(kind) for kind in (
-            "world", "continents", "ranges", "ocean_sites", "water_sites")},
-        # A river's name only where the plate can letter it: the courses that
-        # touch it, by the number each is named under now. Fed whole, the
-        # renumbering a local rebuild makes round its edit (two ranks
-        # swapped, a lake's order) reached every plate, and no plate was
-        # ever kept: a small sculpt redrew the whole atlas.
-        "rivers": _rivers_in(hyd, names, reach),
-        "feature_order": {bucket: order for bucket, order in (names.get("feature_order") or {}).items()
-                          if bucket not in ("rivers", "lakes")},
-    }
-    powers = names.get("powers") or {}
+    sites = sorted({tuple(cell) for kind in ("lake_sites", "ocean_sites", "water_sites")
+                    for site in names.get(kind) or [] if isinstance(site, Mapping)
+                    for cell in [_site_cell(site)] if cell is not None and at(*cell)})
     reaches = []
     for record in getattr(hyd, "river_reaches", None) or getattr(hyd, "rivers", None) or []:
         path = np.asarray(record.get("path") if isinstance(record, Mapping) else None)
         if path.size and path.dtype.kind in "iu" and path.ndim == 1:
             if reach.ravel()[np.clip(path, 0, reach.size - 1)].any():
-                # Without the numbers of reaches, lakes and courses, which
-                # are places in the world's lists; the plate draws the reach.
-                reaches.append({key: value for key, value in record.items()
-                                if key not in _REACH_NUMBERS})
+                reaches.append({key: record[key] for key in _REACH_DRAWN if key in record})
         else:
             reaches.append(record)
+    places = [[index, region] for index, region in enumerate(getattr(fant, "regions", None) or [], 1)
+              if isinstance(region, Mapping)
+              and (cell := _power_cell(grid, region)) is not None and at(*cell)]
+    keys = {
+        "realms": present,
+        "towns": sorted(towns),
+        "sites": [list(cell) for cell in sites],
+        "rivers": _courses_in(hyd, (names.get("feature_order") or {}).get("rivers"), reach),
+        "powers": [index for index, _region in places],
+    }
     digest = hashlib.sha256()
     _feed(digest, {
         "code": _grid_code_fingerprint(grid),
-        "plate": dict(plate),
+        # The title is a name, read with the others (plate_story_digest).
+        "plate": {key: value for key, value in plate.items() if key != "title"},
         "config": {key: value for key, value in dataclasses.asdict(cfg).items()
                    if key != "out_dir"} if dataclasses.is_dataclass(cfg) else repr(cfg),
         "fields": [crop(field) for field in fields],
@@ -2490,20 +2557,26 @@ def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
                   if isinstance(fort, Mapping) and at(fort.get("row"), fort.get("col"))],
         "lines": lines,
         "reaches": reaches,
-        "deltas": [{key: value for key, value in delta.items() if key not in _DELTA_NUMBERS}
+        "deltas": [{key: delta[key] for key in _DELTA_DRAWN if key in delta}
                    for delta in getattr(hyd, "deltas", None) or []
                    if isinstance(delta, Mapping) and at(delta.get("row"), delta.get("col"))],
-        "powers": [[index, powers.get(f"P{index}"), region]
-                   for index, region in enumerate(getattr(fant, "regions", None) or [], 1)
-                   if isinstance(region, Mapping)
-                   and (cell := _power_cell(grid, region)) is not None and at(*cell)],
+        "powers": sorted(({key: value for key, value in region.items() if key != "name"}
+                          for _index, region in places), key=repr),
         "leylines": [[point for point in line
                       if (cell := _power_cell(grid, {"lat": point[0], "lon": point[1]}))
                       is not None and at(*cell)]
                      for line in getattr(fant, "leylines", None) or []],
-        "story": story,
     })
-    return digest.hexdigest()
+    ground = digest.hexdigest()
+    return {"reach": _reach_of(ground, plate_story_digest(names, keys, plate.get("title"))),
+            "ground": ground, "story_keys": keys}
+
+
+def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
+                       names: Mapping[str, Any], shown_lakes: Any) -> str:
+    """What one plate is drawn from inside its widened frame, as a digest
+    (:func:`plate_reach_record`)."""
+    return plate_reach_record(plate, grid, cfg, sim, names, shown_lakes)["reach"]
 
 
 def _file_sha256(path: str) -> Optional[str]:
@@ -2552,17 +2625,59 @@ def kept_plate(world_dir: str, record: Mapping[str, Any], stem: str,
 
 
 def write_plate_record(world_dir: str,
-                       drawn: Mapping[str, Tuple[str, List[int], Iterable[str], str]]) -> None:
+                       drawn: Mapping[str, Tuple[str, List[int], Iterable[str], Any]]) -> None:
     """Record each plate's fingerprint, the plan it was drawn to, its files'
-    hashes and its reach (:func:`plate_reach_digest`)."""
+    hashes and its reach: :func:`plate_reach_record`, or its digest alone."""
     plates = {}
     for stem, (fingerprint, plan, files, reach) in drawn.items():
         hashes = {name: _file_sha256(os.path.join(world_dir, name)) for name in files}
         if hashes and all(hashes.values()):
             plates[stem] = {"fingerprint": fingerprint, "plan": list(plan), "files": hashes,
-                            "reach": reach}
+                            **(dict(reach) if isinstance(reach, Mapping) else {"reach": reach})}
+    _write_plates(world_dir, plates)
+
+
+def _write_plates(world_dir: str, plates: Mapping[str, Any]) -> None:
     folder = cache_dir(world_dir)
     os.makedirs(folder, exist_ok=True)
     with replacing(os.path.join(folder, PLATES_NAME)) as temporary:
         with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump({"schema_version": SCHEMA_VERSION, "plates": plates}, handle)
+            json.dump({"schema_version": SCHEMA_VERSION, "plates": dict(plates)}, handle)
+
+
+def restamp_plates(world_dir: str, redrawn: Mapping[str, Mapping[str, Any]],
+                   names: Mapping[str, Any]) -> int:
+    """Record plates drawn again from the saved world without a rebuild.
+
+    ``redrawn`` is ``{stem: {"plan": [...], "title": ...}}`` for each plate a
+    label redraw (world/deferred_atlas.py) drew from the same simulation
+    with ``names``. Its files changed, so the record no longer matched them
+    and the next local rebuild drew every plate again: a Refresh atlas
+    labels before a small sculpt cost the whole atlas. Each plate's ground
+    stands as recorded; its story is read again from the names
+    (:func:`plate_story_digest`) and its files are hashed as they now are.
+    A plate the record cannot follow (no story keys, no plan, a file
+    missing) is dropped from it, to be drawn again; the story-only
+    fingerprint is dropped as well, since it was read with the old names.
+    Returns how many plates were restamped.
+    """
+    record = plate_record(world_dir)
+    if not record:
+        return 0
+    restamped = 0
+    for stem, drawn in redrawn.items():
+        entry = record.get(stem)
+        if not isinstance(entry, Mapping):
+            continue
+        plan = drawn.get("plan")
+        hashes = {name: _file_sha256(os.path.join(world_dir, name))
+                  for name in entry.get("files") or {}}
+        if not entry.get("ground") or not plan or not hashes or not all(hashes.values()):
+            record.pop(stem)
+            continue
+        story = plate_story_digest(names, entry.get("story_keys") or {}, drawn.get("title"))
+        record[stem] = dict(entry, plan=list(plan), files=hashes, fingerprint=None,
+                            reach=_reach_of(str(entry["ground"]), story))
+        restamped += 1
+    _write_plates(world_dir, record)
+    return restamped

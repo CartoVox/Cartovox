@@ -545,7 +545,7 @@ def test_a_plate_keeps_its_digest_when_list_numbers_move_elsewhere():
                       {"path": flat([(72, 226), (72, 230)]), "drainage_km2": 800.0}]
     sim.hyd.river_reaches = [{"path": np.asarray(flat([(70, 226), (70, 230)])), "delta_index": 4,
                               "stream_order": 2}]
-    sim.hyd.deltas = [{"row": 70, "col": 234, "fan_index": 7, "form": "arcuate"}]
+    sim.hyd.deltas = [{"row": 70, "col": 234, "fan_index": 7, "reach_km": 40.0}]
     names = dict(names, rivers={"R1": "Coastwater"})
     digest = lambda: checkpoint.plate_reach_digest(region, grid, cfg, sim, names, None)  # noqa: E731
     base = digest()
@@ -554,12 +554,90 @@ def test_a_plate_keeps_its_digest_when_list_numbers_move_elsewhere():
     # The unnamed course numbered after the named one moves to the end.
     sim.hyd.rivers.insert(1, {"path": flat([(150, 5), (150, 9)]), "drainage_km2": 900.0})
     assert digest() == base
-    # What a plate draws still counts: a delta's form, a reach's order.
-    sim.hyd.deltas[0]["form"] = "cuspate"
+    # What a plate draws still counts: a delta's length, a reach's order.
+    sim.hyd.deltas[0]["reach_km"] = 55.0
     assert digest() != base
-    sim.hyd.deltas[0]["form"] = "arcuate"
+    sim.hyd.deltas[0]["reach_km"] = 40.0
     sim.hyd.river_reaches[0]["stream_order"] = 3
     assert digest() != base
+
+
+def test_a_plate_digest_reads_what_the_plate_draws_not_list_numbers_or_far_names():
+    """A local rebuild routes the water again over the whole world and
+    places the peoples against the saved ones: a road's number in the list
+    moves when one fewer is routed near the edit, a reach's flood figures
+    move in the fifth figure, and a gulf beside the edit grows. On the
+    example world every far plate's digest moved with them and a 3% valley
+    redrew 12 of 12 plates; none of them is drawn on a far plate."""
+    grid, cfg, region, world, names, _fantasy = _plates_world()
+    sim = _reach_world(grid)
+    flat = lambda cells: [r * grid.w + c for r, c in cells]  # noqa: E731
+    sim.settle.roads = [np.array([[150, 10], [150, 14]]), np.array([[70, 226], [70, 236]])]
+    sim.settle.road_class = ["track", "highway"]
+    sim.hyd.river_reaches = [{"path": np.asarray(flat([(70, 226), (70, 230)])), "stream_order": 2,
+                              "mean_discharge_m3s": 120.0, "peak_discharge_m3s": 410.0,
+                              "bankfull_width_m": 61.0}]
+    names = dict(names, water_sites=[
+        {"row": 70, "col": 238, "name": "Coast Bay", "kind": "bay", "area_km2": 9000.0},
+        {"row": 150, "col": 12, "name": "Far Gulf", "kind": "gulf", "area_km2": 2.0e6}])
+    digest = lambda n=names: checkpoint.plate_reach_digest(region, grid, cfg, sim, n, None)  # noqa: E731
+    base = digest()
+    # The far road taken out: the coast's highway is now road 0.
+    sim.settle.roads, sim.settle.road_class = sim.settle.roads[1:], sim.settle.road_class[1:]
+    sim.hyd.river_reaches[0].update(peak_discharge_m3s=410.0004, bankfull_width_m=61.00002)
+    far = [dict(site) for site in names["water_sites"]]
+    far[1].update(area_km2=2.1e6, name="Far Sound")
+    assert digest(dict(names, water_sites=far)) == base
+    # The deserts ranked again elsewhere: no plate letters their order.
+    assert digest(dict(names, feature_order={"deserts": [1, 0, 2]})) == base
+    # What the plate draws: the bay on it, the highway's class, the reach's flow.
+    near = [dict(far[0], name="Coast Sound"), far[1]]
+    assert digest(dict(names, water_sites=near)) != base
+    sim.settle.road_class = ["road"]
+    assert digest() != base
+    sim.settle.road_class = ["highway"]
+    sim.hyd.river_reaches[0]["mean_discharge_m3s"] = 240.0
+    assert digest() != base
+
+
+def test_a_label_redraw_restamps_the_plates_it_drew(tmp_path, monkeypatch):
+    """Refresh atlas labels draws every plate's file again, so the record no
+    longer matched them and the next small sculpt redrew the whole atlas. The
+    redraw now records each plate with its new files and names, and a plate
+    the rename did not reach is kept by the next local rebuild."""
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    grid, cfg, region, world, names, _fantasy = _plates_world()
+    names = dict(names, realms={"C1": "Coastmark"}, cities={"C1": "Ash", "C2": "Cinder"})
+    sim = _reach_world(grid)
+    folder = tmp_path / "world"
+    (folder / "plates").mkdir(parents=True)
+    (folder / checkpoint.CACHE_DIR).mkdir()
+    (folder / checkpoint.CACHE_DIR / checkpoint.DATA_NAME).write_bytes(b"checkpoint")
+    files = ["plates/11-coast.webp"]
+    (folder / files[0]).write_bytes(b"coast")
+    plan = [1800, 1200, 2]
+    reach = checkpoint.plate_reach_record(region, grid, cfg, sim, names, None)
+    checkpoint.write_plate_record(str(folder), {"11-coast": ("fp", plan, files, reach)})
+    # A town far from the coast renamed, and its labels redrawn.
+    renamed = dict(names, cities={"C1": "Ash", "C2": "Ember"})
+    (folder / files[0]).write_bytes(b"coast, lettered again")
+    assert not checkpoint.kept_plate(str(folder), checkpoint.plate_record(str(folder)), "11-coast",
+                                     reach["reach"], plan, files, key="reach")
+    assert checkpoint.restamp_plates(
+        str(folder), {"11-coast": {"plan": plan, "title": region["title"]}}, renamed) == 1
+    record = checkpoint.plate_record(str(folder))
+    now = checkpoint.plate_reach_digest(region, grid, cfg, sim, renamed, None)
+    assert checkpoint.kept_plate(str(folder), record, "11-coast", now, plan, files, key="reach")
+    # The story-only rebuild's fingerprint was read with the old names.
+    assert not checkpoint.kept_plate(str(folder), record, "11-coast", "fp", plan, files)
+    # The town on the coast renamed: the plate letters it, so it is drawn again.
+    near = dict(renamed, cities={"C1": "Cinderford", "C2": "Ember"})
+    assert not checkpoint.kept_plate(
+        str(folder), record, "11-coast",
+        checkpoint.plate_reach_digest(region, grid, cfg, sim, near, None), plan, files, key="reach")
+    # A plate drawn to no known plan is dropped from the record.
+    checkpoint.restamp_plates(str(folder), {"11-coast": {"plan": None}}, renamed)
+    assert checkpoint.plate_record(str(folder)) == {}
 
 
 def test_a_plate_reads_only_the_story_inside_it():

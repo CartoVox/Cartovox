@@ -699,6 +699,10 @@ def render_saved_atlas_variants(
     os.makedirs(plates_dir, exist_ok=True)
     completed = []
     skipped = []
+    # Plate -> the plan it was drawn to and its title, for the record a
+    # local rebuild keeps plates by (stage_checkpoint.restamp_plates).
+    from .stage_checkpoint import plan_row
+    redrawn: dict = {}
     total = len(authored)
     stopped = False
     for index, source_plate in enumerate(authored):
@@ -745,6 +749,7 @@ def render_saved_atlas_variants(
                    "continent": inputs["cfg"].plate_width_continent,
                    "region": inputs["cfg"].plate_width_region}.get(str(plate.get("kind")))
             width = min(width, int(cap)) if cap else width
+        drawn_plan: dict = {}
         _render_published(
             inputs["grid"], inputs["cfg"], inputs["elevation"],
             inputs["land"], inputs["hydrology"], inputs["biome_id"],
@@ -762,6 +767,7 @@ def render_saved_atlas_variants(
             progress=plate_progress,
             subject=subject_mask(plate, inputs["grid"], inputs["land"],
                                  inputs["settlement"], world_dir),
+            memory_report=lambda plan, box=drawn_plan: box.setdefault("plan", plan),
             expected=source_before, world_dir=world_dir,
         )
         records = plate_variant_records(
@@ -770,6 +776,12 @@ def render_saved_atlas_variants(
         if not stamp_plates(world_dir, records, expected=source_before):
             raise AtlasSourceChanged('The saved world changed while refreshing. Review and retry.')
         completed.extend(records)
+        # A sheet framed anew (atlas_options) is no longer the plate the
+        # rebuild recorded; without a plan the record drops it.
+        redrawn[str(plate.get("file"))] = {
+            "plan": (plan_row(drawn_plan["plan"]) if "plan" in drawn_plan and atlas_options is None
+                     else None),
+            "title": plate.get("title")}
         if progress_callback:
             progress_callback(
                 (index + 1) / max(total, 1),
@@ -854,6 +866,13 @@ def render_saved_atlas_variants(
             replace_file(path, os.path.join(retired, f"{stem}-{file_hash(path)[:12]}{suffix}"))
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)
+    if redrawn:
+        from .stage_checkpoint import restamp_plates
+        try:
+            restamp_plates(world_dir, redrawn, inputs["names"])
+        except (OSError, ValueError) as exc:
+            if log_callback:
+                log_callback(f"the redrawn plates were not recorded for the next rebuild: {exc}")
     return {
         "completed": completed,
         "completed_plate_count": simulated_plate_count(completed),

@@ -3934,13 +3934,13 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                     for candidate in staged]
             fingerprint = stage_checkpoint.plate_fingerprint(pl, grid, named, fant)
             plan_now = stage_checkpoint.plate_plan(pl, grid, cfg)
-            reach = stage_checkpoint.plate_reach_digest(pl, grid, cfg, sim, named, shown_lakes)
+            reach = stage_checkpoint.plate_reach_record(pl, grid, cfg, sim, named, shown_lakes)
             plate_fingerprints[pl["file"]] = (fingerprint, plan_now, live, reach)
             if (plate_record and stage_checkpoint.kept_plate(
                     o, plate_record, pl["file"], fingerprint, plan_now, live)) or (
                     reached is not None
                     and not (reached & stage_checkpoint.plate_reach(pl, grid)).any()
-                    and stage_checkpoint.kept_plate(o, local_record, pl["file"], reach,
+                    and stage_checkpoint.kept_plate(o, local_record, pl["file"], reach["reach"],
                                                     plan_now, live, key="reach")):
                 for candidate, relative in zip(staged, live):
                     shutil.copy2(os.path.join(o, relative), candidate)

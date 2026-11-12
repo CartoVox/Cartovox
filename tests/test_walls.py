@@ -430,5 +430,5 @@ def test_a_plate_without_walls_keeps_its_digest_key():
     """The plate digest counts walls only for a world that has one."""
     import inspect
     from world import stage_checkpoint
-    source = inspect.getsource(stage_checkpoint.plate_reach_digest)
+    source = inspect.getsource(stage_checkpoint.plate_reach_record)
     assert 'if getattr(settle, "walls", None):' in source
