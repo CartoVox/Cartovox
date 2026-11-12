@@ -419,6 +419,11 @@
         const left = clamp(start, hostBox.left + EDGE, hostBox.right - EDGE - width);
         panel.style.left = `${Math.round(left - barBox.left)}px`;
         panel.style.right = 'auto';
+        // The clamp above already keeps the panel inside the map. The Export
+        // menu's own nudge into the window (map-exports.js placeMenu) was
+        // measured before this placement; kept, it pushed a 960px menu off
+        // the right edge of a 1180px window.
+        panel.style.removeProperty('translate');
       }
     }
 
