@@ -969,7 +969,9 @@ class Settlements:
                 lay(path, a, b, change)
         self.road_class = self._traffic_ranks(nodes, pair_index)
         if self.held is not None:
-            # A local rebuild: every road keeps its number (world/local_peoples.py).
+            # A local rebuild: every road kept on its path keeps its class,
+            # and every road its number (world/local_peoples.py).
+            self.held.hold_classes(self)
             self.held.number_roads(self)
         return self.roads
 

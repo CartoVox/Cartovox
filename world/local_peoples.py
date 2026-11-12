@@ -20,7 +20,8 @@ roads and realms, and the peoples are placed against them:
 * **Roads.** A place that kept its site outside the region keeps the roads
   it had, to the same places (:meth:`HeldPeoples.road_pairs`). A road
   whose two places kept their sites and whose saved path stays out of the
-  region is laid on its saved path; the rest are routed.
+  region is laid on its saved path, at its saved class (:meth:`HeldPeoples.hold_classes`);
+  the rest are routed.
 * **Realms.** Seated on the saved seats, in the saved order, grown at the
   saved reach and cut at the saved wilderness line. Only the realms whose
   towns were placed on other cells take their new borders, and only inside
@@ -88,7 +89,7 @@ class HeldPeoples:
                  scale: Mapping[str, Tuple[float, float]], sites: Mapping[str, List[dict]],
                  port_harbour: float, seat_roles: List[str], seat_reach: List[float],
                  wilderness_cut: Optional[float], realm: np.ndarray, realm_growth: np.ndarray,
-                 roads: Mapping[Tuple[str, str], Tuple[List[str], np.ndarray]],
+                 roads: Mapping[Tuple[str, str], Tuple[List[str], np.ndarray, Optional[str]]],
                  places: Mapping[str, Tuple[int, int]],
                  road_order: List[Tuple[str, str]] = (),
                  sea_lanes: Optional[List[Tuple[List[str], np.ndarray, Any]]] = None,
@@ -111,20 +112,23 @@ class HeldPeoples:
         self.fantasy_layout = fantasy_layout
         self.language_intent = dict(language_intent or {})
         self.kept_roads = 0
+        self.kept_road_keys: set = set()
         self.kept_lanes = 0
         self.resited_places: Optional[List[str]] = None
         self.touched_realms: List[int] = []
 
     def road(self, first: str, first_cell, second: str, second_cell) -> Optional[List[Tuple[int, int]]]:
         """The saved path between two places, where both stand where they stood."""
-        saved = self.roads.get(tuple(sorted((str(first), str(second)))))
+        key = tuple(sorted((str(first), str(second))))
+        saved = self.roads.get(key)
         if saved is None:
             return None
         if (tuple(self.places.get(str(first)) or ()) != tuple(int(v) for v in first_cell)
                 or tuple(self.places.get(str(second)) or ()) != tuple(int(v) for v in second_cell)):
             return None
-        ends, path = saved
+        ends, path = saved[0], saved[1]
         self.kept_roads += 1
+        self.kept_road_keys.add(key)
         cells = path if list(ends) == [str(first), str(second)] else path[::-1]
         return [tuple(cell) for cell in cells.tolist()]
 
@@ -190,6 +194,21 @@ class HeldPeoples:
                 parent[max(root(a), root(b))] = min(root(a), root(b))
                 out.append((a, b))
         return sorted(set(out))
+
+    def hold_classes(self, settle: Any) -> None:
+        """Each road laid on its saved path keeps its saved class.
+
+        A road's class is its rank by traffic over the whole network
+        (world/road_network.py ``ranks_by_traffic``), so the roads routed
+        again round an edit moved the line between trunk and spur somewhere
+        else in the world: a road on another continent became a spur, and
+        every atlas plate it crossed was drawn again.
+        """
+        for index, ends in enumerate(settle.road_ends):
+            key = tuple(sorted(str(end) for end in ends))
+            saved = self.roads.get(key)
+            if key in self.kept_road_keys and saved is not None and saved[2] is not None:
+                settle.road_class[index] = saved[2]
 
     def number_roads(self, settle: Any) -> None:
         """The generated roads in their saved numbers (see :func:`slots`)."""
@@ -421,15 +440,18 @@ def hold(world_dir: str, influence: Any, shape: Tuple[int, int]
     settled = transport.get("settlement") or {}
     roads, road_order = {}, []
     region = _dilate(np.asarray(influence.masks["ground"], dtype=bool), MARGIN_CELLS)
-    for path, ends, drawn in zip(settled.get("roads") or [], settled.get("road_ends") or [],
-                                 settled.get("road_drawn") or []):
+    classes = list(settled.get("road_class") or [])
+    for number, (path, ends, drawn) in enumerate(zip(
+            settled.get("roads") or [], settled.get("road_ends") or [],
+            settled.get("road_drawn") or [])):
         cells = np.asarray(path, dtype=int).reshape(-1, 2)
         if drawn or len(ends) != 2 or not len(cells):
             continue
         road_order.append(tuple(sorted(str(end) for end in ends)))
         if region[cells[:, 0], cells[:, 1]].any():
             continue
-        roads[tuple(sorted(str(end) for end in ends))] = ([str(end) for end in ends], cells)
+        roads[tuple(sorted(str(end) for end in ends))] = (
+            [str(end) for end in ends], cells, classes[number] if number < len(classes) else None)
     # The generated lanes, in their saved order; drawn ones are laid as drawn.
     lanes = [([str(end) for end in ends], np.asarray(path, dtype=int).reshape(-1, 2),
               list(access) if access is not None else None)

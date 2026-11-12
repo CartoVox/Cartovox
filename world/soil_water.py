@@ -61,9 +61,11 @@ the soil's are one.
 Each season is run as :data:`STEPS_PER_SEASON` equal steps (months, for four
 seasons). The year starts from the store it would return to if the bucket
 never overflowed (:func:`_periodic_start`) and repeats until the store at its
-end is within :data:`SETTLE_MM` of its start everywhere, which takes a few
-years. It runs on land cells only, vectorised: a small fraction of the
-climate (docs/scientific-evidence/soil-water-2026-10-16,
+end is within :data:`SETTLE_MM` of its start, which takes a few years; each
+cell keeps the year it settled in, so its water depends on its own ground
+and climate alone and not on how slowly a soil elsewhere settles. It runs
+on land cells only, vectorised: a small fraction of the climate
+(docs/scientific-evidence/soil-water-2026-10-16,
 docs/scientific-evidence/runoff-ratio-2026-10-16,
 docs/scientific-evidence/land-evaporation-2026-10-16).
 """
@@ -88,7 +90,7 @@ TIGHT_GROUND_INFILTRABILITY = 0.2
 HEAVY_MONTH_MM = 100.0
 #: Each season is run as this many equal steps: months, for four seasons.
 STEPS_PER_SEASON = 3
-#: The annual cycle has settled when no cell's end-of-year store moves more.
+#: A cell's annual cycle has settled when its end-of-year store moves no more.
 SETTLE_MM = 0.5
 #: Years the cycle may take to settle; a few suffice.
 MAX_YEARS = 20
@@ -465,6 +467,14 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
     gain = np.maximum(liquid - pet, 0.0)
     decay = np.exp(np.minimum(liquid - pet, 0.0) / capacity)
     stepper = _saturated_steps(liquid, pet, capacity) if saturated else None
+    # Each cell keeps the year it settled in. Run on until the slowest cell
+    # anywhere settled, a cell's water depended on every other: a local
+    # rebuild that slowed one valley's soil gave the whole world's rivers
+    # and canopy a few more years and moved them in the fifth figure, and no
+    # atlas plate far from the edit was ever kept (world/stage_checkpoint.py
+    # ``plate_reach_digest``).
+    settled = np.zeros(store.shape, dtype=bool)
+    kept_aet, kept_surplus, kept_store = aet.copy(), surplus.copy(), mean_store.copy()
     while True:
         years += 1
         start = store.copy()
@@ -487,7 +497,13 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
             aet[index] = spent
             surplus[index] = spilled
             mean_store[index] = held / steps
-        if np.max(np.abs(store - start), initial=0.0) <= settle_mm or years >= max_years:
+        now = ~settled & ((np.abs(store - start) <= settle_mm) | (years >= max_years))
+        kept_aet[:, now] = aet[:, now]
+        kept_surplus[:, now] = surplus[:, now]
+        kept_store[:, now] = mean_store[:, now]
+        settled |= now
+        if settled.all():
+            aet, surplus, mean_store = kept_aet, kept_surplus, kept_store
             break
         if saturated and years % 2 == 0:
             # Saturated runoff makes the year's map nonlinear, so the

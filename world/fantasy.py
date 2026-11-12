@@ -115,7 +115,12 @@ class Fantasy:
                 across = -de * uy + dn * ux
                 de, dn = along / stretch, across
 
-        dist = np.hypot(de, dn)
+        # The tangent plane's offsets read the far side of the planet as near
+        # the centre too: every place drew a second, ghost blob at its
+        # antipode (a Fungal forest on another continent, which a local
+        # rebuild that re-sited the place then moved).
+        behind = np.einsum("ijk,k->ij", g.xyz, centre) <= 0.0
+        dist = np.where(behind, np.inf, np.hypot(de, dn))
         if noise_offset is None:
             noise_offset = self.rng.uniform(0, 500)
         dist = dist + self.noise.fbm(g.xyz, octaves, freq, 2.0, 0.55,

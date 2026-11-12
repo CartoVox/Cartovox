@@ -1137,23 +1137,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, read_land, protected=protected)
 
-    # The shields' share of the rock's permeability is scaled by a percentile
-    # of the whole land (Hydrology._substrate_permeability). On the final
-    # land it is held at the saved world's, so a coast a delta or a drowned
-    # valley moves does not change the water on the far side of the planet.
-    craton = getattr(saved.tec, "craton_field", None)
-    craton_scale = (float(np.nanpercentile(np.maximum(craton[land], 0.0), 85))
-                    if isinstance(craton, np.ndarray) and craton.shape == land.shape
-                    and land.any() else None)
-
     def hydrology(height, ground_land, climate, built):
         # The water a full rebuild settles and routes (override.make_hydrology).
+        # The rock's permeability is scaled by the shields of the continental
+        # crust (Hydrology._substrate_permeability), which no edit moves, so a
+        # coast a delta or a drowned valley moves does not change the water
+        # on the far side of the planet.
         water = Hydrology(
             grid, cfg, height, ground_land, climate.precip_annual, climate.temp_annual,
             climate=climate, glaciation=glacial, tectonics=saved.tec, sealed=sealed,
             terrain_protection=wear_protection)
-        if ground_land is not read_land:
-            water.craton_scale = craton_scale
         water.delta_requests = delta_requests(grid, region_briefs)
         water.built_deltas = built
         water.estuary_mouths = estuaries

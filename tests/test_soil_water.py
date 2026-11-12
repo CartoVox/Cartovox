@@ -89,6 +89,26 @@ def test_a_near_balanced_dry_year_settles_in_a_few_cycles():
     assert years <= 3
 
 
+def test_a_cells_soil_water_does_not_wait_for_the_slowest_cell():
+    """The year ran on until the slowest cell anywhere settled, so a cell's
+    water depended on every other: a local rebuild that slowed one valley's
+    soil moved the rivers and canopy of every continent in the fifth figure,
+    and no atlas plate far from the edit was kept. Each cell keeps the year
+    it settled in now."""
+    rng = np.random.default_rng(11)
+    liquid = rng.uniform(0, 200, (4, 30))
+    pet = rng.uniform(0, 200, (4, 30))
+    capacity = rng.uniform(60, 300, 30)
+    # A deep, near-balanced soil that takes seven years to settle.
+    slow_liquid, slow_pet = [7.0, 18.3, 11.5, 13.6], [8.3, 12.7, 13.7, 15.2]
+    alone = soil_water.bucket(liquid, pet, capacity)
+    together = soil_water.bucket(np.c_[liquid, slow_liquid], np.c_[pet, slow_pet],
+                                 np.r_[capacity, 409.6])
+    assert together[4] > alone[4]
+    for own, shared in zip(alone[:4], together[:4]):
+        assert np.array_equal(own, shared[:, :30])
+
+
 def test_priestley_taylor_demand_follows_sunlight_warmth_and_cloud():
     year = 365.25 * 86400.0
     sun = np.array([400.0])

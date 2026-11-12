@@ -647,13 +647,16 @@ class Hydrology:
             permeability += np.where(continental, -0.03, 0.08)
             craton = getattr(tectonics, "craton_field", None)
             if isinstance(craton, np.ndarray) and craton.shape == L.shape:
-                # A local rebuild holds the saved world's scale
-                # (world/local_rebuild.py): a coast it moves by a delta or a
-                # drowned valley would shift this percentile planet-wide.
-                scale = getattr(self, "craton_scale", None)
-                if scale is None:
-                    scale = np.nanpercentile(np.maximum(craton[L], 0.0), 85) \
-                        if L.any() else 1.0
+                # Scaled by the shields of the continental crust, which no
+                # sculpt moves. Read over the land, the percentile moved with
+                # every coast an edit flooded or raised, and with it the
+                # water of the whole planet: each local rebuild held the
+                # last one's land, so far rivers and canopy drifted in the
+                # seventh figure and no atlas plate away from an edit was
+                # kept (world/stage_checkpoint.py ``plate_reach_digest``).
+                crust = continental if continental.any() else L
+                scale = np.nanpercentile(np.maximum(craton[crust], 0.0), 85) \
+                    if crust.any() else 1.0
                 shield = np.clip(np.maximum(craton, 0.0) / max(scale, 1.0), 0.0, 1.0)
                 permeability -= 0.15 * shield
             boundary = getattr(tectonics, "btype", None)

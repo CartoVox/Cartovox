@@ -1528,3 +1528,71 @@ def test_a_raise_that_closes_a_bay_off_the_sea_rebuilds_the_whole_world():
     assert "closes water off" in coast_reason(grid, before, gained, lost, ground, ground + delta)
     # Without the ground the old reading let it through as a coast moved.
     assert coast_reason(grid, before, gained, lost) is None
+
+
+def test_a_road_kept_on_its_path_keeps_its_saved_class():
+    """A road's class is its rank by traffic over the whole network, so the
+    roads routed again round an edit moved the line between trunk and spur
+    elsewhere: a road on another continent became a spur and every atlas
+    plate it crossed was drawn again. A road laid on its saved path keeps
+    the class it was saved with; a road routed again takes its new rank."""
+    from world.local_peoples import HeldPeoples
+    held = HeldPeoples.__new__(HeldPeoples)
+    held.roads = {("C1", "t4"): (["C1", "t4"], np.array([[1, 1], [1, 2]]), "trunk"),
+                  ("t2", "t3"): (["t2", "t3"], np.array([[5, 5], [5, 6]]), "spur")}
+    held.places = {"C1": (1, 1), "t4": (1, 2), "t2": (5, 5), "t3": (5, 6)}
+    held.kept_roads = 0
+    held.kept_road_keys = set()
+    assert held.road("t4", (1, 2), "C1", (1, 1)) == [(1, 2), (1, 1)]
+    # t3 was placed again, so its road is routed again.
+    assert held.road("t2", (5, 5), "t3", (6, 6)) is None
+    settle = SimpleNamespace(road_ends=[["t4", "C1"], ["t2", "t3"], ["t5", "t6"]],
+                             road_class=["spur", "trunk", "track"])
+    held.hold_classes(settle)
+    assert settle.road_class == ["trunk", "trunk", "track"]
+
+
+def test_a_coast_moved_here_leaves_the_rock_elsewhere_as_it_was():
+    """The shields' share of the rock's permeability was scaled by a
+    percentile over the land, which moved with every coast an edit flooded
+    or raised; each local rebuild held the last one's land, so the water of
+    the whole planet drifted with every sculpt. It is scaled over the
+    continental crust now, which no edit moves."""
+    from world.hydrology import Hydrology
+    rng = np.random.default_rng(3)
+    shape = (40, 80)
+    continental = np.zeros(shape, bool)
+    continental[5:35, 5:75] = True
+    land = continental.copy()
+    tectonics = SimpleNamespace(continental_mask=continental,
+                                craton_field=rng.uniform(-0.2, 1.0, shape),
+                                btype=np.zeros(shape, np.int8))
+
+    def permeability(land):
+        water = SimpleNamespace(land=land, max_slope=np.full(shape, 0.01), tectonics=tectonics,
+                                glaciation=None, cfg=CONFIG)
+        return Hydrology._substrate_permeability(water)
+
+    before = permeability(land)
+    flooded = land.copy()
+    flooded[5:20, 5:25] = False
+    after = permeability(flooded)
+    assert np.array_equal(before[:, 40:], after[:, 40:])
+
+
+def test_a_place_of_power_has_no_ghost_at_its_antipode():
+    """A place's blob was measured in the tangent plane at its centre, which
+    reads the far side of the planet as near it too: every place of power
+    drew a second blob at its antipode, and a local rebuild that re-sited
+    one moved a Fungal forest on the other side of the world."""
+    from world.fantasy import Fantasy
+    from world.sphere import Grid
+    grid = Grid(144, 72, 6371.0)
+    fantasy = Fantasy.__new__(Fantasy)
+    fantasy.g = grid
+    fantasy.noise = SimpleNamespace(fbm=lambda xyz, *args, **kwargs: np.zeros(xyz.shape[:2]))
+    row, col = 36, 30
+    blob = fantasy._blob(grid.xyz[row, col], 800.0, noise_offset=0.0)
+    assert blob[row, col] > 0.9
+    assert blob[71 - row, (col + 72) % 144] == 0.0
+    assert not (blob > 0.3)[:, 60:120].any()
