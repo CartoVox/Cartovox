@@ -583,6 +583,16 @@
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
       pagesHost.style.setProperty('--ms-page-ratio', String(size.width / size.height));
       pagesHost.style.setProperty('--ms-page-margin', `${css.pageMargin}px`);
+      // A printer's bleed: Read outlines it beyond each page and draws the
+      // safe line inside, so a picture or a word near the edge can be judged.
+      const bleed = Text.printBleed(style);
+      if (bleed.bleed) {
+        pagesHost.dataset.bleed = style.print_bleed;
+        pagesHost.style.setProperty('--ms-bleed', `${bleed.bleed}px`);
+        pagesHost.style.setProperty('--ms-safe', `${bleed.safe}px`);
+      } else {
+        delete pagesHost.dataset.bleed;
+      }
       if (style.cover_enabled) {
         const titlePage = document.createElement('article');
         titlePage.className = 'manuscript-page manuscript-page-title';
@@ -690,6 +700,7 @@
         content.id = 'manuscript-print-content';
         delete content.dataset.device;
         delete content.dataset.lens;
+        delete content.dataset.bleed;
         printRoot.appendChild(content);
         const rules = document.createElement('style');
         rules.textContent = printStyles(book, style, bookSay);

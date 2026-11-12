@@ -22,7 +22,7 @@ PRESET_FORMATS = ("docx", "pdf", "epub", "html", "markdown")
 #: words (author, matter pages, cover text and picture stay the book's).
 PRESET_STYLE_KEYS = (
     "font", "heading_font", "font_size", "line_height", "paragraphs", "page_margin", "page_size",
-    "page_gutter", "keep_lines", "header", "footer", "header_text", "footer_text", "header_align",
+    "page_gutter", "print_bleed", "crop_marks", "keep_lines", "header", "footer", "header_text", "footer_text", "header_align",
     "footer_align", "text_align", "heading_align", "page_layout", "page_theme", "chapter_numbers",
     "opening", "scene_break", "cover_enabled", "contents_page", "page_start",
 )

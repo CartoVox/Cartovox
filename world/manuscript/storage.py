@@ -479,7 +479,8 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
         if chosen and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", chosen):
             raise ManuscriptError("Choose one of the world’s campaigns")
         style["campaign"] = chosen
-    for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice", "dramatis_personae", "glossary"):
+    for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice", "dramatis_personae", "glossary",
+                "crop_marks"):
         if key in incoming:
             style[key] = bool(incoming.get(key))
     # Matter pages keep their line breaks: a copyright page is several short

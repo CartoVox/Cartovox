@@ -81,6 +81,7 @@
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'a4', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
+    print_bleed: 'none', crop_marks: false,
     copyright: '', dedication: '', acknowledgements: '', about_author: '', also_by: '', contents_page: false,
     copyright_notice: false, publication_date: '', language: 'auto', dramatis_personae: false, glossary: false,
     campaign: '',
@@ -116,6 +117,16 @@
   const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
   /* Extra room on the bound edge of a printed page (PAGE_GUTTERS_TWIPS). */
   const PAGE_GUTTERS = Object.freeze({ none: 0, narrow: 12, normal: 24, wide: 36 });
+  /* Print / PDF for a printer: a bleed beyond the trim on every side (3 mm,
+     or the ⅛ inch US printers ask for), and crop marks in a slug outside
+     it. The trim's own page and margins are unchanged: the sheet grows and
+     its margins with it, so the text block stays where it was. The safe
+     line Read draws is where a printer's cut may wander to. */
+  const PRINT_BLEEDS = Object.freeze({ none: 0, '3mm': 3 * 96 / 25.4, '0.125in': 12 });
+  const SAFE_INSETS = Object.freeze({ none: 0, '3mm': 5 * 96 / 25.4, '0.125in': 24 });
+  const CROP_SLUG = 27;
+  // Crop marks stop this far short of the bleed, so a cut never shows one.
+  const CROP_GAP = 3;
 
   /* Counting a chapter's words and splitting it into scenes each walk the
      whole text, and within one frame the status bar, the binder, the scene
@@ -602,22 +613,54 @@
     return { lastDay, lastHour };
   }
 
+  function printBleed(style) {
+    const bleed = PRINT_BLEEDS[style?.print_bleed] || 0;
+    const slug = style?.crop_marks ? CROP_SLUG : 0;
+    return { bleed, slug, edge: bleed + slug, safe: SAFE_INSETS[style?.print_bleed] || 0 };
+  }
+
+  const px = value => `${Math.round(value * 100) / 100}px`;
+
+  function cropMark(width, height, lines) {
+    const path = lines.map(([x1, y1, x2, y2]) => `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`).join('');
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${width.toFixed(2)}' height='${height.toFixed(2)}'><path d='${path}' stroke='black' stroke-width='0.5' fill='none'/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+
+  /* The page's four corner boxes, each its exact size, drawing the crop
+     marks: the trim's corner sits `edge` in from both page edges. */
+  function cropCorners(left, right, top, bottom, edge) {
+    const reach = CROP_SLUG - CROP_GAP;
+    return [
+      `@top-left-corner { content: ${cropMark(left, top, [[0, edge, reach, edge], [edge, 0, edge, reach]])}; }`,
+      `@top-right-corner { content: ${cropMark(right, top, [[right - reach, edge, right, edge], [right - edge, 0, right - edge, reach]])}; }`,
+      `@bottom-left-corner { content: ${cropMark(left, bottom, [[0, bottom - edge, reach, bottom - edge], [edge, bottom - reach, edge, bottom]])}; }`,
+      `@bottom-right-corner { content: ${cropMark(right, bottom, [[right - reach, bottom - edge, right, bottom - edge], [right - edge, bottom - reach, right - edge, bottom]])}; }`,
+    ].join(' ');
+  }
+
   function printStyles(book, style, say = english) {
     style = { ...STYLE_DEFAULTS, ...style };
     const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.a4;
     const margin = PAGE_MARGINS[style.page_margin] || PAGE_MARGINS.normal;
+    const { edge } = printBleed(style);
+    const outer = margin + edge;
+    const corners = (left, right) => (style.crop_marks ? ` ${cropCorners(left, right, outer, outer, edge)}` : '');
     const quote = value => '"' + String(value || '').replace(/["\\\x00-\x1f\x7f]/g,
       ch => '\\' + ch.codePointAt(0).toString(16) + ' ') + '"';
     const content = value => String(value || '').split('{page}').map(quote).join(' counter(page) ');
     const gutter = PAGE_GUTTERS[style.page_gutter] || 0;
-    const box = (position, text) => `@${position} { content: ${text}; font-family: Georgia, serif; font-size: 9pt; overflow: hidden; }`;
+    // Past a bleed the running heads keep to the trim: their boxes start
+    // where the trim does.
+    const inset = position => (edge ? ` padding-${position.startsWith('top') ? 'top' : 'bottom'}: ${px(edge)};` : '');
+    const box = (position, text) => `@${position} { content: ${text}; font-family: Georgia, serif; font-size: 9pt; overflow: hidden;${inset(position)} }`;
     // A named page outranks :left and :right, so the gutter is restated on
     // each name: right-hand pages bind on their left edge.
-    const bound = name => (gutter ? `@page ${name}:right { margin-left: ${margin + gutter}px; }
-      @page ${name}:left { margin-right: ${margin + gutter}px; }` : '');
+    const bound = name => (gutter ? `@page ${name}:right { margin-left: ${px(outer + gutter)};${corners(outer + gutter, outer)} }
+      @page ${name}:left { margin-right: ${px(outer + gutter)};${corners(outer, outer + gutter)} }` : '');
     const page = (name, header, footer, extra = '') => `@page ${name} {
-      size: ${size.width}px ${size.height}px; margin: ${margin}px; ${extra}
-      ${box('top-' + style.header_align, header)} ${box('bottom-' + style.footer_align, footer)}
+      size: ${px(size.width + 2 * edge)} ${px(size.height + 2 * edge)}; margin: ${px(outer)}; ${extra}
+      ${box('top-' + style.header_align, header)} ${box('bottom-' + style.footer_align, footer)}${corners(outer, outer)}
     } ${bound(name)}`;
     const keep = style.keep_lines === 'off' ? 1 : (Number(style.keep_lines) || 2);
     const start = Math.max(1, Number(style.page_start) || 1);
@@ -671,6 +714,7 @@
 
   return Object.freeze({
     applySceneCalendar,
+    printBleed,
     wordCount,
     passageWordCount,
     chapterOutline,

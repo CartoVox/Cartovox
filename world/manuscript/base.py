@@ -49,6 +49,9 @@ STYLE_CHOICES: dict[str, tuple[str, ...]] = {
     "page_size": ("letter", "a4", "trade", "5x8", "5.25x8", "5.5x8.5", "6.14x9.21", "a5", "b-format"),
     # Extra room on the bound edge of a printed page, alternating left and right.
     "page_gutter": ("none", "narrow", "normal", "wide"),
+    # Print / PDF only: the picture area beyond the trim a printer cuts off,
+    # the two sizes print-on-demand services ask for.
+    "print_bleed": ("none", "3mm", "0.125in"),
     # Fewest lines of a paragraph left alone at the foot or head of a page.
     "keep_lines": ("off", "2", "3"),
     "page_layout": ("prose", "rulebook"),
@@ -86,6 +89,8 @@ STYLE_DEFAULTS: dict[str, Any] = {
     # A4, as the atlas prints; a reader in the US is given Letter when the
     # book is made (books.create_book's page_size).
     "page_size": "a4", "page_gutter": "none", "keep_lines": "2",
+    # Print / PDF: a bleed beyond the trim, and crop marks at its corners.
+    "print_bleed": "none", "crop_marks": False,
     "page_layout": "prose", "page_theme": "paper",
     "chapter_numbers": True,
     "text_align": "left", "heading_align": "center",

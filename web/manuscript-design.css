@@ -86,6 +86,12 @@
    EPUB -- one screen-wide column inside a bezel, no running headers, no
    page breaks, the reader's narrow margins. */
 .manuscript-read-device { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
+/* A printer's bleed in the print preview (web/manuscript-read.js): the
+   dashed outline beyond each page is the bleed's edge, the dashed line
+   inside it the safe area a cut may wander to. */
+#manuscript-read-pages[data-bleed]:not([data-device]) { gap: calc(var(--space-5) + var(--ms-bleed, 0px) * 2); }
+#manuscript-read-pages[data-bleed]:not([data-device]) .manuscript-page { outline: 1px dashed var(--danger); outline-offset: var(--ms-bleed, 0px); }
+#manuscript-read-pages[data-bleed]:not([data-device]) .manuscript-page::after { content: ""; position: absolute; inset: var(--ms-safe, 0px); border: 1px dashed var(--accent); pointer-events: none; }
 #manuscript-read-pages[data-device] { gap: 0; padding-block: calc(var(--space-5) * 2); }
 #manuscript-read-pages[data-device] .manuscript-page {
   width: min(100%, var(--ms-device-width)); padding: var(--space-5) var(--space-5) calc(var(--space-5) * 2);
