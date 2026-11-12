@@ -7859,7 +7859,17 @@
                       <button type="button" id="manuscript-find-next" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+G" data-i18n="Find next">Find next</button>
                       <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm" data-i18n="Replace">Replace</button>
                       <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm" data-i18n="Replace all in chapter">Replace all in chapter</button>
-                      <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm danger" data-i18n="Replace in whole book">Replace in whole book</button>
+                      <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm" title="List every match in the book to accept or skip before anything changes" data-i18n="Replace in whole book" data-i18n-attrs="title">Replace in whole book</button>
+                      <button type="button" id="manuscript-replace-undo" class="btn btn-ghost btn-sm hidden" title="Put back every chapter the last whole-book replace changed" data-i18n="Undo replace" data-i18n-attrs="title">Undo replace</button>
+                    </div>
+                    <div id="manuscript-replace-preview" class="manuscript-replace-preview hidden" role="group" aria-label="Matches to replace" data-i18n-attrs="aria-label">
+                      <p id="manuscript-replace-preview-summary" class="manuscript-search-summary" role="status" aria-live="polite"></p>
+                      <ol id="manuscript-replace-preview-list" class="manuscript-replace-list"></ol>
+                      <div class="manuscript-find-actions">
+                        <button type="button" id="manuscript-replace-accepted" class="btn btn-primary btn-sm" data-i18n="Replace accepted">Replace accepted</button>
+                        <button type="button" id="manuscript-replace-every" class="btn btn-ghost btn-sm danger" data-i18n="Replace all">Replace all</button>
+                        <button type="button" id="manuscript-replace-cancel" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button>
+                      </div>
                     </div>
                   </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false" data-i18n-attrs="aria-label">

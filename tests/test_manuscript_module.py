@@ -1219,9 +1219,15 @@ def test_scene_details_save_by_id_and_moves_adopt_the_rewritten_text():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_find_options_book_replace_diff_and_daily_goal_share_the_open_chapter():
     result = _run(HARNESS.replace("const controller", "let confirmAnswer = true; const announcements = []; const state = { activeWorldId: 'w1' }; const controller")
-                  .replace("if (body.action === 'move_scene') {", """if (body.action === 'replace_book') {
+                  .replace("if (body.action === 'move_scene') {", """if (body.action === 'preview_replace_book') {
+          return json({ preview: { total: 2, truncated: false, versions: { One: 'v1' },
+                                   matches: [{ file: 'One', title: 'One', start: 0, end: 4, text: 'Rain', replacement: 'Snow', before: '', after: ' came.' },
+                                             { file: 'One', title: 'One', start: 11, end: 15, text: 'Rain', replacement: 'Snow', before: 'Rain came. ', after: ' stayed.' }] },
+                        manuscript: { books: server.books } });
+        }
+        if (body.action === 'replace_book') {
           server.chapter = { markdown: 'Snow came. Snow stayed.', version: 'v-replaced' };
-          return json({ replaced: { replaced: 2, chapters: [{ file: 'One', title: 'One', count: 2, version: 'v-replaced', markdown: server.chapter.markdown, words: 4 }] },
+          return json({ replaced: { replaced: 2, undo: true, chapters: [{ file: 'One', title: 'One', count: 2, version: 'v-replaced', markdown: server.chapter.markdown, words: 4 }] },
                         manuscript: { books: server.books } });
         }
         if (body.action === 'log_words') return json({ goals: { daily_words: 500, log: { [body.date]: body.words } }, manuscript: { books: server.books } });
@@ -1238,7 +1244,11 @@ def test_find_options_book_replace_diff_and_daily_goal_share_the_open_chapter():
         control('manuscript-find-case').checked = true;
         const caseOnly = controller.view.text.replace(new RegExp('rain', 'gu'), 'x');
         control('manuscript-find-case').checked = false;
-        const replaced = await controller.replaceInBook();
+        const preview = await controller.replaceInBook();
+        const listed = (control('manuscript-replace-preview-list').innerHTML.match(/data-replace-index/g) || []).length;
+        const untouched = controller.view.text;
+        controller.skipMatch(1, true);
+        const replaced = await controller.applyReplace(false);
         const replaceCall = calls.filter(row => row.body?.action === 'replace_book').pop().body;
         const textAfterReplace = controller.view.text;
         const versionAfterReplace = controller.view.version;
@@ -1247,15 +1257,21 @@ def test_find_options_book_replace_diff_and_daily_goal_share_the_open_chapter():
         await runTimers();
         await runTimers();
         const logCall = calls.filter(row => row.body?.action === 'log_words').pop();
-        return { patterns, caseOnly, replaced: replaced && replaced.replaced, replaceCall, text: textAfterReplace, version: versionAfterReplace,
+        return { patterns, caseOnly, replaced: replaced && replaced.replaced, replaceCall, listed, untouched,
+                 previewTotal: preview && preview.total, undoShown: !control('manuscript-replace-undo').classList.has('hidden'), text: textAfterReplace, version: versionAfterReplace,
                  status: controller.view.status, diff: diff.map(row => row.kind), change: diff.find(row => row.kind === 'change'),
                  goal: control('manuscript-goal-progress').textContent, logCall: logCall && logCall.body };
     """)
     assert result["patterns"] == [2, 2]
     assert result["caseOnly"] == "Rain came. Rain stayed."
     assert result["replaced"] == 2
-    assert result["replaceCall"] == {"action": "replace_book", "book": "Book", "find": "rain", "replace": "Snow", "case": False, "whole": False, "regex": False}
+    # The preview lists both matches and changes nothing; the second is
+    # skipped, so only the first is sent, with the versions the preview read.
+    assert result["previewTotal"] == 2 and result["listed"] == 2 and result["untouched"] == "Rain came. Rain stayed."
+    assert result["replaceCall"] == {"action": "replace_book", "book": "Book", "find": "rain", "replace": "Snow", "case": False,
+                                     "whole": False, "regex": False, "versions": {"One": "v1"}, "accept": {"One": [0]}}
     assert result["text"] == "Snow came. Snow stayed." and result["version"] == "v-replaced" and result["status"] == "saved"
+    assert result["undoShown"] is True
     assert result["diff"] == ["change", "delete", "equal", "insert"]
     assert [op for op in result["change"]["words"] if op[0] != "equal"] == [["delete", "three."], ["insert", "four."]]
     assert result["logCall"]["words"] == 6 and result["logCall"]["book"] == "Book"

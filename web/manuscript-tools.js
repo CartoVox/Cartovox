@@ -326,45 +326,164 @@
       return count;
     }
 
+    /* Chapters the server rewrote (a replace or its undo): the open one is
+       taken up by the editor as saved, the rest are only listed again. */
+    function adoptChapters(rows) {
+      const open = view.chapter ? (rows || []).find(row => row.file === view.chapter.chapter) : null;
+      if (!open) return;
+      view.text = open.markdown;
+      view.savedText = open.markdown;
+      view.version = open.version || view.version;
+      if (Array.isArray(open.history)) view.chapter.history = open.history;
+      editor.text = open.markdown;
+      editor.surface?.setText(open.markdown);
+      hub.writeDraft();
+      hub.setStatus('saved');
+      hub.scheduleChapterInsights?.();
+    }
+
+    /* Whole-book replace is two steps: every match is listed first, each
+       with its words around it and what it would become, to accept or
+       skip; then the accepted ones (or all of them) are replaced. The
+       preview carries the version of every chapter it read, so a chapter
+       written in between refuses the replace rather than taking the
+       wrong words, and the list is simply found again. */
     async function replaceInBook() {
       const book = currentBook();
       const find = String(el(ids.replaceFind)?.value || '');
       const replacement = String(el(ids.replaceWith)?.value || '');
       if (!book || !find.trim()) { announceInteraction('unavailable', t('No text replaced'), t('Enter text to find.')); return null; }
       const options = findOptions();
-      const confirmed = await requestConfirmation({
-        eyebrow: t('Replace in book'),
-        title: t('Replace “{find}” with “{replacement}” in every chapter of “{book}”?', { find, replacement, book: book.title }),
-        description: t('Each chapter keeps its previous text in Versions.'),
-        confirmLabel: t('Replace everywhere'),
-      });
-      if (!confirmed) return null;
       if (!await flush()) return null;
       const result = await trackWork(
-        () => runCommand({ action: 'replace_book', book: book.id, find, replace: replacement, ...options }),
-        { control: el(ids.replaceBook), working: t('Replacing…'),
+        () => runCommand({ action: 'preview_replace_book', book: book.id, find, replace: replacement, ...options }),
+        { control: el(ids.replaceBook), working: t('Finding…'),
+          notice: { title: t('Still finding matches in “{book}”', { book: book.title }),
+                    detail: t('Every chapter is being read.') } });
+      const preview = result?.preview;
+      if (!preview) return null;
+      view.replacePreview = { book: book.id, find, replacement, options, matches: preview.matches || [],
+                              versions: preview.versions || {}, total: Number(preview.total) || 0,
+                              truncated: Boolean(preview.truncated), skipped: new Set() };
+      renderReplacePreview();
+      if (!view.replacePreview.total) {
+        announceInteraction('unavailable', t('No text replaced'), t('“{text}” is not in this book.', { text: find }));
+      }
+      return preview;
+    }
+
+    function renderReplacePreview() {
+      const host = el(ids.replacePreview);
+      const plan = view.replacePreview;
+      if (host) host.classList.toggle('hidden', !plan);
+      const list = el(ids.replacePreviewList);
+      const summary = el(ids.replacePreviewSummary);
+      if (!plan) {
+        if (list) list.innerHTML = '';
+        if (summary) summary.textContent = '';
+        return;
+      }
+      const accepted = plan.matches.length - plan.skipped.size;
+      if (summary) {
+        summary.textContent = plan.total
+          ? `${plan.total === 1 ? t('1 match') : t('{count} matches', { count: plan.total })} · ${t('{count} to replace', { count: accepted })}`
+            + (plan.truncated ? ` · ${t('The first {count} are listed; Replace all changes every one.', { count: plan.matches.length })}` : '')
+          : t('Nothing matched.');
+      }
+      if (list) {
+        let title = '';
+        list.innerHTML = plan.matches.map((row, index) => {
+          const heading = row.title !== title ? `<li class="manuscript-replace-chapter">${escapeHtml(row.title)}</li>` : '';
+          title = row.title;
+          const on = !plan.skipped.has(index);
+          return `${heading}<li class="manuscript-replace-row${on ? '' : ' is-skipped'}"><label>`
+            + `<input type="checkbox" data-replace-index="${index}"${on ? ' checked' : ''} aria-label="${escapeHtml(t('Replace this match'))}">`
+            + `<span class="manuscript-replace-context">…${escapeHtml(row.before)}<del>${escapeHtml(row.text)}</del>`
+            + `<ins>${escapeHtml(row.replacement)}</ins>${escapeHtml(row.after)}…</span></label></li>`;
+        }).join('');
+      }
+      const acceptedButton = el(ids.replaceAccepted);
+      if (acceptedButton) acceptedButton.disabled = !accepted;
+      const every = el(ids.replaceEvery);
+      if (every) every.disabled = !plan.total;
+    }
+
+    function skipMatch(index, skip) {
+      const plan = view.replacePreview;
+      if (!plan || !(index >= 0 && index < plan.matches.length)) return;
+      if (skip) plan.skipped.add(index);
+      else plan.skipped.delete(index);
+      renderReplacePreview();
+    }
+
+    function closeReplacePreview() {
+      view.replacePreview = null;
+      renderReplacePreview();
+    }
+
+    /* `every` replaces each match the preview found (and any past its list);
+       otherwise only the accepted ones, by their place in each chapter. */
+    async function applyReplace(every = false) {
+      const plan = view.replacePreview;
+      const book = currentBook();
+      if (!plan || !book || book.id !== plan.book) return null;
+      const accept = {};
+      plan.matches.forEach((row, index) => {
+        if (every || !plan.skipped.has(index)) (accept[row.file] = accept[row.file] || []).push(row.start);
+      });
+      if (!Object.keys(accept).length) { announceInteraction('unavailable', t('No text replaced'), t('Every match is skipped.')); return null; }
+      if (!await flush()) return null;
+      const body = { action: 'replace_book', book: book.id, find: plan.find, replace: plan.replacement,
+                     ...plan.options, versions: plan.versions };
+      if (!(every && plan.truncated)) body.accept = accept;
+      const result = await trackWork(() => runCommand(body),
+        { control: el(every ? ids.replaceEvery : ids.replaceAccepted), working: t('Replacing…'),
           notice: { title: t('Still replacing across “{book}”', { book: book.title }),
                     detail: t('Every chapter is being rewritten and its previous text kept in history.') } });
       const replaced = result?.replaced;
-      if (!replaced) return null;
-      const open = view.chapter ? replaced.chapters.find(row => row.file === view.chapter.chapter) : null;
-      if (open) {
-        view.text = open.markdown;
-        view.savedText = open.markdown;
-        view.version = open.version || view.version;
-        if (Array.isArray(open.history)) view.chapter.history = open.history;
-        editor.text = open.markdown;
-        editor.surface?.setText(open.markdown);
-        hub.writeDraft();
-        hub.setStatus('saved');
-        hub.scheduleChapterInsights?.();
+      if (!replaced) {
+        // Most often a chapter changed since the matches were listed: list
+        // them again from the book as it is now.
+        await replaceInBook();
+        return null;
       }
+      adoptChapters(replaced.chapters);
+      closeReplacePreview();
+      view.replaceUndo = Boolean(replaced.undo);
+      renderReplaceUndo();
       render();
       announceInteraction('completed', replaced.replaced === 1 ? t('1 replacement made')
         : t('{count} replacements made', { count: replaced.replaced }),
         replaced.chapters.length ? t('In {chapters}.', { chapters: replaced.chapters.map(row => row.title).join(', ') }) : t('Nothing matched.'));
       if (view.bookSearch) searchBook();
       return replaced;
+    }
+
+    function renderReplaceUndo() {
+      const button = el(ids.replaceUndo);
+      if (button) button.classList.toggle('hidden', !view.replaceUndo);
+    }
+
+    /* The whole replace taken back in one step, every chapter it changed.
+       A chapter written since refuses it (the server keeps both texts in
+       Versions), so nothing typed after the replace is lost. */
+    async function undoReplace() {
+      const book = currentBook();
+      if (!book) return null;
+      if (!await flush()) return null;
+      const result = await trackWork(() => runCommand({ action: 'undo_replace_book', book: book.id }),
+        { control: el(ids.replaceUndo), working: t('Undoing…'),
+          notice: { title: t('Still undoing the replace in “{book}”', { book: book.title }), detail: '' } });
+      view.replaceUndo = false;
+      renderReplaceUndo();
+      const undone = result?.undone;
+      if (!undone) return null;
+      adoptChapters(undone.chapters);
+      render();
+      announceInteraction('completed', t('Replace undone'),
+        t('In {chapters}.', { chapters: undone.chapters.map(row => row.title).join(', ') }));
+      if (view.bookSearch) searchBook();
+      return undone;
     }
 
     // ------------------------------------------------------------------
@@ -1320,6 +1439,14 @@
       listen(el(ids.replaceOne), 'click', () => { replaceOne(); });
       listen(el(ids.replaceAll), 'click', () => { replaceAllInChapterWithOptions(); });
       listen(el(ids.replaceBook), 'click', () => { replaceInBook(); });
+      listen(el(ids.replaceAccepted), 'click', () => { applyReplace(false); });
+      listen(el(ids.replaceEvery), 'click', () => { applyReplace(true); });
+      listen(el(ids.replaceCancel), 'click', () => { closeReplacePreview(); });
+      listen(el(ids.replaceUndo), 'click', () => { undoReplace(); });
+      listen(el(ids.replacePreviewList), 'change', event => {
+        const box = event?.target;
+        if (box?.dataset?.replaceIndex !== undefined) skipMatch(Number(box.dataset.replaceIndex), !box.checked);
+      });
       for (const id of [ids.findCase, ids.findWhole, ids.findRegex]) {
         listen(el(id), 'change', () => { if (view.bookSearch) searchBook(); });
       }
@@ -1418,6 +1545,7 @@
 
     const tools = {
       findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
+      applyReplace, skipMatch, closeReplacePreview, undoReplace,
       addNote, deleteNote, saveNote, resolveNote, replyToNote, removeReply, renderNotes, liveCommentCount,
       renderVersions, nameVersion, openDiff, compareVersions, setDiffOpen, renderDiffState, diffMarkdown,
       setFocus, focusActive, setFullScreen, setDim, dimActive, startSprint, stopSprint, openSession, renderSession,

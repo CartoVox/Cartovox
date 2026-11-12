@@ -731,16 +731,83 @@ def search_book(world_dir: str, book: Any, query: Any, *,
     }
 
 
+REPLACE_PREVIEW_LIMIT = 2_000
+REPLACE_UNDO_NAME = ".replace-undo.json"
+
+
+def _replace_undo_path(book_dir: str) -> str:
+    return os.path.join(book_dir, HISTORY_DIR, REPLACE_UNDO_NAME)
+
+
+def _substitution(match: re.Match[str], replacement: str, regex: Any) -> str:
+    """What one match becomes: literal text, or with ``regex`` its groups
+    expanded (``\\1`` or ``$1``, as Find in the chapter accepts)."""
+    if not regex:
+        return replacement
+    try:
+        return match.expand(re.sub(r"\$(\d)", r"\\\1", replacement))
+    except (re.error, IndexError) as exc:
+        raise ManuscriptError(f"That replacement is not valid: {exc}") from exc
+
+
+def preview_replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
+                            case: Any = False, whole: Any = False, regex: Any = False,
+                            chapters: Any = None) -> dict[str, Any]:
+    """Every match a whole-book replace would change, with its context and
+    what it would become, and the version of each chapter read. Sending
+    those versions back with the accepted matches makes the replace refuse
+    (409) a chapter that changed in between."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    pattern = search_pattern(find, case=case, whole=whole, regex=regex)
+    replacement = str(replacement or "")
+    if len(replacement) > 2_000:
+        raise ManuscriptError("The replacement is longer than 2,000 characters")
+    wanted = {str(item) for item in chapters} if isinstance(chapters, (list, tuple)) else None
+    matches: list[dict[str, Any]] = []
+    versions: dict[str, str] = {}
+    total = 0
+    for row in manifest["chapters"]:
+        if wanted is not None and row["file"] not in wanted:
+            continue
+        text = _read_text(os.path.join(book_dir, row["file"] + ".md"))
+        found = False
+        for hit in pattern.finditer(text):
+            if hit.end() == hit.start():
+                continue
+            found = True
+            total += 1
+            if len(matches) >= REPLACE_PREVIEW_LIMIT:
+                continue
+            before = text[max(0, hit.start() - 60):hit.start()]
+            after = text[hit.end():hit.end() + 60]
+            matches.append({
+                "file": row["file"], "title": row["title"], "start": hit.start(), "end": hit.end(),
+                "text": hit.group(0), "replacement": _substitution(hit, replacement, regex),
+                "before": re.sub(r"\s+", " ", before), "after": re.sub(r"\s+", " ", after),
+            })
+        if found:
+            versions[row["file"]] = _version(text)
+    return {"book": os.path.basename(book_dir), "total": total, "matches": matches,
+            "truncated": total > len(matches), "versions": versions}
+
+
 @locked_write
 def replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
                     case: Any = False, whole: Any = False, regex: Any = False,
-                    chapters: Any = None) -> dict[str, Any]:
+                    chapters: Any = None, accept: Any = None, versions: Any = None) -> dict[str, Any]:
     """Replace across every chapter (or the chapters named), keeping history.
 
     The replacement is literal unless ``regex`` is set, in which case it may
     use groups. Each rewritten chapter keeps its previous text in history
     like any save, and the answer carries the new version of each so an
     open chapter can be adopted by the editor.
+
+    ``accept`` maps a chapter to the start offsets of the matches to change
+    (from the preview); the others are skipped, and a chapter it leaves out
+    is not touched. ``versions`` (also from the preview) refuses the whole
+    replace with a conflict when any of those chapters changed since. The
+    chapters changed are remembered together so one Undo puts them all back.
     """
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -751,16 +818,45 @@ def replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
     wanted = None
     if isinstance(chapters, (list, tuple)):
         wanted = {str(item) for item in chapters}
-    substitute = replacement if regex else replacement.replace("\\", "\\\\")
-    changed = []
-    total = 0
+    chosen = None
+    if isinstance(accept, Mapping):
+        chosen = {}
+        for key, starts in accept.items():
+            if isinstance(starts, (list, tuple)):
+                chosen[str(key)] = {int(item) for item in starts if isinstance(item, int) and not isinstance(item, bool)}
+        wanted = set(chosen) if wanted is None else wanted & set(chosen)
+    seen = {str(key): str(value) for key, value in versions.items()} if isinstance(versions, Mapping) else {}
+    # Every chapter is checked before any is written, so a refused replace
+    # leaves the whole book as it was.
+    texts = {}
     for row in manifest["chapters"]:
         if wanted is not None and row["file"] not in wanted:
             continue
+        texts[row["file"]] = _read_text(os.path.join(book_dir, row["file"] + ".md"))
+        if row["file"] in seen and seen[row["file"]] != _version(texts[row["file"]]):
+            raise ManuscriptConflict(
+                f"“{row['title']}” changed since the matches were found",
+                {"chapter": row["file"], "version": _version(texts[row["file"]])})
+    changed = []
+    undo = []
+    total = 0
+    for row in manifest["chapters"]:
+        if row["file"] not in texts:
+            continue
         path = os.path.join(book_dir, row["file"] + ".md")
-        previous = _read_text(path)
+        previous = texts[row["file"]]
+        keep = chosen.get(row["file"]) if chosen is not None else None
+        count = 0
+
+        def swap(match: re.Match[str]) -> str:
+            nonlocal count
+            if match.end() == match.start() or (keep is not None and match.start() not in keep):
+                return match.group(0)
+            count += 1
+            return _substitution(match, replacement, regex)
+
         try:
-            text, count = pattern.subn(substitute, previous)
+            text = pattern.sub(swap, previous)
         except re.error as exc:
             raise ManuscriptError(f"That replacement is not valid: {exc}") from exc
         if not count or text == previous:
@@ -769,12 +865,57 @@ def replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
         _atomic_write_text(path, text)
         row["updated_at"] = int(time.time())
         total += count
+        undo.append({"file": row["file"], "previous": previous, "version": _version(text)})
         changed.append({"file": row["file"], "title": row["title"], "count": count,
                         "version": _version(text), "markdown": text, "words": count_words(text),
                         "history": _history_rows(book_dir, row)})
     if changed:
         _save_manifest(book_dir, manifest)
-    return {"book": os.path.basename(book_dir), "replaced": total, "chapters": changed}
+        os.makedirs(os.path.join(book_dir, HISTORY_DIR), exist_ok=True)
+        atomic_write_json(_replace_undo_path(book_dir), {
+            "find": str(find or ""), "replace": replacement, "count": total,
+            "at": int(time.time()), "chapters": undo})
+    return {"book": os.path.basename(book_dir), "replaced": total, "chapters": changed,
+            "undo": bool(changed)}
+
+
+@locked_write
+def undo_replace_in_book(world_dir: str, book: Any) -> dict[str, Any]:
+    """Put back every chapter the last whole-book replace changed, as one
+    step. A chapter written since that replace refuses the undo (409)
+    rather than losing the newer words; its history still holds both."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    path = _replace_undo_path(book_dir)
+    record = read_json(path, None) if os.path.isfile(path) else None
+    rows = record.get("chapters") if isinstance(record, Mapping) else None
+    if not isinstance(rows, list) or not rows:
+        raise ManuscriptError("There is no replace to undo")
+    by_file = {row["file"]: row for row in manifest["chapters"]}
+    for item in rows:
+        row = by_file.get(str(item.get("file") or ""))
+        if row is None:
+            raise ManuscriptError("A chapter the replace changed is gone; undo it from Versions")
+        current = _read_text(os.path.join(book_dir, row["file"] + ".md"))
+        if _version(current) != item.get("version"):
+            raise ManuscriptConflict(
+                f"“{row['title']}” changed after the replace; undo it from Versions",
+                {"chapter": row["file"], "version": _version(current)})
+    restored = []
+    for item in rows:
+        row = by_file[item["file"]]
+        target = os.path.join(book_dir, row["file"] + ".md")
+        _record_history(book_dir, row["file"], _read_text(target))
+        text = str(item.get("previous") or "")
+        _atomic_write_text(target, text)
+        row["updated_at"] = int(time.time())
+        restored.append({"file": row["file"], "title": row["title"], "version": _version(text),
+                         "markdown": text, "words": count_words(text),
+                         "history": _history_rows(book_dir, row)})
+    _save_manifest(book_dir, manifest)
+    os.unlink(path)
+    return {"book": os.path.basename(book_dir), "restored": int(record.get("count") or 0),
+            "chapters": restored}
 
 
 @locked_write
@@ -1333,7 +1474,15 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"replaced": replace_in_book(
             world_dir, book, command.get("find"), command.get("replace"),
             case=command.get("case"), whole=command.get("whole"), regex=command.get("regex"),
+            chapters=command.get("chapters"), accept=command.get("accept"),
+            versions=command.get("versions"))}
+    elif action == "preview_replace_book":
+        result = {"preview": preview_replace_in_book(
+            world_dir, book, command.get("find"), command.get("replace"),
+            case=command.get("case"), whole=command.get("whole"), regex=command.get("regex"),
             chapters=command.get("chapters"))}
+    elif action == "undo_replace_book":
+        result = {"undone": undo_replace_in_book(world_dir, book)}
     elif action == "name_snapshot":
         result = {"snapshot": name_snapshot(world_dir, book, chapter, command.get("stamp"), command.get("name"))}
     elif action == "set_note":

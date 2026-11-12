@@ -12093,6 +12093,16 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-search-result span { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
 .manuscript-search-summary { min-height: 1em; color: var(--ink-3); font-size: var(--text-sm); }
 .manuscript-side-search hr { width: 100%; margin: var(--space-2) 0; border: 0; border-top: 1px solid var(--line); }
+/* Whole-book replace preview: every match in its words, to accept or skip. */
+.manuscript-replace-preview { display: grid; gap: var(--space-2); }
+.manuscript-replace-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); max-height: 46vh; overflow-y: auto; }
+.manuscript-replace-chapter { padding-top: var(--space-1); color: var(--ink-2); font-size: var(--text-xs); font-weight: 600; }
+.manuscript-replace-row label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--text-sm); line-height: 1.4; cursor: pointer; }
+.manuscript-replace-row.is-skipped label { color: var(--ink-3); }
+.manuscript-replace-context { overflow-wrap: anywhere; }
+.manuscript-replace-context del { color: var(--danger); }
+.manuscript-replace-context ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+.manuscript-replace-row.is-skipped ins { color: var(--ink-3); text-decoration: line-through; }
 .manuscript-trash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .manuscript-trash-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-base); }
 .manuscript-trash-item span { grid-column: 1; color: var(--ink-3); font-size: var(--text-xs); }
