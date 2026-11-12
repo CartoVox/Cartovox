@@ -142,6 +142,8 @@ PAGE_SIZES_TWIPS = {
     "6.14x9.21": (8842, 13262), "a5": (8391, 11906), "b-format": (7286, 11246),
 }
 PAGE_GUTTERS_TWIPS = {"none": 0, "narrow": 180, "normal": 360, "wide": 540}
+#: A printer's bleed in Word's twentieths of a point (3 mm is 170).
+PRINT_BLEED_TWIPS = {"none": 0, "3mm": 170, "0.125in": 180}
 PAGE_MARGINS_TWIPS = {"narrow": 720, "normal": 1080, "wide": 1440}
 DOCX_FONTS = {
     "georgia": "Georgia", "palatino": "Palatino Linotype",

@@ -23,6 +23,7 @@ from .base import (
     PAGE_GUTTERS_TWIPS,
     PAGE_MARGINS_TWIPS,
     PAGE_SIZES_TWIPS,
+    PRINT_BLEED_TWIPS,
     SCENE_BREAK_MARKS,
     SCHEMA_VERSION,
     W_NS,
@@ -306,8 +307,20 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     # A gutter widens the bound edge; mirrored margins (settings.xml) put it
     # on the left of odd pages and the right of even ones, as a book binds.
     gutter = PAGE_GUTTERS_TWIPS.get(style.get("page_gutter"), 0)
-    page_margins = (f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" '
-                    f'w:header="{margin // 2}" w:footer="{margin // 2}" w:gutter="{gutter}"/>')
+    # A bleed is the way print-on-demand printers ask for it in a Word file:
+    # the page grows by the bleed on its outer edge, top and bottom (never
+    # the bound edge), and the margins grow with it so the text stays where
+    # it was on the trimmed page. The outer edge is a mirrored margin, so
+    # mirrored margins are on whenever there is a bleed. Word has no crop
+    # marks; those stay Print / PDF only.
+    bleed = PRINT_BLEED_TWIPS.get(style.get("print_bleed"), 0)
+    # Pictures are sized to the trimmed page's text block.
+    trim_width, trim_height = width, height
+    width, height = width + bleed, height + 2 * bleed
+    mirrored = bool(gutter or bleed)
+    page_margins = (f'<w:pgMar w:top="{margin + bleed}" w:right="{margin + bleed}" w:bottom="{margin + bleed}" '
+                    f'w:left="{margin}" w:header="{margin // 2 + bleed}" w:footer="{margin // 2 + bleed}" '
+                    f'w:gutter="{gutter}"/>')
     # Word keeps two lines of a paragraph together at a page break when
     # widow control is on; it has no setting for three.
     widows = '<w:widowControl w:val="0"/>' if style.get("keep_lines") == "off" else '<w:widowControl/>'
@@ -350,8 +363,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             figure.save(buffer, format="PNG", optimize=True)
         media.append(buffer.getvalue())
         number = len(media)
-        twips = (width - 2 * margin) * percent / 100
-        scale = min(twips / iw, (height - 2 * margin) * tall / ih)
+        twips = (trim_width - 2 * margin) * percent / 100
+        scale = min(twips / iw, (trim_height - 2 * margin) * tall / ih)
         cx, cy = round(iw * scale * 635), round(ih * scale * 635)
         pic = (f'<w:p><w:pPr><w:jc w:val="{align}"/><w:keepNext/></w:pPr><w:r><w:drawing>'
                f'<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">'
@@ -648,7 +661,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         + '</w:footnotes>')
     settings_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        f'<w:settings xmlns:w="{W_NS}">' + ('<w:mirrorMargins/>' if gutter else '')
+        f'<w:settings xmlns:w="{W_NS}">' + ('<w:mirrorMargins/>' if mirrored else '')
         + '<w:defaultTabStop w:val="720"/>' + ('<w:evenAndOddHeaders/>' if paperback else '')
         + '<w:compat><w:compatSetting w:name="compatibilityMode" '
         'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>')

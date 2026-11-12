@@ -107,6 +107,15 @@ def test_trim_gutter_and_widow_control_reach_word(tmp_path):
         set_book_style(world, "Book", {"page_size": "7x10"})
 
 
+def test_a_bleed_grows_the_word_page_on_its_outer_edge_top_and_bottom(tmp_path):
+    world = _book(tmp_path, page_size="5.5x8.5", page_margin="normal", print_bleed="0.125in")
+    document, settings = _document(world)
+    # The trim plus one bleed across, two down; the bound edge has none.
+    assert '<w:pgSz w:w="8100" w:h="12600"/>' in document
+    assert 'w:top="1260" w:right="1260" w:bottom="1260" w:left="1080"' in document
+    assert "<w:mirrorMargins/>" in settings
+
+
 def test_the_word_drop_cap_spans_three_lines_at_any_spacing():
     # Georgia at the default 17 px (12.75 pt) and 1.65 line spacing.
     size, exact, lowered = _docx_drop_cap("Georgia", 26, 1.65)
