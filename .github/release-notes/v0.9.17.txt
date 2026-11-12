@@ -3135,6 +3135,21 @@ This note grows as the work lands.
   at the foot of the map ("Click the map to add a measurement point") is no
   longer cut off and the campaign clock's Calendar picker stays inside its
   panel.
+- In German, French, Spanish, Portuguese and Polish, importing a recipe now
+  explains what was skipped in your language, and the arms editor names
+  every division, ordinary, charge, tincture and shield shape in your
+  language's heraldry.
+- The season picker on the map and its "not available here" note, and the
+  projection names in export messages, follow the interface language.
+- Hovering the Köppen, wind, biome, relief, hazard and data maps reads out
+  the class, its cause, the wind belt or the hazard in your language; Köppen
+  codes and compass points stay as they are.
+- The species map's browser names all 108 crops, animals and plants, their
+  groups, what they need and the key in your language, and a search still
+  finds a species by its English name.
+- Each language now uses one word for each CartoVox idea (settings, rebuild,
+  realm, sheet, lore, recipe, the World Brief and more), so a button and the
+  sentence that explains it say the same thing.
 
 ## Known limits
 
