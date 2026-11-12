@@ -18,7 +18,12 @@ uses, or change one. This is that dictionary, per world:
   says why;
 * an **added** root joins the tongue's dictionary for every later name;
 * a **locked** root is in every dialect of its tongue on every rebuild, and
-  cannot be respelled, re-glossed or removed until it is unlocked.
+  cannot be respelled, re-glossed or removed until it is unlocked;
+* a built-in tongue's **given-name forms** -- the endings its feminine,
+  masculine and neutral given names take, or that it makes no distinction --
+  can be written over the ones it derives (world/given_forms.py). They are
+  kept with the world's given-name switch in ``codex/given_names.json``, a
+  file no build or cache reads, since no build gives a name a form.
 
 The author's changes live in ``lexicon.json`` in the world folder, keyed by
 the root as the generator spells it, and are installed with the world's
@@ -46,7 +51,7 @@ ROLE_WORDS = {"prefix": "begins names", "stem": "begins or ends names",
 MAX_FORM_CHARS = 24
 MAX_MEANING_CHARS = 80
 MAX_ADDED = 200
-ACTIONS = ("meaning", "restore", "lock", "unlock", "add", "remove", "respell")
+ACTIONS = ("meaning", "restore", "lock", "unlock", "add", "remove", "respell", "forms")
 #: Name buckets a respelling renames through the locked name choice; natural
 #: regions go through the region renames instead.
 REGION_BUCKET = "physiography"
@@ -381,9 +386,12 @@ def naming_rules(world_dir: str) -> Dict[str, Any]:
 
 
 def lexicon_view(world_dir: str) -> Dict[str, Any]:
-    """Each tongue this world speaks: its roots, what they mean, what uses them."""
-    from .names import family_label, installed_tongues
+    """Each tongue this world speaks: its roots, what they mean, what uses
+    them, and the endings its given names take in each form."""
+    from .given_forms import family_forms, forms_of
+    from .names import family_label, family_specs, installed_tongues
     names = _names(world_dir)
+    written = family_forms(world_dir)
     changes = families(world_dir)
     base, world_specs = _base_specs(world_dir)
     records = name_records(world_dir, names)
@@ -416,12 +424,17 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
                 row["say"], row["ipa"] = _say(row["form"], spec)
                 row["part"] = part_of_speech(row["meaning"], row["roles"])
             rows = sorted(roots.values(), key=lambda row: (-len(row["uses"]), row["form"]))
+            # The forms as the forge gives them, and as the tongue gives
+            # them itself, for the endings fields' placeholders.
+            live = family_specs().get(family) or spec
+            given = {"forms": forms_of(family, live, written.get(family)), "own": forms_of(family, live),
+                     "editable": not family.startswith("tongue:")}
             out.append({"id": family, "label": family_label(family),
                         "blurb": str(meta.get("blurb") or spec.get("blurb") or ""),
                         "custom": family.startswith("tongue:"),
                         "hearths": list(meta.get("hearth_names") or []),
                         "dossier": f"tongues:{family}" if family in tongues_meta else None,
-                        "roots": rows,
+                        "roots": rows, "given_forms": given,
                         "counts": {"roots": len(rows),
                                    "used": sum(1 for row in rows if row["uses"]),
                                    "names": sum(1 for record in records if record["lang"] == family),
@@ -443,11 +456,19 @@ def _family_spec(world_dir: str, family: str) -> Dict[str, Any]:
 
 
 def edit(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
-    """One change to one root that is metadata only: meaning, lock, add, remove."""
+    """One change to one root that is metadata only: meaning, lock, add,
+    remove; or ``forms``, a built-in tongue's given-name endings (``forms``
+    in the body; null gives the tongue back its own)."""
     action = str(body.get("action") or "").strip().lower()
     if action not in ACTIONS or action == "respell":
-        raise ValueError("action must be meaning, restore, lock, unlock, add or remove")
+        raise ValueError("action must be meaning, restore, lock, unlock, add, remove or forms")
     family = str(body.get("family") or "")
+    if action == "forms":
+        from .given_forms import set_family_forms
+        forms = body.get("forms")
+        if forms is not None and not isinstance(forms, Mapping):
+            raise ValueError("forms must be an object or null")
+        return {"family": family, "action": action, "forms": set_family_forms(world_dir, family, forms)}
     spec = _family_spec(world_dir, family)
     data = load(world_dir)
     entries = data["families"].setdefault(family, {"roots": {}})["roots"]

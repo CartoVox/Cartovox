@@ -180,13 +180,20 @@ def derive(key: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def forms_of(key: str, spec: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+def forms_of(key: str, spec: Optional[Mapping[str, Any]],
+             override: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The forms a tongue gives: the author's, where they wrote any, over
-    the derived ones. ``authored`` says whether the author said anything."""
+    the derived ones. ``authored`` says whether the author said anything.
+
+    A tongue the author defined keeps its endings on its card in the World
+    Brief; ``override`` is what they wrote for a built-in family in the
+    Lexicon (:func:`family_forms`), and is read for built-in families only."""
     spec = spec or {}
     derived = derive(key, spec)
     tongue = spec.get("tongue") if isinstance(spec.get("tongue"), Mapping) else {}
     authored = normalise(tongue.get("given_forms"))
+    if authored is None and not str(key).startswith("tongue:"):
+        authored = normalise(override)
     if authored is None:
         return {**derived, "authored": False}
     if not authored["marks"]:
@@ -260,13 +267,13 @@ def in_form(language: Any, rng: Any, draft: Sequence[Any], form: str,
 
 
 def samples(key: str, spec: Mapping[str, Any], seed: int = 0, count: int = 4,
-            taken: Optional[set] = None) -> Dict[str, Any]:
+            taken: Optional[set] = None, override: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """A few given names in each form, for a tongue's card and its page:
     ``{"forms": {...}, "names": {form: [{name, say, meaning}]}}``; one pool
     under "" for a tongue that makes no distinction."""
     import numpy as np
     from .names import Language, _stable_hash, installed_tongues
-    forms = forms_of(key, spec)
+    forms = forms_of(key, spec, override)
     taken = set(taken or ())
     out: Dict[str, List[Dict[str, Any]]] = {}
     wanted = FORMS if forms.get("marks") else ("",)
@@ -319,6 +326,41 @@ def set_cast(world_dir: str, on: Any) -> Dict[str, Any]:
         raise ValueError("on must be true or false")
     _write_file(world_dir, {**_read_file(world_dir), "on": on})
     return {"on": on}
+
+
+def family_forms(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """The endings the author wrote for built-in families in the Lexicon,
+    ``{family: normalised forms}``; kept beside the switch."""
+    raw = _read_file(world_dir).get("families")
+    out: Dict[str, Dict[str, Any]] = {}
+    for key, value in (raw.items() if isinstance(raw, Mapping) else ()):
+        forms = normalise(value)
+        if forms and not str(key).startswith("tongue:"):
+            out[str(key)] = forms
+    return out
+
+
+def set_family_forms(world_dir: str, family: str, raw: Any) -> Dict[str, Any]:
+    """Write a built-in family's endings, or ``{"marks": False}`` for no
+    distinction; None (or no ending at all) gives it back its own."""
+    from .names import FAMILIES
+    family = str(family or "")
+    if family.startswith("tongue:"):
+        raise ValueError("Write the endings of a tongue you made on its card in the World Brief")
+    if family not in FAMILIES:
+        raise KeyError(f"This world has no tongue {family!r}")
+    data = _read_file(world_dir)
+    families = family_forms(world_dir)
+    forms = normalise(raw) if raw is not None else None
+    if forms is not None and forms["marks"] and len(forms) == 1:
+        forms = None
+    if forms is None:
+        families.pop(family, None)
+    else:
+        families[family] = forms
+    data["families"] = families
+    _write_file(world_dir, data)
+    return forms or {}
 
 
 def begin_world(world_dir: str) -> None:

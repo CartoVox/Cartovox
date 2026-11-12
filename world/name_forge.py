@@ -170,7 +170,7 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
     names in that form; "" is any form, the tongue's names as they always
     were, and so is any form in a tongue that makes no distinction."""
     import numpy as np
-    from .given_forms import clean_form, forms_of, in_form
+    from .given_forms import clean_form, family_forms, forms_of, in_form
     from .names import Language, _stable_hash, family_label, installed_tongues
     from .tongues import specs_from_world_dir
     if kind not in KINDS:
@@ -204,7 +204,7 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
         except KeyError as exc:
             raise LookupError(f"This world has no tongue {tongue!r}") from exc
         tongue_label = str(family_label(tongue))
-        forms = forms_of(tongue, speaker.spec)
+        forms = forms_of(tongue, speaker.spec, family_forms(world_dir).get(tongue))
         if not forms.get("marks"):
             gender = ""
         for index in range(count * DRAFTS_PER_NAME):
@@ -273,7 +273,7 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
 def catalog(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
             lore: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """What the forge can be asked for in this world."""
-    from .given_forms import FORMS, cast_on, forms_of
+    from .given_forms import FORMS, cast_on, family_forms, forms_of
     from .names import family_specs, installed_tongues
     from .tongues import specs_from_world_dir
     summary = summary if summary is not None else _read(world_dir, "world_summary.json")
@@ -282,8 +282,10 @@ def catalog(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
     # Which tongues tell a feminine, masculine and neutral given name apart.
     with installed_tongues(specs_from_world_dir(world_dir)):
         specs = family_specs()
+        written = family_forms(world_dir)
         for row in tongues:
-            row["marks_gender"] = bool(forms_of(row["id"], specs.get(row["id"])).get("marks"))
+            row["marks_gender"] = bool(forms_of(row["id"], specs.get(row["id"]),
+                                              written.get(row["id"])).get("marks"))
     return {"kinds": [{"id": key, "label": value[0]} for key, value in KINDS.items()],
             "tongues": tongues,
             "realms": realm_tongues(world_dir, summary, lore), "max_count": MAX_COUNT,

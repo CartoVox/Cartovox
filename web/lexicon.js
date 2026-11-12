@@ -7,6 +7,9 @@
    sheet; a root can be added to a tongue or locked so every rebuild keeps
    it. The families the world may name in are chosen here too, for a saved
    world, and applied by rebuilding its names (POST naming-families).
+   A built-in tongue's given-name endings, per form, can be written over
+   the ones it derives, or the tongue told to make no distinction
+   (world/given_forms.py, PATCH lexicon action forms).
 
    It renders itself, like Rename everything, because the Compendium's
    markdown pipeline sanitises inputs and buttons away. */
@@ -25,6 +28,9 @@
   const ROLE_SHORT = Object.freeze({ prefix: 'begins', stem: 'either', suffix: 'ends' });
   /* A root's part of speech (world/lexicon.py part_of_speech) in the table. */
   const PARTS = Object.freeze({ noun: 'noun', adjective: 'adjective', ending: 'ending' });
+  /* A given name's forms (world/given_forms.py), with each endings field's label. */
+  const GIVEN_FORMS = Object.freeze([['feminine', 'Feminine endings'], ['masculine', 'Masculine endings'],
+    ['neutral', 'Neutral endings']]);
   const STATUS_WORDS = Object.freeze({
     ok: '', same: 'reads the same', yours: 'yours, left as it is', worn: 'root worn down, left',
     clash: 'would repeat a name, left', world: 'the world’s name, left',
@@ -67,6 +73,23 @@
     return rows.length === 1 ? t('1 name: {list}', { list: names + more }) : t('{count} names: {list}', { count: rows.length, list: names + more });
   }
 
+  /** The endings a form field shows: the author's, or none when the tongue
+      gives its own (shown as the placeholder instead). */
+  function endingsText(forms, form) {
+    return forms?.marks === false ? '' : (forms?.[form] || []).join(' ');
+  }
+
+  /** What a form box's fields say, as the body PATCH lexicon action forms takes. */
+  function formsBody(none, fields) {
+    if (none) return { marks: false };
+    const out = { marks: true };
+    for (const [form] of GIVEN_FORMS) {
+      const endings = String(fields[form] || '').split(/[\s,;/]+/).map(item => item.trim().replace(/^-+/, '')).filter(Boolean);
+      if (endings.length) out[form] = endings;
+    }
+    return Object.keys(out).length > 1 ? out : null;
+  }
+
   function priceText(price) {
     if (!price) return '';
     const time = price.seconds ? ` ${t('About {seconds} s.', { seconds: price.seconds })}` : '';
@@ -88,7 +111,7 @@
       world: null, source: null, data: null, loading: false, error: '',
       family: null, query: '', usedOnly: true, selected: null, adding: false,
       plan: null, status: '', statusError: false, busy: false,
-      rules: null, rulesOpen: false, rulesPrice: null,
+      rules: null, rulesOpen: false, rulesPrice: null, formsOpen: false,
     };
     let initialized = false;
     let rulesControl = null;
@@ -234,6 +257,49 @@
         </aside>`;
     }
 
+    /* The tongue's given-name forms: what each form ends in, written over
+       for a built-in tongue; a tongue the author made keeps its own on its
+       World Brief card. */
+    function formsMarkup(current) {
+      const given = current.given_forms;
+      if (!given) return '';
+      const forms = given.forms || {};
+      const authored = Boolean(forms.authored);
+      const none = forms.marks === false;
+      if (!given.editable) {
+        return `<details class="lexicon-forms" data-lexicon-forms${ui.formsOpen ? ' open' : ''}>
+            <summary data-i18n="Given names by form">Given names by form</summary>
+            <p class="side-note">${escapeHtml(none ? t('No distinction') : GIVEN_FORMS.map(([form, label]) =>
+              `${t(label)}: ${endingsText(forms, form) || '—'}`).join(' · '))}</p>
+            <p class="side-note" data-i18n="Write this tongue’s endings on its card in the World Brief.">Write this tongue’s endings on its card in the World Brief.</p>
+          </details>`;
+      }
+      const shown = authored ? forms : {};
+      return `<details class="lexicon-forms" data-lexicon-forms${ui.formsOpen || authored ? ' open' : ''}>
+          <summary data-i18n="Given names by form">Given names by form</summary>
+          <div class="lexicon-forms-grid">
+            <label><span data-i18n="Forms">Forms</span>
+              <select data-lexicon-forms-field="marks" aria-label="Given-name forms of this tongue" data-i18n-attrs="aria-label">
+                <option value=""${none ? '' : ' selected'} data-i18n="Feminine, masculine and neutral">Feminine, masculine and neutral</option>
+                <option value="none"${none ? ' selected' : ''} data-i18n="No distinction">No distinction</option>
+              </select></label>
+            ${GIVEN_FORMS.map(([form, label]) => `<label><span>${escapeHtml(t(label))}</span>
+              <input type="text" data-lexicon-forms-field="${form}" value="${escapeHtml(endingsText(shown, form))}"
+                placeholder="${escapeHtml(endingsText(given.own, form))}" maxlength="60" autocomplete="off" spellcheck="false"${none ? ' disabled' : ''}
+                aria-label="${escapeHtml(t('{label} of this tongue', { label: t(label) }))}"></label>`).join('')}
+          </div>
+          <p class="side-note" data-keep-note data-i18n="Endings a given name takes in each form, from the tongue's own sounds; write your own to change them. Family and place names never take one.">Endings a given name takes in each form, from the tongue's own sounds; write your own to change them. Family and place names never take one.</p>
+          <div class="brief-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="forms-save"${ui.busy ? ' disabled' : ''} data-i18n="Save">Save</button>
+            ${authored ? `<button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="forms-restore"${ui.busy ? ' disabled' : ''} data-i18n="Use the tongue’s own endings">Use the tongue’s own endings</button>` : ''}
+          </div>
+        </details>`;
+    }
+
+    function formsField(name) {
+      return host()?.querySelector?.(`[data-lexicon-forms-field="${name}"]`)?.value ?? '';
+    }
+
     function statusLine() {
       return `<p class="lexicon-status${ui.statusError ? ' is-error' : ''}" role="status" aria-live="polite">${escapeHtml(ui.status)}</p>`;
     }
@@ -305,6 +371,7 @@
             ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}" data-i18n="The tongue’s page">The tongue’s page</button>` : ''}
             <span class="side-note">${escapeHtml(t('{names} names · {used} roots in use', { names: current.counts.names, used: current.counts.used }))}${current.counts.changed ? ` · ${escapeHtml(t('{count} changed by you', { count: current.counts.changed }))}` : ''}</span>
           </div>
+          ${formsMarkup(current)}
           <div class="lexicon-layout">
             <div>
               <table class="lexicon-table">
@@ -485,6 +552,16 @@
       if (action === 'preview') { preview(); return; }
       if (action === 'respell') { respell(); return; }
       if (action === 'rules-apply') { applyRules(); return; }
+      if (action === 'forms-save' || action === 'forms-restore') {
+        const forms = action === 'forms-restore' ? null : formsBody(formsField('marks') === 'none', Object.fromEntries(
+          GIVEN_FORMS.map(([form]) => [form, formsField(form)])));
+        const tongue = family()?.label;
+        ui.formsOpen = true;
+        change({ action: 'forms', forms }, () => (forms
+          ? t('{tongue} gives its given names these endings now.', { tongue })
+          : t('{tongue} gives its own endings again.', { tongue })));
+        return;
+      }
       if (action === 'rules-reset') {
         ui.rules = { allowed: [...ui.data.rules.allowed], forbidden: [...ui.data.rules.forbidden] };
         render();
@@ -527,12 +604,20 @@
     function onChange(event) {
       const select = event.target?.closest?.('[data-lexicon-family]');
       if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.adding = false; setStatus(''); render(); return; }
+      const marks = event.target?.closest?.('[data-lexicon-forms-field="marks"]');
+      if (marks) {
+        // No distinction leaves the endings nothing to say.
+        host()?.querySelectorAll?.('[data-lexicon-forms-field]:not([data-lexicon-forms-field="marks"])')
+          .forEach(input => { input.disabled = marks.value === 'none'; });
+        return;
+      }
       const used = event.target?.closest?.('[data-lexicon-used]');
       if (used) { ui.usedOnly = Boolean(used.checked); render(); }
     }
 
     function onToggle(event) {
       if (event.target?.matches?.('[data-lexicon-rules]')) ui.rulesOpen = event.target.open;
+      if (event.target?.matches?.('[data-lexicon-forms]')) ui.formsOpen = event.target.open;
     }
 
     function listen(target, type, handler, options) {
@@ -568,5 +653,5 @@
     return controller;
   }
 
-  return { create, filterRoots, flags, usesLine, priceText, title, VISIBLE_LIMIT };
+  return { create, filterRoots, flags, usesLine, priceText, title, endingsText, formsBody, VISIBLE_LIMIT };
 }));

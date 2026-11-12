@@ -188,3 +188,33 @@ def test_run_generation_turns_the_switch_on_before_the_build():
     from world import job_runners
     source = inspect.getsource(job_runners.run_generation)
     assert source.index("begin_world(out_dir)") < source.index("build_world(cfg")
+
+
+def test_a_built_in_tongues_endings_can_be_written_over_in_the_lexicon(tmp_path):
+    from world import lexicon
+    world = small_world(tmp_path)
+    own = gf.forms_of("vahlen", family_specs()["vahlen"])
+    plain = names(name_forge.forge(world, tongue="vahlen", kind="person", count=8, gender="feminine"))
+    lexicon.edit(world, {"action": "forms", "family": "vahlen", "forms": {"feminine": "-hild, ra"}})
+    assert gf.family_forms(world) == {"vahlen": {"marks": True, "feminine": ["hild", "ra"]}}
+    feminine = names(name_forge.forge(world, tongue="vahlen", kind="person", count=8, gender="feminine"))
+    assert feminine and feminine != plain and all(name.endswith(("hild", "ra")) for name in feminine)
+    view = {row["id"]: row for row in lexicon.lexicon_view(world)["families"]}["vahlen"]["given_forms"]
+    assert view["editable"] and view["forms"]["authored"] and view["forms"]["feminine"] == ["hild", "ra"]
+    # A form left empty keeps the tongue's own, and the placeholders say them.
+    assert view["forms"]["masculine"] == own["masculine"] and view["own"]["feminine"] == own["feminine"]
+    # The switch and the endings share the file without losing each other.
+    gf.set_cast(world, True)
+    assert gf.family_forms(world)["vahlen"]["feminine"] == ["hild", "ra"]
+    # No distinction: one pool, and the forge and the catalogue say so.
+    lexicon.edit(world, {"action": "forms", "family": "vahlen", "forms": {"marks": False}})
+    assert not name_forge.forge(world, tongue="vahlen", kind="person", count=4, gender="masculine")["marks_gender"]
+    assert [row["marks_gender"] for row in name_forge.catalog(world)["tongues"] if row["id"] == "vahlen"] == [False]
+    # Null gives the tongue its own endings back.
+    lexicon.edit(world, {"action": "forms", "family": "vahlen", "forms": None})
+    assert gf.family_forms(world) == {} and gf.cast_on(world)
+    assert names(name_forge.forge(world, tongue="vahlen", kind="person", count=8, gender="feminine")) == plain
+    with pytest.raises(ValueError):
+        lexicon.edit(world, {"action": "forms", "family": "tongue:valoric", "forms": {"marks": False}})
+    with pytest.raises(KeyError):
+        lexicon.edit(world, {"action": "forms", "family": "klingon", "forms": {"marks": False}})

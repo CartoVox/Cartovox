@@ -1484,7 +1484,7 @@ def _person_names_by_form(world: _World, language: str, shown: Sequence[Mapping[
     ``{"marks", "endings": {form: [...]}, "names": {form: [...]}}``. Names
     the world, its character pages or the page's other names hold are
     passed over."""
-    from .given_forms import FORMS, samples
+    from .given_forms import FORMS, family_forms, samples
     from .names import family_specs, installed_tongues
     from .tongues import specs_from_world_dir
     taken = {str(value).casefold() for bucket in world.names.values() if isinstance(bucket, Mapping)
@@ -1499,7 +1499,8 @@ def _person_names_by_form(world: _World, language: str, shown: Sequence[Mapping[
         spec = family_specs().get(language)
         if not spec:
             return None
-        made = samples(language, spec, seed=int(world.config.get("seed") or 0), count=count, taken=taken)
+        made = samples(language, spec, seed=int(world.config.get("seed") or 0), count=count, taken=taken,
+                       override=family_forms(world.dir).get(language))
     forms = made["forms"]
     if not forms.get("marks"):
         return {"marks": False, "endings": {}, "names": {}}

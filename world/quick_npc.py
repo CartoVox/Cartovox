@@ -96,7 +96,7 @@ def make(identifier: str, pick: Any = secrets.SystemRandom(), gender: str = "") 
     language = record.get("lang")
     if not language:
         raise ValueError("This world has no tongue to name people in.")
-    from .given_forms import CAST_SHARES, cast_on, clean_form, forms_of, in_form
+    from .given_forms import CAST_SHARES, cast_on, clean_form, family_forms, forms_of, in_form
     from .name_forge import taken_names
     form = clean_form(gender)
     if not form and cast_on(str(folder)):
@@ -107,7 +107,7 @@ def make(identifier: str, pick: Any = secrets.SystemRandom(), gender: str = "") 
     taken = taken_names(str(folder))
     with installed_tongues(specs_from_world_dir(str(folder))):
         speaker = Language(language, pick.randrange(2 ** 31))
-        forms = forms_of(language, speaker.spec)
+        forms = forms_of(language, speaker.spec, family_forms(str(folder)).get(language))
         form = form if forms.get("marks") else ""
         made = None
         for _attempt in range(40):
