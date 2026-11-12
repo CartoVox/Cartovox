@@ -1104,10 +1104,18 @@ export function fillDistrict(spec){
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
+ // A braided or anastomosing river keeps its bars and islands, as a city's does
+ // (cartovox-city-plan.js siteWater): a town's dropped them, so a delta village's river
+ // of several channels round its islands was drawn as one broad channel.
+ const bars=(town.site?.bars||[]).filter(bar=>!bar.lake&&bar.points?.length>=3);
+ const rings=list=>list.map(bar=>bar.points.map(p=>[p[0],p[1]]));
  for(const [i,body] of (town.site?.bodies||[]).entries()){
   const ring=body.ring;
   if(!ring||ring.length<3)continue;
-  water.push({id:`site-${i+1}`,kind:body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river',polygon:ring.map(p=>[p[0],p[1]]),source:'site',...(siteName(body)?{name:siteName(body)}:{})});
+  const kind=body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river';
+  const split=kind==='river'&&bars.length?{bars:rings(bars.filter(bar=>!bar.island)),islands:rings(bars.filter(bar=>bar.island))}:{};
+  for(const key of Object.keys(split))if(!split[key].length)delete split[key];
+  water.push({id:`site-${i+1}`,kind,polygon:ring.map(p=>[p[0],p[1]]),source:'site',...split,...(siteName(body)?{name:siteName(body)}:{})});
  }
  options.obstacles.forEach((ring,i)=>water.push({id:`authored-${i+1}`,kind:'lake',polygon:ring,source:'authored'}));
  const bridges=(town.bridges||[]).map((bridge,i)=>({id:`${spec.district}:bridge:${i}`,a:[bridge.a[0],bridge.a[1]],b:[bridge.b[0],bridge.b[1]],width:bridge.width}));

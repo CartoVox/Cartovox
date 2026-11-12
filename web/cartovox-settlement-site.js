@@ -15,7 +15,7 @@
  * reach and landing on a street on both banks. The plan's calibration then grows the
  * town to carry its people on the ground that is actually dry.
  */
-import {riverChannel,lakeShore,coastShore,islandShore} from './cartovox-settlement-banks.js';
+import {riverChannel,lakeShore,coastShore,islandShore,channelWidth} from './cartovox-settlement-banks.js';
 import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import {grownRing} from './cartovox-settlement-outline.js';
 import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
@@ -127,7 +127,7 @@ export function courseFrame(points,{blend=150}={}){
 function riverOnCourse(recipe,plan,{seed,sheetHalf,r0,width,name,properties}){
  const b=recipe.settlement,frame=courseFrame(plan.course);
  if(!frame)return null;
- const reach=Math.max(sheetHalf*1.6,r0*12),braided=plan.riverForm==='braided',w=width*(braided?2.2:1);
+ const reach=Math.max(sheetHalf*1.6,r0*12),w=channelWidth(width,plan.riverForm);
  // A large town on a modest river that runs through it is built on both banks.
  const straddle=b.population>=2500&&width<=r0*.22&&Math.abs(frame.offset)<=r0*.6;
  // The world has drawn where the river runs; at this scale it only bends about that line, within
@@ -200,7 +200,7 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   // with a bridge off to one side. A hill town keeps its hill; a harbour plan puts its
   // quay street on the water.
   const roll=rng(),gapFor=archetype=>straddle?.08+roll*.06:archetype==='hilltop'?.3+roll*.14:archetype==='harbour'?.62+roll*.08:archetype==='linear'?.1+roll*.08:.05+roll*.06;
-  const braided=plan.riverForm==='braided',w=width*(braided?2.2:1);
+  const w=channelWidth(width,plan.riverForm);
   const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,n=[-Det.sin(angle),Det.cos(angle)];
   // Labelled with the world's own name for the river and nothing else: "perennial river"
   // is how it flows, not what it is called.

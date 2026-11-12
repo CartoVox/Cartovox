@@ -114,6 +114,14 @@ export function riverBanks(options){return riverChannel(options).ring;}
 /* A braided channel is broad and shallow, split round gravel bars: 2.2 times the
    width of a single-thread channel carrying the same river. */
 export const BRAIDED_WIDTH=2.2;
+/* An anastomosing reach (a delta's, a fen's) runs in several channels round long islands
+   grown over with reed and willow: its belt of channels and islands is 2.6 times one
+   channel's width. Before, it was drawn as one channel, as a meandering river is. */
+export const ANASTOMOSING_WIDTH=2.6;
+/** The width a river's channels take together, in metres, for its channel form. */
+export function channelWidth(width,form){
+ return width*(form==='braided'?BRAIDED_WIDTH:form==='anastomosing'?ANASTOMOSING_WIDTH:1);
+}
 
 /**
  * The river's bank polygon and, in a braided reach, its bars: {ring, bars}, each
@@ -122,8 +130,8 @@ export const BRAIDED_WIDTH=2.2;
  * channel between them and either bank.
  */
 export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0,quay=0,reach:reachM=null,beltMax=null,calmHalf=null,axis=null}){
- const rng=random(seed^0x5ba4c3),braided=form==='braided';
- const w=width*(braided?BRAIDED_WIDTH:1),k=FORM_SINUOSITY[form]||FORM_SINUOSITY.unknown;
+ const rng=random(seed^0x5ba4c3),anastomosing=form==='anastomosing',braided=form==='braided'||anastomosing;
+ const w=channelWidth(width,form),k=FORM_SINUOSITY[form]||FORM_SINUOSITY.unknown;
  const lambda=Math.max(24,MEANDER_WIDTHS*width);
  // The sine-generated curve at this sinuosity, with its belt kept inside the
  // floodplain (and inside the sheet, so the town still has a river beside it).
@@ -143,7 +151,7 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
  const M=lambda/Math.max(.05,besselJ0(Math.max(omegaNear,omegaFar)*.5+Math.min(omegaNear,omegaFar)*.5));
  // Bends differ: the angle swells and eases along the reach, and the phase is seeded.
  const swell=noise1(rng,M*1.7),phase=rng()*M,bankL=noise1(rng,Math.max(8,w*2)),bankR=noise1(rng,Math.max(8,w*2.3));
- const rough=braided?.22:.06;
+ const rough=form==='braided'?.22:.06;
  const angleAt=x=>{if(!calmHalf)return omega;const t=Math.max(0,Math.min(1,(Math.abs(x)-calmHalf)/calmHalf)),u=t*t*(3-2*t);return omegaNear+(omegaFar-omegaNear)*u;};
  // The centreline, stepped finely along its own length, until it has run the reach.
  const step=Math.max(.5,Math.min(w/4,lambda/60)),line=[];
@@ -186,8 +194,11 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
   // middle but never nearer a bank than a running channel.
   const barRng=random(seed^0x6b2a17),total=line.at(-1).s,h=w/2;
   for(let at=w*(.4+barRng()*.8);at<total;){
-   const L=w*(1.3+barRng()*1.6),b=h*(.2+barRng()*.22),c=(barRng()*2-1)*(h*.62-b);
-   bars.push({s:at+L/2,L,b,c});at+=L+w*(.3+barRng()*.7);
+   // An anastomosing reach's islands are long and broad, a channel either side of each
+   // about as wide as the river's own; a braided reach's bars are short lenses.
+   const L=anastomosing?w*(2.4+barRng()*2.6):w*(1.3+barRng()*1.6),b=h*(anastomosing?.3+barRng()*.12:.2+barRng()*.22);
+   const c=(barRng()*2-1)*Math.max(0,h*.62-b);
+   bars.push({s:at+L/2,L,b,c});at+=L+w*(anastomosing?.15+barRng()*.3:.3+barRng()*.7);
   }
   for(let k2=0;k2<F.length;k2++){
    if(!(F[k2]>0))continue;
@@ -229,7 +240,7 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
  const out=tracedWithHoles(F,W,H,toSheet,eps,Math.max(cell*.5,w*.025),6);
  if(!out)return {ring:null,bars:[]};
  const barArea=r=>Math.abs(r.reduce((sum,p,i)=>{const q=r[(i+1)%r.length];return sum+p[0]*q[1]-q[0]*p[1];},0)/2);
- return {ring:out.ring,bars:out.holes.map(points=>({points,island:barArea(points)>=w*w*.45})),...extras()};
+ return {ring:out.ring,bars:out.holes.map(points=>({points,island:anastomosing||barArea(points)>=w*w*.45})),...extras()};
 }
 
 /**
