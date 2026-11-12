@@ -29,6 +29,8 @@
   const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
   const CONTEXT_DEBOUNCE_MS = 400;
   const PLACE_LIMIT = 8;
+  // Beyond this many chapters the binder lists only the open chapter's scenes.
+  const BINDER_SCENES_MAX_CHAPTERS = 12;
   const DETAILS_DEBOUNCE_MS = 700;
   const SELECTION_DEBOUNCE_MS = 150;
 
@@ -689,10 +691,12 @@
     }
 
     /* Scene rows under a chapter in the binder: live for the open chapter,
-       from the manifest summary for the rest. */
+       from the manifest summary for the rest. A long book lists only the
+       open chapter's scenes: forty chapters of three scenes each made a
+       list of 160 rows to scroll past to reach a chapter. */
     function chapterScenesHtml(row, active) {
       const rows = active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []);
-      if (rows.length < 2 && !active) return '';
+      if (!active && (rows.length < 2 || (currentBook()?.chapters?.length || 0) > BINDER_SCENES_MAX_CHAPTERS)) return '';
       if (!rows.length) return '';
       return `<ol class="manuscript-chapter-scenes">${rows.map((scene, index) =>
         `<li><button type="button" class="manuscript-chapter-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-scene-jump="${index}" data-scene-chapter="${escapeHtml(row.file)}">${escapeHtml(sceneLabel(scene, index))} <span>${escapeHtml(formatWords(scene.words))}</span></button></li>`).join('')}</ol>`;

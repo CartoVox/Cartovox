@@ -72,6 +72,11 @@ body.write-workspace-ready {
   flex: 1 1 auto;
 }
 
+/* "Scene 2 of 3" stays one line and whole; the name gives way instead. */
+:where(body.write-workspace-ready) #tab-manuscript .write-strip-identity #manuscript-scene-position {
+  flex: none;
+}
+
 :where(body.write-workspace-ready) #tab-manuscript .write-strip-identity #manuscript-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -810,7 +815,10 @@ body.write-workspace-ready {
   z-index: 3;
   display: none;
   align-items: center;
-  gap: 10px;
+  /* Two panes beside an open panel are narrow: the word count and the save
+     state go under the chapter's name rather than squeezing it to a word. */
+  flex-wrap: wrap;
+  gap: 2px 10px;
   min-height: 34px;
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
@@ -831,7 +839,7 @@ body.write-workspace-ready {
 }
 
 .manuscript-pane-pick {
-  flex: 1 1 auto;
+  flex: 1 1 12em;
   min-width: 0;
   max-width: 100%;
   padding: 2px 6px;
@@ -880,6 +888,16 @@ body.write-workspace-ready {
 .is-split > .manuscript-beside-pane {
   grid-column: 2;
   grid-row: 1;
+}
+
+/* The page's margins are sized for the whole desk (6vw); a pane is half of
+   it, so the same margins left a column of two or three words a line. */
+.is-split .manuscript-prose {
+  padding-inline: clamp(16px, 2.5vw, 40px);
+}
+
+.is-split > .manuscript-editor-pane {
+  padding-inline: var(--space-2);
 }
 
 .is-split > .write-status {

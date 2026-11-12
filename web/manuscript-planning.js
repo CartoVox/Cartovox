@@ -738,7 +738,11 @@
         setHtml(body, `<p class="ms-outline-empty">${escapeHtml(t('No arcs yet. Open a character’s page in the World panel and add what they want, what they need and their turning points, each at its chapter.'))}</p>`);
         return;
       }
-      const head = chapters.map((chapter, index) => `<th scope="col" title="${escapeHtml(chapter.title || chapter.file)}">${index + 1}</th>`).join('');
+      // A chapter no arc has a beat in keeps its column, narrow, so the
+      // book's order still reads while forty chapters fit far fewer screens.
+      const used = new Set(rows.flatMap(row => row.beats.map(beat => beat.at)));
+      const quiet = index => (used.has(index) || view.chapter?.chapter === chapters[index].file ? '' : ' class="ms-arc-quiet"');
+      const head = chapters.map((chapter, index) => `<th scope="col"${quiet(index)} title="${escapeHtml(chapter.title || chapter.file)}">${index + 1}</th>`).join('');
       const lines = rows.map(row => {
         const cells = chapters.map((chapter, index) => {
           const beats = row.beats.filter(beat => beat.at === index).map(beat => {
@@ -746,7 +750,7 @@
             const scene = beat.placed ? ` data-outline-scene="${beat.sceneIndex}"` : '';
             return `<button type="button" class="ms-arc-beat${beat.placed ? '' : ' ms-arc-unplaced'}" data-arc-kind="${beat.kind}" data-outline-chapter="${escapeHtml(chapter.file)}"${scene} title="${escapeHtml(beat.placed ? label : `${label} · ${t('no scene yet')}`)}"><span class="ms-arc-kind">${escapeHtml(t(ARC_KIND_NAMES[beat.kind]))}</span> ${escapeHtml(beat.text)}</button>`;
           }).join('');
-          return `<td>${beats}</td>`;
+          return `<td${quiet(index)}>${beats}</td>`;
         }).join('');
         return `<tr><th scope="row">${escapeHtml(row.name)}</th>${cells}</tr>`;
       }).join('');

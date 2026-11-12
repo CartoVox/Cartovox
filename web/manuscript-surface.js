@@ -353,7 +353,13 @@
       /* Lenses: sentence rhythm, dialogue, overused words and tags as
          decorations over the prose, rebuilt on every change while any lens
          is on. Paragraph text is read with a leaf stand-in so offsets map
-         one-to-one onto document positions. */
+         one-to-one onto document positions.
+
+         A mark's hover text is its data-tip, never a title: ui-hints.js turns
+         every title into a data-tip, ProseMirror redraws a decoration whose
+         attributes someone else changed, and the redrawn span has its title
+         back, so a titled decoration was rewritten hundreds of times a
+         second while the author sat still, each round a scan of the page. */
       const lensKey = new kit.PluginKey('atlas-lenses');
       function lensDecorations(doc) {
         const flags = hub.lensFlags ? hub.lensFlags() : null;
@@ -380,7 +386,7 @@
           const para = Prose.analyzeParagraph(paragraph, state, { dialogue: context.dialogue });
           state = { carry: para.carry };
           if (flags.rhythm) for (const sentence of para.sentences) {
-            rows.push(kit.Decoration.inline(base + sentence.from, base + sentence.to, { class: `ms-lens-rhythm ms-tier-${sentence.tier}`, title: t('{count} words', { count: sentence.words }) }));
+            rows.push(kit.Decoration.inline(base + sentence.from, base + sentence.to, { class: `ms-lens-rhythm ms-tier-${sentence.tier}`, 'data-tip': t('{count} words', { count: sentence.words }) }));
           }
           if (flags.dialogue) for (const span of para.dialogue) rows.push(kit.Decoration.inline(base + span.from, base + span.to, { class: 'ms-lens-dialogue' }));
           /* The rate in Insights says how much; this says where. A passive
@@ -389,18 +395,18 @@
           if (flags.passive) for (const span of para.passive) {
             rows.push(kit.Decoration.inline(base + span.from, base + span.to, {
               class: span.agent ? 'ms-lens-passive has-agent' : 'ms-lens-passive',
-              title: span.agent
+              'data-tip': span.agent
                 ? t('Passive: {phrase} — names who acted', { phrase: `${span.be} ${span.participle}` })
                 : t('Passive: {phrase} — does not say who acted', { phrase: `${span.be} ${span.participle}` }),
             }));
           }
           if (flags.overused && context.watch.size) for (const word of para.words) {
-            if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', title: t('Reused often in this chapter') }));
+            if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', 'data-tip': t('Reused often in this chapter') }));
           }
           /* Scrivener's linguistic focus on adverbs: the -ly words Insights
              counts, shown where they stand so each can be weighed. */
           if (flags.adverbs) for (const word of para.words) {
-            if (Prose.isAdverb(word.text)) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-adverb', title: t('Adverb') }));
+            if (Prose.isAdverb(word.text)) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-adverb', 'data-tip': t('Adverb') }));
           }
           if (flags.mentions && context.mentions) {
             const { re, kinds } = context.mentions;
@@ -408,7 +414,7 @@
             let hit;
             while ((hit = re.exec(paragraph))) {
               rows.push(kit.Decoration.inline(base + hit.index, base + hit.index + hit[0].length,
-                { class: 'ms-mention', title: t('{kind} · Ctrl/Cmd-click to open, right-click for more', { kind: kinds.get(hit[0]) || t('World') }) }, { mention: hit[0] }));
+                { class: 'ms-mention', 'data-tip': t('{kind} · Ctrl/Cmd-click to open, right-click for more', { kind: kinds.get(hit[0]) || t('World') }) }, { mention: hit[0] }));
             }
           }
           if (flags.tags) for (const tag of para.tags) {
@@ -418,7 +424,7 @@
             if (match) {
               const plain = tag.base === 'say' || tag.base === 'ask';
               rows.push(kit.Decoration.inline(base + region[0] + match.index, base + region[0] + match.index + match[0].length,
-                { class: plain ? 'ms-lens-tag-plain' : 'ms-lens-tag', title: plain ? t('Dialogue tag') : t('Dialogue tag other than said or asked') }));
+                { class: plain ? 'ms-lens-tag-plain' : 'ms-lens-tag', 'data-tip': plain ? t('Dialogue tag') : t('Dialogue tag other than said or asked') }));
             }
           }
           return false;
