@@ -18,6 +18,8 @@ import pytest
 from playwright.sync_api import expect
 from test_standalone_scene_flow import studio_frame
 
+from e2e.browser_helpers import decline_campaign_clock
+
 pytestmark = pytest.mark.e2e
 
 BRIEF = "a green county of farms and rivers"
@@ -181,6 +183,7 @@ def _journey(atlas_page):
     with page.expect_response(lambda response: response.request.method == "PATCH"
                               and "/campaigns" in response.url):
         page.locator("#text-input-submit").click()
+    decline_campaign_clock(page)
     page.locator("#tab-campaign.active").wait_for(state="visible")
     _overview(atlas_page, start, end)
     section = page.locator("#campaign-region-table")
