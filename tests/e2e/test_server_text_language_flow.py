@@ -45,7 +45,11 @@ def test_journal_map_controls_and_gallery_read_in_german(atlas_page):
     expect(days).to_have_count(len(solved['journal']))
     first, last = solved['journal'][0], solved['journal'][-1]
     assert first['text'].startswith('Through ') and last['text'].endswith("; journey's end.")
-    expect(days.first.locator('strong')).to_have_text(first['title'].replace('Days', 'Tage').replace('Day', 'Tag'))
+    # With a campaign open, each day is also headed with the campaign's own
+    # dates (b204b70d2), in German too.
+    head = days.first.locator('strong')
+    expect(head).to_contain_text(first['title'].replace('Days', 'Tage').replace('Day', 'Tag'))
+    expect(head).to_contain_text('Monat 1, Tag 1')
     expect(days.first.locator('span')).to_have_text(re.compile(r'^(Durch|Über|Entlang) '))
     expect(days.last.locator('span')).to_have_text(re.compile(r'; Ziel erreicht\.$'))
 
