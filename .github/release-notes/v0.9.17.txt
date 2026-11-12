@@ -3853,6 +3853,11 @@ This note grows as the work lands.
   time, because the sheet's files and the map's names and roads are read
   once per preview instead of twice and opening Render Studio asks for the
   summary once.
+- Building a region, continent or disc map uses less memory: each tile
+  worker now gives back what it has finished with between stages, so the
+  surface and life pass of a disc tops out near 0.7 GB a worker instead of
+  over 1 GB, and a worker no longer grows with every tile it builds. The
+  maps come out exactly the same.
 
 ## Saving, updating and the Library
 
