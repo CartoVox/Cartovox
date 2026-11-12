@@ -506,7 +506,7 @@ ORBIT_SETTINGS = ("star_mass_solar", "star_luminosity_solar", "orbital_distance_
                   "axial_tilt_deg", "rotation_direction", "spin_orbit_resonance",
                   "periapsis_phase_deg", "precession_period_years", "precession_year",
                   "apsidal_precession_period_years", "obliquity_cycle_amplitude_deg",
-                  "obliquity_cycle_period_years")
+                  "obliquity_cycle_period_years", "chaotic_obliquity")
 
 
 def clean_orbit(raw: Any) -> Dict[str, Any]:

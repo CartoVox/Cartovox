@@ -285,3 +285,74 @@ def test_the_build_applies_the_lock_and_the_calendar_names_the_solar_day():
     assert "two whole years" in cal.describe(calendar)[0]
     assert generation_config(CONFIG) == dataclasses.replace(
         CONFIG, sea_level_m=0.0, terrain_source_sea_level_m=0.0)
+
+
+# ------------------------------------------------- Deep Time follows its orbit
+
+def _cycle(**terms):
+    import dataclasses
+    from world.geologic_history import CycleConfig
+    from world.orbit import deep_time_orbit_terms
+    return dataclasses.replace(CycleConfig(), **deep_time_orbit_terms(terms))
+
+
+def test_mars_chaotic_tilt_wanders_between_0_and_60_degrees():
+    from world.orbit import chaotic_tilt_deg, chaotic_tilt_range_deg
+    assert chaotic_tilt_range_deg(25.2) == pytest.approx((0.2, 60.2))
+    tilts = [chaotic_tilt_deg(60613, 25.2, age) for age in np.arange(0.0, 800.0, 1.0)]
+    assert 0.2 <= min(tilts) and max(tilts) <= 60.2
+    # It wanders over most of its span, smoothly, and the same seed and era
+    # give the same tilt.
+    assert max(tilts) - min(tilts) > 40.0
+    # Smooth: no faster than one and a half spans per 4-million-year turn.
+    assert max(abs(b - a) for a, b in zip(tilts, tilts[1:])) <= 1.5 * 60.0 / 4.0
+    assert chaotic_tilt_deg(60613, 25.2, 123.4) == chaotic_tilt_deg(60613, 25.2, 123.4)
+    assert chaotic_tilt_deg(1, 25.2, 123.4) != chaotic_tilt_deg(60613, 25.2, 123.4)
+
+
+def test_deep_time_takes_the_worlds_own_tilt_eccentricity_and_wobble():
+    from world.orbit import milankovitch_state
+    cfg = _cycle(axial_tilt_deg=60.0, orbital_eccentricity=0.3,
+                 precession_period_years=25_772.0, apsidal_precession_period_years=112_000.0,
+                 obliquity_cycle_amplitude_deg=5.0, obliquity_cycle_period_years=41_000.0)
+    assert cfg.obliquity_mean_deg == 60.0
+    assert cfg.obliquity_amplitude_deg == 5.0
+    assert cfg.obliquity_period_myr == pytest.approx(0.041)
+    assert cfg.eccentricity_mean == 0.3
+    assert cfg.precession_period_myr == pytest.approx(0.020951, abs=1e-6)
+    tilts = [milankovitch_state(cfg, age).obliquity_deg for age in np.arange(0.0, 400.0, 5.0)]
+    assert 55.0 <= min(tilts) and max(tilts) <= 65.0
+    # An eccentric world stays eccentric through its history.
+    eccentricities = [milankovitch_state(cfg, age).eccentricity for age in np.arange(0.0, 400.0, 5.0)]
+    assert min(eccentricities) > 0.25
+    # A cycle the world does not set keeps Earth's.
+    plain = _cycle(axial_tilt_deg=24.5)
+    assert plain.obliquity_amplitude_deg == 2.4 and plain.eccentricity_mean == 0.028
+
+
+def test_a_turned_over_world_stays_turned_over_through_deep_time():
+    from world.orbit import milankovitch_state
+    cfg = _cycle(axial_tilt_deg=97.8, chaotic_obliquity=True)
+    tilts = [milankovitch_state(cfg, age).obliquity_deg for age in np.arange(0.0, 400.0, 5.0)]
+    assert min(tilts) >= 90.0 and max(tilts) <= 135.0
+
+
+def test_deep_times_chaotic_tilt_drives_its_climate_cycles():
+    from world.orbit import milankovitch_state
+    cfg = _cycle(axial_tilt_deg=25.2, chaotic_obliquity=True)
+    assert cfg.chaotic_obliquity is True
+    tilts = [milankovitch_state(cfg, age).obliquity_deg for age in np.arange(0.0, 420.0, 5.0)]
+    assert max(tilts) - min(tilts) > 30.0
+    # A moon's tilt is its host's to set: the planet's terms leave it alone.
+    moon = _cycle(axial_tilt_deg=60.0, exomoon_enabled=True, chaotic_obliquity=True)
+    assert moon.obliquity_mean_deg == 23.44 and moon.chaotic_obliquity is False
+
+
+def test_the_run_route_holds_the_orbit_to_its_ranges():
+    from studio_routes.geologic_history import _planet_orbit
+    orbit = _planet_orbit({"axial_tilt_deg": 500.0, "orbital_eccentricity": 0.5,
+                           "chaotic_obliquity": "yes", "unknown": 1})
+    assert orbit == {"axial_tilt_deg": 180.0, "orbital_eccentricity": 0.5,
+                     "chaotic_obliquity": False, "exomoon_enabled": False}
+    with pytest.raises(ValueError):
+        _planet_orbit({"axial_tilt_deg": float("nan")})

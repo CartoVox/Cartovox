@@ -48,6 +48,8 @@
             unit: '°', depth: 'advanced'}),
           Object.freeze({name: 'obliquity_cycle_period_years', label: 'Tilt swing period',
             unit: 'years', depth: 'advanced'}),
+          Object.freeze({name: 'chaotic_obliquity', label: 'Chaotic tilt in Deep Time, as Mars',
+            unit: '', depth: 'advanced'}),
         ]),
       }),
       /* The world as the moon of a giant planet (world/exomoon.py). The
@@ -162,7 +164,7 @@
         const value = state.settingsValues?.[spec.name] ?? schema?.value ?? '';
         const type = schema?.type || (typeof value === 'boolean' ? 'bool' : 'float');
         if (type === 'bool') {
-          return `<label class="celestial-switch">
+          return `<label class="celestial-switch"${spec.depth ? ` data-depth="${spec.depth}"` : ''}>
             <input type="checkbox" data-celestial-setting="${spec.name}"
                    data-type="bool" ${value ? 'checked' : ''}>
             <span><strong data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</strong></span>
@@ -541,6 +543,10 @@
           notes.push(t('The tilt swings between {low}° and {high}° once every {years} years: {now}° in the year built.', {
             low: numberText(tilt.low_deg), high: numberText(tilt.high_deg),
             years: numberText(tilt.period_years), now: numberText(tilt.now_deg) }));
+        }
+        if (tilt?.chaotic_range_deg) {
+          notes.push(t("In Deep Time the tilt wanders chaotically between {low}° and {high}°, as Mars's does.", {
+            low: numberText(tilt.chaotic_range_deg[0]), high: numberText(tilt.chaotic_range_deg[1]) }));
         }
         const node = axis.moon_node;
         if (node) {

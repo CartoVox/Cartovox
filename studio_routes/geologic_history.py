@@ -376,6 +376,30 @@ def post_initial_plates(_worlds_root: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+#: The world settings a Deep Time run's climate cycles read, each held to
+#: its own range (world/config.py LIMITS).
+PLANET_ORBIT_SETTINGS = (
+    "axial_tilt_deg", "orbital_eccentricity", "precession_period_years",
+    "apsidal_precession_period_years", "obliquity_cycle_amplitude_deg",
+    "obliquity_cycle_period_years")
+
+
+def _planet_orbit(raw: Mapping[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for name in PLANET_ORBIT_SETTINGS:
+        value = raw.get(name)
+        if value is None or isinstance(value, bool):
+            continue
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"{name} must be a finite number")
+        low, high = LIMITS[name]
+        out[name] = max(low, min(high, number))
+    out["chaotic_obliquity"] = raw.get("chaotic_obliquity") is True
+    out["exomoon_enabled"] = raw.get("exomoon_enabled") is True
+    return out
+
+
 def post_history_run(worlds_root: str, _query: Query,
                      _params: Mapping[str, str],
                      body: Mapping[str, Any]) -> JsonResponse:
@@ -432,6 +456,12 @@ def post_history_run(worlds_root: str, _query: Query,
             cfg = dataclasses.replace(
                 cfg, illumination_mode="fixed", substellar_lat_deg=substellar_lat,
                 substellar_lon_deg=substellar_lon)
+        planet = body.get("planet_orbit")
+        if isinstance(planet, Mapping):
+            # The world's own tilt, eccentricity, wobble and tilt swing drive
+            # the climate cycles (world/orbit.py deep_time_orbit_terms).
+            from world.orbit import deep_time_orbit_terms
+            cfg = dataclasses.replace(cfg, **deep_time_orbit_terms(_planet_orbit(planet)))
         cfg = with_tectonic_tempo(
             cfg, str(body.get("tectonic_tempo", "measured")))
         host = body.get("giant_host")

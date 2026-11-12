@@ -2037,6 +2037,14 @@ DEFINITIONS: Dict[str, str] = {
     "obliquity_cycle_period_years": "How many years one swing of the tilt "
                                     "takes; Earth's about 41,000. 0 keeps the "
                                     "tilt steady.",
+    "chaotic_obliquity": "For Deep Time: a planet with no large moon to "
+                         "steady it has a tilt that wanders, as Mars's does "
+                         "between about 0° and 60° over millions of years. "
+                         "On, Deep Time's tilt wanders from 25° below the "
+                         "axial tilt to 35° above it, smoothly and at "
+                         "random, with the tilt swing on top, and the ice "
+                         "follows. A build simulates one moment, so it reads "
+                         "the axial tilt and its swing alone.",
     "spin_orbit_resonance": "Whether the spin is locked to the orbit. Three "
                             "spins every two orbits, as Mercury, gives a sun "
                             "that takes two whole years to cross the sky; "
@@ -2564,6 +2572,7 @@ HINTS: Dict[str, str] = {
     "obliquity_cycle_amplitude_deg": "Degrees the tilt swings either way; Earth about 1.2.",
     "obliquity_cycle_period_years": "Years for one swing of the tilt; Earth about 41,000.",
     "spin_orbit_resonance": "A locked spin sets the day and year from the orbit.",
+    "chaotic_obliquity": "Deep Time's tilt wanders tens of degrees, as Mars's.",
     "atmospheric_greenhouse_c": "Warmer or colder planet: degrees added to every temperature before the climate is solved.",
     "ocean_salinity_ppt": "Saltier seas freeze colder.",
     "target_ice_fraction": "-1 lets ice emerge; otherwise the climate is tuned to reach this.",
@@ -3280,6 +3289,7 @@ LABEL_OVERRIDES = {
     "apsidal_precession_period_years": "Orbit turn period",
     "obliquity_cycle_amplitude_deg": "Tilt swing",
     "obliquity_cycle_period_years": "Tilt swing period",
+    "chaotic_obliquity": "Chaotic tilt in Deep Time, as Mars",
     "world_shape": "World shape",
     "disc_rim_deg": "Disc's climate span",
     "disc_warm_ring_deg": "Disc's warmest ring",

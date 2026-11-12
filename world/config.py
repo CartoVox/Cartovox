@@ -74,6 +74,10 @@ class PlanetConfig:
     # Kepler's law (world/orbit.py spin_orbit_fields); 1:1 also holds the
     # star still (Permanent day/night).
     spin_orbit_resonance: str = "none"  # "none" spins freely; "3:2" as Mercury; "1:1" tidally locked
+    # Deep Time only: a tilt with no large moon to steady it wanders
+    # chaotically over tens of degrees, as Mars's does (world/orbit.py
+    # chaotic_tilt_deg). A build simulates one moment, so it is not read there.
+    chaotic_obliquity: bool = False  # Deep Time's tilt wanders as Mars's
 
     # A compact atmosphere/hydrosphere response, not a radiative-transfer or
     # ocean-chemistry model. Pressure affects the wind-density scale and a
@@ -1605,7 +1609,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 44 adds the obliquity cycle, obliquity_cycle_amplitude_deg and
 #:    obliquity_cycle_period_years (0 keeps every tilt steady), and
 #:    spin_orbit_resonance ("none" spins every world freely, as before).
-CONFIG_SCHEMA_VERSION = 44
+#: 45 adds chaotic_obliquity, Deep Time's Mars-like wandering tilt (off
+#:    keeps every history's regular swing).
+CONFIG_SCHEMA_VERSION = 45
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

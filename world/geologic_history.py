@@ -34,7 +34,8 @@ from .geologic_mantle import SLAB_PULL, MantleDriver
 from .manifest import atomic_savez_compressed, atomic_write_json
 from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
-                    fixed_stellar_insolation, milankovitch_state, _seed_phase)
+                    chaotic_tilt_range_deg, fixed_stellar_insolation,
+                    milankovitch_state, _seed_phase)
 from .sphere import Grid, Noise3D, jump_flood_distance, normalize, smoothstep
 from .windows_safe import replacing
 from .ui_text import Text
@@ -336,6 +337,9 @@ class CycleConfig:
     eccentricity_long_amplitude: float = 0.012
     eccentricity_long_period_myr: float = 0.405
     precession_period_myr: float = 0.023
+    # A tilt with no large moon to steady it wanders chaotically, as Mars's
+    # (world/orbit.py chaotic_tilt_deg); off keeps the regular swing alone.
+    chaotic_obliquity: bool = False
     # Feedback progression (Phase 8.4). Since Delta V2 the ice, isostasy and
     # sea-level model is the default: a cold era grows ice, the crust under it
     # sinks, the sea falls and shelves are exposed. ``legacy`` turns the
@@ -3689,8 +3693,15 @@ class GeologicCycle:
         cfg = self.cfg
         if not cfg.milankovitch_enabled:
             return 0.5
-        tilt = ((orbit.obliquity_deg - cfg.obliquity_mean_deg)
-                / max(cfg.obliquity_amplitude_deg, 1e-6))
+        if cfg.chaotic_obliquity:
+            # A chaotic tilt is high or low against the whole span it wanders.
+            low, high = chaotic_tilt_range_deg(cfg.obliquity_mean_deg)
+            low, high = low - cfg.obliquity_amplitude_deg, high + cfg.obliquity_amplitude_deg
+            tilt = float(np.clip((orbit.obliquity_deg - 0.5 * (low + high))
+                                 / max(0.5 * (high - low), 1e-6), -1.0, 1.0))
+        else:
+            tilt = ((orbit.obliquity_deg - cfg.obliquity_mean_deg)
+                    / max(cfg.obliquity_amplitude_deg, 1e-6))
         eccentricity_max = (cfg.eccentricity_mean + cfg.eccentricity_short_amplitude
                             + cfg.eccentricity_long_amplitude)
         precession = (orbit.eccentricity * math.sin(math.radians(orbit.precession_deg))

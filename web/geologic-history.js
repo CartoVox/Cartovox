@@ -512,6 +512,24 @@
           .map(name => [name, Number(values[name])]));
       }
 
+      /* The world's own orbit, which Deep Time's climate cycles follow
+         (world/orbit.py deep_time_orbit_terms): its tilt and swing, its
+         eccentricity and wobble, and whether its tilt wanders as Mars's. */
+      const ORBIT_RUN_SETTINGS = Object.freeze([
+        'axial_tilt_deg', 'orbital_eccentricity', 'precession_period_years',
+        'apsidal_precession_period_years', 'obliquity_cycle_amplitude_deg',
+        'obliquity_cycle_period_years']);
+      function planetOrbit() {
+        const values = state.settingsValues || {};
+        const orbit = Object.fromEntries(ORBIT_RUN_SETTINGS
+          .filter(name => values[name] != null && values[name] !== ''
+            && Number.isFinite(Number(values[name])))
+          .map(name => [name, Number(values[name])]));
+        orbit.chaotic_obliquity = values.chaotic_obliquity === true;
+        orbit.exomoon_enabled = values.exomoon_enabled === true;
+        return orbit;
+      }
+
       function showGeologicHistory(history) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
@@ -1924,6 +1942,7 @@
               doc.getElementById('history-feedback-model')?.value || 'ice_isostasy_v1',
             plate_hints: platePayload(),
           };
+          payload.planet_orbit = planetOrbit();
           const host = giantHost();
           if (host) payload.giant_host = host;
           if (state.historyMaskDirty) {

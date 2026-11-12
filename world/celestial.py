@@ -24,6 +24,7 @@ from .orbit import (
     REFERENCE_SOLAR_CONSTANT_WM2,
     SOLAR_MASS_EARTH,
     axial_precession_deg,
+    chaotic_tilt_range_deg,
     climatic_precession_period_years,
     effective_obliquity,
     is_turned_over,
@@ -175,7 +176,7 @@ def _cycles_reading(source, wobble: Mapping[str, float],
                     wobble_years: float | None) -> dict[str, Any]:
     """The tilt's own swing, the moon's nod of the axis and its node's turn."""
     names = ("axial_tilt_deg", "obliquity_cycle_amplitude_deg",
-             "obliquity_cycle_period_years", "exomoon_enabled",
+             "obliquity_cycle_period_years", "exomoon_enabled", "chaotic_obliquity",
              "orbital_distance_au", "orbital_eccentricity", "star_mass_solar",
              "moon_mass_lunar", "moon_distance_km")
     values = {name: _value(source, name) for name in names}
@@ -188,6 +189,10 @@ def _cycles_reading(source, wobble: Mapping[str, float],
             "low_deg": round(low, 3), "high_deg": round(high, 3),
             "amplitude_deg": round(swing, 3),
             "period_years": round(float(values["obliquity_cycle_period_years"] or 0.0), 3),
+            # Deep Time's chaotic wandering, where the tilt is left to wander.
+            "chaotic_range_deg": ([round(edge, 3) for edge in chaotic_tilt_range_deg(
+                float(values["axial_tilt_deg"]))]
+                if values["chaotic_obliquity"] and not values["exomoon_enabled"] else None),
         },
         "nutation": None,
         "moon_node": None,

@@ -479,6 +479,81 @@ def _seed_phase(seed: int, salt: int) -> float:
     return 2.0 * np.pi * (value / 2**32)
 
 
+#: A chaotic tilt (Mars: Laskar et al. 2004) wanders between a floor this
+#: far below the tilt set and a ceiling this far above it, at random but
+#: smoothly, with its turns about this many million years apart.
+CHAOTIC_TILT_BELOW_DEG = 25.0
+CHAOTIC_TILT_ABOVE_DEG = 35.0
+CHAOTIC_TILT_STEP_MYR = 4.0
+
+
+def _chaos_knot(seed: int, index: int) -> float:
+    value = (int(seed) * 2654435761 + int(index) * 40503 * 2246822519
+             + 0x9E3779B9) & 0xFFFFFFFF
+    value = (value ^ (value >> 15)) * 2246822519 & 0xFFFFFFFF
+    value = (value ^ (value >> 13)) * 3266489917 & 0xFFFFFFFF
+    return ((value ^ (value >> 16)) & 0xFFFFFFFF) / 2**32
+
+
+def chaotic_tilt_range_deg(mean_deg: float):
+    """The floor and ceiling a chaotic tilt wanders between, on the tilt's
+    own side of 90 degrees: Mars's 25 degrees wander 0 to 60."""
+    floor, ceiling = ((0.0, TURNED_OVER_DEG) if mean_deg <= TURNED_OVER_DEG
+                      else (TURNED_OVER_DEG, 2.0 * TURNED_OVER_DEG))
+    return (max(floor, mean_deg - CHAOTIC_TILT_BELOW_DEG),
+            min(ceiling, mean_deg + CHAOTIC_TILT_ABOVE_DEG))
+
+
+def chaotic_tilt_deg(seed: int, mean_deg: float, age_myr: float) -> float:
+    """A chaotic tilt at one era: seeded and smooth, never integrated.
+
+    Without a large moon to steady it, a planet's tilt is pushed about by
+    resonances with its neighbours and wanders over tens of degrees in a few
+    million years (Laskar and Robutel 1993). This draws that wandering as
+    smoothly joined random turns between ``chaotic_tilt_range_deg``: the
+    same seed and era give the same tilt, as Deep Time needs.
+    """
+    low, high = chaotic_tilt_range_deg(float(mean_deg))
+    at = float(age_myr) / CHAOTIC_TILT_STEP_MYR
+    index = int(np.floor(at))
+    blend = at - index
+    blend = blend * blend * (3.0 - 2.0 * blend)
+    share = ((1.0 - blend) * _chaos_knot(seed, index)
+             + blend * _chaos_knot(seed, index + 1))
+    return float(low + (high - low) * share)
+
+
+def deep_time_orbit_terms(source) -> Dict[str, object]:
+    """The world's own orbit as Deep Time's climate cycles read it.
+
+    Deep Time ran every world on Earth's numbers: a 23.44 degree tilt
+    swinging 2.4 every 41,000 years, Earth's eccentricity and a 23,000-year
+    precession. This hands it the world's tilt, eccentricity and wobble,
+    and its tilt swing (or chaotic tilt) where one is set; a cycle the world
+    does not set keeps Earth's. A moon's tilt is its host's
+    (world/exomoon.py ``deep_time_terms``).
+    """
+    source = _source(source)
+    out: Dict[str, object] = {}
+    if not _exomoon(source):
+        tilt = getattr(source, "axial_tilt_deg", None)
+        if tilt is not None:
+            out["obliquity_mean_deg"] = float(tilt)
+        swing = float(getattr(source, "obliquity_cycle_amplitude_deg", None) or 0.0)
+        swing_years = _period(getattr(source, "obliquity_cycle_period_years", None))
+        if swing > 0.0 and swing_years:
+            out["obliquity_amplitude_deg"] = swing
+            out["obliquity_period_myr"] = swing_years / 1.0e6
+        out["chaotic_obliquity"] = bool(getattr(source, "chaotic_obliquity", False))
+    eccentricity = float(getattr(source, "orbital_eccentricity", None) or 0.0)
+    if eccentricity > 0.0:
+        out["eccentricity_mean"] = min(eccentricity, 0.92)
+    climatic = climatic_precession_period_years(source)
+    if climatic:
+        out["precession_period_myr"] = climatic / 1.0e6
+    return out
+
+
 def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
     """Deterministic obliquity, eccentricity, and precession at one era.
 
@@ -490,8 +565,12 @@ def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
     enabled = bool(getattr(cfg, "milankovitch_enabled", True))
     mean_tilt = float(getattr(cfg, "obliquity_mean_deg", 23.44))
     mean_ecc = float(getattr(cfg, "eccentricity_mean", 0.028))
+    chaotic = bool(getattr(cfg, "chaotic_obliquity", False))
     if enabled:
-        tilt = mean_tilt + float(getattr(
+        # A chaotic tilt wanders round the tilt set; the regular swing rides
+        # on top of wherever it has wandered to.
+        centre = chaotic_tilt_deg(seed, mean_tilt, age_myr) if chaotic else mean_tilt
+        tilt = centre + float(getattr(
             cfg, "obliquity_amplitude_deg", 2.4)) * np.sin(
                 2.0 * np.pi * age_myr / float(getattr(
                     cfg, "obliquity_period_myr", 0.041))
@@ -515,10 +594,15 @@ def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
         eccentricity = mean_ecc
         precession = float(getattr(cfg, "precession_deg", 0.0))
 
+    # The tilt keeps to its own side of 90 degrees: a planet turned over
+    # stays turned over through its history.
+    floor, ceiling = ((0.0, TURNED_OVER_DEG) if mean_tilt <= TURNED_OVER_DEG
+                      else (TURNED_OVER_DEG, 2.0 * TURNED_OVER_DEG))
     return OrbitalState(
         age_myr=float(age_myr),
-        obliquity_deg=float(np.clip(tilt, 0.0, 90.0)),
-        eccentricity=float(np.clip(eccentricity, 0.0, 0.35)),
+        obliquity_deg=float(np.clip(tilt, floor, ceiling)),
+        eccentricity=float(np.clip(eccentricity, 0.0,
+                                   0.92 if mean_ecc > 0.35 else 0.35)),
         precession_deg=float(precession % 360.0),
         semi_major_axis_au=max(0.01, float(getattr(
             cfg, "orbital_distance_au", 1.0))),
