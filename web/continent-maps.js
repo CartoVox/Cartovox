@@ -1068,6 +1068,11 @@
         <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>`;
       const container = el('map-container');
       if (container?.parentElement === viewport) container.after(stage); else viewport.prepend(stage);
+      // The status line ("Leonida: 791 m cells, simulated") reads with the
+      // World map's own key and scale in the readout stack at the bottom
+      // left: at the foot of the map's middle it stood over the map itself.
+      const readout = el('map-dock-readout');
+      if (readout) readout.prepend(el('continent-note'));
       canvas = stage.querySelector('canvas');
       wireStage();
       return stage;
@@ -1398,7 +1403,8 @@
     function note(text) {
       const line = el('continent-note');
       if (line) line.textContent = text || '';
-      if (text && !stage?.hidden) placeNote();
+      // The line grows the readout stack, and the panels stand above it.
+      if (stage && !stage.hidden) placePanels();
     }
 
     function syncBar() {
@@ -2227,7 +2233,7 @@
       if (!chip || !open?.handoff) return;
       el('continent-handoff-text').textContent = t('Showing the {name} continent map', { name: open.info.name || '' });
       chip.hidden = false;
-      placeNote();
+      placeHandoffChip();
     }
 
     function hideHandoffChip() {
@@ -4079,53 +4085,20 @@
         inspector.style.top = `${below}px`;
         inspector.style.maxHeight = `${Math.max(160, Math.round(floor - frame.top - below - 8))}px`;
       }
-      placeNote(box);
+      placeHandoffChip(box);
     }
 
-    /* The status line stands above the World dock at the foot of the map:
-       at the stage's foot it sat under the dock, so "Fine detail is
-       coming…" and the budget's word were never seen. */
-    /* The hand-off's chip stands just above the note line, centred as it is. */
-    function placeHandoffChip(line, box) {
+    /* The hand-off's chip stands above the World dock at the foot of the
+       map, centred: at the stage's foot it sat under the dock. The status
+       line it once stood over reads in the readout stack (buildStage). */
+    function placeHandoffChip(box = stage?.getBoundingClientRect()) {
       const chip = el('continent-handoff');
-      if (!chip || chip.hidden) return;
-      const bottom = parseFloat(line.style.bottom) || 8;
-      const lift = line.textContent ? line.getBoundingClientRect().height + 6 : 0;
-      chip.style.bottom = `${Math.round(bottom + lift)}px`;
-      chip.style.maxWidth = `${Math.max(160, Math.round(box.width - 32))}px`;
-    }
-
-    function placeNote(box = stage?.getBoundingClientRect()) {
-      const line = el('continent-note');
-      if (!line || !box) return;
+      if (!chip || chip.hidden || !box) return;
       // The dock and the grip that raises the World drawer above it.
       const top = ['map-dock', 'map-dock-grip'].map(el).filter(node => node?.offsetParent)
         .reduce((least, node) => Math.min(least, node.getBoundingClientRect().top), box.bottom);
-      line.style.bottom = `${Math.max(8, Math.round(box.bottom - top + 8))}px`;
-      line.style.left = '';
-      line.style.maxWidth = '';
-      placeHandoffChip(line, box);
-      if (!line.textContent) return;
-      // The key and scale hold the bottom-left corner and the zoom buttons
-      // the right: the line keeps to the room between them in its row
-      // (wrapping if it must), where it was cut off under the key.
-      const own = line.getBoundingClientRect();
-      const beside = node => {
-        const rect = node?.offsetParent ? node.getBoundingClientRect() : null;
-        return rect && rect.width && rect.top < own.bottom && rect.bottom > own.top ? rect : null;
-      };
-      const key = beside(el('map-dock-readout'));
-      const zoom = beside(doc.querySelector('#map-viewport .zoom-controls'));
-      const from = Math.max(box.left + 8, key ? key.right + 8 : 0);
-      const to = Math.min(box.right - 8, zoom && zoom.left > from ? zoom.left - 8 : box.right - 8);
-      if (to - from < 160) {
-        // No room in the row: above the key instead.
-        if (key) line.style.bottom = `${Math.max(8, Math.round(box.bottom - key.top + 8))}px`;
-        return;
-      }
-      if (own.left >= from && own.right <= to) return;
-      line.style.left = `${Math.round((from + to) / 2 - box.left)}px`;
-      line.style.maxWidth = `${Math.round(to - from)}px`;
+      chip.style.bottom = `${Math.max(8, Math.round(box.bottom - top + 8))}px`;
+      chip.style.maxWidth = `${Math.max(160, Math.round(box.width - 32))}px`;
     }
 
     // The view in frame cells while a paint draws its lines: a line wholly

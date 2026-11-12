@@ -121,17 +121,25 @@
   margin: 0; padding: 0; border: 0;
 }
 #app .continent-overlays label { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+/* The map's status line ("Leonida: 791 m cells, simulated"), read in the
+   World map's readout stack at the bottom left with its key and scale
+   (continent-maps.js buildStage), in the readout line's own look, so the
+   middle of the map stays clear. */
 #app .continent-note {
-  position: absolute; left: 50%; bottom: var(--space-2);
-  transform: translateX(-50%);
-  max-width: calc(100% - var(--space-4) * 2);
-  margin: 0; padding: 2px var(--space-2);
+  flex: 0 0 auto;
+  width: max-content; max-width: 100%; box-sizing: border-box;
+  margin: 0; padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--dock-line-strong);
   background: var(--dock-surface); color: var(--dock-ink-2);
-  font: 400 var(--text-xs)/1.4 var(--sans);
+  box-shadow: var(--shadow-instrument);
+  font: 400 var(--text-xs)/1.35 var(--mono);
+  white-space: normal; overflow-wrap: anywhere;
+  pointer-events: auto;
 }
 #app .continent-note:empty { display: none; }
+body:not(.continent-map-open) #app .continent-note { display: none; }
 /* Which map the World map handed over to, and the way back
-   (continent-maps.js showHandoffChip): a quiet chip over the note line. */
+   (continent-maps.js showHandoffChip): a quiet chip above the dock. */
 #app .continent-handoff {
   position: absolute; left: 50%; bottom: var(--space-2);
   transform: translateX(-50%);
@@ -416,11 +424,17 @@ body.disc-world-open #app .export-group[aria-labelledby="export-group-records"] 
 body.disc-world-open #app #btn-dl-rebuild-map,
 body.disc-world-open .saved-map-preview,
 body.disc-world-open .finder-map { display: none; }
+/* The globe's projections (Map appearance, the Map layers head) and its
+   four orthographic views: the disc is drawn on its own plane. */
+body.disc-world-open #app #map-projection-control,
+body.disc-world-open #app .map-keep-view-control,
+body.disc-world-open #app #active-map-projection,
+body.disc-world-open #app .map-layer-entry:has([data-layer="globes"]) { display: none; }
 #app .export-disc-note { display: none; }
 body.disc-world-open #app .export-disc-note { display: block; }
 
 /* Measure distance (continent-measure.js): one line at the foot of the
-   map, over the note. */
+   map, above the World dock. */
 #app .continent-measure {
   position: absolute; left: 50%; bottom: var(--space-2); z-index: 3;
   transform: translateX(-50%);

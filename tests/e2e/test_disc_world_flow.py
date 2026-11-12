@@ -84,6 +84,41 @@ def _tools_read_the_disc(atlas_page):
     page.locator("#btn-close-planet-advisor").click()
 
 
+def _tools_and_status_line_fit_the_disc(page):
+    """A disc puts the globe's closer maps away: their lines and their
+    heading go with them. The status line reads in the readout stack at the
+    bottom left, clear of the key, the scale and the dock, not over the
+    middle of the map."""
+    page.locator("#map-tools-menu > summary").click()
+    sections = page.evaluate("""() => [...document.querySelectorAll('#map-tools-menu .world-tool-section')]
+      .map(section => ({
+        title: section.querySelector('.world-tool-group').textContent.trim(),
+        shown: section.checkVisibility(),
+        tiles: [...section.querySelectorAll('.world-task-action')].filter(tile => tile.checkVisibility()).length,
+        orphans: [...section.querySelectorAll('.world-task-note')].filter(note =>
+          note.checkVisibility() && !note.previousElementSibling.checkVisibility()).length,
+      }))""")
+    for row in sections:
+        assert row["orphans"] == 0 and row["shown"] == bool(row["tiles"]), row
+    assert not next(row for row in sections if row["title"] == "Closer maps")["shown"], sections
+    _shot(page, "03a-disc-tools")
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#continent-note").filter(has_text="cells").wait_for(state="visible")
+    assert page.locator("#map-dock-readout > #continent-note").count() == 1
+    boxes = page.evaluate("""() => Object.fromEntries(['continent-note', 'map-layer-legend',
+        'world-readout-line', 'map-dock'].map(id => {
+      const node = document.getElementById(id);
+      const box = node?.checkVisibility() ? node.getBoundingClientRect() : null;
+      return [id, box && [box.left, box.top, box.right, box.bottom]];
+    }))""")
+    note = boxes.pop("continent-note")
+    assert note[0] < page.viewport_size["width"] / 3, note
+    for name, box in boxes.items():
+        if box:
+            apart = note[2] <= box[0] or note[0] >= box[2] or note[3] <= box[1] or note[1] >= box[3]
+            assert apart, (name, note, box)
+
+
 @pytest.mark.viewports('desktop', reason='a real disc build is the point; one viewport is enough')
 def test_a_disc_world_is_described_built_and_opened_as_the_world(atlas_page):
     worlds = atlas_page.server.data_root / "worlds"
@@ -160,6 +195,7 @@ def _journey(atlas_page):
     assert disc["sun"] == "hub" and disc["diameter_km"] == 2000
     assert page.locator("#continent-scope-world").is_hidden()
     assert page.locator("#continent-projection-select").is_hidden()
+    _tools_and_status_line_fit_the_disc(page)
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()")
