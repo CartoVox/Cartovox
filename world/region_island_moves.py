@@ -840,8 +840,8 @@ def _near_box(params, x: np.ndarray, y: np.ndarray, margin: float) -> np.ndarray
 
 
 def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
-        cell_km: float, reached: Optional[np.ndarray] = None
-        ) -> Tuple[np.ndarray, np.ndarray]:
+        cell_km: float, reached: Optional[np.ndarray] = None,
+        lifted: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
     """``z`` (cells of ``cell_km`` at ``lat``, ``lon``) with the island moved:
     the old site lowered to the floor round it as its shelf was taken, then
     the island's ground set down at the new place through the rotation,
@@ -849,7 +849,9 @@ def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarr
     of up to :data:`MAX_SUPERSAMPLE` squared points across it, and at the
     old site takes the island's own change there (its floor less its
     ground, by its share), never its own height to the floor. Returns the
-    heights and the cells set down as the island's land."""
+    heights and the cells set down as the island's land. ``lifted``, when
+    given, is marked where the island's land stood at its old site (at
+    least half of each cell), the cells it was lifted off."""
     z = np.asarray(z, dtype=np.float64)
     out = z.copy()
     set_down = np.zeros(z.shape, dtype=bool)
@@ -870,7 +872,9 @@ def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarr
     if old.any():
         xs = x[old][:, None] + dx[None, :]
         ys = y[old][:, None] - dy[None, :]
-        share, floored, grounded, _ground, _on = _sample(params, xs, ys)
+        share, floored, grounded, _ground, on_island = _sample(params, xs, ys)
+        if lifted is not None:
+            lifted[old] |= on_island.mean(axis=1) >= 0.5
         held = out[old]
         if n > 1:
             # A coarser map's cell takes the island's own change, its mean

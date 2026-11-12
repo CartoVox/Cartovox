@@ -1419,6 +1419,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # What the strokes laid on the tile changed: the sea floor's bound
     # follows a trench an author cut.
     stroke_cut = None
+    # The cells a moved island was lifted off at its old site.
+    lifted = None
     if edits:
         set_down = np.zeros(shape, dtype=bool)
         laid: Dict[str, Any] = {}
@@ -1427,6 +1429,9 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                    sea_level=sea_level, laid=laid, gravity_ms2=cfg.gravity)
         stroke_cut = z - before
         whole = laid.get("change")
+        lifted = laid.get("lifted")
+        if lifted is not None and set_down.any():
+            lifted = lifted & ~set_down
         if set_down.any():
             keep_sea = keep_sea & ~set_down
             keep_land = keep_land | set_down
@@ -1439,14 +1444,27 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             # (world/region_island_moves.py) is sea, not held up as shore.
             # The land it set down is not: laid under the sea while its cell
             # takes the mean back, the guard lifts it to the shore.
-            sunk = ((stroke_cut < 0.0) & (z <= sea_level)
-                    & ~ds._expand(coarse_land, factor).astype(bool))
+            # Where the step above is land, the cells the island was
+            # lifted off give way too: an islet the finer coast drew apart
+            # from the step above's land was held up there at the shore
+            # (a flat skin half a metre above the sea), its cell above's
+            # mean already lowered by the island's going.
+            above_sea = ~ds._expand(coarse_land, factor).astype(bool)
+            if lifted is not None:
+                above_sea = above_sea | lifted
+            sunk = (stroke_cut < 0.0) & (z <= sea_level) & above_sea
             if set_down is not None:
                 sunk &= ~set_down
             if sunk.any():
                 shore = shore & ~sunk
                 keep_land = keep_land & ~sunk
                 keep_sea = keep_sea | sunk
+                # The means the settle keeps move with the coast as it now
+                # is: read off the shore before, the land given way still
+                # lifted its cell's mean, and the settle stood its sea back
+                # up as land at the shore.
+                moved = moved_shore_means(coarse_z, coarse_land, shore, factor, sea_level,
+                                          SHORE_MARGIN_M)
         z = guard(z)
     lap("terrain")
 
@@ -1504,6 +1522,15 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         _filled, coast_receiver, _order, coast_drainage = _route(
             z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
         protected = held.copy()
+        if lifted is not None:
+            # The sea builds no barrier, cay or lagoon in the step above's
+            # cells an island was lifted off: a barrier island moved away
+            # stood again at its old site (and at its new one), the coast
+            # there being as it was; and a lagoon left there without it,
+            # held at its depth, made the sea beside it take its cell's
+            # mean and stand above the sea.
+            protected |= ds._expand(ds._block_mean(lifted.astype(float), factor) > 0.0,
+                                    factor).astype(bool)
         for name, threshold in (("lake", 0.3), ("salt_pan", 0.3)):
             coarse_mask = parent.get(name)
             if coarse_mask is not None and np.any(coarse_mask):
@@ -1607,6 +1634,18 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                   + shoal_sink(crop, sea_level)
                   + moved_world_means(window, crop, drawn, sea_level, SHORE_MARGIN_M))
     elif shore is not None:
+        # On a finer step what the coast forms drew counts as the step
+        # above's kind there, its water and what the sea built. Counted as
+        # land, a lagoon over the step above's sea raised its cell's mean
+        # by the heights of the land round it, and the sea cells left free
+        # took it: a barrier island stood hundreds of metres high, and the
+        # old site of one moved away rose as land.
+        if shaped is not None:
+            formed = shaped.water
+            if shaped.raised is not None:
+                formed = formed | shaped.raised
+            drawn = np.where(formed, ds._expand(np.asarray(coarse_land, dtype=bool),
+                                                factor).astype(bool), land)
         moved = moved_shore_means(coarse_z, coarse_land, drawn, factor, sea_level,
                                   SHORE_MARGIN_M)
         if np.any(moved):

@@ -530,14 +530,16 @@ def edit_params(operation: Mapping[str, Any], planet_radius_km: float,
 
 
 def lay_record(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
-               cell_km: float, reached: Optional[np.ndarray] = None
+               cell_km: float, reached: Optional[np.ndarray] = None,
+               lifted: Optional[np.ndarray] = None
                ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
     """``z`` with one edit applied (:func:`stroke_ground`, or a moved
     island's ``lay``), and the cells a moved island set down as its land
-    (None for a stroke)."""
+    (None for a stroke). ``lifted``, when given, is marked where a moved
+    island's land stood at its old site."""
     from .region_island_moves import TOOL, lay
     if params.get("tool") == TOOL:
-        return lay(params, z, lat, lon, cell_km, reached=reached)
+        return lay(params, z, lat, lon, cell_km, reached=reached, lifted=lifted)
     return stroke_ground(params, z, lat, lon, cell_km, reached=reached), None
 
 
@@ -1030,13 +1032,15 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     coarser map's sea (``crop``'s): new islets the coarser map is too coarse
     to hold. ``laid``, when given, takes the whole change of the strokes
     that keep their footprint (``"change"``), what the coarser cells' means
-    are then kept to."""
+    are then kept to, and the cells a moved island's land was lifted off at
+    its old site (``"lifted"``, when any were)."""
     if not edits:
         return z
     base = np.asarray(z, dtype=np.float64)
     current = base.copy()
     reached = window.reached
     lat, lon = window.lat, window.lon
+    lifted = np.zeros(base.shape, dtype=bool) if laid is not None else None
     moved = None
     raised = None
     whole = None
@@ -1058,7 +1062,8 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
                                            sub), None
         else:
             laid_z, land = lay_record(params, current[box], lat[box], lon[box],
-                                      window.cell_km, reached=reached[box])
+                                      window.cell_km, reached=reached[box],
+                                      lifted=None if lifted is None else lifted[box])
         if set_down is not None and params["tool"] in LAND_MAKING_TOOLS:
             grew = reached[box] & (laid_z > current[box])
             if grew.any():
@@ -1078,6 +1083,8 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
             moved[box] |= land & reached[box]
     if whole is not None and laid is not None:
         laid["change"] = whole
+    if lifted is not None and lifted.any():
+        laid["lifted"] = lifted & reached
     if not shared:
         if whole is None or not np.any(whole):
             return z
