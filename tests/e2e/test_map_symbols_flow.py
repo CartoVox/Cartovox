@@ -107,8 +107,12 @@ def test_symbols_hold_their_places_and_stay_sharp_through_three_zooms(atlas_page
       const uses = Array.from(document.querySelectorAll('#map-symbol-layer use'));
       const rects = uses.map(u => u.getBoundingClientRect()).filter(r => r.width > 0);
       const view = document.getElementById('map-viewport').getBoundingClientRect();
+      // In view and not under a panel lying over the map (the Planet card
+      // stands open on the World map's right): the map itself is on top.
       const inside = rects.filter(r => r.left > view.left && r.right < view.right
-        && r.top > view.top && r.bottom < view.bottom);
+        && r.top > view.top && r.bottom < view.bottom
+        && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+          ?.closest('#map-container'));
       inside.sort((a, b) => b.width - a.width);
       const r = inside[0];
       return r ? [r.left, r.top, r.right, r.bottom] : null;
