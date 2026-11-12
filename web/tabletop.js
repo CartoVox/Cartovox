@@ -22,7 +22,14 @@
   const channelKey = `cartovox.tabletop.display.${channel}`;
   const displayBus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('cartovox-tabletop-' + channel) : null;
   let displayTarget = null;
-  if (displayBus && player) displayBus.onmessage = event => {displayTarget = event.data;};
+  /* The desk tells the player window the moment the table changes, and
+     hands it the pointer directly, so neither waits for the next poll. */
+  if (displayBus && player) displayBus.onmessage = event => {
+    displayTarget = event.data;
+    if (event.data?.pointer && data && event.data.scene === scene && event.data.document === map && event.data.floor === data.floor) drawPointers([event.data.pointer]);
+    wake();
+  };
+  if (player) addEventListener('storage', event => {if (event.key === channelKey) wake();});
   let data = null, context = null, sceneRows = [], selected = null, draft = null, tokenDirty = false, notesDirty = false;
   let busy = false, loading = false, epoch = 0, renderKey = '', imageUrl = null, tool = 'select', drag = null, previousParty = [];
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, previousWorld = null, previousCampaign = '';
@@ -63,11 +70,12 @@
   // player window reads only the scene; the window this table is embedded
   // in also hears the channel, and the guided tutorial's combat step waits
   // for initiative rolled or a turn begun on it.
-  function announceDisplay(action = '') {
+  function announceDisplay(action = '', extra = {}) {
     if (player || !data) return;
     const target = {scene, document: map, floor: data.floor};
-    displayBus?.postMessage({...target, action, round: data.state.round || 0});
-    try {localStorage.setItem(channelKey, JSON.stringify(target));} catch (_) { /* channel or fixed URL still works */ }
+    displayBus?.postMessage({...target, action, round: data.state.round || 0, ...extra});
+    // A changing stamp, so a window without the channel hears the storage event.
+    try {localStorage.setItem(channelKey, JSON.stringify({...target, at: Date.now()}));} catch (_) { /* channel or fixed URL still works */ }
   }
   function choices(select, rows, current, emptyLabel = null) {
     select.replaceChildren();
@@ -832,7 +840,14 @@
   node('tabletop-fit').addEventListener('click', fit); node('tabletop-zoom-in').addEventListener('click', () => zoomAt(1.25)); node('tabletop-zoom-out').addEventListener('click', () => zoomAt(.8));
   node('tabletop-fullscreen').addEventListener('click', () => {if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.();});
   new ResizeObserver(() => {if (image.naturalWidth && !drag) fit();}).observe(board);
+  /* The player window polls as a fallback; the desk wakes it at once. */
+  let pollTimer = null, polling = false, pollAgain = false;
+  function wake() {
+    if (polling) {pollAgain = true; return;}
+    clearTimeout(pollTimer); poll();
+  }
   async function poll() {
+    polling = true;
     try {
       if (player) {
         let target = displayTarget;
@@ -853,7 +868,10 @@
       }
       if (player) drawPointers(next.pointer);
     } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status('{error}. Trying again…', {error: error.message});}
-    finally {setTimeout(poll, 1500);}
+    finally {
+      polling = false; clearTimeout(pollTimer);
+      pollTimer = setTimeout(poll, pollAgain ? 0 : 1500); pollAgain = false;
+    }
   }
   window.CartoVoxTabletopSession = Object.freeze({async flush() {
     if (player) return true;
@@ -1013,7 +1031,7 @@
   async function pointAt(at) {
     try {
       const value = await json(base(), {action: 'point', document: map, floor: data.floor, x: Number(at.x.toFixed(3)), y: Number(at.y.toFixed(3))});
-      drawPointers([value.pointer]); status('Pointed out on the player window.');
+      drawPointers([value.pointer]); announceDisplay('point', {pointer: value.pointer}); status('Pointed out on the player window.');
     } catch (error) {status(error.message);}
   }
   node('tabletop-pin-form').addEventListener('submit', async event => {
