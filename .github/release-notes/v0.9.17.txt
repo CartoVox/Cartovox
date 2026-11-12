@@ -539,6 +539,50 @@ This note grows as the work lands.
 - A city's quarters each take a name of their own beginning, as far as the
   names allow. Before, a walled hill capital of 40,000 had a Fuller Side and
   a Fuller Ward.
+- A town high in the mountains stands among them: mountain sides rise round
+  it past its edge, opening into valleys where its roads come in and its
+  water runs, and its country is rough grazing and a few small fields,
+  terraced where the ground slopes. A town whose market sells what is dug
+  from the ground has its workings on the slopes near it, adits driven into
+  the hillsides and shafts with headframes, each with its spoil heap and a
+  track down to the town, and, where it sells metals, an ore yard at the
+  town's edge with a smelter or a stamp mill. Before, a mining camp at 1,500
+  metres stood on a level plain among a lowland's strips and orchards with
+  no trace of its silver, iron and lead.
+- A city's quarters are named for their ground as its streets are: a Marsh
+  only on low ground by water, a Brook, Willow or Heron by water, a Harbour
+  or Pier by the sea or a lake, a Hill, Heights or Mount only on a slope or
+  the town's high ground, and a Strand, Quay, Wharf or Docks only by the
+  water. Before, a walled hill capital had a Marsh Green on a hillside.
+- A river you draw on past the shore ends at its mouth, closing on the
+  shore, and its channel is cut only as far as the sea or lake. Before, a
+  river drawn 60 metres out past a coastline was painted over the sea to a
+  rounded end.
+- When a district you plan again with a new seed has room for fewer people
+  than before, the city builder says how many are left without a home and
+  offers "Rebalance the town", which in one click moves them into the
+  nearest districts with room to spare, leaving every other district exactly
+  as it was; nothing moves until you ask. Before, a canyon district planned
+  again lost 997 of its people and the town simply housed fewer.
+- A town on ground you have drawn, a volcano's flank or a wide valley, has
+  its map laid round the town. Before, a town of 3,500 on a volcano's flank
+  had a map 2.1 by 2.8 kilometres with the town squeezed against its east
+  edge and its roads' far ends filling the rest.
+- A town in the frozen north, where no crop ripens, has its herds' paddocks
+  and kitchen gardens by its houses and the open tundra beyond, with no
+  hedges, fields or woods, and its roofs are built for the cold. Before, a
+  trading post of 350 at six degrees below freezing stood among a lowland's
+  hedged fields with a wood beside it.
+- A town whose market sells salt has its salt pans: a block of shallow pans
+  drying white on level ground beside the town, by the shore of its sea or
+  salt lake where it has one, with the salt house beside them and a track to
+  the town. Before, a desert salt town of 2,500 on a salt lake showed no
+  sign of how it won its salt.
+- A town whose road comes in over its river from the far bank grows on both
+  banks, with a bridge between its two halves and the road running on
+  beyond. Before, a twin town of 9,000 on a broad river, with roads from
+  north and south and a market drawn on each bank, stood wholly on the north
+  bank with no bridge and no road south.
 
 ## Create
 
