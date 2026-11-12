@@ -306,6 +306,9 @@
     let reveal = false;
     let busy = false;
     let message = '';
+    // An entry's infobox as the author is typing it, until it is saved or
+    // cancelled (filingForm).
+    const filingHeld = new Map();
     // The tag the page is narrowed to, or '' for every page.
     let tagFilter = '';
     // Start from a template and Add several (web/lore-starters.js).
@@ -326,7 +329,11 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || t('The lore could not be read.'));
+      if (!response.ok) {
+        const error = new Error(data.error || t('The lore could not be read.'));
+        error.status = response.status;
+        throw error;
+      }
       return data;
     }
 
@@ -423,8 +430,19 @@
                                                          fields = undefined } = {}) {
       return run(async () => {
         if (row.source === 'imported') {
-          let saved = await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
-                                  type: category, scope, parent });
+          // Its infobox is sent only when it changed, so a record's fields
+          // stay the import's until the author edits one.
+          const changedFields = fields !== undefined && JSON.stringify(fields) !== JSON.stringify(row.fields || {});
+          let saved;
+          try {
+            saved = await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
+                                type: category, scope, parent, ...(changedFields ? { fields } : {}) });
+          } catch (error) {
+            // Changed elsewhere: the record is read again and the form keeps
+            // what the author typed (filingHeld), to save over the new one.
+            if (error.status === 409) await load();
+            throw error;
+          }
           // An imported page's tags are its own front matter's, saved on the
           // revision the record edit left.
           if (!sameTags(tags, row.tags)) {
@@ -436,6 +454,7 @@
           await updateOverrides(world, held => withNote(held, row.slug, { category, scope, tags, parent, fields }));
           await context.refreshWorldData?.();
         }
+        filingHeld.delete(row.id);
         editing = '';
         highlight = row.id;
         reveal = true;
@@ -860,9 +879,14 @@
                                          'aria-label': `Category and scope of ${row.title}` });
       let scope = row.saved_scope || null;
       const category = categorySelect(row.category, row.title, `lore-filing-category`);
-      // A page written here edits its infobox; an imported record keeps the
-      // fields it came with, edited in its import.
-      const infobox = row.source === 'written' ? fieldsEditor(row.category, row.fields, row.title) : null;
+      // A page written here and an imported record both edit their infobox
+      // (an imported note has none to show). What is typed is held until it
+      // is saved, so a redraw -- or a save another window got in first --
+      // never takes it away.
+      const infobox = row.source === 'written' || row.category !== 'note'
+        ? fieldsEditor(row.category, filingHeld.get(row.id) || row.fields, row.title,
+                       values => { filingHeld.set(row.id, values); })
+        : null;
       if (infobox) category.addEventListener('change', () => infobox.kind(category.value));
       const label = element('label', null, { class: 'lore-catalog-field' });
       label.append(element('span', t('Category')), category);
@@ -887,7 +911,7 @@
           parent: parent.value === initialParent ? (row.saved_parent ?? null) : (parent.value || null) });
       });
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
-      cancel.addEventListener('click', () => { editing = ''; render(); });
+      cancel.addEventListener('click', () => { filingHeld.delete(row.id); editing = ''; render(); });
       if (row.source === 'imported' && row.pins && scopeMode(scope) !== 'map') {
         box.append(element('p', row.pins === 1 ? t('Its 1 pin on the map stays as well.') : t('Its {count} pins on the map stay as well.', { count: row.pins }),
                            { class: 'side-note' }));

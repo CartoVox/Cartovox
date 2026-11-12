@@ -52,6 +52,19 @@ def test_a_record_is_edited_over_its_report_with_undo(tmp_path):
         lrec.edit_record(tmp_path, identifier, saved["revision"], page_id="4", entity_type="event")
 
 
+def test_an_infobox_edit_keeps_the_tags_field_your_lore_shows_as_tags(tmp_path):
+    saved = people(tmp_path)
+    identifier = saved["report"]["id"]
+    read = lrec.edit_record(tmp_path, identifier, saved["revision"], page_id="1",
+                            fields={"Rank": "Pilot", "tags": "crew pilots"})
+    # Your lore's infobox never shows the tags field, so it never sends it.
+    read = lrec.edit_record(tmp_path, identifier, read["revision"], page_id="1", fields={"Rank": "Captain"})
+    assert page(read, "1")["fields"] == {"Rank": "Captain", "tags": "crew pilots"}
+    # A save over a revision another window moved on is a Conflict (409).
+    with pytest.raises(li.Conflict):
+        lrec.edit_record(tmp_path, identifier, saved["revision"], page_id="1", fields={"Rank": "Admiral"})
+
+
 def test_a_type_that_breaks_a_relationship_is_refused_by_name(tmp_path):
     saved = people(tmp_path)
     identifier = saved["report"]["id"]

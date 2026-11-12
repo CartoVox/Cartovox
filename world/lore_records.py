@@ -359,7 +359,12 @@ def edit_record(root, identifier, expected, *, page_id=None, entity_type=None, a
             cleaned, problem = li.clean_fields(fields)
             if problem:
                 raise ValueError(problem)
-            edit["fields"] = cleaned
+            # A page's tags are its front matter's, edited apart (Your lore
+            # shows them as tags, never as fields), so a "tags" field the
+            # import kept stays whatever the infobox sends.
+            kept = {key: value for key, value in (now.get("fields") or {}).items()
+                    if str(key).casefold() in ("tags", "tag") and key not in cleaned}
+            edit["fields"] = {**cleaned, **kept}
         if scope is not _KEEP:
             from .lore_scope import checked_scope
             edit["scope"] = checked_scope(str(root), scope)
