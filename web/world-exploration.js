@@ -234,12 +234,19 @@
        name's class is written only when its answer changes.
        An area's name (a realm's, a province's, a faith's) also steps clear
        of the towns' symbols: where it would print over one, it moves up or
-       down by a line or two to the nearest place that covers none, and
-       stays on its land when no such place is free. */
+       down by a line or two to the nearest place that covers none. Where
+       no such place is free, a realm's name keeps its place and the lesser
+       towns under it give way; over a capital, or any other area's name,
+       the name gives way to the towns and waits for a closer look. */
     const DECLUTTER_CELL = 96;
     // The places a name may step to, in its own widths and lines, nearest first.
     const NAME_STEPS = [[0, -1], [0, 1], [-.25, 0], [.25, 0], [-.25, -1], [.25, -1], [-.25, 1], [.25, 1],
       [0, -2], [0, 2], [-.25, -2], [.25, -2], [-.25, 2], [.25, 2]];
+    // A realm's name, which keeps its place over lesser towns, looks further.
+    const REALM_STEPS = [...NAME_STEPS, [-.5, 0], [.5, 0], [-.5, -1], [.5, -1], [-.5, 1], [.5, 1],
+      [0, -3], [0, 3], [-.25, -3], [.25, -3], [-.25, 3], [.25, 3]];
+    // What covering a capital counts for against a lesser town.
+    const CAPITAL_COVER = 100;
     function declutterProvinceNames() {
       win.clearTimeout?.(declutterTimer);
       declutterTimer = null;
@@ -266,8 +273,11 @@
         && box.top < other.bottom && box.bottom > other.top;
       const hits = (index, box) => near(box).some(key => index.get(key)?.some(other => meets(box, other)));
       // A symbol filed in two cells is one symbol.
-      const covered = box => new Set(near(box).flatMap(key =>
-        (symbols.get(key) || []).filter(other => meets(box, other)))).size;
+      const coveredBy = box => new Set(near(box).flatMap(key =>
+        (symbols.get(key) || []).filter(other => meets(box, other))));
+      const covered = box => [...coveredBy(box)].reduce((sum, town) => sum + (town.capital ? CAPITAL_COVER : 1), 0);
+      // The towns a realm's name prints over at its last place: hidden.
+      const under = new Set();
       // Each name is measured where it stands on its land, not where it
       // last stepped to.
       labels.forEach(label => {
@@ -278,17 +288,23 @@
       const inside = box => !frame || (box.left >= frame.left && box.right <= frame.right
         && box.top >= frame.top && box.bottom <= frame.bottom);
       overlay?.querySelectorAll('.lore-marker:not(.lore-label) .lore-marker-ring').forEach(ring => {
-        const box = ring.getBoundingClientRect();
-        if (box.width) file(symbols, box);
+        const rect = ring.getBoundingClientRect();
+        if (!rect.width) return;
+        const marker = ring.closest('.lore-marker');
+        file(symbols, { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+          marker, capital: marker?.dataset.loreCategory === 'capitals' });
       });
       labels.sort((a, b) => Number(b.dataset.rank || 0) - Number(a.dataset.rank || 0)).forEach(label => {
+        // A hidden town's own name takes no room.
+        if (under.has(label.closest('.lore-marker'))) return;
         const box = label.getBoundingClientRect();
         if (!box.width) return;
         let placed = box;
         let cover = label.classList.contains('lore-label') ? covered(box) : 0;
+        const realm = label.classList.contains('is-realm');
         // Where the towns are too thick for any clear line, the name takes
-        // the line that covers the fewest of them.
-        for (const [across, down] of cover ? NAME_STEPS : []) {
+        // the line that covers the fewest of them, a capital above all.
+        for (const [across, down] of cover ? (realm ? REALM_STEPS : NAME_STEPS) : []) {
           const dx = across * box.width;
           const dy = down * box.height;
           const moved = { left: box.left + dx, right: box.right + dx, top: box.top + dy, bottom: box.bottom + dy };
@@ -305,7 +321,19 @@
           steps.delete(label);
           return;
         }
+        if (cover) {
+          // Over a capital, or not a realm's: the name gives way.
+          if (!realm || cover >= CAPITAL_COVER) {
+            crowded.add(label);
+            steps.delete(label);
+            return;
+          }
+          coveredBy(placed).forEach(town => under.add(town.marker));
+        }
         file(cells, placed);
+      });
+      overlay?.querySelectorAll('.lore-marker:not(.lore-label)').forEach(marker => {
+        if (marker.classList.contains('is-under-name') !== under.has(marker)) marker.classList.toggle('is-under-name');
       });
       labels.forEach(label => {
         if (label.classList.contains('is-crowded') !== crowded.has(label)) label.classList.toggle('is-crowded');
@@ -490,6 +518,7 @@
         const centre = Array.isArray(feature.city?.centre) ? feature.city.centre : null;
         return `<g class="lore-marker" tabindex="0" role="button"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                   data-lore-category="${escapeHtml(feature.category || '')}"
                    data-lat="${Number(centre ? centre[1] : feature.lat)}" data-lon="${Number(centre ? centre[0] : feature.lon)}"
                   style="--marker-colour:${escapeHtml(feature.colour || colour.get(feature.category) || '#e4b85f')}">
                   <g class="lore-marker-body">

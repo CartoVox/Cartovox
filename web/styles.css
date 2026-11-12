@@ -11516,6 +11516,8 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 }
 .lore-place-name { font-size: var(--text-2xs); fill: #f6ecda; pointer-events: none; }
 .lore-place-name.is-crowded { visibility: hidden; }
+/* A lesser town a realm's name could not step clear of, at this zoom. */
+.lore-marker.is-under-name { visibility: hidden; }
 /* Where an imported map's faiths and peoples are held (world/lore_map.py):
    filled in each one's own colour, faintly, so the ground stays readable. */
 .lore-area {
