@@ -238,6 +238,16 @@ def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
     if isinstance(body.get("choices"), Mapping):
         from .continent_catalog import clean_choices
         out["choices"] = clean_choices(body["choices"])
+    # Render Studio's sheet of a closer map (web/large-map-export.js): a map
+    # look for this picture alone, the World map's own left as it is, and a
+    # disc's sheet cut round its Edge.
+    if body.get("style") not in (None, ""):
+        from .map_appearance import MAP_STYLES
+        if str(body["style"]) not in MAP_STYLES:
+            raise LargeMapError("Choose one of the map looks")
+        out["style"] = str(body["style"])
+    if body.get("round"):
+        out["round"] = True
     return out
 
 
@@ -874,6 +884,36 @@ def _with_edge(subject: Subject, layout: Layout, rows: np.ndarray, x0: int,
     cols = _pixel_cells(x0, rgb.shape[1], layout.scale)
     edged = disc_edge(disc, layout.frame, rows, cols, layout.scale, rgb.astype(float))
     return np.clip(np.round(edged), 0, 255).astype(np.uint8)
+
+
+#: The paper a round sheet stands on past a disc's Edge: each look's own
+#: (its lettering's halo), else a warm cream.
+SHEET_PAPER = (246, 241, 228)
+
+
+def round_sheet(subject: Subject, layout: Layout, y0: int, x0: int, rgb: np.ndarray) -> np.ndarray:
+    """A block of a disc's sheet cut round: pixels past the Edge's falls
+    and mist are the sheet's paper, so the picture is the disc. Any other
+    subject's block is as it was."""
+    disc = getattr(subject, "disc", None)
+    if disc is None:
+        return rgb
+    from .disc_worlds import EDGE_BAND_MIN_PX, EDGE_BAND_SHARE
+    f = layout.frame
+    rows = _pixel_cells(y0, rgb.shape[0], layout.scale)
+    cols = _pixel_cells(x0, rgb.shape[1], layout.scale)
+    x = f.x_min_km + (cols + 0.5) * f.cell_km
+    y = f.y_max_km - (rows + 0.5) * f.cell_km
+    rim = float(disc["rim_km"])
+    band = max(rim * EDGE_BAND_SHARE, EDGE_BAND_MIN_PX * layout.km_per_px())
+    past = np.hypot(x[None, :], y[:, None]) > rim + 2.0 * band
+    if not past.any():
+        return rgb
+    halo = LOOK_LETTERING.get(subject.map_style, {}).get("halo")
+    paper = (np.array(rgba(halo)[:3], dtype=float) * 255.0 if halo else np.array(SHEET_PAPER))
+    out = np.array(rgb, copy=True)
+    out[past] = np.clip(np.round(paper), 0, 255).astype(np.uint8)
+    return out
 
 
 def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[str],
@@ -2059,6 +2099,8 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
     if request.get("variant") or request.get("choices"):
         from .continent_catalog import choices_from_record
         subject.choose(request.get("variant"), choices_from_record(request.get("choices")))
+    if request.get("style"):
+        subject.map_style = request["style"]
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     names = view_fields(subject, request["view"], request["season"])
     scene, info = build_scene(subject, layout, request, stop=stop, progress=progress)
@@ -2084,6 +2126,8 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
                 band = np.empty((rows_px, layout.width, 3), dtype=np.uint8) if fmt == "png" else None
                 for x0, tile in raster_tiles(subject, layout, request["view"], request["season"],
                                              y0, rows_px, names):
+                    if request.get("round"):
+                        tile = round_sheet(subject, layout, y0, x0, tile)
                     if band is not None:
                         band[:, x0:x0 + tile.shape[1]] = tile
                     else:
@@ -2159,6 +2203,28 @@ def run_export(world_dir: str, request: Mapping[str, Any], export_id: str, *,
     atomic_write_json(os.path.join(folder, "export.json"), meta)
     _prune(world_dir, export_id)
     return meta
+
+
+#: Render Studio's live preview of a closer map's sheet, on its long side.
+PREVIEW_PX = 1024
+
+
+def preview(world_dir: str, body: Mapping[str, Any]) -> bytes:
+    """Render Studio's live preview of a continent, region or disc sheet
+    (web/large-map-export.js): the export ``body`` asks for, drawn as a PNG
+    :data:`PREVIEW_PX` pixels on its long side, its names, symbols and lines
+    shrunk with the picture, so it is the render in small. Nothing is
+    written but a scratch file, removed before this returns."""
+    import tempfile
+    request = clean_request(body)
+    shrink = PREVIEW_PX / float(request["long_px"])
+    small = {**request, "long_px": PREVIEW_PX, "format": "png",
+             "text_scale": request["text_scale"] * shrink}
+    with tempfile.TemporaryDirectory(prefix="cartovox-sheet-preview-") as scratch:
+        target = os.path.join(scratch, "preview.png")
+        export(world_dir, small, target)
+        with open(target, "rb") as handle:
+            return handle.read()
 
 
 def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], export_id: str) -> None:

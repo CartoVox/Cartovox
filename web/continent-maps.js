@@ -4617,7 +4617,10 @@
       if (!items.hidden) items.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     }
 
-    function openLargeMap() {
+    /* Export › Large map; with `studio`, Render Studio's sheet of the open
+       map: the same panel with a live preview, a map look for the picture
+       alone, a title and, on a disc, a round sheet (large-map-export.js). */
+    function openLargeMap({ studio = false } = {}) {
       closeExportMenu();
       if (!open || !win.AtlasLargeMapExport) return;
       if (!exporter) {
@@ -4643,6 +4646,11 @@
         // The grid at its spacing, with the world's marked lines, while it
         // is on.
         grid: grid()?.exportGrid() || null,
+        studio, disc: Boolean(open.info.disc),
+        // The World map's looks, the one it wears chosen first.
+        styles: [...(el('map-style-select')?.options || [])]
+          .map(option => ({ value: option.value, label: option.textContent.trim() })),
+        style: el('map-style-select')?.value || '',
       });
     }
 
@@ -5012,12 +5020,11 @@
           draw();
         },
         find: () => toggleFind(),
-        // Render Studio draws the World sheet: said plainly, with the
-        // map's own picture offered instead.
+        // Render Studio draws this map's own sheet: its ground, names and
+        // lines at its own detail, a look for the picture, a live preview.
         render: () => {
-          note(t('Render Studio draws the World map. A picture of this map is Export › Large map.'));
-          const items = el('continent-export-items');
-          if (items?.hidden) toggleExportMenu();
+          if (exporter?.isOpen() && exporter.studio()) exporter.close();
+          else openLargeMap({ studio: true });
         },
         offers: layerId => {
           if (layerId === VECTOR_SHEET) return true;

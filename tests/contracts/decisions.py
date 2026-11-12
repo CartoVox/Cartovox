@@ -1424,3 +1424,10 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # web/region-import.js) in place of whole-planet cards. The region-world
 # candidates and build routes take the confirmed map, a drawing digest and a
 # version; their other payloads are unchanged.
+
+# One map shell, round two (V16): Render Studio on a continent, region or disc
+# map draws that map's own sheet in the Large map panel. One read-only route is
+# added: POST /large-map/preview draws the export's choices 1,024 pixels long as
+# a PNG and writes nothing. The export's body may name a map look (style) for
+# the picture alone and a disc's round sheet (round); its other payloads are
+# unchanged.

@@ -74,6 +74,7 @@ from studio_routes.world_tour import post_world_tour
 from studio_routes.place_finder import post_place_shortlists
 from studio_routes.sync_safety import post_sync_safety
 from studio_routes.cave_scenes import post_cave_scene
+from studio_routes.large_maps import post_large_map_preview
 from world.ui_text import Text, error_body
 
 
@@ -1598,6 +1599,8 @@ WORLD_ACTION_ROUTES = (
                  "render-studio/decorate-seas", post_render_studio_decorate_seas),
     _world_route("/api/worlds/{world_id}/render-studio/oblique",
                  "render-studio/oblique", post_render_studio_oblique),
+    _world_route("/api/worlds/{world_id}/large-map/preview",
+                 "large-map/preview", post_large_map_preview),
     _world_route("/api/worlds/{world_id}/render-studio/editable-terrain",
                  "render-studio/editable-terrain",
                  post_render_studio_editable_terrain),

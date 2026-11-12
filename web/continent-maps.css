@@ -356,6 +356,17 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 #app .continent-export-estimate:empty,
 #app .continent-export-result:empty { display: none; }
 #app .continent-export-download { color: var(--dock-accent-hi); font-weight: 600; }
+/* Render Studio's sheet of a closer map: its live preview over the choices,
+   dimmed while the next one is drawn. */
+#app .large-map-preview { display: grid; gap: var(--space-1); margin: 0; }
+#app .large-map-preview img {
+  display: block; width: 100%; height: auto; max-height: 18rem; object-fit: contain;
+  border: 1px solid var(--dock-line); background: var(--dock-bg-sunken);
+}
+#app .large-map-preview img[hidden] { display: none; }
+#app .large-map-preview[data-state="drawing"] img { opacity: .55; }
+#app .large-map-preview figcaption { color: var(--dock-ink-3); font-size: var(--text-2xs); }
+#app .continent-export-check { display: flex; align-items: center; min-height: 24px; gap: var(--space-1); }
 
 /* The reading, in the cell inspector. */
 #app .continent-reading { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); }

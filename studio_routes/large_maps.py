@@ -9,6 +9,8 @@
   background job; its outputs carry the download address.
 * ``GET …/large-map/download?id=<export id>``: the finished file, under a
   name that ends in its format's extension.
+* ``POST …/large-map/preview`` (the same choices as JSON): Render Studio's
+  live preview of a closer map's sheet, a small PNG drawn on the spot.
 """
 
 from __future__ import annotations
@@ -99,6 +101,16 @@ def get_large_map_poster(_world_id: str, world_dir: str, query: Query,
         return FileResponse(target, download_name=f"{name.rsplit('.', 1)[0]} poster {shape['across']}x{shape['down']}.pdf",
                             content_type="application/pdf")
     return _answer(read)
+
+
+def post_large_map_preview(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                           _context: Mapping[str, Callable[..., Any]]) -> RouteResponse:
+    """Render Studio's live preview of a continent, region or disc sheet:
+    the export's choices drawn small, as a PNG (world/large_maps.preview)."""
+    from studio_routes.parsers import BinaryResponse
+    from world.large_maps import preview
+    return _answer(lambda: BinaryResponse(preview(world_dir, body or {}), content_type="image/png",
+                                          cache_control="no-store"))
 
 
 def post_large_map_export(world_id: str, world_dir: str, body: Mapping[str, Any],

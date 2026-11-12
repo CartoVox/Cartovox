@@ -9,6 +9,11 @@
    that will not fit is refused before it starts. Export runs as a job in the
    build dock; when it finishes the panel offers the file to download.
 
+   Render Studio on a continent, region or disc map opens the same panel as
+   that map's sheet (`studio`): a live preview of the picture drawn small
+   (POST …/large-map/preview), a map look for this picture alone, a title,
+   and a disc's sheet cut round, over the same choices and the same export.
+
    Markup and requests only: the viewer (continent-maps.js) opens it and
    places it beside its other panels; the World map's Export menu
    (map-exports.js) opens it for the whole world. */
@@ -143,6 +148,10 @@
     let current = null;
     let planRequest = 0;
     let planTimer = 0;
+    // Render Studio's live preview: the newest asked for wins.
+    let previewRequest = 0;
+    let previewTimer = 0;
+    let previewUrl = '';
 
     function el(selector) { return panel?.querySelector(selector); }
 
@@ -178,6 +187,25 @@
         peak_heights: el('#large-map-peak-heights')?.value || '',
         projection: el('#large-map-projection')?.value || current?.subject?.projection || '',
         layers: [...panel.querySelectorAll('[data-large-map-layer]')].filter(box => box.checked).map(box => box.value),
+        // Render Studio's sheet: its look, title and a disc's round cut.
+        style: el('#large-map-style')?.value || '',
+        title: (el('#large-map-title')?.value || '').trim(),
+        round: Boolean(el('#large-map-round')?.checked),
+      };
+    }
+
+    /* The export's body for the choices: what Export and the preview send. */
+    function exportBody(asked, picked) {
+      const subject = asked.subject.kind === 'world'
+        ? { kind: 'world', projection: picked.projection || asked.subject.projection } : asked.subject;
+      return {
+        subject, size: picked.size, view: picked.view, season: picked.season || null,
+        format: picked.format, layers: picked.layers, text_scale: picked.text_scale || null,
+        ...(picked.peak_heights ? { peak_heights: picked.peak_heights } : {}),
+        ...(graticuleStep(picked) ? { graticule_step: graticuleStep(picked) } : {}),
+        ...(asked.studio && picked.style ? { style: picked.style } : {}),
+        ...(asked.studio && picked.title ? { title: picked.title } : {}),
+        ...(asked.studio && asked.disc && picked.round ? { round: true } : {}),
       };
     }
 
@@ -200,18 +228,31 @@
       const summits = offersPeakHeights(current.subject, layers);
       const projectionField = world ? `<label class="continent-export-field"><span>${escapeHtml(t('Projection'))}</span>
             <select id="large-map-projection">${options(current.projections || [], current.subject.projection)}</select></label>` : '';
-      const intro = world
-        ? t('Drawn tile by tile at the size you choose, in the projection you choose. The whole world is exported.')
-        : t('Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.', { name: current.name || '' });
+      const studio = Boolean(current.studio);
+      const intro = studio
+        ? t('The sheet of {name}: its own ground at its own detail, with its names, places, borders and rivers, drawn at the size you choose. Art direction, painting, artwork and the tilted camera draw the World map only.', { name: current.name || '' })
+        : world
+          ? t('Drawn tile by tile at the size you choose, in the projection you choose. The whole world is exported.')
+          : t('Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.', { name: current.name || '' });
+      const studioFields = studio ? `<figure class="large-map-preview" id="large-map-preview" data-state="waiting">
+            <img id="large-map-preview-img" alt="${escapeHtml(t('Preview of the sheet'))}" hidden>
+            <figcaption id="large-map-preview-note" role="status" aria-live="polite">${escapeHtml(t('Drawing the preview…'))}</figcaption>
+          </figure>
+          <label class="continent-export-field"><span>${escapeHtml(t('Map look'))}</span>
+            <select id="large-map-style">${options(current.styles || [], current.style || '')}</select></label>
+          <label class="continent-export-field"><span>${escapeHtml(t('Title'))}</span>
+            <input type="text" id="large-map-title" maxlength="80" placeholder="${escapeHtml(current.name || '')}"></label>
+          ${current.disc ? `<label class="continent-export-check"><input type="checkbox" id="large-map-round" checked> ${escapeHtml(t('Round sheet: the disc on paper'))}</label>` : ''}` : '';
       panel.innerHTML = `<header class="continent-panel-head">
           <div class="continent-panel-title">
-            <span class="continent-panel-kind">${escapeHtml(t('Export'))}</span>
-            <h3 id="continent-export-title">${escapeHtml(t('Large map'))}</h3>
+            <span class="continent-panel-kind">${escapeHtml(t(studio ? 'Render Studio' : 'Export'))}</span>
+            <h3 id="continent-export-title">${escapeHtml(studio ? t('Sheet of {name}', { name: current.name || '' }) : t('Large map'))}</h3>
           </div>
-          <button type="button" class="continent-panel-close" data-panel-close data-large-map-close aria-label="${escapeHtml(t('Close large map'))}">×</button>
+          <button type="button" class="continent-panel-close" data-panel-close data-large-map-close aria-label="${escapeHtml(t(studio ? 'Close Render Studio' : 'Close large map'))}">×</button>
         </header>
         <div class="continent-panel-body">
           <p class="continent-export-intro">${escapeHtml(intro)}</p>
+          ${studioFields}
           ${projectionField}
           <label class="continent-export-field"><span>${escapeHtml(t('Size'))}</span>
             <select id="large-map-size">${options(SIZES, current.size || '4k')}</select></label>
@@ -234,7 +275,7 @@
           <p class="continent-export-estimate" id="large-map-estimate" role="status" aria-live="polite"></p>
           <p class="continent-export-estimate" id="large-map-detail" hidden></p>
           <div class="continent-panel-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="large-map-start" data-large-map-start disabled>${escapeHtml(t('Export large map'))}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="large-map-start" data-large-map-start disabled>${escapeHtml(t(studio ? 'Render this sheet' : 'Export large map'))}</button>
           </div>
           <p class="continent-export-result" id="large-map-result" role="status" aria-live="polite"></p>
         </div>`;
@@ -294,11 +335,56 @@
       el('#large-map-season-field').hidden = !view?.seasonal;
     }
 
-    function onChange() {
+    function onChange(event) {
       if (!current) return;
       syncFields();
       win.clearTimeout(planTimer);
       planTimer = win.setTimeout(refreshPlan, 220);
+      // The format changes the file, never the picture.
+      if (current.studio && event?.target?.id !== 'large-map-format') {
+        win.clearTimeout(previewTimer);
+        previewTimer = win.setTimeout(refreshPreview, 450);
+      }
+    }
+
+    /* Render Studio's live preview: the sheet drawn small by the server, as
+       the render will draw it. A newer change replaces an answer still on
+       its way. */
+    async function refreshPreview() {
+      if (!current?.studio) return;
+      const asked = current;
+      const ticket = ++previewRequest;
+      const figure = el('#large-map-preview');
+      const note = el('#large-map-preview-note');
+      figure.dataset.state = 'drawing';
+      figure.setAttribute('aria-busy', 'true');
+      note.textContent = t('Drawing the preview…');
+      let blob = null;
+      let error = '';
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/preview`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(exportBody(asked, choice())),
+        });
+        if (response.ok) blob = await response.blob();
+        else error = (await response.json().catch(() => ({}))).error || '';
+      } catch (_error) {
+        error = '';
+      }
+      if (ticket !== previewRequest || current !== asked) return;
+      figure.removeAttribute('aria-busy');
+      if (!blob) {
+        figure.dataset.state = 'failed';
+        note.textContent = error || t('The preview could not be drawn.');
+        return;
+      }
+      if (previewUrl) win.URL?.revokeObjectURL?.(previewUrl);
+      previewUrl = win.URL?.createObjectURL?.(blob) || '';
+      const image = el('#large-map-preview-img');
+      image.src = previewUrl;
+      image.hidden = false;
+      figure.dataset.state = 'ready';
+      note.textContent = t('The render in small, its names and lines shrunk with it.');
     }
 
     async function refreshPlan() {
@@ -339,14 +425,7 @@
       const button = el('#large-map-start');
       button.disabled = true;
       result.textContent = t('Starting the large map…');
-      const subject = asked.subject.kind === 'world'
-        ? { kind: 'world', projection: picked.projection || asked.subject.projection } : asked.subject;
-      const body = {
-        subject, size: picked.size, view: picked.view, season: picked.season || null,
-        format: picked.format, layers: picked.layers, text_scale: picked.text_scale || null,
-        ...(picked.peak_heights ? { peak_heights: picked.peak_heights } : {}),
-        ...(graticuleStep(picked) ? { graticule_step: graticuleStep(picked) } : {}),
-      };
+      const body = exportBody(asked, picked);
       const { ok, body: answer } = await getJson(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/export`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
@@ -420,13 +499,18 @@
       panel.hidden = false;
       onLayout?.();
       refreshPlan();
-      el('#large-map-size')?.focus({ preventScroll: true });
+      if (current.studio) refreshPreview();
+      el(current.studio ? '#large-map-style' : '#large-map-size')?.focus({ preventScroll: true });
     }
 
     function close() {
       current = null;
       planRequest += 1;
+      previewRequest += 1;
       win.clearTimeout(planTimer);
+      win.clearTimeout(previewTimer);
+      if (previewUrl) win.URL?.revokeObjectURL?.(previewUrl);
+      previewUrl = '';
       if (panel) {
         panel.hidden = true;
         panel.innerHTML = '';
@@ -435,7 +519,8 @@
       }
     }
 
-    return { open, close, isOpen: () => Boolean(current), element: () => panel };
+    return { open, close, isOpen: () => Boolean(current), studio: () => Boolean(current?.studio),
+      element: () => panel };
   }
 
   return { createPanel, planQuery, offersPeakHeights, SIZES, FORMATS, LAYERS };

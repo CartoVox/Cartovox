@@ -509,3 +509,48 @@ def test_a_place_name_on_two_lines_is_lettered_line_by_line():
         inside = [g for g in town["glyphs"] if y0 <= g[2] <= y1]
         assert "".join(g[0] for g in inside) == line
         assert all(x0 - 1e-6 <= g[1] - g[4] / 2 and g[1] + g[4] / 2 <= x1 + 1e-6 for g in inside)
+
+
+def test_render_studio_previews_a_continent_sheet_small_in_any_look(continent):
+    """Render Studio on a continent map draws its sheet: the export's choices drawn
+    1,024 pixels long in the look asked for, the World map's own look left alone,
+    and nothing of the world written."""
+    from studio_routes.world_actions import dispatch_world_action_route
+    from world.presentation import load_presentation
+    folder, world_id = str(continent.parent), continent.name
+    before = _hashes(continent)
+    look = load_presentation(str(continent)).get("map_style")
+
+    def preview(**choices):
+        body = {"subject": {"kind": "continent", "number": 1}, "size": "4k", "view": "relief",
+                "layers": ["coast", "labels", "places", "furniture"], **choices}
+        return dispatch_world_action_route(f"/api/worlds/{world_id}/large-map/preview",
+                                           body=body, worlds_root=folder)
+
+    plain = preview()
+    assert plain.status == 200, getattr(plain, "body", None)
+    assert plain.content_type == "image/png"
+    picture = _read_png(plain.body)
+    assert max(picture.shape[:2]) == lm.PREVIEW_PX
+    night = preview(style="night", title="The North")
+    assert night.status == 200
+    assert not np.array_equal(_read_png(night.body), picture)
+    assert preview(style="neon").status == 400
+    assert load_presentation(str(continent)).get("map_style") == look
+    assert _hashes(continent) == before
+
+
+def test_a_disc_sheet_is_cut_round_past_its_edge():
+    """A disc's round sheet is paper past the Edge's falls and mist; the disc and its
+    rim are drawn as they were, and a map that is not a disc is never cut."""
+    from types import SimpleNamespace
+    frame = SimpleNamespace(x_min_km=-100.0, y_max_km=100.0, cell_km=1.0, w=200, h=200)
+    layout = SimpleNamespace(frame=frame, scale=1.0, km_per_px=lambda: 1.0)
+    disc = SimpleNamespace(disc={"rim_km": 80.0}, map_style="natural")
+    rgb = np.full((200, 200, 3), 9, dtype=np.uint8)
+    cut = lm.round_sheet(disc, layout, 0, 0, rgb)
+    assert tuple(cut[0, 0]) == lm.SHEET_PAPER
+    assert tuple(cut[100, 100]) == (9, 9, 9) and tuple(cut[100, 21]) == (9, 9, 9)
+    assert lm.round_sheet(SimpleNamespace(map_style="natural"), layout, 0, 0, rgb) is rgb
+    assert lm.clean_request({"subject": {"kind": "region", "id": "r0123456789"},
+                             "round": True})["round"] is True
