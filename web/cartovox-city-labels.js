@@ -19,7 +19,8 @@
 import {styleFor,hashString} from './cartovox-city-art-styles.js';
 import {featureId} from './cartovox-city-doc.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
-import {pointInRing,distanceToRing,ringArea} from './cartovox-city-art-vegetation.js';
+import {pointInRing,distanceToRing,ringArea,fieldRoads} from './cartovox-city-art-vegetation.js';
+import {mineWorkings} from './cartovox-city-upland.js';
 
 /* ---- measuring -------------------------------------------------------------- */
 
@@ -707,6 +708,18 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
     const cx=x/(b-a)+ox,cy=y1+oy+type.landmark.size*mpp*1.1;
     tryPlace(make('landmark',text,type.landmark,cx,cy,0));
    }
+  }
+  // A mining town's workings and a salt town's pans by their names: Silver Adit, Smelter,
+  // Salt House (cartovox-city-upland.js), each under what it names. The same workings the
+  // ground draws (the view's cache, when it has one).
+  const cache=doc.cache||art;
+  if(cache.mines===undefined&&doc.field?.slopeAt){
+   if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(header,id=>doc.chunks?.get(id)?.chunk);
+   cache.mines=mineWorkings(header,doc.field,header.plan?.footprint||[],cache.fieldRoads);
+  }
+  for(const w of cache.mines?.labels||[]){
+   const id=`works:${w.kind}:${Math.round(w.at[0])}:${Math.round(w.at[1])}`;
+   tryPlace(make('landmark',nameOf(id,w.text),type.landmark,w.at[0],w.at[1]+type.landmark.size*mpp*1.2,0,.85));
   }
   for(const wall of art.walls)wall.gateAt.forEach((g,k)=>{
    const id=`${wall.id}:gate:${k}`;

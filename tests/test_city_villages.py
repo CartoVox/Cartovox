@@ -1,5 +1,7 @@
 """Villages in the city builder (Delta V16): a street village along its road, a green
 with its pond or well, crofts at the edge, a mill on the stream, fields in strips."""
+from xml.etree import ElementTree
+
 from city_node import run
 
 
@@ -466,3 +468,42 @@ out({menu:check(menu),drawn:check(drawn)});
         assert r['cost'] and not r['buildable'], r
         assert r['pans'] == 12 and r['onFlat'] and r['house'], r
         assert r['fields'] == 0 and r['legend'] and r['cracks'], r
+
+
+def test_the_workings_are_named_keyed_and_exported():
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const sheet=await import('./web/city-sheet.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const look=async g=>{
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const [ex,ey,ew,eh]=g.header.frame.extent,area=[ex,ey,ex+ew,ey+eh];
+ const gj=tiles.areaFeatures(view,area),kinds={};
+ for(const f of gj.features)kinds[f.properties.kind]=(kinds[f.properties.kind]||0)+1;
+ const scene=sheet.illustratedScene(g,area,{});
+ return {legend:tiles.legendFor(view,area,1.5,'plan'),kinds,names:gj.features.filter(f=>/^mine_(adit|shaft)$/.test(f.properties.kind)).map(f=>f.properties.name),
+  labels:labels.placeLabels(view,.4,'plan').map(l=>l.text),sheetKeys:sheet.sheetLegendKeys(scene),
+  svg:await tiles.areaSvg(view,{area,width:900,height:Math.round(900*eh/ew)})};
+};
+const mine=await look(await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:44,settlement:{name:'Silverdelve',population:600,goods:['silver','iron','lead'],elevation:1500,temperature:6,biome:'mountain',roadBearings:[200]}}}));
+const salt=await look(await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:53,settlement:{name:'Saltmere',population:2500,temple:true,plaza:true,
+ goods:['salt','dates','livestock'],biome:'desert',temperature:27,elevation:120,roadBearings:[100,280]},
+ waterSystem:{version:1,basis:'authored',surface:'lake',lakeRegime:'seasonal_salt_pan',bearingDeg:90}}}));
+out({mine,salt});
+""", timeout=300)
+    mine, salt = result['mine'], result['salt']
+    # A mining camp's adits are named for what they dig, on the map and in the GeoJSON; its
+    # workings have a key entry on the map and on the illustrated sheet; the vector drawing
+    # holds them as one class, in layer groups.
+    assert 'mines' in mine['legend'] and 'mines' in mine['sheetKeys'], mine['legend']
+    assert mine['kinds'].get('mine_adit', 0) + mine['kinds'].get('mine_shaft', 0) >= 3 and mine['kinds']['ore_yard'] == 1, mine['kinds']
+    assert mine['kinds']['smelter'] == 1 and mine['kinds']['stamp_mill'] == 1 and mine['kinds']['track'] >= 3, mine['kinds']
+    assert len(set(mine['names'])) == len(mine['names']) and all(n.endswith(('Adit', 'Shaft')) for n in mine['names']), mine['names']
+    assert any(n in mine['labels'] for n in mine['names']) and 'Smelter' in mine['labels'], mine['labels']
+    root = ElementTree.fromstring(mine['svg'])
+    groups = [g.get('id') for g in root.iter('{http://www.w3.org/2000/svg}g')]
+    assert 'layer-buildings' in groups and 'layer-streets' in groups and 'class="workings"' in mine['svg']
+    # A salt town by its salt flat: the flat and its pans keyed, its salt house named.
+    assert {'salt', 'saltpans'} <= set(salt['legend']) and {'salt', 'saltpans'} <= set(salt['sheetKeys']), salt['legend']
+    assert salt['kinds']['salt_flat'] == 1 and salt['kinds']['salt_pan'] == 12 and salt['kinds']['salt_house'] == 1, salt['kinds']
+    assert 'Salt House' in salt['labels'], salt['labels']

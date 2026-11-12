@@ -22,6 +22,7 @@
  */
 import {decodeChunk} from './cartovox-city-doc.js';
 import {countryside,fieldRoads,farmingFor} from './cartovox-city-art-vegetation.js';
+import {mineWorkings,worksFeatures} from './cartovox-city-upland.js';
 import {renderScene,paintFor,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
 import {styleFor,mix,LAYERS} from './cartovox-city-art-styles.js';
 import {opsToSvg} from './cartovox-city-art-svg.js';
@@ -47,6 +48,12 @@ const BUILDING_KIND={house:'house',church:'temple',abbey:'temple',stall:'house',
 const OPEN_WARD={market:{kind:'market',role:'market-place'},green:{kind:'meadow',role:'village-green'},garden:{kind:'field',asset:'orchard',role:'town-garden'},
  cemetery:{kind:'meadow',role:'churchyard'}};
 const WATER_KIND={sea:'coast',lake:'lake',river:'river',canal:'canal',pond:'pond'};
+/* A town's workings (cartovox-city-upland.js worksFeatures) as the settlement maker draws
+   them: heaps as mounds, the works' buildings, the yard, the pans as white water, the
+   tracks as cart roads. An adit's or a shaft's mouth is its heap and buildings. */
+const WORKS_SCENE={spoil_heap:{kind:'motte',role:'spoil',colors:{land:'#a39684'}},slag_heap:{kind:'motte',role:'spoil',colors:{land:'#6b645a'}},
+ mine_building:{kind:'house'},headframe:{kind:'tower'},ore_yard:{kind:'yard',role:'ore-yard'},smelter:{kind:'forge'},stamp_mill:{kind:'hall'},
+ salt_pan:{kind:'water',water_kind:'salt-pan',role:'salt-pan',colors:{water:'#f1efe8'}},salt_house:{kind:'house'},track:{kind:'road',class:'cart',width:2.4,role:'track'}};
 /* A salt flat's crust on the sheet: near-white ground with a grey-brown edge. */
 const SALT_COLOURS={land:'#f5f2ea',road:'#ebe5d6',ink:'#9d9481'};
 
@@ -151,6 +158,14 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   if(!meets(boxOf(flat.polygon),box))continue;
   add(`water:${flat.id}`,{type:'Polygon',coordinates:[closed(flat.polygon)]},{kind:'meadow',role:'salt-flat',colors:SALT_COLOURS,
    ...(flat.name||names[flat.id]?{name:flat.name||names[flat.id],showLabel:true}:{})});
+ }
+ if(fields&&field){
+  // The workings round a mining town and a salt town's pans, as its map draws them.
+  const roads=fieldRoads(header,id=>{const bytes=doc.chunks?.get?.(id);return bytes?decodeChunk(bytes):null;});
+  for(const f of worksFeatures(mineWorkings(header,field,header.plan.footprint||[],roads),box)){
+   const scene=WORKS_SCENE[f.properties.kind];
+   if(scene)add(f.properties.id,f.geometry,{...scene,...(f.properties.name?{name:f.properties.name}:{})});
+  }
  }
  if(fields){
   const land=cityFields(doc,field);
@@ -287,7 +302,7 @@ export function sheetStyle(palette){
 /* What the sheet draws, by the map key's entries (cartovox-city-furniture.js LEGEND_ORDER). */
 const SHEET_KEY={house:'buildings',shanty:'buildings',hall:'buildings',temple:'buildings',road:'streets',wall:'walls',gatehouse:'gates',
  bridge:'bridges',quay:'quays',dock:'quays',jetty:'quays',water:'water',tree:'trees',woodland:'trees',field:'fields',market:'ward:market'};
-const SHEET_ROLE_KEY={'village-green':'ward:green',churchyard:'ward:cemetery','town-garden':'ward:garden','salt-flat':'salt'};
+const SHEET_ROLE_KEY={'village-green':'ward:green',churchyard:'ward:cemetery','town-garden':'ward:garden','salt-flat':'salt',spoil:'mines','ore-yard':'mines','salt-pan':'saltpans'};
 
 /** The map key's entries a scene draws, in the key's order. */
 export function sheetLegendKeys(scene){
@@ -299,7 +314,7 @@ export function sheetLegendKeys(scene){
   if(key)used.add(key);
  }
  // The key's own order, the city maps' (the trees before the fields, the grounds last).
- const order=['arterials','streets','buildings','walls','gates','bridges','quays','water','salt','trees','fields','ward:market','ward:green','ward:garden','ward:cemetery'];
+ const order=['arterials','streets','buildings','walls','gates','bridges','quays','water','salt','trees','fields','mines','saltpans','ward:market','ward:green','ward:garden','ward:cemetery'];
  return order.filter(k=>used.has(k));
 }
 

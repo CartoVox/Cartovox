@@ -379,13 +379,13 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  // the crust's cracked plates. Under any water drawn on them.
  const flats=(field.salt||[]).filter(body=>meets(boxOf(body.polygon),box)).map(body=>body.polygon);
  if(flats.length){
-  const crust=mix(style.land,'#ffffff',.72),source={rings:flats};
-  ops.push({layer:LAYERS.banks,kind:'polygons',fill:crust,legend:'salt',source});
-  for(const [width,alpha] of [[40,.18],[12,.3]])ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(crust,style.bank,.45),width,alpha,clip:true,source});
-  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(crust,style.ink,.3),width:.8,minPx:.5,alpha:.55,source});
+  const crust=mix(style.land,'#ffffff',.72),source={rings:flats},group='salt-flat';
+  ops.push({layer:LAYERS.banks,kind:'polygons',fill:crust,legend:'salt',group,source});
+  for(const [width,alpha] of [[40,.18],[12,.3]])ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(crust,style.bank,.45),width,alpha,clip:true,group,source});
+  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(crust,style.ink,.3),width:.8,minPx:.5,alpha:.55,group,source});
   if(close){
    const cracks=crustCracks(flats,box,extra.header?.seed>>>0||0);
-   if(cracks.length)ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(crust,style.ink,.22),width:.35,minPx:.35,alpha:.7,source:{segments:Float32Array.from(cracks)}});
+   if(cracks.length)ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(crust,style.ink,.22),width:.35,minPx:.35,alpha:.7,group,source:{segments:Float32Array.from(cracks)}});
   }
  }
 

@@ -13,7 +13,8 @@ import {indexChunk,query} from './cartovox-city-index.js';
 import {paint,paintGround,drawOps,lodFor,STYLES,LAYERS} from './cartovox-city-paint.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
-import {farmingFor} from './cartovox-city-art-vegetation.js';
+import {farmingFor,fieldRoads} from './cartovox-city-art-vegetation.js';
+import {mineWorkings,worksFeatures} from './cartovox-city-upland.js';
 import {paintWorks,wallLines,inferGates,landmarkPoints} from './cartovox-city-art-works.js';
 import {placeLabels,labelOp,labelsIn,labelKey,labelCovered} from './cartovox-city-labels.js';
 import {legendKeys} from './cartovox-city-furniture.js';
@@ -309,6 +310,13 @@ export function areaFeatures(view,box,{doors=false,classes=['buildings','streets
   for(const p of flat.polygon)b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])];
   if(inside(b))add({type:'Polygon',coordinates:[[...flat.polygon,flat.polygon[0]]]},{kind:'salt_flat',id:flat.id,...(flat.name||names[flat.id]?{name:flat.name||names[flat.id]}:{})});
  }
+ // A mining town's workings and a salt town's pans, as the map draws them.
+ const cache=view.cache||{};
+ if(cache.mines===undefined&&view.field?.slopeAt){
+  if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(view.header,id=>view.chunks?.get(id)?.chunk);
+  cache.mines=mineWorkings(view.header,view.field,view.header?.plan?.footprint||[],cache.fieldRoads);
+ }
+ for(const f of worksFeatures(cache.mines,box))add(f.geometry,f.properties);
  // A square, a green or a churchyard between the roads says so on its blocks, with its name.
  const places=new Map((view.header?.plan?.districts||[]).filter(d=>d.place).map(d=>[d.id,{place:d.place,...(names[d.id]?{name:names[d.id]}:{})}]));
  for(const [district,chunk] of view.chunks){

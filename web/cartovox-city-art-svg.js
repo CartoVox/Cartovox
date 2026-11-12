@@ -7,7 +7,10 @@
 import {opOrigin,textureVisible,SYMBOL_NAMES} from './cartovox-city-paint.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {encodePng,base64} from './cartovox-city-art-png.js';
-import {mapFaces} from './cartovox-city-art-styles.js';
+import {mapFaces,LAYERS} from './cartovox-city-art-styles.js';
+
+/* The paint layers by name, for the SVG's layer groups. */
+const LAYER_NAMES=Object.fromEntries(Object.entries(LAYERS).map(([name,k])=>[k,name]));
 
 const n=v=>{const r=Math.round(v*100)/100;return Object.is(r,-0)?'0':String(r);};
 export const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -135,10 +138,30 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
    paint=`fill="${op.fill||'none'}"`;
    if(op.stroke)paint+=` stroke="${op.stroke}" stroke-width="${n(width_)}" stroke-linecap="${cap}" stroke-linejoin="${join}"`;
   }
-  body.push(`<path d="${d}" ${paint}${opacity}${clip}/>`);
+  // What the path draws, as a class a vector editor selects it by: the workings round a
+  // mining town, a salt flat (op.group).
+  const cls=op.group?` class="${escapeXml(op.group)}"`:'';
+  body.push(`<path d="${d}" ${paint}${opacity}${clip}${cls}/>`);
  };
- for(const op of sorted(ops))await emit(op,frameMap,scale);
- for(const op of sorted(pageOps))await emit(op,pageMap,1);
+ // Each paint layer is a group of its own, an Inkscape layer in a whole document: the
+ // ground, the fields, the water, the streets, the buildings, the names.
+ const group=(id,label)=>fragment?`<g id="${id}">`:`<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}">`;
+ let open=null;
+ for(const op of sorted(ops)){
+  if(op.layer!==open){
+   if(open!==null)body.push('</g>');
+   open=op.layer;
+   const name=LAYER_NAMES[open]||`layer-${open}`;
+   body.push(group(`layer-${name}`,name));
+  }
+  await emit(op,frameMap,scale);
+ }
+ if(open!==null)body.push('</g>');
+ if(pageOps.length){
+  body.push(group('layer-furniture','furniture'));
+  for(const op of sorted(pageOps))await emit(op,pageMap,1);
+  body.push('</g>');
+ }
  // The bundled faces the names are lettered in go with the drawing, only those it uses,
  // so a viewer without them letters the sheet as the map does.
  const stacks=new Set();
@@ -147,6 +170,6 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
  if(faces.length)defs.unshift(`<style>${faces.map(face=>`@font-face{font-family:'${face.family}';font-style:${face.style};font-weight:${face.weight};src:url(data:font/woff2;base64,${base64(face.bytes)}) format('woff2');}`).join('')}</style>`);
  // A fragment: the drawing alone, no paper under it, for another SVG to carry.
  if(fragment)return `<defs>${defs.join('')}</defs>${body.join('')}`;
- return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`+
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`+
   (title?`<title>${escapeXml(title)}</title>`:'')+`<defs>${defs.join('')}</defs><rect width="${width}" height="${height}" fill="${paper}"/>${body.join('')}</svg>\n`;
 }
