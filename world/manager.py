@@ -12,6 +12,7 @@ from .manifest import (atomic_write_json, ensure_manifest,
                        record_revision, update_manifest)
 from . import paths
 from .sheet_files import is_sheet
+from .ui_text import Text
 
 
 def base_dir() -> str:
@@ -720,7 +721,7 @@ def duplicate_world(world_id: str, name: Optional[str] = None) -> Dict[str, Any]
                     "collection_discovery", "example_world", "starter_world"):
             copied.pop(key, None)
         atomic_write_json(os.path.join(target, "world.json"), copied)
-        record_revision(target, kind="duplicate", label=f"Duplicated from {source_name}",
+        record_revision(target, kind="duplicate", label=Text("Duplicated from {name}", name=source_name),
                         resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
     except BaseException:
         from .windows_safe import remove_tree

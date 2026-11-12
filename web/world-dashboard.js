@@ -22,6 +22,10 @@
     const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
     // A whole answer whose records carry sidecars (the findings card), said.
     const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+    /* A revision's name in the reader's language: from the message saved
+       beside it when it holds a name or a number ("Updated to 0.9.17"),
+       else the fixed name itself is the message. */
+    const revisionName = row => (row?.i18n?.label ? sayAll(row).label : row?.label ? t(row.label) : '');
     /* A said sentence whose {lead} words stand in bold: the sentence and its
        lead are each one message, escaped, then the lead is set in <b>. */
     const leadIn = (sentence, lead) => {
@@ -556,7 +560,7 @@
                 ? `${delta > 0 ? '+' : ''}${delta}` : '';
               const isActive = revision.id === world.active_revision;
               return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? `disabled data-disabled-reason="${escapeHtml(t('This revision is already active.'))}"` : ''}>
-                <strong>${escapeHtml(revision.label ? t(revision.label) : revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
+                <strong>${escapeHtml(revisionName(revision) || revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
                 ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
               </button>`;
             }).join('')}</div>

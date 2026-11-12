@@ -33,6 +33,7 @@ import time
 from collections.abc import Mapping
 from typing import Any, Dict, Iterable, Optional
 
+from .ui_text import Joined, Text
 from .windows_safe import open_shared, replace_file
 
 
@@ -1342,10 +1343,14 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
             "id": revision_id,
             "parent": manifest.get("active_revision"),
             "kind": kind,
-            "label": label,
+            "label": str(label),
             "created_at": now,
             "files": captured,
         }
+        if isinstance(label, (Text, Joined)):
+            # A name with a name or a number in it ("Updated to 0.9.17") is
+            # said in the reader's language from its message (world/ui_text.py).
+            record["i18n"] = {"label": label.message()}
         metadata = dict(extra or {})
         folded = _fold_target(world_dir, manifest, kind, label, now)
         trail: list = []

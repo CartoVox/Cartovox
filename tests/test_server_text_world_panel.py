@@ -186,3 +186,23 @@ def test_an_unnamed_realm_is_named_in_the_readers_language():
     unnamed = world_facts._World.realm_name(stand_in, 2)
     assert unnamed == "Realm 3" and isinstance(unnamed, Text) and unnamed.key == "Realm {number}"
     assert world_meaning._realm_name({}, 4).message() == {"key": "Realm {number}", "values": {"number": 5}}
+
+
+#: The modules that name a revision with a name or a number in it.
+REVISION_WRITERS = ("world/atlas_job_runners.py", "world/manager.py", "world/world_update_job_runners.py",
+                    "studio_routes/world_mutations.py", "studio_routes/jobs.py")
+
+
+def test_a_revision_named_with_a_number_is_said_from_its_message(tmp_path):
+    from world import manifest
+
+    world = build_professionalization_world(tmp_path)
+    manifest.record_revision(str(world), kind="version_update", label=Text("Updated to {version}", version="0.9.17"))
+    manifest.record_revision(str(world), kind="checkpoint", label="Before the duel")
+    named, authored = manifest.load_manifest(str(world))["revisions"][-2:]
+    assert named["label"] == "Updated to 0.9.17"
+    assert named["i18n"]["label"] == {"key": "Updated to {version}", "values": {"version": "0.9.17"}}
+    assert authored["label"] == "Before the duel" and "i18n" not in authored
+    known = catalog()
+    for path in REVISION_WRITERS:
+        assert not literal_keys(path) - known, (path, sorted(literal_keys(path) - known))

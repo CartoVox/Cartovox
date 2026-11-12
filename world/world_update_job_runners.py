@@ -74,7 +74,7 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
     try:
         record_revision(
             world_dir, kind="pre_restore",
-            label=f"Before restoring {revision_id}",
+            label=Text("Before restoring {revision}", revision=revision_id),
             resolved_config=_saved_config(world_dir),
         )
         restored = restore_revision_files(world_dir, revision_id)
@@ -85,7 +85,7 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel)
         record_revision(
-            world_dir, kind="restore", label=f"Restored {revision_id}",
+            world_dir, kind="restore", label=Text("Restored {revision}", revision=revision_id),
             resolved_config=_saved_config(world_dir),
             extra={"restored_from": revision_id},
         )
@@ -637,7 +637,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
         }
         update.write_record(world_dir, record)
         record_revision(
-            world_dir, kind="version_update", label=f"Updated to {running}",
+            world_dir, kind="version_update", label=Text("Updated to {version}", version=running),
             resolved_config=_saved_config(world_dir),
             extra={"from": made_with, "to": running,
                    "kept_world_id": spec.keep_id})

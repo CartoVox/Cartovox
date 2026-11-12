@@ -375,7 +375,7 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
     count = len(applied) + len(regions or {})
     record_revision(
         world_dir, kind="name_choice",
-        label=label or f"Locked {count} name alternatives",
+        label=label or Text("Locked {count} name alternatives", count=count),
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
         extra={"name_count": count},
@@ -478,7 +478,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     # changed, as it does for Rename everything and the Lore editor. A new
     # meaning for the same name is not in the ink, so it leaves them current.
     record_revision(
-        world_dir, kind="name_choice", label=f"Locked {selected}",
+        world_dir, kind="name_choice", label=Text("Locked {name}", name=selected),
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
     )

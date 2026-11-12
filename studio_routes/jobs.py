@@ -2314,8 +2314,8 @@ def post_nation_tongues(world_id: str, world_dir: str, body: Body,
     realms = ((read_json(os.path.join(world_dir, "world_summary.json"), {}) or {})
               .get("names") or {}).get("realms") or {}
     said = [str(realms.get(key) or key) for key in pending]
-    label = ("Nation languages: " + ", ".join(said[:4])
-             + (f" and {len(said) - 4} more" if len(said) > 4 else ""))
+    label = (Text("Nation languages: {names} and {count} more", names=", ".join(said[:4]), count=len(said) - 4)
+             if len(said) > 4 else Text("Nation languages: {names}", names=", ".join(said)))
     refused = _held_world_refusal(world_dir)
     if refused is not None:
         return refused

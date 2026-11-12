@@ -27634,3 +27634,14 @@ Council	Rat	Conseil	Consejo	Conselho	Rada
 Sacred Stewardship	Heilige Verwalterschaft	Intendance sacrée	Mayordomía sagrada	Administração sagrada	Święte namiestnictwo
 Collective	Kollektiv	Collectif	Colectivo	Coletivo	Kolektyw
 Directorate	Direktorium	Directoire	Directorio	Diretório	Dyrektoriat
+Drew {count} city plans	{count} Stadtpläne gezeichnet	{count} plans de ville dessinés	{count} planos de ciudad dibujados	{count} plantas de cidade desenhadas	Narysowano plany miast: {count}
+Drew 1 city plan	1 Stadtplan gezeichnet	1 plan de ville dessiné	1 plano de ciudad dibujado	1 planta de cidade desenhada	Narysowano 1 plan miasta
+Ran {span} years of Living History	{span} Jahre Living History simuliert	{span} ans de Living History simulés	{span} años de Living History simulados	{span} anos de Living History simulados	Przeprowadzono {span} lat Living History
+Duplicated from {name}	Dupliziert aus {name}	Dupliqué depuis {name}	Duplicado de {name}	Duplicado de {name}	Zduplikowano z {name}
+Before restoring {revision}	Vor dem Wiederherstellen von {revision}	Avant la restauration de {revision}	Antes de restaurar {revision}	Antes de restaurar {revision}	Przed przywróceniem {revision}
+Restored {revision}	{revision} wiederhergestellt	{revision} restaurée	{revision} restaurada	{revision} restaurada	Przywrócono {revision}
+Updated to {version}	Auf {version} aktualisiert	Mis à jour vers {version}	Actualizado a {version}	Atualizado para {version}	Zaktualizowano do {version}
+Locked {count} name alternatives	{count} Namensalternativen festgelegt	{count} variantes de nom verrouillées	{count} alternativas de nombre fijadas	{count} alternativas de nome fixadas	Zablokowano alternatywy nazw: {count}
+Locked {name}	{name} festgelegt	{name} verrouillé	{name} fijado	{name} fixado	Zablokowano {name}
+Nation languages: {names}	Sprachen der Nationen: {names}	Langues des nations : {names}	Lenguas de las naciones: {names}	Línguas das nações: {names}	Języki narodów: {names}
+Nation languages: {names} and {count} more	Sprachen der Nationen: {names} und {count} weitere	Langues des nations : {names} et {count} de plus	Lenguas de las naciones: {names} y {count} más	Línguas das nações: {names} e mais {count}	Języki narodów: {names} i {count} więcej

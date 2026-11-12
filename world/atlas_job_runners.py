@@ -259,7 +259,7 @@ def run_city_plans(handle: JobHandle, spec: CityPlansSpec) -> None:
         count = int(result.get("count") or 0)
         record_revision(
             world_dir, kind="city_plans",
-            label=f"Drew {count} city plan{'s' if count != 1 else ''}",
+            label=Text("Drew {count} city plans", count=count) if count != 1 else Text("Drew 1 city plan"),
             resolved_config=_saved_config(world_dir),
             extra={"city_plans": count},
         )
@@ -290,7 +290,7 @@ def run_living_history(handle: JobHandle, spec: LivingHistorySpec) -> None:
         span = int(spec.body.get("span") or 400)
         record_revision(
             world_dir, kind="living_history",
-            label=f"Ran {span} years of Living History",
+            label=Text("Ran {span} years of Living History", span=span),
             resolved_config=_saved_config(world_dir),
             extra={"living_history": {"events": result.get("events"), "key": result.get("key")}},
         )
