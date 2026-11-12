@@ -47,7 +47,16 @@ HARNESS = """
             has(name) { return classes.has(name); },
           },
           querySelector() { return { textContent: '' }; },
-          addEventListener(type, handler) { listeners.push(['add', id, type]); handlers.set(id + ':' + type, handler); },
+          addEventListener(type, handler) {
+            listeners.push(['add', id, type]);
+            // Every listener on a control hears the event, as in a browser: two
+            // modules both listen for clicks on the outline body.
+            const key = id + ':' + type, before = handlers.get(key);
+            handlers.set(key, before ? event => {
+              const first = before(event), second = handler(event);
+              return first?.then || second?.then ? Promise.all([first, second]) : second;
+            } : handler);
+          },
           removeEventListener(type, handler) { listeners.push(['remove', id, type]); },
         });
       }
