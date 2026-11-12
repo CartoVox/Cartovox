@@ -141,7 +141,9 @@ def test_sky_dialog_follows_the_theme_and_fits_the_window(atlas_page):
 
 def test_sky_details_and_authored_focus_survive_refresh_and_language_switch(atlas_page):
     page,_=_open(atlas_page)
-    reading=page.locator('#sky-report details').first
+    # The first moon's reading; the pole star's leads the report since
+    # 329aed928.
+    reading=page.locator('#sky-report details[data-sky-reading="moon-0"]')
     reading.locator('summary').click()
     _slide(page,'#sky-hour','3')
     expect(page.locator('#sky-status')).to_have_text('')
