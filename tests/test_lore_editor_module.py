@@ -61,8 +61,8 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     # Realms & settlements is a line and a way to the world dashboard here,
     # filled and listened to by realms-control.js, so it adds none.
     # Choosing a realm fills its quick edit's motto and ruler; the recorded
-    # events and hooks lists each take a Remove click.
-    assert len(result["added"]) == 21
+    # events and hooks lists each take a Remove click; the body keeps typed drafts.
+    assert len(result["added"]) == 22
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
@@ -496,3 +496,56 @@ def test_an_earlier_saves_timer_leaves_a_later_saves_saved_line():
     """)
     assert result == {"afterFirst": "saved & reapplied",
                       "afterSecond": "survives regeneration", "timers": 2}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_typed_lore_fields_outlive_the_editor_and_come_back_on_reopen():
+    result = _run("""
+      const store = new Map();
+      globalThis.localStorage = {getItem: key => store.has(key) ? store.get(key) : null,
+        setItem: (key, value) => store.set(key, String(value)), removeItem: key => store.delete(key)};
+      const fields = new Map(), handlers = new Map();
+      const node = id => {
+        if (!fields.has(id)) fields.set(id, {id, value: '', textContent: '', style: {}, dataset: {}, options: [],
+          classList: {toggle() {}}, querySelectorAll() { return []; },
+          addEventListener(type, handler) { handlers.set(id + ':' + type, handler); },
+          removeEventListener() {}});
+        return fields.get(id);
+      };
+      const document = {getElementById: node};
+      const state = {activeWorldId: 'w1'};
+      const fetch = async () => ({ok: true, json: async () => ({overrides: {renames: {}}, revision: 'r1'})});
+      const open = () => { const editor = lore.create({document, state, fetch, elements: {activeWorldTitle: {}}}); editor.init(); return editor; };
+      return (async () => {
+        let editor = open();
+        await editor.load();
+        node('le-event-text').value = 'The comet returned.';
+        handlers.get('lore-editor-body:input')({target: node('le-event-text')});
+        node('le-note-text').value = 'typed then removed';
+        handlers.get('lore-editor-body:input')({target: node('le-note-text')});
+        node('le-note-text').value = '';
+        handlers.get('lore-editor-body:input')({target: node('le-note-text')});
+        const kept = JSON.parse(store.get('cartovox.loreEditorDraft.v1:w1'));
+        editor.dispose();
+        // Closed and opened again: the field starts empty and gets its words back.
+        node('le-event-text').value = '';
+        editor = open();
+        await editor.load();
+        const restored = node('le-event-text').value;
+        const status = node('lore-editor-status').textContent;
+        state.activeWorldId = 'w2';
+        await editor.load();
+        const otherWorld = store.has('cartovox.loreEditorDraft.v1:w2');
+        state.activeWorldId = 'w1';
+        await handlers.get('le-reload-latest:click')();
+        return {kept: Object.keys(kept), keptValue: kept['le-event-text'].value, restored, status,
+                otherWorld, afterReload: store.has('cartovox.loreEditorDraft.v1:w1')};
+      })();
+    """)
+    assert result["kept"] == ["le-event-text"]
+    assert result["keptValue"] == "The comet returned."
+    assert result["restored"] == "The comet returned."
+    assert result["status"] == "1 unsaved field kept from last time"
+    assert result["otherWorld"] is False
+    # Asking for the latest lore sets the drafts aside.
+    assert result["afterReload"] is False

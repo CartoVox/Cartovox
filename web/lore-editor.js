@@ -144,9 +144,17 @@ async function loadLoreOverrides() {
       status.dataset.unreadable = '1';
     }
   }
-  // Read afresh, so every field shows the saved world again.
+  // Read afresh, so every field shows the saved world again, and then
+  // the author's unsaved words over it.
   filled.clear();
   populateLoreEditor();
+  if (state.activeWorldId !== worldId) return;
+  const restored = restoreLoreDrafts();
+  if (restored && status && !status.dataset.unreadable) {
+    status.textContent = restored === 1 ? t('1 unsaved field kept from last time')
+      : t('{count} unsaved fields kept from last time', { count: restored });
+    status.style.color = '';
+  }
 }
 
 function leLore() {
@@ -221,6 +229,111 @@ function fillField(field, value) {
   filled.set(field.id, { world: state.activeWorldId, value });
 }
 
+/* Typed, unsaved text in the editor's own fields outlives the editor.
+   Each keystroke keeps the field's draft on this computer, per world, so
+   closing the editor, leaving the world or quitting loses nothing, and
+   opening the world's lore again puts every draft back where it was
+   typed (with the realm, era or place it was typed for). A draft goes
+   when its field is saved or cleared back to what the world holds, and
+   when the author asks for the latest lore. The raw JSON box keeps its
+   own guard and is not kept here. */
+const LORE_DRAFT_PREFIX = 'cartovox.loreEditorDraft.v1:';
+const LORE_DRAFT_FIELDS = Object.freeze({
+  'le-world-name': [],
+  'le-rename-new': ['le-rename-kind', 'le-rename-target'],
+  'le-realm-motto': ['le-realm-select'], 'le-realm-ruler': ['le-realm-select'],
+  'le-event-year': ['le-era-select'], 'le-event-text': ['le-era-select'],
+  'le-hook-title': [], 'le-hook-category': [], 'le-hook-synopsis': [],
+  'le-note-slug': [], 'le-note-text': [],
+});
+const LORE_DRAFT_LIMIT = 200_000;
+
+function loreDraftKey(world = state.activeWorldId) {
+  return world ? LORE_DRAFT_PREFIX + world : null;
+}
+
+function readLoreDrafts(world = state.activeWorldId) {
+  const key = loreDraftKey(world);
+  if (!key) return {};
+  try {
+    const parsed = JSON.parse(globalThis.localStorage?.getItem(key) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function writeLoreDrafts(drafts, world = state.activeWorldId) {
+  const key = loreDraftKey(world);
+  if (!key) return;
+  try {
+    if (Object.keys(drafts).length) globalThis.localStorage?.setItem(key, JSON.stringify(drafts));
+    else globalThis.localStorage?.removeItem(key);
+  } catch (error) { /* private mode or full: the field still holds the words */ }
+}
+
+/* What a field holds when nothing is typed in it: the saved world's value
+   for the fields the editor fills, empty for the ones it leaves blank. */
+function loreFieldBaseline(field) {
+  const last = filled.get(field.id);
+  return last && last.world === state.activeWorldId ? last.value : '';
+}
+
+function keepLoreDraft(field) {
+  if (!field || !Object.hasOwn(LORE_DRAFT_FIELDS, field.id) || !state.activeWorldId) return;
+  const drafts = readLoreDrafts();
+  const value = String(field.value ?? '');
+  if (value === loreFieldBaseline(field) || value.length > LORE_DRAFT_LIMIT) delete drafts[field.id];
+  else {
+    const where = {};
+    for (const id of LORE_DRAFT_FIELDS[field.id]) where[id] = document.getElementById(id)?.value || '';
+    drafts[field.id] = { value, where };
+  }
+  writeLoreDrafts(drafts);
+}
+
+/* The drafts of fields whose words were just saved. */
+function forgetLoreDrafts(ids) {
+  const drafts = readLoreDrafts();
+  const before = Object.keys(drafts).length;
+  for (const id of ids) delete drafts[id];
+  if (Object.keys(drafts).length !== before) writeLoreDrafts(drafts);
+}
+
+/* After a save, a field that is back at the world's value no longer holds
+   a draft. */
+function settleLoreDrafts() {
+  const drafts = readLoreDrafts();
+  let changed = false;
+  for (const id of Object.keys(drafts)) {
+    const field = document.getElementById(id);
+    if (field && String(field.value ?? '') === loreFieldBaseline(field)) { delete drafts[id]; changed = true; }
+  }
+  if (changed) writeLoreDrafts(drafts);
+}
+
+/* Put the kept drafts back into a freshly opened editor; the count. */
+function restoreLoreDrafts() {
+  const drafts = readLoreDrafts();
+  let restored = 0;
+  for (const [id, draft] of Object.entries(drafts)) {
+    const field = document.getElementById(id);
+    if (!field || !draft || typeof draft.value !== 'string') continue;
+    for (const [selectId, chosen] of Object.entries(draft.where || {})) {
+      const select = document.getElementById(selectId);
+      if (!select || select.value === chosen) continue;
+      if ([...(select.options || [])].some(option => option.value === chosen)) {
+        select.value = chosen;
+        if (selectId === 'le-rename-kind') populateLoreEditor();
+        if (selectId === 'le-realm-select') fillRealmFields(true);
+      }
+    }
+    field.value = draft.value;
+    restored += 1;
+  }
+  return restored;
+}
+
 /* Apply a field's draft. What it holds now is what is being saved, so the
    saved world may fill it again; a save that fails leaves it the draft. */
 async function applyField(field, save) {
@@ -231,6 +344,7 @@ async function applyField(field, save) {
   if (!saved && filled.get(field.id) === sent) {
     if (before) filled.set(field.id, before); else filled.delete(field.id);
   }
+  if (saved) settleLoreDrafts();
   return saved;
 }
 
@@ -526,6 +640,8 @@ function syncJsonApply() {
 
 async function reloadLatest() {
   const status = document.getElementById('lore-editor-status');
+  // Asking for the latest lore is the author setting their drafts aside.
+  writeLoreDrafts({});
   await loadLoreOverrides();
   await refreshWorldData();
   if (status && !status.dataset.unreadable) {
@@ -709,6 +825,7 @@ function setupLoreEditor() {
   initialized = true;
 
   listen(el('le-rename-kind'), 'change', populateLoreEditor);
+  listen(el('lore-editor-body'), 'input', event => { keepLoreDraft(event?.target); });
   listen(el('le-realm-select'), 'change', () => fillRealmFields(true));
   listen(el('le-generated-lore-toggle'), 'click', toggleGeneratedLore);
   listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
@@ -749,7 +866,8 @@ function setupLoreEditor() {
       religion: 'religions', feature: 'features', region: 'regions' }[kind] || `${kind}s`;
     state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
     state.loreOverrides.renames[bucket][target] = nv;
-    saveLoreOverrides(`renaming ${target} to ${nv}`, { control: el('le-apply-rename') });
+    saveLoreOverrides(`renaming ${target} to ${nv}`, { control: el('le-apply-rename') })
+      .then(saved => { if (saved) forgetLoreDrafts(['le-rename-new']); });
   });
 
   listen(el('le-suggest-name'), 'click', () => {
@@ -783,7 +901,8 @@ function setupLoreEditor() {
     if (rulerChanged) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
     if (presentationTier) cur.presentation_tier = presentationTier;
     state.loreOverrides.realms[target] = cur;
-    saveLoreOverrides(`the realm details for ${target}`, { control: el('le-apply-realm') });
+    saveLoreOverrides(`the realm details for ${target}`, { control: el('le-apply-realm') })
+      .then(saved => { if (saved) forgetLoreDrafts(['le-realm-motto', 'le-realm-ruler']); });
   });
 
   listen(el('le-apply-political-detail'), 'click', () => {
@@ -828,6 +947,7 @@ function setupLoreEditor() {
       if (!saved) return;
       el('le-event-year').value = '';
       el('le-event-text').value = '';
+      forgetLoreDrafts(['le-event-year', 'le-event-text']);
     });
   });
 
@@ -846,6 +966,7 @@ function setupLoreEditor() {
     saveLoreOverrides(`the story hook “${title}”`, { control: el('le-apply-hook') }).then(saved => {
       if (!saved) return;
       for (const id of ['le-hook-title', 'le-hook-category', 'le-hook-synopsis']) el(id).value = '';
+      forgetLoreDrafts(['le-hook-title', 'le-hook-category', 'le-hook-synopsis']);
     });
   });
 
@@ -862,7 +983,10 @@ function setupLoreEditor() {
     const result = await saveNote(slug, text);
     button.disabled = false;
     status.textContent = result.ok ? t('saved & reapplied') : t('Not saved: {message}', { message: result.error });
-    if (result.ok) renderActiveCodexView();
+    if (result.ok) {
+      forgetLoreDrafts(['le-note-slug', 'le-note-text']);
+      renderActiveCodexView();
+    }
   });
 
   listen(el('le-apply-json'), 'click', () => {

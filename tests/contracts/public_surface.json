@@ -2654,6 +2654,7 @@
     "cartovox.libraryView.v1",
     "cartovox.localDiagnostics.v1",
     "cartovox.localDiagnosticsEnabled.v1",
+    "cartovox.loreEditorDraft.v1:",
     "cartovox.loreOverlay.*",
     "cartovox.manuscriptBeside.v1:",
     "cartovox.manuscriptDim.v1",

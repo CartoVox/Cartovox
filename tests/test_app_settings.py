@@ -306,6 +306,9 @@ PREFIXED_STATE_OWNERSHIP = {
         "editor.js", RETAIN, "unsaved sculpt edits — authored work"),
     "cartovox.manuscriptDraft.v1:": (
         "manuscript-store.js", RETAIN, "unsaved chapter text — authored work"),
+    "cartovox.loreEditorDraft.v1:": (
+        "lore-editor.js", RETAIN,
+        "unsaved words typed in the Lore editor's fields, per world — authored work"),
     "cartovox.manuscriptSelection.v1:": (
         "manuscript-store.js", RETAIN,
         "the book, chapter, scene and return map last open per world; harmless and world-scoped"),
