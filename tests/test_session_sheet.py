@@ -67,6 +67,21 @@ def test_the_sheet_gathers_the_day_the_supplies_the_clocks_the_session_and_three
     assert "Bog lights circle the camp" in reader.pages[0].extract_text()
 
 
+def test_a_busy_session_still_prints_on_one_page():
+    """Many secrets and clocks set the type smaller rather than spill a few
+    lines onto a second page; past a readable size it breaks cleanly."""
+    from world.print_text import FIT_SCALES, fitted, layout, markdown_pdf
+    busy = "# A busy night\n\n## Secrets\n\n" + "\n".join(
+        f"- ☐ Secret number {n}: the abbot's son knows where the bell lies" for n in range(58))
+    assert len(layout(busy)) == 2
+    laid = fitted(busy)
+    assert len(laid) == 1 and laid[0][0][3] < 16
+    assert PdfReader(io.BytesIO(markdown_pdf(busy, fit_pages=1))).pages.__len__() == 1
+    huge = "# Too much\n\n" + "\n".join(f"- line {n}" for n in range(400))
+    pages = fitted(huge)
+    assert len(pages) > 1 and pages[0][0][3] == round(16 * FIT_SCALES[-1], 2)
+
+
 def test_the_route_prints_the_sheet(world, tmp_path):
     from studio_routes.parsers import FileResponse, JsonResponse
     from studio_routes.world_exports import dispatch_world_export_route

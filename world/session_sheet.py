@@ -251,4 +251,6 @@ def markdown(sheet: Mapping[str, Any]) -> str:
 def pdf(sheet: Mapping[str, Any], paper: str = "a4") -> bytes:
     from .print_text import markdown_pdf
     title = f"Session sheet: {sheet['campaign_name'] or 'Campaign'}"
-    return markdown_pdf(markdown(sheet), title=title, paper=paper)
+    # One page for tonight's game: a busy session sets its type smaller to
+    # stay on it, and only past what stays readable runs on to a second.
+    return markdown_pdf(markdown(sheet), title=title, paper=paper, fit_pages=1)

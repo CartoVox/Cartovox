@@ -29,6 +29,9 @@ STYLES = {
 }
 LEADING = 1.32
 MAX_PAGES = 400
+#: How far a sheet meant for one page may shrink its type to stay on it:
+#: 9-point body text down to about 6.5 points, still readable at the table.
+FIT_SCALES = (1.0, 0.93, 0.86, 0.79, 0.72)
 _EMPHASIS = re.compile(r"(\*\*|\*|__|`)(.+?)\1")
 
 
@@ -83,9 +86,10 @@ def _wrap(text: str, width_pt: float, measure) -> List[str]:
     return lines
 
 
-def layout(text: str, paper: str = "a4") -> List[List[Tuple[float, float, str, float, bool]]]:
+def layout(text: str, paper: str = "a4", scale: float = 1.0) -> List[List[Tuple[float, float, str, float, bool]]]:
     """The pages, each a list of (x, y, text, size, bold): inches from the
-    page's top-left corner to the top of the line."""
+    page's top-left corner to the top of the line. ``scale`` sets every
+    size, and so every line's height, smaller or larger."""
     from PIL import ImageFont
 
     if paper not in PAPERS:
@@ -112,6 +116,7 @@ def layout(text: str, paper: str = "a4") -> List[List[Tuple[float, float, str, f
             gap = True
             continue
         size, bold, above, indent = STYLES[kind]
+        size = round(size * scale, 2)
         height = size * LEADING / 72.0
         bullet = kind == "li"
         rows = _wrap(body, (usable_w - indent) * 72.0, measure_for(size, bold))
@@ -121,7 +126,7 @@ def layout(text: str, paper: str = "a4") -> List[List[Tuple[float, float, str, f
         need = (len(rows) if len(rows) <= 3 else 2) * height
         # A heading keeps the first lines of what follows it on its page.
         if kind.startswith("h") and index + 1 < len(items):
-            need += STYLES["p"][0] * LEADING / 72.0 * 2.6
+            need += STYLES["p"][0] * scale * LEADING / 72.0 * 2.6
         if y + space + need > bottom and pages[-1]:
             if len(pages) >= MAX_PAGES:
                 raise ValueError(f"That would print more than {MAX_PAGES} pages")
@@ -141,15 +146,28 @@ def layout(text: str, paper: str = "a4") -> List[List[Tuple[float, float, str, f
     return pages
 
 
-def markdown_pdf(text: str, *, title: str = "", paper: str = "a4") -> bytes:
-    """The Markdown as a PDF of plain pages, numbered at the foot."""
+def fitted(text: str, paper: str = "a4", pages: int = 1) -> List[List[Tuple[float, float, str, float, bool]]]:
+    """The layout at the largest of ``FIT_SCALES`` that keeps it to
+    ``pages``; past the smallest, the smallest, breaking between blocks as
+    any layout does (a heading never ends a page)."""
+    for scale in FIT_SCALES:
+        laid = layout(text, paper, scale)
+        if len(laid) <= pages:
+            return laid
+    return laid
+
+
+def markdown_pdf(text: str, *, title: str = "", paper: str = "a4", fit_pages: Optional[int] = None) -> bytes:
+    """The Markdown as a PDF of plain pages, numbered at the foot.
+    ``fit_pages`` shrinks the type, a step at a time, to keep the text to
+    that many pages (``fitted``)."""
     import matplotlib
     matplotlib.use("Agg", force=False)
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.font_manager import FontProperties
 
-    pages = layout(text, paper)
+    pages = fitted(text, paper, fit_pages) if fit_pages else layout(text, paper)
     page_w, page_h = PAPERS[paper]
     faces = {bold: FontProperties(fname=_font_path(bold)) for bold in (False, True)}
     stream = io.BytesIO()
