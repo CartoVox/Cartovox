@@ -217,7 +217,8 @@ function cliffHachures(field,line,mpp){
 /* The open country's colour under a climate: sand round a desert town, dry grass on the
    steppe, a summer-parched warm land, a lusher green in the tropics, the grey-green of the
    cold. Its fields take a little of it, its grazing as much. A survey sheet stays white. */
-const CLIMATE_TINT={desert:['#dcc48e',.42,.25],steppe:['#cfc58c',.28,.15],mediterranean:['#d9c994',.18,.1],tropical:['#93b877',.16,.08],cold:['#d3d8cd',.3,.18]};
+const CLIMATE_TINT={desert:['#dcc48e',.42,.25],steppe:['#cfc58c',.28,.15],mediterranean:['#d9c994',.18,.1],tropical:['#93b877',.16,.08],cold:['#d3d8cd',.3,.18],
+ tundra:['#d8dccf',.45,.3]};
 /* The town's own ground under a dry climate: its yards, courts and open ground packed
    earth and sand, not a temperate sheet's green; its watered gardens and parks keep a
    little of their green. A survey sheet, the night's dark and the flat palettes keep
@@ -309,7 +310,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   if(!overview){
    // A faded field at the farmland's edge has no hedge drawn round it; the steppe's
    // open fields have none at all.
-   const hedges=farming==='steppe'?[]:land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=FADED)).map(p=>p.ring);
+   const hedges=farming==='steppe'||farming==='tundra'?[]:land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=FADED)).map(p=>p.ring);
    if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
    // A terrace's dry-stone wall along its downhill side: each step drawn as its own field.
    if(terraces.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:mix(style.hedge,style.ink,.35),width:1,minPx:.45,alpha:.7,source:{rings:terraces}});

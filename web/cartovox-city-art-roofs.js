@@ -85,7 +85,7 @@ export function climateOf(recipe){
  switch(farmingFor({recipe})){
   case 'desert':return 'hot';
   case 'tropical':return 'tropical';
-  case 'cold':return 'cold';
+  case 'cold':case 'tundra':return 'cold';
   case 'mediterranean':return t>=22?'hot':'warm';
   default:return t>=22?'hot':'temperate';
  }

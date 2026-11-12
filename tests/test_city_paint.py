@@ -136,7 +136,8 @@ out({temperate,again,hot,cold,warm,tropical,churches,climates,farming});
     assert cold.get('slate', 0) > t.get('slate', 0)
     assert t.get('lead', 0) + t.get('copper', 0) >= result['churches']
     assert result['climates'] == ['hot', 'cold', 'temperate', 'cold', 'cold', 'temperate', 'warm', 'tropical', 'hot']
-    assert [c == 'cold' for c in result['climates']] == [f == 'cold' for f in result['farming']]
+    # The tundra, too cold for a crop, is roofed as the cold is.
+    assert [c == 'cold' for c in result['climates']] == [f in ('cold', 'tundra') for f in result['farming']]
     warm, tropical = result['warm'], result['tropical']
     assert warm.get('tile', 0) > t.get('tile', 0) and warm.get('thatch', 0) < t.get('thatch', 0)
     assert tropical.get('thatch', 0) > t.get('thatch', 0) and tropical.get('slate', 0) == 0

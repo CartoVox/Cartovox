@@ -376,3 +376,24 @@ out({tracks:works.tracks.length,crossing,ends:works.tracks.map(l=>onRoad(l.at(-1
     # road on its far side: they go round outside the wall to a road out of a gate now.
     assert result['tracks'] >= 2 and result['crossing'] == 0, result
     assert all(d < 1 for d in result['ends']), result
+
+
+def test_a_tundra_trading_post_has_paddocks_not_fields():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:79,settlement:{name:'Frostgate',population:350,trade:true,goods:['furs','hides','fish'],
+ biome:'tundra',temperature:-6,elevation:120,roadBearings:[40,220]},waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:130,riverWidthM:40}}});
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const roads=veg.fieldRoads(g.header,id=>doc.decodeChunk(g.chunks.get(id)));
+const farming=veg.farmingFor(g.header);
+const land=veg.countryside(field,g.header.plan.footprint,g.header.frame.extent,g.header.seed,roads,farming,0,true);
+const kinds={};for(const p of land.plots)kinds[p.kind]=(kinds[p.kind]||0)+1;
+out({farming,kinds,trees:land.trees.length,cold:veg.farmingFor({recipe:{settlement:{biome:'tundra',temperature:1}}}),placed:g.header.population.placed});
+""", timeout=300)
+    # A trading post of 350 at -6 degrees was farmed in a lowland's hedged strips with a
+    # wood beside it: the herds' paddocks and kitchen gardens lie by its houses now, and
+    # the open tundra beyond. A tundra's edge at 1 degree is still farmed as cold country.
+    assert result['farming'] == 'tundra' and result['placed'] == 350, result
+    assert set(result['kinds']) <= {'pasture', 'allotments'} and result['kinds'], result
+    assert result['trees'] == 0, result
+    assert result['cold'] == 'cold', result

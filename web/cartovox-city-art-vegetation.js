@@ -456,10 +456,13 @@ export function distanceField(lines,closed,extent,cell){
  * olive groves among the strips; 'tropical' rice paddies in their bunds and plantations;
  * 'desert' irrigated gardens and palm groves; 'steppe' open strips and grazing, little
  * wood; 'cold' rough grazing round a few small fields, terraced where the ground slopes,
- * as in the high mountains (uplandPlace).
+ * as in the high mountains (uplandPlace); 'tundra', too cold for any crop (a year's mean
+ * of -2 degrees or under), a few paddocks for the herds by the houses and their kitchen
+ * gardens, and the open tundra beyond, no hedge, field or wood.
  */
 export function farmingFor(header){
  const s=header?.recipe?.settlement||{},biome=String(s.biome||''),t=Number(s.temperature);
+ if(Number.isFinite(t)&&t<=TUNDRA_MEAN_C)return 'tundra';
  if(biome==='tropical')return 'tropical';
  if(biome==='desert')return 'desert';
  if(biome==='tundra')return 'cold';
@@ -469,6 +472,9 @@ export function farmingFor(header){
  return 'temperate';
 }
 
+/* A year's mean temperature (degrees) at or under which no crop ripens: a trading post of
+   350 at -6 degrees had a lowland's hedged fields and a wood round it. */
+const TUNDRA_MEAN_C=-2;
 /* A year's mean temperature (degrees) at or under which a place is cold country, and the
    height (metres) above which it is unless it is warm (12 degrees or more). */
 const COLD_MEAN_C=5,COLD_HEIGHT_M=1600,WARM_MEAN_C=12;
@@ -524,6 +530,9 @@ function farmedAs(kind,u,farming,slope){
    if(kind==='enclosure'||kind==='wood'||kind==='orchard')return u<.7?'pasture':'strips';
    if(kind==='strips'&&u<.4)return 'pasture';
    return kind;
+  case 'tundra':
+   // The herds' paddocks and the kitchen gardens by the houses; nothing grows to a wood.
+   return kind==='allotments'||kind==='enclosure'&&u<.3?'allotments':'pasture';
   case 'cold':
    // On a hillside the plough's fields are terraces, stepped along the slope.
    if((kind==='strips'||kind==='enclosure'||kind==='allotments')&&slope>TERRACE_SLOPE&&slope<=TERRACE_MAX)return 'terrace';
@@ -580,7 +589,9 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // In the desert the watered ground is a garden belt round the town, a few hundred metres,
  // and the open desert beyond: a desert town of 2,500 was farmed to its sheet's edges
  // like a town in the shires, palms in place of orchards.
+ // In the tundra the herds' paddocks lie by the houses, a field or two deep.
  const reach=clearing?(village?Math.max(150,Math.min(300,.55*R+80)):Math.max(180,Math.min(450,.45*R+90))):farming==='desert'?Math.max(200,Math.min(450,.5*R+150))
+  :farming==='tundra'?Math.max(120,Math.min(260,.3*R+90))
   :full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
  const edgeOf=(x,y)=>Math.max(0,Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y));
  // Farms string out along a high road: narrowly round a village, broadly round a city.
