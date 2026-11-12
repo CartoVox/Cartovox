@@ -134,6 +134,8 @@
       let initialized = false;
       let catalogPromise = null;
       let planVersion = 0;
+      // The plan request in flight, by world and body (fetchPlan).
+      let planFlight = null;
       let previewVersion = 0;
       let pendingPicture = null;
       /* The live preview (web/render-live-preview.js): once a preview is
@@ -563,13 +565,25 @@
         }
         const version = ++planVersion;
         try {
-          const { response, plan } = await trackWork(async () => {
-            const answer = await request(
-              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/plan`,
-              { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(lettered(payload())) });
-            return { response: answer, plan: await answer.json() };
-          }, { region: [honesty, estimate, outputSummary], notice: false });
+          // Opening Render Studio asked for the same plan twice at once, and
+          // each costs the server most of a second: the same request still
+          // in flight is waited for rather than sent again.
+          const body = JSON.stringify(lettered(payload()));
+          const key = `${worldId}\n${body}`;
+          let flight = planFlight?.key === key ? planFlight : null;
+          if (!flight) {
+            flight = { key, answer: (async () => {
+              const answer = await request(
+                `/api/worlds/${encodeURIComponent(worldId)}/render-studio/plan`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+              return { response: answer, plan: await answer.json() };
+            })() };
+            planFlight = flight;
+            const settled = flight;
+            settled.answer.then(() => {}, () => {}).then(() => { if (planFlight === settled) planFlight = null; });
+          }
+          const { response, plan } = await trackWork(() => flight.answer,
+            { region: [honesty, estimate, outputSummary], notice: false });
           if (!response.ok) {
             throw new Error(t('That combination is refused: {reason}.', { reason: plan.error
               || t('this render is not possible') }));
