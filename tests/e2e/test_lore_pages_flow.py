@@ -44,6 +44,23 @@ def test_a_page_sits_under_another_in_the_page_tree(atlas_page):
     expect(under).to_contain_text("The Salt Court")
 
 
+def test_a_character_page_has_its_kinds_infobox(atlas_page):
+    page, draft = composer(atlas_page)
+    draft.get_by_label("Category of the new entry", exact=True).select_option("character")
+    draft.get_by_label("Born of the new entry", exact=True).fill("Year 12 of the Tide")
+    draft.get_by_label("New field name for the new entry", exact=True).fill("Sword")
+    draft.get_by_label("New field value for the new entry", exact=True).fill("Gull")
+    draft.get_by_role("button", name="Add a field", exact=True).click()
+    expect(draft.get_by_label("Sword of the new entry", exact=True)).to_be_focused()
+    write_entry(page, draft, "Ada Brightwater", "A captain of the salt fleet.")
+    entry = page.locator("article.lore-entry", has_text="Ada Brightwater")
+    entry.get_by_role("button", name="Open the dossier of Ada Brightwater", exact=True).click()
+    infobox = page.locator(".gazetteer-article .gazetteer-infobox")
+    expect(infobox).to_contain_text("Born")
+    expect(infobox).to_contain_text("Year 12 of the Tide")
+    expect(infobox).to_contain_text("Gull")
+
+
 def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
     page, draft = composer(atlas_page)
     write_entry(page, draft, "The Salt Guild", "The guild weighs every cart.", tags="coast, #trade")

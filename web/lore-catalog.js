@@ -105,7 +105,7 @@
 
   /** A note and its filing folded into the overrides document on the server,
       so saving one never erases the renames and notes beside it. */
-  function withNote(overrides, slug, { text, category, scope, players, tags, parent } = {}) {
+  function withNote(overrides, slug, { text, category, scope, players, tags, parent, fields } = {}) {
     const out = { ...(overrides || {}) };
     if (text !== undefined) out.notes = { ...(out.notes || {}), [slug]: text };
     const meta = { ...(out.note_meta || {}) };
@@ -121,6 +121,13 @@
     if (tags !== undefined) {
       if (tags.length) row.tags = [...tags];
       else delete row.tags;
+    }
+    // Its infobox (world/lore_templates.py KIND_FIELDS and the author's own).
+    if (fields !== undefined) {
+      const kept = Object.fromEntries(Object.entries(fields || {})
+        .map(([key, value]) => [String(key).trim(), String(value ?? '').trim()]).filter(([key, value]) => key && value));
+      if (Object.keys(kept).length) row.fields = kept;
+      else delete row.fields;
     }
     // The page it sits under in the page tree (world/lore_scope.py), or none.
     if (parent !== undefined) {
@@ -399,7 +406,8 @@
     }
 
     /* Moving an entry: its category, what it applies to, or both. */
-    function saveFiling(row, category, scope, control, { tags = row.tags || [], parent = row.saved_parent ?? row.parent ?? null } = {}) {
+    function saveFiling(row, category, scope, control, { tags = row.tags || [], parent = row.saved_parent ?? row.parent ?? null,
+                                                         fields = undefined } = {}) {
       return run(async () => {
         if (row.source === 'imported') {
           let saved = await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page,
@@ -412,7 +420,7 @@
           context.importChanged?.();
         } else {
           const world = state.activeWorldId;
-          await updateOverrides(world, held => withNote(held, row.slug, { category, scope, tags, parent }));
+          await updateOverrides(world, held => withNote(held, row.slug, { category, scope, tags, parent, fields }));
           await context.refreshWorldData?.();
         }
         editing = '';
@@ -449,7 +457,7 @@
         await updateOverrides(world, held => {
           slug = slugFor(title, held.notes || {});
           return withNote(held, slug, { text, category: draft.category, scope: draft.scope, tags: draft.tags || [],
-                                        parent: draft.parent || null });
+                                        parent: draft.parent || null, fields: draft.fields || {} });
         });
         composing = null;
         highlight = `lore:note:${slug}`;
@@ -466,6 +474,65 @@
       select.value = CATEGORY_LABELS[value] ? value : 'note';
       select.disabled = busy;
       return select;
+    }
+
+    /* A written page's infobox: a box for each field its kind is written
+       with (world/lore_templates.py KIND_FIELDS), the author's own fields
+       after them, and a row to add another. Nothing typed is dropped when
+       the kind changes: a field the new kind does not name stays as the
+       author's own. */
+    function fieldsEditor(category, values, label, changed = () => {}) {
+      const box = element('fieldset', null, { class: 'lore-fields' });
+      box.append(element('legend', t('Infobox')));
+      const list = element('div', null, { class: 'lore-fields-list' });
+      const add = element('div', null, { class: 'lore-fields-add' });
+      const name = element('input', null, { type: 'text', maxlength: '60', 'aria-label': `New field name for ${label}`,
+                                            placeholder: t('Field') });
+      const value = element('input', null, { type: 'text', maxlength: '2000', 'aria-label': `New field value for ${label}`,
+                                             placeholder: t('Value') });
+      const more = element('button', t('Add a field'), { type: 'button', class: 'btn btn-ghost btn-sm' });
+      add.append(name, value, more);
+      box.append(list, add);
+      let kind = category;
+      let held = { ...(values || {}) };
+      function read() {
+        for (const input of list.querySelectorAll?.('input[data-lore-field]') || []) {
+          held[input.getAttribute('data-lore-field')] = input.value;
+        }
+        return held;
+      }
+      function draw() {
+        list.replaceChildren();
+        const own = (current()?.kind_fields || {})[kind] || [];
+        const names = [...own, ...Object.keys(held).filter(key => !own.includes(key) && String(held[key] || '').trim())];
+        for (const key of names) {
+          const row = element('label', null, { class: 'lore-catalog-field' });
+          const input = element('input', null, { type: 'text', maxlength: '2000', 'data-lore-field': key,
+                                                 'aria-label': `${key} of ${label}` });
+          input.value = held[key] || '';
+          input.disabled = busy;
+          input.addEventListener('input', () => { held[key] = input.value; changed(values_()); });
+          row.append(element('span', own.includes(key) ? t(key) : key), input);
+          list.append(row);
+        }
+      }
+      function values_() {
+        return Object.fromEntries(Object.entries(read()).map(([key, text]) => [key, String(text || '').trim()])
+          .filter(([key, text]) => key && text));
+      }
+      more.addEventListener('click', () => {
+        const key = name.value.trim();
+        if (!key) { name.focus(); return; }
+        read();
+        held[key] = value.value;
+        name.value = '';
+        value.value = '';
+        draw();
+        changed(values_());
+        list.querySelector?.(`input[data-lore-field="${CSS_ESCAPE(key)}"]`)?.focus?.();
+      });
+      draw();
+      return { box, values: values_, kind: next => { read(); kind = next; draw(); } };
     }
 
     /* The page another sits under: any page of the author's lore but this
@@ -520,7 +587,9 @@
         });
       });
       const category = categorySelect(draft.category, 'the new entry', 'lore-new-category');
-      category.addEventListener('change', () => { draft.category = category.value; });
+      draft.fields = draft.fields || {};
+      const infobox = fieldsEditor(draft.category, draft.fields, 'the new entry', values => { draft.fields = values; });
+      category.addEventListener('change', () => { draft.category = category.value; infobox.kind(category.value); });
       const text = element('textarea', null, { rows: '8', 'aria-label': 'Text of the new entry',
                                                placeholder: t('What it is, where it reaches, what it costs…') });
       text.value = draft.text || '';
@@ -544,7 +613,7 @@
       const parent = parentSelect(draft.parent, 'the new entry', 'lore-new-parent');
       parent.addEventListener('change', () => { draft.parent = parent.value; });
       box.append(field(t('Title'), title), suggest, field(t('Category'), category), field(t('Tags'), tags),
-                 field(t('Under'), parent), scope, field(t('Text'), text));
+                 field(t('Under'), parent), infobox.box, scope, field(t('Text'), text));
       const world = state.activeWorldId;
       const templates = globalThis.AtlasLoreWritingTools?.templates;
       if (templates) box.append(templates({document: doc, text, category,
@@ -678,6 +747,10 @@
                                          'aria-label': `Category and scope of ${row.title}` });
       let scope = row.saved_scope || null;
       const category = categorySelect(row.category, row.title, `lore-filing-category`);
+      // A page written here edits its infobox; an imported record keeps the
+      // fields it came with, edited in its import.
+      const infobox = row.source === 'written' ? fieldsEditor(row.category, row.fields, row.title) : null;
+      if (infobox) category.addEventListener('change', () => infobox.kind(category.value));
       const label = element('label', null, { class: 'lore-catalog-field' });
       label.append(element('span', t('Category')), category);
       const control = scopeControl(doc, { label: row.title, scope: row.saved_scope ? { ...row.saved_scope,
@@ -697,7 +770,7 @@
         let chosen;
         try { chosen = cleanTags(tags.value); } catch (error) { message = error.message; render(); return; }
         // A parent left as it was keeps the saved one, even one in the trash.
-        saveFiling(row, category.value, scope, save, { tags: chosen,
+        saveFiling(row, category.value, scope, save, { tags: chosen, fields: infobox?.values(),
           parent: parent.value === initialParent ? (row.saved_parent ?? null) : (parent.value || null) });
       });
       const cancel = element('button', t('Cancel'), { type: 'button', class: 'btn btn-ghost btn-sm' });
@@ -706,7 +779,7 @@
         box.append(element('p', row.pins === 1 ? t('Its 1 pin on the map stays as well.') : t('Its {count} pins on the map stay as well.', { count: row.pins }),
                            { class: 'side-note' }));
       }
-      box.append(label, tagsLabel, parentLabel, control, save, cancel);
+      box.append(label, tagsLabel, parentLabel, ...(infobox ? [infobox.box] : []), control, save, cancel);
       return box;
     }
 

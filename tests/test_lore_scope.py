@@ -143,7 +143,7 @@ def test_the_gazetteer_finds_lore_and_region_dossiers_carry_it(world):
     dossier = build_gazetteer_entry(str(world), lore_id)
     assert dossier["kind_label"] == "Phenomenon" and dossier["edit"] == {"lore": lore_id}
     assert dossier["related"][0]["id"] == "world:world"
-    assert "It spares salt marshes." in dossier["sections"][0]["paragraphs"]
+    assert "It spares salt marshes." in dossier["sections"][1]["paragraphs"]
 
 
 def test_the_vault_files_lore_by_category_and_the_overview_lists_the_world_wide(world):
@@ -238,7 +238,7 @@ def test_a_dossier_lists_the_authors_pages_that_mention_it(world):
     page = build_gazetteer_entry(str(world), church_id)
     mentioned = next(row for row in page["sections"] if row["id"] == "mentioned")
     assert [item["title"] for item in mentioned["items"]] == ["The schism (note)"]
-    assert page["sections"][0]["id"] == "lore-text"
+    assert [row["id"] for row in page["sections"][:2]] == ["lore-infobox", "lore-text"]
 
 
 def test_an_unfiled_page_is_offered_the_places_it_names(world):

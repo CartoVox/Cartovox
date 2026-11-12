@@ -104,6 +104,12 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .lore-scope-entries { display: grid; gap: 6px; }
 .lore-scope-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lore-scope-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* A written page's infobox fields (web/lore-catalog.js fieldsEditor). */
+.lore-fields { display: grid; gap: 6px; margin: 6px 0; padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
+.lore-fields legend { padding: 0 var(--space-1); font-size: 0.85em; color: var(--ink-2); }
+.lore-fields-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 6px; }
+.lore-fields-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lore-fields input { max-width: 100%; min-width: 0; }
 /* Start from a template and Add several (web/lore-starters.js). */
 .lore-starters { position: relative; display: grid; gap: 10px; padding: var(--space-3); margin: 10px 0; border: 1px solid var(--line-strong); }
 .lore-starters > h2 { margin: 0; padding-right: var(--space-5); }

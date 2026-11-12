@@ -325,6 +325,12 @@ def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
             parent = None
         if parent and parent != f"lore:note:{slug}":
             row["parent"] = parent
+        # The page's infobox: its kind's fields (world/lore_templates.py) and
+        # any of the author's own, as short text.
+        from .lore_import import clean_fields
+        fields, problem = clean_fields(meta.get("fields"))
+        if fields and not problem:
+            row["fields"] = fields
         if row:
             out[str(slug)] = row
     return out
@@ -475,7 +481,7 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             "pins": 0,
             "slug": str(slug),
             "path": "codex/_generated/Author_Notes.md",
-            "fields": {},
+            "fields": dict(row.get("fields") or {}),
             "tags": list(row.get("tags") or []),
             "saved_parent": row.get("parent"),
             "players": row.get("players") is True,
@@ -492,6 +498,7 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
     notes written in the Lore editor. ``text`` keeps each page's whole text,
     for the vault and the gazetteer; the Compendium needs only the excerpt.
     """
+    from .lore_templates import kind_fields
     rows = [*_imported_rows(world_dir), *_written_rows(world_dir)]
     # The gazetteer is read only when some entry names the world's entries:
     # a world with no scoped lore (every freshly generated one) never pays for it.
@@ -517,6 +524,8 @@ def catalog(world_dir: str, *, text: bool = False) -> Dict[str, Any]:
         "tags": [{"tag": tag, "count": count} for _key, (tag, count) in sorted(tags.items())],
         "categories": [{"id": key, "label": CATEGORY_LABELS[key], "plural": CATEGORY_PLURALS[key],
                         "count": counts.get(key, 0)} for key in CATEGORIES],
+        # The infobox fields each kind of page is written with.
+        "kind_fields": {key: kind_fields(key) for key in CATEGORIES if kind_fields(key)},
         "scope_kinds": sorted(SCOPE_KINDS),
     }
 
@@ -687,7 +696,13 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         facts.append(_fact("Also called", ", ".join(row["aliases"]), AUTHORED))
     if row.get("tags"):
         facts.append(_fact(Text("Tags"), " ".join(f"#{tag}" for tag in row["tags"]), AUTHORED))
-    for key, value in (row.get("fields") or {}).items():
+    # The kind's own fields first, in its order, then the author's others.
+    from .lore_templates import kind_fields
+    fields = dict(row.get("fields") or {})
+    for key in kind_fields(row["category"]):
+        if fields.get(key):
+            facts.append(_fact(Text(key), str(fields.pop(key)), AUTHORED))
+    for key, value in fields.items():
         facts.append(_fact(str(key), str(value), AUTHORED))
     if row.get("is"):
         facts.append(_fact("In the world", f"{row['is'].get('name')} ({row['is'].get('kind_label')})", AUTHORED))
@@ -710,7 +725,10 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
     label = "Imported note" if row["source"] == "imported" else "Your note"
     if row.get("players"):
         facts.append(_fact(Text("Players"), Text("Shared with players, without its secrets"), AUTHORED))
-    sections = [_section("lore-text", "In your words", facts, paragraphs=paragraphs, status=AUTHORED),
+    # The facts alone come first, so the page shows them as its infobox
+    # (web/gazetteer.js infoboxSection) beside its words.
+    sections = [_section("lore-infobox", Text("At a glance"), facts, status=AUTHORED),
+                _section("lore-text", "In your words", paragraphs=paragraphs, status=AUTHORED),
                 # Kept apart, so a reader can tell at a glance what a player
                 # never sees.
                 _section("secrets", Text("Secrets: only you see these"), paragraphs=secrets[:12], status=AUTHORED)]

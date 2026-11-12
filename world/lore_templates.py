@@ -38,6 +38,28 @@ BUILTINS = (
                                   "Effects on people and land")),
 )
 
+#: The infobox each kind of page offers when it is written in CartoVox, as
+#: Kanka's attribute templates and World Anvil's article sidebars do. A
+#: field left empty is not shown; the author may add others of their own.
+#: Imported records keep the fields they came with.
+KIND_FIELDS = {
+    "character": ("Born", "Died", "People", "Home", "Allegiance", "Role"),
+    "place": ("Kind of place", "Region", "Population", "Ruled by", "Founded"),
+    "faction": ("Kind of faction", "Leader", "Seat", "Founded", "Members", "Aims"),
+    "event": ("Date", "Place", "Sides", "Outcome"),
+    "magic": ("Source", "Cost", "Who uses it", "Limits"),
+    "faith": ("Worshipped", "Holy place", "Clergy", "Holy days"),
+    "creature": ("Habitat", "Size", "Diet", "Lifespan", "Danger"),
+    "item": ("Kind of item", "Maker", "Made", "Owner", "Powers"),
+    "era": ("Began", "Ended", "Ruling power", "Defining event"),
+    "phenomenon": ("Where", "When", "Cause", "Effects"),
+}
+
+
+def kind_fields(category):
+    """The infobox fields a kind of page is written with, in order."""
+    return list(KIND_FIELDS.get(str(category or ""), ()))
+
 
 def _values(name, category, text):
     from .lore_scope import CATEGORY_LABELS
@@ -76,7 +98,7 @@ def library(root):
     revision = hashlib.sha256(json.dumps(hashes).encode()).hexdigest()
     defaults = [dict(id=f"builtin-{category}", name=name, category=category,
                      text="\n\n".join(f"## {heading}\n\n" for heading in headings).rstrip() + "\n",
-                     custom=False) for category, name, headings in BUILTINS]
+                     fields=kind_fields(category), custom=False) for category, name, headings in BUILTINS]
     return dict(templates=defaults + rows, revision=revision)
 
 

@@ -162,3 +162,42 @@ def test_pages_nest_under_parents_with_breadcrumbs_and_children(world):
     # Undo takes the guild back to the top.
     lrec.edit_record(world, saved["report"]["id"], read["revision"], operation="undo")
     assert by_title(world, "The Salt Guild")["saved_parent"] is None
+
+
+# ---------------------------------------------------------------------------
+# Kind fields and the infobox
+# ---------------------------------------------------------------------------
+
+def test_a_written_page_has_its_kinds_infobox_and_an_imported_one_keeps_its_fields(world):
+    from world.lore_templates import kind_fields, library
+    assert kind_fields("character")[:2] == ["Born", "Died"] and kind_fields("note") == []
+    assert next(row for row in library(str(world))["templates"] if row["id"] == "builtin-faith")["fields"][0] == "Worshipped"
+    write_note(world, "ada", "# Ada Brightwater\n\nA captain.\n",
+               {"category": "character", "fields": {"Sword": "Gull", "Died": "", "Born": "Year 12"}})
+    imported(world, [source("guild.md", GUILD)], {"1": {"type": "faction", "coordinates": False}})
+    catalog = ls.catalog(str(world))
+    assert catalog["kind_fields"]["faction"][0] == "Kind of faction" and "note" not in catalog["kind_fields"]
+    ada = next(row for row in catalog["entries"] if row["title"] == "Ada Brightwater")
+    # An empty field is no field.
+    assert ada["fields"] == {"Sword": "Gull", "Born": "Year 12"}
+    dossier = ls.dossier(str(world), ada["id"])
+    infobox = dossier["sections"][0]
+    assert infobox["id"] == "lore-infobox" and not infobox["paragraphs"]
+    labels = [str(fact["label"]) for fact in infobox["facts"]]
+    # The kind's own fields first, in its order, then the author's.
+    assert labels.index("Born") < labels.index("Sword")
+    assert dossier["sections"][1]["id"] == "lore-text" and dossier["sections"][1]["paragraphs"] == ["A captain."]
+    guild = next(row for row in catalog["entries"] if row["title"] == "The Salt Guild")
+    facts = {str(fact["label"]): fact["value"] for fact in ls.dossier(str(world), guild["id"])["sections"][0]["facts"]}
+    assert facts["founded"] == "112"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saving_a_filing_keeps_the_infobox_and_empty_fields_go():
+    result = node("""
+      const held = { notes: { a: '# A' }, note_meta: { a: { category: 'character', fields: { Born: '12' } } } };
+      const kept = catalog.withNote(held, 'a', { category: 'character', scope: null });
+      const edited = catalog.withNote(held, 'a', { category: 'character', scope: null, fields: { Born: ' ', Died: '40 ' } });
+      return { kept: kept.note_meta.a.fields, edited: edited.note_meta.a.fields };
+    """)
+    assert result["kept"] == {"Born": "12"} and result["edited"] == {"Died": "40"}
