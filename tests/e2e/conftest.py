@@ -535,6 +535,12 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
     try:
         world_dir = _fixture_world(data_root)
         server, port = studio.create_server(port=0, host="127.0.0.1")
+        # As the app does when it starts (studio.run_server): the map stack
+        # and Matplotlib's font cache (a fresh MPLCONFIGDIR builds one, 8 s)
+        # are imported before the first journey, not inside its first
+        # request, where an edit holding the project's documents waited on
+        # the import and every other save in those seconds was refused (409).
+        studio.warm_map_stack().join()
         from http_request_lifecycle import RequestLifecycle
         request_lifecycle = RequestLifecycle().install(server)
         thread = threading.Thread(
