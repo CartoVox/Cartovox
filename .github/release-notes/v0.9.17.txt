@@ -445,6 +445,61 @@ This note grows as the work lands.
   round a few small fields and no orchards. Before, a mountain fortress at
   1,800 metres and 4 degrees was farmed in a lowland's strips and orchards
   to its sheet's edge.
+- A port or capital on the sea has a harbour as large as its trade: a basin
+  a few hundred metres across closed by two stone moles, a lighthouse on the
+  head of the longer one, stone piers out into the basin with ships tied up
+  along them, and warehouses on the streets behind its quays. Before, a
+  coastal capital of 80,000 had two thin moles 90 metres out from its shore
+  that read as two short jetties, and houses down to its harbour's water.
+- A city's streets each have a name of their own until you name them, fitted
+  to the ground: a street called a Hill climbs one, a Harbour, Pier or
+  Anchor street is by the sea or a lake, a Ferry or Weir street by water,
+  and a street along the waterfront is a Quay or a Wharf; a large city names
+  its second Bell Lane Little or Back Bell Lane. Before, a coastal capital
+  of 80,000 had one placeholder on two or more streets in over half its
+  streets, its level waterfront was Hay Hill and lanes far inland were
+  Harbour Yard, on the map, in the street index and in every export.
+- A city's roofs follow the same climate as its fields: high in the
+  mountains or in cold country (5 degrees or colder, or above 1,600 metres
+  unless the place is warm) they are slate and shingle with little tile or
+  thatch, among vineyards and olive groves mostly clay tile, and in the
+  tropics tile at the heart of the town and thatch round it; the desert
+  keeps its flat roofs. Before, a mountain fortress at 1,800 metres and 4
+  degrees, already grazed as cold country, was roofed mostly in tile, a town
+  among olive groves had slate and thatch, and a tropical town was roofed
+  like a desert's in tile and plaster.
+- A town's wells and springs are drawn, as many as its water plan holds: its
+  wells in its market places and greens and then in the yards behind its
+  houses, spread over the town, and in a city shared among its quarters by
+  their people; its springs where the ground that climbs behind them levels
+  out, or at the water's edge, as small pools with their source marked,
+  clear of houses and streets. Before, a town drew one well in its market
+  whatever its plan said (a world's town of 5,000 asks for a dozen), a city
+  drew none, and no spring was drawn anywhere.
+- A town's three-cornered and pointed blocks are built up round every street
+  they front, like its square ones, and so is the rest of a smithy's block
+  where two lanes met at its corner. Before, such a block was cut from one
+  side only into a few big plots: the rest of a market town's smithy block,
+  1,800 square metres, held three houses on plots of 400 to 700 square
+  metres, and a three-cornered block of the same size four.
+- A lake town's wall stops at a tower on each shore of its lake, a chain
+  between them, instead of running on through the water with its towers
+  standing in it; and a quay with no houses behind it, round the far shore
+  through the fields, has no jetties or boats along it. Before, a lake town
+  of 6,000 had its wall cut 350 metres down its mere 40 metres off the
+  shore, and a jetty every 34 metres along an empty far shore.
+- A river that runs in several channels (an anastomosing reach, as in a
+  delta or a fen) is drawn so, its channels parting round long islands grown
+  over with reed and willow, and a town or village keeps a braided river's
+  gravel bars and islands as a city does. Before, a delta village's river
+  was drawn as one plain channel.
+- A village asked for walls, a frontier village round its fort among them,
+  is closed with a timber palisade round its crofts, joined to its castle
+  and gated where its road crosses. Before, it had no wall at all.
+- A city's old town that is only a strip along its high road, as on a
+  canyon's floor, has no town wall round it. Before, a canyon town of 3,000
+  had a wall running up one side of its high road and back down the other,
+  enclosing the road and none of its houses.
 
 ## Create
 
