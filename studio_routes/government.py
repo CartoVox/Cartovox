@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .parsers import JsonResponse
-from world.ui_text import error_body
+from world.ui_text import error_body, sidecars
 
 
 def get_government_catalog() -> JsonResponse:
@@ -20,6 +20,7 @@ def post_government_preview(body: Mapping[str, Any]) -> JsonResponse:
     if not isinstance(government, dict):
         return JsonResponse({"error": "government must be an object"}, 400)
     try:
-        return JsonResponse({"government": design(government)})
+        # The composed name with its message beside it (world/ui_text.py).
+        return JsonResponse(sidecars({"government": design(government)}))
     except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)

@@ -28043,3 +28043,17 @@ dryland rain-fed farmers	Regenfeldbauern des Trockenlands	agriculteurs pluviaux 
 cool-country rain-fed farmers	Regenfeldbauern des kühlen Landes	agriculteurs pluviaux des pays frais	agricultores de secano de tierras frescas	agricultores de sequeiro de terras frescas	rolnicy upraw deszczowych z chłodnych krain
 temperate rain-fed farmers	Regenfeldbauern des gemäßigten Landes	agriculteurs pluviaux tempérés	agricultores de secano templados	agricultores de sequeiro temperados	rolnicy upraw deszczowych strefy umiarkowanej
 {biome} rain-fed farmers	Regenfeldbauern ({biome})	agriculteurs pluviaux ({biome})	agricultores de secano ({biome})	agricultores de sequeiro ({biome})	rolnicy upraw deszczowych ({biome})
+Clan|government-of	der Clans	des clans	de los clanes	dos clãs	klanów
+Temple|government-of	des Tempels	du temple	del templo	do templo	świątyni
+Fishing Guild|government-of	der Fischergilde	de la guilde des pêcheurs	del gremio de pescadores	da guilda dos pescadores	cechu rybaków
+Merchant Guild|government-of	der Kaufmannsgilde	de la guilde marchande	del gremio de mercaderes	da guilda dos mercadores	gildii kupieckiej
+Workers'|government-of	der Arbeiter	des travailleurs	de los trabajadores	dos trabalhadores	robotników
+Compulsory Service|government-of	des Pflichtdienstes	du service obligatoire	del servicio obligatorio	do serviço obrigatório	służby przymusowej
+Mage Order|government-of	des Magierordens	de l’ordre des mages	de la orden de magos	da ordem dos magos	zakonu magów
+Monastic|government-of	der Klöster	des monastères	de los monasterios	dos mosteiros	klasztorów
+Shared Mind|government-of	des geteilten Geistes	de l’esprit partagé	de la mente compartida	da mente partilhada	wspólnego umysłu
+Trading|government-of	des Handels	du commerce	del comercio	do comércio	handlu
+Sacred|government-of	des Glaubens	de la foi	de la fe	da fé	wiary
+Common|government-of	der Gemeinschaft	de la communauté	de la comunidad	da comunidade	wspólnoty
+{first} and {second}|government	{first} und {second}	{first} et {second}	{first} y {second}	{first} e {second}	{first} i {second}
+{institutions} {form}|government	{form} {institutions}	{form} {institutions}	{form} {institutions}	{form} {institutions}	{form} {institutions}

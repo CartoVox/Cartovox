@@ -189,3 +189,22 @@ def test_a_cultures_generated_words_and_a_goods_name_are_messages():
     assert culture_way("Folk of the reed") == "Folk of the reed"
     cloth = good_word("dyed_cloth")
     assert cloth == "dyed cloth" and cloth.message()["key"] == "dyed cloth"
+
+
+def test_an_authored_design_government_is_composed_from_messages():
+    # "Clan and Temple Council" in English, each part a message another
+    # language orders its own way; a renamed government stays as written.
+    from world.government import design, design_label
+    from world.ui_text import english, keys
+    known = catalog()
+    inputs = {"pillars": ["clan_houses", "clergy"], "authority": "council"}
+    label = design(inputs)["government_type"]
+    assert label == "Clan and Temple Council"
+    assert english(label.message()) == label
+    assert keys(label.message()) <= known
+    realm = {"government": inputs, "government_type": "Clan and Temple Council"}
+    assert design_label(realm).message() == label.message()
+    assert gazetteer._government(realm["government_type"], realm).message() == label.message()
+    renamed = {**realm, "government_type": "The Old Moot"}
+    assert design_label(renamed) is None
+    assert gazetteer._government("The Old Moot", renamed) == "The Old Moot"

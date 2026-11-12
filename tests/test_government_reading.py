@@ -19,7 +19,12 @@ def test_preview_is_the_saved_design_and_rejects_unreadable_choices():
     realm = {"ruler": {"name": "Queen Ana", "title": "Queen"}}
     apply_design(realm, CHOICES)
     assert response.status == 200
-    assert response.body["government"] == realm["government_design"] == design(CHOICES)
+    # The preview also sends the composed name's message beside it, for the
+    # reader's language; the design itself is the saved one.
+    previewed = dict(response.body["government"])
+    said = previewed.pop("i18n")
+    assert said["government_type"] == design(CHOICES)["government_type"].message()
+    assert previewed == realm["government_design"] == design(CHOICES)
     assert CHOICES == original
     assert dispatch_exact_route("GET", "/api/government/catalog").body["government"]["origins"]
     for invalid in (None, [], {"values": ["made_up"]}, {"origin_story": "x" * 801}):

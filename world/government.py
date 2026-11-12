@@ -9,6 +9,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Mapping
 
+from .ui_text import Text
+
 SCHEMA_VERSION = 1
 LIMITS = {"values": 4, "pillars": 3, "origin_story": 800}
 
@@ -110,10 +112,19 @@ def normalise(value: Any) -> dict | None:
     return result
 
 
-_INSTITUTIONS = {"clan_houses": "Clan", "clergy": "Temple", "fishing_guilds": "Fishing Guild",
-                 "merchant_guilds": "Merchant Guild", "labor_councils": "Workers'",
-                 "coercive_labor": "Compulsory Service", "mage_orders": "Mage Order",
-                 "monastic_orders": "Monastic"}
+#: Each pillar's word in a government's name ("Clan and Temple Council"):
+#: a message whose English is the word, so each language can place and
+#: inflect it as its own grammar wants ("Rat der Clans und des Tempels").
+_INSTITUTIONS = {"clan_houses": Text("Clan|government-of"), "clergy": Text("Temple|government-of"),
+                 "fishing_guilds": Text("Fishing Guild|government-of"),
+                 "merchant_guilds": Text("Merchant Guild|government-of"),
+                 "labor_councils": Text("Workers'|government-of"),
+                 "coercive_labor": Text("Compulsory Service|government-of"),
+                 "mage_orders": Text("Mage Order|government-of"),
+                 "monastic_orders": Text("Monastic|government-of")}
+#: The word a design with no pillars takes from its values instead.
+_VALUE_WORDS = {"hive": Text("Shared Mind|government-of"), "trade": Text("Trading|government-of"),
+                "faith": Text("Sacred|government-of"), "collective": Text("Common|government-of")}
 #: Each authority's form of government and its ruler's title; a design
 #: names the form after its institutions ("Temple Council").
 FORMS = {"hereditary": ("Crown", "Sovereign"), "elected": ("Republic", "First Delegate"),
@@ -147,14 +158,19 @@ def design(value: Any) -> dict | None:
                          "liberation": "elected"}.get(inputs["origin"], "elected")
             authority_basis = "origin" if inputs["origin"] in ORIGINS and inputs["origin"] != "custom" else "authored_design_default"
     form, title = FORMS[authority]
-    institutions = [_INSTITUTIONS[key] for key in inputs["pillars"]]
-    prefix = " and ".join(institutions)
-    if not prefix:
-        prefix = ("Shared Mind" if "hive" in inputs["values"] else
-                  "Trading" if "trade" in inputs["values"] else
-                  "Sacred" if "faith" in inputs["values"] and authority != "priesthood" else
-                  "Common" if "collective" in inputs["values"] else "")
-    label = f"{prefix} {form}".strip()
+    prefix = None
+    for key in inputs["pillars"]:
+        word = _INSTITUTIONS[key]
+        prefix = word if prefix is None else Text("{first} and {second}|government", first=prefix, second=word)
+    if prefix is None:
+        prefix = (_VALUE_WORDS["hive"] if "hive" in inputs["values"] else
+                  _VALUE_WORDS["trade"] if "trade" in inputs["values"] else
+                  _VALUE_WORDS["faith"] if "faith" in inputs["values"] and authority != "priesthood" else
+                  _VALUE_WORDS["collective"] if "collective" in inputs["values"] else None)
+    # The name is a message composed of its parts (world/ui_text.py), so the
+    # reader's language can order them; its English is "Temple Council".
+    label = (Text("{institutions} {form}|government", institutions=prefix, form=Text(form))
+             if prefix is not None else Text(form))
     sentences = []
     if inputs["origin"] and inputs["origin"] != "custom":
         sentences.append(ORIGINS[inputs["origin"]]["description"])
@@ -179,6 +195,20 @@ def design(value: Any) -> dict | None:
             "display_rows": [{"label": label, "value": text} for label, text in describe_rows(inputs)],
             "provenance": {"source": "author_roster", "basis": "authored_narrative", "measured": False,
                            "classification_version": SCHEMA_VERSION}}
+
+
+def design_label(realm: Any) -> Any:
+    """A realm's authored-design government as the message it was composed
+    from, or None: when the realm has no design, or its government's name
+    is no longer the one the design gives it (the author renamed it)."""
+    if not isinstance(realm, Mapping) or not isinstance(realm.get("government"), Mapping):
+        return None
+    try:
+        derived = design(realm["government"])
+    except (TypeError, ValueError):
+        return None
+    label = derived["government_type"] if derived else None
+    return label if label and label == str(realm.get("government_type") or "") else None
 
 
 def describe_rows(value: Any) -> list[tuple[str, str]]:

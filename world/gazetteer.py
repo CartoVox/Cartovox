@@ -363,13 +363,18 @@ def _word(word: Any) -> Any:
     return Text(str(word)) if str(word) in BIOME_NAMES else word
 
 
-def _government(word: Any) -> Any:
+def _government(word: Any, realm: Any = None) -> Any:
     """A realm's government as a message when the generator named it
-    ("Confederacy"), so the reader sees it in their language; an author's
-    own word stays as written."""
+    ("Confederacy") or the realm's authored design composed it ("Temple
+    Council"), so the reader sees it in their language; an author's own
+    word stays as written."""
+    from .government import design_label
     from .lore import government_types
     text = str(word or "")
-    return Text(text) if text in government_types() else text
+    if text in government_types():
+        return Text(text)
+    designed = design_label(realm)
+    return designed if designed is not None and designed == text else text
 
 
 def _with_label(name: Any, label: Any) -> str:
@@ -1054,7 +1059,7 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
 
     for fid, name in realm_names.items():
         lore = world.lore_realm_by_fid.get(str(fid)) or {}
-        pieces = [_government(lore.get("government_type")) or Text("Realm")]
+        pieces = [_government(lore.get("government_type"), lore) or Text("Realm")]
         if lore.get("capital"):
             pieces.append(Text("capital {name}", name=lore["capital"]))
         seat = (lore.get("provenance") or {}).get("seat") or {}
@@ -1294,7 +1299,7 @@ def build_gazetteer_cards(world_dir: str) -> Dict[str, Any]:
         lore = world.lore_realm_by_fid.get(str(fid)) or {}
         facts = []
         if lore.get("government_type"):
-            facts.append(_fact(Text("Government"), _government(lore["government_type"]), DERIVED))
+            facts.append(_fact(Text("Government"), _government(lore["government_type"], lore), DERIVED))
         if lore.get("capital"):
             facts.append(_fact(Text("Capital"), str(lore["capital"]), DERIVED))
         if _num(lore.get("territory_share_pct")) is not None:
@@ -2496,7 +2501,7 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
     facts = [_fact(Text("Realm"), realm_name, DERIVED)]
     related = [{"id": f"realms:{realm_fid}", "name": realm_name, "kind": "realms", "relation": Text("held by")}]
     if lore.get("government_type"):
-        government = [_government(lore["government_type"])]
+        government = [_government(lore["government_type"], lore)]
         if lore.get("government_desc"):
             government.append(str(lore["government_desc"]))
         facts.append(_fact(Text("Government"), Joined(government, " — "), _status_of(lore, "government_desc")))
@@ -3881,7 +3886,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     capital = world.settlements_by_name.get(str(lore.get("capital") or "").casefold())
     lat = seat.get("lat") if seat else (capital["lat"] if capital else None)
     lon = seat.get("lon") if seat else (capital["lon"] if capital else None)
-    subtitle = Joined([bit for bit in (_government(lore.get("government_type")),
+    subtitle = Joined([bit for bit in (_government(lore.get("government_type"), lore),
                                        Text("capital {name}", name=lore["capital"]) if lore.get("capital") else "")
                        if bit], " · ")
     dossier = _base("realms", fid, str(name), subtitle, lat, lon)

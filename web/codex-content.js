@@ -103,8 +103,41 @@ function loreFieldValue(record, field) {
    is said as written. The saved lore keeps the English. */
 function governmentWord(realm) {
   const value = realm?.government_type;
-  if (!value || realm.field_status?.government_type === 'author') return value || '';
+  if (!value) return '';
+  if (realm.field_status?.government_type === 'author') return designedGovernment(realm) || value;
   return uiText(value);
+}
+
+/* A government an authored design named ("Clan and Temple Council"),
+   composed again from its parts in the reader's language as
+   world/government.py design() composes it; '' when the author has since
+   renamed it, so their own word is said as written. */
+const GOVERNMENT_PARTS = {
+  clan_houses: () => uiText('Clan|government-of'), clergy: () => uiText('Temple|government-of'),
+  fishing_guilds: () => uiText('Fishing Guild|government-of'),
+  merchant_guilds: () => uiText('Merchant Guild|government-of'),
+  labor_councils: () => uiText("Workers'|government-of"),
+  coercive_labor: () => uiText('Compulsory Service|government-of'),
+  mage_orders: () => uiText('Mage Order|government-of'), monastic_orders: () => uiText('Monastic|government-of'),
+};
+const GOVERNMENT_FORMS = {hereditary: 'Crown', elected: 'Republic', council: 'Council',
+  priesthood: 'Sacred Stewardship', collective: 'Collective', decentralized: 'Confederacy', autocrat: 'Directorate'};
+
+function designedGovernment(realm) {
+  const inputs = realm.government, made = realm.government_design;
+  const authority = made?.effective_authority, form = GOVERNMENT_FORMS[authority];
+  if (!inputs || !form || made.government_type !== realm.government_type) return '';
+  const pillars = (inputs.pillars || []).filter(key => GOVERNMENT_PARTS[key]);
+  const values = inputs.values || [];
+  let prefix = pillars.map(key => GOVERNMENT_PARTS[key]())
+    .reduce((first, second) => (first ? uiText('{first} and {second}|government', {first, second}) : second), '');
+  if (!prefix) {
+    prefix = values.includes('hive') ? uiText('Shared Mind|government-of')
+      : values.includes('trade') ? uiText('Trading|government-of')
+        : values.includes('faith') && authority !== 'priesthood' ? uiText('Sacred|government-of')
+          : values.includes('collective') ? uiText('Common|government-of') : '';
+  }
+  return prefix ? uiText('{institutions} {form}|government', {institutions: prefix, form: uiText(form)}) : uiText(form);
 }
 
 /* A culture's environment or archetype in the reader's language: the
