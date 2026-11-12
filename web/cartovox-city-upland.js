@@ -12,6 +12,8 @@
  * with their headframes on level ground, each with its spoil heap and a track down to
  * the town; and where the goods are metals, an ore yard at the town's edge with a smelter
  * (iron, copper, tin, lead, zinc) or a stamp mill (silver, gold, quicksilver) beside it.
+ * A town that sells salt has its salt pans: a block of shallow evaporating pans on level
+ * ground, by the sea or a lake where it has one, with the salt house beside them.
  * The workings are drawn from the document as it is (no saved data), as the fields are.
  */
 import * as Det from './cartovox-settlement-math.js';
@@ -108,10 +110,11 @@ export function uplandFlanks(recipe,footprint,water=[]){
 const SMELTED=new Set(['iron','copper','tin','lead','zinc']);
 const STAMPED=new Set(['silver','gold','bullion','mercury']);
 const DUG=new Set(['coal','sulphur','alum','mica','saltpetre','rare_minerals','garnet','amethyst','turquoise','opal','jade','emerald','sapphire','ruby','diamond']);
-/** What of a market's goods (recipe.settlement.goods) is mined: {smelt, stamp, dug}. */
+/** What of a market's goods (recipe.settlement.goods) is won from the ground: {smelt,
+    stamp, dug} mined, and `salt` from its pans. */
 export function minedGoods(goods){
  const list=Array.isArray(goods)?goods.map(String):[];
- return {smelt:list.filter(g=>SMELTED.has(g)),stamp:list.filter(g=>STAMPED.has(g)),dug:list.filter(g=>DUG.has(g))};
+ return {smelt:list.filter(g=>SMELTED.has(g)),stamp:list.filter(g=>STAMPED.has(g)),dug:list.filter(g=>DUG.has(g)),salt:list.includes('salt')};
 }
 
 /* Grade (rise over run) from which a working is an adit driven into the hill, not a shaft. */
@@ -148,18 +151,19 @@ function tongue(p,down,len,w0,w1){
  * The workings round a mining town, or null for a town whose goods are not dug: {sites:
  * [{kind: 'adit'|'shaft', at, spoil (ring), buildings (rings), frame (segments, a
  * headframe's), mouth (segment, an adit's)}], yard ({ring, piles: [x, y, r, ...]}|null),
- * mills ([{kind: 'smelter'|'stamp', ring, chimney?, slag?}]), tracks (polylines), box}.
+ * mills ([{kind: 'smelter'|'stamp', ring, chimney?, slag?}]), pans ({rings, house}|null,
+ * a salt town's), tracks (polylines), box}.
  * `footprint` the town's built outline, `roads` its high roads out (polylines).
  */
 export function mineWorkings(header,field,footprint,roads=[]){
  const s=header?.recipe?.settlement||{},goods=minedGoods(s.goods);
  const kinds=goods.smelt.length+goods.stamp.length+goods.dug.length;
- if(!kinds||!field?.slopeAt)return null;
+ if(!kinds&&!goods.salt||!field?.slopeAt)return null;
  const rings=(footprint||[]).filter(r=>Array.isArray(r)&&r.length>=3);
  if(!rings.length)return null;
  const salt=(header.seed>>>0)^0x3a1b,rnd=seeded(hash32(salt,7));
  const area=rings.reduce((sum,r)=>sum+ringArea(r),0),R=Math.sqrt(area/Math.PI)||200;
- const count=clamp(1+kinds,2,5)+(Number(s.population)>=5000?1:0);
+ const count=kinds?clamp(1+kinds,2,5)+(Number(s.population)>=5000?1:0):0;
  const reach=clamp(.6*R+180,220,520),apart=Math.max(70,reach*.3);
  const edge=segmentsOf(rings,true),roadSegs=segmentsOf(roads.filter(l=>l.length>=2),false);
  const [ex,ey,ew,eh]=header.frame.extent,[fx,fy,fw,fh]=field.extent;
@@ -190,10 +194,10 @@ export function mineWorkings(header,field,footprint,roads=[]){
   if(chosen.some(o=>Math.hypot(o.x-c.x,o.y-c.y)<apart))continue;
   chosen.push(c);
  }
- if(!chosen.length)return null;
+ if(!chosen.length&&!goods.salt)return null;
  // The ore yard at the town's edge nearest the workings, on gentle dry ground.
  let yard=null,yardAt=null;const mills=[];
- if(goods.smelt.length||goods.stamp.length){
+ if((goods.smelt.length||goods.stamp.length)&&chosen.length){
   const mx=chosen.reduce((sum,c)=>sum+c.x,0)/chosen.length,my=chosen.reduce((sum,c)=>sum+c.y,0)/chosen.length;
   const spots=[];
   for(let k=0;k<edge.length;k+=4)for(const t of [0,.5]){
@@ -262,14 +266,61 @@ export function mineWorkings(header,field,footprint,roads=[]){
   const back=[yardAt.c[0]-yardAt.o[0]*11,yardAt.c[1]-yardAt.o[1]*11];
   tracks.push([back,walled?nearestOn(allSegs,back[0],back[1]).at:yardAt.gate]);
  }
- if(!sites.length&&!yard)return null;
+ const pans=goods.salt?saltPans({field,rings,inside,edge,roadSegs,reach,bounds:[x0,y0,x1,y1],salt,taken:[...chosen,...(yardAt?[{x:yardAt.c[0],y:yardAt.c[1]}]:[])]}):null;
+ if(pans){
+  const door=pans.door,near=nearestOn(allSegs,door[0],door[1]);
+  const crosses=q=>{const L=Math.hypot(q[0]-door[0],q[1]-door[1]);for(let t=10;t<L-10;t+=10)if(inside(door[0]+(q[0]-door[0])*t/L,door[1]+(q[1]-door[1])*t/L))return true;return false;};
+  tracks.push(crosses(near.at)?roundTown(rings,door,near.at,field):trackLine(field,door,near.at));
+ }
+ if(!sites.length&&!yard&&!pans)return null;
  let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
  const grow=pts=>{for(const q of pts){bx0=Math.min(bx0,q[0]);by0=Math.min(by0,q[1]);bx1=Math.max(bx1,q[0]);by1=Math.max(by1,q[1]);}};
  for(const site of sites){grow(site.spoil);site.buildings.forEach(grow);}
  if(yard)grow(yard.ring);
  for(const m of mills){grow(m.ring);if(m.slag)grow(m.slag);}
+ if(pans){pans.rings.forEach(grow);grow(pans.house);}
  tracks.forEach(grow);
- return {sites,yard,mills,tracks,box:[bx0-10,by0-10,bx1+10,by1+10]};
+ return {sites,yard,mills,pans,tracks,box:[bx0-10,by0-10,bx1+10,by1+10]};
+}
+
+/* A salt town's pans: a block of 3 by 4 pans (18 by 12 m, 3 m bunds between) on level dry
+   ground in the band round the town, as near standing water (a salt lake's or the sea's
+   shore) as it can be, clear of the town, its roads and its other workings (`taken`).
+   {rings, house, door} or null. */
+function saltPans({field,rings,inside,edge,roadSegs,reach,bounds:[x0,y0,x1,y1],salt,taken}){
+ let cx=0,cy=0,n=0;
+ for(const r of rings)for(const p of r){cx+=p[0];cy+=p[1];n++;}
+ cx/=n;cy/=n;
+ const PAN_W=18,PAN_D=12,GAP=3,COLS=4,ROWS=3,W=COLS*PAN_W+(COLS-1)*GAP,D=ROWS*PAN_D+(ROWS-1)*GAP;
+ const wetWithin=(x,y)=>{for(const r of [30,60,100,150])for(let k=0;k<8;k++)if(field.isWet([x+Math.cos(k*Math.PI/4)*r,y+Math.sin(k*Math.PI/4)*r]))return r;return Infinity;};
+ const STEP=15,found=[];
+ for(let y=Math.ceil(y0/STEP)*STEP;y<=y1;y+=STEP)for(let x=Math.ceil(x0/STEP)*STEP;x<=x1;x+=STEP){
+  if(inside(x,y)||field.isWet([x,y]))continue;
+  const d=nearestOn(edge,x,y).d;
+  if(d<60||d>reach)continue;
+  if(field.slopeAt([x,y])>.04)continue;
+  if(roadSegs.length&&nearestOn(roadSegs,x,y).d<40)continue;
+  if(taken.some(c=>Math.hypot(c.x-x,c.y-y)<110))continue;
+  const w=wetWithin(x,y);
+  found.push({x,y,d,score:(w<Infinity?1.2-w/150:0)-.5*d/reach+.1*(hash32(salt,x,y,5)&0xffff)/65536});
+ }
+ found.sort((a,b)=>b.score-a.score||a.x-b.x||a.y-b.y);
+ for(const c of found.slice(0,200)){
+  // The block's long side faces the town.
+  const l=Math.hypot(c.x-cx,c.y-cy)||1,u=[(c.x-cx)/l,(c.y-cy)/l],v=[-u[1],u[0]];
+  const block=rect([c.x,c.y],v,W,D);
+  if(block.some(p=>inside(p[0],p[1])||field.isWet(p)||p[0]<x0||p[0]>x1||p[1]<y0||p[1]>y1))continue;
+  if(roadSegs.length&&block.some(p=>nearestOn(roadSegs,p[0],p[1]).d<12))continue;
+  const out=[];
+  for(let i=0;i<COLS;i++)for(let j=0;j<ROWS;j++){
+   const along=-W/2+PAN_W/2+i*(PAN_W+GAP),across=-D/2+PAN_D/2+j*(PAN_D+GAP);
+   out.push(rect([c.x+v[0]*along+u[0]*across,c.y+v[1]*along+u[1]*across],v,PAN_W,PAN_D));
+  }
+  // The salt house on the town's side of the pans, where the salt is boiled and stored.
+  const h=[c.x-u[0]*(D/2+9),c.y-u[1]*(D/2+9)];
+  return {rings:out,house:rect(h,v,14,8),door:[h[0]-u[0]*6,h[1]-u[1]*6]};
+ }
+ return null;
 }
 
 /* A track from p to q that would cross the town goes round it instead, a little way out
@@ -318,12 +369,16 @@ export function mineOps(works,style,lod,box){
  }
  const slags=works.mills.filter(m=>m.slag).map(m=>m.slag);
  if(slags.length)ops.push({layer:LAYERS.blocks,kind:'polygons',fill:slag,source:{rings:slags}});
+ if(works.pans){
+  // Brine drying white in its pans, between their earthen bunds.
+  ops.push({layer:LAYERS.blocks,kind:'polygons',fill:mix(style.waterLight,'#ffffff',.55),stroke:style.bank,width:1.2,minPx:.4,source:{rings:works.pans.rings}});
+ }
  if(works.yard){
   ops.push({layer:LAYERS.blocks,kind:'polygons',fill:mix(style.road,style.land,.4),stroke:style.roadEdge,width:.6,minPx:.4,source:{rings:[works.yard.ring]}});
   if(!overview)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:mix('#7d6b58',style.land,.3),source:{points:Float32Array.from(works.yard.piles)}});
  }
  if(overview)return ops;
- const roofs=[...works.sites.flatMap(site=>site.buildings),...works.mills.map(m=>m.ring)];
+ const roofs=[...works.sites.flatMap(site=>site.buildings),...works.mills.map(m=>m.ring),...(works.pans?[works.pans.house]:[])];
  if(roofs.length)ops.push({layer:LAYERS.buildings,kind:'polygons',fill:darker(style.roof,.12),stroke:style.ink,width:.4,minPx:.4,source:{rings:roofs}});
  const frames=works.sites.flatMap(site=>site.frame);
  if(frames.length)ops.push({layer:LAYERS.roofDetail,kind:'lines',stroke:style.ink,width:.5,minPx:.5,source:{segments:Float32Array.from(frames)}});

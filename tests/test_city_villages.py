@@ -397,3 +397,27 @@ out({farming,kinds,trees:land.trees.length,cold:veg.farmingFor({recipe:{settleme
     assert set(result['kinds']) <= {'pasture', 'allotments'} and result['kinds'], result
     assert result['trees'] == 0, result
     assert result['cold'] == 'cold', result
+
+
+def test_a_salt_town_has_its_salt_pans_by_the_water():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const upland=await import('./web/cartovox-city-upland.js');
+const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:53,settlement:{name:'Saltmere',population:2500,temple:true,plaza:true,trade:true,
+ goods:['salt','dates','livestock'],biome:'desert',temperature:27,elevation:-20,roadBearings:[100,280]}},
+ intent:{terrainEdits:[{op:'water',kind:'lake',name:'The Salt Pan',polygon:[[350,-900],[1600,-1000],[1900,-200],[1700,700],[700,900],[380,300]]}]}});
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const foot=g.header.plan.footprint,roads=veg.fieldRoads(g.header,id=>doc.decodeChunk(g.chunks.get(id)));
+const works=upland.mineWorkings(g.header,field,foot,roads);
+const pans=works?.pans?.rings||[];
+const corners=pans.flat();
+const shore=p=>{for(let r=10;r<=200;r+=10)for(let k=0;k<16;k++)if(field.isWet([p[0]+Math.cos(k*Math.PI/8)*r,p[1]+Math.sin(k*Math.PI/8)*r]))return r;return Infinity;};
+out({pans:pans.length,sites:works?.sites.length,dry:corners.every(p=>!field.isWet(p)),out:corners.every(p=>!foot.some(r=>veg.pointInRing(p[0],p[1],r))),
+ shore:Math.min(...corners.map(shore)),tracks:works?.tracks.length});
+""", timeout=300)
+    # A desert town whose market sells salt, by a salt lake, showed no trace of how it
+    # won its salt: its pans lie by the shore now, on dry level ground outside the town,
+    # with their salt house and a track to the town. It digs nothing, so it has no mines.
+    assert result['pans'] == 12 and result['sites'] == 0, result
+    assert result['dry'] and result['out'] and result['shore'] <= 150, result
+    assert result['tracks'] == 1, result
