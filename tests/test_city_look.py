@@ -204,3 +204,27 @@ out({alone:alone.w,merged:merged.w,tall:[alone.h,merged.h],lines:merged.words.ma
     wrapped = [line for line in result['lines'] if line not in ('High roads', 'Streets', 'Buildings')][-4:]
     assert len(wrapped) >= 2 and ' '.join(wrapped).replace(',', '') == 'Wealthy houses Manors Town houses Poor quarter', result
     assert result['inside'], result
+
+
+def test_a_river_too_narrow_for_its_name_is_named_along_its_course():
+    """A river town seen whole (a laptop's window fits a town of 30,000 at about 4.5 m a
+    pixel) had no name on it at all: the river, drawn by its banks, was named only where
+    its name fitted between them, and the quarters' names were wider than their ground.
+    The river's name now runs along its course, and finds a free stretch of it when the
+    map's furniture covers its usual places."""
+    result = run("""
+const labels=await import('./web/cartovox-city-labels.js'),tiles=await import('./web/cartovox-city-tiles.js');
+const g=await city.generateCity(inputFor(30000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const files={terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)};
+const water=placed=>placed.filter(l=>l.kind==='water');
+const view=tiles.loadDocView(g.header,files);
+const whole=water(labels.placeLabels(view,4.5,'plan'));
+// Furniture over the first place the name took: it moves along the river.
+const first=whole[0];
+const box=first?[first.x-200,first.y-200,first.x+200,first.y+200]:[0,0,0,0];
+const moved=water(labels.placeLabels(tiles.loadDocView(g.header,files),4.5,'plan',{avoid:[box]}));
+out({kinds:view.field.water.map(b=>b.kind+':'+!!b.polygon),whole:whole.length,moved:moved.length,
+ clear:moved.every(l=>!labels.labelCovered(l,[box]))});
+""", timeout=300)
+    assert 'river:true' in result['kinds'], result
+    assert result['whole'] >= 1 and result['moved'] >= 1 and result['clear'], result

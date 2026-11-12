@@ -50,6 +50,9 @@
 .city-tool:hover:not(:disabled) { background: var(--bg-hover); }
 .city-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--bg-active); color: var(--accent-hi); }
 .city-builder kbd { font-family: var(--mono); font-size: var(--text-2xs); color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--space-1); }
+/* The map's own strip (style, key, export) docks here, above the map: over it, it hid
+   the top of the city and left no room for its names on a laptop. */
+.city-map-bar { display: contents; }
 .city-scale { margin-left: auto; color: var(--ink-2); font-family: var(--mono); font-size: var(--text-xs); }
 .city-tool-options { display: grid; gap: var(--space-2); }
 

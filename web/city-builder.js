@@ -73,7 +73,7 @@ const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('s
  tongue:null,families:[]};
 let engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
-const view=new CityView(node('city-view'),{pool:tiles});
+const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
 const history=new CityHistory({onChange:()=>{renderHistory();controls();}});
 const editor=new CityEditor({history,runner:poolRunner(engine),generate:generateCity});
 editor.onProgress=({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));};

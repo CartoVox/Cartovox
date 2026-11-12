@@ -72,9 +72,12 @@ function ensureStyles(){
 }
 
 export class CityView extends EventTarget{
- constructor(host,{pool,style='plan',maxTiles=MAX_TILES,tools=true}={}){
+ constructor(host,{pool,style='plan',maxTiles=MAX_TILES,tools=true,toolsHost=null}={}){
   super();
-  this.host=host;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=maxTiles;
+  this.host=host;
+  // Where the strip of map tools goes: over the map (its top right) unless a page gives
+  // it a place of its own beside the map, where it covers none of the city.
+  this.toolsHost=toolsHost;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=maxTiles;
   this.generation=0;
   this.canvas=document.createElement('canvas');
   this.canvas.className='city-view-canvas';
@@ -366,10 +369,11 @@ export class CityView extends EventTarget{
   c.clearRect(0,0,W,H);
   if(!this.header)return;
   const dpr=this.dpr,f=this.furniture;
-  // The strip of tools sits in the top right; the compass stays clear of it.
-  const bar=this.toolbar,clear=bar&&bar.offsetWidth?{x:bar.offsetLeft*dpr,bottom:(bar.offsetTop+bar.offsetHeight)*dpr}:null;
+  // A strip of tools over the map sits in its top right; the compass stays clear of it.
+  const bar=this.toolbar,over=bar&&bar.parentNode===this.host&&bar.offsetWidth;
+  const clear=over?{x:bar.offsetLeft*dpr,bottom:(bar.offsetTop+bar.offsetHeight)*dpr}:null;
   const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),clear},this.style,W,H,this.mpp/dpr);
-  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true,border:false}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,(this.toolbar?.offsetHeight||0)*dpr)));
+  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true,border:false}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,over?bar.offsetHeight*dpr:0)));
   // The tools strip is furniture too: no name runs under it.
   const boxes=furnitureBoxes(ops);
   if(clear)boxes.push([clear.x,0,W,clear.bottom]);
@@ -508,7 +512,8 @@ export class CityView extends EventTarget{
   bar.append(label,season,sun,key,places,tilt,exp);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
-  this.host.append(bar);
+  if(this.toolsHost){bar.classList.add('is-docked');this.toolsHost.append(bar);}
+  else this.host.append(bar);
   this.toolbar=bar;this.styleSelect=select;this.keyToggle=key;
   this._showStyle();
  }

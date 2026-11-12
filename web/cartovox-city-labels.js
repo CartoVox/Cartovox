@@ -242,6 +242,37 @@ function principalAngle(ring){
  return .5*Math.atan2(2*xy,xx-yy);
 }
 
+/* A long water polygon's course (a river drawn by its banks): the middle of its channel
+   at stations along its principal axis, each station's channel the one nearest the last.
+   Null when the polygon is not much longer than it is wide. */
+function courseOf(ring,angle){
+ const ux=Math.cos(angle),uy=Math.sin(angle),along=p=>p[0]*ux+p[1]*uy,across=p=>p[1]*ux-p[0]*uy;
+ let lo=Infinity,hi=-Infinity;
+ for(const p of ring){const d=along(p);if(d<lo)lo=d;if(d>hi)hi=d;}
+ const stations=32,course=[];
+ let last=null,widest=0;
+ for(let k=0;k<=stations;k++){
+  const s=lo+(hi-lo)*(.02+.96*k/stations),cuts=[];
+  for(let i=0;i<ring.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length],da=along(a)-s,db=along(b)-s;
+   if((da<0)===(db<0)||da===db)continue;
+   const f=da/(da-db);
+   cuts.push(across(a)+(across(b)-across(a))*f);
+  }
+  cuts.sort((x,y)=>x-y);
+  let best=null;
+  for(let i=0;i+1<cuts.length;i+=2){
+   const mid=(cuts[i]+cuts[i+1])/2,width=cuts[i+1]-cuts[i];
+   const score=last===null?-width:Math.abs(mid-last);
+   if(!best||score<best.score)best={mid,width,score};
+  }
+  if(!best)continue;
+  last=best.mid;widest=Math.max(widest,best.width);
+  course.push([s*ux-best.mid*uy,s*uy+best.mid*ux]);
+ }
+ return course.length>=2&&hi-lo>widest*4?course:null;
+}
+
 /* Quarters: neighbouring blocks of one ward, clustered, in frame metres. A town planned
    whole is labelled by these, and city-names.js asks the world to name them. */
 /* The trades' own grounds are its workshop quarter's, with its craft rows: the guild
@@ -348,14 +379,32 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   const text=nameOf(body.id,body.name||placeholderName('water',body.id,body.kind));
   if(!want('water',text,type.water))continue;
   if(body.polygon){
-   const inner=innerPoint(body.polygon,frame);
-   if(!inner)continue;
-   const big=inner.depth>120,angle=principalAngle(body.polygon);
-   // How far the water runs along its own length, for a long river or a canal.
-   let lo=Infinity,hi=-Infinity;
-   for(const p of body.polygon){const d=(p[0]-inner.at[0])*Math.cos(angle)+(p[1]-inner.at[1])*Math.sin(angle);if(d<lo)lo=d;if(d>hi)hi=d;}
-   const label=make('water',text,type.water,inner.at[0],inner.at[1],big?0:upright(angle),big?1.35:1);
-   if(big||label.width<inner.depth*2.6||(label.size<inner.depth*2.2&&label.width<(hi-lo)*.5))tryPlace(label);
+   const inner=innerPoint(body.polygon,frame),angle=principalAngle(body.polygon);
+   const label=make('water',text,type.water,inner?.at[0]??0,inner?.at[1]??0,upright(angle));
+   if(inner){
+    const big=inner.depth>120;
+    // How far the water runs along its own length, for a long river or a canal.
+    let lo=Infinity,hi=-Infinity;
+    for(const p of body.polygon){const d=(p[0]-inner.at[0])*Math.cos(angle)+(p[1]-inner.at[1])*Math.sin(angle);if(d<lo)lo=d;if(d>hi)hi=d;}
+    const within=make('water',text,type.water,inner.at[0],inner.at[1],big?0:upright(angle),big?1.35:1);
+    const fits=big||within.width<inner.depth*2.6||(within.size<inner.depth*2.2&&within.width<(hi-lo)*.5);
+    if(fits&&tryPlace(within))continue;
+   }
+   if(body.kind==='river'||body.kind==='canal'){
+    // Too narrow for its name between its banks (a whole town in view), or its widest
+    // reach taken: the name runs along its course, as a river drawn by its centreline's
+    // does. A river town seen whole in a laptop's window had no name on it at all.
+    if(!art.courses)art.courses=new Map();
+    if(!art.courses.has(body.id))art.courses.set(body.id,courseOf(body.polygon,angle));
+    const course=art.courses.get(body.id);
+    if(!course)continue;
+    const need=label.width*1.1,bend=type.water.size*mpp*.8,along=spot=>tryPlace(make('water',text,type.water,spot.x,spot.y,spot.angle));
+    let named=false;
+    for(const spot of lineSpots(course,need,bend,900*mpp))named=along(spot)||named;
+    // None of its usual places free (the furniture over them, or off the sheet): the
+    // first free stretch of its course, looked for a name's length at a time.
+    if(!named)for(const spot of lineSpots(course,need,bend,need*1.5))if(along(spot))break;
+   }
   }else if(body.centreline){
    for(const spot of lineSpots(body.centreline,measureEm(text,type.water)*type.water.size*mpp*1.1,type.water.size*mpp*.8,900*mpp))tryPlace(make('water',text,type.water,spot.x,spot.y,spot.angle));
   }
