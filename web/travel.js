@@ -589,7 +589,12 @@
         if (!response.ok) throw new Error(say(data.i18n?.error, data.error) || t('The road could not be rolled'));
         if (version !== roadVersion || state.travelResult !== result || state.activeWorldId !== worldId) return;
         state.travelRoad = { route: result, data, rerolls };
+        // Roll again redraws its own day: the focus stays on that day's button.
+        const held = doc.activeElement?.dataset?.travelRoadReroll;
         renderRoad(data);
+        if (held !== undefined && (!doc.activeElement || doc.activeElement === doc.body)) {
+          roadNode(`[data-travel-road-reroll="${Number(held)}"]`)?.focus?.();
+        }
       } catch (error) {
         if (version === roadVersion && note) note.textContent = error.message;
       }
@@ -616,7 +621,7 @@
         slot.innerHTML = `<div class="travel-road-roll${met ? ' is-hit' : ''}">
             <span class="travel-road-chance">${escapeHtml(t('Encounter chance {chance} in 100', { chance: row.chance }))}</span>
             <span>${escapeHtml(say(row.i18n?.verdict, row.verdict))}</span>${weather}${met}
-            <button type="button" class="btn btn-ghost btn-sm" data-travel-road-reroll="${Number(row.day)}" title="${escapeHtml(t('Roll these days again; the other days keep their rolls'))}">${escapeHtml(t('Roll again'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-travel-road-reroll="${Number(row.day)}" aria-describedby="travel-journal-day-${Number(row.day)}" title="${escapeHtml(t('Roll these days again; the other days keep their rolls'))}">${escapeHtml(t('Roll again'))}</button>
           </div>`;
       }
     }
@@ -1090,18 +1095,21 @@
       }));
     }
 
+    let stopSerial = 0;
     function stopRow(stop) {
       const places = state.travelCatalog?.places || [];
+      // Each Remove is described by its own stop's place, the select's choice.
+      const placeId = `travel-stop-place-${++stopSerial}`;
       const modes = state.travelCatalog?.modes || [];
       const place = places.map(row => `<option value="${escapeHtml(row.id)}" ${row.id === stop.id ? 'selected' : ''}>${escapeHtml(row.name)}</option>`).join('');
       const mode = modes.map(row => `<option value="${escapeHtml(row.id)}" ${row.id === stop.mode ? 'selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('');
       return `<li class="travel-stop" data-travel-stop>
-          <label class="travel-field"><span data-i18n="Stop">Stop</span><select data-travel-stop-place>${place}</select></label>
+          <label class="travel-field"><span data-i18n="Stop">Stop</span><select id="${placeId}" data-travel-stop-place>${place}</select></label>
           <div class="travel-pair">
             <label class="travel-field"><span data-i18n="Getting there">Getting there</span><select data-travel-stop-mode>${mode}</select></label>
             <label class="travel-field"><span data-i18n="Rest days">Rest days</span><input type="number" min="0" max="60" step="1" value="${Number(stop.rest_days) || 0}" data-travel-stop-rest></label>
           </div>
-          <button type="button" class="text-btn" data-travel-stop-remove aria-label="${escapeHtml(t('Remove this stop'))}">${escapeHtml(t('Remove'))}</button>
+          <button type="button" class="text-btn" data-travel-stop-remove aria-label="${escapeHtml(t('Remove this stop'))}" aria-describedby="${placeId}">${escapeHtml(t('Remove'))}</button>
         </li>`;
     }
 
@@ -1115,6 +1123,9 @@
       if (el.itinerary) el.itinerary.open = true;
       if (el.addStop) el.addStop.disabled = el.stops.children.length >= 6;
       refreshTravelModes();
+      // The new stop's place is the next thing to choose (and Add is
+      // disabled under the focus once the sixth is in).
+      el.stops.lastElementChild?.querySelector?.('[data-travel-stop-place]')?.focus?.();
     }
 
     function clearStops() {
@@ -1771,7 +1782,7 @@
           <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
           ${roadToolsMarkup()}
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day${row.rest ? ' is-rest' : ''}" data-travel-journal-day="${Number(row.day)}" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}${Number.isInteger(row.leg) && colours[row.leg] ? ` style="--travel-leg-colour:${escapeHtml(colours[row.leg])}"` : ''}>
-            <strong>${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
+            <strong id="travel-journal-day-${Number(row.day)}">${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
             <div class="travel-road-slot" data-travel-road-slot></div></li>`).join('')}</ol>
         </div>`;
     }
@@ -1822,7 +1833,7 @@
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section travel-itinerary-legs" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
           <span class="eyebrow" data-i18n="Legs of the journey">Legs of the journey</span>
-          <div class="society-table"><table><tbody>${legRows}</tbody></table></div>
+          <div class="society-table"><table><caption class="sr-only" data-i18n="Legs of the journey">Legs of the journey</caption><tbody>${legRows}</tbody></table></div>
           <button type="button" class="btn btn-ghost btn-sm" data-travel-itinerary-md data-i18n="Download the itinerary (Markdown)">Download the itinerary (Markdown)</button>
         </section>
         ${journalMarkup(result.journal)}`;
@@ -2104,9 +2115,13 @@
       stops: event => {
         const remove = event.target?.closest?.('[data-travel-stop-remove]');
         if (remove && event.type === 'click') {
-          remove.closest('[data-travel-stop]')?.remove();
+          const row = remove.closest('[data-travel-stop]');
+          // The focus goes to the next stop's Remove, else the one before, else Add.
+          const after = row?.nextElementSibling || row?.previousElementSibling;
+          row?.remove();
           const el = travelElements();
           if (el.addStop) el.addStop.disabled = false;
+          (after?.querySelector?.('[data-travel-stop-remove]') || el.addStop)?.focus?.();
         }
         refreshTravelModes();
       },
