@@ -38,6 +38,9 @@ KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay', '
 STREET_WORDS = {
     'high': ('Road', 'Way', 'High Street'),
     'avenue': ('Avenue', 'Way', 'Parade'),
+    # A town's or a quarter's own main street: the street its market and inns stand on,
+    # not a city's avenue.
+    'main': ('Street', 'High Street', 'Market Street', 'Gate'),
     'street': ('Street', 'Row', 'Street', 'Walk'),
     'lane': ('Lane', 'Close', 'Wynd'),
     'alley': ('Alley', 'Passage', 'Wynd', 'Close'),

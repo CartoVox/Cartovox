@@ -40,3 +40,24 @@ out(rows);
         ranks = [cls for cls in ORDER if cls in seen]
         for lower, upper in zip(ranks, ranks[1:]):
             assert seen[lower]['max'] <= seen[upper]['min'] + 1e-6 or (lower, upper) == ('main', 'royal'), (name, lower, upper, seen)
+
+
+def test_a_towns_main_street_is_named_as_a_street_and_a_citys_avenue_as_an_avenue():
+    """A market town's main street was named an Avenue (Delta V16 walk): an avenue is the
+    city's own network's; a town's or a quarter's main street goes by street words."""
+    from world.city_names import STREET_WORDS
+    rows = run("""
+const names=await import('./web/city-names.js');
+const rows={};
+for(const [name,population] of [['town',3000],['city',60000]]){
+ const g=await city.generateCity({version:1,recipe:recipeFor(population,{seed:5})});
+ const view={header:g.header,chunks:g.chunks,terrainFiles:{water:{bodies:[]}}};
+ const classes={};
+ for(const row of names.namedFeatures(view))if(row.kind==='street'){const k=row.id.split(':')[0]==='arterials'?'network':'district';(classes[k]||(classes[k]=new Set())).add(row.class);}
+ rows[name]=Object.fromEntries(Object.entries(classes).map(([k,v])=>[k,[...v].sort()]));
+}
+out(rows);
+""", timeout=300)
+    assert 'avenue' not in rows['town']['district'] and 'main' in rows['town']['district'], rows
+    assert 'avenue' not in rows['city']['district'] and 'avenue' in rows['city'].get('network', []), rows
+    assert 'Avenue' not in STREET_WORDS['main'] and 'High Street' in STREET_WORDS['main']

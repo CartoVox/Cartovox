@@ -20,8 +20,12 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 /** The most features one request names (world/city_names.py MAX_FEATURES). */
 export const NAMES_PER_REQUEST=20000;
 
-/* The chunk's street classes in the names endpoint's words (its STREET_WORDS). */
-const STREET_CLASS={royal:'high',main:'avenue',town:'street',local:'lane',alley:'alley'};
+/* The chunk's street classes in the names endpoint's words (its STREET_WORDS). A main
+   street is an avenue only on the city's own network of high roads: in a town or a
+   quarter it is the street its market stands on (a market town of 3,000 had its high
+   street named an Avenue). */
+const STREET_CLASS={royal:'high',main:'main',town:'street',local:'lane',alley:'alley'};
+const NETWORK_CLASS={...STREET_CLASS,main:'avenue'};
 const words=type=>String(type||'').replace(/_/g,' ');
 
 /**
@@ -44,9 +48,9 @@ export function namedFeatures(doc,{districts=null}={}){
   // A churchyard is named as one, not as a city's burial ground.
   if(d.type!=='network'&&d.type!=='castle')out.push({id:d.id,kind:'district',type:words(d.place==='churchyard'?'churchyard':d.type)});
   if(byQuarter)for(const q of quarters({chunk}))out.push({id:q.id,kind:'district',type:words(q.ward)});
-  const streets=chunk.streets,classes=chunk.enums['streets.class']||[];
+  const streets=chunk.streets,classes=chunk.enums['streets.class']||[],ranks=d.type==='network'?NETWORK_CLASS:STREET_CLASS;
   for(let i=0;i<streets.count;i++){
-   const row={id:featureId(d.id,'streets',streets.serial[i]),kind:'street',class:STREET_CLASS[classes[streets.class[i]]]||'street'};
+   const row={id:featureId(d.id,'streets',streets.serial[i]),kind:'street',class:ranks[classes[streets.class[i]]]||'street'};
    if(streets.flags[i]&1)row.stepped=true;
    out.push(row);
   }
