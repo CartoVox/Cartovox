@@ -78,11 +78,11 @@ COST: Dict[str, Any] = {
 #: so this seed always produces the same planet with the same name -- the world
 #: is named by the simulation, exactly like every other project, and this is
 #: only how the Create screen refers to it before one exists. It said
-#: "Eldrebrenn" until Delta V5 and "Ljosmearh" until the Delta V9 generator
-#: (epoch 61), each time long after the generator had changed what
-#: the seed is called; tools/build_tour_why.py now checks it against the world
-#: it bakes the welcome's first panel from.
-NAME = "Beinnorn"
+#: "Eldrebrenn" until Delta V5, "Ljosmearh" until the Delta V9 generator
+#: (epoch 61) and "Beinnorn" until Delta V16, each time long after the
+#: generator had changed what the seed is called; tools/build_tour_why.py
+#: checks it against the world it bakes the welcome's first panel from.
+NAME = "Bjornowold"
 
 
 def _is_example(world_dir: str) -> bool:

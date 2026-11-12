@@ -469,8 +469,9 @@ def test_the_readings_are_baked_small_and_beside_their_plate():
 
 def test_every_reading_is_the_inspectors_own_words():
     """world.climate_explain._summarise wrote these; nothing is hand copy."""
-    from world.climate_explain import _NOTES
-    causes = {name.capitalize() for name in _NOTES}
+    from world.climate_explain import _NOTES, _cause
+    # The inspector's words for its causes ("Sea the wind crossed").
+    causes = {str(_cause(name)).capitalize() for name in _NOTES}
     for cell in (cell for cell in WHY["cells"] if cell):
         assert re.fullmatch(
             r"Annual rainfall is -?\d+ mm, against -?\d+ mm for this latitude\.",

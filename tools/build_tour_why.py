@@ -12,9 +12,9 @@ rainfall, and the inspector's "Why is the climate here?" section
 that module's own sentences.
 
 It is baked, not computed live, so the first thing a newcomer sees has no
-wait and needs no world in their library: a 960x840 biome-map crop the app's own
-renderer drew (`world.upsample.render_scaled_source`, 4x) and a small JSON of
-readings beside it. The world is the generated example
+wait and needs no world in their library: a 960x840 crop of the biome map as
+the World map draws it (`world.map_tiles`: smooth class edges, relief shading,
+traced coasts and rivers) and a small JSON of readings beside it. The world is the generated example
 (`world.example_world.RECIPE`), the same one the welcome's last panel offers
 to build, so what the reader questioned on panel one is what they can open.
 
@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -48,13 +48,18 @@ from world import climate_explain, example_world  # noqa: E402
 from world.cell_inspector import inspect_world_cell  # noqa: E402
 from world.cell_scope import cell_scope  # noqa: E402
 from world.climate_lab import moisture_path  # noqa: E402
-from world.upsample import render_scaled_source  # noqa: E402
+from world import map_tiles  # noqa: E402
 
 OUT = ROOT / "web" / "tour"
 WIDTH, HEIGHT = 960, 840          # the welcome's plate: 8:7, twice its 420px frame
 COLUMNS, ROWS = 24, 21            # sample blocks across the crop, also 8:7
-SCALE = 4                         # the renderer's finest drawing of the same cells
 VIEW = "biomes"                   # deserts read as deserts, forests as forests
+FRAME_CSS_PX = 420                # the plate's width on the welcome card
+#: The window is drawn at least this many times the plate's width before it
+#: is reduced, so the biome edges, coasts and rivers arrive anti-aliased.
+SUPERSAMPLE = 1.8
+#: Ink is stroked this many times finer than the plate, then reduced.
+INK_SUPERSAMPLE = 3
 SCHEMA_VERSION = 1
 
 
@@ -94,6 +99,109 @@ def choose_window(fields: dict) -> tuple[int, int, int, int]:
             if score > best:
                 best, chosen = score, (top, left, window_h, window_w)
     return chosen
+
+
+def _points(d: str) -> list:
+    """A tile path's "Mx,y Lx,y ..." as (x, y) pairs (map_tiles._path)."""
+    return [tuple(float(value) for value in step[1:].split(","))
+            for step in d.split()]
+
+
+def _level(window_w: int, columns: int, pixels: float) -> int:
+    """The first tile level that draws the window at least `pixels` wide."""
+    level = 0
+    while (level < map_tiles.MAX_LEVEL and window_w * 2 ** (level + 1)
+           * map_tiles.TILE_SIZE / columns < pixels):
+        level += 1
+    return level
+
+
+def _tiles(window, columns: int, level: int):
+    """The tiles under the window at `level`, and the window in its pixels."""
+    top, left, window_h, window_w = window
+    size = map_tiles.TILE_SIZE
+    scale = 2 ** (level + 1) * size / columns
+    box = (left * scale, top * scale,
+           (left + window_w) * scale, (top + window_h) * scale)
+    tiles = [(tx, ty)
+             for ty in range(int(box[1] // size), int(math.ceil(box[3] / size)))
+             for tx in range(int(box[0] // size), int(math.ceil(box[2] / size)))]
+    return tiles, box
+
+
+def draw_plate(world_dir: str, window, shape) -> Image.Image:
+    """The window as the World map draws it, at the plate's size.
+
+    The interactive map's tiles (world/map_tiles.py) are the app's sharpest
+    drawing of the biomes: class edges smoothed between cell centres, relief
+    shading, a coast traced from a smoothed land sign. They are drawn here
+    finer than the plate and reduced, so every edge arrives anti-aliased.
+    Their coast, lake and river ink is vector, which the map strokes in the
+    browser (web/map-tiles.js). It is taken from the level the map would
+    show the plate at on a Retina screen, so the rivers are the ones chosen
+    for that size, and stroked as the map strokes them: rivers cased in
+    the same dark line, widths in screen pixels at the plate's 420px.
+    """
+    columns = shape[1]
+    size = map_tiles.TILE_SIZE
+    level = _level(window[3], columns, WIDTH * SUPERSAMPLE)
+    tiles, box = _tiles(window, columns, level)
+    origin = (min(tx for tx, _ in tiles) * size, min(ty for _, ty in tiles) * size)
+    canvas = Image.new("RGB", (
+        max(tx for tx, _ in tiles) * size + size - origin[0],
+        max(ty for _, ty in tiles) * size + size - origin[1]))
+    for tx, ty in tiles:
+        picture = map_tiles.render_tile(world_dir, VIEW, level, tx, ty)
+        with Image.open(picture) as tile:
+            bleed = (tile.width - size) // 2
+            canvas.paste(tile.convert("RGB").crop(
+                (bleed, bleed, bleed + size, bleed + size)),
+                (tx * size - origin[0], ty * size - origin[1]))
+    plate = canvas.resize((WIDTH, HEIGHT), Image.LANCZOS, box=(
+        box[0] - origin[0], box[1] - origin[1], box[2] - origin[0], box[3] - origin[1]))
+
+    # Each kind of ink is one mask over the whole plate, so a river's casing
+    # is laid under every river's core and confluences do not cut one
+    # another, and a line two tiles both carry past their seam is inked once.
+    level = _level(window[3], columns, FRAME_CSS_PX * 2)
+    tiles, box = _tiles(window, columns, level)
+    fine = (WIDTH * INK_SUPERSAMPLE, HEIGHT * INK_SUPERSAMPLE)
+    to_plate = fine[0] / (box[2] - box[0])
+    css_px = fine[0] / FRAME_CSS_PX
+    masks: dict = {}
+    for tx, ty in tiles:
+        ink = json.loads(map_tiles.render_tile(
+            world_dir, VIEW, level, tx, ty, geography=True).read_text())
+        paths = ink.get("paths") or []
+        rivers = [path for path in paths if path["kind"] == "rivers"]
+        layers = [(path, False) for path in paths if path["kind"] != "rivers"]
+        layers += [(path, True) for path in rivers] + [(path, False) for path in rivers]
+        for path, casing in layers:
+            colour = "#244354" if casing else path["colour"]
+            opacity = 0.65 if casing else float(path.get("opacity", 1) or 1)
+            width = min(4.0, max(0.35, float(path.get("width") or 0.7))
+                        + (0.65 if casing else 0.0))
+            # Drawn in stages: coasts and lakes, casings, river cores.
+            stage = 0 if path["kind"] != "rivers" else 1 if casing else 2
+            key = stage, colour, opacity
+            if key not in masks:
+                masks[key] = Image.new("L", fine)
+            points = [((tx * size + x - box[0]) * to_plate,
+                       (ty * size + y - box[1]) * to_plate)
+                      for x, y in _points(path["d"])]
+            stroke = max(1, round(width * css_px))
+            pen = ImageDraw.Draw(masks[key])
+            pen.line(points, fill=255, width=stroke, joint="curve")
+            # Round caps, as the map's strokes have.
+            for x, y in (points[0], points[-1]):
+                pen.ellipse((x - stroke / 2, y - stroke / 2,
+                             x + stroke / 2, y + stroke / 2), fill=255)
+    for (_stage, colour, opacity), mask in sorted(masks.items(), key=lambda item: item[0][0]):
+        alpha = mask.resize(plate.size, Image.BOX)
+        if opacity < 1:
+            alpha = alpha.point(lambda value: round(value * opacity))
+        plate.paste(Image.new("RGB", plate.size, colour), (0, 0), alpha)
+    return plate
 
 
 def _cell_centre(row: int, col: int, shape) -> tuple[float, float]:
@@ -229,15 +337,11 @@ def main(argv=None) -> int:
     window = choose_window(fields)
     top, left, window_h, window_w = window
 
-    sheet = Image.open(render_scaled_source(world_dir, VIEW, SCALE))
-    factor = sheet.width / shape[1]
-    crop = sheet.convert("RGB").crop((
-        round(left * factor), round(top * factor),
-        round((left + window_w) * factor), round((top + window_h) * factor)))
-    crop = crop.resize((WIDTH, HEIGHT), Image.LANCZOS)
+    crop = draw_plate(world_dir, window, shape)
     OUT.mkdir(parents=True, exist_ok=True)
     plate = OUT / "why.webp"
-    crop.save(plate, "WEBP", quality=70, method=6)
+    # Quality 80: at 70 the thin river cores smeared into their casing.
+    crop.save(plate, "WEBP", quality=80, method=6)
 
     climate_explain.cached_model(world_dir)
     samples = _sample_cells(fields["land"].astype(bool), window)
@@ -259,6 +363,10 @@ def main(argv=None) -> int:
             cell[{"koppen": "k", "biome": "b", "region": "g"}[key]] = names.index(value)
         for key in ("lat", "lon", "named_mm"):
             cell.pop(key)
+        # The panel says two lines (web/first-run-tour.js whyLines): the
+        # rainfall against its latitude's and the strongest cause. The
+        # weaker causes and the unexplained rest were shipped unread.
+        cell["lines"] = cell["lines"][:2]
         said = cell.pop("said")
         if said:
             for place in (0, 2):
