@@ -100,7 +100,8 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = (lore_templates.library(world_dir) if action == 'templates' else
                       lore_templates.change(world_dir, body.get('revision'),
                           operation=body.get('operation', 'save'), identifier=body.get('template'),
-                          name=body.get('name'), category=body.get('category'), text=body.get('text')))
+                          name=body.get('name'), category=body.get('category'), text=body.get('text'),
+                          fields=body.get('fields')))
         elif action in ('set-preview', 'set-make', 'several-preview', 'several-make'):
             # A lore set or a list of names made into pages (world/lore_starters.py),
             # previewed first; a make from a stale preview is a Conflict (409).

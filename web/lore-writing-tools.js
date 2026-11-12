@@ -10,7 +10,10 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
-  function templates({document: doc, text, category, changed, api, active}) {
+  /* `fields` gives the names in the entry's infobox now, saved with a
+     template as its own kind fields; `useFields` puts a template's into the
+     infobox, as a built-in kind's are. */
+  function templates({document: doc, text, category, changed, api, active, fields = null, useFields = null}) {
     const el = (tag, label, attrs = {}) => {
       const node = doc.createElement(tag);
       if (label != null) node.textContent = label;
@@ -73,6 +76,7 @@
       text.value = `${text.value}${text.value.trim() ? '\n\n' : ''}${row.text}`;
       category.value = row.category;
       changed();
+      useFields?.(row.category, row.fields || []);
       status.textContent = t('{name} prompts added to the draft. Save the entry when ready.', {name: row.name});
       text.focus();
     });
@@ -82,7 +86,8 @@
         return;
       }
       run({action: 'template-change', revision: data?.revision, name: name.value,
-           category: category.value, text: text.value}, 'Template saved in this world’s Compendium.');
+           category: category.value, text: text.value, ...(fields ? {fields: fields()} : {})},
+          'Template saved in this world’s Compendium.');
     });
     remove.addEventListener('click', () => { confirm.hidden = false; });
     confirm.addEventListener('click', () => run({action: 'template-change', revision: data?.revision,

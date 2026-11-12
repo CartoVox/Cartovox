@@ -61,6 +61,32 @@ def kind_fields(category):
     return list(KIND_FIELDS.get(str(category or ""), ()))
 
 
+#: How many infobox fields an author's own template may name, and how long each name is.
+MAX_TEMPLATE_FIELDS = 24
+MAX_FIELD_NAME = 60
+
+
+def clean_template_fields(value):
+    """The infobox fields an author's template is written with: names in
+    their order, each once, as ``kind_fields`` gives a built-in kind's."""
+    if value is None:
+        return []
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("A template's fields are a list of names")
+    out, seen = [], set()
+    for raw in value:
+        name = re.sub(r"\s+", " ", str(raw or "")).strip()
+        if not name or name.casefold() in seen or name.casefold() in ("tags", "tag"):
+            continue
+        if len(name) > MAX_FIELD_NAME or any(ord(char) < 32 for char in name):
+            raise ValueError(f"A field name is at most {MAX_FIELD_NAME} characters")
+        seen.add(name.casefold())
+        out.append(name)
+    if len(out) > MAX_TEMPLATE_FIELDS:
+        raise ValueError(f"A template names at most {MAX_TEMPLATE_FIELDS} fields")
+    return out
+
+
 def _values(name, category, text):
     from .lore_scope import CATEGORY_LABELS
     if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 120
@@ -91,9 +117,13 @@ def library(root):
             if metadata.get("cartovox_template") != "1":
                 raise ValueError("Unsupported template format")
             name, category, text = _values(json.loads(metadata["title"]), metadata["category"], text)
+            # The infobox it is written with; a template saved before it could
+            # name one has its kind's.
+            fields = (clean_template_fields(json.loads(metadata["fields"])) if "fields" in metadata
+                      else kind_fields(category))
         except (ValueError, KeyError) as error:
             raise ValueError(f"Template {path.name} is damaged; keep the file and repair it in the vault") from error
-        rows.append(dict(id=path.stem, name=name, category=category, text=text, custom=True))
+        rows.append(dict(id=path.stem, name=name, category=category, text=text, fields=fields, custom=True))
         hashes.append((path.name, hashlib.sha256(raw.encode()).hexdigest()))
     revision = hashlib.sha256(json.dumps(hashes).encode()).hexdigest()
     defaults = [dict(id=f"builtin-{category}", name=name, category=category,
@@ -103,7 +133,8 @@ def library(root):
 
 
 @synchronized
-def change(root, revision, *, operation="save", identifier=None, name=None, category=None, text=None):
+def change(root, revision, *, operation="save", identifier=None, name=None, category=None, text=None,
+           fields=None):
     current = library(root)
     if revision != current["revision"]:
         raise Conflict("Templates changed elsewhere; reopen Templates before saving")
@@ -117,12 +148,14 @@ def change(root, revision, *, operation="save", identifier=None, name=None, cate
         path.unlink()
     elif operation == "save":
         name, category, text = _values(name, category, text)
+        fields = clean_template_fields(fields) if fields is not None else kind_fields(category)
         if len(current["templates"]) - len(BUILTINS) >= MAX_TEMPLATES:
             raise ValueError("Remove a saved template before adding another (32 maximum)")
         identifier = f"cartovox-template-{uuid.uuid4().hex}"
         folder.mkdir(parents=True, exist_ok=True)
         path = safe_folder(root, f"{FOLDER}/{identifier}.md")
-        raw = f"---\ncartovox_template: 1\ntitle: {json.dumps(name, ensure_ascii=False)}\ncategory: {category}\n---\n\n{text}"
+        raw = (f"---\ncartovox_template: 1\ntitle: {json.dumps(name, ensure_ascii=False)}\ncategory: {category}\n"
+               f"fields: {json.dumps(fields, ensure_ascii=False)}\n---\n\n{text}")
         descriptor, temporary = tempfile.mkstemp(prefix=".template-", dir=folder)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:

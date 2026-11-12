@@ -39,6 +39,18 @@ def test_templates_are_authored_pages_carried_through_regeneration_and_vault_ret
     assert "scope" not in templates.library(world)["templates"][-1]
 
 
+def test_an_authors_template_names_its_own_infobox_fields(tmp_path):
+    saved = save(tmp_path, fields=["Leader", " Seat ", "leader", "Tags", "Toll on the road"])
+    [mine] = [row for row in saved["templates"] if row["custom"]]
+    # In order, each once; the tags are a page's tags, never a field.
+    assert mine["fields"] == ["Leader", "Seat", "Toll on the road"]
+    # Saved without naming any, it is written with its kind's, as a built-in is.
+    plain = templates.change(tmp_path, saved["revision"], name="Plain", category="faction", text="## Aims\n")
+    assert [row for row in plain["templates"] if row["name"] == "Plain"][0]["fields"] == templates.kind_fields("faction")
+    with pytest.raises(ValueError, match="list of names"):
+        save(tmp_path, fields="Leader")
+
+
 def test_stale_save_and_delete_preserve_newer_templates(tmp_path):
     revision = templates.library(tmp_path)["revision"]
     saved = save(tmp_path)

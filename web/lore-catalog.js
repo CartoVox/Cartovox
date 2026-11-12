@@ -513,7 +513,7 @@
        after them, and a row to add another. Nothing typed is dropped when
        the kind changes: a field the new kind does not name stays as the
        author's own. */
-    function fieldsEditor(category, values, label, changed = () => {}) {
+    function fieldsEditor(category, values, label, changed = () => {}, named = new Set()) {
       const box = element('fieldset', null, { class: 'lore-fields' });
       box.append(element('legend', t('Infobox')));
       const list = element('div', null, { class: 'lore-fields-list' });
@@ -527,11 +527,19 @@
       box.append(list, add);
       let kind = category;
       let held = { ...(values || {}) };
+      // ``named``: fields named but not filled yet, one just added or a
+      // template's; the caller may keep the set so a redraw keeps them.
       function read() {
         for (const input of list.querySelectorAll?.('input[data-lore-field]') || []) {
           held[input.getAttribute('data-lore-field')] = input.value;
         }
         return held;
+      }
+      // The kind's fields in their order, then the author's: those filled
+      // and those named.
+      function fieldNames(own) {
+        return [...own, ...new Set([...Object.keys(held), ...named])].filter((key, at, all) =>
+          all.indexOf(key) === at && (own.includes(key) || String(held[key] || '').trim() || named.has(key)));
       }
       function draw() {
         list.replaceChildren();
@@ -539,7 +547,7 @@
         // A field the world has answers for (a character's Faith: the
         // world's faiths) offers them, and still takes the author's words.
         const choices = (current()?.kind_choices || {})[kind] || {};
-        const names = [...own, ...Object.keys(held).filter(key => !own.includes(key) && String(held[key] || '').trim())];
+        const names = fieldNames(own);
         for (const key of names) {
           const row = element('label', null, { class: 'lore-catalog-field' });
           const input = element('input', null, { type: 'text', maxlength: '2000', 'data-lore-field': key,
@@ -567,6 +575,7 @@
         if (!key) { name.focus(); return; }
         read();
         held[key] = value.value;
+        named.add(key);
         name.value = '';
         value.value = '';
         draw();
@@ -574,7 +583,23 @@
         list.querySelector?.(`input[data-lore-field="${CSS_ESCAPE(key)}"]`)?.focus?.();
       });
       draw();
-      return { box, values: values_, kind: next => { read(); kind = next; draw(); } };
+      // Every field the infobox shows, filled or not, in order: what a
+      // template saved from this entry is written with.
+      const shown = () => {
+        read();
+        return fieldNames((current()?.kind_fields || {})[kind] || []);
+      };
+      // A template's fields: its kind's are drawn by the kind, the rest are named.
+      const use = (next, names) => {
+        read();
+        kind = next;
+        for (const key of names) {
+          if (!(key in held)) held[key] = '';
+          named.add(key);
+        }
+        draw();
+      };
+      return { box, values: values_, kind: next => { read(); kind = next; draw(); }, shown, use };
     }
 
     /* The page another sits under: any page of the author's lore but this
@@ -630,7 +655,9 @@
       });
       const category = categorySelect(draft.category, 'the new entry', 'lore-new-category');
       draft.fields = draft.fields || {};
-      const infobox = fieldsEditor(draft.category, draft.fields, 'the new entry', values => { draft.fields = values; });
+      draft.named = draft.named || new Set();
+      const infobox = fieldsEditor(draft.category, draft.fields, 'the new entry', values => { draft.fields = values; },
+                                   draft.named);
       category.addEventListener('change', () => { draft.category = category.value; infobox.kind(category.value); });
       const text = element('textarea', null, { rows: '8', 'aria-label': 'Text of the new entry',
                                                placeholder: t('What it is, where it reaches, what it costs…') });
@@ -660,6 +687,7 @@
       const templates = globalThis.AtlasLoreWritingTools?.templates;
       if (templates) box.append(templates({document: doc, text, category,
         changed: () => { draft.text = text.value; draft.category = category.value; },
+        fields: () => infobox.shown(), useFields: (kind, names) => infobox.use(kind, names),
         api: body => api(body, world),
         active: () => state.activeWorldId === world && composing === draft && box.isConnected}));
       const links = globalThis.AtlasLoreWritingTools?.links;
