@@ -3099,7 +3099,7 @@ This note grows as the work lands.
   describe each world as its Library card does, by when it was last saved
   and its seed ("Saved 11 Nov 2026 · #4242"), instead of an internal word
   such as "balanced"; a world still building says so.
-- A tool panel's pin button reads Keep open (Kept open while it is held),
+- A tool panel's pin button reads Keep open and lights up while it is held,
   and map pins read as pins in every language rather than as a fixed point.
   The Layout drawer names the "Your symbol packs" and "Stops on the way"
   panels by what they are for, and the Name forge and Trade flows show their

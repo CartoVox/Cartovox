@@ -239,6 +239,10 @@ ROUTE_NAMES = {
     ("world_exports.py", "_writing_export"): ["f'{_stem(world_dir)}_{target}_transfer.zip'"],
     ("world_exports.py", "get_codex_zip"): ["f'{_stem(world_dir)}_obsidian_vault.zip'"],
     ("world_manuscript_reads.py", "get_manuscript_export"): ["result['download_name']"],
+    # The game engine pack (world/engine_pack.py): "<world>_<engine>_terrain_<size>.zip".
+    ("world_exports.py", "get_engine_pack"): ["result['download_name']"],
+    ("continent_reads.py", "get_continent_engine_pack"): ["result['download_name']"],
+    ("region_world_reads.py", "get_region_engine_pack"): ["result['download_name']"],
     ("world_map_reads.py", "_projected"): ["response.download_name"],
     ("world_map_reads.py", "get_world_file"): ["os.path.basename(file_path) if page else None"],
     ("world_tools.py", "get_render_download"): ["f'{export_stem(world_dir)}_{name}.zip'"],
