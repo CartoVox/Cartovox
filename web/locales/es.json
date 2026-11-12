@@ -20280,6 +20280,7 @@
     "The next match is selected.": "La siguiente coincidencia está seleccionada.",
     "The next session is on the board, with the hooks and the secrets still to find.": "La próxima sesión está en el tablero, con los ganchos y los secretos aún por encontrar.",
     "The next {count} days: {low} to {high}, {wet} wet, {storms} stormy": "Los próximos {count} días: de {low} a {high}, {wet} húmedos, {storms} con tormenta",
+    "The next {count} days: {temperature}, {wet} wet, {storms} stormy": "Los próximos {count} días: {temperature}, {wet} húmedos, {storms} con tormenta",
     "The next {kind} serial is missing.": "Falta el siguiente número de serie de {kind}.",
     "The night side is unavailable for this world.": "El lado nocturno no está disponible para este mundo.",
     "The no-label world plate is ready": "La lámina del mundo sin etiquetas está lista",

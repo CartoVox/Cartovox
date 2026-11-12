@@ -20280,6 +20280,7 @@
     "The next match is selected.": "The next match is selected.",
     "The next session is on the board, with the hooks and the secrets still to find.": "The next session is on the board, with the hooks and the secrets still to find.",
     "The next {count} days: {low} to {high}, {wet} wet, {storms} stormy": "The next {count} days: {low} to {high}, {wet} wet, {storms} stormy",
+    "The next {count} days: {temperature}, {wet} wet, {storms} stormy": "The next {count} days: {temperature}, {wet} wet, {storms} stormy",
     "The next {kind} serial is missing.": "The next {kind} serial is missing.",
     "The night side is unavailable for this world.": "The night side is unavailable for this world.",
     "The no-label world plate is ready": "The no-label world plate is ready",

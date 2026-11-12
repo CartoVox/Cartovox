@@ -815,8 +815,14 @@
       const outlook = data.outlook || [];
       if (outlook.length) {
         const summary = data.outlook_summary;
-        parts.push(`<details class="campaign-today-outlook"><summary>${escapeHtml(t('The next {count} days: {low} to {high}, {wet} wet, {storms} stormy', {
-          count: outlook.length, low: temperature(summary.low_c), high: temperature(summary.high_c), wet: summary.wet_days, storms: summary.storm_days}))}</summary>
+        // A week at one temperature is said once, not "25 °C to 25 °C".
+        const low = temperature(summary.low_c), high = temperature(summary.high_c);
+        const said = low === high
+          ? t('The next {count} days: {temperature}, {wet} wet, {storms} stormy', {
+            count: outlook.length, temperature: low, wet: summary.wet_days, storms: summary.storm_days})
+          : t('The next {count} days: {low} to {high}, {wet} wet, {storms} stormy', {
+            count: outlook.length, low, high, wet: summary.wet_days, storms: summary.storm_days});
+        parts.push(`<details class="campaign-today-outlook"><summary>${escapeHtml(said)}</summary>
           <ol>${outlook.map(row => `<li><span>${escapeHtml(row.date || t('In {count} days', {count: row.in_days}))}</span>
             ${escapeHtml(weatherLine(row))}${row.storms?.length ? ` · ${escapeHtml(t('storm near'))}` : ''}</li>`).join('')}</ol></details>`);
       }

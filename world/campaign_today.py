@@ -103,10 +103,13 @@ def today(world_dir: str, campaign_id: Any = None, days: Any = 7) -> Dict[str, A
                 row["date"] = civil_date(design, calendar, absolute + offset)["text"]
         out["weather"] = weather
         out["outlook"] = outlook
-        warm = [row["temperature_c"] for row in [weather, *outlook]]
+        # The summary of the days it is said for ("The next 7 days"), not of
+        # today as well: counted with today, seven days could hold 8 wet ones.
+        ahead = outlook or [weather]
+        warm = [row["temperature_c"] for row in ahead]
         out["outlook_summary"] = {"low_c": min(warm), "high_c": max(warm),
-                                  "storm_days": sum(1 for row in [weather, *outlook] if row.get("storms")),
-                                  "wet_days": sum(1 for row in [weather, *outlook] if row["water"] != "dry")}
+                                  "storm_days": sum(1 for row in ahead if row.get("storms")),
+                                  "wet_days": sum(1 for row in ahead if row["water"] != "dry")}
     out["player_line"] = player_line(weather, (out["date"] or {}).get("text") or "")
     return out
 
