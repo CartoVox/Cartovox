@@ -85,7 +85,7 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
     page.locator('#city-castle-moat').select_option('wet')
     page.locator('#city-name').fill('Ravensgarth')
     page.locator('#city-population').fill('200')
-    page.get_by_role('button', name='Generate city', exact=True).click()
+    page.get_by_role('button', name='Generate castle', exact=True).click()
     status(page, 'Planned Ravensgarth, a castle of 200 people.')
     tiles_settled(page)
     drawn = page.evaluate(f"""()=>{{const h={BUILDER}.state.doc.header;
@@ -222,7 +222,7 @@ def test_a_world_place_planned_as_its_castle_and_saved_as_a_linked_scene(atlas_p
     status(page, 'Planned ', timeout=180000)
     # The castle alone, on the place's own ground.
     page.locator('#city-kind').select_option('castle')
-    page.get_by_role('button', name='Generate city', exact=True).click()
+    page.get_by_role('button', name='Generate castle', exact=True).click()
     status(page, 'Planned ', timeout=120000)
     header = page.evaluate(f'{BUILDER}.state.doc.header')
     assert header['recipe']['engine'] == 'castle' and header['plan']['districts'][0]['type'] == 'castle'

@@ -50,6 +50,14 @@ export function exportArea(view,which){
  return [x,y,x+w,y+h];
 }
 
+/** The PNG side the export dialog's first detail keeps a whole city within. */
+export const DEFAULT_PNG_SIDE=8192;
+/** The finest detail of DETAIL_MPP at which `area` is a PNG at most DEFAULT_PNG_SIDE a side. */
+export function defaultDetail(area){
+ const fits=mpp=>{const {width,height}=pngSize(area,mpp);return Math.max(width,height)<=DEFAULT_PNG_SIDE;};
+ return [...DETAIL_MPP].reverse().find(fits)??DETAIL_MPP[0];
+}
+
 /** Pixel size of a PNG of `area` at `mpp`, and whether it must be cut into tiles. */
 export function pngSize(area,mpp){
  const width=Math.max(1,Math.round((area[2]-area[0])/mpp)),height=Math.max(1,Math.round((area[3]-area[1])/mpp));
@@ -288,7 +296,9 @@ export function openExportDialog(view,{opener=null}={}){
  const area=el('select',{id:'city-export-area'},option('city','The whole city'),option('view','What is on screen'));
  const detail=el('select',{id:'city-export-detail'});
  for(const mpp of DETAIL_MPP)detail.append(option(String(mpp),'{metres} m a pixel',{metres:mpp}));
- detail.value='1';
+ // The finest detail that keeps the whole city one picture of a sensible size: one metre
+ // a pixel made a village 600 pixels wide and a city of two million 17,640.
+ detail.value=String(defaultDetail(exportArea(view,'city')));
  const paper=el('select',{id:'city-export-paper'});
  for(const name of Object.keys(PAGE_SIZES))paper.append(option(name,name,{}));
  paper.value='A3';

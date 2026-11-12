@@ -71,7 +71,14 @@
 .city-view:active { cursor: grabbing; }
 .city-view:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .city-view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.city-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--space-5); color: var(--ink-2); text-align: center; }
+/* Over the map's paper, which the view draws on canvases laid after it: a newcomer's
+   blank sheet said nothing, its words hidden under the paper. */
+.city-empty { position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 2 * var(--space-5)); margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--ink); text-align: center; pointer-events: none; }
+.city-empty[hidden] { display: none; }
+/* The work under way (planning, filling districts, naming), on the map itself: the
+   status line under the settings is below the fold of a laptop's window. */
+.city-busy { position: absolute; z-index: 1; left: 50%; bottom: var(--space-3); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2 * var(--space-3)); margin: 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--ink); font-size: var(--text-sm); text-align: center; pointer-events: none; }
+.city-busy[hidden] { display: none; }
 
 /* The author's plan over the map. Shapes take their colours from the plan (map
    content); widths are screen pixels whatever the zoom. */

@@ -50,7 +50,11 @@ const t=(key,values={})=>{
  return live?live.t(key,values):key.replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
 };
 const number=value=>Number(value).toLocaleString(document.documentElement.lang||undefined);
-const status=text=>{node('city-status').textContent=text;};
+const status=text=>{
+ node('city-status').textContent=text;
+ // Mirrored on the map while work runs (the chip is hidden from readers: the status line speaks).
+ node('city-busy').textContent=text;
+};
 
 const params=new URLSearchParams(location.search);
 /* `view=x,y,mpp`: where to open the map, in frame metres and metres a pixel. */
@@ -191,6 +195,8 @@ function renderOptions(){
  const box=node('city-tool-options'),tool=tools[editor.tool];
  node('city-tool-title').textContent=TOOL_NAMES[editor.tool]();
  box.replaceChildren();
+ // No tool works before there is a city: no heading over nothing.
+ node('city-tool-title').hidden=!editor.doc;
  if(!editor.doc){return;}
  if(tool)box.append(tool.options());
  else box.append(Object.assign(document.createElement('p'),{className:'city-note',textContent:TOOL_HINTS.select()}));
@@ -346,6 +352,12 @@ function controls(){
  node('city-undo').disabled=busy||!history.canUndo;
  node('city-redo').disabled=busy||!history.canRedo;
  node('city-generate').setAttribute('aria-busy',String(busy));
+ node('city-busy').hidden=!busy;
+ // While the first city is planned its progress stands on the sheet alone.
+ if(!state.doc)node('city-empty').hidden=busy;
+ // The button says what it makes: a castle on its own is no city.
+ const label=node('city-kind').value==='castle'?'Generate castle':'Generate city';
+ if(node('city-generate').dataset.i18n!==label){node('city-generate').dataset.i18n=label;node('city-generate').textContent=t(label);}
  for(const id of ['city-regenerate-unlocked','city-target-apply'])node(id).disabled=busy||!planned;
  // A castle on its own is planned from its walls inward: the city's drawing tools do not reach it.
  const castle=isCastleDoc(state.doc);
@@ -755,7 +767,7 @@ async function planFromWorld({keepForm=false}={}){
  if(node('city-kind').value==='castle'){await generateCastle(recipe,{site:state.site.site,terrain});return;}
  await generate(recipe,{site:state.site.site,terrain});
  // A fort opens as its walled garrison town; the castle alone is one choice away.
- if(state.site.settlement?.tier==='Fort'&&state.doc)status(t('A fort opens as its walled garrison town. For the castle alone, choose Plan › Fort or castle, then Generate city.'));
+ if(state.site.settlement?.tier==='Fort'&&state.doc)status(t('A fort opens as its walled garrison town. For the castle alone, choose Plan › Fort or castle, then Generate castle.'));
 }
 
 /* A scene made with the earlier settlement maker (owner decision D1): its recipe is
