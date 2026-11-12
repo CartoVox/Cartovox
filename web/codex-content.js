@@ -895,7 +895,7 @@ ${(lore.markets || []).length ? `## ${uiText('Suggested market prices')}
 
 ${uiText('Author calibration of relative route estimates; monetary prices, output and demand are not measured. A lot must be authored before a currency amount is available.')}
 
-${(lore.markets || []).map(market => `<h3>${escapeHtml(market.name)}</h3>${Object.entries(market.prices || {}).map(([good, price]) => { const quote = price.suggested_currency; const text = quote ? uiText('{amount} per {basis}', {amount: quote.amount == null ? (price.price == null ? uiText('unpriced (no recorded route)') : uiText('unpriced (author must define a lot)')) : `${quote.amount} ${quote.name}`, basis: quote.basis}) : `${price.price == null ? uiText('unpriced (no recorded route)') : uiText('{price} relative index ({word})', {price: price.price, word: uiText(price.word)})}`; return `<p>${escapeHtml(goodWord(good, lore))}: ${escapeHtml(text)}</p>`; }).join('')}`).join('')}` : ''}
+${(lore.markets || []).map(market => `<h3>${escapeHtml(market.name)}</h3>${Object.entries(market.prices || {}).map(([good, price]) => { const quote = price.suggested_currency; const text = quote ? uiText('{amount} per {basis}', {amount: quote.amount == null ? (price.price == null ? uiText('unpriced (no recorded route)') : uiText('unpriced (author must define a lot)')) : `${quote.amount} ${quote.name}`, basis: quote.basis}) : `${price.price == null ? uiText('unpriced (no recorded route)') : uiText('{price} relative index ({word})', {price: price.price, word: uiText(`${price.word}|price`)})}`; return `<p>${escapeHtml(goodWord(good, lore))}: ${escapeHtml(text)}</p>`; }).join('')}`).join('')}` : ''}
 
 ${resources.length ? `## ${tradeSection(t, 'resources')[0]}
 

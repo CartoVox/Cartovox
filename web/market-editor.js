@@ -188,7 +188,7 @@
         amount: quote.amount == null ? unpriced : `${quote.amount} ${quote.name}`, basis: quote.basis})});
     }
     if (price?.price == null) return t('{good}: {price}', {good: name, price: t('unpriced (no recorded route)')});
-    const word = t(price.word || '');
+    const word = t(price.word ? `${price.word}|price` : '');
     return t('{good}: {price}', {good: name, price: mine?.unit
       ? t('{price} relative index per {unit} ({word})', {price: price.price, unit: mine.unit, word})
       : t('{price} relative index ({word})', {price: price.price, word})});

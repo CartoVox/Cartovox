@@ -28103,3 +28103,7 @@ The year in that calendar	Das Jahr in diesem Kalender	L’année dans ce calendr
 Convert at most {count} days at once	Rechne höchstens {count} Tage auf einmal um	Convertissez au plus {count} jours à la fois	Convierte como máximo {count} días a la vez	Converta no máximo {count} dias de uma vez	Przelicz naraz najwyżej {count} dni
 Choose a year within 100,000 years of the era's first	Wähle ein Jahr innerhalb von 100.000 Jahren nach dem ersten der Ära	Choisissez une année à moins de 100 000 ans de la première de l’ère	Elige un año a menos de 100.000 años del primero de la era	Escolha um ano a menos de 100 000 anos do primeiro da era	Wybierz rok w granicach 100 000 lat od pierwszego roku ery
 The year must be a whole number and the days numbers	Das Jahr muss eine ganze Zahl sein und die Tage Zahlen	L’année doit être un nombre entier et les jours des nombres	El año debe ser un número entero y los días, números	O ano tem de ser um número inteiro e os dias, números	Rok musi być liczbą całkowitą, a dni liczbami
+cheap|price	billig	bon marché	barato	barato	tanio
+fair|price	angemessen	correct	justo	justo	umiarkowanie
+dear|price	teuer	cher	caro	caro	drogo
+rare|price	selten	rare	escaso	escasso	rzadko
