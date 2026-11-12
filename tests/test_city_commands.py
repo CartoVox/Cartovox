@@ -355,3 +355,32 @@ out({closed:closed.header.population.placed,closedRows:closed.header.plan.distri
         assert after[r['id']]['sha'] == r['sha'] and after[r['id']]['extra'] == r['extra'], result
     before = {r['id']: r for r in result['rows']}
     assert after[result['other']]['sha'] != before[result['other']]['sha'], result
+
+
+def test_a_district_redrawn_with_less_room_is_offered_a_rebalance_never_made_unasked():
+    result = run(CANYON + """
+const open=await city.generateCity(canyon([[-5000,0],[5000,0]]));
+// The canyon's largest floor district drawn again with a seed that builds far fewer houses.
+const big=open.header.plan.districts.filter(d=>d.boundary&&!d.place).sort((a,b)=>b.people_asked-a.people_asked)[0];
+const {doc:lost}=await commands.apply(open,{type:'regenerate-district',district:big.id,seed:13});
+const offer=commands.townShortfall(lost.header);
+const {doc:fixed,patch}=await commands.apply(lost,{type:'rebalance-town'});
+const shas=d=>Object.fromEntries(d.header.plan.districts.map(x=>[x.id,x.sha256]));
+const before=shas(lost),after=shas(fixed);
+let refused=null;
+try{await commands.apply(fixed,{type:'rebalance-town'});}catch(error){refused=error.message;}
+out({placed:[open.header.population.placed,lost.header.population.placed,fixed.header.population.placed],offer,refilled:patch.districts,
+ big:big.id,kept:Object.keys(before).filter(id=>!patch.districts.includes(id)).every(id=>before[id]===after[id]),
+ after:commands.townShortfall(fixed.header),refused,
+ extras:Object.fromEntries(fixed.header.plan.districts.filter(d=>d.people_extra).map(d=>[d.id,d.people_extra]))});
+""", timeout=300)
+    first, lost, fixed = result['placed']
+    # A district drawn again with a new seed lost hundreds of people, and they were not
+    # moved anywhere: the town is offered the move, which is not made until asked.
+    assert first - lost >= 300 and result['offer']['short'] == 3000 - lost, result
+    assert result['offer']['moved'] > 0 and result['big'] not in result['offer']['moves'], result
+    # Rebalancing fills again only the districts that take people; the short district and
+    # every other keep their chunks byte for byte, and the moves are kept as extras.
+    assert fixed == lost + result['offer']['moved'], result
+    assert sorted(result['refilled']) == sorted(result['offer']['moves']) and result['kept'], result
+    assert result['after']['moved'] == 0 and result['refused'], result

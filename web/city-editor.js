@@ -605,6 +605,7 @@ export function sketchInput(doc,recipe){
  * never changed in place. Besides applyIntent's commands:
  *  district.regenerate     {id, seed?}  one district again with a new seed
  *  city.regenerate_unlocked             every unlocked district again
+ *  city.rebalance                       the people districts lost moved to ones with room
  *  castle.set {changes: {style?, moat?, seed?, population?}}  a castle on its own planned
  *                                       again; a castle's regeneration and population
  *                                       change go the same way (city-castle.js)
@@ -633,6 +634,11 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   }
  }
  if(type==='castle.set')throw Error(t('Only a castle on its own has castle choices.'));
+ if(type==='city.rebalance'){
+  // The people a redrawn district lost, moved to districts with room (only when asked).
+  if(isSketch(doc)||isCastleDoc(doc))throw Error(t('Generate the city first.'));
+  return viaEngine(doc,doc.header,doc.names,{type:'rebalance-town'},options);
+ }
  if(type==='district.regenerate'||type==='city.regenerate_unlocked'){
   if(isSketch(doc))throw Error(t('Generate the city first.'));
   const engine=type==='city.regenerate_unlocked'?{type:'regenerate-all'}

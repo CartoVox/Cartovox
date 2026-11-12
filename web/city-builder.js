@@ -41,6 +41,7 @@ import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
 import {createPanels} from './city-panels.js';
 import {sayNote} from './cartovox-settlement-notes.js';
+import {townShortfall} from './cartovox-city-commands.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -437,6 +438,16 @@ function showStats(){
   const dt=document.createElement('dt'),dd=document.createElement('dd');
   dt.textContent=label;dd.textContent=value;
   list.append(dt,dd);
+ }
+ // People a district redrawn by hand had no room for (a new seed can build fewer houses):
+ // offered, never done unasked, to the districts with room to spare.
+ const shortfall=isCastleDoc(doc)||!header.plan.districts.some(d=>d.boundary)?null:townShortfall(header);
+ node('city-rebalance').hidden=!(shortfall?.short>=10);
+ if(shortfall?.short>=10){
+  node('city-rebalance-note').textContent=shortfall.moved
+   ?t('{people} people have no home in this town: a district drawn again has less room than before. Rebalancing moves {moved} of them to the districts with room to spare.',{people:number(shortfall.short),moved:number(shortfall.moved)})
+   :t('{people} people have no home in this town: a district drawn again has less room than before, and no other district has room for them. Draw that district again with another seed, or paint more ground.',{people:number(shortfall.short)});
+  node('city-rebalance-apply').hidden=!shortfall.moved;
  }
  // What the planners could not do, saved in English with the plan and said here in the
  // reader's language (cartovox-settlement-notes.js).
@@ -1066,6 +1077,7 @@ async function setPeople(people){
 }
 node('city-kind').addEventListener('change',controls);
 node('city-castle-replan').addEventListener('click',()=>runCommand({type:'castle.set',changes:{style:node('city-castle-plan-style').value,moat:node('city-castle-plan-moat').value}},t('Plan the castle again')));
+node('city-rebalance-apply').addEventListener('click',()=>runCommand({type:'city.rebalance'},t('Rebalance the town')));
 node('city-shortcuts-open').addEventListener('click',()=>node('city-shortcuts').showModal());
 node('city-shortcuts').querySelector('[data-panel-close]').addEventListener('click',()=>node('city-shortcuts').close());
 node('city-view').addEventListener('keydown',event=>{if(!typing(event.target)&&view.handleKey(event))event.preventDefault();});

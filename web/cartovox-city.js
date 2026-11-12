@@ -206,8 +206,12 @@ export function districtEntry(spec,fill,{revision=0,layout=null}={}){
   chunk:`districts/${spec.district}.cvd.gz`,sha256:fill.sha256,bytes:fill.bytes.byteLength,revision,bbox:fill.bbox,counts:fill.counts,people:fill.people};
  if(spec.boundary){
   const extra=layout?.districts?.[spec.district]||{};
+  // The room it has for more people (the fill's people_room), so a district redrawn
+  // with less room can have its shortfall moved there (cartovox-city-commands.js
+  // townShortfall) without filling every district again to ask.
+  const room=fill.report?.people_room;
   Object.assign(entry,{era:extra.era??null,density:spec.density,area_m2:extra.area_m2??null,people_asked:spec.people,
-   ...(spec.people_extra?{people_extra:spec.people_extra}:{}),boundary:spec.boundary,
+   ...(spec.people_extra?{people_extra:spec.people_extra}:{}),...(room>=1?{people_room:room}:{}),boundary:spec.boundary,
    ...(spec.place?{place:spec.place}:{}),...(spec.name?{name:spec.name}:{}),...(extra.locked?{locked:true}:{})});
  }
  return entry;
