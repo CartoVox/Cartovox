@@ -16,7 +16,7 @@ def test_section_jumps_preserve_card_drafts_and_pinned_history(province_page, th
     desk = page.locator('#lore-editor-body')
     head = desk.locator('.lore-desk-head')
     jump = head.get_by_role('combobox', name='Jump to a Lore editor section')
-    expect(jump.locator('option')).to_have_count(18)
+    expect(jump.locator('option')).to_have_count(19)
     assert desk.locator('#le-undo').count() == 1
     assert desk.locator('#le-redo').count() == 1
     guard = desk.locator('[data-regiment="regiment_realm_0_C1"]')
