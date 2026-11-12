@@ -1589,6 +1589,7 @@
     "id:manuscript-lens-overused": "input",
     "id:manuscript-lens-passive": "input",
     "id:manuscript-lens-rhythm": "input",
+    "id:manuscript-lens-speech": "input",
     "id:manuscript-lens-tags": "input",
     "id:manuscript-link-address": "input",
     "id:manuscript-link-edit": "button",

@@ -95,6 +95,12 @@
    reading as marked wrong (the underlines belong to overused words and
    the passive). */
 .ms-lens-adverb { background: color-mix(in srgb, var(--warning) 24%, transparent); border-radius: 0; }
+/* Parts of speech: four quiet tints, one per kind, under the text so the
+   other lenses' underlines still read on top. */
+.ms-pos-noun { background: color-mix(in srgb, var(--info) 20%, transparent); border-radius: 0; }
+.ms-pos-verb { background: color-mix(in srgb, var(--ok) 24%, transparent); border-radius: 0; }
+.ms-pos-adjective { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 0; }
+.ms-pos-adverb { background: color-mix(in srgb, var(--warning) 24%, transparent); border-radius: 0; }
 /* Passive voice. A construction that leaves the actor out is the one worth
    looking at, so it carries the solid mark; one that names its agent is a
    deliberate choice and is only hinted at. Dotted rather than wavy, because

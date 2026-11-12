@@ -408,6 +408,18 @@
           if (flags.adverbs) for (const word of para.words) {
             if (Prose.isAdverb(word.text)) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-adverb', 'data-tip': t('Adverb') }));
           }
+          /* Parts of speech: nouns, verbs, describing words and adverbs
+             each in their own tint (English; prose-analysis.js tags them).
+             With the Adverbs lens on too, the adverbs keep that lens's mark. */
+          if (flags.speech) {
+            const kinds = Prose.partsOfSpeech(para.words, paragraph);
+            const tips = { noun: t('Noun'), verb: t('Verb'), adjective: t('Adjective'), adverb: t('Adverb') };
+            para.words.forEach((word, index) => {
+              const kind = kinds[index];
+              if (!kind || (kind === 'adverb' && flags.adverbs)) return;
+              rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: `ms-pos-${kind}`, 'data-tip': tips[kind] }));
+            });
+          }
           if (flags.mentions && context.mentions) {
             const { re, kinds } = context.mentions;
             re.lastIndex = 0;

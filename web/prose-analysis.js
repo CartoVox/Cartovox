@@ -1319,6 +1319,193 @@
     return lines.join('\n');
   }
 
+  // -------------------------------------------------------------------
+  // Parts of speech, for the Parts of speech lens
+  // -------------------------------------------------------------------
+
+  /* A light English tagger: closed-class words (articles, pronouns,
+     prepositions, auxiliaries) are never tinted, a few hundred common
+     verbs and adjectives are known by name, and the rest is decided by
+     the word before it and by its ending. It is a writer's lens, not a
+     parser: it is right about most words of ordinary prose and says
+     nothing about the words it cannot place. */
+  const POS_CLOSED = new Set([
+    ...STOP_WORDS, 'just', 'did', 'do', 'does', 'done', 'doing', 'now', 'back', 'again', 'very',
+    'only', 'more', 'most', 'all', 'ever', 'through', 'before', 'after', 'too', 'other', 'some',
+    'such', 'own', 'same', 'any', 'each', 'both', 'these', 'those', 'every', 'another', 'either',
+    'neither', 'many', 'much', 'few', 'several', 'none', 'nobody', 'nothing', 'someone', 'somebody',
+    'something', 'everyone', 'everybody', 'everything', 'anyone', 'anybody', 'anything', 'one',
+    'among', 'against', 'across', 'along', 'around', 'behind', 'below', 'beneath', 'beside',
+    'besides', 'between', 'beyond', 'despite', 'inside', 'outside', 'toward', 'towards', 'until',
+    'unless', 'within', 'without', 'whether', 'since', 'till', 'per', 'via', 'amid', 'onto', 'unto',
+    'whoever', 'whatever', 'whichever', 'wherever', 'whenever', 'oh', 'ah', 'yes', 'aye', 'nay',
+    'am', 'ain\'t', 'let\'s', 'past', 'near', 'like',
+  ]);
+  const POS_DETERMINERS = new Set([...DETERMINERS, 'these', 'those', 'no', 'any', 'many', 'much',
+    'few', 'several', 'all', 'such', 'what', 'which', 'whose', 'either', 'neither', 'more', 'most']);
+  const POS_PREPOSITIONS = new Set(['of', 'in', 'on', 'at', 'by', 'with', 'from', 'into', 'onto',
+    'upon', 'about', 'over', 'under', 'through', 'across', 'along', 'around', 'behind', 'below',
+    'beneath', 'beside', 'between', 'beyond', 'among', 'against', 'toward', 'towards', 'within',
+    'without', 'for', 'after', 'before', 'like', 'near', 'past', 'than']);
+  const POS_SUBJECTS = new Set(['i', 'he', 'she', 'we', 'they', 'you', 'it', 'who', 'that', 'which']);
+  const POS_VERB_TRIGGERS = new Set(['to', 'will', 'would', 'shall', 'should', 'can', 'could',
+    'may', 'might', 'must', 'did', 'do', 'does', 'didn\'t', 'don\'t', 'doesn\'t', 'won\'t',
+    'wouldn\'t', 'can\'t', 'couldn\'t', 'shouldn\'t', 'mustn\'t', 'let']);
+  const POS_HAVE_BE = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am', 'has',
+    'have', 'had', 'having', 'isn\'t', 'wasn\'t', 'weren\'t', 'aren\'t', 'hasn\'t', 'hadn\'t',
+    'haven\'t']);
+  // Words that are adverbs wherever they stand (the -ly words are found by
+  // their ending). `so`, `up`, `well` and the like are left out: they are
+  // as often something else.
+  const POS_ADVERBS = new Set(['never', 'always', 'often', 'sometimes', 'soon', 'already', 'also',
+    'almost', 'even', 'ever', 'just', 'quite', 'rather', 'perhaps', 'maybe', 'then', 'now', 'here',
+    'there', 'away', 'again', 'once', 'twice', 'too', 'very', 'together', 'instead', 'indeed',
+    'afterwards', 'later', 'today', 'tonight', 'tomorrow', 'yesterday', 'forward', 'forwards',
+    'onward', 'upward', 'downward', 'inward', 'outward', 'homeward', 'somewhere', 'anywhere',
+    'everywhere', 'nowhere', 'abroad', 'aside', 'ahead', 'apart', 'aloud', 'anyway', 'otherwise',
+    'meanwhile', 'seldom', 'thus', 'hence']);
+  const POS_VERBS = [
+    'be', 'have', 'do', 'go', 'get', 'make', 'take', 'come', 'see', 'know', 'think', 'look',
+    'want', 'give', 'use', 'find', 'tell', 'ask', 'work', 'seem', 'feel', 'try', 'leave', 'call',
+    'keep', 'let', 'begin', 'help', 'show', 'hear', 'play', 'run', 'move', 'live', 'believe',
+    'hold', 'bring', 'happen', 'write', 'sit', 'stand', 'lose', 'pay', 'meet', 'include',
+    'continue', 'set', 'learn', 'change', 'lead', 'understand', 'watch', 'follow', 'stop',
+    'create', 'speak', 'read', 'spend', 'grow', 'open', 'walk', 'win', 'offer', 'remember',
+    'love', 'consider', 'appear', 'buy', 'wait', 'serve', 'die', 'send', 'expect', 'build',
+    'stay', 'fall', 'cut', 'reach', 'kill', 'remain', 'raise', 'pass', 'sell', 'decide',
+    'return', 'explain', 'hope', 'carry', 'break', 'receive', 'agree', 'pull', 'push', 'turn',
+    'put', 'mean', 'become', 'say', 'need', 'start', 'drop', 'sleep', 'wake', 'rise', 'ride',
+    'fly', 'swim', 'climb', 'cross', 'throw', 'catch', 'draw', 'drink', 'eat', 'fight', 'hide',
+    'hit', 'hurt', 'join', 'jump', 'kneel', 'kiss', 'knock', 'laugh', 'lie', 'lift', 'listen',
+    'nod', 'reply', 'rest', 'rush', 'scream', 'search', 'seize', 'shake', 'shine', 'shoot',
+    'shout', 'shut', 'sigh', 'sing', 'sink', 'slip', 'smile', 'stare', 'step', 'strike',
+    'swing', 'tear', 'touch', 'travel', 'tremble', 'wander', 'wear', 'whisper', 'wish',
+    'wonder', 'wrap', 'yell', 'gaze', 'glance', 'grab', 'grin', 'frown', 'lean', 'reach',
+    'cry', 'sail', 'marry', 'burn', 'bury', 'rule', 'pray', 'bless', 'curse', 'gather',
+    'flee', 'spread', 'steal', 'sweep', 'swear', 'teach', 'weep', 'bleed', 'blow', 'choose',
+    'dig', 'drive', 'feed', 'forget', 'forgive', 'freeze', 'hang', 'lay', 'lend', 'light',
+    'seek', 'shrink', 'sting', 'stink', 'strive', 'swell', 'bend', 'bind', 'bite', 'breed',
+    'cling', 'creep', 'deal', 'dwell', 'fling', 'grind', 'kneel', 'leap', 'mourn', 'beg',
+  ];
+  const POS_IRREGULAR = {
+    went: 'go', gone: 'go', got: 'get', gotten: 'get', made: 'make', took: 'take', taken: 'take',
+    came: 'come', saw: 'see', seen: 'see', knew: 'know', known: 'know', thought: 'think',
+    gave: 'give', given: 'give', found: 'find', told: 'tell', felt: 'feel', left: 'leave',
+    kept: 'keep', began: 'begin', begun: 'begin', heard: 'hear', ran: 'run', held: 'hold',
+    brought: 'bring', wrote: 'write', written: 'write', sat: 'sit', stood: 'stand', lost: 'lose',
+    paid: 'pay', met: 'meet', led: 'lead', understood: 'understand', spoke: 'speak',
+    spoken: 'speak', spent: 'spend', grew: 'grow', grown: 'grow', won: 'win', bought: 'buy',
+    sent: 'send', built: 'build', fell: 'fall', fallen: 'fall', meant: 'mean', became: 'become',
+    said: 'say', slept: 'sleep', woke: 'wake', woken: 'wake', rose: 'rise', risen: 'rise',
+    rode: 'ride', ridden: 'ride', flew: 'fly', flown: 'fly', swam: 'swim', threw: 'throw',
+    thrown: 'throw', caught: 'catch', drew: 'draw', drawn: 'draw', drank: 'drink', drunk: 'drink',
+    ate: 'eat', eaten: 'eat', fought: 'fight', hid: 'hide', hidden: 'hide', knelt: 'kneel',
+    lay: 'lie', lain: 'lie', shook: 'shake', shaken: 'shake', shone: 'shine', shot: 'shoot',
+    sang: 'sing', sung: 'sing', sank: 'sink', sunk: 'sink', struck: 'strike', swung: 'swing',
+    tore: 'tear', torn: 'tear', wore: 'wear', worn: 'wear', fled: 'flee', stole: 'steal',
+    stolen: 'steal', swept: 'sweep', swore: 'swear', sworn: 'swear', taught: 'teach',
+    wept: 'weep', bled: 'bleed', blew: 'blow', blown: 'blow', chose: 'choose', chosen: 'choose',
+    dug: 'dig', drove: 'drive', driven: 'drive', fed: 'feed', forgot: 'forget',
+    forgotten: 'forget', forgave: 'forgive', froze: 'freeze', frozen: 'freeze', hung: 'hang',
+    laid: 'lay', lent: 'lend', lit: 'light', sought: 'seek', shrank: 'shrink', stung: 'sting',
+    bent: 'bend', bound: 'bind', bit: 'bite', bitten: 'bite', bred: 'breed', clung: 'cling',
+    crept: 'creep', dealt: 'deal', dwelt: 'dwell', flung: 'fling', ground: 'grind',
+    leapt: 'leap', broke: 'break', broken: 'break',
+  };
+  const POS_VERB_FORMS = new Set(Object.keys(POS_IRREGULAR));
+  for (const base of POS_VERBS) for (const form of inflections(base)) POS_VERB_FORMS.add(form);
+  const POS_ADJECTIVES = new Set([
+    'good', 'bad', 'new', 'old', 'young', 'great', 'small', 'large', 'big', 'little', 'long',
+    'short', 'high', 'low', 'tall', 'wide', 'narrow', 'deep', 'shallow', 'thick', 'thin',
+    'heavy', 'light', 'dark', 'bright', 'pale', 'black', 'white', 'red', 'green', 'blue',
+    'grey', 'gray', 'brown', 'yellow', 'golden', 'silver', 'cold', 'warm', 'hot', 'cool',
+    'wet', 'dry', 'soft', 'hard', 'rough', 'smooth', 'sharp', 'dull', 'quiet', 'loud', 'silent',
+    'still', 'calm', 'wild', 'fierce', 'gentle', 'kind', 'cruel', 'brave', 'bold', 'proud',
+    'strong', 'weak', 'tired', 'weary', 'sick', 'ill', 'dead', 'alive', 'full', 'empty',
+    'rich', 'poor', 'free', 'true', 'false', 'real', 'right', 'wrong', 'strange', 'odd',
+    'common', 'rare', 'ancient', 'distant', 'near', 'far', 'close', 'open', 'shut', 'broad',
+    'fine', 'fair', 'clear', 'clean', 'dirty', 'sweet', 'bitter', 'sour', 'salt', 'fresh',
+    'rotten', 'sure', 'certain', 'ready', 'able', 'afraid', 'alone', 'awake', 'aware', 'glad',
+    'sad', 'happy', 'angry', 'lonely', 'lovely', 'ugly', 'beautiful', 'pretty', 'grim',
+    'stern', 'thick', 'vast', 'huge', 'tiny', 'sudden', 'slow', 'quick', 'swift', 'fast',
+    'late', 'early', 'last', 'first', 'next', 'whole', 'entire', 'main', 'only', 'final',
+    'hollow', 'narrow', 'steep', 'flat', 'round', 'square', 'crooked', 'straight', 'bare',
+    'naked', 'dusty', 'muddy', 'foggy', 'misty', 'stony', 'rocky', 'sandy', 'grassy', 'icy',
+    'holy', 'sacred', 'royal', 'noble', 'humble', 'wise', 'foolish', 'clever', 'mad', 'sane',
+    'eager', 'keen', 'grave', 'solemn', 'dim', 'faint', 'vivid', 'scarlet', 'crimson', 'amber',
+  ]);
+  const POS_NOUN_END = /(?:ness|ment|tion|sion|ity|ship|hood|ism|ist|ance|ence|dom|ery|ure|age|ude)s?$/;
+  const POS_ADJ_END = /(?:ous|ful|less|able|ible|ical|ic|ive|ish|ary|ian|ent|ant|al|y)$/;
+  const POS_VERB_END = /(?:ize|ise|ify|ate)(?:s|d)?$|(?:ized|ised|ified|ated|izing|ising|ifying|ating)$/;
+  const POS_Y_NOUNS = new Set(['day', 'way', 'boy', 'key', 'sky', 'city', 'army', 'body', 'story',
+    'country', 'party', 'family', 'enemy', 'journey', 'valley', 'army', 'glory', 'memory', 'mercy',
+    'history', 'victory', 'century', 'company', 'energy', 'copy', 'lady', 'baby', 'duty', 'pity',
+    'jury', 'ivy', 'navy', 'bay', 'clay', 'grey', 'prey', 'toy', 'joy', 'eye', 'money', 'honey',
+    'monkey', 'turkey', 'abbey', 'alley', 'chimney', 'trolley', 'study', 'entry', 'library',
+    'quarry', 'ferry', 'cherry', 'berry', 'pony', 'colony', 'harmony', 'ceremony', 'testimony']);
+
+  /* One of 'noun', 'verb', 'adjective', 'adverb' or '' for each word of a
+     paragraph's `words` (analyzeParagraph). `text` is the paragraph, so a
+     capital after a sentence start is not read as a name. */
+  function partsOfSpeech(words, text = '') {
+    const lower = words.map(word => word.text.toLowerCase());
+    const tags = new Array(words.length).fill('');
+    const sentenceStart = index => {
+      if (index === 0) return true;
+      const gap = text.slice(words[index - 1].to, words[index].from);
+      return /[.!?…:;"“”]/.test(gap);
+    };
+    for (let i = 0; i < words.length; i += 1) {
+      const word = lower[i];
+      const prev = i > 0 && !sentenceStart(i) ? lower[i - 1] : '';
+      const next = i + 1 < words.length ? lower[i + 1] : '';
+      const original = words[i].text;
+      if (/^\p{N}/u.test(original)) continue;
+      if (isAdverb(word) || POS_ADVERBS.has(word)) { tags[i] = 'adverb'; continue; }
+      if (POS_CLOSED.has(word) || POS_HAVE_BE.has(word) || POS_VERB_TRIGGERS.has(word)) continue;
+      const base = word.replace(/['’]s$/u, '');
+      // A capital away from a sentence start is a name.
+      if (isUpper(original[0]) && !sentenceStart(i) && original !== 'I') { tags[i] = 'noun'; continue; }
+      const afterDeterminer = POS_DETERMINERS.has(prev) || POS_PREPOSITIONS.has(prev) || /['’]s$/u.test(lower[i - 1] || '');
+      const knownVerb = POS_VERB_FORMS.has(base);
+      const knownAdjective = POS_ADJECTIVES.has(base);
+      // The word after, when no punctuation stands between: "the cold, wet
+      // wind" still describes, "the cold. Wind" does not.
+      const joined = Boolean(next) && !/[,;:.!?…"“”()—–]/.test(text.slice(words[i].to, words[i + 1].from));
+      const nextIsContent = joined && !POS_CLOSED.has(next) && !POS_HAVE_BE.has(next)
+        && !POS_VERB_TRIGGERS.has(next) && !isAdverb(next);
+      // A content word after this one that names a thing rather than an act.
+      // "the lovely, silly dog": a comma between two describing words.
+      const listed = Boolean(next) && /^\s*,\s*$/.test(text.slice(words[i].to, words[i + 1].from))
+        && (POS_ADJECTIVES.has(next) || POS_ADJ_END.test(next));
+      const nextLooksNoun = listed || (nextIsContent && (!POS_VERB_FORMS.has(next) || POS_ADJECTIVES.has(next)));
+      if (POS_VERB_TRIGGERS.has(prev) || (POS_SUBJECTS.has(prev) && knownVerb)) { tags[i] = 'verb'; continue; }
+      if (POS_HAVE_BE.has(prev)) {
+        if (knownAdjective || POS_ADJ_END.test(base) && !/(?:ed|ing)$/.test(base)) { tags[i] = 'adjective'; continue; }
+        if (/(?:ed|ing|en)$/.test(base) || knownVerb) { tags[i] = 'verb'; continue; }
+      }
+      if (knownAdjective && (afterDeterminer || nextIsContent || !knownVerb)) {
+        // "the cold" is a thing; "the cold wind" describes one.
+        tags[i] = afterDeterminer && !nextLooksNoun ? 'noun' : 'adjective';
+        continue;
+      }
+      if (afterDeterminer) {
+        // "the old road": a describing word before the noun it describes.
+        const participle = /(?:ed|ing)$/.test(base) || Object.hasOwn(POS_IRREGULAR, base);
+        if (nextLooksNoun && (POS_ADJ_END.test(base) || participle) && !POS_NOUN_END.test(base) && !POS_Y_NOUNS.has(base)) { tags[i] = 'adjective'; continue; }
+        tags[i] = 'noun';
+        continue;
+      }
+      if (knownVerb || POS_VERB_END.test(base)) { tags[i] = 'verb'; continue; }
+      if (/(?:ed)$/.test(base) && base.length > 4) { tags[i] = 'verb'; continue; }
+      if (/ing$/.test(base) && !ING_WORDS.has(base)) { tags[i] = 'verb'; continue; }
+      if (POS_NOUN_END.test(base) || POS_Y_NOUNS.has(base)) { tags[i] = 'noun'; continue; }
+      if (POS_ADJ_END.test(base) && base.length > 4 && nextIsContent) { tags[i] = 'adjective'; continue; }
+      tags[i] = 'noun';
+    }
+    return tags;
+  }
+
   function reportMarkdown(title, tables) {
     const parts = [`# ${title}`, ''];
     for (const [name, rows] of Object.entries(tables)) {
@@ -1330,7 +1517,7 @@
   return Object.freeze({
     plainBlocks, plainText, stripInlineMarkup, wordCount, suggestedWordCount, wordChars,
     sentenceSpans, dialogueSpans, detectDialogueStyle, analyzeParagraph, analyze, merge, summarize,
-    lemmaGroups, stem, isAdverb, inflections, wordUsage, wordUsageRows,
+    lemmaGroups, stem, isAdverb, partsOfSpeech, inflections, wordUsage, wordUsageRows,
     reportTables, reportMarkdown, csv, markdownTable,
     TIERS, STOP_WORDS, TAG_FORMS, FILTER_WORDS, WORD_RE,
   });
