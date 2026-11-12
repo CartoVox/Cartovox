@@ -46,7 +46,7 @@ def test_auto_follows_the_interface_and_a_chosen_language_wins():
 
 def test_chapter_labels_and_dates_in_each_language():
     assert chapter_heading("The Ford", 3, "de") == "Kapitel 3: The Ford"
-    assert chapter_heading("The Ford", 3, "fr") == "Chapitre 3 : The Ford"
+    assert chapter_heading("The Ford", 3, "fr") == "Chapitre 3\u00a0: The Ford"
     assert chapter_heading("Rozdział pierwszy", 1, "pl") == "Rozdział pierwszy"
     assert long_date(DAY, "de") == "11. November 2026"
     assert long_date(DAY, "es") == "11 de noviembre de 2026"

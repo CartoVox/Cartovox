@@ -46,7 +46,7 @@ def test_a_part_is_kept_on_the_chapter_that_opens_it(tmp_path):
     assert book_parts(rows, "de") == [
         {"label": "Teil I", "title": "The Road North", "line": "Teil I: The Road North"}, None,
         {"label": "Teil II", "title": "The Coast", "line": "Teil II: The Coast"}]
-    assert book_parts(rows, "fr")[2]["line"] == "Partie II : The Coast"
+    assert book_parts(rows, "fr")[2]["line"] == "Partie II\u00a0: The Coast"
 
 
 def test_every_export_prints_part_pages_and_lists_them(tmp_path):

@@ -82,4 +82,4 @@ def test_the_sheet_is_said_in_the_readers_language(world):
     assert keys(answer) <= catalog()
     inns = next(row for row in seat["services"] if row["kind"] == "inns")
     assert say(inns["what"], "de") == "Gasthäuser und Schenken"
-    assert say(seat["caveat"], "fr").startswith("Des repères pour l’auteur")
+    assert say(seat["caveat"], "fr").startswith("Des ordres de grandeur pour l’auteur")
