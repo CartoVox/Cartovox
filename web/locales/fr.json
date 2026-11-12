@@ -10286,6 +10286,7 @@
     "Largest remaining sheet needs about {peak} GB.": "La plus grande feuille restante demande environ {peak} Go.",
     "Largest river basin": "Plus grand bassin fluvial",
     "Lasso": "Lasso",
+    "Last 30 days: {words} words on one day · best {best}": "30 derniers jours : {words} mots sur un seul jour · meilleur {best}",
     "Last 30 days: {words} words on {days} days · best {best}": "30 derniers jours : {words} mots sur {days} jours · meilleur {best}",
     "Last applied direction: {direction}. Individual controls may refine it.": "Dernière direction appliquée : {direction}. Les réglages individuels peuvent l’affiner.",
     "Last build": "Dernière création",

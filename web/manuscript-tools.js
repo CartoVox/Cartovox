@@ -1299,7 +1299,9 @@
         const met = goal && row.words >= goal ? ' met' : '';
         return `<span class="ms-history-bar${met}" style="height:${height}%" title="${escapeHtml(row.date)}: ${deviceNumber(row.words)}"></span>`;
       }).join('');
-      const summary = t('Last 30 days: {words} words on {days} days · best {best}', {
+      // One day is said as one day, not "on 1 days".
+      const summary = t(written === 1 ? 'Last 30 days: {words} words on one day · best {best}'
+        : 'Last 30 days: {words} words on {days} days · best {best}', {
         words: deviceNumber(rows.reduce((sum, row) => sum + row.words, 0)),
         days: written, best: deviceNumber(best.words) });
       const markup = `<div class="ms-history-bars" role="img" aria-label="${escapeHtml(summary)}">${bars}</div>`

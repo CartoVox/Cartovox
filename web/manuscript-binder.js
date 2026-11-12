@@ -27,7 +27,7 @@
     ? rows.filter(row => !row.resolved && String(row.text || '').trim()).length : 0);
 
   function create(ctx) {
-    const { view, ids, hub, deps, el, listen, setHtml } = ctx;
+    const { view, ids, hub, deps, el, listen, setHtml, editor } = ctx;
     const { escapeHtml, announceInteraction, requestConfirmation, requestTextInput, openExternal, FileReaderClass } = deps;
 
     const api = (...args) => hub.api(...args);
@@ -167,7 +167,12 @@
       const created = result.book.chapters.find(row => row.title === title)
         || result.book.chapters.find(row => row.file.toLowerCase() === title.trim().toLowerCase());
       render();
-      if (created) await openChapter(result.book.id, created.file);
+      if (created) {
+        await openChapter(result.book.id, created.file);
+        // A chapter made to be written in takes the caret: after Create
+        // chapter the writer's first keys went nowhere.
+        editor?.surface?.focus?.();
+      }
       return created || null;
     }
 
