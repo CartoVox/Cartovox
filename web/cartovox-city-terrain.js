@@ -449,3 +449,17 @@ export async function fieldFromSite(site){
  const bytes=new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
  return fieldFromDocument({cell_m:t.cell_m,origin:t.origin,cols:t.cols,rows:t.rows,provenance:t.provenance},bytes,{bodies:t.water||[],cliffs:t.cliffs||[]});
 }
+
+/** The sheet a town planned whole is drawn on: its fabric [x0, y0, x1, y1] and a
+    margin of country round it, as [x, y, width, height]. */
+export function townSheet(fabric){
+ const pad=Math.max(200,.15*Math.max(fabric[2]-fabric[0],fabric[3]-fabric[1]));
+ // A long, thin town (a harbour row along its shore, a street village) has a sheet no
+ // more than SHEET_ASPECT times as long as it is wide: its country runs on either side.
+ // Cut to the town, a port of 8,000 strung along its shore was a strip of map 0.8 km
+ // across and 1.4 km long, its fields sheared off a few fields back from the houses.
+ const w=fabric[2]-fabric[0]+2*pad,h=fabric[3]-fabric[1]+2*pad;
+ const px=pad+Math.max(0,h/SHEET_ASPECT-w)/2,py=pad+Math.max(0,w/SHEET_ASPECT-h)/2;
+ return [Math.floor(fabric[0]-px),Math.floor(fabric[1]-py),Math.ceil(fabric[2]-fabric[0]+2*px),Math.ceil(fabric[3]-fabric[1]+2*py)];
+}
+const SHEET_ASPECT=1.25;

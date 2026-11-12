@@ -8,7 +8,7 @@
  * imports no planner code itself, so a page can orchestrate without loading the engine.
  */
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
-import {flatField,fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
+import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
@@ -86,8 +86,7 @@ export function assembleCity(plan,fills){
  // The sheet: the built fabric with a margin of countryside round it (the town itself,
  // not the roads that run out over the fields to the sheet's edge).
  const fabric=union(fills.map(f=>f.core||f.bbox));
- const pad=Math.max(200,.15*Math.max(fabric[2]-fabric[0],fabric[3]-fabric[1]));
- let extent=[Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
+ let extent=townSheet(fabric);
  const ground=plan.terrain||input.terrain;
  if(ground){
   // On given ground the sheet stays on it: past its edge there are no heights to draw.

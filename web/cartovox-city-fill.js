@@ -17,7 +17,7 @@ import {convexHull,area,centroid,orientedBox,pointInRing,distToSegment,insetVari
 import {streams,hash32 as rngHash} from './cartovox-settlement-rng.js';
 import {simplifyLine,simplifyRing,traceLoops,loopArea} from './cartovox-city-footprint.js';
 import {planSeed,chooseArchetype} from './cartovox-settlement-plan.js';
-import {fieldFromDocument} from './cartovox-city-terrain.js';
+import {fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
 import {densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
@@ -276,12 +276,9 @@ export function countryWay(end,bearing,field,onSheet,step,aim=null){
  return out;
 }
 
-/** The sheet round a town planned whole on open ground: its fabric's box with a margin
-    of countryside (cartovox-city.js assembleCity lays the same). [x, y, w, h]. */
-export function townSheet(fabric){
- const pad=Math.max(200,.15*Math.max(fabric[2]-fabric[0],fabric[3]-fabric[1]));
- return [Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
-}
+/* The sheet round a town planned whole on open ground (cartovox-city-terrain.js): the
+   planner's roads in run to its edge, and cartovox-city.js assembleCity draws on it. */
+export {townSheet};
 
 /* The roads out of a town planned on open ground. With no world to say where its roads
    go, the planner lays none, and a village stood in its fields with no way to it. Two

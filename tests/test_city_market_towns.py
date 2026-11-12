@@ -90,12 +90,16 @@ Object.assign(recipe.settlement,{port:true,roadBearings:[200,290,340]});
 const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
 let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
 for(let i=0;i<chunk.blocks.count;i++)for(const [x,y] of doc.ringOf(chunk,'blocks',i)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
-out({sheet:g.header.frame.extent,town:[x1-x0,y1-y0]});
+out({sheet:g.header.frame.extent,town:[x1-x0,y1-y0],middle:(x0+x1)/2});
 """, timeout=300)
     # A port drawn out along its shore is 400 m wide; its sheet was 1.6 km wide, laid
     # round the planner's roads in, with its fields a patch in one corner (Delta V16).
+    # It is as wide as the town and its margin, or a long sheet's 1/1.25 of its length
+    # (cartovox-city-terrain.js townSheet), laid round the town either way.
     pad = max(200, .15 * max(result['town']))
-    assert result['sheet'][2] <= result['town'][0] + 2 * pad + 200, result
+    sheet = result['sheet']
+    assert sheet[2] <= max(result['town'][0] + 2 * pad + 200, sheet[3] / 1.25 + 2), result
+    assert abs(sheet[0] + sheet[2] / 2 - result['middle']) < 120, result
 
 
 def test_a_town_whose_plan_kept_none_of_its_roads_has_them_on_its_own_bearings():
