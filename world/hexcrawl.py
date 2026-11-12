@@ -433,14 +433,112 @@ def _direct_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str, 
     return sheet
 
 
+#: How many cells of a region map's frame one read of its ground may span;
+#: a wider spread of fine hexes is read in bands.
+MAX_FINER_WINDOW = 2_000_000
+
+
+def _finer_ground(world_dir: str, fine: Dict[str, Any]) -> List[str]:
+    """Read the fine hexes over a region map built in the world from that
+    map's own cells (world/region_views.py), the finest map first, as a
+    battle map from a place does (world/battle_ground.py ``_finer``).
+
+    A fine hex is far smaller than a world cell, so straight from the
+    world's cells a whole hex of them read alike. Each is read at its middle
+    and six points half-way to its corners: its terrain, land share, heights
+    and coast. Its river, lake, realm and settlements stay the sheet's.
+    Answers the regions read.
+    """
+    from .battle_ground import _built_regions
+    from .biomes import BIOME_NAMES
+    from .region_generation import level_fields
+    from .region_maps import RegionError
+    from .region_views import _plan
+
+    hexes = fine["hexes"]
+    if not hexes:
+        return []
+    km_per_degree = 2 * math.pi * float(fine["radius_km"]) / 360.0
+    squeeze = max(math.cos(math.radians(fine["middle_latitude"])), 0.05)
+    reach = float(fine["size_km"]) / 4
+    offsets = [(0.0, 0.0)] + [(reach * math.cos(k * math.pi / 3), reach * math.sin(k * math.pi / 3)) for k in range(6)]
+    lats = np.array([[cell["latitude"] - dy / km_per_degree for dx, dy in offsets] for cell in hexes])
+    lons = np.array([[cell["longitude"] + dx / (km_per_degree * squeeze) for dx, dy in offsets] for cell in hexes])
+    maps = []
+    for rid, level in _built_regions(world_dir):
+        try:
+            plan, _record = _plan(world_dir, rid, level)
+        except (OSError, ValueError, KeyError, RegionError):
+            continue
+        maps.append((float(plan["steps"][-1].frame.cell_km), rid, level, plan))
+    left = np.ones(len(hexes), dtype=bool)
+    read = []
+    for _cell_km, rid, level, plan in sorted(maps, key=lambda row: row[0]):
+        frame = plan["steps"][-1].frame
+        fx, fy = (np.asarray(value, dtype=float) for value in frame.fractions(lats, lons))
+        inside = left & np.all(np.isfinite(fx) & np.isfinite(fy) & (fx >= 0) & (fx < 1) & (fy >= 0) & (fy < 1), axis=1)
+        if not inside.any():
+            continue
+        rows = np.clip((fy * frame.h).astype(int), 0, frame.h - 1)
+        cols = np.clip((fx * frame.w).astype(int), 0, frame.w - 1)
+        chosen = np.nonzero(inside)[0]
+        chosen = chosen[np.argsort(rows[chosen, 0], kind="stable")]
+        # Bands of hexes, north to south, whose cells fit one bounded read.
+        bands, band, box = [], [], None
+        for index in chosen:
+            low_r, high_r = int(rows[index].min()), int(rows[index].max())
+            low_c, high_c = int(cols[index].min()), int(cols[index].max())
+            grown = (low_r, high_r, low_c, high_c) if box is None else (
+                min(box[0], low_r), max(box[1], high_r), min(box[2], low_c), max(box[3], high_c))
+            if band and (grown[1] - grown[0] + 1) * (grown[3] - grown[2] + 1) > MAX_FINER_WINDOW:
+                bands.append(band)
+                band, grown = [], (low_r, high_r, low_c, high_c)
+            band.append(index)
+            box = grown
+        bands.append(band)
+        for band in bands:
+            r0, r1 = int(rows[band].min()), int(rows[band].max()) + 1
+            c0, c1 = int(cols[band].min()), int(cols[band].max()) + 1
+            try:
+                fields = level_fields(world_dir, rid, level, ["land", "elevation", "biome_id"],
+                                      window=(r0, r1, c0, c1), plan=plan)
+            except (OSError, ValueError, KeyError, IndexError, RegionError):
+                continue
+            for index in band:
+                rr, cc = rows[index] - r0, cols[index] - c0
+                land = np.asarray(fields["land"][rr, cc]).astype(bool)
+                biome = np.asarray(fields["biome_id"][rr, cc]).astype(int) if "biome_id" in fields \
+                    else np.full(len(rr), -1)
+                elevation = np.asarray(fields["elevation"][rr, cc], dtype=float)
+                side = land if land.mean() >= 0.5 else ~land
+                pool = biome[side & (biome >= 0)]
+                if not pool.size:
+                    pool = biome[biome >= 0]
+                common = int(np.bincount(pool).argmax()) if pool.size else -1
+                cell = hexes[index]
+                if 0 <= common < len(BIOME_NAMES):
+                    cell["terrain"] = BIOME_NAMES[common]
+                cell.update(land_share=round(float(land.mean()), 2), elevation_m=round(float(elevation.mean())),
+                            highest_m=round(float(elevation.max())), coast=bool(land.any() and not land.all()))
+                left[index] = False
+        read.append(rid)
+    return read
+
+
 def nested(world_dir: str, sheet: Mapping[str, Any], across: int, bounds: Any = None,
            project_id: str = "") -> Dict[str, Any]:
     """Every hex of the sheet read again at ``1/across`` of its size, each
-    fine hex keyed to the hex its middle lies in (``parent``)."""
+    fine hex keyed to the hex its middle lies in (``parent``).
+
+    A world sheet's fine hexes over a region map built in the world read
+    their ground from that map's own cells (``_finer_ground``); a refined
+    child map's are read from its refinement already."""
     if across not in NESTINGS or not across:
         raise ValueError("Nest 3, 4 or 6 fine hexes across each hex")
     grid, size = sheet.get("grid", "pointy"), float(sheet["size_km"])
     fine = _direct_sheet(world_dir, size / across, bounds, project_id, grid, sheet.get("numbering", "ccrr"))
+    if fine.get("read_from") != "refined child map":
+        fine["finer_from"] = _finer_ground(world_dir, fine)
     radius = float(sheet["radius_km"])
     km_per_degree = 2 * math.pi * radius / 360.0
     squeeze = max(math.cos(math.radians(sheet["middle_latitude"])), 0.05)
@@ -548,6 +646,10 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
             note += (f"Nested: each hex is read again as {nest} hexes across ({fine['size_km']:g} km), "
                      f"{len(fine['hexes']):,} in all. nested.csv lists every one with the hex it lies in (parent); "
                      f"nested/<hex>.svg draws {drawn:,} of the hexes' fine sheets, land first.\n")
+            if fine.get("finer_from"):
+                note += ("Fine hexes over a region map built in this world read their terrain, land share, heights "
+                         "and coast from that map's own finer cells (" + ", ".join(fine["finer_from"]) + "), the "
+                         "finest first; their rivers, lakes, realms and settlements are the world's.\n")
     sheet["nested"] = len(fine["hexes"]) if fine is not None else 0
     with zipfile.ZipFile(stream, "a", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("README.txt", note)

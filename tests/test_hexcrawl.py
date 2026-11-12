@@ -186,3 +186,43 @@ def test_the_hex_key_booklet_keeps_the_authors_notes_and_a_players_copy(world):
                                 "title": "", "notes": ""})
     assert len(hex_key.read(str(world))["keys"]) == 1
     assert hex_key.crossing_hours(24, "Temperate rainforest", 300)["foot"] > hex_key.crossing_hours(24, "Grassland", 300)["foot"]
+
+
+def test_nested_hexes_over_a_built_region_map_read_its_finer_ground(world, monkeypatch):
+    """A fine hex is far smaller than a world cell: over a region map built
+    in the world it reads that map's own cells, the finest map first."""
+    from world import battle_ground, region_generation, region_views
+
+    class Frame:
+        h, w, cell_km = 100, 100, 0.5
+
+        def __init__(self, west, east):
+            self.west, self.east = west, east
+
+        def fractions(self, lat, lon):
+            lon = np.asarray(lon, dtype=float)
+            return (lon - self.west) / (self.east - self.west), np.full(lon.shape, .5)
+
+    frames = {"home": Frame(-5, 5)}
+    monkeypatch.setattr(battle_ground, "_built_regions", lambda _folder: [("home", "standard")])
+    monkeypatch.setattr(region_views, "_plan", lambda _folder, rid, _level: (
+        {"steps": [type("Step", (), {"frame": frames[rid]})()]}, {}))
+
+    def fields(_folder, _rid, _level, names, *, window, plan):
+        r0, r1, c0, c1 = window
+        shape = (r1 - r0, c1 - c0)
+        # Land west of the frame's middle column, sea east of it.
+        columns = np.arange(c0, c1)[None, :].repeat(shape[0], axis=0)
+        return {"land": columns < 50, "elevation": np.where(columns < 50, 812.0, -40.0),
+                "biome_id": np.full(shape, 3)}
+    monkeypatch.setattr(region_generation, "level_fields", fields)
+    bounds = {"north": 4, "south": -4, "west": -12, "east": 12}
+    sheet = hexcrawl.child_sheet(str(world), 400, bounds)
+    fine = hexcrawl.nested(str(world), sheet, 4, bounds)
+    assert fine["finer_from"] == ["home"]
+    inland = [cell for cell in fine["hexes"] if -4 < cell["longitude"] < -1]
+    offshore = [cell for cell in fine["hexes"] if 1 < cell["longitude"] < 4]
+    outside = [cell for cell in fine["hexes"] if cell["longitude"] < -7]
+    assert inland and all(cell["elevation_m"] == 812 and cell["land_share"] == 1 for cell in inland)
+    assert offshore and all(cell["land_share"] == 0 for cell in offshore)
+    assert outside and not any(cell["elevation_m"] == 812 for cell in outside)
