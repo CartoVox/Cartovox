@@ -95,10 +95,10 @@ def test_a_story_pin_asks_whether_it_is_magic_and_its_dossier_reads_as_the_autho
     dossier = page.locator('.gazetteer-article')
     expect(dossier).to_contain_text('The landmark')
     assert 'Place of power' not in dossier.inner_text()
-    # Folded or not, the landmark's own section says each thing once and
-    # has no holes in it.
-    section = dossier.locator('details.ms-section').filter(
-        has=page.locator('summary', has_text='The landmark'))
+    # The landmark's own facts lead the page in its At a glance box
+    # (2e940c17f): each thing said once, with no holes in it.
+    section = dossier.locator('aside.gazetteer-infobox')
+    expect(section.locator('.gazetteer-infobox-heading')).to_have_text('The landmark')
     text = section.evaluate('el => el.textContent')
     assert text.count(PROSE) == 1 and 'In your words' in text and 'Observatory' in text
     for absent in ('None', '—', 'Cost', 'Source of power', 'Magic in this world', 'Footprint'):

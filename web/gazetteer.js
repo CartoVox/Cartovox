@@ -645,7 +645,11 @@
         steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-group="${esc(kind.group)}">${esc(t(kind.group_label))}</button>`);
       }
       if (kind.id) {
-        steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-kind="${esc(kind.id)}">${esc(t(kind.label || dossier.kind_label || ''))}</button>`);
+        // The page's own kind, as its header says it (a story pin the author
+        // did not call magic is a Landmark, not a Place of power); the step
+        // still opens every entry of the kind.
+        const label = dossier.kind_label || t(kind.label || '');
+        steps.push(`<button type="button" class="gazetteer-crumb" data-gazetteer-kind="${esc(kind.id)}">${esc(label)}</button>`);
       }
       // A page of the author's lore under others: the pages above it, top first.
       for (const row of dossier.ancestors || []) {
