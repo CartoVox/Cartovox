@@ -74,9 +74,10 @@ def test_return_from_a_standalone_scenes_page_shows_world_loading_without_librar
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html?world_id=' + world)
     page.locator('#scene-back-world').wait_for(state='visible')
 
-    # Hold the first bootstrap request so the intermediate paint is observable.
+    # Hold the first bootstrap request so the intermediate paint is observable:
+    # the Library's list, since Create's presets load after it (654b0f5a6).
     held = []
-    page.route('**/api/presets', lambda route: held.append(route))
+    page.route('**/api/worlds', lambda route: held.append(route))
     with navigating(atlas_page):
         page.locator('#scene-back-world').click()
         page.wait_for_url('**/?scene_world=*')
@@ -111,12 +112,15 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     options = scene.locator('#scene-link-feature option').evaluate_all('rows => rows.map(row => ({id:row.value,name:row.textContent}))')
     feature = next(row for row in options if row['id'])
     scene.locator('#scene-link-feature').select_option(feature['id'])
-    scene.locator('#scene-link-save').click()
+    # A scene made in a world may already have saved its link once on its
+    # own (a flush while the tasks open), so the revision is read, not fixed.
+    with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/link')) as first:
+        scene.locator('#scene-link-save').click()
     scene.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
     # Explicitly saving unchanged choices must reconfirm the current identity/revision.
     with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/link')) as confirmed:
         scene.locator('#scene-link-save').click()
-    assert confirmed.value.json()['revision'] == 2
+    assert confirmed.value.json()['revision'] == first.value.json()['revision'] + 1
     page.screenshot(path=str(tmp_path/'scene-links.png'))
     scene.locator('#scene-link-open').click()
     page.locator('#lore-feature-name').get_by_text(feature['name'], exact=True).wait_for()
@@ -160,7 +164,7 @@ def test_empty_regions_explain_creation_and_refresh_keeps_unsaved_place(atlas_pa
     world=atlas_page.server.world_dir
     (world/'regional_projects.json').unlink(missing_ok=True)
     page.locator('#scene-link-world').select_option(world.name)
-    page.locator('#scene-region-help').get_by_text('No saved regional maps in this world.',exact=False).wait_for()
+    page.locator('#scene-region-help').get_by_text('No saved working maps in this world.',exact=False).wait_for()
     assert page.locator('#scene-link-region').is_disabled()
     assert page.locator('#scene-region-create').is_visible()
     assert 'scene_create_region=1' in page.locator('#scene-region-create').get_attribute('href')
@@ -169,7 +173,7 @@ def test_empty_regions_explain_creation_and_refresh_keeps_unsaved_place(atlas_pa
     # Another tab may add a saved region while these unsaved link choices stay open.
     (world/'regional_projects.json').write_text(json.dumps({'projects':[{'id':'regional_added','title':'New district','center':{'lat':5,'lon':10}}]}))
     page.locator('#scene-link-refresh').click()
-    page.locator('#scene-region-help').get_by_text('1 saved regional map available.',exact=False).wait_for()
+    page.locator('#scene-region-help').get_by_text('1 saved working map available.',exact=False).wait_for()
     assert page.locator('#scene-link-feature').input_value()==feature
     assert not page.locator('#scene-link-region').is_disabled()
     page.locator('#scene-link-region').select_option('regional_added')
