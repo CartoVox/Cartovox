@@ -220,3 +220,119 @@ def test_a_style_sheet_is_drawn_again_at_the_screens_pixels_zoomed_in(atlas_page
     assert min(tiles["density"]) > 0.6, tiles["density"]
     page.wait_for_function("""() => document.getElementById('map-resolution-summary')
       .textContent.startsWith('Redrawn for your screen')""", timeout=30_000)
+
+
+# A sampler over a scripted zoom: every 100 ms, the zoom, the finest ground
+# under the view's middle (its own pixels for each device pixel it is shown
+# at), how many plates and parts are on screen and whether any ground
+# covers the middle at all.
+SAMPLER = """() => {
+  window.__seamless = [];
+  const centre = (fx, fy, zoom) => {
+    const image = document.getElementById('active-map-img');
+    const stage = document.getElementById('map-container');
+    const plate = AtlasMapGeometry.geoRectInLayout(image, null);
+    const x = plate.left + fx * plate.width, y = plate.top + fy * plate.height;
+    state.mapZoom = zoom;
+    state.mapPan = { x: -(x - stage.clientWidth / 2) * zoom, y: -(y - stage.clientHeight / 2) * zoom };
+    updateMapTransform();
+  };
+  const sample = () => {
+    const view = document.getElementById('map-viewport').getBoundingClientRect();
+    const cx = view.left + view.width * 0.5, cy = view.top + view.height * 0.5;
+    let density = null;
+    for (const node of document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate, .map-sharp-layer .map-sharp-tile')) {
+      const r = node.getBoundingClientRect();
+      if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
+      const across = node.viewBox?.baseVal?.width || 512;
+      const d = across / (r.width * devicePixelRatio);
+      if (density === null || d > density) density = d;
+    }
+    const image = document.getElementById('active-map-img');
+    const sheet = image.getBoundingClientRect();
+    const sheetDensity = image.naturalWidth / (sheet.width * devicePixelRatio);
+    window.__seamless.push({ zoom: state.mapZoom, density, sheet: sheetDensity,
+      plates: document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate').length,
+      parts: document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate[data-part]').length,
+      state: window.AtlasMapSharpen?.instance?.status().state || '' });
+  };
+  window.__seamlessSample = sample;
+  window.__seamlessTimer = setInterval(sample, 100);
+  window.__seamlessZoom = (fx, fy, z0, z1, ms) => new Promise(resolve => {
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / ms);
+      const e = t * t * (3 - 2 * t);
+      centre(fx, fy, z0 * Math.pow(z1 / z0, e));
+      if (t < 1) requestAnimationFrame(step); else resolve();
+    };
+    requestAnimationFrame(step);
+  });
+  const view = state.mapCatalog.find(row => row.id === state.activeLayer);
+  return Math.min(48, AtlasMapWorkspace.maxZoomFor(view, state.mapStreetZoom,
+    AtlasMapSharpen.instance.deepens(view)));
+}"""
+
+
+def _pops(samples):
+    """Samples where the ground under the view's middle fell to under half
+    its pixels between two samples while the zoom barely moved: finer
+    ground dropped for coarser (or for nothing) at rest."""
+    pops = []
+    for before, after in zip(samples, samples[1:]):
+        if abs(after["zoom"] / before["zoom"] - 1) > 0.02:
+            continue
+        had = before["density"] or 0
+        has = after["density"] if after["density"] is not None else after["sheet"]
+        if had >= 0.5 and has < 0.5 * had:
+            pops.append((before, after))
+    return pops
+
+
+@pytest.mark.viewports('desktop', reason='one large screen is enough for the zoom')
+@pytest.mark.parametrize("pixel_ratio", [1, 2])
+def test_one_zoom_in_and_out_never_drops_to_coarser_ground(atlas_page, pixel_ratio):
+    """One scripted zoom from the whole world to the deepest and back, on
+    the relief, a land view and a style, sampled every 100 ms: the ground
+    under the view's middle never falls back to coarser ground while the
+    zoom rests (a pop: parts dropped when their split changed, a tile
+    retired before the one after it came), and at the deepest rest it has
+    nearly a pixel for each of the screen's."""
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    atlas_page.open_fixture_world()
+    page.wait_for_function("() => window.AtlasMapSharpen?.instance", timeout=60_000)
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option('equirectangular')
+    page.wait_for_function("""() => AtlasMapProjection.activeId() === 'equirectangular'
+      && !document.querySelector('#map-projection-select').disabled""", timeout=90_000)
+    page.locator('#map-view-menu > summary').click()
+    atlas_page.wait_for_map_ready()
+    available = page.evaluate("() => state.mapCatalog.filter(row => row.available).map(row => row.id)")
+    land = next(view for view in ("natural_colour", "koppen", "vegetation_types", "soils", "aridity")
+                if view in available)
+    styled = next(view for view in ("style_ink", "style_tolkien") if view in available)
+    for view in ("relief", land, styled):
+        page.evaluate("id => selectMapView(id)", view)
+        page.wait_for_function("id => state.activeLayer === id", arg=view, timeout=30_000)
+        atlas_page.wait_for_map_ready()
+        page.evaluate(CENTRE, [0.42, 0.5, 1])
+        deepest = page.evaluate(SAMPLER)
+        # A land view Sharpen as I zoom redraws goes as deep as the relief.
+        assert view == styled or deepest == 48, (view, deepest)
+        page.evaluate("z => window.__seamlessZoom(0.42, 0.5, 1, z, 6000)", deepest)
+        page.wait_for_function(SETTLED, timeout=180_000)
+        rest = page.evaluate("() => { window.__seamlessSample(); return window.__seamless.at(-1); }")
+        fine = page.evaluate(TILES)["fine"]
+        page.evaluate("z => window.__seamlessZoom(0.42, 0.5, z, 1, 6000)", deepest)
+        page.wait_for_function("() => state.mapZoom === 1", timeout=60_000)
+        samples = page.evaluate("() => { clearInterval(window.__seamlessTimer); return window.__seamless; }")
+        assert len(samples) > 60, (view, len(samples))
+        assert not _pops(samples), (view, _pops(samples)[:3])
+        # Rested at the deepest zoom, the middle is sharpened ground with
+        # nearly a pixel for each of the screen's, until a fine cell of the
+        # finest refinement is wider than 6 px (the fixture's 7.5-degree
+        # cells get there by 48x), where it is smooth ground magnified.
+        assert rest["state"] == "sharp" and rest["density"], (view, rest)
+        if fine <= 6:
+            assert rest["density"] > 0.6, (view, rest, fine)
