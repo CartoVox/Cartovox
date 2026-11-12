@@ -47,10 +47,16 @@ import numpy as np
 #: 5: lakes traced from their water's level (:func:`lake_sign`).
 #: 6: relief's sea in the World map's Shallows choice, and its ripple lines.
 #: 7: plates in the World map's colours (world/render.py PLATE_COLOURS).
-VERSION = 7
+#: 8: zoomed in past the cells, shading at the pixels and class edges off
+#: the cells' sides (:func:`refined_shade`, :func:`sample_classes`).
+VERSION = 8
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
+#: Levels past the deepest a viewer may ask for, so a screen with two
+#: device pixels to a CSS pixel is drawn at its own pixels at the deepest
+#: zoom (the zoom stops at ``max_level``; these tiles are its pixels).
+SCREEN_LEVELS = 1
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
 #: The continent's views, each with the tile fields it needs.
@@ -383,7 +389,7 @@ def pyramid(width: int, height: int, extra: int = 0) -> Dict[str, Any]:
     base = TILE_SIZE / float(max(width, height))
     deepest = max(0, int(math.ceil(math.log2(max(MAX_PIXELS_PER_CELL / base, 1.0)))))
     return {"tile_size": TILE_SIZE, "base_pixels_per_cell": base,
-            "max_level": deepest + int(extra)}
+            "max_level": deepest + int(extra), "screen_levels": SCREEN_LEVELS}
 
 
 def tile_window(width: int, height: int, level: int, x: int, y: int,
@@ -391,8 +397,9 @@ def tile_window(width: int, height: int, level: int, x: int, y: int,
     """A tile's place in cells: pixels per cell, and the cell-index position
     (centres at whole numbers) of its north-west pixel corner."""
     levels = pyramid(width, height, extra)
-    if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= levels["max_level"]:
-        raise ValueError(f"tile level must be an integer from 0 to {levels['max_level']}")
+    deepest = levels["max_level"] + SCREEN_LEVELS
+    if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= deepest:
+        raise ValueError(f"tile level must be an integer from 0 to {deepest}")
     scale = levels["base_pixels_per_cell"] * 2 ** level
     columns = int(math.ceil(width * scale / TILE_SIZE))
     rows = int(math.ceil(height * scale / TILE_SIZE))
@@ -429,6 +436,178 @@ def sample(field: np.ndarray, rows: np.ndarray, cols: np.ndarray, *,
     top = f[r0[:, None], c0[None, :]] * (1 - fc) + f[r0[:, None], c1[None, :]] * fc
     bottom = f[r1[:, None], c0[None, :]] * (1 - fc) + f[r1[:, None], c1[None, :]] * fc
     return top * (1 - fr) + bottom * fr
+
+
+# ---------------------------------------------------------------------------
+# Past the cells: zoomed in until a cell is a few pixels wide, a sampled
+# field is a blur (heights) or a staircase (classes). The hill shading is
+# then worked out at the tile's own pixels, from a smooth reading of the
+# heights with the ground's roughness carried on below the cell, and class
+# edges wander off the cells' sides. Every value is a function of the
+# position on the frame, so neighbouring tiles and the levels above and
+# below agree where they meet. Drawing only: the saved fields, the coast
+# and every reading are unchanged.
+# ---------------------------------------------------------------------------
+
+#: Tile pixels per cell from which the shading is worked out at the pixels.
+REFINE_FROM = 2.0
+#: The finest wave of carried roughness, in tile pixels.
+REFINE_FINEST_PX = 2.5
+#: The carried roughness's waves: the longest is a cell, each next one
+#: this much shorter (not a power of two, so no wave lines up with the cells).
+REFINE_STEP = 1.93
+#: Each wave's height falls as its length to this power (a Hurst exponent,
+#: as measured on real terrain), from this share of the cells' own
+#: roughness at a cell's length.
+REFINE_HURST = 0.75
+REFINE_SHARE = 0.3
+#: The least roughness carried on land, in metres a cell: a plain is not
+#: drawn as glass.
+REFINE_LEAST_M = 6.0
+REFINE_SEED = 0x5EED
+
+
+def _hash_unit(ys: np.ndarray, xs: np.ndarray, seed: int) -> np.ndarray:
+    """A hashed value in [0, 1) for each lattice point ``ys`` x ``xs``."""
+    h = (ys.astype(np.int64).astype(np.uint64)[:, None] * np.uint64(0x9E3779B97F4A7C15)) \
+        ^ (xs.astype(np.int64).astype(np.uint64)[None, :] * np.uint64(0xC2B2AE3D27D4EB4F)) \
+        ^ np.uint64(seed & 0xFFFFFFFF)
+    h ^= h >> np.uint64(29)
+    h *= np.uint64(0xBF58476D1CE4E5B9)
+    h ^= h >> np.uint64(32)
+    return (h >> np.uint64(11)).astype(np.float64) / float(1 << 53)
+
+
+def gradient_noise(rows: np.ndarray, cols: np.ndarray, spacing: float, seed: int) -> np.ndarray:
+    """Gradient noise, about -1 to 1, over the grid of absolute cell
+    positions ``rows`` x ``cols`` (1-D each) on a lattice ``spacing`` cells
+    apart: the same at a position whatever tile or level reads it."""
+    gy = np.asarray(rows, dtype=np.float64) / spacing
+    gx = np.asarray(cols, dtype=np.float64) / spacing
+    y0 = np.floor(gy).astype(np.int64)
+    x0 = np.floor(gx).astype(np.int64)
+    ly = np.arange(int(y0.min()), int(y0.max()) + 2)
+    lx = np.arange(int(x0.min()), int(x0.max()) + 2)
+    angle = _hash_unit(ly, lx, seed) * (2.0 * math.pi)
+    gcos, gsin = np.cos(angle), np.sin(angle)
+    iy = y0 - ly[0]
+    ix = x0 - lx[0]
+    fy = (gy - y0)[:, None]
+    fx = (gx - x0)[None, :]
+
+    def corner(dy, dx):
+        r = (iy + dy)[:, None]
+        c = (ix + dx)[None, :]
+        return gcos[r, c] * (fx - dx) + gsin[r, c] * (fy - dy)
+
+    def fade(t):
+        return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+
+    uy, ux = fade(fy), fade(fx)
+    top = corner(0, 0) * (1.0 - ux) + corner(0, 1) * ux
+    bottom = corner(1, 0) * (1.0 - ux) + corner(1, 1) * ux
+    return (top * (1.0 - uy) + bottom * uy) * 1.41
+
+
+def _cubic_taps(positions: np.ndarray, start: int, count: int) -> list:
+    """Cubic B-spline taps reading a window of ``count`` cells from cell
+    ``start`` at ``positions`` (centres at whole numbers), edges clamped:
+    for each of the four cells round a position, its index in the window
+    and its weight. The surface they make has smooth slopes everywhere, so a
+    one-cell channel is not shaded as a staircase of its cells."""
+    p = np.clip(np.asarray(positions, dtype=np.float64), start, start + count - 1) - start
+    i = np.floor(p).astype(np.int64)
+    t = p - i
+    return [(np.clip(i - 1, 0, count - 1), (1.0 - t) ** 3 / 6.0),
+            (np.clip(i, 0, count - 1), (3.0 * t ** 3 - 6.0 * t ** 2 + 4.0) / 6.0),
+            (np.clip(i + 1, 0, count - 1), (-3.0 * t ** 3 + 3.0 * t ** 2 + 3.0 * t + 1.0) / 6.0),
+            (np.clip(i + 2, 0, count - 1), t ** 3 / 6.0)]
+
+
+def _cubic_read(window: np.ndarray, row_taps: list, col_taps: list) -> np.ndarray:
+    """``window`` read through the taps, summed in the same order for every
+    pixel: a pixel's value does not depend on the window it is read in, so
+    tiles and an export's bands drawn apart agree to the bit."""
+    out = 0.0
+    for rows, row_weight in row_taps:
+        line = 0.0
+        for cols, col_weight in col_taps:
+            line = line + window[rows[:, None], cols[None, :]] * col_weight[None, :]
+        out = out + line * row_weight[:, None]
+    return out
+
+
+def refined_shade(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale: float,
+                  cell_km: float, seed: int = REFINE_SEED,
+                  at: Optional[tuple] = None) -> Optional[np.ndarray]:
+    """The hill shading at pixels of :func:`refined_relief`, or None."""
+    relief = refined_relief(signed, rows, cols, scale, cell_km, seed, at=at)
+    return None if relief is None else relief[0]
+
+
+def carried_height(height: np.ndarray, carried: np.ndarray, land: np.ndarray) -> np.ndarray:
+    """Heights read between cell centres with the carried roughness on
+    them, each pixel kept on its side of the coast."""
+    raised = np.asarray(height, dtype=np.float32) + carried.astype(np.float32)
+    return np.where(land, np.maximum(raised, 0.5), np.minimum(raised, -0.5)).astype(np.float32)
+
+
+def refined_relief(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale: float,
+                   cell_km: float, seed: int = REFINE_SEED,
+                   at: Optional[tuple] = None) -> Optional[tuple]:
+    """The hill shading at pixels (cell positions ``rows`` x ``cols``,
+    ``scale`` pixels a cell) of the signed heights ``signed``, worked out at
+    the pixels once a cell is :data:`REFINE_FROM` pixels or more across:
+    the heights read smoothly between cell centres, with the cells' own
+    roughness carried on in waves down to :data:`REFINE_FINEST_PX` pixels.
+    Also the carried roughness itself, in metres a pixel, for the heights a
+    view colours by (:func:`carried_height`). ``at`` gives the pixels'
+    positions on the whole map's cells where ``signed`` is a window of it,
+    so the waves are the same in every window. None nearer out, where the
+    cells' own shading is drawn."""
+    if scale < REFINE_FROM:
+        return None
+    rows = np.asarray(rows, dtype=np.float64)
+    cols = np.asarray(cols, dtype=np.float64)
+    step = 1.0 / scale
+    # A pixel more on every side, for the slopes at the tile's edge.
+    hr = np.concatenate(([rows[0] - step], rows, [rows[-1] + step]))
+    hc = np.concatenate(([cols[0] - step], cols, [cols[-1] + step]))
+    ar, ac = (rows, cols) if at is None else (np.asarray(at[0], dtype=np.float64),
+                                              np.asarray(at[1], dtype=np.float64))
+    ar = np.concatenate(([ar[0] - step], ar, [ar[-1] + step]))
+    ac = np.concatenate(([ac[0] - step], ac, [ac[-1] + step]))
+    h, w = signed.shape
+    r0 = max(int(math.floor(hr.min())) - 3, 0)
+    r1 = min(int(math.ceil(hr.max())) + 4, h)
+    c0 = max(int(math.floor(hc.min())) - 3, 0)
+    c1 = min(int(math.ceil(hc.max())) + 4, w)
+    window = np.asarray(signed[r0:r1, c0:c1], dtype=np.float64)
+    wr = _cubic_taps(hr, r0, r1 - r0)
+    wc = _cubic_taps(hc, c0, c1 - c0)
+    z = _cubic_read(window, wr, wc)
+    # The cells' roughness, metres a cell, eased over their neighbours; the
+    # sea floor's is carried more softly, as it is shaded.
+    gy, gx = np.gradient(window) if min(window.shape) > 1 else (np.zeros_like(window),) * 2
+    rough = 0.5 * (np.abs(gy) + np.abs(gx))
+    padded = np.pad(rough, 1, mode="edge")
+    rough = sum(padded[1 + dy:padded.shape[0] - 1 + dy, 1 + dx:padded.shape[1] - 1 + dx]
+                for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9.0
+    rough = np.where(window > 0, np.maximum(rough, REFINE_LEAST_M), 0.35 * rough)
+    at = _cubic_read(rough, wr, wc)
+    detail = np.zeros_like(z)
+    wave = 1.0
+    octave = 0
+    while wave * scale >= REFINE_FINEST_PX and octave < 12:
+        # Each wave's lattice is shifted off the cells' own, by its seed.
+        shift = _hash_unit(np.array([octave]), np.array([seed]), seed)[0, 0] * 97.0
+        detail += (REFINE_SHARE * wave ** REFINE_HURST) * gradient_noise(
+            ar + shift, ac - shift, wave, seed + 7919 * octave)
+        wave /= REFINE_STEP
+        octave += 1
+    carried = detail * at
+    shade = hill_shade((z + carried).astype(np.float32), cell_km / scale)
+    return shade[1:-1, 1:-1], carried[1:-1, 1:-1]
 
 
 #: Tile pixels per fine cell from which class edges are drawn smooth.
@@ -543,29 +722,80 @@ def lake_sign(elevation: np.ndarray, lake: np.ndarray, depth: Optional[np.ndarra
 
 
 def sample_classes(field: np.ndarray, rows: np.ndarray, cols: np.ndarray,
-                   scale: float) -> np.ndarray:
+                   scale: float, at: Optional[tuple] = None) -> np.ndarray:
     """Classes at fractional cell positions. Zoomed in past
     :data:`SMOOTH_CLASSES_FROM` pixels a cell, each pixel takes the class
     whose share, interpolated between cell centres, is largest there, so a
     class edge is a curve rather than a staircase of cells; a cell's centre
-    keeps its own class."""
+    keeps its own class. ``at`` gives the pixels' positions on the whole
+    map's cells (rows, cols) where ``field`` is a window of it, so the
+    edges' wander is the same in every window (:func:`class_wander`)."""
     nearest = sample(field, rows, cols, nearest=True)
     if scale < SMOOTH_CLASSES_FROM:
         return nearest
     h, w = field.shape
-    r0 = max(int(np.floor(rows.min())) - 1, 0)
-    r1 = min(int(np.ceil(rows.max())) + 2, h)
-    c0 = max(int(np.floor(cols.min())) - 1, 0)
-    c1 = min(int(np.ceil(cols.max())) + 2, w)
+    r0 = max(int(np.floor(rows.min())) - 2, 0)
+    r1 = min(int(np.ceil(rows.max())) + 3, h)
+    c0 = max(int(np.floor(cols.min())) - 2, 0)
+    c1 = min(int(np.ceil(cols.max())) + 3, w)
     part = field[r0:r1, c0:c1]
+    values = np.unique(part)
+    if values.size == 1:
+        return nearest
+    # Where the shares are read: off the pixel by a wander that is nothing
+    # at a cell's centre and most at its sides, so an edge leaves the
+    # cells' sides and corners while every centre keeps its class.
+    rr, cc = class_wander(np.asarray(rows, dtype=np.float64), np.asarray(cols, dtype=np.float64),
+                          at=at)
     best = np.full(nearest.shape, -1.0, dtype=np.float32)
     out = nearest.copy()
-    for value in np.unique(part):
-        weight = sample((part == value).astype(np.float32), rows - r0, cols - c0)
+    for value in values:
+        weight = _sample_at((part == value).astype(np.float32), rr - r0, cc - c0)
         wins = weight > best
         out[wins] = value
         best = np.where(wins, weight, best)
     return out
+
+
+#: How far a class edge wanders off the cells' sides, in cells, at waves of
+#: about two cells, one and a half.
+CLASS_WANDER = ((0.28, 2.1), (0.16, 0.93), (0.08, 0.47))
+
+
+def class_wander(rows: np.ndarray, cols: np.ndarray, seed: int = REFINE_SEED,
+                 at: Optional[tuple] = None) -> tuple:
+    """The positions class shares are read at for pixels at cell positions
+    ``rows`` x ``cols`` (each 1-D; the result 2-D): moved by smooth noise of
+    their position on the whole map (``at``, the same positions when the
+    field is the whole map), scaled to nothing at each cell's centre."""
+    def towards_sides(p):
+        return np.sin(np.pi * (p - np.floor(p + 0.5))) ** 2
+
+    nr, nc = (rows, cols) if at is None else (np.asarray(at[0], dtype=np.float64),
+                                              np.asarray(at[1], dtype=np.float64))
+    dy = sum(a * gradient_noise(nr, nc, wave, seed + 31 * k)
+             for k, (a, wave) in enumerate(CLASS_WANDER))
+    dx = sum(a * gradient_noise(nr, nc, wave, seed + 31 * k + 17)
+             for k, (a, wave) in enumerate(CLASS_WANDER))
+    side = towards_sides(rows)[:, None] + towards_sides(cols)[None, :]
+    side = np.minimum(side, 1.0)
+    return rows[:, None] + dy * side, cols[None, :] + dx * side
+
+
+def _sample_at(field: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """``field`` read between cell centres at 2-D positions, edges clamped."""
+    h, w = field.shape
+    r = np.clip(rows, 0, h - 1)
+    c = np.clip(cols, 0, w - 1)
+    r0 = np.minimum(np.floor(r).astype(np.int64), max(h - 2, 0))
+    c0 = np.minimum(np.floor(c).astype(np.int64), max(w - 2, 0))
+    r1 = np.minimum(r0 + 1, h - 1)
+    c1 = np.minimum(c0 + 1, w - 1)
+    fr = (r - r0).astype(np.float32)
+    fc = (c - c0).astype(np.float32)
+    top = field[r0, c0] * (1 - fc) + field[r0, c1] * fc
+    bottom = field[r1, c0] * (1 - fc) + field[r1, c1] * fc
+    return top * (1 - fr) + bottom * fr
 
 
 # ---------------------------------------------------------------------------
@@ -652,7 +882,16 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
                 row["step"].frame.radius_km)
     fine_scale = scale / per
     out: Dict[str, np.ndarray] = {}
+    # The pixels on the finer level's whole frame, for the drawing's waves.
+    on_level = ((np.asarray(rows, dtype=float) + 0.5) * per - 0.5,
+                (np.asarray(cols, dtype=float) + 0.5) * per - 0.5)
+    fine = (refined_shade(fields["_signed"], wr, wc, fine_scale, row["step"].frame.cell_km,
+                          at=on_level)
+            if "_shade" in drawn and "_signed" in fields else None)
     for name in drawn:
+        if name == "_shade" and fine is not None:
+            out[name] = fine.astype(np.float32)
+            continue
         if name in ("_seismic", "_tsunami"):
             whole = arrays(world_dir, number, (name,), rev)[name]
             out[name] = sample_classes(whole, rows, cols, scale)
@@ -664,7 +903,7 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
             out[name] = np.stack([sample(value[..., k], wr, wc) for k in range(value.shape[2])],
                                  axis=-1)
         elif name in _CLASS_FIELDS:
-            out[name] = sample_classes(value, wr, wc, fine_scale)
+            out[name] = sample_classes(value, wr, wc, fine_scale, at=on_level)
         else:
             out[name] = sample(value, wr, wc)
     return out
@@ -717,10 +956,14 @@ def finer_ground(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     signed = signed_height(fields["elevation"], fields["land"])
     shade = hill_shade(signed, row["step"].frame.cell_km)
     at = sample(signed, wr, wc)
+    fine = refined_shade(signed, wr, wc, scale / per, row["step"].frame.cell_km,
+                         at=((np.asarray(rows, dtype=float) + 0.5) * per - 0.5,
+                             (np.asarray(cols, dtype=float) + 0.5) * per - 0.5))
     shores = lake_sign(fields["elevation"], fields["lake"], fields.get("lake_depth_m"),
                        fields.get("lake_id"))
     return {"elevation": sample(fields["elevation"], wr, wc), "signed": at, "land": at > 0,
-            "shade": sample(shade, wr, wc), "lake": sample(shores, wr, wc) > 0.0}
+            "shade": sample(shade, wr, wc) if fine is None else fine.astype(np.float32),
+            "lake": sample(shores, wr, wc) > 0.0}
 
 
 # ---------------------------------------------------------------------------
@@ -1003,6 +1246,14 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
             return sample(value, rows, cols)
 
         sampled = {name: sampled_field(name) for name in names if name in fields}
+        # Zoomed in past the cells: the shading worked out at the pixels,
+        # and the heights coloured with the roughness carried on them.
+        fine = refined_relief(fields["_signed"], rows, cols, window["scale"], frame.cell_km)
+        if fine is not None:
+            sampled["_shade"] = fine[0].astype(np.float32)
+            if "elevation" in sampled:
+                sampled["elevation"] = carried_height(sampled["elevation"], fine[1],
+                                                      sampled["_signed"] > 0)
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]

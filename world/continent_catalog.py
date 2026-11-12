@@ -323,9 +323,16 @@ def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> 
         fields = cv.arrays(world_dir, number, ("_signed", "_shade", "_lake_sign", "elevation"),
                            rev)
         signed = cv.sample(fields["_signed"], rows, cols)
+        elevation = cv.sample(fields["elevation"], rows, cols)
+        shade = cv.sample(fields["_shade"], rows, cols)
+        # Zoomed in past the cells, the shading is worked out at the pixels
+        # and the heights carry the ground's roughness.
+        fine = cv.refined_relief(fields["_signed"], rows, cols, scale, frame.cell_km)
+        if fine is not None:
+            shade = fine[0].astype(np.float32)
+            elevation = cv.carried_height(elevation, fine[1], signed > 0)
         # The lakes traced from their water's level (continent_views.lake_sign).
-        return {"elevation": cv.sample(fields["elevation"], rows, cols), "signed": signed,
-                "land": signed > 0, "shade": cv.sample(fields["_shade"], rows, cols),
+        return {"elevation": elevation, "signed": signed, "land": signed > 0, "shade": shade,
                 "lake": cv.sample(fields["_lake_sign"], rows, cols) > 0.0}
 
     style = load_presentation(world_dir).get("map_style") or "natural"
@@ -1241,6 +1248,7 @@ def _paint_block(target: Target, view: str, made: Mapping[str, Any], rows: np.nd
     hrows, hcols = _halo(np.asarray(rows, dtype=float), n), _halo(np.asarray(cols, dtype=float), n)
     ground = target.ground(hrows, hcols, scale)
     crows, ccols, cscale = target.on_compute(hrows, hcols, scale)
+    wander_at = (hrows * (scale / cscale), hcols * (scale / cscale))
 
     def sampled(value):
         value = np.asarray(value)
@@ -1248,7 +1256,9 @@ def _paint_block(target: Target, view: str, made: Mapping[str, Any], rows: np.nd
             return np.stack([cv.sample(value[..., k], crows, ccols)
                              for k in range(value.shape[2])], axis=-1)
         if _is_class(value):
-            return cv.sample_classes(value, crows, ccols, cscale)
+            # The wander read at the pixels' place on the whole map, in the
+            # cells it is computed on, whatever window they are read from.
+            return cv.sample_classes(value, crows, ccols, cscale, at=wander_at)
         return cv.sample(value, crows, ccols)
 
     fields = {name: sampled(value) for name, value in made["fields"].items()

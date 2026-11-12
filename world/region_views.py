@@ -68,6 +68,9 @@ TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
 MAX_PIXELS_PER_CELL = 4.0
+#: Levels past the deepest a Retina screen asks for at the deepest zoom
+#: (continent_views.SCREEN_LEVELS).
+SCREEN_LEVELS = cv.SCREEN_LEVELS
 #: Step cells read round a tile's window, for the bilinear samples and the
 #: hill shading at its edge.
 HALO_CELLS = 3
@@ -136,15 +139,16 @@ def pyramid(width: int, height: int, extra: int = 0) -> Dict[str, Any]:
     base = TILE_SIZE / float(max(width, height))
     deepest = max(0, int(math.ceil(math.log2(max(MAX_PIXELS_PER_CELL / base, 1.0)))))
     return {"tile_size": TILE_SIZE, "base_pixels_per_cell": base,
-            "max_level": deepest + int(extra)}
+            "max_level": deepest + int(extra), "screen_levels": SCREEN_LEVELS}
 
 
 def tile_window(width: int, height: int, level: int, x: int, y: int,
                 extra: int = 0) -> Dict[str, float]:
     """A tile's place in finest cells (centres at whole numbers)."""
     levels = pyramid(width, height, extra)
-    if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= levels["max_level"]:
-        raise ValueError(f"tile level must be an integer from 0 to {levels['max_level']}")
+    deepest = levels["max_level"] + SCREEN_LEVELS
+    if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= deepest:
+        raise ValueError(f"tile level must be an integer from 0 to {deepest}")
     scale = levels["base_pixels_per_cell"] * 2 ** level
     columns = int(math.ceil(width * scale / TILE_SIZE))
     rows = int(math.ceil(height * scale / TILE_SIZE))
@@ -595,10 +599,20 @@ def _sampled(world_dir: str, rid: str, level: str, plan, rows: np.ndarray, cols:
             return np.stack([cv.sample(value[..., k], wr, wc) for k in range(value.shape[2])],
                             axis=-1)
         if name in cv._CLASS_FIELDS:
-            return cv.sample_classes(value, wr, wc, scale)
+            return cv.sample_classes(value, wr, wc, scale, at=(srows, scols))
         return cv.sample(value, wr, wc)
 
-    return {name: sampled_field(name) for name in drawn if name in fields}
+    out = {name: sampled_field(name) for name in drawn if name in fields}
+    # Zoomed in past the step's cells: the shading worked out at the pixels
+    # (continent_views.refined_shade).
+    if "_shade" in out and "_signed" in fields:
+        fine = cv.refined_relief(fields["_signed"], wr, wc, scale, sf.frame.cell_km,
+                                 at=(srows, scols))
+        if fine is not None:
+            out["_shade"] = fine[0].astype(np.float32)
+            if "elevation" in out and "_signed" in out:
+                out["elevation"] = cv.carried_height(out["elevation"], fine[1], out["_signed"] > 0)
+    return out
 
 
 # ---------------------------------------------------------------------------

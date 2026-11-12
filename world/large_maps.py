@@ -812,7 +812,7 @@ def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, in
     sampled = {}
     for name, value in fields.items():
         if name in cv._CLASS_FIELDS or name == "lake":
-            sampled[name] = cv.sample_classes(value, lr, lc, layout.scale)
+            sampled[name] = cv.sample_classes(value, lr, lc, layout.scale, at=(rows, cols))
         elif value.ndim == 3:
             # A colour field (natural colour), channel by channel.
             sampled[name] = np.stack([cv.sample(value[..., k], lr, lc)

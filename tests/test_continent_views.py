@@ -194,7 +194,8 @@ def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone
     with pytest.raises(ValueError):
         cv.render_tile(str(world), 1, "relief", 0, 0, 0, season="midwinter")
     with pytest.raises(ValueError):
-        cv.render_tile(str(world), 1, "relief", info["max_level"] + 1, 0, 0)
+        cv.render_tile(str(world), 1, "relief", info["max_level"] + info["screen_levels"] + 1,
+                       0, 0)
     # A deep tile is drawn as finely, from the same fields.
     window = cv.tile_window(frame["width"], frame["height"], info["max_level"], 0, 0)
     deep = Image.open(io.BytesIO(cv.render_tile(
