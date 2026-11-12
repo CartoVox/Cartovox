@@ -54,7 +54,7 @@ def test_no_edits_leave_the_deposits_as_placed(tmp_path):
     _change(world, **undo)
     after = deposits.build(str(world))
     assert {key: value for key, value in after.items()
-            if key not in ("edits_revision", "kinds", "removed", "unmatched")} == json.loads(before)
+            if key not in ("edits_revision", "kinds", "removed", "unmatched", "mineral_changed")} == json.loads(before)
     assert not after["removed"] and not after["unmatched"]
 
 
@@ -175,6 +175,37 @@ def test_an_edit_follows_its_deposit_through_a_rebuild_and_is_reported_when_gone
     _change(world, action="adopt", id=doc["edits"][0]["id"])
     adopted = next(row for row in _fresh(world)["deposits"] if row.get("name") == "Old Faithful")
     assert adopted["origin"] == "author" and not _fresh(world)["unmatched"]
+
+
+def test_an_edit_keeps_to_its_place_when_the_rock_there_changes_mineral(tmp_path):
+    world = _world(tmp_path)
+    placed = _fresh(world)["deposits"]
+    record = placed[0]
+    _change(world, action="edit", target=_target(record), changes={"name": "Old Faithful", "grade": "rich"})
+    # The rebuilt rock holds the deposit's place as another mineral: the
+    # saved target says one no deposit within reach is.
+    reach = deposit_edits.match_radius_km(6100.0, _fresh(world)["shape"][0])
+    near = {row["mineral"] for row in placed if deposits.great_circle_km(
+        record["lat"], record["lon"], row["lat"], row["lon"], 6100.0) <= reach}
+    other = next(mineral for mineral in deposits.MINERAL_IDS if mineral not in near)
+    doc = deposit_edits.read(str(world))
+    doc["edits"][0]["target"].update(id="was-99", mineral=other)
+    (world / deposit_edits.FILE).write_text(json.dumps(doc))
+    result = _fresh(world)
+    kept = next(row for row in result["deposits"] if row.get("name") == "Old Faithful")
+    assert kept["id"] == record["id"] and kept["mineral"] == record["mineral"] and kept["grade"] == "rich"
+    assert kept["mineral_changed"] == {"from": other, "to": record["mineral"]}
+    assert [(row["edit_id"], row["from"], row["to"]) for row in result["mineral_changed"]] == [
+        (doc["edits"][0]["id"], other, record["mineral"])]
+    assert not result["unmatched"]
+    assert deposits.route_payload(str(world))["edits"]["mineral_changed"]
+    # Kept as it is now: the edit names the deposit as the rock has it.
+    row = result["mineral_changed"][0]
+    _change(world, action="follow", id=row["edit_id"], target={
+        "id": row["deposit_id"], "mineral": row["to"], "lat": row["lat"], "lon": row["lon"]})
+    again = _fresh(world)
+    assert not again["mineral_changed"]
+    assert next(item for item in again["deposits"] if item["id"] == record["id"])["name"] == "Old Faithful"
 
 
 def test_a_stale_revision_is_refused_and_nothing_written(tmp_path):

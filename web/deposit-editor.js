@@ -315,6 +315,7 @@
       const removed = lists.removed || [];
       const unmatched = lists.unmatched || [];
       const goods = lists.goods || [];
+      const changed = lists.mineral_changed || [];
       const groupLabel = id => t((lists.market_groups || []).find(row => row.id === id)?.label || id);
       box.innerHTML = `<div class="deposit-edit-bar">
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="add"${busy ? ' disabled' : ''}
@@ -341,6 +342,11 @@
             ? t('{kind}: now under water', { kind: row.mineral_name }) : t('{kind}: no longer found', { kind: row.mineral_name }))}</small></span>
             ${row.reason === 'gone' ? `<button type="button" class="btn btn-ghost btn-sm" data-deposit-adopt="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Keep as my own'))}</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-deposit-forget="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Let it go'))}</button></li>`).join('')}
+        </ul></details>` : ''}
+        ${changed.length ? `<details class="deposit-edit-list" open data-deposits-changed><summary>${escapeHtml(t('Edits whose deposit changed kind ({count})', { count: changed.length }))}</summary>
+          <p class="side-note">${escapeHtml(t('A rebuild put another mineral where these deposits lay. Your edits kept to the place.'))}</p><ul>
+          ${changed.map(row => `<li><span>${escapeHtml(row.name || row.to_name)}<small>${escapeHtml(t('{was} is now {now}', { was: row.from_name, now: row.to_name }))}</small></span>
+            <button type="button" class="btn btn-ghost btn-sm" data-deposit-follow="${escapeHtml(row.edit_id)}"${busy ? ' disabled' : ''}>${escapeHtml(t('Keep it as {kind}', { kind: row.to_name }))}</button></li>`).join('')}
         </ul></details>` : ''}`;
     }
 
@@ -362,6 +368,14 @@
         });
       } else if (button.dataset.depositAdopt) {
         void send({ action: 'adopt', id: button.dataset.depositAdopt }, t('Kept as a deposit of your own.'));
+      } else if (button.dataset.depositFollow) {
+        // The deposit as the rebuilt rock placed it (before any move of the author's).
+        const row = (edits().mineral_changed || []).find(item => item.edit_id === button.dataset.depositFollow);
+        if (row) {
+          void send({ action: 'follow', id: row.edit_id, target: {
+            id: row.deposit_id, mineral: row.to, lat: Number(row.lat), lon: Number(row.lon) } },
+          t('The edit now names the deposit as it is.'));
+        }
       } else if (button.dataset.depositForget) {
         void send({ action: 'put', id: button.dataset.depositForget, record: null }, t('Edit let go.'));
       }

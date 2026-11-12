@@ -1611,8 +1611,9 @@ def build(world_dir: str) -> Dict[str, Any]:
         logging.getLogger(__name__).warning("%s: %s (%s)", world_dir, deposit_edits.UNREADABLE_NOTE, unreadable)
     kinds = {row["id"]: row for row in (edits or {}).get("kinds") or []}
     unmatched: List[Dict[str, Any]] = []
+    changed: List[Dict[str, Any]] = []
     if edits:
-        records, unmatched = deposit_edits.merge(records, edits, fields, radius_km)
+        records, unmatched, changed = deposit_edits.merge(records, edits, fields, radius_km)
     settlements = _settlements(world_dir)
     roads = _road_mask(world_dir, shape)
     road_distance = distance_km(roads, radius_km) if roads.any() else None
@@ -1712,7 +1713,7 @@ def build(world_dir: str) -> Dict[str, Any]:
         # What the author's edits did: the deposits they removed (listed to
         # restore them), and the edits whose deposit a rebuild took away.
         out.update(edits_revision=edits["revision"], kinds=list(kinds.values()),
-                   removed=removed, unmatched=unmatched)
+                   removed=removed, unmatched=unmatched, mineral_changed=changed)
     if unreadable:
         out["edits_unreadable"] = unreadable
     return out
@@ -1971,6 +1972,9 @@ def route_payload(world_dir: str, *, minerals: Optional[Sequence[str]] = None,
             "kinds": result.get("kinds") or [],
             "removed": result.get("removed") or [],
             "unmatched": result.get("unmatched") or [],
+            # The edits that kept to their place, where the rebuilt rock
+            # now holds another mineral.
+            "mineral_changed": result.get("mineral_changed") or [],
             # Why the edits were passed over, when their file cannot be read.
             **({"unreadable": result["edits_unreadable"]} if result.get("edits_unreadable") else {}),
             "grades": list(GRADES), "sizes": list(SIZES),

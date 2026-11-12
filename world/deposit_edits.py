@@ -284,14 +284,17 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
           radius_km: float) -> tuple:
     """The placed ``records`` with the author's edits laid over them.
 
-    Each edit finds the deposit it names: the same id within reach, else
-    the nearest of the same mineral within :func:`match_radius_km`, each
-    deposit taken by one edit at most (nearest pairs first). An edited
-    record keeps what the rock placed in ``_original`` and what the author
-    chose in ``_author`` for :func:`world.deposits.build` to reach and name;
-    a removed one is marked ``removed``. Added deposits follow. Returns the
-    records and the edits that found nothing (``unmatched``: gone, or now
-    under water where the kind cannot lie).
+    Each edit finds the deposit it names: the same id and mineral within
+    reach, else the nearest of the same mineral within
+    :func:`match_radius_km`, else the nearest of any mineral there -- an
+    edit whose deposit the rebuilt rock made another mineral keeps to its
+    place -- each deposit taken by one edit at most (nearest pairs first). An edited record keeps what the rock placed
+    in ``_original`` and what the author chose in ``_author`` for
+    :func:`world.deposits.build` to reach and name; a removed one is marked
+    ``removed``. Added deposits follow. Returns the records, the edits that
+    found nothing (``unmatched``: gone, or now under water where the kind
+    cannot lie) and the edits whose deposit is now another mineral
+    (``changed``).
     """
     import numpy as np
     from .deposits import SHELF_DEPTH_M, great_circle_km, spec_of
@@ -303,16 +306,30 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
     reach_km = match_radius_km(radius_km, shape[0])
     targeted = [row for row in doc.get("edits") or [] if not row.get("added")]
     pairs = []
+    # Another mineral is the edit's deposit only where it lay: within a cell.
+    same_place_km = reach_km / 2.0
+    lats = np.array([record["lat"] for record in records], dtype=float)
+    lons = np.array([record["lon"] for record in records], dtype=float)
     for k, edit in enumerate(targeted):
         target = edit["target"]
-        for index, record in enumerate(records):
+        if not records:
+            break
+        distances = great_circle_km(target["lat"], target["lon"], lats, lons, radius_km)
+        for index in np.flatnonzero(distances <= reach_km).tolist():
+            record = records[index]
+            # The same deposit by id beats a nearer one that took its id;
+            # then the nearest of the same mineral; and only when none is
+            # in reach, the nearest of any mineral, the rebuilt rock having
+            # made the edit's deposit another (said: ``changed``). Deposits
+            # of different minerals share a cell, so the nearest of any
+            # mineral first would take a neighbour's place.
             if record["mineral"] != target["mineral"]:
-                continue
-            distance = float(great_circle_km(target["lat"], target["lon"], record["lat"],
-                                             record["lon"], radius_km))
-            if distance <= reach_km:
-                # The same deposit by id beats a nearer one that took its id.
-                pairs.append((0 if record.get("id") == target["id"] else 1, distance, k, index))
+                if distances[index] > same_place_km:
+                    continue
+                tier = 2
+            else:
+                tier = 0 if record.get("id") == target["id"] else 1
+            pairs.append((tier, float(distances[index]), k, index))
     pairs.sort()
     found: Dict[int, int] = {}
     taken = set()
@@ -322,6 +339,7 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
         found[k] = index
         taken.add(index)
     unmatched: List[Dict[str, Any]] = []
+    changed: List[Dict[str, Any]] = []
 
     def placeable(edit, mineral, lat, lon) -> bool:
         r, c = _cell(lat, lon, shape)
@@ -342,6 +360,15 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
             continue
         record = records[found[k]]
         record["edit_id"] = edit["id"]
+        if record["mineral"] != target["mineral"]:
+            # The rebuilt rock holds another mineral where the edit's deposit
+            # lay: the edit keeps to the place, and says so.
+            changed.append({"edit_id": edit["id"], "deposit_id": record["id"],
+                            "from": target["mineral"], "from_name": spec_of(target["mineral"], kinds)["name"],
+                            "to": record["mineral"], "to_name": spec_of(record["mineral"], kinds)["name"],
+                            "lat": record["lat"], "lon": record["lon"],
+                            **({"name": edit["name"]} if edit.get("name") else {})})
+            record["mineral_changed"] = {"from": target["mineral"], "to": record["mineral"]}
         if edit.get("removed"):
             record["removed"] = True
             continue
@@ -377,7 +404,7 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
         if edit.get("removed"):
             record["removed"] = True
         added.append(record)
-    return records + added, unmatched
+    return records + added, unmatched, changed
 
 
 def _place(record: Dict[str, Any], lat: float, lon: float, land, elevation) -> None:
@@ -501,9 +528,11 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     Actions: ``add`` (a ``deposit`` of the author's own), ``edit`` and
     ``move`` (``changes`` to the deposit named by ``id`` or ``target``),
     ``remove`` and ``restore``, ``adopt`` (an edit whose deposit is gone kept
-    as a deposit of the author's own), ``put`` (one record exactly as given,
-    or ``null`` to drop it: what Undo sends) and ``kind`` (an author kind, or
-    ``kind: null`` with ``id`` to drop an unused one). Returns the saved
+    as a deposit of the author's own), ``follow`` (an edit names its deposit
+    as the rebuilt rock has it now, a new ``target``), ``put`` (one record
+    exactly as given, or ``null`` to drop it: what Undo sends), ``kind`` (an
+    author kind, or ``kind: null`` with ``id`` to drop an unused one) and
+    ``good`` (a market good of their own, likewise). Returns the saved
     document, the record's ``id`` and the ``undo`` action that reverses it.
     """
     with _LOCK:
@@ -570,6 +599,13 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                                  **{key: value for key, value in before.items() if key != "target"},
                                  "added": True, "removed": False}, kinds)
             _replace(doc, before, record)
+        elif action == "follow":
+            # An edit whose deposit the rebuilt rock made another mineral
+            # names the deposit as it is now, so it is no longer reported.
+            if before is None or before.get("added"):
+                raise KeyError(Text("That deposit edit is no longer saved"))
+            record = clean_edit({**before, "target": body.get("target")}, kinds)
+            _replace(doc, before, record)
         elif action == "put":
             # Undo: the record exactly as it was (validated as on read).
             raw = body.get("record")
@@ -580,7 +616,7 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 raise ValueError(Text("This world holds as many deposit edits as it can"))
             _replace(doc, before, record)
         else:
-            raise ValueError(Text("Choose add, edit, move, remove, restore, adopt, put, kind or good"))
+            raise ValueError(Text("Choose add, edit, move, remove, restore, adopt, follow, put, kind or good"))
         doc["revision"] += 1
         atomic_write_json(path(world_dir), doc)
         saved = next((row for row in doc["edits"] if row["id"] == (record or {}).get("id")), None)
