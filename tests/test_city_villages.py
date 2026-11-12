@@ -240,3 +240,14 @@ out(made.blocks.filter(b=>b.ward==='residential').map(b=>({area:Math.round(b.are
     # lane and the next lane in, with two and three cottages at their short ends: their
     # only streets "in front" were those ends. They now face their back lane too.
     assert all(row['plots'] >= 6 for row in result), result
+
+
+def test_a_mountain_place_is_grazed_round_a_few_fields():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const f=s=>veg.farmingFor({recipe:{settlement:s}});
+out([f({elevation:1800,temperature:4}),f({elevation:1800}),f({temperature:5}),f({temperature:6}),f({elevation:1800,temperature:13}),f({elevation:900,temperature:8})]);
+""")
+    # A mountain fortress at 1,800 m and 4 degrees was farmed in a lowland's strips and
+    # orchards to its sheet's edge.
+    assert result == ['cold', 'cold', 'cold', 'temperate', 'temperate', 'temperate'], result

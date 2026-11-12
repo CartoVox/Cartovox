@@ -463,6 +463,10 @@ export function farmingFor(header){
  if(biome==='desert')return 'desert';
  if(biome==='tundra')return 'cold';
  if(biome==='steppe')return 'steppe';
+ // A mountain place, as cold as a tundra's edge or high above the plough's line, is
+ // grazed round a few small fields: a fortress at 1,800 m and 4 degrees was farmed in
+ // a lowland's strips and orchards to the sheet's edge.
+ if(Number.isFinite(t)&&t<=5||Number(s.elevation)>=1600&&!(t>=12))return 'cold';
  if(Number.isFinite(t)&&t>=15)return 'mediterranean';
  return 'temperate';
 }
