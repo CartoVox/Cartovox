@@ -303,18 +303,30 @@ def plates_to_draw(summary: Optional[Mapping[str, Any]], ground: Any = None
 
 def quote(kind: str, *, width: int, height: int, atlas: bool = False,
           history: Optional[Sequence[Mapping[str, Any]]] = None,
-          plates: Optional[Tuple[int, int]] = None) -> Optional[Dict[str, Any]]:
+          plates: Optional[Tuple[int, int]] = None,
+          finish: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """The band a rebuild's window will open with, for the review before it:
     ``{"range_seconds", "range_text", "basis", "text"}``, or None. The texts
     are ``Text`` (world/ui_text.py); a route sends them with ``sidecars()``.
     ``plates`` (:func:`plates_to_draw`) prices only the plates the rebuild
-    draws again, as its own bar counts them (:func:`prior`)."""
+    draws again, as its own bar counts them (:func:`prior`). ``finish`` is
+    the world's last ``atlas_render`` (its quality and sheets), which the
+    rebuild draws its plates to again (world/override.py)."""
     from dataclasses import replace
     from .config import CONFIG
     from .generation_preflight import _duration, _range_text
     skip = _rebuild_skips(kind) + (() if atlas else ("plates",))
-    expected = prior(kind, replace(CONFIG, width=int(width), height=int(height)), skip=skip,
-                     atlas_request={"draw": bool(atlas), "selection": {}}, history=history,
+    from .generation_quality import apply_atlas_finish
+    finish = finish if isinstance(finish, Mapping) else {}
+    quality = str(finish.get("quality") or "publication")
+    # Without the world's own finish the plates were priced at publication
+    # size and supersampling: the example world (Quick, draft plates) on a
+    # machine that had timed no plate yet was quoted "about 8-13 min" for an
+    # 84-second rebuild.
+    request = {"draw": bool(atlas), "selection": dict(finish.get("selection") or {}),
+               "quality": quality}
+    cfg = apply_atlas_finish(replace(CONFIG, width=int(width), height=int(height)), quality)
+    expected = prior(kind, cfg, skip=skip, atlas_request=request, history=history,
                      plates=plates)
     if expected is None:
         return None

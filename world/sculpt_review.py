@@ -154,7 +154,8 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
                          or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")),
                          resumes=resumes, resumes_at_peoples=at_peoples,
-                         local_share=local_share, plates=plates, whole_plates=whole_plates)
+                         local_share=local_share, plates=plates, whole_plates=whole_plates,
+                         atlas_finish=summary.get("atlas_render"))
     local_regeneration = review_boundary(
         world_dir, world_id, grid, changed_records, estimate_plan, effective,
         active_revision=revision, override_strategy=strategy,

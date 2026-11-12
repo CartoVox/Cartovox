@@ -471,6 +471,26 @@ def test_the_review_quotes_the_plates_the_rebuild_draws_as_its_bar_counts_them()
     assert reviewed["estimate"]["band"]["range_seconds"] == some["range_seconds"]
 
 
+def test_the_review_prices_plates_at_the_worlds_own_finish():
+    """The example world (Quick, draft plates) on a machine that had timed no
+    plate yet was quoted "About 8-13 min" for an 84-second valley: the quote
+    priced its plates at publication size and supersampling. It reads the
+    world's last atlas finish now, as the rebuild draws to it."""
+    from world import build_estimate
+    from world.edit_plan import plan
+    draft = {"quality": "draft", "selection": {"label_output": "both"}}
+    publication = build_estimate.quote("local_rebuild", width=720, height=360, atlas=True,
+                                       history=[], plates=(12, 3))
+    drafted = build_estimate.quote("local_rebuild", width=720, height=360, atlas=True,
+                                   history=[], plates=(12, 3), finish=draft)
+    assert drafted["range_seconds"][1] <= 120 < publication["range_seconds"][1]
+    edits = {"elevation_nudges": [{"id": "edit_a", "mode": "stroke", "tool": "raise",
+                                   "path": [{"lat": 0, "lon": 0}]}]}
+    reviewed = plan(edits, history=[], width=720, height=360, tier="quick", atlas=True,
+                    local_share=0.03, plates=(12, 3), whole_plates=(12, 12), atlas_finish=draft)
+    assert reviewed["estimate"]["band"]["range_seconds"] == drafted["range_seconds"]
+
+
 def test_the_plate_stage_is_revised_once_the_plates_kept_are_known():
     prior = Prior(seconds={"tectonics": 10.0, "climate": 60.0, "names": 20.0, "maps": 600.0},
                   band=(600.0, 900.0), basis="history")

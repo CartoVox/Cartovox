@@ -321,7 +321,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     priced_world = None
     local_share = None
     local_ground = None
-    plates = whole_plates = None
+    plates = whole_plates = atlas_finish = None
     whole_reason = None
     atlas = bool(body.get("atlas"))
     if body.get("world_id") and not fields:
@@ -378,6 +378,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
         from world.build_estimate import plates_to_draw
         from world.manifest import read_json as read_saved
         summary = read_saved(os.path.join(priced_world, "world_summary.json"), {}) or {}
+        atlas_finish = summary.get("atlas_render")
         whole_plates = plates_to_draw(summary)
         plates = (whole_plates if local_ground is None
                   else plates_to_draw(summary, local_ground))
@@ -389,7 +390,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             width=grid[0], height=grid[1],
             tier=tier, atlas=atlas, resumes=resumes,
             resumes_at_peoples=at_peoples, local_share=local_share,
-            plates=plates, whole_plates=whole_plates)
+            plates=plates, whole_plates=whole_plates, atlas_finish=atlas_finish)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     if whole_reason is not None and result.get("applied_via") == "resimulation":
