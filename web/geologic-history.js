@@ -1137,6 +1137,27 @@
           if (runFixes) runFixes.hidden = !(blocked && maskSource === 'empty' && !state.historyMaskDirty);
         };
         refreshRunState = () => renderRunState();
+        /* The closed editor's card. While a cycle simulates it offers
+           nothing to draw or run, and says when it will. */
+        let startCardLand = 0;
+        const renderStartCard = () => {
+          const closedTitle = doc.getElementById('history-start-title');
+          const closedCopy = doc.getElementById('history-start-copy');
+          const closedAction = doc.getElementById('btn-open-history-editor-stage');
+          const drawn = startCardLand > 0;
+          if (closedTitle) closedTitle.textContent = drawn
+            ? t('Your starting continents') : t('Every history begins with a shape');
+          if (closedCopy) closedCopy.textContent = historyRunning
+            ? t('Deep Time is simulating the cycle. You can draw again when it finishes.')
+            : drawn
+              ? t('Continue your drawing or simulate its journey through Deep Time.')
+              : t('Draw your starting continents, then watch them drift, divide and collide.');
+          if (closedAction) {
+            closedAction.textContent = drawn ? t('Continue drawing') : t('Draw starting continents');
+            closedAction.hidden = historyRunning;
+          }
+        };
+
         const runLabel = elements.btnRunHistory.textContent;
         const setRunBusy = busy => {
           const button = elements.btnRunHistory;
@@ -1157,6 +1178,7 @@
             }
           });
           updateContinuationAvailability();
+          renderStartCard();
           canvas.setAttribute('aria-disabled', String(busy));
           if (!busy) { updateUndoButtons(); renderPlateSpeed(); }
           if (busy) elements.historyRunStatus.textContent = t('Submitting the geological cycle…');
@@ -1325,16 +1347,8 @@
             mask, auditCanvas.width, auditCanvas.height);
           const fraction = audit.landFraction;
           if (preview) preview.hidden = fraction === 0;
-          const closedTitle = doc.getElementById('history-start-title');
-          const closedCopy = doc.getElementById('history-start-copy');
-          const closedAction = doc.getElementById('btn-open-history-editor-stage');
-          if (closedTitle) closedTitle.textContent = fraction > 0
-            ? t('Your starting continents') : t('Every history begins with a shape');
-          if (closedCopy) closedCopy.textContent = fraction > 0
-            ? t('Continue your drawing or simulate its journey through Deep Time.')
-            : t('Draw your starting continents, then watch them drift, divide and collide.');
-          if (closedAction) closedAction.textContent = fraction > 0
-            ? t('Continue drawing') : t('Draw starting continents');
+          startCardLand = fraction;
+          renderStartCard();
           // Clear, erasing every coast or a failed outline all leave bare
           // ocean; the summary must not call that a custom drawing.
           if (startSummary && fraction === 0 && maskSource !== 'loading') {
