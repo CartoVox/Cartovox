@@ -17,6 +17,9 @@ from .calendar import closest_approach, is_moonless, precession_cycle
 from .config import CONFIG, spin_direction
 from .orbit import (
     AU_KM,
+    OrbitalState,
+    climatic_precession_rate_per_year,
+    orbital_distance_au,
     EARTH_GRAVITY_MS2,
     EARTH_RADIUS_KM,
     LUNAR_MASS_EARTH,
@@ -169,6 +172,76 @@ def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
         "physical_period_years": (None if estimate is None
                                   else round(estimate, 0)),
         **_cycles_reading(source, wobble, period or estimate),
+        "seasons_cycle": _seasons_cycle(source, wobble, eccentricity),
+    }
+
+
+#: Samples drawn across one cycle of the seasons.
+SEASONS_CYCLE_SAMPLES = 48
+
+
+def _midsummer_share(eccentricity: float, periapsis_phase_deg: float,
+                     phase: float) -> float:
+    """Midsummer sunlight at a turning point of the year against a round
+    orbit's: the inverse-square law at the star's distance then. Phase 0.5
+    is northern midsummer, 0 southern (the climate's own year)."""
+    state = OrbitalState(age_myr=0.0, obliquity_deg=0.0, eccentricity=eccentricity,
+                         precession_deg=periapsis_phase_deg, semi_major_axis_au=1.0,
+                         star_luminosity_solar=1.0, star_mass_solar=1.0,
+                         solar_constant_wm2=1.0)
+    return float(1.0 / orbital_distance_au(state, phase) ** 2)
+
+
+def _seasons_cycle(source, wobble: Mapping[str, float],
+                   eccentricity: float) -> dict[str, Any] | None:
+    """How strong each hemisphere's summer is over one cycle of the seasons.
+
+    As the closest approach walks round the seasons (world/orbit.py
+    ``precessed_periapsis_phase_deg``), the summer it falls in gets the
+    star nearer and brighter and the opposite one farther: this is each
+    hemisphere's midsummer sunlight against a round orbit's (the same share
+    at every latitude), read across one cycle centred on the year the build
+    simulates, from the
+    same orbit the climate uses (no second simulation). The tilt is the
+    year built's. None where the seasons have no such cycle: a round orbit,
+    no wobble or orbit turn, a star that stands still or almost no tilt.
+    """
+    period = climatic_precession_period_years(wobble)
+    tilt = effective_obliquity(simulated_obliquity_deg(
+        {**wobble, **{name: _value(source, name) for name in (
+            "obliquity_cycle_amplitude_deg", "obliquity_cycle_period_years",
+            "exomoon_enabled")}}))
+    fixed = _value(source, "illumination_mode") == "fixed"
+    if period <= 0.0 or eccentricity <= 0.0 or fixed or tilt < 0.5:
+        return None
+    built = float(wobble["precession_year"])
+    samples = []
+    for step in range(SEASONS_CYCLE_SAMPLES + 1):
+        offset = period * (step / SEASONS_CYCLE_SAMPLES - 0.5)
+        phase = precessed_periapsis_phase_deg({**wobble, "precession_year": built + offset})
+        samples.append({
+            "years_from_built": round(offset, 1),
+            "north_pct": round(100.0 * (_midsummer_share(eccentricity, phase, 0.5) - 1.0), 2),
+            "south_pct": round(100.0 * (_midsummer_share(eccentricity, phase, 0.0) - 1.0), 2),
+        })
+    rate = climatic_precession_rate_per_year(wobble)
+    now = precessed_periapsis_phase_deg(wobble)
+
+    def years_to(target):
+        # The closest approach at a midsummer: phase 180 is northern, 0 southern.
+        gap = (target - now) if rate > 0.0 else (now - target)
+        return round((gap % 360.0) / 360.0 * period, 1)
+
+    return {
+        "period_years": round(period, 3),
+        "tilt_deg": round(tilt, 3),
+        "samples": samples,
+        "now": {
+            "north_pct": round(100.0 * (_midsummer_share(eccentricity, now, 0.5) - 1.0), 2),
+            "south_pct": round(100.0 * (_midsummer_share(eccentricity, now, 0.0) - 1.0), 2),
+        },
+        "north_strongest_in_years": years_to(180.0),
+        "south_strongest_in_years": years_to(0.0),
     }
 
 

@@ -329,7 +329,7 @@
           else if (typeof value === 'string') shown = value === 'none' ? t('none') : value;
           else if (spec.unit === '°') shown = `${numberText(value)}°`;
           else shown = spec.unit ? `${numberText(value)} ${t(spec.unit)}` : numberText(value);
-          return `${t(spec.label)} ${shown}`;
+          return `${t(spec.label)}: ${shown}`;
         }).join(' · ');
       }
 
@@ -658,12 +658,68 @@
               'The closest approach comes round the seasons once every {years} years.', {
                 years: numberText(Math.round(climatic)) }))}</p>` : ''}
             ${cycleNotes(axis)}
+            ${seasonsChart(axis.seasons_cycle)}
             ${estimate ? `<p class="side-note">${escapeHtml(t(
               'A planet like this would wobble about once every {years} years.', {
                 years: numberText(estimate) }))}</p>
               <button type="button" class="text-btn" data-use-physical-wobble>
                 ${escapeHtml(t('Use {years} years', { years: numberText(estimate) }))}</button>` : ''}
           </article>`;
+      }
+
+      /* Each hemisphere's midsummer sunlight over one cycle of the seasons,
+         against a round orbit's (world/celestial.py _seasons_cycle): the
+         cycle centred on the year built, which the upright line marks. Each
+         column says its numbers on hover. */
+      const SEASONS_VIEW = Object.freeze({width: 320, height: 128, left: 38, right: 10, top: 10, bottom: 24});
+
+      function seasonsChart(cycle) {
+        const samples = cycle?.samples || [];
+        if (samples.length < 2) return '';
+        const {width, height, left, right, top, bottom} = SEASONS_VIEW;
+        const half = Number(cycle.period_years) / 2;
+        const reach = Math.max(1, ...samples.flatMap(row =>
+          [Math.abs(Number(row.north_pct)), Math.abs(Number(row.south_pct))]));
+        const x = years => left + (Number(years) + half) / (2 * half) * (width - left - right);
+        const y = pct => top + (1 - (Number(pct) + reach) / (2 * reach)) * (height - top - bottom);
+        const line = key => samples.map((row, index) =>
+          `${index ? 'L' : 'M'}${round1(x(row.years_from_built))} ${round1(y(row[key]))}`).join(' ');
+        const years = value => numberText(Math.round(Number(value)));
+        const step = (width - left - right) / (samples.length - 1);
+        const columns = samples.map(row => `<rect class="seasons-chart-hit" x="${round1(x(row.years_from_built) - step / 2)}"
+            y="${top}" width="${round1(step)}" height="${height - top - bottom}"><title>${escapeHtml(t(
+          '{years} years from the year built: northern midsummer sunlight {north}%, southern {south}%', {
+            years: signed(Math.round(Number(row.years_from_built))), north: signed(row.north_pct), south: signed(row.south_pct) }))}</title></rect>`).join('');
+        const label = t("Each hemisphere's midsummer sunlight against a round orbit's over the {years}-year cycle of the seasons", {
+          years: years(cycle.period_years) });
+        const peak = `${signed(reach)}%`;
+        const low = `${signed(-reach)}%`;
+        return `
+          <figure class="seasons-chart-figure" data-seasons-cycle>
+            <figcaption data-i18n="Seasons over the cycle">${escapeHtml(t('Seasons over the cycle'))}</figcaption>
+            <svg class="seasons-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
+              <line class="seasons-chart-zero" x1="${left}" x2="${width - right}" y1="${round1(y(0))}" y2="${round1(y(0))}"></line>
+              <text class="seasons-chart-tick" x="${left - 4}" y="${round1(y(reach)) + 3}" text-anchor="end">${escapeHtml(peak)}</text>
+              <text class="seasons-chart-tick" x="${left - 4}" y="${round1(y(0)) + 3}" text-anchor="end">0%</text>
+              <text class="seasons-chart-tick" x="${left - 4}" y="${round1(y(-reach)) + 3}" text-anchor="end">${escapeHtml(low)}</text>
+              <path class="seasons-chart-north" d="${line('north_pct')}"></path>
+              <path class="seasons-chart-south" d="${line('south_pct')}"></path>
+              <line class="seasons-chart-built" data-seasons-built x1="${round1(x(0))}" x2="${round1(x(0))}" y1="${top}" y2="${height - bottom}"></line>
+              <text class="seasons-chart-tick" x="${left}" y="${height - 8}">${escapeHtml(t('{years} years', { years: signed(-Math.round(half)) }))}</text>
+              <text class="seasons-chart-tick" x="${round1(x(0))}" y="${height - 8}" text-anchor="middle">${escapeHtml(t('Year built'))}</text>
+              <text class="seasons-chart-tick" x="${width - right}" y="${height - 8}" text-anchor="end">${escapeHtml(t('{years} years', { years: signed(Math.round(half)) }))}</text>
+              ${columns}
+            </svg>
+            <ul class="axis-diagram-legend">
+              <li><span class="seasons-chart-key seasons-chart-key-north"></span>${escapeHtml(t('Northern summers'))}</li>
+              <li><span class="seasons-chart-key seasons-chart-key-south"></span>${escapeHtml(t('Southern summers'))}</li>
+              <li><span class="seasons-chart-key seasons-chart-key-built"></span>${escapeHtml(t('The year built'))}</li>
+            </ul>
+            <p class="side-note" data-seasons-cycle-note>${escapeHtml(t(
+              'In the year built northern summers get {north}% and southern {south}% sunlight against a round orbit. Northern summers are strongest in {northYears} years, southern in {southYears}.', {
+                north: signed(cycle.now.north_pct), south: signed(cycle.now.south_pct),
+                northYears: years(cycle.north_strongest_in_years), southYears: years(cycle.south_strongest_in_years) }))}</p>
+          </figure>`;
       }
 
       /* The tilt's own swing, the moon's nod of the axis and the turn of

@@ -140,7 +140,7 @@ def test_an_author_picks_an_orbit_preset_and_takes_it_back(atlas_page):
     # The star, the distance and the moon stay the author's.
     for name in ('star_mass_solar', 'orbital_distance_au', 'moon_mass_lunar'):
         assert values[name] == before[name]
-    expect(presets.locator('[data-orbit-preset-status]')).to_contain_text('Uranus-like set Axial tilt 97.77°')
+    expect(presets.locator('[data-orbit-preset-status]')).to_contain_text('Uranus-like set Axial tilt: 97.77°')
     expect(page.locator('[data-celestial-setting="axial_tilt_deg"]')).to_have_value('97.77')
     # The panel reads the turned-over world it made.
     expect(page.locator('[data-celestial-axis]')).to_contain_text('No wobble set', timeout=20_000)
@@ -149,6 +149,17 @@ def test_an_author_picks_an_orbit_preset_and_takes_it_back(atlas_page):
     assert page.evaluate('advancedSettingsDomain.historyState().undo.at(-1)') == 'choosing the Uranus-like orbit'
     page.evaluate('advancedSettingsDomain.undo()')
     assert page.evaluate('state.settingsValues.axial_tilt_deg') == before['axial_tilt_deg']
+
+    # Earth's wobble on Earth's orbit: each hemisphere's summers over the
+    # cycle, the year built marked (no chart without a cycle, as Uranus-like).
+    assert page.locator('[data-seasons-cycle]').count() == 0
+    presets.locator('[data-orbit-preset="earth"]').click()
+    chart = page.locator('[data-seasons-cycle]')
+    expect(chart).to_be_visible(timeout=20_000)
+    expect(chart).to_contain_text('Northern summers')
+    expect(chart.locator('.seasons-chart-hit')).to_have_count(49)
+    expect(chart.locator('[data-seasons-built]')).to_have_count(1)
+    expect(chart.locator('[data-seasons-cycle-note]')).to_contain_text('northern summers get -3.2%')
 
     # A lock fills the lock: Mercury's three spins every two orbits.
     presets.locator('[data-orbit-preset="mercury"]').click()

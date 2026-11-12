@@ -10002,6 +10002,19 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .axis-diagram-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: var(--space-1) 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--text-2xs); }
 .axis-diagram-legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
 .axis-diagram-key { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.seasons-chart-figure { margin: var(--space-2) 0 0; }
+.seasons-chart-figure figcaption { color: var(--ink-3); font-size: var(--text-2xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.seasons-chart { display: block; width: 100%; max-width: 360px; height: auto; margin-top: var(--space-1); }
+.seasons-chart-zero { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+.seasons-chart-north { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.seasons-chart-south { fill: none; stroke: var(--info); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 6 3; }
+.seasons-chart-built { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.seasons-chart-tick { fill: var(--ink-3); font-size: var(--text-2xs); }
+.seasons-chart-hit { fill: transparent; }
+.seasons-chart-hit:hover { fill: var(--bg-sunken); fill-opacity: .5; }
+.seasons-chart-key { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); }
+.seasons-chart-key-south { border-top: 2px dashed var(--info); }
+.seasons-chart-key-built { width: 0; height: 10px; border-top: 0; border-left: 2px dotted var(--ink-2); }
 }
 
 

@@ -156,6 +156,37 @@ def test_a_turned_over_pole_reaches_its_next_star_the_other_way_round():
     assert upright["next_north_star"]["years_from_now"] > 0.7 * 25_772
 
 
+def test_the_seasons_over_the_cycle_follow_the_closest_approach():
+    earth = {**EARTH, "periapsis_phase_deg": 13.0, "precession_period_years": 25_772.0,
+             "apsidal_precession_period_years": 112_000.0}
+    cycle = describe(earth)["axis"]["seasons_cycle"]
+    samples = cycle["samples"]
+    assert len(samples) == 49 and samples[24]["years_from_built"] == 0.0
+    assert samples[0]["years_from_built"] == pytest.approx(-cycle["period_years"] / 2, abs=0.1)
+    # The closest approach in January: northern summers about 3% weaker
+    # than a round orbit's, southern about 3% stronger, as Earth's are.
+    assert cycle["now"] == {"north_pct": pytest.approx(-3.17, abs=0.02),
+                            "south_pct": pytest.approx(3.34, abs=0.02)}
+    assert samples[24]["north_pct"] == cycle["now"]["north_pct"]
+    # The strongest northern summer is (1+e)^2/(1-e^2)^2 of a round orbit's.
+    e = 0.0167
+    peak = 100.0 * ((1 + e) / (1 - e * e)) ** 2 - 100.0
+    assert max(row["north_pct"] for row in samples) == pytest.approx(peak, abs=0.05)
+    # Half a cycle on, the hemispheres have swapped.
+    assert samples[0]["north_pct"] == pytest.approx(cycle["now"]["south_pct"], abs=0.02)
+    # It reaches northern midsummer in about half a cycle less 13 degrees.
+    assert cycle["north_strongest_in_years"] == pytest.approx(
+        (180.0 - 13.0) / 360.0 * cycle["period_years"], abs=1.0)
+    # A turned-over planet walks the other way, so its next southern peak is near.
+    over = describe({**earth, "axial_tilt_deg": 156.56})["axis"]["seasons_cycle"]
+    assert over["south_strongest_in_years"] == pytest.approx(13.0 / 360.0 * over["period_years"], abs=1.0)
+    # No cycle without one: a round orbit, no wobble, a still star, no tilt.
+    for still in ({"orbital_eccentricity": 0.0}, {"precession_period_years": 0.0,
+                  "apsidal_precession_period_years": 0.0},
+                  {"illumination_mode": "fixed"}, {"axial_tilt_deg": 0.0}):
+        assert describe({**earth, **still})["axis"]["seasons_cycle"] is None
+
+
 def test_a_planet_like_earth_would_wobble_once_every_25772_years():
     assert physical_precession_period_years(EARTH) == pytest.approx(25_772, rel=0.002)
     # A slower spin has a smaller bulge and wobbles slower; no moon, slower

@@ -299,7 +299,7 @@ def test_an_orbit_preset_is_one_edit_of_existing_settings():
     assert result["ok"] is True
     assert result["applied"] == ["choosing the Uranus-like orbit"]
     assert result["tilt"] == 97.77 and result["lock"] == "none"
-    assert result["shown"] and result["status"].startswith("Uranus-like set Axial tilt 97.77°")
+    assert result["shown"] and result["status"].startswith("Uranus-like set Axial tilt: 97.77°")
     assert result["buttons"] == len(result["ids"]) == 7
     assert result["ids"] == ["earth", "mars", "mercury", "locked", "uranus", "eccentric", "fast-wobble"]
 
