@@ -128,6 +128,37 @@
      the map is at rest once it has not moved for this long. */
   const DETAIL_CELL_PX = 4;
   const DETAIL_SETTLE_MS = 700;
+  /* Taking over from the World map: once its own cells are this many
+     screen pixels across (past the finest ground Sharpen as I zoom makes,
+     web/map-sharpen.js, sharp to about three pixels a refined cell); the
+     map fades in (and out on the way back) over this long; zoomed out this
+     much past where it took over, the World map takes over again. */
+  const HANDOFF_CELL_PX = 48;
+  const HANDOFF_FADE_MS = 220;
+  const HANDOFF_BACK = 1.15;
+  /* The tile pictures a map holds (each a 512-pixel square, about a
+     megabyte decoded) and fetches at once; a tile asked for and then off
+     the view this long is let go, its fetch stopped; a tile that failed is
+     asked for again after this long. */
+  const TILES_HELD = 192;
+  const TILES_AT_ONCE = 4;
+  const TILE_LET_GO_MS = 250;
+  const TILE_RETRY_MS = 4000;
+  // The coasts' vectors held, tile by tile.
+  const COASTS_HELD = 600;
+  /* A tile that comes fades in over what stood in for it, over this long. */
+  const TILE_FADE_MS = 180;
+  /* Resting this long, the map fetches ahead: the tiles round the view and
+     the next level's under its middle, this many at most. */
+  const AHEAD_AFTER_MS = 260;
+  const AHEAD_TILES = 12;
+  // Tiles fetched ahead take at most this many of the fetches at once, and
+  // are asked for at priorities from AHEAD_PRIORITY (after every tile in view).
+  const AHEAD_AT_ONCE = 2;
+  const AHEAD_PRIORITY = 1000;
+  /* Moving, the tiles are drawn with quicker smoothing until the map has
+     rested this long. */
+  const MOVING_MS = 150;
   /* While a finer-detail job runs, how often the map looks for tiles it
      has finished. */
   const DETAIL_WATCH_MS = 2500;
@@ -240,11 +271,72 @@
   }
 
   /* The tile level for a zoom: the shallowest whose pixels are at least as
-     fine as the screen's. `scale` is screen pixels per frame cell. */
+     fine as the screen's. `scale` is screen pixels per frame cell. The zoom
+     stops at `max_level`; a screen with more device pixels than CSS pixels
+     asks for the levels past it (`screen_levels`) there, so the deepest
+     zoom is drawn at its own pixels. */
   function levelFor(info, scale, pixelRatio = 1) {
     const wanted = Math.max(scale * pixelRatio, 1e-9);
-    const level = Math.ceil(Math.log2(wanted / info.base_pixels_per_cell));
-    return Math.max(0, Math.min(info.max_level, Number.isFinite(level) ? level : 0));
+    const level = Math.ceil(Math.log2(wanted / info.base_pixels_per_cell) - 1e-9);
+    return Math.max(0, Math.min(deepestLevel(info), Number.isFinite(level) ? level : 0));
+  }
+
+  /* The deepest tile level a map's server draws. */
+  function deepestLevel(info) {
+    return info.max_level + (Number(info.screen_levels) || 0);
+  }
+
+  /* The part of the nearest coarser tile whose picture is held that lies
+     under `tile` ({level, x, y}): that tile's level, x and y, and the
+     square of its pixels over `tile` (sx, sy, size); null when no coarser
+     tile's picture is held. `held(level, x, y)` says whether one is. */
+  function coarserPart(tileSize, tile, held) {
+    for (let level = tile.level - 1; level >= 0; level -= 1) {
+      const factor = 2 ** (tile.level - level);
+      const x = Math.floor(tile.x / factor);
+      const y = Math.floor(tile.y / factor);
+      if (held(level, x, y)) {
+        const size = tileSize / factor;
+        return { level, x, y, sx: (tile.x - x * factor) * size, sy: (tile.y - y * factor) * size, size };
+      }
+    }
+    return null;
+  }
+
+  /* A tile's square on the canvas in whole device pixels (`camera` the
+     map's centre in frame cells and its scale, `width` and `height` the
+     canvas in CSS pixels): neighbours share their edges exactly, neither
+     overlapping nor leaving a hairline between them. */
+  function tileRect(tile, camera, width, height, ratio) {
+    const x = cell => Math.round(((cell - camera.cx) * camera.scale + width / 2) * ratio);
+    const y = cell => Math.round(((cell - camera.cy) * camera.scale + height / 2) * ratio);
+    const x0 = x(tile.cellX);
+    const y0 = y(tile.cellY);
+    return { x: x0, y: y0, w: x(tile.cellX + tile.span) - x0, h: y(tile.cellY + tile.span) - y0 };
+  }
+
+  /* Tiles nearest the middle of the view (frame cells cx, cy) first. */
+  function byCentre(tiles, cx, cy) {
+    const away = tile => Math.hypot(tile.cellX + tile.span / 2 - cx, tile.cellY + tile.span / 2 - cy);
+    return tiles.map(tile => [away(tile), tile]).sort((a, b) => a[0] - b[0]).map(row => row[1]);
+  }
+
+  /* A line's extent in frame cells, kept on it: [left, top, right, bottom]. */
+  function lineBox(points) {
+    if (points.box) return points.box;
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const point of points) {
+      if (!point) continue;
+      if (point[0] < left) left = point[0];
+      if (point[0] > right) right = point[0];
+      if (point[1] < top) top = point[1];
+      if (point[1] > bottom) bottom = point[1];
+    }
+    Object.defineProperty(points, 'box', { value: [left, top, right, bottom], enumerable: false });
+    return points.box;
   }
 
   /* Kilometres per screen pixel at the middle of the view, for the
@@ -400,6 +492,26 @@
       for (let x = c0; x <= c1; x += 1) out.push({ level, x, y, span, cellX: x * span, cellY: y * span });
     }
     return out;
+  }
+
+  /* The continent whose built map holds a point (degrees) well inside its
+     frame, the smallest frame where several do, from the Continents
+     listing's rows; null where none does. `laea` is the browser's
+     equal-area projection (map-projection-laea.js). */
+  function continentAt(rows, lat, lon, laea) {
+    let best = null;
+    for (const row of rows || []) {
+      const status = String(row?.status || '');
+      const f = row?.frame;
+      if ((status !== 'generated' && status !== 'partial') || !f || !(f.width_km > 0) || !(f.height_km > 0)) continue;
+      const frame = { lat0: f.lat0, lon0: f.lon0, radius_km: f.radius_km, cell_km: 1,
+        width: f.width_km, height: f.height_km, x_min_km: f.x_min_km, y_max_km: f.y_max_km };
+      const at = laea.toFraction(frame, lat, lon);
+      if (!at || !(at.fx > 0.04 && at.fx < 0.96 && at.fy > 0.04 && at.fy < 0.96)) continue;
+      const area = f.width_km * f.height_km;
+      if (!best || area < best.area) best = { row, area };
+    }
+    return best ? best.row : null;
   }
 
   function create(doc, win) {
@@ -1055,9 +1167,7 @@
         : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
       if (!ok || open !== current) return false;
       current.info = body;
-      current.images = new Map();
-      current.coasts = new Map();
-      current.shown = new Map();
+      dropTiles(current);
       current.sheet = null;
       layer().reset(current.worldId, current.region
         ? { region: current.region, level: current.level } : current.number);
@@ -1378,31 +1488,47 @@
       // The stage, and the note in it, show only once the map is read: the
       // World map's busy card says so meanwhile, or the click on Open
       // looked like nothing for the seconds a region takes to describe.
-      const busy = el('map-loading-state');
+      // Taking over from the World map's zoom, nothing says so: the map
+      // fades in where the World map was.
+      const busy = subject.handoff ? null : el('map-loading-state');
       if (busy) {
         busy.querySelector('strong').textContent = subject.region ? t('Opening the region map')
           : t('Opening the continent map');
         busy.querySelector('small').textContent = t('Reading its ground, names and routes…');
         busy.classList.remove('hidden');
       }
-      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
-        .finally(() => busy?.classList.add('hidden'));
+      // Read ahead of taking over from the World map, or read now.
+      const { ok, body } = subject.described ? { ok: true, body: subject.described }
+        : await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
+          .finally(() => busy?.classList.add('hidden'));
       if (!ok) {
         note('');
+        if (subject.handoff) return false;
         announce(body.error || (subject.region ? t('The region map could not be opened.')
           : t('The continent map could not be opened.')));
         if (!subject.home) showPanel();
         return false;
       }
       const catalogue = continentViewFor(appState().activeLayer, body);
+      // The World map's view not on this map, or on it in another
+      // projection: no taking over, which would change what is shown.
+      if (subject.handoff && (!catalogue || catalogue.projection || body.disc)) {
+        note('');
+        return false;
+      }
+      // The map open before lets go of what it was fetching.
+      if (open) dropTiles(open);
       open = {
         worldId, number: subject.number ?? null, region: subject.region || null,
         level: subject.level || null, home: Boolean(subject.home),
+        // Come in from the World map's deepest zoom (continueFromWorld):
+        // the World map's zoom and the scale the map took over at.
+        handoff: subject.handoff || null,
         info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
         // The map's own frame, or a reprojected sheet of it (and that sheet).
         projection: (!body.disc && catalogue?.projection) || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
-        images: new Map(), coasts: new Map(), shown: new Map(), places: null, lines: null, cities: null,
+        tiles: tileStore(), coasts: new Map(), shown: new Map(), places: null, lines: null, cities: null,
         // Each view's key as its tiles draw it, by view, season and choices.
         keys: new Map(),
         // The map's own classes of a view classed by its own things.
@@ -1469,6 +1595,10 @@
        author who reduces motion. */
     function dive() {
       if (!open || open.home || open.camera.pending) return;
+      if (open.handoff) {
+        takeOver();
+        return;
+      }
       const reduced = doc.documentElement?.dataset?.motion === 'reduced'
         || Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
       if (reduced) return;
@@ -1547,6 +1677,199 @@
       };
     }
 
+    /* Zoomed in on the World map past where its own ground stays sharp
+       (its cells HANDOFF_CELL_PX screen pixels across, beyond the finest
+       ground Sharpen as I zoom makes) over a continent whose map is built,
+       the zoom carries on into that map: it takes over laid over the World
+       map's view (handoffCamera), the World map's view on it, and fades in
+       once its tiles there are drawn, so the zoom goes on into the
+       continent's finer ground without a jump. Zoomed back out past where
+       it took over, the World map takes over again where the map was
+       looking. */
+    let handingOff = false;
+
+    function onWorldWheel(event) {
+      // Only a zoom in that the World map took.
+      if (open || handingOff || event.deltaY >= 0 || !event.defaultPrevented
+          || !event.target?.closest?.('#map-viewport')) return;
+      const frameLater = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+      frameLater(() => frameLater(() => {
+        if (open || handingOff) return;
+        const cell = worldCellPx();
+        if (cell >= HANDOFF_CELL_PX) {
+          continueFromWorld();
+        } else if (cell >= HANDOFF_CELL_PX / 4) {
+          // Nearing it: the continents, and the map under the middle, are
+          // read now, so taking over waits for neither.
+          readAhead();
+        }
+      }));
+    }
+
+    /* Screen pixels across one of the World map's own cells, or 0. */
+    function worldCellPx() {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const columns = Number(win.currentMapView?.()?.resolution?.simulation_dimensions?.width);
+      if (!geometry?.geoRectInLayout || !image || !(columns > 0)) return 0;
+      const plate = geometry.geoRectInLayout(image, null);
+      return plate.width * (Number(appState().mapZoom) || 1) / columns;
+    }
+
+    /* The World map's middle in degrees, or null. */
+    function worldMiddle() {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const box = el('map-viewport')?.getBoundingClientRect();
+      if (!geometry || !image || !box) return null;
+      const rect = geometry.geoRectForImage(image, bridge().currentGeoFrame?.() || null);
+      return geometry.pointToLatLon(rect, box.left + box.width / 2, box.top + box.height / 2);
+    }
+
+    // The description read ahead of taking over: { world, describe, read },
+    // `read` the promise of its body (null when it could not be read).
+    let readAheadMap = null;
+
+    /* The continent under the World map's middle, once the continents are
+       read; null where none is built. */
+    function continentUnderWorld() {
+      const middle = worldMiddle();
+      return middle && laea() ? continentAt(listing?.continents || [], middle.lat, middle.lon, laea()) : null;
+    }
+
+    async function readAhead() {
+      const worldId = appState().activeWorldId;
+      if (!worldId || busy) return;
+      if (listingWorld !== worldId) {
+        await load();
+        return;
+      }
+      const row = continentUnderWorld();
+      const describe = row ? `continent-map?number=${row.number}` : null;
+      if (!describe || (readAheadMap?.world === worldId && readAheadMap.describe === describe)) return;
+      readAheadMap = { world: worldId, describe,
+        read: getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
+          .then(({ ok, body }) => (ok ? body : null), () => null) };
+    }
+
+    async function continueFromWorld() {
+      const worldId = appState().activeWorldId;
+      if (!worldId || open || handingOff || !el('tab-studio')?.classList.contains('active')) return;
+      handingOff = true;
+      try {
+        if (listingWorld !== worldId || !listing?.continents) await load();
+        const row = continentUnderWorld();
+        if (!row || open) return;
+        const describe = `continent-map?number=${row.number}`;
+        const ahead = readAheadMap?.world === worldId && readAheadMap.describe === describe
+          ? await readAheadMap.read : null;
+        readAheadMap = null;
+        if (open || appState().activeWorldId !== worldId) return;
+        await openSubject({ number: row.number, handoff: { worldZoom: Number(appState().mapZoom) || 1 },
+          described: ahead }, describe);
+      } finally {
+        handingOff = false;
+      }
+    }
+
+    /* The camera that lays the open map over the World map's view: its
+       middle at the World map's middle, and as many screen pixels to its
+       cell as the World map gives that much ground there (the mean of the
+       two directions: the World map's sheet is not equal-area). Null where
+       the World map's middle is off this map. */
+    function handoffCamera() {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const laeaApi = laea();
+      const middle = worldMiddle();
+      if (!geometry || !image || !laeaApi || !middle) return null;
+      const frame = open.info.frame;
+      const at = laeaApi.toFraction(frame, middle.lat, middle.lon);
+      if (!at || !(at.fx > 0 && at.fx < 1 && at.fy > 0 && at.fy < 1)) return null;
+      const rect = geometry.geoRectForImage(image, bridge().currentGeoFrame?.() || null);
+      const cx = at.fx * frame.width;
+      const cy = at.fy * frame.height;
+      const reach = 4;
+      const onWorld = (x, y) => {
+        const place = laeaApi.fromFraction(frame, x / frame.width, y / frame.height);
+        return place && Number.isFinite(place.lat) ? geometry.latLonToPoint(rect, place.lat, place.lon) : null;
+      };
+      const [west, east, north, south] = [onWorld(cx - reach, cy), onWorld(cx + reach, cy),
+        onWorld(cx, cy - reach), onWorld(cx, cy + reach)];
+      if (!west || !east || !north || !south) return null;
+      const across = Math.hypot(east.x - west.x, east.y - west.y) / (2 * reach);
+      const down = Math.hypot(south.x - north.x, south.y - north.y) / (2 * reach);
+      const scale = Math.sqrt(across * down);
+      if (!(scale > 0)) return null;
+      const deepest = open.info.base_pixels_per_cell * 2 ** open.info.max_level;
+      return { cx, cy, scale: Math.min(deepest, scale) };
+    }
+
+    /* The map taking over from the World map: laid over its place there and
+       faded in over it once its tiles at that place are drawn. */
+    function takeOver() {
+      const start = handoffCamera();
+      if (!start) {
+        // The World map's middle is not on it after all: no taking over.
+        close();
+        return;
+      }
+      Object.assign(open.camera, start);
+      open.handoff.scale = start.scale;
+      const opened = open;
+      const began = clock();
+      const frameLater = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+      stage.style.opacity = '0';
+      const go = () => {
+        if (open !== opened) {
+          stage.style.opacity = '';
+          return;
+        }
+        if (tilesWaiting && clock() - began < DIVE_WAIT_MS) {
+          frameLater(go);
+          return;
+        }
+        stage.style.opacity = '';
+        stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: HANDOFF_FADE_MS, easing: 'ease-out' });
+      };
+      draw();
+      frameLater(go);
+    }
+
+    /* Zoomed out past where the map took over: the World map again, at the
+       zoom it gave over at, its middle where this map's was. */
+    function returnToWorld() {
+      const handoff = open.handoff;
+      const frame = open.info.frame;
+      const middle = laea()?.fromFraction(frame, open.camera.cx / frame.width, open.camera.cy / frame.height);
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const container = el('map-container');
+      const state = appState();
+      if (middle && Number.isFinite(middle.lat) && geometry?.geoRectInLayout && image && container) {
+        const plate = geometry.geoRectInLayout(image, null);
+        const at = geometry.latLonToFraction(middle.lat, middle.lon);
+        const x = plate.left + at.x * plate.width;
+        const y = plate.top + at.y * plate.height;
+        // The World map at the zoom that gives this map's scale.
+        state.mapZoom = handoff.worldZoom * open.camera.scale / handoff.scale;
+        state.mapPan = { x: -(x - container.clientWidth / 2) * state.mapZoom,
+          y: -(y - container.clientHeight / 2) * state.mapZoom };
+        win.updateMapTransform?.();
+      }
+      // The World map is in place under the map, which fades off it.
+      const closing = open;
+      const fade = stage.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: HANDOFF_FADE_MS, easing: 'ease-in' });
+      if (!fade) {
+        close();
+        return;
+      }
+      closing.handoff = null;
+      fade.onfinish = () => {
+        if (open === closing) close();
+      };
+    }
+
     /* The map opened or closed: the World tools that draw on the World
        map (Landmarks, Deposits, the Erosion Lab's overlay) draw on this one
        instead while it is open (setToolLayer), and the tools that read the
@@ -1609,6 +1932,7 @@
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
       showDrawing(false);
       const wasHome = open.home;
+      dropTiles(open);
       open = null;
       gridLayer?.sync();
       // The World map's Grid and Measure buttons say the World map's again,
@@ -1662,6 +1986,10 @@
       const cellY = camera.cy + (ay - height / 2) / camera.scale;
       const deepest = open.info.base_pixels_per_cell * 2 ** open.info.max_level;
       const next = Math.max(camera.fit * 0.5, Math.min(deepest, camera.scale * factor));
+      if (open.handoff?.scale && factor < 1 && next < open.handoff.scale / HANDOFF_BACK) {
+        returnToWorld();
+        return;
+      }
       camera.cx = cellX - (ax - width / 2) / next;
       camera.cy = cellY - (ay - height / 2) / next;
       camera.scale = next;
@@ -1840,52 +2168,232 @@
       return revision ? `&appearance=${encodeURIComponent(revision)}` : '';
     }
 
-    /* A tile's picture; until it comes, the last picture of the same tile
-       drawn before the finer detail changed stands in (`shown`), so a tile
-       never blanks while a finer one replaces it. */
-    function image(tile, side = null) {
-      const place = side ? `compare|${side.view}|${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`
-        : `${open.view}|${open.season || ''}|${choicesQuery()}${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
-      const key = `${place}|${detailQuery()}`;
-      let entry = open.images.get(key);
-      if (!entry) {
-        const picture = new win.Image();
-        entry = { picture, ready: false };
-        const current = open;
-        picture.onload = () => {
-          entry.ready = true;
-          current.shown.set(place, entry);
-          if (open === current) draw();
-        };
-        picture.src = tileUrl(tile, 'raster', side);
-        open.images.set(key, entry);
-      }
-      const stand = !entry.ready && open.shown.get(place);
-      return stand ? { picture: stand.picture, ready: true, standing: true } : entry;
+    /* The open map's tile pictures (`open.tiles`): each asked for by the
+       paint that draws it, nearest the middle of the view first, a few at a
+       time; let go once off the view (its fetch stopped); decoded off the
+       page's thread; held up to TILES_HELD, the longest unused let go
+       first. `shown` keeps each place's last picture, so a tile whose finer
+       detail changed is drawn from the one it replaces until it comes. */
+    function tileStore() {
+      return { entries: new Map(), loading: 0, frame: 0 };
     }
 
-    function coast(tile) {
-      const place = `coast|${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
-      const key = `${place}|${detailQuery()}`;
-      let entry = open.coasts.get(key);
-      if (!entry) {
-        entry = { paths: null };
-        open.coasts.set(key, entry);
-        const current = open;
-        getJson(tileUrl(tile, 'geography')).then(({ ok, body }) => {
-          const paths = ok ? body.paths || [] : [];
-          entry.paths = paths.filter(path => path.kind !== 'ripples').map(path => new win.Path2D(path.d));
-          // The World map's ripple lines (Shallows: Ripple lines), each in
-          // its own ink and opacity, drawn under the coast.
-          entry.ripples = paths.filter(path => path.kind === 'ripples').map(path => ({
-            path: new win.Path2D(path.d), colour: path.colour, opacity: Number(path.opacity) || 0.5,
-            width: Number(path.width) || 0.7,
-          }));
-          current.shown.set(place, entry);
-          if (open === current) draw();
-        }).catch(() => { entry.paths = []; });
+    const clock = () => win.performance?.now?.() ?? Date.now();
+
+    /* A tile's place (what it shows, and where) and the detail it is drawn
+       with; what it shows is read once a paint, not once a tile. */
+    function tilePlace(tile, side) {
+      const store = open.tiles;
+      if (store.namedAt !== store.frame) {
+        store.namedAt = store.frame;
+        store.appearance = appearanceQuery();
+        store.shows = `${open.view}|${open.season || ''}|${choicesQuery()}${store.appearance}`;
+        store.detail = detailQuery();
       }
+      return side ? `compare|${side.view}|${store.appearance}|${tile.level}|${tile.x}|${tile.y}`
+        : `${store.shows}|${tile.level}|${tile.x}|${tile.y}`;
+    }
+
+    /* A tile's picture, asked for by this paint at `priority` (lower comes
+       first); until it comes, the place's last picture stands in. */
+    function image(tile, side = null, priority = 0) {
+      const store = open.tiles;
+      const place = tilePlace(tile, side);
+      const key = `${place}|${detailQuery()}`;
+      let entry = store.entries.get(key);
+      if (entry) {
+        store.entries.delete(key);
+      } else {
+        entry = { key, place, url: tileUrl(tile, 'raster', side), state: 'queued', ready: false,
+          picture: null, priority, frame: -1, seen: 0, readyAt: 0, controller: null };
+      }
+      // Most recently wanted last: the store lets the first go first.
+      store.entries.set(key, entry);
+      entry.priority = entry.frame === store.frame ? Math.min(entry.priority, priority) : priority;
+      entry.frame = store.frame;
+      entry.seen = clock();
+      if (entry.ready) return entry;
+      const stand = open.shown.get(place);
+      return stand?.ready ? { picture: stand.picture, ready: true, standing: true, state: 'ready' } : entry;
+    }
+
+    /* The picture held for a tile, without asking for it; kept from being
+       let go while this paint draws it. */
+    function heldImage(level, x, y, side = null) {
+      const store = open.tiles;
+      const place = tilePlace({ level, x, y }, side);
+      const entry = store.entries.get(`${place}|${detailQuery()}`);
+      const found = entry?.ready ? entry : (open.shown.get(place)?.ready ? open.shown.get(place) : null);
+      if (found) found.frame = store.frame;
+      return found;
+    }
+
+    function decodePicture(blob) {
+      if (typeof win.createImageBitmap === 'function') return win.createImageBitmap(blob);
+      return new Promise((resolve, reject) => {
+        const url = win.URL.createObjectURL(blob);
+        const picture = new win.Image();
+        picture.onload = () => { win.URL.revokeObjectURL(url); resolve(picture); };
+        picture.onerror = () => { win.URL.revokeObjectURL(url); reject(new Error()); };
+        picture.src = url;
+      });
+    }
+
+    function fetchTile(entry) {
+      const store = open.tiles;
+      const current = open;
+      entry.state = 'loading';
+      store.loading += 1;
+      entry.controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
+      win.fetch(entry.url, entry.controller ? { signal: entry.controller.signal } : {})
+        .then(response => {
+          if (!response.ok) throw new Error(String(response.status));
+          return response.blob();
+        })
+        .then(decodePicture)
+        .then(picture => {
+          if (entry.state !== 'loading') {
+            picture.close?.();
+            return;
+          }
+          store.loading -= 1;
+          Object.assign(entry, { state: 'ready', ready: true, picture, readyAt: clock(), controller: null });
+          current.shown.set(entry.place, entry);
+          if (open === current) draw();
+        })
+        .catch(() => {
+          if (entry.state !== 'loading') return;
+          store.loading -= 1;
+          Object.assign(entry, { state: 'failed', seen: clock(), controller: null });
+          if (open === current) draw();
+        });
+    }
+
+    function letGo(entry) {
+      if (entry.state === 'loading') entry.controller?.abort();
+      entry.picture?.close?.();
+      Object.assign(entry, { state: 'gone', ready: false, picture: null });
+    }
+
+    /* After a paint: tiles off the view let go, the wanted ones started in
+       order, and the held pictures past TILES_HELD let go, longest unused
+       first, never one drawn now. */
+    function pumpTiles(current = open) {
+      const store = current.tiles;
+      const now = clock();
+      for (const entry of store.entries.values()) {
+        const stale = entry.frame !== store.frame && now - entry.seen > TILE_LET_GO_MS;
+        if ((stale && (entry.state === 'loading' || entry.state === 'queued'))
+            || (entry.state === 'failed' && now - entry.seen > TILE_RETRY_MS)) {
+          if (entry.state === 'loading') store.loading -= 1;
+          letGo(entry);
+          store.entries.delete(entry.key);
+        }
+      }
+      if (store.loading < TILES_AT_ONCE) {
+        const wanted = [...store.entries.values()]
+          .filter(entry => entry.state === 'queued' && entry.frame === store.frame)
+          .sort((a, b) => a.priority - b.priority);
+        for (const entry of wanted) {
+          if (store.loading >= TILES_AT_ONCE) break;
+          // Fetching ahead keeps slots free for the tiles a move asks for.
+          if (entry.priority >= AHEAD_PRIORITY && store.loading >= AHEAD_AT_ONCE) break;
+          fetchTile(entry);
+        }
+      }
+      let held = 0;
+      for (const entry of store.entries.values()) if (entry.ready) held += 1;
+      for (const entry of store.entries.values()) {
+        if (held <= TILES_HELD) break;
+        if (!entry.ready || entry.frame === store.frame) continue;
+        letGo(entry);
+        store.entries.delete(entry.key);
+        held -= 1;
+      }
+      // A coast asked for and then off the view: its fetch stopped; past
+      // COASTS_HELD, the longest unused let go.
+      const coasts = current.coasts;
+      for (const [key, entry] of coasts) {
+        if (entry.frame === store.frame) continue;
+        if (entry.controller && now - entry.seen > TILE_LET_GO_MS) {
+          entry.controller.abort();
+          coasts.delete(key);
+        } else if (!entry.controller && coasts.size > COASTS_HELD) {
+          coasts.delete(key);
+        }
+      }
+      // The places' last pictures and coasts, without those let go.
+      if (current.shown.size > TILES_HELD + COASTS_HELD) {
+        for (const [place, entry] of current.shown) {
+          if (entry.state === 'gone' || (entry.paths && current.shown.size > 2 * (TILES_HELD + COASTS_HELD))) {
+            current.shown.delete(place);
+          }
+        }
+      }
+    }
+
+    /* Everything a map was fetching stopped, and its pictures let go. */
+    function dropTiles(current) {
+      if (!current?.tiles) return;
+      for (const entry of current.tiles.entries.values()) letGo(entry);
+      for (const entry of current.shown.values()) if (entry.state === 'gone') entry.picture = null;
+      for (const entry of current.coasts.values()) entry.controller?.abort();
+      current.tiles = tileStore();
+      current.shown = new Map();
+      current.coasts = new Map();
+    }
+
+    function coastPlace(tile) {
+      return `coast|${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
+    }
+
+    /* A tile's coast as vectors, asked for by this paint; until it comes,
+       the place's last coast (before the finer detail changed) stands in. */
+    function coast(tile) {
+      const place = coastPlace(tile);
+      const key = `${place}|${detailQuery()}`;
+      const coasts = open.coasts;
+      let entry = coasts.get(key);
+      if (entry) {
+        coasts.delete(key);
+        coasts.set(key, entry);
+      } else {
+        entry = { paths: null, frame: 0, seen: 0, controller: null };
+        coasts.set(key, entry);
+        const current = open;
+        entry.controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
+        getJson(tileUrl(tile, 'geography'), entry.controller ? { signal: entry.controller.signal } : undefined)
+          .then(({ ok, body }) => {
+            const paths = ok ? body.paths || [] : [];
+            entry.paths = paths.filter(path => path.kind !== 'ripples').map(path => new win.Path2D(path.d));
+            // The World map's ripple lines (Shallows: Ripple lines), each in
+            // its own ink and opacity, drawn under the coast.
+            entry.ripples = paths.filter(path => path.kind === 'ripples').map(path => ({
+              path: new win.Path2D(path.d), colour: path.colour, opacity: Number(path.opacity) || 0.5,
+              width: Number(path.width) || 0.7,
+            }));
+            entry.controller = null;
+            current.shown.set(place, entry);
+            if (open === current) draw();
+          }).catch(() => {
+            entry.controller = null;
+            entry.paths = entry.paths || [];
+          });
+      }
+      entry.frame = open.tiles.frame;
+      entry.seen = clock();
       return entry.paths ? entry : open.shown.get(place) || entry;
+    }
+
+    /* The coast held for a tile, without asking for it. */
+    function heldCoast(level, x, y) {
+      const place = coastPlace({ level, x, y });
+      const entry = open.coasts.get(`${place}|${detailQuery()}`);
+      if (entry?.paths) {
+        entry.frame = open.tiles.frame;
+        return entry;
+      }
+      return open.shown.get(place)?.paths ? open.shown.get(place) : null;
     }
 
     async function loadOverlays(current) {
@@ -1958,6 +2466,110 @@
       });
     }
 
+    // When the camera last moved, its pose then, and the repaint at rest.
+    let lastMove = 0;
+    let lastPose = '';
+    let restTimer = 0;
+
+    /* One tile of the view: its picture when held (fading in over its
+       stand-in just after it came), else the part of the nearest coarser
+       picture held over it with any finer pictures held over that, so the
+       map never blanks or drops to blocks while a tile comes. Returns
+       whether it is still waited for and whether it is fading in. */
+    function paintTile(ctx, tile, side, order, view) {
+      const entry = image(tile, side, order);
+      const rect = tileRect(tile, view.camera, view.width, view.height, view.ratio);
+      const own = entry.ready && !entry.standing;
+      const fade = own ? Math.min(1, (view.now - entry.readyAt) / TILE_FADE_MS) : 1;
+      if (!entry.ready || fade < 1) {
+        const coarser = paintStandIn(ctx, tile, side, rect, view);
+        // Nothing coarser held a few levels up: the parent is fetched
+        // first, a quarter as many tiles to cover the view.
+        if (!entry.ready && tile.level > 0 && (!coarser || tile.level - coarser.level > 2)) {
+          image({ level: tile.level - 1, x: Math.floor(tile.x / 2), y: Math.floor(tile.y / 2) },
+            side, order - 1000);
+        }
+      }
+      if (entry.ready) {
+        ctx.globalAlpha = fade;
+        ctx.drawImage(entry.picture, rect.x, rect.y, rect.w, rect.h);
+        ctx.globalAlpha = 1;
+      }
+      // A tile standing in for the one coming is drawn, and waited for.
+      return { waiting: own || entry.state === 'failed' ? 0 : 1, fading: fade < 1 };
+    }
+
+    /* What stands in for a tile not held yet: the coarser picture's part
+       over it, then any of its four finer tiles held (zooming out). */
+    function paintStandIn(ctx, tile, side, rect, view) {
+      const info = open.info;
+      const part = coarserPart(info.tile_size, tile, (level, x, y) => Boolean(heldImage(level, x, y, side)));
+      if (part) {
+        const coarse = heldImage(part.level, part.x, part.y, side);
+        ctx.drawImage(coarse.picture, part.sx, part.sy, part.size, part.size, rect.x, rect.y, rect.w, rect.h);
+      }
+      if (tile.level < deepestLevel(info)) {
+        const half = tile.span / 2;
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const fine = heldImage(tile.level + 1, tile.x * 2 + dx, tile.y * 2 + dy, side);
+          if (!fine) continue;
+          const at = tileRect({ cellX: tile.cellX + dx * half, cellY: tile.cellY + dy * half, span: half },
+            view.camera, view.width, view.height, view.ratio);
+          ctx.drawImage(fine.picture, at.x, at.y, at.w, at.h);
+        }
+      }
+      return part;
+    }
+
+    /* One tile's coast (`entry`) laid on the tile `at` ({cellX, cellY,
+       span}), clipped to `clip` (device pixels) when it stands in for a
+       finer tile's. */
+    function strokeCoast(ctx, entry, at, clip, view) {
+      const { camera, width, height, ratio } = view;
+      const pixel = at.span * camera.scale * ratio / open.info.tile_size;
+      if (clip) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.beginPath();
+        ctx.rect(clip.x, clip.y, clip.w, clip.h);
+        ctx.clip();
+      }
+      ctx.setTransform(pixel, 0, 0, pixel,
+        ((at.cellX - camera.cx) * camera.scale + width / 2) * ratio,
+        ((at.cellY - camera.cy) * camera.scale + height / 2) * ratio);
+      // As on the World map, only the relief carries them.
+      for (const ripple of open.view === 'relief' ? entry.ripples || [] : []) {
+        ctx.globalAlpha = ripple.opacity;
+        ctx.strokeStyle = ripple.colour;
+        ctx.lineWidth = ripple.width * ratio / pixel;
+        ctx.stroke(ripple.path);
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(38, 52, 42, 0.9)';
+      ctx.lineWidth = 0.9 * ratio / pixel;
+      for (const path of entry.paths) ctx.stroke(path);
+      if (clip) ctx.restore();
+    }
+
+    /* The tiles fetched ahead at rest: those round the view at its level
+       and the next level's under the middle of the view, nearest first. */
+    function fetchAhead(view, left, top, right, bottom) {
+      const info = open.info;
+      const { camera, level } = view;
+      const span = info.tile_size / (info.base_pixels_per_cell * 2 ** level);
+      const inView = tile => tile.cellX + tile.span > left && tile.cellX < right
+        && tile.cellY + tile.span > top && tile.cellY < bottom;
+      const ahead = tilesFor(info, level, left - span, top - span, right + span, bottom + span)
+        .filter(tile => !inView(tile));
+      if (level < deepestLevel(info)) {
+        const qx = (right - left) / 4;
+        const qy = (bottom - top) / 4;
+        ahead.push(...tilesFor(info, level + 1, camera.cx - qx, camera.cy - qy, camera.cx + qx, camera.cy + qy));
+      }
+      byCentre(ahead, camera.cx, camera.cy).slice(0, AHEAD_TILES)
+        .forEach((tile, order) => image(tile, null, AHEAD_PRIORITY + order));
+    }
+
     // How many tiles the last paint was still waiting for.
     let tilesWaiting = 0;
 
@@ -1996,22 +2608,33 @@
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         placeBar();
         stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
+        // The map's own tiles are not drawn: their fetches stop.
+        open.tiles.frame += 1;
+        pumpTiles();
         return;
       }
-      let waiting = 0;
-      // Coarser tiles first, so a tile still loading shows its parent.
-      for (let depth = 0; depth <= level; depth += 1) {
-        for (const tile of tilesFor(info, depth, left, top, right, bottom)) {
-          const entry = image(tile);
-          // A tile standing in for the one coming is drawn, and waited for.
-          if (entry.standing && depth === level) waiting += 1;
-          if (!entry.ready) { if (depth === level) waiting += 1; continue; }
-          const sx = ((tile.cellX - camera.cx) * camera.scale + width / 2) * ratio;
-          const sy = ((tile.cellY - camera.cy) * camera.scale + height / 2) * ratio;
-          const extent = tile.span * camera.scale * ratio;
-          ctx.drawImage(entry.picture, sx, sy, extent + 0.5, extent + 0.5);
-        }
+      open.tiles.frame += 1;
+      const now = clock();
+      // Moving: the tiles drawn with quicker smoothing, and once the map
+      // has rested a moment it is drawn again at its best and fetches ahead.
+      const pose = `${camera.cx}|${camera.cy}|${camera.scale}|${width}|${height}|${open.view}`;
+      if (pose !== lastPose) {
+        lastPose = pose;
+        lastMove = now;
+        win.clearTimeout(restTimer);
+        restTimer = win.setTimeout(draw, AHEAD_AFTER_MS + 20);
       }
+      const resting = now - lastMove >= MOVING_MS;
+      ctx.imageSmoothingQuality = resting ? 'high' : 'medium';
+      const view = { camera, width, height, ratio, now, level };
+      let waiting = 0;
+      let fading = false;
+      const tiles = byCentre(tilesFor(info, level, left, top, right, bottom), camera.cx, camera.cy);
+      tiles.forEach((tile, order) => {
+        const drawn = paintTile(ctx, tile, null, order, view);
+        waiting += drawn.waiting;
+        fading = fading || drawn.fading;
+      });
       // Compare: right of the divider, the second view's tiles.
       if (open.compare) {
         const split = Math.round(open.compare.at * width * ratio);
@@ -2019,49 +2642,51 @@
         ctx.beginPath();
         ctx.rect(split, 0, canvas.width - split, canvas.height);
         ctx.clip();
-        for (let depth = 0; depth <= level; depth += 1) {
-          for (const tile of tilesFor(info, depth, left, top, right, bottom)) {
-            const sx = ((tile.cellX - camera.cx) * camera.scale + width / 2) * ratio;
-            const extent = tile.span * camera.scale * ratio;
-            if (sx + extent < split) continue;
-            const entry = image(tile, open.compare);
-            if (!entry.ready) { if (depth === level) waiting += 1; continue; }
-            const sy = ((tile.cellY - camera.cy) * camera.scale + height / 2) * ratio;
-            ctx.drawImage(entry.picture, sx, sy, extent + 0.5, extent + 0.5);
-          }
-        }
+        tiles.forEach((tile, order) => {
+          const rect = tileRect(tile, camera, width, height, ratio);
+          if (rect.x + rect.w < split) return;
+          const drawn = paintTile(ctx, tile, open.compare, order, view);
+          waiting += drawn.waiting;
+          fading = fading || drawn.fading;
+        });
         ctx.restore();
       }
+      // At rest with the view drawn: the tiles round it and the next
+      // level's under its middle are fetched ahead, so a pan or a zoom in
+      // finds them held.
+      if (!waiting && now - lastMove >= AHEAD_AFTER_MS) fetchAhead(view, left, top, right, bottom);
+      if (fading) draw();
       placeSwipe(width);
       // The weather year's frame (continent-weather.js), under the coast.
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       if (living()?.paintUnder(ctx, width, height)) waiting += 1;
-      // The coast, as vectors traced at this level.
+      // The coast, as vectors traced at this level; a tile whose coast has
+      // not come yet is drawn with the nearest coarser coast held, clipped
+      // to the tile, so the coast never drops out mid-zoom.
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      for (const tile of tilesFor(info, level, left, top, right, bottom)) {
-        const entry = coast(tile);
-        if (!entry.paths) continue;
-        const pixel = tile.span * camera.scale * ratio / info.tile_size;
-        ctx.setTransform(pixel, 0, 0, pixel,
-          ((tile.cellX - camera.cx) * camera.scale + width / 2) * ratio,
-          ((tile.cellY - camera.cy) * camera.scale + height / 2) * ratio);
-        // As on the World map, only the relief carries them.
-        for (const ripple of open.view === 'relief' ? entry.ripples || [] : []) {
-          ctx.globalAlpha = ripple.opacity;
-          ctx.strokeStyle = ripple.colour;
-          ctx.lineWidth = ripple.width * ratio / pixel;
-          ctx.stroke(ripple.path);
+      for (const tile of tiles) {
+        let entry = coast(tile);
+        let at = tile;
+        let clip = null;
+        if (!entry.paths) {
+          const part = coarserPart(info.tile_size, tile, (lv, x, y) => Boolean(heldCoast(lv, x, y)));
+          if (!part) continue;
+          entry = heldCoast(part.level, part.x, part.y);
+          const span = info.tile_size / (info.base_pixels_per_cell * 2 ** part.level);
+          at = { cellX: part.x * span, cellY: part.y * span, span };
+          clip = tileRect(tile, camera, width, height, ratio);
         }
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = 'rgba(38, 52, 42, 0.9)';
-        ctx.lineWidth = 0.9 * ratio / pixel;
-        for (const path of entry.paths) ctx.stroke(path);
+        strokeCoast(ctx, entry, at, clip, view);
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const toScreen = (x, y) => [(x - camera.cx) * camera.scale + width / 2,
         (y - camera.cy) * camera.scale + height / 2];
+      // A line's width past the view's edge is margin enough.
+      const reach = 8 / camera.scale;
+      lineView = { left: left - reach, top: top - reach, right: right + reach, bottom: bottom + reach };
       paintLines(ctx, toScreen);
+      lineView = null;
       // Clouds, night and storms over the ground, under the names.
       if (living()?.paintOver(ctx, width, height, toScreen)) waiting += 1;
       if (toolLayers.size) paintToolLayers(ctx, screenView());
@@ -2088,6 +2713,7 @@
       stage?.setAttribute('data-view', open.view);
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
       stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
+      pumpTiles();
       syncCells();
       scheduleDetail();
       schedulePlanet();
@@ -2198,12 +2824,17 @@
     let planetKey = '';
     let planetTimer = 0;
     const PLANET_RING_DEG = 1.5;
+    // The Planet follows the map this long after it last moved.
+    const PLANET_AFTER_MS = 180;
+    /* The Planet follows the map once it rests: turning the globe while a
+       zoom runs cost the zoom its frames. */
     function schedulePlanet() {
-      if (planetTimer) return;
+      const rest = lastMove + PLANET_AFTER_MS - clock();
+      win.clearTimeout(planetTimer);
       planetTimer = win.setTimeout(() => {
         planetTimer = 0;
         syncPlanet();
-      }, 100);
+      }, Math.max(0, rest));
     }
 
     function syncPlanet() {
@@ -2804,7 +3435,16 @@
       line.style.maxWidth = `${Math.round(to - from)}px`;
     }
 
+    // The view in frame cells while a paint draws its lines: a line wholly
+    // off it is not laid at all (thousands of rivers on a continent).
+    let lineView = null;
+
     function polyline(ctx, points, toScreen) {
+      if (lineView) {
+        const box = lineBox(points);
+        if (box[0] > lineView.right || box[2] < lineView.left
+            || box[1] > lineView.bottom || box[3] < lineView.top) return;
+      }
       let pen = false;
       ctx.beginPath();
       for (const point of points) {
@@ -3848,6 +4488,8 @@
       doc.addEventListener('click', onLibraryClick, true);
       doc.addEventListener('keydown', onKey);
       doc.addEventListener('keydown', onModeKey, true);
+      // The World map zoomed past its deepest over a built continent.
+      doc.addEventListener('wheel', onWorldWheel, { passive: true });
       doc.addEventListener('click', event => {
         if (!open || !event.target.closest?.('#btn-fold-planet, #btn-toggle-planet, #world-planet .panel-close, [aria-controls~="world-planet"]')) return;
         win.setTimeout(() => {
@@ -3905,6 +4547,7 @@
   }
 
   const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
+    deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt,
     discPlane, discPicture, nextDetailLevel };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);

@@ -786,6 +786,12 @@ def atlas_page(
             # stats.cancelled): a repair's Show on map, then its preview
             # opening the Sculptor, each move the map.
             return
+        if (("/continent-tile?" in request_.url or "/region-tile?" in request_.url)
+                and "ERR_ABORTED" in detail):
+            # The continent and region viewers stop fetching a tile, or its
+            # coast, once a move leaves it off the view (continent-maps.js
+            # pumpTiles).
+            return
         if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
             # The Coast Lab replaces its picture's src on every mode, zoom
             # and overlay change (coast-lab.js refreshImage), which cancels

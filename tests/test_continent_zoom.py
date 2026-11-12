@@ -1,0 +1,186 @@
+"""Seamless zoom on continent and region maps (web/continent-maps.js,
+world/continent_views.py): ground past the cells drawn at the pixels and
+agreeing across tiles and levels, class edges off the cells' sides, a level
+for Retina screens at the deepest zoom, and the viewer's tile policy (what
+stands in for a tile still coming, tiles meeting edge to edge, which built
+continent the World map hands its zoom to)."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import numpy as np
+import pytest
+
+from world import continent_views as cv
+from world import region_views as rv
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+
+
+def _ridge(n=48, seed=3):
+    """Signed heights: a ridge across a plain, a sea in one corner."""
+    rng = np.random.default_rng(seed)
+    rows, cols = np.indices((n, n), dtype=float)
+    z = 1800.0 * np.exp(-((rows - cols * 0.6 - 10) / 6.0) ** 2) + 40.0 * rng.standard_normal((n, n)) + 300.0
+    z[(rows - n) ** 2 + cols ** 2 < (n * 0.4) ** 2] = -800.0
+    return cv.signed_height(z, z > 0)
+
+
+def test_ground_past_the_cells_is_shaded_at_the_pixels_and_agrees_across_tiles():
+    signed = _ridge()
+    scale = 16.0
+    rows = 20 + (np.arange(128) + 0.5) / scale
+    left = 10 + (np.arange(128) + 0.5) / scale
+    right = left + 128 / scale
+    whole = cv.refined_shade(signed, rows, np.concatenate([left, right]), scale, 6.65)
+    a = cv.refined_shade(signed, rows, left, scale, 6.65)
+    b = cv.refined_shade(signed, rows, right, scale, 6.65)
+    # Two neighbouring tiles are the one picture cut in two: no seam.
+    assert np.allclose(np.hstack([a, b]), whole, atol=1e-5)
+    # Sampling the cells' own shading between their centres is a blur at
+    # 16 pixels a cell; worked out at the pixels, the ground has slopes
+    # finer than a cell.
+    blur = cv.sample(cv.hill_shade(signed, 6.65), rows, left)
+    fine = np.abs(np.diff(a, axis=1)).mean()
+    soft = np.abs(np.diff(blur, axis=1)).mean()
+    assert fine > 1.5 * soft
+    # Near out, the cells' own shading is drawn as before.
+    assert cv.refined_shade(signed, rows, left, cv.REFINE_FROM / 2, 6.65) is None
+
+
+def test_a_deeper_level_keeps_the_ground_the_level_above_drew():
+    signed = _ridge()
+    coarse_scale, fine_scale = 8.0, 16.0
+    coarse = cv.refined_shade(signed, 20 + (np.arange(64) + 0.5) / coarse_scale,
+                              10 + (np.arange(64) + 0.5) / coarse_scale, coarse_scale, 6.65)
+    fine = cv.refined_shade(signed, 20 + (np.arange(128) + 0.5) / fine_scale,
+                            10 + (np.arange(128) + 0.5) / fine_scale, fine_scale, 6.65)
+    # Averaged back to the coarser pixels, the finer level is the same
+    # ground: the waves both draw are the same waves.
+    down = fine.reshape(64, 2, 64, 2).mean(axis=(1, 3))
+    assert np.corrcoef(down.ravel(), coarse.ravel())[0, 1] > 0.9
+
+
+def test_carried_roughness_never_moves_the_coast():
+    signed = _ridge()
+    rows = (np.arange(256) + 0.5) / 8.0
+    cols = (np.arange(256) + 0.5) / 8.0
+    shade, carried = cv.refined_relief(signed, rows, cols, 8.0, 6.65)
+    height = cv.sample(signed, rows, cols)
+    land = height > 0
+    assert shade.shape == carried.shape == height.shape
+    assert np.array_equal(cv.carried_height(height, carried, land) > 0, land)
+
+
+def test_class_edges_leave_the_cells_sides_and_every_centre_keeps_its_class():
+    rng = np.random.default_rng(5)
+    field = rng.integers(0, 4, size=(12, 12)).astype(np.int16)
+    px = 16.0
+    at = (np.arange(int(12 * px)) + 0.5) / px - 0.5
+    drawn = cv.sample_classes(field, at, at, px)
+    centres = np.searchsorted(at, np.arange(12))
+    assert np.array_equal(drawn[np.ix_(centres, centres)], field)
+    # A straight run of class change along a cell side was the staircase;
+    # the wander takes most of the edge off the cells' sides.
+    across = drawn[:, 1:] != drawn[:, :-1]
+    side = np.floor(at[1:] + 0.5) != np.floor(at[:-1] + 0.5)
+    assert across[:, side].sum() < 0.5 * across.sum()
+    # The same pixels read in two halves agree.
+    half = len(at) // 2
+    assert np.array_equal(np.hstack([cv.sample_classes(field, at, at[:half], px),
+                                     cv.sample_classes(field, at, at[half:], px)]), drawn)
+    # Read from a window of the field, told where the pixels are on the
+    # whole of it, the edges wander as they do on the whole.
+    inner = (at > 3.2) & (at < 10.5)
+    window = cv.sample_classes(field[2:, 2:], at[inner] - 2, at[inner] - 2, px,
+                               at=(at[inner], at[inner]))
+    assert np.array_equal(window, drawn[np.ix_(inner, inner)])
+
+
+def test_a_retina_level_is_offered_past_the_deepest_zoom():
+    for module in (cv, rv):
+        levels = module.pyramid(1000, 800)
+        assert levels["screen_levels"] == 1
+        deepest = levels["max_level"] + levels["screen_levels"]
+        window = module.tile_window(1000, 800, deepest, 0, 0)
+        assert window["scale"] == pytest.approx(levels["base_pixels_per_cell"] * 2 ** deepest)
+        with pytest.raises(ValueError):
+            module.tile_window(1000, 800, deepest + 1, 0, 0)
+
+
+def _run(source: str):
+    module = (ROOT / "web" / "continent-maps.js").as_posix()
+    laea = (ROOT / "web" / "map-projection-laea.js").as_posix()
+    result = subprocess.run(
+        [NODE, "-e", textwrap.dedent(f"""
+            const viewer = require({json.dumps(module)});
+            const laea = require({json.dumps(laea)});
+            {source}
+        """)],
+        capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the viewer's policy")
+def test_the_viewer_asks_for_screen_pixels_and_draws_a_stand_in_from_the_nearest_coarser_tile():
+    result = _run("""
+        const info = { tile_size: 512, base_pixels_per_cell: 0.5, max_level: 5, screen_levels: 1 };
+        const deepest = info.base_pixels_per_cell * 2 ** info.max_level;
+        const out = {
+          // At the deepest zoom, one CSS pixel to a device pixel: the deepest
+          // level; two: the Retina level past it; never past that.
+          dpr1: viewer.levelFor(info, deepest, 1),
+          dpr2: viewer.levelFor(info, deepest, 2),
+          dpr3: viewer.levelFor(info, deepest, 3),
+        };
+        // Tile (level 4, 13, 6) under a held level-2 tile: its part is a
+        // quarter of that tile's side, the second column and third row.
+        const held = new Set(['2|3|1']);
+        out.part = viewer.coarserPart(512, { level: 4, x: 13, y: 6 }, (l, x, y) => held.has(`${l}|${x}|${y}`));
+        out.none = viewer.coarserPart(512, { level: 4, x: 13, y: 6 }, () => false);
+        // Neighbouring tiles share their edges in whole device pixels.
+        const camera = { cx: 103.37, cy: 77.11, scale: 3.731 };
+        const span = 512 / (0.5 * 2 ** 4);
+        let gaps = 0;
+        for (let x = 0; x < 8; x++) {
+          const a = viewer.tileRect({ cellX: x * span, cellY: 0, span }, camera, 1440, 900, 2);
+          const b = viewer.tileRect({ cellX: (x + 1) * span, cellY: 0, span }, camera, 1440, 900, 2);
+          if (a.x + a.w !== b.x || !Number.isInteger(a.x)) gaps += 1;
+        }
+        out.gaps = gaps;
+        const order = viewer.byCentre([{ cellX: 0, cellY: 0, span: 10 }, { cellX: 50, cellY: 50, span: 10 }], 52, 52);
+        out.first = order[0].cellX;
+        console.log(JSON.stringify(out));
+    """)
+    assert (result["dpr1"], result["dpr2"], result["dpr3"]) == (5, 6, 6)
+    assert result["part"] == {"level": 2, "x": 3, "y": 1, "sx": 128, "sy": 256, "size": 128}
+    assert result["none"] is None
+    assert result["gaps"] == 0
+    assert result["first"] == 50
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the viewer's policy")
+def test_the_world_map_hands_its_zoom_to_the_built_continent_under_its_middle():
+    result = _run("""
+        const frame = (lat0, lon0, km) => ({ lat0, lon0, radius_km: 6371, x_min_km: -km / 2, y_max_km: km / 2,
+          width_km: km, height_km: km });
+        const rows = [
+          { number: 1, status: 'generated', frame: frame(10, 20, 6000) },
+          { number: 2, status: 'generated', frame: frame(12, 22, 1500) },
+          { number: 3, status: 'not_generated', frame: frame(10, 20, 500) },
+        ];
+        console.log(JSON.stringify({
+          inner: viewer.continentAt(rows, 12, 22, laea)?.number ?? null,
+          outer: viewer.continentAt(rows, 0, 10, laea)?.number ?? null,
+          none: viewer.continentAt(rows, -60, 150, laea)?.number ?? null,
+        }));
+    """)
+    # The smallest built frame holding the point; an unbuilt one never.
+    assert result == {"inner": 2, "outer": 1, "none": None}
