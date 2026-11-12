@@ -129,6 +129,11 @@ def test_map_filters_cover_density_cache_and_route_options(tmp_path):
         assert view['available'] and view['inspectable']
         assert len(view['dynamic']['categories']) == (26 if key=='rock_types' else 4)
         assert 'not surveyed formations' in view['dynamic']['reading_note']
+        assert view['dynamic']['reading_note'].endswith('Inferred from older saved fields; 0 authored regions.')
+        # The note is one message, said whole in another language.
+        said=view['dynamic']['i18n']['reading_note']
+        assert said['key']=='{note} {source}; {count} authored regions.' and said['values']['count']==0
+        assert said['values']['source']=={'key':'Inferred from older saved fields','values':{}}
         assert {row['key'] for row in view['dynamic']['overlays']} >= {'marine_sediments','land_deposits','ice_cover'}
     render=lambda **kw:render_dynamic_map(str(tmp_path),'rock_types',labels=False,**kw)
     plain=render(marine_sediments=False,land_deposits=False,ice_cover=False)

@@ -49,7 +49,12 @@
         parameters: list(view.dynamic.parameters, parameter => (parameter.browse ? parameter
           : { ...parameter, label: say(parameter.label), options: list(parameter.options, option) })),
         colour_key: list(view.dynamic.colour_key, named),
-        reading_note: say(view.dynamic.reading_note),
+        // A note joined from parts (the rock maps' source and count) is
+        // said from the message saved beside it.
+        reading_note: view.dynamic.i18n?.reading_note
+          ? globalThis.AtlasInterfaceLanguage?.say?.(view.dynamic.i18n.reading_note, view.dynamic.reading_note)
+            ?? view.dynamic.reading_note
+          : say(view.dynamic.reading_note),
         value_scale: scale(view.dynamic.value_scale),
       };
       return { ...view, title: say(view.title), ...(view.value_scale ? { value_scale: scale(view.value_scale) } : {}),

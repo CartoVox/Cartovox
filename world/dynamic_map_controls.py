@@ -924,12 +924,19 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "A finer drawing adds no climate detail.")
     if view_id in {"rock_types", "rock_families"}:
         from .lithology import READING_NOTE, catalogue
+        from .ui_text import Text
+        # One message, so a language orders the note, the source and the
+        # count as it needs; the key says it from spec["i18n"].
         try:
             saved_geology = catalogue(world_dir)
             spec["authored_regions"] = len(saved_geology['regions'])
-            spec["reading_note"] = READING_NOTE + ' ' + saved_geology['source'] + f"; {len(saved_geology['regions'])} authored regions."
+            spec["reading_note"] = Text("{note} {source}; {count} authored regions.", note=Text(READING_NOTE),
+                                        source=saved_geology["source"],
+                                        count=len(saved_geology['regions']))
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-            spec["reading_note"] = READING_NOTE + ' Saved author regions cannot be read: ' + str(exc)
+            spec["reading_note"] = Text("{note} Saved author regions cannot be read: {error}",
+                                        note=Text(READING_NOTE), error=str(exc))
+        spec["i18n"] = {"reading_note": spec["reading_note"].message()}
     if view_id == "volcanoes":
         from .geosite_maps import STATE_NOTE
         spec["reading_note"] = STATE_NOTE

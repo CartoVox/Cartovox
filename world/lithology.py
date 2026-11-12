@@ -21,6 +21,7 @@ from .freshness import stat_stamp
 from .manifest import atomic_write_json
 from .sphere import Grid, Noise3D
 from .surface import BEDROCK_INDEX
+from .ui_text import Text
 
 MODEL_VERSION = 1
 OVERRIDE_FILE = 'rock_overrides.json'
@@ -330,7 +331,8 @@ def effective(world_dir, fields=None):
 def catalogue(world_dir):
     overrides = read_overrides(world_dir)
     with np.load(Path(world_dir)/'world_data.npz', allow_pickle=False) as fields:
-        source = 'Saved model candidates' if all(name in fields.files for name in FIELD_NAMES) else 'Inferred from older saved fields'
+        source = (Text('Saved model candidates') if all(name in fields.files for name in FIELD_NAMES)
+                  else Text('Inferred from older saved fields'))
         shape = fields['land'].shape
         if len(shape) != 2 or min(shape) <= 0:
             raise ValueError('Invalid saved geology grid')
