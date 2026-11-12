@@ -277,3 +277,254 @@ def test_workspaces_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, r
     directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
     name = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)
     audit(atlas_page.page, directory / name / 'axe.json')
+
+
+#: What landed late in Delta V16, each opened where an author meets it: the
+#: lore sets' page preview, the campaign starters, an inn's card, a journey
+#: of two legs with its road rolled, the treasure map and game engine pack
+#: dialogs, a Compendium page with its More menu open, Chronicle lifelines,
+#: the Outline's threads, a research picture beside its chapter, a line said
+#: in a tongue, Scene Studio's room key and animated battle map, and Render
+#: Studio's symbol packs, coast styles and Decorate the seas.
+V16_LATE_SURFACES = ('lore-starters', 'campaign-starters', 'inn-card', 'travel-legs', 'treasure-map',
+                     'engine-pack', 'compendium-more', 'lifelines', 'threads', 'research-shelf',
+                     'say-it-in', 'room-key', 'render-symbols')
+PNG_DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+
+
+def _late_book(atlas_page, title, chapters):
+    from world.manuscript import create_book, create_chapter
+    world = atlas_page.server.world_dir
+    if not (world / 'codex' / 'novels' / title).exists():
+        create_book(str(world), title)
+        for name, text in chapters:
+            create_chapter(str(world), title, name, markdown=text)
+    return world
+
+
+def _late_manuscript(atlas_page, book, first):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    page.locator('#manuscript-title').filter(has_text=first).wait_for()
+    return page
+
+
+def _late_writing(atlas_page, surface):
+    import base64
+    import json
+    from compendium_helpers import open_compendium_section
+    from e2e.browser_helpers import open_book_menu
+    from e2e.browser_helpers import open_manuscript_panel
+    page = atlas_page.page
+    world = atlas_page.server.world_dir
+    if surface == 'lifelines':
+        from world.manuscript.characters import create_character
+        create_character(str(world), 'Mara Venn', {'born': 'Year 2', 'house': 'Venn'})
+        (world / 'historical_map.json').write_text(json.dumps({'schema_version': 1, 'active_era_id': 'early', 'eras': [
+            {'id': 'early', 'title': 'Early', 'start_year': 0, 'end_year': 40, 'events': [
+                {'id': 'fair', 'title': 'First Fair', 'year': 12, 'type': 'politics', 'participants': ['Mara Venn'],
+                 'geometry': {'type': 'point', 'coordinates': [0, 0]}}]}]}))
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'dossier')
+        atlas_page.open_tab('chronicle')
+        page.locator('#chronicle-date-views > summary').click()
+        page.locator('#chronicle-date-view').select_option('lifelines')
+        page.locator('#chronicle-date-content .date-lifelines > li').first.wait_for(state='visible')
+    elif surface == 'threads':
+        from world.manuscript.books import update_manuscript
+        _late_book(atlas_page, 'Axe threads', [
+            ('Door', 'The <!-- atlas:note id=n1 -->door was locked<!-- /atlas:note -->.\n'),
+            ('Key', 'The key turned.\n')])
+        update_manuscript(str(world), {'action': 'set_note', 'book': 'Axe threads', 'chapter': 'Door', 'note': 'n1',
+                                       'text': '', 'thread': 'Locked door', 'role': 'setup'})
+        _late_manuscript(atlas_page, 'Axe threads', 'Door')
+        open_book_menu(page)
+        page.locator('#manuscript-outline-toggle').click()
+        page.locator('#manuscript-outline-threads').click()
+        page.locator('.ms-thread-lane .ms-thread-mark').first.wait_for(state='visible')
+    elif surface == 'research-shelf':
+        _late_book(atlas_page, 'Axe research', [('Opening', 'She studied the harbour.\n')])
+        _late_manuscript(atlas_page, 'Axe research', 'Opening')
+        open_manuscript_panel(page, 'draft')
+        box = page.locator('#manuscript-research')
+        picture = atlas_page.server.data_root / 'Harbour sketch.png'
+        picture.write_bytes(base64.b64decode(PNG_DOT))
+        box.locator('[data-research-input]').set_input_files(str(picture))
+        box.locator('.ms-research-item [data-research-open]').first.click()
+        page.locator('#manuscript-research-viewer .ms-research-picture').wait_for(state='visible')
+    elif surface == 'say-it-in':
+        path = world / 'world_summary.json'
+        summary = json.loads(path.read_text())
+        summary['names']['tongues'] = {'vahlen': {'label': 'Vahlen', 'hearth_names': ['Westhaven'], 'loans': []}}
+        path.write_text(json.dumps(summary))
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'dossier')
+        open_compendium_section(page, 'gazetteer')
+        page.locator('#gazetteer-search').fill('Vahlen')
+        page.locator('#gazetteer-results [data-gazetteer-id="tongues:vahlen"]').click()
+        box = page.locator('[data-tongue-say="vahlen"]')
+        box.locator('[data-tongue-say-text]').fill('We guard the road of Westhaven')
+        box.get_by_role('button', name='Say it').click()
+        page.wait_for_function("""() => { const img = document.querySelector('[data-tongue-say-result] .ms-tongue-figure img');
+          return img && img.complete && img.naturalWidth > 0; }""")
+    elif surface == 'compendium-more':
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'dossier')
+        open_compendium_section(page, 'gazetteer')
+        page.locator('#gazetteer-results [data-gazetteer-id]').first.click()
+        page.locator('#gazetteer-more-button').click()
+        page.locator('#gazetteer-more-items [role="menuitem"]').first.wait_for(state='visible')
+    else:
+        # The lore sets, offered to a Compendium of generated pages only,
+        # with the GM's world book's pages previewed.
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'dossier')
+        open_compendium_section(page, 'lore')
+        panel = page.locator('#lore-starters')
+        panel.locator('[data-lore-starter-set="gm_world_book"]').click()
+        panel.locator('[data-lore-starter-item]').first.wait_for(state='visible')
+
+
+def _late_table(atlas_page, surface):
+    import json
+    page = atlas_page.page
+    if surface == 'campaign-starters':
+        (atlas_page.server.world_dir / 'campaigns.json').unlink(missing_ok=True)
+        atlas_page.open_fixture_world()
+        atlas_page.open_tab('campaign')
+        page.locator('#campaign-starters [data-campaign-starter]').first.wait_for(state='visible')
+    elif surface == 'inn-card':
+        atlas_page.open_fixture_world()
+        path = atlas_page.world_dir_now() / 'world_summary.json'
+        summary = json.loads(path.read_text(encoding='utf-8'))
+        summary.setdefault('names', {})['languages'] = {'C1': 'vahlen', 'C2': 'vahlen'}
+        path.write_text(json.dumps(summary), encoding='utf-8')
+        page.wait_for_function('Boolean(globalThis.AtlasTownServices)')
+        page.evaluate("AtlasTownServices.open({place: {id: 'C1', name: 'Westhaven'}})")
+        page.locator('#town-services [data-town-inn]').first.click()
+        page.locator('#town-services-body').filter(has_text='Bill of fare').wait_for(state='visible')
+    elif surface == 'travel-legs':
+        # Two legs by way of a stop, the journal shown and its road rolled.
+        atlas_page.open_fixture_world()
+        atlas_page.open_tab('travel')
+        page.locator('#travel-start:enabled').wait_for()
+        page.locator('#travel-start').select_option('C1')
+        page.locator('#travel-end').select_option('C1')
+        page.locator('#travel-mode').select_option('foot')
+        page.locator('#travel-itinerary > summary').click()
+        page.locator('#travel-add-stop').click()
+        page.locator('#travel-stops [data-travel-stop-place]').select_option('s1')
+        page.locator('#travel-solve').click()
+        page.locator('.travel-itinerary-legs tr').first.wait_for(state='visible')
+        page.locator('#travel-open-journal:enabled').click()
+        page.locator('#travel-journal [data-travel-roll-road]').check()
+        page.locator('#travel-journal [data-travel-road-reroll]').first.wait_for(state='visible')
+    else:
+        atlas_page.open_fixture_world()
+        page.locator('#btn-export-dropdown').click()
+        page.locator('#export-dropdown-menu').wait_for(state='visible')
+        if surface == 'treasure-map':
+            page.locator('#btn-dl-treasure-map').click()
+            page.locator('#treasure-map-download:enabled').wait_for(timeout=30_000)
+        else:
+            page.locator('#btn-dl-engine-pack').click()
+            page.locator('#engine-pack').wait_for(state='visible')
+
+
+def _late_studios(atlas_page, surface):
+    page = atlas_page.page
+    if surface == 'room-key':
+        import shutil
+        from conftest import reveal
+        from test_standalone_scene_flow import navigating
+        shutil.rmtree(atlas_page.server.data_root / 'scenes', ignore_errors=True)
+        with navigating(atlas_page):
+            page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
+        page.get_by_role('button', name='Create scene', exact=True).click()
+        page.wait_for_function(
+            "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+        for selector in ('#scene-vtt', '#scene-room-key'):
+            reveal(page, selector)
+            page.locator(selector).evaluate('el => { el.open = true; }')
+        page.wait_for_function("document.getElementById('scene-room-key-status').textContent.trim()")
+        page.evaluate('() => document.scrollingElement.scrollTo(0, 0)')
+    else:
+        from test_cartography_flow import _open_render, reach
+        _open_render(atlas_page)
+        reach(page, '#symbol-packs-panel').evaluate('el => { el.open = true; }')
+        page.wait_for_function("document.getElementById('symbol-pack-status').textContent.trim()")
+        reach(page, '#btn-paint-decorate-seas')
+        # The coastline's own style, with its coast and line pattern choices.
+        coast = page.locator('[data-layer-style="coastline"][data-style-key="coast_style"]')
+        if coast.count():
+            reach(page, coast)
+
+
+def _open_late(atlas_page, surface):
+    if surface in ('lore-starters', 'compendium-more', 'lifelines', 'threads', 'research-shelf', 'say-it-in'):
+        _late_writing(atlas_page, surface)
+    elif surface in ('campaign-starters', 'inn-card', 'travel-legs', 'treasure-map', 'engine-pack'):
+        _late_table(atlas_page, surface)
+    else:
+        _late_studios(atlas_page, surface)
+    _settle(atlas_page.page)
+
+
+@pytest.mark.viewports('desktop', reason='the late V16 surfaces are audited at one layout')
+@pytest.mark.parametrize('surface', V16_LATE_SURFACES)
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_late_v16_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, request):
+    atlas_page.set_theme(theme)
+    _open_late(atlas_page, surface)
+    directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
+    name = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)
+    audit(atlas_page.page, directory / name / 'axe.json')
+
+
+@pytest.mark.viewports('desktop', reason='focus order does not change with the layout')
+def test_late_v16_surfaces_keep_the_keyboard_focus(atlas_page):
+    """Where the focus goes when one of the late V16 surfaces opens, redraws
+    or closes from the keyboard: never to the page itself."""
+    from compendium_helpers import open_compendium_section
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    # An inn's card goes back to the town on the inn's own button.
+    _late_table(atlas_page, 'inn-card')
+    page.locator('#town-services-back').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#town-services [data-town-inn]').first).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#town-services')).to_be_hidden()
+    # The treasure map dialog, opened from the Export menu, closes back to Export.
+    page.locator('#btn-export-dropdown').click()
+    page.locator('#btn-dl-treasure-map').click()
+    page.locator('#treasure-map-download:enabled').wait_for(timeout=30_000)
+    page.keyboard.press('Escape')
+    expect(page.locator('#treasure-map-dialog')).to_be_hidden()
+    expect(page.locator('#btn-export-dropdown')).to_be_focused()
+    # A stop added is the next thing chosen; removed, the focus goes to Add.
+    atlas_page.open_tab('travel')
+    page.locator('#travel-start:enabled').wait_for()
+    if not page.locator('#travel-itinerary').evaluate('el => el.open'):
+        page.locator('#travel-itinerary > summary').click()
+    page.locator('#travel-add-stop:enabled').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#travel-stops [data-travel-stop-place]').last).to_be_focused()
+    page.locator('#travel-stops [data-travel-stop-remove]').last.focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#travel-add-stop')).to_be_focused()
+    # A Compendium page's More menu: Escape goes back to More, Enter opens
+    # it on its first item, which is out of the Tab order as menu items are.
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'gazetteer')
+    page.locator('#gazetteer-results [data-gazetteer-id]').first.click()
+    page.locator('#gazetteer-more-button').click()
+    page.keyboard.press('Escape')
+    expect(page.locator('#gazetteer-more-items')).to_be_hidden()
+    expect(page.locator('#gazetteer-more-button')).to_be_focused()
+    page.keyboard.press('Enter')
+    first = page.locator('#gazetteer-more-items [role="menuitem"]').first
+    expect(first).to_be_focused()
+    assert first.get_attribute('tabindex') == '-1'
