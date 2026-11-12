@@ -307,6 +307,7 @@
       "btn-continue-history": "MODE:playback",
       "btn-edit-history-foundation": "MODE:playback",
       "btn-find-history-stage": "MODE:playback",
+      "btn-history-rerun-orbit": "MODE:playback",
       "btn-history-run-draw": "PERSISTENT",
       "btn-history-run-generated": "PERSISTENT",
       "btn-open-history-editor": "PERSISTENT",

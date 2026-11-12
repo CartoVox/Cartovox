@@ -290,6 +290,27 @@ def _year_consistency(ratio: float) -> tuple[str, str]:
     )
 
 
+#: The settings a Deep Time run sends as the world's orbit
+#: (web/geologic-history.js ORBIT_RUN_SETTINGS).
+DEEP_TIME_ORBIT_SETTINGS = (
+    "axial_tilt_deg", "orbital_eccentricity", "precession_period_years",
+    "apsidal_precession_period_years", "obliquity_cycle_amplitude_deg",
+    "obliquity_cycle_period_years", "chaotic_obliquity")
+
+
+def _deep_time_reading(source) -> dict[str, Any]:
+    """The orbit a Deep Time run would follow for this world now, read the
+    way a saved history's is (world/orbit.py deep_time_orbit_reading), so the
+    Deep Time panel can say when a history ran on another orbit."""
+    import dataclasses
+    from .geologic_history import CycleConfig
+    from .orbit import deep_time_orbit_reading, deep_time_orbit_terms
+    orbit = {name: _value(source, name) for name in DEEP_TIME_ORBIT_SETTINGS}
+    orbit["chaotic_obliquity"] = orbit["chaotic_obliquity"] is True
+    return deep_time_orbit_reading(dataclasses.replace(
+        CycleConfig(), **deep_time_orbit_terms(orbit)))
+
+
 def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     """Return calculated celestial facts and honest model limits."""
 
@@ -598,6 +619,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             if resonance["mode"] == "3:2" else
             "A locked world is built under Permanent day/night with its spin once an orbit; "
             "its circulation is approximate, not a solved tidally locked atmosphere.")
+    summary["deep_time_orbit"] = None if exomoon else _deep_time_reading(source)
     if exomoon:
         # The day, year and tilt come from the host; each approximation the
         # moon makes is said beside the others.

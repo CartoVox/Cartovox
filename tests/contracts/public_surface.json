@@ -672,6 +672,7 @@
     "id:btn-hexcrawl-key-pdf": "button",
     "id:btn-hexcrawl-key-players-pdf": "button",
     "id:btn-hexcrawl-key-save": "button",
+    "id:btn-history-rerun-orbit": "button",
     "id:btn-history-run-draw": "button",
     "id:btn-history-run-generated": "button",
     "id:btn-import-choices-build": "button",

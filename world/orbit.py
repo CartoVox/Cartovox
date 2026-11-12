@@ -595,6 +595,45 @@ def deep_time_orbit_terms(source) -> Dict[str, object]:
     return out
 
 
+def deep_time_orbit_reading(cycle) -> Dict[str, object]:
+    """The orbit a Deep Time run's climate cycles follow, in an author's terms.
+
+    ``cycle`` is a history's config (world/geologic_history.py CycleConfig,
+    or its saved dict): the tilt it swings about and the lowest and highest
+    it reaches (a chaotic tilt's whole wandering span, the regular swing on
+    top, as the glacial phase reads it), the eccentricity, the years the
+    closest approach takes round the seasons, the tilt's swing, and whether
+    the cycles ran at all. Without them the tilt and orbit held still.
+    """
+    cycle = _source(cycle)
+    tilt = float(getattr(cycle, "obliquity_mean_deg", EARTH_OBLIQUITY_DEG))
+    swing = float(getattr(cycle, "obliquity_amplitude_deg", 0.0) or 0.0)
+    chaotic = bool(getattr(cycle, "chaotic_obliquity", False))
+    cycles = bool(getattr(cycle, "milankovitch_enabled", True))
+    floor, ceiling = ((0.0, TURNED_OVER_DEG) if tilt <= TURNED_OVER_DEG
+                      else (TURNED_OVER_DEG, 2.0 * TURNED_OVER_DEG))
+    if not cycles:
+        low = high = tilt
+    elif chaotic:
+        low, high = chaotic_tilt_range_deg(tilt)
+        low, high = max(floor, low - swing), min(ceiling, high + swing)
+    else:
+        low, high = max(floor, tilt - swing), min(ceiling, tilt + swing)
+    return {
+        "tilt_deg": round(tilt, 3),
+        "tilt_low_deg": round(low, 3),
+        "tilt_high_deg": round(high, 3),
+        "eccentricity": round(float(getattr(cycle, "eccentricity_mean", 0.0) or 0.0), 5),
+        "seasons_cycle_years": round(
+            float(getattr(cycle, "precession_period_myr", 0.0) or 0.0) * 1.0e6, 1),
+        "tilt_swing_deg": round(swing, 3),
+        "tilt_swing_years": round(
+            float(getattr(cycle, "obliquity_period_myr", 0.0) or 0.0) * 1.0e6, 1),
+        "chaotic": chaotic,
+        "cycles": cycles,
+    }
+
+
 def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
     """Deterministic obliquity, eccentricity, and precession at one era.
 

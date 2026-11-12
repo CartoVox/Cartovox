@@ -72,6 +72,12 @@ def history_response(history_id: str,
         "fixed_illumination_supported": False,
         "scope": "Rotating terrestrial thermal-history proxy; cached history does not qualify permanent-illumination climate."})
     public["id"] = history_id
+    config = manifest.get("config") or {}
+    if "obliquity_mean_deg" in config:
+        # The orbit its climate cycles ran on, for the Deep Time panel to
+        # set beside the world's own (world/orbit.py deep_time_orbit_reading).
+        from world.orbit import deep_time_orbit_reading
+        public["orbit_run"] = deep_time_orbit_reading(config)
     public["snapshots"] = []
     for snapshot in manifest.get("snapshots") or []:
         row = dict(snapshot)

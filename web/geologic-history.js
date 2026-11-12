@@ -530,6 +530,76 @@
         return orbit;
       }
 
+      /* The orbit a history's climate cycles ran on, from its own saved
+         config (world/orbit.py deep_time_orbit_reading), and whether the
+         world's orbit has moved since: the Planet panel's summary reads the
+         world's the same way. */
+      const ORBIT_COMPARED = Object.freeze([
+        'tilt_deg', 'eccentricity', 'seasons_cycle_years', 'tilt_swing_deg',
+        'tilt_swing_years', 'chaotic']);
+      let orbitVersion = 0;
+
+      function figure(value, digits = 2) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return '?';
+        return String(Math.round(number * 10 ** digits) / 10 ** digits);
+      }
+
+      function orbitWords(orbit) {
+        const words = [t('A tilt of {tilt}°, between {low}° and {high}° over its cycles; eccentricity {eccentricity}; the closest approach coming round the seasons once every {years} years.', {
+          tilt: figure(orbit.tilt_deg), low: figure(orbit.tilt_low_deg, 1), high: figure(orbit.tilt_high_deg, 1),
+          eccentricity: figure(orbit.eccentricity, 4), years: Math.round(Number(orbit.seasons_cycle_years)).toLocaleString() })];
+        if (!orbit.cycles) words.push(t('Its orbital cycles were off, so the tilt and orbit held still.'));
+        else if (Number(orbit.tilt_swing_deg) > 0) {
+          words.push(t('The tilt swung {swing}° either way every {years} years.', {
+            swing: figure(orbit.tilt_swing_deg, 1), years: Math.round(Number(orbit.tilt_swing_years)).toLocaleString() }));
+        }
+        if (orbit.chaotic) words.push(t("Its tilt wandered chaotically, as Mars's does."));
+        return words.join(' ');
+      }
+
+      function sameOrbit(ran, now) {
+        return ORBIT_COMPARED.every(name => {
+          if (typeof ran[name] === 'boolean' || typeof now[name] === 'boolean') return Boolean(ran[name]) === Boolean(now[name]);
+          const a = Number(ran[name]);
+          const b = Number(now[name]);
+          return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+        });
+      }
+
+      async function renderOrbitRun(history) {
+        const box = doc.getElementById('history-orbit');
+        const note = doc.getElementById('history-orbit-note');
+        const differs = doc.getElementById('history-orbit-differs');
+        const rerun = doc.getElementById('btn-history-rerun-orbit');
+        if (!box || !note) return;
+        const ran = history?.orbit_run;
+        const version = ++orbitVersion;
+        box.hidden = !ran;
+        if (differs) differs.hidden = true;
+        if (rerun) rerun.hidden = true;
+        if (!ran) return;
+        note.textContent = orbitWords(ran);
+        // A moon's tilt is its host's, read by the host's own note.
+        if (!state.settingsValues || state.settingsValues.exomoon_enabled === true) return;
+        let now = null;
+        try {
+          const response = await request('/api/celestial-summary', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ values: state.settingsValues }),
+          });
+          if (response.ok) now = (await response.json())?.deep_time_orbit || null;
+        } catch (_error) {
+          now = null;
+        }
+        if (version !== orbitVersion || !now || sameOrbit(ran, now)) return;
+        if (differs) {
+          differs.textContent = t("Your world's orbit has changed since this history ran: {orbit}", { orbit: orbitWords(now) });
+          differs.hidden = false;
+        }
+        if (rerun) rerun.hidden = false;
+      }
+
       function showGeologicHistory(history) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
@@ -587,6 +657,7 @@
             forcingNote.hidden = false;
           }
         }
+        renderOrbitRun(history);
         elements.historyEditorClosed.classList.add('hidden');
         elements.historyEmpty.classList.add('hidden');
         elements.historyResult.classList.remove('hidden');
@@ -1906,6 +1977,11 @@
               updateRunAvailability();
             }
           }
+        });
+        // A history that ran on another orbit runs again on the world's own,
+        // with the controls as they stand.
+        listen(doc.getElementById('btn-history-rerun-orbit'), 'click', () => {
+          if (!elements.btnRunHistory?.disabled) elements.btnRunHistory?.click();
         });
         listen(elements.btnRunHistory, 'click', async () => {
           if (!commitPlateSpeed()) return;

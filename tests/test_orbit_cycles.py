@@ -408,3 +408,32 @@ def test_the_run_route_holds_the_orbit_to_its_ranges():
                      "chaotic_obliquity": False, "exomoon_enabled": False}
     with pytest.raises(ValueError):
         _planet_orbit({"axial_tilt_deg": float("nan")})
+
+
+def test_a_history_says_the_orbit_it_ran_on_as_the_planet_panel_reads_the_worlds():
+    import dataclasses
+    from world.geologic_history import _config_dict
+    from world.orbit import deep_time_orbit_reading
+    from studio_routes.geologic_history import history_response
+    orbit = {"axial_tilt_deg": 25.2, "orbital_eccentricity": 0.0934,
+             "precession_period_years": 170_000.0, "apsidal_precession_period_years": 72_800.0,
+             "obliquity_cycle_amplitude_deg": 10.0, "obliquity_cycle_period_years": 124_000.0,
+             "chaotic_obliquity": True}
+    cfg = _cycle(**orbit)
+    ran = history_response("history_abc", {"config": _config_dict(cfg)})["orbit_run"]
+    assert ran == deep_time_orbit_reading(cfg)
+    # The chaotic span with the swing on top, on the tilt's own side of 90.
+    assert ran["tilt_low_deg"] == 0.0 and ran["tilt_high_deg"] == pytest.approx(70.2)
+    assert ran["chaotic"] is True and ran["tilt_swing_years"] == pytest.approx(124_000.0)
+    assert ran["seasons_cycle_years"] == pytest.approx(1.0 / (1 / 170_000 + 1 / 72_800), abs=0.5)
+    # The world's summary reads the same orbit the same way, so the panel
+    # can tell when a history ran on another.
+    assert describe({**EARTH, **orbit})["deep_time_orbit"] == ran
+    assert describe({**EARTH, **orbit, "axial_tilt_deg": 40.0})["deep_time_orbit"] != ran
+    # Earth's own cycles where a world sets none; held still with them off.
+    plain = deep_time_orbit_reading(_cycle(axial_tilt_deg=24.5))
+    assert plain["eccentricity"] == 0.028 and plain["tilt_swing_deg"] == 2.4
+    still = deep_time_orbit_reading(dataclasses.replace(cfg, milankovitch_enabled=False))
+    assert still["tilt_low_deg"] == still["tilt_high_deg"] == 25.2 and still["cycles"] is False
+    # A history from before the orbit was saved says nothing.
+    assert "orbit_run" not in history_response("history_abc", {"config": {}})

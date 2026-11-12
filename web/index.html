@@ -2869,6 +2869,12 @@
                 <button type="button" id="btn-continue-history" class="btn btn-ghost btn-sm" disabled data-i18n="Continue history (+100 Myr)">Continue history (+100 Myr)</button>
               </div>
               <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-i18n="Continue from the final era into a new history; the original stays saved.">Continue from the final era into a new history; the original stays saved.</p>
+              <div id="history-orbit" class="history-orbit" hidden>
+                <span class="field-label" data-i18n="The orbit this history ran on">The orbit this history ran on</span>
+                <p id="history-orbit-note" class="side-note"></p>
+                <p id="history-orbit-differs" class="side-note" role="status" aria-live="polite" hidden></p>
+                <button type="button" id="btn-history-rerun-orbit" class="btn btn-ghost btn-sm" hidden data-i18n="Run again with this orbit">Run again with this orbit</button>
+              </div>
               <div id="history-metrics" class="history-metrics"></div>
               <div>
                 <span class="field-label" data-i18n="Events since the previous era">Events since the previous era</span>
