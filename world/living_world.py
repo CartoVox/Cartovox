@@ -297,6 +297,18 @@ BLOCKADE_KM = 150.0
 _POLITICS: "OrderedDict[tuple, Politics]" = OrderedDict()
 
 
+def _fleet_realm(world: Facts, token: Mapping[str, Any]) -> str:
+    """The realm (lore id) a fleet token sails for: a copied saved force's
+    own, else the realm the game master chose for a fleet placed by hand;
+    "" for a token that is no fleet or sails for no one."""
+    if token.get("kind") != "fleet":
+        return ""
+    snapshot = (token.get("military_source") or {}).get("snapshot") or {}
+    if snapshot.get("realm_id"):
+        return str(snapshot["realm_id"])
+    return world.realm_id(token["realm"]) if token.get("realm") else ""
+
+
 def _towns_inside(world: Facts, points: List[List[float]]) -> List[str]:
     """The towns inside a territory change's outline, by place id."""
     from .campaign_fog import _inside_area
@@ -352,9 +364,9 @@ class Politics:
                                              for town in conquest["towns"]} - {conquest["realm"], ""})
         self.fleets: Dict[str, List[Mapping[str, Any]]] = {}
         for token in campaign.get("tokens") or []:
-            snapshot = (token.get("military_source") or {}).get("snapshot") or {}
-            if token.get("kind") == "fleet" and snapshot.get("realm_id"):
-                self.fleets.setdefault(str(snapshot["realm_id"]), []).append(token)
+            realm = _fleet_realm(world, token)
+            if realm:
+                self.fleets.setdefault(realm, []).append(token)
         # The days on which anything changes, and what holds from each.
         points = {0}
         for conquest in self.conquests:
@@ -485,8 +497,7 @@ def politics(world_dir: str, campaign: Mapping[str, Any]) -> Politics:
     territory, fleets and clock stay as they are."""
     import json
     world = facts(world_dir)
-    fleets = [[token.get("id"), token.get("lat"), token.get("lon"), token.get("trail"),
-               ((token.get("military_source") or {}).get("snapshot") or {}).get("realm_id")]
+    fleets = [[token.get("id"), token.get("lat"), token.get("lon"), token.get("trail"), _fleet_realm(world, token)]
               for token in campaign.get("tokens") or [] if token.get("kind") == "fleet"]
     key = (id(world), _clock(campaign)[1],
            json.dumps([campaign.get("territory") or [], fleets], sort_keys=True, default=str))

@@ -166,6 +166,10 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-today { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 .campaign-today:empty { display: none; }
 .campaign-today p { margin: 0; overflow-wrap: anywhere; }
+/* Today as a card of its own, from the campaign's first day. */
+.campaign-today-card { padding: var(--space-2); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--bg-panel); }
+.campaign-today-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--text-md); }
+.campaign-today-head span { color: var(--ink-3); font-size: var(--text-sm); font-weight: 400; overflow-wrap: anywhere; }
 .campaign-today-feast { color: var(--accent); font-weight: 600; }
 .campaign-today-warning { color: var(--warning); font-weight: 600; }
 .campaign-today-outlook ol { margin: var(--space-1) 0 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); }

@@ -286,6 +286,8 @@ def test_native_tabletop_opens_a_separate_allowlisted_window(tmp_path):
     assert api.open_tabletop(scene)['ok']
     assert urlparse(opened[-1][0]).path == '/tabletop.html'
     assert parse_qs(urlparse(opened[-1][0]).query)['scene'] == [scene]
+    # A scene with no world leaves world_id out rather than sending it empty.
+    assert 'world_id=' not in opened[-1][0] and 'channel=' not in opened[-1][0]
     assert api.open_tabletop(scene, 'composition', True)['ok']
     assert parse_qs(urlparse(opened[-1][0]).query)['players'] == ['1']
     assert api.open_tabletop()['ok']

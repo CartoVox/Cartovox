@@ -104,10 +104,21 @@
       node('tabletop-fog-undo').disabled = !data.state.fog_undo.length;
       node('tabletop-turn').disabled = !data.state.tokens.some(row => row.initiative !== null);
       node('tabletop-turn-back').disabled = !data.state.active;
+      // Before a fight there is no turn to go back to or combat to end: the
+      // one button starts it.
+      const fighting = Boolean(data.state.round);
+      node('tabletop-turn-back').hidden = !fighting;
+      node('tabletop-end-combat').hidden = !fighting;
+      node('tabletop-turn').dataset.i18n = fighting ? 'Next turn' : 'Start combat';
+      node('tabletop-turn').textContent = fighting ? t('Next turn') : t('Start combat');
       node('tabletop-template-clear').disabled = !data.state.templates.length;
       node('tabletop-drawing-clear').disabled = !data.state.drawings.length;
       node('tabletop-recap-clear').disabled = !data.state.events.length;
+      // Greyed on a scene with no linked place, saying why.
       node('tabletop-quick-npc').disabled = !context?.scene?.link;
+      node('tabletop-quick-npc').title = context?.scene?.link
+        ? t("Someone the party might meet here, named in the tongue spoken at the scene's linked place")
+        : t('Link this scene to a place in a world first: a quick NPC is named in the tongue spoken there.');
       node('tabletop-copy-party').disabled = !previousParty.length;
       node('tabletop-scene-pins').querySelectorAll('[data-unavailable]').forEach(el => {el.disabled = true;});
       if (data.state.visibility === 'party') {

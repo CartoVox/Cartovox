@@ -150,7 +150,7 @@
                 <option value="" data-i18n="The world’s own days">The world’s own days</option></select></label>
             <button type="button" id="campaign-calendar-design" class="btn btn-ghost btn-sm" data-i18n="Design calendars">Design calendars</button>
           </div>
-          <section id="campaign-today" class="campaign-today" aria-live="polite"></section>
+          <section id="campaign-today" class="campaign-today campaign-today-card" aria-live="polite"></section>
           <label class="campaign-table-line" data-i18n="Players see today’s weather"><input type="checkbox" id="campaign-weather-shown"> Players see today’s weather</label>
           <section id="campaign-living" class="campaign-today living-world" aria-live="polite"></section>
         </div>
@@ -254,6 +254,17 @@
         ? `${row.station_name ? t('Saved station: {station}.', {station: row.station_name}) + ' ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.quality ? t('Quality: {quality}.', {quality: qualityText(row.quality)}) + ' ' : ''}${row.position ? t('Station coordinates are saved.') : t('No station coordinates; choose a position on the map.')}`
         : state.campaignData?.military_sources_notice || t('No saved military sources are available.');
     }
+    /* A fleet placed by hand (not a copied saved force) sails for the realm
+       chosen here; at war, it blockades an enemy port near where it lies. */
+    function fleetRealmMarkup(token) {
+      if (token.kind !== 'fleet' || token.military_source) return '';
+      return `<label class="campaign-table-line"><span>${escapeHtml(t('Sails for'))}</span>
+          <select data-token-field="realm" aria-label="${escapeHtml(t('Realm {name} sails for', {name: shownName(token.name)}))}">${realmOptions(token.realm || '')}</select></label>
+        <p class="side-note" data-keep-note>${escapeHtml(token.realm
+          ? t('At war, it blockades any enemy port within 150 km of where it lies.')
+          : t('Choose the realm it sails for: a fleet of no realm blockades no one.'))}</p>`;
+    }
+
     function militaryMarkup(token) {
       if (token.military_source_error) return `<p class="cell-error">${escapeHtml(token.military_source_error)} ${escapeHtml(t('The campaign token is kept.'))}</p>`;
       const source = token.military_source;
@@ -473,6 +484,7 @@
           </div>
           <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
+          ${fleetRealmMarkup(token)}
           <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'} data-i18n="Undo last recorded move">Undo last recorded move</button>
           <button type="button" class="btn btn-ghost btn-sm" data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of supplies it finds'))}">${escapeHtml(t('Forage'))}</button>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
@@ -684,7 +696,9 @@
 
     function todayMarkup(data, current) {
       const author = !playerMode();
-      const parts = [];
+      // A card of its own from the campaign's first day: its heading, the
+      // day in the campaign's calendar, then the weather or how to get it.
+      const parts = [`<h3 class="campaign-today-head">${escapeHtml(t('Today'))}<span>${escapeHtml(data.date?.text || data.clock_label || '')}</span></h3>`];
       if (data.festivals?.length) parts.push(`<p class="campaign-today-feast">${escapeHtml(t('Festival today: {names}', {names: data.festivals.join(', ')}))}</p>`);
       if (!data.weather) {
         if (author && data.note) parts.push(`<p class="side-note" data-keep-note>${escapeHtml(t(data.note))}</p>`);

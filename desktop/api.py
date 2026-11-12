@@ -339,7 +339,10 @@ class DesktopApi:
                 or (floor is not None and (type(floor) is not int or not -5 <= floor <= 10)):
             return {'ok': False, 'error': 'Choose a saved scene for the tabletop'}
         from urllib.parse import urlencode
-        params = dict(scene=scene_id, document=document, players='1' if players else '0', world_id=world_id, channel=channel)
+        params = dict(scene=scene_id, document=document, players='1' if players else '0')
+        # No world or channel: left out, never an empty world_id=.
+        if world_id: params['world_id'] = world_id
+        if channel: params['channel'] = channel
         if floor is not None: params['floor'] = floor
         query = urlencode(params)
         url = f'{self._session.url}/tabletop.html?{query}'

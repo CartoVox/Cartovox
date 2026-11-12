@@ -271,6 +271,14 @@ def test_a_blockade_needs_the_enemy_fleet_off_the_port(world):
     assert held.blockaders(town1, 11) == [] and held.blockaders(town1, 12) == ['realm_2']
     assert living_world._price_moves(world, sailed, 'market_C1', 20)['factor']('pepper', False)[0] == \
         living_world.BLOCKADE_IMPORTS
+    # A fleet placed by hand, with no saved force, blockades once it sails
+    # for a realm; sailing for no one, it blockades nobody.
+    plain = {key: value for key, value in fleet.items() if key != 'military_source'}
+    act(world, action='save_token', token={**plain, 'id': 'hand', 'realm': 'C2'})
+    by_hand = campaign(world)
+    assert next(row for row in by_hand['tokens'] if row['id'] == 'hand')['realm'] == 'C2'
+    assert living_world.politics(world, {**by_hand, 'tokens': [{**plain, 'realm': 'C2'}]}).blockaders(town1, 12) == ['realm_2']
+    assert living_world.politics(world, {**by_hand, 'tokens': [{**plain, 'realm': ''}]}).blockaders(town1, 12) == []
 
 
 def test_play_is_written_into_the_chronicle_dated_in_the_worlds_calendar(world):

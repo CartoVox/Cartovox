@@ -483,6 +483,11 @@ def _supplies(value: Any) -> float | None:
     return round(_number(value, 0, MAX_SUPPLY_DAYS), 1)
 
 
+def _realm_key(value: Any) -> str:
+    key = _text(value, 12)
+    return key if key[:1] == "C" and key[1:].isdigit() else ""
+
+
 def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
     kind = _text(value.get("kind"), 20)
     trail = []
@@ -509,6 +514,9 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
         # Days of food and water it carries; None is not counted. The clock
         # eats one a day (advance_clock), never below zero.
         "supplies_days": _supplies(value.get("supplies_days")),
+        # The realm a fleet placed by hand sails for (a world realm key, "C3");
+        # a copied saved force names its own. "" for none.
+        "realm": _realm_key(value.get("realm")),
         "trail": trail,
     }
 

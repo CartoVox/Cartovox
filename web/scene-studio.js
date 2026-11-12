@@ -472,7 +472,7 @@ let renderStudioDomain;
           open.setAttribute('aria-label', t('Open {name}', {name: scene.name}));
           open.classList.replace('btn-ghost', 'btn-secondary');
           open.classList.add('scene-card-open');
-          const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
+          const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id, world: scene.link?.world_id || ''}));
           play.setAttribute('aria-label', said('Play on tabletop: {name}', {name: scene.name}));
           /* Removal is set apart from Open and Play, in the one removal
              style every surface shares (styles.css .btn-danger). */
