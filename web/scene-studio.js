@@ -779,7 +779,8 @@ let renderStudioDomain;
       try {
         const data = await trackWork(async () => {
           if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
-          const body = {format: format === 'floors' ? 'dd2vtt' : format, scene_id: identifier, name: node('scene-title').textContent || ''};
+          const body = {format: format === 'floors' ? 'dd2vtt' : format, scene_id: identifier, name: node('scene-title').textContent || '',
+            doors: node('scene-vtt-doors').value === 'drawn' ? 'drawn' : 'played'};
           // Each floor's picture is drawn on the server, with the scene showing that floor.
           if (format === 'floors') body.every_floor = true;
           // Every other format carries the scene's picture; Foundry's becomes its background.

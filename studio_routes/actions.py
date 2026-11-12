@@ -487,9 +487,13 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             appearance["scene"] = clean_scene(appearance["scene"])
             if kind == "plan":
                 return JsonResponse(scene_plan(appearance))
-            if kind not in ("atlas", "dd2vtt"):
-                # The Foundry scene carries the table, so its doors stand as
-                # the table left them: open, closed, locked or secret.
+            # Doors stand as the table left them (open, closed, locked or
+            # found secret) unless the author asks for them as drawn.
+            doors = str(body.get("doors") or "played")
+            if doors not in ("played", "drawn"):
+                return JsonResponse(error_body(Text("Choose doors as drawn or as left in play")), 400)
+            drawn = appearance
+            if doors == "played":
                 from world.tabletop import table_doors
                 appearance = table_doors(folder.name, appearance)
             geojson, extent, grid, lights = scene_features(appearance)
@@ -523,13 +527,17 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
 
                 def picture(level: int) -> bytes:
                     options = {key: value for key, value in settings.items() if key != "resolution"}
-                    options["appearance"] = {**appearance, "scene": {**appearance["scene"], "level": level}}
+                    options["appearance"] = {**drawn, "scene": {**drawn["scene"], "level": level}}
                     with tempfile.TemporaryDirectory(prefix="cartovox-floor-") as scratch:
                         target = os.path.join(scratch, "floor.png")
                         render_studio.preview(str(folder), target, width=1600, **options)
                         with open(target, "rb") as handle:
                             return handle.read()
-                document = every_floor(appearance, picture, name, int(pixels))
+                played = None
+                if doors == "played":
+                    def played(level, shown):
+                        return table_doors(folder.name, shown, floor=level)
+                document = every_floor(drawn, picture, name, int(pixels), doors=played)
                 kind = "floors_zip"
             elif kind == "dd2vtt":
                 document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),

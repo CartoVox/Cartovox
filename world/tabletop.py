@@ -618,13 +618,14 @@ def show_display(identifier, command):
     return dict(display=display(folder, key))
 
 
-def table_doors(identifier, appearance, document='composition'):
+def table_doors(identifier, appearance, document='composition', floor=None):
     """A scene's appearance with each door in the state the table last left
     it (opened, closed, locked or found during play), for an export that
-    carries the table: its Foundry scene shows the doors as they stand."""
+    carries the table: its tabletop files show the doors as they stand.
+    ``floor`` reads that floor's table (each floor keeps its own doors)."""
     from .map_objects import DOOR_STATES
     try:
-        doors = read(identifier, document)['state']['doors']
+        doors = read(identifier, document, floor=floor)['state']['doors']
     except (ValueError, FileNotFoundError):
         return appearance
     if not doors:

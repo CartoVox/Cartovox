@@ -744,13 +744,15 @@ def floors(appearance: Dict[str, Any]) -> List[int]:
 
 
 def every_floor(appearance: Dict[str, Any], picture, name: str = "",
-                pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID) -> bytes:
+                pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID, doors=None) -> bytes:
     """One Universal VTT map per floor of a scene, in one ZIP.
 
     A tabletop map is one floor (``scene_features`` reads the floor the scene
     shows), so each floor is read with the scene showing it, and drawn by
     ``picture(level)``, which answers that floor's PNG. Files are named for
     the floor: ``-cellar-1``, ``-ground``, ``-floor-1`` and so on.
+    ``doors(level, appearance)``, when given, answers that floor's
+    appearance with its doors as the table left them.
     """
     import io
     import json
@@ -761,6 +763,8 @@ def every_floor(appearance: Dict[str, Any], picture, name: str = "",
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for level in floors(appearance):
             shown = {**appearance, "scene": {**appearance["scene"], "level": level}}
+            if doors is not None:
+                shown = doors(level, shown)
             geojson, extent, grid, lights = scene_features(shown)
             document = universal_vtt(geojson, grid=grid, pixels_per_grid=pixels_per_grid,
                                      image_png=picture(level), extent=extent, lights_m=lights)

@@ -89,6 +89,49 @@ def test_the_foundry_export_shows_each_door_as_the_table_left_it(library):
         assert FOUNDRY_DOORS['secret'] in walls
 
 
+def test_universal_vtt_and_atlas_carry_doors_as_played_or_as_drawn(library):
+    from studio_routes.actions import post_vtt_export
+    from PIL import Image
+    identifier = house()
+    door = table.read(identifier)['doors'][0]
+    act(identifier, 'door', id=door['id'], state='locked')
+
+    def exported(kind, **extra):
+        result = post_vtt_export(dict(format=kind, scene_id=identifier, **extra), {}, {})
+        assert result.status == 200, result.body
+        return base64.b64decode(result.body['data_url'].split(',', 1)[1])
+
+    def states(document):
+        return sorted(portal['state'] for portal in document['portals'])
+
+    played = json.loads(exported('dd2vtt'))
+    assert 'locked' in states(played)
+    assert 'locked' not in states(json.loads(exported('dd2vtt', doors='drawn')))
+    # Every floor in a ZIP: the shown floor's table doors too (pictures stubbed).
+    import world.render_studio as studio
+
+    def preview(_folder, target, **_options):
+        Image.new('RGB', (64, 64), '#808080').save(target, 'PNG')
+    original, studio.preview = studio.preview, preview
+    try:
+        with zipfile.ZipFile(io.BytesIO(exported('dd2vtt', every_floor=True))) as archive:
+            floor = json.loads(archive.read(archive.namelist()[0]))
+    finally:
+        studio.preview = original
+    assert 'locked' in states(floor)
+    picture = io.BytesIO()
+    Image.new('RGB', (64, 64), '#808080').save(picture, 'PNG')
+    image = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
+
+    def atlas_locks(**extra):
+        with zipfile.ZipFile(io.BytesIO(exported('atlas', image_data_url=image, **extra))) as archive:
+            scene = json.loads(next(archive.read(name) for name in archive.namelist() if name.endswith('.atlasmap')))
+        return [wall.get('locked') for wall in scene['state']['objects']['walls'].values() if wall['type'] == 'door']
+    assert True in atlas_locks() and True not in atlas_locks(doors='drawn')
+    bad = post_vtt_export(dict(format='dd2vtt', scene_id=identifier, doors='ajar'), {}, {})
+    assert bad.status == 400
+
+
 def test_floors_documents_undo_and_stale_window_protection(library):
     identifier = scenes.create('Tower')['id']
     initial = table.read(identifier)
