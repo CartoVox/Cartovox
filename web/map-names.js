@@ -158,6 +158,8 @@
     let timer = null;
     let token = 0;
     let drawn = null;
+    // The width on screen of the sheet the names were last set for.
+    let drawnWidth = 0;
     let observer = null;
     let unplaced = 0;
 
@@ -238,7 +240,25 @@
       Object.assign(svg.style, { width: `${plate.width * scale}px`, height: `${plate.height * scale}px`,
         transform: `scale(${1 / scale})`, transformOrigin: '0 0' });
       svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+      holdSize(plate.width * zoom);
       return plate;
+    }
+
+    /* The names keep their size on screen while the map zooms: each is
+       scaled about its own middle by the zoom since it was drawn, so it
+       stays on its place and neither swells nor shrinks until the map
+       rests and they are set again for the new zoom. */
+    function holdSize(screenWidth) {
+      if (!drawnWidth || !(screenWidth > 0) || !svg) return;
+      const ratio = drawnWidth / screenWidth;
+      const held = Math.abs(ratio - 1) < 1e-3 ? '' : ratio.toFixed(4);
+      if (svg.dataset.held === held) return;
+      svg.dataset.held = held;
+      for (const group of svg.querySelectorAll('g.map-name')) {
+        if (!held) { group.removeAttribute('transform'); continue; }
+        const x = group.dataset.cx, y = group.dataset.cy;
+        group.setAttribute('transform', `translate(${x} ${y}) scale(${held}) translate(${-x} ${-y})`);
+      }
     }
 
     async function names(zoom) {
@@ -355,11 +375,18 @@
           group.appendChild(mark);
         }
         group.appendChild(text);
+        // Its middle, about which it is held at its size while the map
+        // zooms (holdSize).
+        const xs = shape.glyphs.map(glyph => glyph.x), ys = shape.glyphs.map(glyph => glyph.y);
+        group.dataset.cx = ((Math.min(...xs) + Math.max(...xs)) / 2 * k).toFixed(2);
+        group.dataset.cy = ((Math.min(...ys) + Math.max(...ys)) / 2 * k).toFixed(2);
         drawnCount += 1;
         fragment.appendChild(group);
         kept.push({ id: label.id, kind: label.kind, text: label.text });
       }
       svg.replaceChildren(fragment);
+      drawnWidth = screenWidth;
+      svg.dataset.held = '';
       layer.dataset.zoom = String(zoom);
       layer.dataset.count = String(kept.length);
       drawn = { zoom, count: kept.length, names: kept };
