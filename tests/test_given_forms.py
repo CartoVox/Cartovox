@@ -250,6 +250,18 @@ def test_a_daughter_tongue_inherits_its_parents_endings_worn_by_its_sound_change
     assert all(gf.classify(row["name"], worn) == "feminine" for row in preview["names"]["feminine"])
 
 
+def test_the_name_forge_csv_says_each_names_form(tmp_path):
+    import csv
+    import io
+    world = small_world(tmp_path)
+    rows = list(csv.DictReader(io.StringIO(name_forge.names_csv(
+        name_forge.forge(world, tongue="vahlen", kind="person", count=4, gender="neutral")))))
+    assert len(rows) == 4 and {row["form"] for row in rows} == {"neutral"}
+    rows = list(csv.DictReader(io.StringIO(name_forge.names_csv(
+        name_forge.forge(world, tongue="vahlen", kind="person", count=4)))))
+    assert {row["form"] for row in rows} == {""}
+
+
 def test_a_daughters_own_endings_and_a_parent_without_forms_hold():
     _brief, _parent, own = _line("a > o / _#", given_forms={"feminine": "ise"})
     assert own["authored"] and own["feminine"] == ["ise"]

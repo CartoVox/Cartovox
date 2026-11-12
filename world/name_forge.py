@@ -293,13 +293,15 @@ def catalog(world_dir: str, summary: Optional[Mapping[str, Any]] = None,
 
 
 def names_csv(result: Mapping[str, Any]) -> str:
-    """A batch as a CSV table: name, how it is said, what it means."""
+    """A batch as a CSV table: name, how it is said, what it means, and the
+    form of a given name asked for in one (blank for any form)."""
     import csv
     import io
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["name", "native", "say", "ipa", "meaning", "tongue", "kind"])
+    writer.writerow(["name", "native", "say", "ipa", "meaning", "tongue", "kind", "form"])
     for row in result.get("names") or []:
         writer.writerow([row.get("name"), row.get("native") or row.get("stem"), row.get("say"), row.get("ipa"),
-                         row.get("meaning"), result.get("tongue_label"), result.get("kind_label")])
+                         row.get("meaning"), result.get("tongue_label"), result.get("kind_label"),
+                         row.get("form") or ""])
     return out.getvalue()
