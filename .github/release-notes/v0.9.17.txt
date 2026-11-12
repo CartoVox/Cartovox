@@ -2697,6 +2697,47 @@ This note grows as the work lands.
 - The Compendium's Trade and economy page now names each realm's coins (the
   gold, silver and copper pieces it strikes, in its own tongue, and how many
   of one make the next), beside the currency you wrote.
+- Pages of Your lore carry tags. Give a page tags as you write or file it
+  (an imported page keeps the tags its own front matter gives it, and new
+  ones are written there); each page's card and its Compendium page show
+  them, a row of every tag narrows Your lore to the pages that carry one,
+  the gazetteer's front page and its A to Z of your lore filter by tag, a
+  search for "#coast" finds them, and the Obsidian vault's Your lore index
+  carries them as tags.
+- A page of Your lore can sit under another, as a wiki's pages nest: choose
+  the page it is under as you write or file it. Your lore shows the pages
+  that nest as a page tree, each card says what it is under, a page in the
+  Compendium has breadcrumbs up through the pages above it and lists the
+  pages under it, and a page whose parent goes to the trash comes back under
+  it when the parent is restored.
+- A page you write in Your lore has an infobox for its kind: a character
+  asks for when they were born and died, their people, home, allegiance and
+  role; a faction for its leader, seat, members and aims; a faith, a
+  creature, an item, an era and every other kind for its own, and you can
+  add fields of your own. The Compendium shows them beside the page's words,
+  as an encyclopedia does; changing a page's kind keeps everything you
+  typed. Imported pages keep the fields they came with, shown the same way.
+- Every page of the Compendium draws its own small web of relations: the
+  page in the middle and each name tied to it around it (the ties you drew
+  in the web of relations in their own colour, then families, vassals,
+  peoples and realms' standing), with a page of your lore tied to the pages
+  above and under it and to what it applies to. Click any name, in the
+  drawing or the list under it, to open its page.
+- After a rebuild, a page of Your lore that links to a place or applies to
+  one says what changed under it: the place renamed (and what it is called
+  now), moved a long way, now held by another realm, or not in the rebuilt
+  world, each with a link to the place's page as it is now. The note is on
+  the page's card in Your lore and at the top of its Compendium page, and
+  the next rebuild replaces it; your words are never changed by it.
+- A page you write in Your lore takes attachments, as an imported page does:
+  Attach a file on its card adds a picture, a PDF, a document or a recording
+  (each up to 8 MiB). Its pictures make the page's gallery in the Compendium
+  and join the gallery of every place it applies to; its other files
+  download from its page; all of them travel with the Obsidian vault, and
+  Take off removes one.
+- The Compendium's Trade page names the coins each realm strikes, highest
+  first, with what each is worth in the next (as the Obsidian vault's Trade
+  page already did), under the world's currency.
 
 ## Campaigns and the tabletop
 
