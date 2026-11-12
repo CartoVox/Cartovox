@@ -35,6 +35,8 @@ outputs/
 !/docs/voxel-viewer.md
 !/docs/terrain-interchange.md
 !/docs/merak-interchange.md
+# The word list translators keep to (tools/localisation/messages.tsv).
+!/docs/localisation-glossary.md
 # How to set up, run and read the Delta service (installing.md links here).
 !/services/delta-service/README.md
 !/docs/tracing-drafts.md
