@@ -757,6 +757,14 @@ def atlas_page(
             # "Could not reconnect to updates"). The request collector
             # excuses the aborted request itself; this is its echo.
             return
+        location = getattr(message, "location", None) or {}
+        if ("status of 409" in message.text
+                and str(location.get("url", "")).endswith("/continents")):
+            # The documented "needs update" answer for a world made before
+            # continent maps (world_reference_reads.get_continents); the
+            # fixture world is one, and the World map reads the listing
+            # ahead of handing a zoom over to a continent.
+            return
         failures.console_errors.append(message.text)
 
     def on_dialog(dialog: Any) -> None:

@@ -2004,7 +2004,9 @@
       const image = el('active-map-img');
       const columns = Number(win.currentMapView?.()?.resolution?.simulation_dimensions?.width);
       if (!geometry?.geoRectInLayout || !image || !(columns > 0)) return 0;
+      // A map between views has no laid-out picture yet: nothing to measure.
       const plate = geometry.geoRectInLayout(image, null);
+      if (!(plate?.width > 0)) return 0;
       return plate.width * (Number(appState().mapZoom) || 1) / columns;
     }
 
@@ -2055,7 +2057,9 @@
       if (!worldId || open || handingOff || !el('tab-studio')?.classList.contains('active')) return;
       handingOff = true;
       try {
-        if (listingWorld !== worldId || !listing?.continents) await load();
+        // A world whose continents need an update has said so once; asking
+        // again on every zoom only repeats the 409.
+        if (listingWorld !== worldId || (!listing?.continents && !listing?.needsUpdate)) await load();
         const row = continentUnderWorld();
         if (!row || open) return;
         const describe = `continent-map?number=${row.number}`;
