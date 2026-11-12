@@ -87,7 +87,9 @@
     const query = `tongue=${encodeURIComponent(tongue)}&text=${encodeURIComponent(text)}`;
     const base = `/api/worlds/${encodeURIComponent(worldId)}/tongues`;
     const asFigure = button.dataset.tongueSayGo === 'figure';
-    button.disabled = true;
+    // Busy, not disabled: a disabled button drops the keyboard's focus.
+    if (button.getAttribute('aria-busy') === 'true') return null;
+    button.setAttribute('aria-busy', 'true');
     try {
       const response = await fetch(`${base}/say?${query}${asFigure ? '&figure=1' : ''}`);
       const body = await response.json().catch(() => ({}));
@@ -107,7 +109,7 @@
       result.innerHTML = `<p class="side-note is-error">${esc(error.message || t('The line could not be said.'))}</p>`;
       return null;
     } finally {
-      button.disabled = false;
+      button.removeAttribute('aria-busy');
     }
   }
 
@@ -1043,7 +1045,8 @@
        the arrows (moreKeys). Each item keeps its data-gazetteer-action, so
        onClick handles it wherever it sits. */
     function pageActionsHtml(dossier) {
-      const item = 'role="menuitem" class="gazetteer-more-item"';
+      // Out of the Tab order: the arrows walk the menu (moreKeys).
+      const item = 'role="menuitem" tabindex="-1" class="gazetteer-more-item"';
       const more = [
         dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
@@ -1301,8 +1304,9 @@
         else openMore();
         return true;
       }
-      // An item chosen from the More menu closes it, then does its work.
-      if (event.target?.closest?.('.gazetteer-more-items')) closeMore();
+      // An item chosen from the More menu closes it, the focus back on More
+      // (its own work may then move it on), then does its work.
+      if (event.target?.closest?.('.gazetteer-more-items')) closeMore({ focus: true });
       if (jumpToSection(event, target)) return true;
       const say = event.target?.closest?.('[data-tongue-say-go]');
       if (say && target?.contains?.(say)) {
