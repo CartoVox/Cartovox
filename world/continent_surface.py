@@ -368,6 +368,7 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     is a drawn region's biome guide on the window (world/region_drawing.py),
     followed as the world import follows one; ``texture`` is the fine
     ground's say in the grade (:func:`world_scale_grade`)."""
+    from .allocator import release_freed_blocks
     from .biomes import BIOME_INDEX, classify
     from .disc_shape import ROUND_FIELDS, plane_xy, round_bodies, round_share
     from .soil_water import canopy_interception, solve
@@ -431,12 +432,15 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
         precip_warm_half_share=warm_half / np.maximum(warm_half + cold_half, 1e-9),
         seasons=seasons, season_weights=weights, orbital_state=None,
         ice_fraction=np.clip(smooth("ice_fraction"), 0.0, 1.0))
+    # The seasons' order and indices were only for the halves above.
+    del rows_i, cols_i, warm_idx, cold_idx, order, weighted
     where = SimpleNamespace(lat2d=np.deg2rad(window.lat), lon2d=np.deg2rad(window.lon))
     permeability = (land_smooth("substrate_permeability") if "substrate_permeability" in fields
                     else np.full(shape, 0.4))
     infiltrability = np.clip(permeability * float(cfg.runoff_infiltration_scale), 0.0, 1.0)
     soil_water = solve(where, cfg, climate, land, infiltrability=infiltrability,
                        interception=canopy_interception(cfg, precip, climate.temp_annual))
+    release_freed_blocks()
 
     # -- biomes, wetlands and canopy: the world's classifier -----------------
     grid = PlaneGrid(window, crop.radius_km)
@@ -457,6 +461,7 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     hydro = SimpleNamespace(max_slope=slope, lake=lake & ~salt, salt_pan=salt, is_river=river,
                             tides=tides)
     wet = _wetland_sources(window, ground, land, lake, river, slope, weights)
+    release_freed_blocks()
     woodland = None
     if painted is not None:
         from .biomes import painted_woodland
@@ -464,6 +469,10 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     biome, canopy, aridity = classify(grid, cfg, z, land, climate, hydro, woodland=woodland,
                                       painted=painted, soil_water=soil_water,
                                       wetland_sources=wet)
+    # What the classifier alone read goes, and the blocks freed so far are
+    # handed back before the soils make their own (world/allocator.py).
+    del soil_water, grid, hydro, wet
+    release_freed_blocks()
     world_biome = nearest("biome_id", -1).astype(np.int16)
     authored = land & np.isin(world_biome, [BIOME_INDEX[key] for key in AUTHORED_BIOMES])
     biome = np.where(authored, world_biome, biome).astype(np.int16)
@@ -476,6 +485,7 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
                       land_smooth, row))
 
     # -- resources: the world's potentials, its rule for the primary class ----
+    release_freed_blocks()
     from .resources import SHELF_DEPTH_M
     out.update(_resources(cfg, land, land_smooth, out["soil_rockiness"], sea_smooth=smooth,
                           shelf=(~land) & (z < 0.0) & (z > -SHELF_DEPTH_M)))
@@ -611,6 +621,7 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
                 cfg, started: float, timings: Dict[str, float]) -> Dict[str, Any]:
     """Classify one tile's surface on the ground and water every tile stored
     and write its surface archive."""
+    from .allocator import release_freed_blocks
     from .continent_generation import _peak_rss_bytes, write_archive
     from .continent_hydrology import assemble
     surface = task["surface"]
@@ -622,6 +633,9 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
                             (*WATER_FIELDS, "elevation", "land")).items()
                    if name in WATER_FIELDS or name == "elevation"})
     timings["assemble"] = round(time.perf_counter() - clock, 4)
+    # Each archive is read whole and cut to the window: those reads are freed
+    # now, and handed back before the classifiers start.
+    release_freed_blocks()
     clock = time.perf_counter()
     from .region_drawing import tile_painted
     result = tile_surface(window, crop, ground, cfg, weights=task["season_weights"],
@@ -629,6 +643,8 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
                           painted=tile_painted(task.get("drawing"), window),
                           texture=float(task.get("texture") or 0.0))
     timings["surface"] = round(time.perf_counter() - clock, 4)
+    del ground
+    release_freed_blocks()
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}

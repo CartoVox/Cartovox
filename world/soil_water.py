@@ -394,6 +394,9 @@ def _saturated_steps(water, demand, capacity):
     wet_cells = [np.flatnonzero(season) for season in wet]
     dry_cells = [np.flatnonzero(~season) for season in wet]
     cap = np.broadcast_to(capacity, water.shape[1:]).reshape(-1)
+    # The steps read none of these: a big tile's soil year is held at its
+    # peak memory, and each is a plane of every season.
+    del wet, small, safe_fall
 
     def step(index, store):
         w = water[index]
@@ -464,9 +467,11 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
     # came in less what grew (the demand itself when wetting), the spill the
     # season's surplus. The saturated bucket solves its step exactly
     # (:func:`_saturated_steps`), and its runoff is the surplus.
-    gain = np.maximum(liquid - pet, 0.0)
-    decay = np.exp(np.minimum(liquid - pet, 0.0) / capacity)
-    stepper = _saturated_steps(liquid, pet, capacity) if saturated else None
+    if saturated:
+        stepper = _saturated_steps(liquid, pet, capacity)
+    else:
+        gain = np.maximum(liquid - pet, 0.0)
+        decay = np.exp(np.minimum(liquid - pet, 0.0) / capacity)
     # Each cell keeps the year it settled in. Run on until the slowest cell
     # anywhere settled, a cell's water depended on every other: a local
     # rebuild that slowed one valley's soil gave the whole world's rivers
@@ -676,6 +681,7 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
     demand, as a tower's whole flux holds it: it evaporates first and the
     soil meets what demand it leaves.
     """
+    from .allocator import release_freed_blocks
     land = np.asarray(land, dtype=bool)
     names, weights, rain, melt, pet, temperature, full_temperature = _inputs(
         grid, cfg, climate, land, None if forest is None
@@ -691,9 +697,15 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
         share = np.where(np.asarray(sealed, dtype=bool)[land], 1.0, share)
     quick = water * share
     soaked = water - quick
+    # Held through the bucket's years they would only add to its peak.
+    del rain, melt, temperature, water, share
     if glacier_melt_mm is not None:
         quick = quick + np.asarray(glacier_melt_mm, dtype=float)[:, land]
     aet, deficit, surplus, fraction, years = bucket(soaked, pet - caught)
+    # The bucket's years are freed: handed back before the stores are packed
+    # (world/allocator.py), so a tile's soil year peaks once, not twice.
+    del soaked
+    release_freed_blocks()
     compact = {key: np.asarray(value, dtype=np.float32) for key, value in (
         ("pet_mm", pet), ("aet_mm", aet + caught), ("deficit_mm", deficit),
         ("surplus_mm", surplus + quick), ("quick_mm", quick),

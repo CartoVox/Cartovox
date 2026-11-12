@@ -457,12 +457,16 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     """Survey or build one tile (``task["mode"]``). A build writes the tile's
     archive and returns its digest; a survey returns the histogram of its
     stored land cells' stream power on its first routing."""
+    from .allocator import release_freed_blocks
     from .config import load_saved_config
     from .continent_climate import tile_climate
     from .continent_geology import tile_geology
     from .continent_terrain import survey_power, tile_ground
     from .continent_tiles import TileWindow, WorldCrop
     from .frames import LAEAFrame
+    # The tile this worker built before is freed: its blocks are handed back
+    # (world/allocator.py), or a worker's peak climbs with every tile it builds.
+    release_freed_blocks()
     started = time.perf_counter()
     f = task["frame"]
     frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
@@ -496,10 +500,12 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         # A moved island keeps its own rocks (world/region_island_moves.py).
         from .region_island_moves import lay_rocks
         lay_rocks(task["edits"], window.lat, window.lon, ground["land"], geology)
+    release_freed_blocks()
     timings["geology"] = round(time.perf_counter() - clock, 4)
     clock = time.perf_counter()
     climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],
                            weights=task["season_weights"])
+    release_freed_blocks()
     timings["climate"] = round(time.perf_counter() - clock, 4)
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
@@ -532,11 +538,13 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
 def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, Any]:
     """Route one tile's water on the ground every tile stored and write its
     water archive (world/continent_hydrology.py)."""
+    from .allocator import release_freed_blocks
     from .continent_hydrology import TILE_FIELDS as WATER_FIELDS
     from .continent_hydrology import assemble, tile_water
     water = task["water"]
     clock = time.perf_counter()
     ground = assemble(window, crop, water["archives"])
+    release_freed_blocks()
     timings["assemble"] = round(time.perf_counter() - clock, 4)
     result = tile_water(window, crop, ground, cfg, seed=water["world_seed"],
                         corridor_seed=task["seed"],

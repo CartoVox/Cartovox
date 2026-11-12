@@ -260,11 +260,15 @@ def run_nested_surface(task: Mapping[str, Any]) -> Dict[str, Any]:
     """Classify one tile of a finer simulated step's surface on the ground
     and water its step stored, with the step above as its world, and write
     its surface archive."""
+    from .allocator import release_freed_blocks
     from .config import load_saved_config
     from .continent_surface import run_surface
     from .continent_tiles import TileWindow
     from .frames import LAEAFrame
     from .region_steps import _owned
+    # The tile this worker classified before is freed: its blocks are handed
+    # back (world/allocator.py).
+    release_freed_blocks()
     started = time.perf_counter()
     f = task["frame"]
     frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],

@@ -239,6 +239,7 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
                  weights: Sequence[float]) -> Dict[str, np.ndarray]:
     """The climate fields of one tile's window, on its finished ground."""
     from . import downscale as ds
+    from .allocator import release_freed_blocks
     import cv2
     fields = crop.fields
     z = np.asarray(ground["elevation"], dtype=float)
@@ -341,8 +342,12 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     permeability = (smooth("substrate_permeability") if "substrate_permeability" in fields
                     else np.full(shape, 0.4))
     infiltrability = np.clip(permeability * float(cfg.runoff_infiltration_scale), 0.0, 1.0)
+    # The seasons' and the snow's working planes are freed: handed back
+    # before the soil's year makes its own (world/allocator.py).
+    release_freed_blocks()
     water = solve(where, cfg, climate, land, infiltrability=infiltrability,
                   interception=canopy_interception(cfg, precip, out["temp_annual"]))
+    release_freed_blocks()
     runoff = np.stack([water.season("surplus_mm", k) for k in range(len(SEASONS))])
     aet = sum(water.season("aet_mm", k) for k in range(len(SEASONS)))
     out["land_evapotranspiration_mm"] = np.where(land, aet, 0.0)

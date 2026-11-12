@@ -1291,11 +1291,16 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     (world/crisp_coasts.py task_edges): near them the tile's coast is the
     edge the author drew."""
     from . import built_islands
+    from .allocator import release_freed_blocks
     timings = {} if timings is None else timings
     clock = time.perf_counter()
 
     def lap(name):
         nonlocal clock
+        # What the stage freed is handed back before the next one
+        # (world/allocator.py): a tile worker's peak is then its largest
+        # stage's, not every stage's leftovers together.
+        release_freed_blocks()
         now = time.perf_counter()
         timings[name] = round(timings.get(name, 0.0) + now - clock, 4)
         clock = now

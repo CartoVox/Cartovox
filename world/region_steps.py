@@ -1134,12 +1134,16 @@ def pack_heights(z: np.ndarray, owned: np.ndarray) -> Dict[str, np.ndarray]:
 def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     """Survey, build or route the water of one tile of a finer step
     (``task["mode"]``)."""
+    from .allocator import release_freed_blocks
     from .config import load_saved_config
     from .continent_climate import tile_climate
     from .continent_generation import (SURVEY_BINS, _peak_rss_bytes, detail_bytes,
                                        write_archive)
     from .continent_terrain import survey_power, tile_ground
     from .frames import LAEAFrame
+    # The tile this worker built before is freed: its blocks are handed back
+    # (world/allocator.py), or a worker's peak climbs with every tile it builds.
+    release_freed_blocks()
     started = time.perf_counter()
     f = task["frame"]
     frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
@@ -1206,10 +1210,12 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             # A moved island keeps its own rocks (world/region_island_moves.py).
             from .region_island_moves import lay_rocks
             lay_rocks(task["edits"], window.lat, window.lon, ground["land"], geology)
+        release_freed_blocks()
         timings["geology"] = round(time.perf_counter() - clock, 4)
         clock = time.perf_counter()
         climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],
                                weights=task["season_weights"])
+        release_freed_blocks()
         timings["climate"] = round(time.perf_counter() - clock, 4)
         # Its water is routed once every tile of the step is built (mode
         # "water"), on the ground they all stored.
