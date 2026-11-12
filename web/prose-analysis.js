@@ -368,9 +368,45 @@
     'heavenly', 'earthly', 'beastly', 'weekly', 'monthly', 'yearly', 'nightly', 'hourly',
   ]);
 
-  function isAdverb(word) {
+  /* Other book languages mark their adverbs with their own endings:
+     French -ment (rapidement, but not moment), Spanish and Portuguese
+     -mente, German the few suffixes that only ever make adverbs
+     (glücklicherweise, einigermaßen, rückwärts). Polish adverbs end in the
+     -o and -e its adjectives and nouns end in too, so a Polish book has no
+     pattern and the Adverbs lens and count are not offered for it. */
+  const OTHER_ADVERBS = Object.freeze({
+    fr: { re: /^[\p{L}]{2,}(?:[eéiuû]|am|em)ment$/u, not: new Set([
+      'moment', 'comment', 'sentiment', 'gouvernement', 'mouvement', 'monument', 'élément', 'argument',
+      'testament', 'tempérament', 'jugement', 'logement', 'changement', 'commencement', 'événement',
+      'évènement', 'enseignement', 'département', 'appartement', 'parlement', 'régiment', 'règlement',
+      'bâtiment', 'vêtement', 'aliment', 'ciment', 'compliment', 'détriment', 'firmament', 'instrument',
+      'document', 'supplément', 'traitement', 'sacrement', 'serment', 'tourment', 'segment', 'fragment',
+      'agrément', 'armement', 'campement', 'châtiment', 'dénouement', 'dévouement', 'engagement',
+      'équipement', 'établissement', 'jument', 'piment', 'rudiment', 'ornement',
+      'roulement', 'sifflement', 'craquement', 'grondement', 'hurlement', 'frémissement', 'gémissement',
+      'battement', 'rugissement', 'murmurement', 'tremblement', 'claquement', 'grincement', 'aboiement',
+      'froissement', 'bourdonnement', 'jaillissement', 'rassemblement', 'soulèvement', 'mécontentement',
+      'étonnement', 'émerveillement', 'isolement', 'moments', 'clément', 'véhément', 'dément',
+    ]) },
+    es: { re: /^[\p{L}]{3,}mente$/u, not: new Set(['mente', 'demente', 'clemente', 'simiente', 'vehemente']) },
+    pt: { re: /^[\p{L}]{3,}mente$/u, not: new Set(['mente', 'demente', 'clemente', 'semente', 'veemente']) },
+    de: { re: /^[\p{L}]{3,}(?:weise|maßen|massen|wärts)$/u, not: new Set(['waise', 'ameise']) },
+  });
+  // The book languages the Adverbs lens reads.
+  const ADVERB_LANGUAGES = Object.freeze(['en', ...Object.keys(OTHER_ADVERBS)]);
+
+  function adverbLanguage(language) {
+    const code = String(language || 'en').split('-')[0].toLowerCase();
+    return ADVERB_LANGUAGES.includes(code) ? code : '';
+  }
+
+  /* Whether a word is an adverb in a book written in `language` (en by
+     default); never, in a language without a pattern. */
+  function isAdverb(word, language = 'en') {
     const lower = word.toLowerCase();
-    return ADVERB_RE.test(lower) && !NOT_ADVERBS.has(lower);
+    if (language === 'en' || !language) return ADVERB_RE.test(lower) && !NOT_ADVERBS.has(lower);
+    const other = OTHER_ADVERBS[adverbLanguage(language)];
+    return Boolean(other) && other.re.test(lower) && !other.not.has(lower);
   }
 
   // -------------------------------------------------------------------
@@ -816,6 +852,8 @@
       : detectDialogueStyle(blocks.map(block => block.text).join('\n'));
     options = { ...options, dialogue: wanted };
     result.dialogueStyle = wanted;
+    // Adverbs are counted in the book's language (isAdverb).
+    const language = options.language || 'en';
     const texts = blocks.map(block => stripInlineMarkup(block.text));
     /* A world holds thousands of named things and a chapter mentions a
        handful of them. Matching every name against every paragraph cost
@@ -870,7 +908,7 @@
         const afterOpener = word.from > 0 && OPENERS.test(text[word.from - 1]);
         if (!isUpper(word.text[0])) bump(result.lower, lower);
         else if (!starts.has(word.from) && !afterOpener && !/^I$/.test(word.text)) bump(result.caps, lower);
-        if (isAdverb(lower)) { bump(result.adverbs, lower); result.adverbCount += 1; }
+        if (isAdverb(lower, language)) { bump(result.adverbs, lower); result.adverbCount += 1; }
         const beats = syllables(word.text);
         result.syllables += beats;
         // "Polysyllabic" in the readability literature is three or more.
@@ -1517,7 +1555,7 @@
   return Object.freeze({
     plainBlocks, plainText, stripInlineMarkup, wordCount, suggestedWordCount, wordChars,
     sentenceSpans, dialogueSpans, detectDialogueStyle, analyzeParagraph, analyze, merge, summarize,
-    lemmaGroups, stem, isAdverb, partsOfSpeech, inflections, wordUsage, wordUsageRows,
+    lemmaGroups, stem, isAdverb, adverbLanguage, partsOfSpeech, inflections, wordUsage, wordUsageRows,
     reportTables, reportMarkdown, csv, markdownTable,
     TIERS, STOP_WORDS, TAG_FORMS, FILTER_WORDS, WORD_RE,
   });

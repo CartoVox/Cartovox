@@ -403,10 +403,11 @@
           if (flags.overused && context.watch.size) for (const word of para.words) {
             if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', 'data-tip': t('Reused often in this chapter') }));
           }
-          /* Scrivener's linguistic focus on adverbs: the -ly words Insights
-             counts, shown where they stand so each can be weighed. */
-          if (flags.adverbs) for (const word of para.words) {
-            if (Prose.isAdverb(word.text)) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-adverb', 'data-tip': t('Adverb') }));
+          /* Scrivener's linguistic focus on adverbs: the words Insights
+             counts in the book's language, shown where they stand so each
+             can be weighed; none in a language it has no pattern for. */
+          if (flags.adverbs && context.adverbs !== '') for (const word of para.words) {
+            if (Prose.isAdverb(word.text, context.adverbs || 'en')) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-adverb', 'data-tip': t('Adverb') }));
           }
           /* Parts of speech: nouns, verbs, describing words and adverbs
              each in their own tint (English; prose-analysis.js tags them).

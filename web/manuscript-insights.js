@@ -199,7 +199,7 @@
         mentions = mentionMatcher();
         if (!mentions && view.worldId && !view.gazetteer) loadGazetteer().then(() => refreshLenses());
       }
-      return { watch, dialogue: lensDialogueStyle(result, text), mentions };
+      return { watch, dialogue: lensDialogueStyle(result, text), mentions, adverbs: adverbLanguage() };
     }
 
     /* A capitalised name the world does not know becomes a character page. */
@@ -224,6 +224,13 @@
       return fixed === 'single' || fixed === 'double' ? fixed : 'auto';
     }
 
+    /* The book's language for its adverbs (Prose.isAdverb), or '' when the
+       lens has no pattern for it and is not offered. */
+    function adverbLanguage() {
+      const code = Text.bookLanguage(currentBook()?.style, globalThis.AtlasInterfaceLanguage?.language?.());
+      return Prose.adverbLanguage(code);
+    }
+
     function lensDialogueStyle(result = chapterResult, text = view.text) {
       const fixed = dialogueStyle();
       if (fixed !== 'auto') return fixed;
@@ -238,7 +245,17 @@
       const menu = el(ids.lensMenu);
       if (!menu || typeof menu.querySelectorAll !== 'function') return;
       let active = 0;
+      const adverbs = adverbLanguage();
       menu.querySelectorAll('[data-lens]').forEach(input => {
+        // A book in a language the Adverbs lens cannot read does not offer it.
+        if (input.dataset.lens === 'adverbs') {
+          const label = input.closest?.('label');
+          if (label) {
+            label.hidden = !adverbs;
+            label.title = adverbs ? '' : t('The Adverbs lens reads books in English, German, French, Spanish and Portuguese');
+          }
+          if (!adverbs) return;
+        }
         const on = Boolean(view.lenses[input.dataset.lens]);
         input.checked = on;
         if (on) active += 1;
@@ -268,21 +285,23 @@
     /* A world of a few thousand named things rebuilds the same sorted list
        on every measurement; it only changes when the gazetteer or the vault
        listing does. */
-    let optionsMemo = { gazetteer: null, targets: null, dialogue: null, options: null };
+    let optionsMemo = { gazetteer: null, targets: null, dialogue: null, language: null, options: null };
 
     function analysisOptions() {
       const dialogue = dialogueStyle();
+      const language = adverbLanguage();
       if (optionsMemo.options && optionsMemo.gazetteer === view.gazetteer
-          && optionsMemo.targets === view.linkTargets && optionsMemo.dialogue === dialogue) {
+          && optionsMemo.targets === view.linkTargets && optionsMemo.dialogue === dialogue
+          && optionsMemo.language === language) {
         return optionsMemo.options;
       }
       const names = worldNames();
       // Characters, with their aliases, for telling who speaks.
       const speakers = (view.gazetteer?.entries || []).filter(entry => entry.kind === 'characters')
         .map(entry => [String(entry.name || ''), ...(entry.aliases || [])]).filter(row => row[0]);
-      const options = { names, dialogue, speakers,
-        key: JSON.stringify([dialogue, names, speakers]) };
-      optionsMemo = { gazetteer: view.gazetteer, targets: view.linkTargets, dialogue, options };
+      const options = { names, dialogue, speakers, language,
+        key: JSON.stringify([dialogue, names, speakers, language]) };
+      optionsMemo = { gazetteer: view.gazetteer, targets: view.linkTargets, dialogue, language, options };
       return options;
     }
 
@@ -413,7 +432,8 @@
       const id = ++workerSequence;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
-        instance.postMessage({ id, chapters, options: { names: options.names, dialogue: options.dialogue, speakers: options.speakers } });
+        instance.postMessage({ id, chapters, options: { names: options.names, dialogue: options.dialogue, speakers: options.speakers,
+                                                     language: options.language } });
       });
     }
 
@@ -851,7 +871,9 @@
       const s = data.summary;
       return `<div class="ms-insights-grid">
         <section><h4 data-i18n="Repeated phrases">Repeated phrases</h4>${table([t('Phrase'), t('Count')], s.phrases.map(row => [row.key, row.count]))}</section>
-        <section><h4>${escapeHtml(t('Adverbs · {count} per 1,000 words', { count: num(s.adverbs.per1000, 1) }))}</h4>${table([t('Adverb'), t('Count')], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
+        ${adverbLanguage()
+          ? `<section><h4>${escapeHtml(t('Adverbs · {count} per 1,000 words', { count: num(s.adverbs.per1000, 1) }))}</h4>${table([t('Adverb'), t('Count')], s.adverbs.rows.map(row => [row.key, row.count]))}</section>`
+          : `<section><h4 data-i18n="Adverbs">Adverbs</h4><p class="ms-insights-note">${escapeHtml(t('Adverbs are counted in books written in English, German, French, Spanish and Portuguese.'))}</p></section>`}
         <section><h4 data-i18n="Filter words">Filter words</h4>${table([t('Word'), t('Count'), t('Per 1,000')], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
         <section><h4 data-i18n="Sentence openers">Sentence openers</h4>${table([t('First word'), t('Sentences'), t('% of sentences')], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
       </div>`;
