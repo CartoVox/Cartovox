@@ -1386,7 +1386,7 @@
           `<li><button type="button" class="manuscript-link-item${index === linkMenu.index ? ' active' : ''}"
               data-index="${index}" role="option" aria-selected="${index === linkMenu.index}">
             <span class="manuscript-link-title">${escapeHtml(linkTargetName(row.title))}</span>
-            <span class="manuscript-link-kind">${escapeHtml(row.label || row.kind || '')}</span>
+            <span class="manuscript-link-kind">${escapeHtml(row.label ? t(row.label) : row.kind || '')}</span>
           </button></li>`).join('');
       }
       menu.classList?.remove?.('hidden');
