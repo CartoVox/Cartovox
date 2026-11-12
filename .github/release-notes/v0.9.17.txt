@@ -773,6 +773,9 @@ This note grows as the work lands.
   example world's current name, Bjornowold, and today's map of it, so the
   places you click on the first page are the ones you get when you build the
   example.
+- The Deep Time probe follows a drag across the era's map, reading the
+  ground under the pointer as it goes, and the arrow keys move it once the
+  map has the focus.
 
 ## Imported and drawn worlds
 
@@ -1142,6 +1145,33 @@ This note grows as the work lands.
   part), tick Dig instead to sink it into the ground, and see it on the map
   under the pointer before you click. Each stamp is one pending edit you can
   undo, and Apply rebuilds only the area it reaches where it can.
+- Flatten, and a stamp set to Raise to, Lower to or Replace, now come out of
+  a quick local rebuild exactly as they would from a whole rebuild. Before,
+  the quick rebuild laid them on the worn ground you see in the Sculptor
+  while a whole rebuild laid them on the ground before the rivers and ice
+  wore it, so the same edit could stand 15 to 40 metres apart depending on
+  which rebuild ran.
+- On continent and region maps the Stamp has a Hardness slider, as on the
+  World map, so a landform can be faded into the ground or set down with a
+  crisp rim.
+- With Mirror on, a stamp's reflection is turned as well as moved, so a
+  ridge spur, a fjord or your own image comes back facing the mirrored way.
+- The rebuild review's time estimate counts only the atlas plates the
+  rebuild will actually draw again, so a small sculpt on a world with an
+  atlas is no longer quoted minutes it never takes.
+- The region Sculpt panel no longer repeats each stroke's line under the
+  pending list, and an unnamed region's bar, cell card and exports call it
+  "Region 1", "Region 2" and so on, as the region list does.
+- A Mountains stroke painted on a continent or region map keeps the texture
+  it showed while you dragged; before, the measured range came back
+  different from the one under the brush.
+- On continent and region maps a crater, a described area and an island you
+  pick up with Move island show the moment you click, instead of a quarter
+  of a second later.
+- The Coast Lab cross-section can be dragged along a coast: the line follows
+  the pointer and the profile under it updates as you go. With the depth
+  view focused, the arrow keys move the line (Shift for bigger steps) and
+  Enter shows its cross-section.
 
 ## Render Studio
 
@@ -3371,6 +3401,10 @@ This note grows as the work lands.
   token its own light, a faint glow in the aura's colour out to the aura's
   radius, instead of keeping the aura out of sight in the token's data. Turn
   the token's light off in Foundry if the aura should not light the ground.
+- In Scene Studio the Room tool puts doors along a wall with one drag: drag
+  along a wall's line and every cell side you pass gets a door, undone in
+  one step. A click still adds or removes a single door, and any other drag
+  lays floor as before.
 
 ## The living world
 
