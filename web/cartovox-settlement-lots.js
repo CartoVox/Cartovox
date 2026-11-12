@@ -145,7 +145,14 @@ function perimeterSubdivide(block,ward,params,rng){
  const choosy=params.village&&!rows;
  const ring=rows||choosy?straightened(block.ring):block.ring,n=ring.length;
  const best=Math.min(3,Math.max(0,...block.streets.map(s=>s?.cls||0)));
- const ahead=block.streets.some(s=>s&&s.role!=='back'&&s.cls>=best);
+ // A block whose streets in front are only its short ends (a block between the back lane
+ // and the next lane in, with no street of its own along it) faces its back lane too: a
+ // forest village of 300 had two such blocks of 5,700 m2 in its middle holding two and
+ // three cottages at their ends.
+ const sideOf=k=>dist(block.ring[k],block.ring[(k+1)%block.ring.length]);
+ let fronting=0,sides=0;
+ block.streets.forEach((st,k)=>{if(!st||!st.cls)return;sides+=sideOf(k);if(st.role!=='back'&&st.cls>=best)fronting+=sideOf(k);});
+ const ahead=fronting>=.35*sides&&block.streets.some(s=>s&&s.role!=='back'&&s.cls>=best);
  const streetOf=k=>block.streets[block.ring.indexOf(ring[k])];
  const front=k=>!choosy||(streetOf(k)?.cls||0)>=best&&!(ahead&&streetOf(k)?.role==='back');
  if(n<3||block.area<(rows?350:700))return null;

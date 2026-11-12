@@ -226,3 +226,17 @@ out({wood:wood/Math.max(1,total)});
 """, timeout=300)
     # A forest town of 1,800 was farmed to its sheet's edges with one copse (Delta V16).
     assert result['wood'] > .3, result  # wood share of the sheet's ground
+
+
+def test_a_villages_blocks_between_its_lanes_are_built_along_their_back_lane():
+    result = run("""
+const town=await import('./web/cartovox-settlement-town.js');
+const recipe=recipeFor(300,{seed:41,worldContext:{version:1,design:{forest_fraction:.85,farm_fraction:.25}}});
+recipe.settlement.roadBearings=[30,200];
+const made=town.planTown(recipe,fill.townOptions(recipe));
+out(made.blocks.filter(b=>b.ward==='residential').map(b=>({area:Math.round(b.area),plots:made.lots.filter(l=>l.block===b.id).length})));
+""", timeout=300)
+    # A forest village of 300 had two blocks of 5,700 m2 in its middle, between its back
+    # lane and the next lane in, with two and three cottages at their short ends: their
+    # only streets "in front" were those ends. They now face their back lane too.
+    assert all(row['plots'] >= 6 for row in result), result
