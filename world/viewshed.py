@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Mapping, Sequence
 import numpy as np
 
 from .terrain_profile import arc_km, bilinear, clean_points, great_circle, saved_fields
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 MAX_TOWER_M = 2000.0
 MAX_REACH_KM = 1500.0
@@ -44,7 +44,7 @@ def clean_height(value: Any, name: str = "tower") -> float:
         raise ValueError(Text("The tower height must be a number of metres")) from None
     if not math.isfinite(height) or height < 0.0 or height > MAX_TOWER_M:
         raise ValueError(Text("The tower height must be between 0 and {most} metres",
-                              most=f"{MAX_TOWER_M:,.0f}"))
+                              most=Figure(MAX_TOWER_M, ",.0f")))
     return height
 
 

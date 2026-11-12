@@ -126,3 +126,16 @@ def test_server_prose_writes_a_rounded_zero_without_a_sign():
     assert gazetteer._c(-0.04) == '0.0 °C' and gazetteer._c(-3.25) == '-3.2 °C'
     assert gazetteer._m(-0.4) == '0 m' and gazetteer._m(-1234.4) == '-1,234 m'
     assert map_key._number(-0.001) == '0' and map_key._number(-0.25) == '-0.25'
+
+
+def test_a_server_figure_keeps_its_signless_zero_in_every_language():
+    # A figure is said in the reader's decimal mark after its English was
+    # written, so a rounded zero has already lost its sign.
+    from world.ui_text import LANGUAGES, Figure, Text, say
+
+    for code in LANGUAGES:
+        mark = '.' if code == 'en' else ','
+        assert say(Text('{value} °C', value=Figure(-0.04, 'z.1f')), code) == f'0{mark}0 °C'
+        assert say(Text('{value} °C', value=Figure(-1.25, 'z.1f')), code) == f'-1{mark}2 °C'
+        assert say(Text('{value} m', value=Figure(-1234.4, ',.0f')), code) == (
+            '-1,234 m' if code == 'en' else '-1\u00a0234 m')

@@ -33,10 +33,45 @@
   // fixed width. Every bundled face has U+00A0; DM Mono draws it a digit wide.
   const GROUP_SEPARATOR = '\u00a0';
 
+  /* The locale a figure is written in. An interface in another language
+     writes it the way its readers do (dateLocale: "13,3 km" in German);
+     an English interface keeps `english`, the locale each caller already
+     wrote in, so English figures stay exactly as they were. */
+  function numberLocale(english) {
+    const language = String(globalThis.__atlasInterfaceLanguage?.language?.() || 'en').toLowerCase();
+    return language === 'en' ? english : dateLocale();
+  }
+
+  const DECIMAL_MARKS = new Map();
+  function decimalMark(locale) {
+    const key = String(locale || '');
+    if (!DECIMAL_MARKS.has(key)) {
+      let mark = '.';
+      try {
+        mark = new Intl.NumberFormat(locale || undefined).formatToParts(1.5)
+          .find(part => part.type === 'decimal')?.value || '.';
+      } catch (_error) { /* an unknown locale keeps the point */ }
+      DECIMAL_MARKS.set(key, mark);
+    }
+    return DECIMAL_MARKS.get(key);
+  }
+
+  /* A figure written with toFixed ("-12 345.5") in the interface
+     language's decimal mark. It runs after unsignedZero, which reads the
+     point, so a rounded zero has already lost its sign. */
+  function localDecimal(text) {
+    const locale = numberLocale(null);
+    if (locale === null) return text;
+    const mark = decimalMark(locale);
+    return mark === '.' ? text
+      : String(text).replace(/^([+-]?[\d\u00a0]+)\.(\d+)$/, (_match, whole, fraction) => whole + mark + fraction);
+  }
+
   // Presentation only: replace Intl's grouping parts, never decimal marks,
   // signs, unit text or scientific exponents. Raw value() stays suitable for
-  // seeds, identifiers and authored strings.
-  function number(measurement, options = {}, locale) {
+  // seeds, identifiers and authored strings. Without a locale, the
+  // interface language's (numberLocale).
+  function number(measurement, options = {}, locale = numberLocale(undefined)) {
     if (!['number', 'string'].includes(typeof measurement)
         || (typeof measurement === 'string' && !measurement.trim())
         || !Number.isFinite(Number(measurement))) return '—';
@@ -47,6 +82,17 @@
       && /[1-9]/.test(part.value));
     return parts.filter(part => !(nothing && part.type === 'minusSign'))
       .map(part => part.type === 'group' ? GROUP_SEPARATOR : part.value).join('');
+  }
+
+  /* What a module wrote as value.toLocaleString('en-US', options): exactly
+     that in an English interface ("2,000"), and in another language the
+     house figure in its locale ("2 000", "13,3"). */
+  function localeString(measurement, options = {}) {
+    const locale = numberLocale(null);
+    const english = () => Number(measurement).toLocaleString('en-US', options);
+    if (locale === null) return english();
+    const shown = number(measurement, options, locale);
+    return shown === '—' ? english() : shown;
   }
 
   /* "-0.00" says a reading is below zero when it rounds to nothing at all:
@@ -68,7 +114,7 @@
         || !Number.isFinite(Number(measurement))) {
       return '—';
     }
-    return `${groupDecimal(unsignedZero(Number(measurement).toFixed(digits).replace(/\.0+$/, '')))}${suffix}`;
+    return `${localDecimal(groupDecimal(unsignedZero(Number(measurement).toFixed(digits).replace(/\.0+$/, ''))))}${suffix}`;
   }
 
   function duration(seconds) {
@@ -83,7 +129,7 @@
 
   function bytes(amount) {
     const value = Number(amount) || 0;
-    if (value >= 1e9) return `${(value / 1e9).toFixed(1)} GB`;
+    if (value >= 1e9) return `${localDecimal((value / 1e9).toFixed(1))} GB`;
     if (value >= 1e6) return `${Math.round(value / 1e6)} MB`;
     if (value >= 1e3) return `${Math.round(value / 1e3)} KB`;
     return `${value} B`;
@@ -147,13 +193,17 @@
         || (typeof value === 'string' && !value.trim()) || !Number.isFinite(Number(value))) {
       return '—';
     }
-    return `${groupDecimal(unsignedZero(Number(value).toFixed(digits)))}${suffix}`;
+    return `${localDecimal(groupDecimal(unsignedZero(Number(value).toFixed(digits))))}${suffix}`;
   }
 
   return {
     escapeHtml,
     value,
     number,
+    numberLocale,
+    decimalMark,
+    localDecimal,
+    localeString,
     rounded,
     duration,
     bytes,

@@ -15,6 +15,10 @@
   if (root) root.AtlasLibrary = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting, design) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -716,7 +720,7 @@
         const details = [
           // A disc world says it is a disc (world/disc_worlds.py), not a region.
           w.region_world ? `<span class="card-region">${escapeHtml(w.region_world.disc
-            ? t('Disc world · {size} km across', { size: Number(w.region_world.disc.diameter_km || 0).toLocaleString('en-US') })
+            ? t('Disc world · {size} km across', { size: localeNumber(Number(w.region_world.disc.diameter_km || 0)) })
             : t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           // Its region is built again as it opens (continent-maps.js openHome).
           w.region_world?.status === 'rebuild_needed' && !pending

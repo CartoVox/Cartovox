@@ -58,7 +58,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .ui_text import Joined, Text, sidecars, signed_figure
+from .ui_text import Figure, Joined, Text, sidecars, signed_figure
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
@@ -1220,17 +1220,17 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
         line = Text("Outside the selected habitat domain (including unmapped lake surfaces); plain geography")
     else:
         av = float(a[row, col])
-        parts = [Text("{name}: {value} habitat suitability", name=Text(first["name"]), value=f"{av:.2f}")]
+        parts = [Text("{name}: {value} habitat suitability", name=Text(first["name"]), value=Figure(av, ".2f"))]
         if (not compared and absent is not None and av >= LIVES
                 and int(absent[0][row, col]) not in absent[2] and int(absent[0][row, col]) >= 0):
             realm = absent[1][int(absent[0][row, col])]
             parts = [Text("{name}: {value} habitat suitability, but it never reached the {realm}: native range 0.00",
-                          name=Text(first["name"]), value=f"{av:.2f}", realm=realm)]
+                          name=Text(first["name"]), value=Figure(av, ".2f"), realm=realm)]
         if compared:
             bv = float(b[row, col])
             value = av - bv if variant == "difference" else min(av, bv)
             label = Text("first − second") if variant == "difference" else Text("shared minimum")
-            parts += [Text("{name}: {value}", name=Text(second["name"]), value=f"{bv:.2f}"),
+            parts += [Text("{name}: {value}", name=Text(second["name"]), value=Figure(bv, ".2f")),
                       Text("{label}: {value}", label=label, value=signed_figure(value, 2))]
         parts.append(Text("habitat envelope, not observed occurrence"))
         line = Joined(parts, " · ")

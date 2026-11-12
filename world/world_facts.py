@@ -37,7 +37,7 @@ import numpy as np
 
 from .analysis import CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2, LANDMASS_LIST_MIN_AREA_KM2
 from .manifest import load_manifest, read_json
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 SCHEMA_VERSION = 1
 
@@ -1559,7 +1559,7 @@ def _disc_facts(world_dir: str, facts: Mapping[str, Any], disc: Mapping[str, Any
     def hub_text(lat: float, lon: float) -> Text:
         at = hub_of(disc, lat, lon)
         return Text("{distance} km from the hub, bearing {bearing}°",
-                    distance=f"{at['distance_km']:,.0f}", bearing=f"{at['bearing_deg']:.0f}")
+                    distance=Figure(at['distance_km'], ",.0f"), bearing=Figure(at['bearing_deg'], ".0f"))
 
     def row_of(row: Mapping[str, Any]) -> Dict[str, Any]:
         out = dict(row)

@@ -152,7 +152,9 @@ def test_every_preflight_warning_is_said_in_german(tmp_path, tight_machine):
             assert german != row[field] and "{" not in german, (row["id"], field)
     assert say(report["time"]["range_text"], "de") == "Nicht gemessen"
     assert say(generation_preflight._duration(45), "de") == "45 Sek."
-    assert say(generation_preflight._duration(5670), "de") == "1.6 Std."
+    # A German reader writes the decimal comma.
+    assert say(generation_preflight._duration(5670), "de") == "1,6 Std."
+    assert str(generation_preflight._duration(5670)) == "1.6 hr"
 
 
 def test_the_estimate_and_its_spread_are_messages():

@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 SCHEMA_VERSION = 1
 
@@ -322,7 +322,7 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
     # reader's language; its English is the sentence as it always read.
     if removed > 0.0:
         ratio = added / removed
-        comparison = (Text("{ratio} times as much", ratio=f"{ratio:,.0f}") if ratio >= 2.0
+        comparison = (Text("{ratio} times as much", ratio=Figure(ratio, ",.0f")) if ratio >= 2.0
                       else Text("{share} of it", share=f"{ratio:.0%}"))
         finished = (
             "Nothing cut away is followed to where it settles, so the ground "
@@ -333,16 +333,16 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
             Text("Rivers cut away {removed} km³ of rock. Floodplains built up "
                  "{added} km³ — {comparison} — and slope creep moved {shifted} "
                  "km³ to the neighbouring ground without carrying it further.",
-                 removed=f"{removed:,.0f}", added=f"{added:,.0f}",
-                 comparison=comparison, shifted=f"{shifted:,.0f}"),
-            Text(finished, net=f"{abs(net):,.0f}"),
+                 removed=Figure(removed, ",.0f"), added=Figure(added, ",.0f"),
+                 comparison=comparison, shifted=Figure(shifted, ",.0f")),
+            Text(finished, net=Figure(abs(net), ",.0f")),
             Text("That gap is the size of the shortcut, not a result about sediment."),
         ])
     elif added > 0.0:
         statement = Text(
             "Rivers cut nothing, and floodplains still built up {added} km³ "
             "from nowhere. At these settings the preview only builds.",
-            added=f"{added:,.0f}")
+            added=Figure(added, ",.0f"))
     else:
         statement = Text("Nothing moved at these settings.")
 
@@ -444,7 +444,7 @@ def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
                 "Coarser ground erodes differently: treat the direction as "
                 "reliable and the exact metres as not.",
                 columns=bench.grid.w, rows=bench.grid.h,
-                divisor=f"{bench.divisor:.0f}",
+                divisor=Figure(bench.divisor, ".0f"),
                 simulation_columns=bench.source_columns,
                 simulation_rows=bench.source_rows)
             if bench.disc_cell_km is None else Text(
@@ -452,7 +452,7 @@ def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
                 "its {disc_cell} km ground and laid on its globe's grid, "
                 "{columns} x {rows}. Coarser ground erodes differently: treat "
                 "the direction as reliable and the exact metres as not.",
-                cell=f"{bench.km_per_cell:.1f}", disc_cell=f"{bench.disc_cell_km:.1f}",
+                cell=Figure(bench.km_per_cell, ".1f"), disc_cell=Figure(bench.disc_cell_km, ".1f"),
                 columns=bench.grid.w, rows=bench.grid.h),
             **({"disc_map_km_per_cell": round(bench.disc_cell_km, 2)}
                if bench.disc_cell_km is not None else {}),

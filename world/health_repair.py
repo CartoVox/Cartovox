@@ -19,7 +19,7 @@ from typing import Any, Dict, Mapping
 import numpy as np
 
 from .health_places import mask_place
-from .ui_text import Text, messages
+from .ui_text import Figure, Text, messages
 
 #: The settings a health finding may change, and how each is said.
 SETTINGS = {
@@ -127,10 +127,10 @@ def _smoothing_preview(world_dir: str, before: int, after: int) -> Dict[str, Any
         "isolated_share_now": round(share(biome), 5),
         "message": (Text("On the saved map one more pass reaches {count} isolated cells. The "
                          "rebuild runs the whole biome step again, so the result can differ.",
-                         count=f"{count:,}") if after - before == 1 else
+                         count=Figure(count, ",")) if after - before == 1 else
                     Text("On the saved map the extra passes reach {count} isolated cells. The "
                          "rebuild runs the whole biome step again, so the result can differ.",
-                         count=f"{count:,}")),
+                         count=Figure(count, ","))),
         "place": mask_place(changed, "cells") if count else None,
     }
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 
 WHY_HERE_SCHEMA_VERSION = 1
@@ -210,7 +210,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             spills = bool(budget.get("spills"))
             budget_evidence.append(_evidence(
                 Text("Settled water budget"),
-                (Text("overflows {flow} m³/s", flow=f"{float(budget.get('outflow_m3s') or 0.0):,.0f}")
+                (Text("overflows {flow} m³/s", flow=Figure(float(budget.get('outflow_m3s') or 0.0), ",.0f"))
                  if spills else Text("no outlet")),
                 "decisive", source_map="drainage", source_map_label=Text("Drainage"),
                 inspector_section="cell-section-water", inspector_label=Text("Water"),
@@ -218,13 +218,13 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                 note=(Text("{arriving} m³/s arrives (inflow and rain on the water) and "
                            "{losses} m³/s evaporates or seeps. "
                            "The hollow filled to its rim; the rest flows on downstream.",
-                           arriving=f"{arriving:,.0f}", losses=f"{losses:,.0f}")
+                           arriving=Figure(arriving, ",.0f"), losses=Figure(losses, ",.0f"))
                       if spills else
                       Text("{arriving} m³/s arrives (inflow and rain on the water) and "
                            "{losses} m³/s evaporates or seeps. "
                            "The level rose until those losses used everything that arrives, "
                            "below the rim.",
-                           arriving=f"{arriving:,.0f}", losses=f"{losses:,.0f}"))))
+                           arriving=Figure(arriving, ",.0f"), losses=Figure(losses, ",.0f")))))
             regime = str(water.get("lake_regime") or "")
             if regime == "closed_saline":
                 budget_evidence.append(_evidence(
@@ -438,7 +438,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_field="discharge_mean_m3s",
                     note=(Text("Seasons range from {low} to {peak} m³/s. "
                                "Runoff from every upstream cell, plus what full lakes upstream overflow.",
-                               low=f"{float(low):,.0f}", peak=f"{float(peak):,.0f}")
+                               low=Figure(float(low), ",.0f"), peak=Figure(float(peak), ",.0f"))
                           if None not in (low, peak) else
                           Text("Runoff from every upstream cell, plus what full lakes upstream overflow."))),
                 _evidence(
@@ -455,7 +455,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_field="channel_morphology_id/channel_width_m/channel_depth_m",
                     note=(Text("About {width} m wide and {depth} m deep at bankfull: "
                                "hydraulic geometry scaled from discharge and slope, not a surveyed bed.",
-                               width=f"{float(width):,.0f}", depth=f"{float(depth):,.1f}")
+                               width=Figure(float(width), ",.0f"), depth=Figure(float(depth), ",.1f"))
                           if None not in (width, depth) else
                           Text("hydraulic geometry scaled from discharge and slope, not a surveyed bed."))),
                 _evidence(

@@ -3,7 +3,7 @@ import math
 import re
 from collections.abc import Mapping
 
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 MAX_SEED = 2_147_483_647
 
@@ -12,7 +12,7 @@ def integer(value, label, minimum=0):
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or not minimum <= value <= MAX_SEED or not math.isfinite(value) or int(value) != value):
         raise ValueError(Text("{label} must be a whole number from {minimum} to {maximum}.",
-                              label=label, minimum=minimum, maximum=f"{MAX_SEED:,}"))
+                              label=label, minimum=minimum, maximum=Figure(MAX_SEED, ",")))
     return int(value)
 
 

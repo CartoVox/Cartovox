@@ -200,7 +200,23 @@
   // Text the server wrote, from the message it sent beside its English
   // (world/ui_text.py): {key, values}, whose values may be messages too, or
   // pieces said in turn, {join, separator}. Without one, that English.
+  // A number the server wrote is said in the reader's figures: a figure,
+  // {number, digits, grouping, text}, keeps its English text in English
+  // and is written by web/formatting.js otherwise ("2 000", "13,3"); a
+  // plain number gets the reader's decimal mark.
+  function figure(value) {
+    const formatting=globalThis.AtlasFormatting,english=globalThis.__atlasInterfaceLanguage?.language?.()==='en' || !globalThis.__atlasInterfaceLanguage;
+    if(typeof value==='number') {
+      const shown=String(value);
+      return english || !formatting || /e/i.test(shown)?shown:shown.replace('.',formatting.decimalMark(formatting.numberLocale(undefined)));
+    }
+    if(english || !formatting || !Number.isFinite(value.number)) return value.text;
+    const digits=Math.max(0,Math.min(20,Number(value.digits)||0));
+    return formatting.number(value.number,{minimumFractionDigits:digits,maximumFractionDigits:digits,useGrouping:Boolean(value.grouping)});
+  }
   function say(value,english='') {
+    if(typeof value==='number') return figure(value);
+    if(value && typeof value==='object' && typeof value.number==='number' && typeof value.text==='string') return figure(value);
     if(value && typeof value==='object') {
       if(Array.isArray(value.join)) return value.join.map(part=>say(part)).join(typeof value.separator==='string'?value.separator:' ');
       if(typeof value.key==='string') {

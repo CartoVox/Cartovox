@@ -33,7 +33,7 @@ from typing import Any
 from . import usage
 from .manifest import atomic_write_json, read_json
 from .sheet_files import is_sheet
-from .ui_text import Joined, Text, kept, message, revive, sidecars
+from .ui_text import Figure, Joined, Text, kept, message, revive, sidecars
 
 
 JOB_SCHEMA_VERSION = 1
@@ -416,7 +416,7 @@ def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:
     stage = (revive((kept(checkpoint, ("stage",)) or {}).get("stage"), checkpoint.get("stage"))
              or Text("an unknown stage"))
     explanation = (Text("The local CartoVox process stopped during {stage} at {percent}%. {summary}",
-                        stage=stage, percent=f"{float(progress):.0f}", summary=state["summary"])
+                        stage=stage, percent=Figure(float(progress), ".0f"), summary=state["summary"])
                    if isinstance(progress, (int, float)) else
                    Text("The local CartoVox process stopped during {stage}. {summary}",
                         stage=stage, summary=state["summary"]))
@@ -1393,7 +1393,7 @@ class RenderJobRegistry:
                         "status": "completed", "progress": 100,
                         "name": name, "error": "",
                         "current_step": (
-                            Text("Finished in {seconds}s", seconds=f"{time.time() - started:.1f}")),
+                            Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f"))),
                         "statement": manifest["honesty"]["statement"],
                         "manifest": manifest,
                     }

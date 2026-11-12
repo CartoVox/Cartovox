@@ -38,6 +38,10 @@
   if (root) root.AtlasContinentGrid = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentGridModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const Extras = () => (typeof module !== 'undefined' && module.exports
     ? require('./map-extras.js') : globalThis.AtlasMapExtras);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -98,7 +102,7 @@
     for (let k = 1; k * step < rim - 1e-6 && lines.length < 200; k += 1) {
       const lat = discLatitude(k * step, radiusKm);
       lines.push({ axis: 'lat', value: lat, major: false,
-        text: `${(k * step).toLocaleString('en-US')} km`, at: [named, lat] });
+        text: `${localeNumber((k * step))} km`, at: [named, lat] });
     }
     for (let bearing = 0; bearing < 360; bearing += DISC_SPOKE_DEG) {
       const lon = discLongitude(bearing);
@@ -405,7 +409,7 @@
         .filter(line => line.shown !== false && line.axis !== 'lon' && Number.isFinite(Number(line.value)))
         .map(line => ({ axis: 'lat', value: Number(line.value), kind: 'own',
           name: line.name || t('{distance} km from the hub', {
-            distance: Math.round(discDistance(line.value, radius)).toLocaleString('en-US') }),
+            distance: localeNumber(Math.round(discDistance(line.value, radius))) }),
           ink: Extras().GRATICULE_INKS?.[line.colour] || Extras().GRATICULE_INKS?.red || 'rgb(214, 64, 64)' }));
     }
 
@@ -482,7 +486,7 @@
         grid.nodes.size.replaceChildren(...choices.map(value => {
           const option = doc.createElement('option');
           option.value = value;
-          option.textContent = disc() ? `${Number(value).toLocaleString('en-US')} km` : spacingLabel(value);
+          option.textContent = disc() ? `${localeNumber(Number(value))} km` : spacingLabel(value);
           return option;
         }));
         grid.nodes.size.dataset.choices = key;

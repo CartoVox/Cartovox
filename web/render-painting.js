@@ -15,6 +15,10 @@
   if (root) root.AtlasRenderPainting = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   // Interface text in the reader's language (web/interface-language.js).
@@ -688,13 +692,13 @@
 
     function summary() {
       const strokes = painting(), points = strokes.reduce((n, stroke) => n + stroke.points.length, 0);
-      const count = strokes.length.toLocaleString('en-US'), one = strokes.length === 1;
+      const count = localeNumber(strokes.length), one = strokes.length === 1;
       // The sheet's limits are said only when they come near; until then
       // "2 / 2000 strokes, 6 / 60000 points" read as a quota to watch.
       const near = strokes.length >= LIMITS.strokes * 0.8 || points >= LIMITS.points * 0.8;
       return near
         ? uiText(one ? '1 stroke on this sheet, near its limit of {strokes} strokes and {points} points.' : '{count} strokes on this sheet, near its limit of {strokes} strokes and {points} points.',
-          {count, strokes: LIMITS.strokes.toLocaleString('en-US'), points: LIMITS.points.toLocaleString('en-US')})
+          {count, strokes: localeNumber(LIMITS.strokes), points: localeNumber(LIMITS.points)})
         : one ? uiText('1 stroke on this sheet.') : uiText('{count} strokes on this sheet.', {count});
     }
 

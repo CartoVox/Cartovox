@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 #: The ways to travel a region. Speeds are km/h on level ground in good
 #: going: walkers about 5 km/h on a made road (Naismith, Tobler), a horse at
@@ -292,7 +292,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         })
     from .region_maps import read_spec
     note = Text("Journeys across the region's own ground and roads, {size} m cells. "
-                "Times are estimates in hours and days.", size=f"{g.cell_km * 1000:.0f}")
+                "Times are estimates in hours and days.", size=Figure(g.cell_km * 1000, ".0f"))
     if record.get("wild"):
         # A wild land (Create's None/wild) says so: no towns, at most hamlets.
         note = Text("There are no towns in this region: it is wild land. Journeys run between "
@@ -865,7 +865,7 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
     water = MODES[mode]["kind"] != "land"
     grid_note = Text("Solved on the region's own {width}×{height} ground of {size} m cells, "
                      "on its roads and tracks. Times are estimates.",
-                     width=g.w, height=g.h, size=f"{g.cell_km * 1000:.0f}")
+                     width=g.w, height=g.h, size=Figure(g.cell_km * 1000, ".0f"))
     return {
         "scope": "region", "region": rid, "level": level,
         "start": endpoint(start), "end": endpoint(end),

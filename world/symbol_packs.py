@@ -37,7 +37,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from PIL import Image
 
 from .paths import data_root
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 DIRNAME = "symbol-packs"
 #: Packs, pictures in one pack, and pictures and bytes across every pack.
@@ -416,11 +416,11 @@ def _add(folder: Path, manifest: Dict[str, Any], items: Iterable[Tuple[List[str]
         label = "/".join(parts)
         if len(manifest["symbols"]) >= MAX_PACK_SYMBOLS:
             skipped.append(Text("{path}: the pack is full ({count} pictures)", path=label,
-                                count=f"{MAX_PACK_SYMBOLS:,}"))
+                                count=Figure(MAX_PACK_SYMBOLS, ",")))
             continue
         if room_symbols <= 0:
             skipped.append(Text("{path}: your symbol packs are full ({count} pictures)", path=label,
-                                count=f"{MAX_SYMBOLS:,}"))
+                                count=Figure(MAX_SYMBOLS, ",")))
             continue
         try:
             image = _read_picture(raw)

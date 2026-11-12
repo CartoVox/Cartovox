@@ -92,6 +92,14 @@
     return item ? item[normalizeSystem(system)][1] : '';
   }
 
+  /* A unit as a reader of the interface language writes it beside a
+     figure: "Mio. km²", "m³/Tag". Symbols the catalogue does not hold (km,
+     °C) are the same in every language. unit() stays the bare symbol. */
+  function shownUnit(kind, system) {
+    const symbol = unit(kind, system);
+    return globalThis.AtlasInterfaceLanguage?.t?.(symbol) ?? symbol;
+  }
+
   function number(kind, value, options = {}) {
     if (!['number', 'string'].includes(typeof value)
         || (typeof value === 'string' && !value.trim())) return '—';
@@ -107,7 +115,7 @@
       minimumFractionDigits: options.fixed ? digits : 0,
       maximumFractionDigits: digits,
       useGrouping: options.grouping !== false,
-    }, options.locale || 'en-US');
+    }, options.locale || (Formatting || globalThis.AtlasFormatting).numberLocale?.('en-US') || 'en-US');
   }
 
   function format(kind, value, options = {}) {
@@ -115,14 +123,14 @@
     if (shown === '—') return shown;
     // A change that rounds to nothing is written 0, with no sign.
     return `${options.sign && Number(value) > 0 && /[1-9]/.test(shown) ? '+' : ''}${shown} ${
-      unit(kind, options.system)}`;
+      shownUnit(kind, options.system)}`;
   }
 
   function range(kind, values, options = {}) {
     const list = Array.isArray(values) ? values : [];
     const shown = list.map(value => number(kind, value, options));
     if (!shown.length || shown.some(value => value === '—')) return '—';
-    return `${shown.join(options.separator || '–')} ${unit(kind, options.system)}`;
+    return `${shown.join(options.separator || '–')} ${shownUnit(kind, options.system)}`;
   }
 
   function kindForMetricUnit(value) {

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
 from .names import FAMILY_ORDER, LEGACY_FAMILY_ORDER
-from .ui_text import Joined, Text, message as ui_message
+from .ui_text import Figure, Joined, Text, message as ui_message
 
 
 #: 3: the graded controls gained their neutral middle ("auto": as the land
@@ -1593,7 +1593,7 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
     if cut_off:
         parts.append(Text("{count} beyond reach: {gap} km of open ocean around "
                           "them and no sea lane in or out", count=cut_off,
-                          gap=f"{ISOLATION_GAP_KM:,.0f}"))
+                          gap=Figure(ISOLATION_GAP_KM, ",.0f")))
     notes = list(grouping["notes"])
     per = grouping.get("per_zone")
     made = grouping.get("continents")

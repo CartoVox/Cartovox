@@ -13,7 +13,7 @@ from .jobs import GenerationCancelled, JobHandle
 from .manifest import atomic_write_json, record_revision, save_world_brief, update_manifest
 from world.job_runner_common import _discard_live_fields, _pct
 from .windows_safe import atomic_write_bytes
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 if TYPE_CHECKING:
     from .config import PlanetConfig
@@ -487,7 +487,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         except (OSError, ValueError) as exc:
             handle.log(f"[collection] Card will be recovered on the next Library visit: {exc}")
         handle.complete(
-            Text("Finished in {seconds}s", seconds=f"{time.time() - t0:.1f}"),
+            Text("Finished in {seconds}s", seconds=Figure(time.time() - t0, ".1f")),
             outputs={"atlas_requested": atlas, "tier": spec.tier,
                      "atlas_render": stats.get("atlas_render") or {},
                      "atlas_edition": edition})

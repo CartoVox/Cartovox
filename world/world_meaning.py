@@ -44,7 +44,7 @@ from .decision_maps import (
     season_weights_for, seasonal_precip_rates,
 )
 from .manifest import read_json
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 
 WORLD_MEANING_SCHEMA_VERSION = 1
@@ -635,10 +635,10 @@ def _floodplain_exposure(ctx: "_Reading") -> dict[str, Any]:
     sentence = Text("{count} of {total} settlements sit on floodplains wider than "
                     "{threshold} km; {name}'s is {width} km across.",
                     count=len(wide), total=len(towns), threshold=f"{WIDE_FLOODPLAIN_KM:g}",
-                    name=pick["name"], width=f"{widths[pick['id']]:.0f}")
+                    name=pick["name"], width=Figure(widths[pick['id']], ".0f"))
     detail = ("" if widest is pick else
               Text("The widest, under {name}, is {width} km.",
-                   name=widest["name"], width=f"{widths[widest['id']]:.0f}"))
+                   name=widest["name"], width=Figure(widths[widest['id']], ".0f")))
     return {
         "sentence": sentence, "detail": detail,
         "share": len(wide) / len(towns),
@@ -646,7 +646,7 @@ def _floodplain_exposure(ctx: "_Reading") -> dict[str, Any]:
                         f"{WIDE_FLOODPLAIN_KM:g} km wide"),
         "place": _place(pick["name"], "settlement", pick["row"], pick["col"],
                         ctx.shape,
-                        Text("Floodplain {width} km wide", width=f"{widths[pick['id']]:.0f}")),
+                        Text("Floodplain {width} km wide", width=Figure(widths[pick['id']], ".0f"))),
         "evidence": {
             "wide_floodplain_settlements": len(wide),
             "settlements": len(towns),

@@ -50,7 +50,7 @@ import numpy as np
 
 from . import continent_views as cv
 from .large_map_draw import Line, Lettering, Scene, Shape, Use, rgba, text_width
-from .ui_text import Text, say
+from .ui_text import Figure, Text, say
 from .windows_safe import replace_file
 
 #: The sizes on offer, by the long side in pixels.
@@ -1663,14 +1663,14 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     lon0 = f"{abs(f.lon0):.1f}° {'E' if f.lon0 >= 0 else 'W'}"
     ratio = km_per_px * 1000.0 / (0.0254 / 300.0)
     projection = Text("Lambert azimuthal equal-area, centred {lat} {lon} · {cell} km cells · "
-                      "1 : {ratio} at 300 dpi", lat=lat0, lon=lon0, cell=f"{f.cell_km:.2f}",
-                      ratio=f"{_two_figures(ratio):,.0f}")
+                      "1 : {ratio} at 300 dpi", lat=lat0, lon=lon0, cell=Figure(f.cell_km, ".2f"),
+                      ratio=Figure(_two_figures(ratio), ",.0f"))
     disc = getattr(subject, "disc", None)
     if disc is not None:
         # A disc is drawn flat as it is: no globe's degrees, and no north.
         projection = Text("A disc {size} km across, drawn flat from its hub · {cell} km cells · "
-                          "1 : {ratio} at 300 dpi", size=f"{float(disc['diameter_km']):,.0f}",
-                          cell=f"{f.cell_km:.2f}", ratio=f"{_two_figures(ratio):,.0f}")
+                          "1 : {ratio} at 300 dpi", size=Figure(float(disc['diameter_km']), ",.0f"),
+                          cell=Figure(f.cell_km, ".2f"), ratio=Figure(_two_figures(ratio), ",.0f"))
     units = {"km": say(Text("km"), code), "miles": say(Text("miles"), code)}
     lines = [
         (title, "caps", 13.0 * u, 0.12),

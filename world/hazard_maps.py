@@ -39,7 +39,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
 from .manifest import saved_world_stamp
-from .ui_text import Joined, Text, signed_figure
+from .ui_text import Figure, Joined, Text, signed_figure
 
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
@@ -1427,7 +1427,7 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
             parts.append(Text("on a {seam}", seam=Text(seam[0])))
         elif seam and seam[1] <= 900.0:
             parts.append(Text("{seam} {distance} km away", seam=Text(seam[0]),
-                              distance=f"{int(round(seam[1], -1)):,}"))
+                              distance=Figure(int(round(seam[1], -1)), ",")))
         line = Joined(parts, " · ")
     elif view_id == "tsunami_exposure":
         value = int(tsunami(world_dir)["classes"][row, col])
@@ -1450,10 +1450,10 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
             if peak < 0.5:
                 line = Text("No snow cover")
             elif months == 1:
-                line = Text("Peak {peak} cm · 1 month under snow", peak=f"{peak:,.0f}")
+                line = Text("Peak {peak} cm · 1 month under snow", peak=Figure(peak, ",.0f"))
             else:
                 line = Text("Peak {peak} cm · {months} months under snow",
-                            peak=f"{peak:,.0f}", months=months)
+                            peak=Figure(peak, ",.0f"), months=months)
     elif view_id == "monsoon":
         data = monsoon(world_dir)
         value = int(data["classes"][row, col])
@@ -1482,8 +1482,8 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
         data = cyclones(world_dir)
         passages = _cell(data["passages"], row, col, shape)
         severe = _cell(data["severe"], row, col, shape)
-        line = Joined([Text("{count} cyclones a decade within 250 km", count=f"{passages:.1f}"),
-                       Text("{count} at hurricane strength", count=f"{severe:.1f}")], " · ")
+        line = Joined([Text("{count} cyclones a decade within 250 km", count=Figure(passages, ".1f")),
+                       Text("{count} at hurricane strength", count=Figure(severe, ".1f"))], " · ")
     elif view_id == "storm_climate":
         data = storms(world_dir)
         parts = []

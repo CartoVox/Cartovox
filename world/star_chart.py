@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
-from .ui_text import Text, say
+from .ui_text import Figure, Text, say
 
 KINDS = ("north", "south", "both", "tonight")
 STYLES = ("print", "night")
@@ -275,7 +275,7 @@ def draw(world_dir: str, kind: str = "north", fmt: str = "svg", *, style: str = 
                     ha="center", fontsize=12, weight="bold", color=ink["text"])
         figure.text(0.5, 0.915, plain(say(Text("Day {day}, hour {hour} · {world}",
                                                day=int(float(place.get("day", 0))) + 1,
-                                               hour=f"{float(place.get('hour', 0)):.1f}", world=world_name), language)),
+                                               hour=Figure(float(place.get('hour', 0)), ".1f"), world=world_name), language)),
                     ha="center", fontsize=8, color=ink["text"])
         return figure_bytes(figure, fmt, dpi)
     data = catalogue(world_dir)

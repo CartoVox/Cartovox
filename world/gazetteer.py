@@ -32,7 +32,7 @@ from .lore_status import field_status, lore_value
 from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 from .government_reading import reading_rows as government_reading_rows
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 SCHEMA_VERSION = 1
 
@@ -308,35 +308,38 @@ def _fmt(value: Any, digits: int = 0) -> str:
     return f"{number:,.{digits}f}"
 
 
+# A measure is its figure and its unit, so a reader of another language
+# sees the figure in their own decimal mark and groups (world/ui_text.py
+# Figure); the English is the f-string it always was.
 def _km2(value: Any) -> str:
     number = _num(value)
     if number is None:
         return "—"
     if number >= 1.0e6:
-        return f"{number / 1.0e6:.1f}M km²"
+        return Joined([Figure(number / 1.0e6, ".1f"), "M km²"], "")
     if number >= 1.0e4:
-        return f"{number / 1.0e3:.0f}k km²"
-    return f"{number:,.0f} km²"
+        return Joined([Figure(number / 1.0e3, ".0f"), "k km²"], "")
+    return Joined([Figure(number, ",.0f"), "km²"])
 
 
 def _km(value: Any) -> str:
     number = _num(value)
-    return "—" if number is None else f"{number:,.0f} km"
+    return "—" if number is None else Joined([Figure(number, ",.0f"), "km"])
 
 
 def _m(value: Any) -> str:
     number = _num(value)
-    return "—" if number is None else f"{number:z,.0f} m"
+    return "—" if number is None else Joined([Figure(number, "z,.0f"), "m"])
 
 
 def _c(value: Any) -> str:
     number = _num(value)
-    return "—" if number is None else f"{number:z.1f} °C"
+    return "—" if number is None else Joined([Figure(number, "z.1f"), "°C"])
 
 
 def _mm(value: Any) -> str:
     number = _num(value)
-    return "—" if number is None else f"{number:,.0f} mm"
+    return "—" if number is None else Joined([Figure(number, ",.0f"), "mm"])
 
 
 def _pct(value: Any, digits: int = 0) -> str:
@@ -1649,11 +1652,11 @@ def _polar_line_note(biome: str, warmest: Optional[float]) -> str:
     if polar and warmest >= POLAR_WARMEST_C:
         return Text("drawn as {biome}, though this cell's own warmest month, {warmest}, is past the "
                     "{line} °C polar line; a settlement here is read as too cold to farm",
-                    biome=_lower_word(biome), warmest=_c(warmest), line=f"{POLAR_WARMEST_C:.0f}")
+                    biome=_lower_word(biome), warmest=_c(warmest), line=Figure(POLAR_WARMEST_C, ".0f"))
     if not polar and warmest < POLAR_WARMEST_C:
         return Text("no month here reaches {line} °C (warmest {warmest}): "
                     "a settlement here is read as too cold to farm",
-                    line=f"{POLAR_WARMEST_C:.0f}", warmest=_c(warmest))
+                    line=Figure(POLAR_WARMEST_C, ".0f"), warmest=_c(warmest))
     return ""
 
 
@@ -3308,7 +3311,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                                               distance=_km(data.get("river_distance_to_ocean_km"))),
                            DERIVED,
                            Text("along the river between map-cell centres, about {cell} km apart",
-                                cell=f"{reading['cell_km']:,}")
+                                cell=Figure(reading['cell_km'], ","))
                            if reading and reading.get("cell_km") else ""))
     built = _built_area_at(world, settlement["row"], settlement["col"])
     if built is not None:
@@ -3620,7 +3623,7 @@ def _armies_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[st
     men = sum(int(row.get("total") or 0) for row in rows)
     ships = sum(int((row.get("units") or {}).get("warships") or 0) for row in rows)
     facts = [_fact(Text("Under arms") if personnel_complete(rows) else Text("Recorded personnel (crew incomplete)"),
-                   Text("{men}, and {ships} warships", men=f"{men:,}", ships=f"{ships:,}") if ships else f"{men:,}",
+                   Text("{men}, and {ships} warships", men=Figure(men, ","), ships=Figure(ships, ",")) if ships else f"{men:,}",
                    AUTHORED if any(row.get("authored") for row in rows) else SUGGESTION)]
     facts.append(_fact(Text('Suggestion basis'), evidence_text(world.lore, realm.get('id')), SUGGESTION))
     for row in rows:
@@ -3691,7 +3694,7 @@ def _collection_note(way: Optional[Mapping[str, Any]]) -> str:
     if basis == "no_recorded_route":
         return Text("no recorded route within {reach} road-equivalent km of any market; joined the nearest by "
                     "distance ({distance} km), so its goods are listed there but not priced",
-                    reach=f"{REACH_KM:,.0f}", distance=f"{way.get('straight_line_km') or 0:,.0f}")
+                    reach=Figure(REACH_KM, ",.0f"), distance=Figure(way.get('straight_line_km') or 0, ",.0f"))
     if basis == "straight_line_proxy":
         return Text("nearest market of its realm by straight line; this world saved no routes, so access is unverified")
     return Text("nearest market in its realm when assigned; local collection is assumed, not proven by a route")
@@ -5629,7 +5632,7 @@ def _wall_middle(row: Mapping[str, Any]) -> Tuple[Optional[float], Optional[floa
 def _wall_course(row: Mapping[str, Any]) -> str:
     share = _num(row.get("land_share")) or 0.0
     if row.get("crosses_coast"):
-        return Text("over land and sea, crossing the coast; {share}% of it stands on land", share=f"{share * 100:.0f}")
+        return Text("over land and sea, crossing the coast; {share}% of it stands on land", share=Figure(share * 100, ".0f"))
     return Text("on land all the way") if share >= 1.0 else Text("out over the water all the way")
 
 

@@ -24,6 +24,10 @@
   if (root) root.AtlasMapExtras = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -530,7 +534,7 @@
       const rings = ring();
       if (!rings || line.axis === 'lon') return lineTitle(line);
       const where = t('{distance} km from the hub', {
-        distance: Math.round(rings.toKm(line.value)).toLocaleString('en-US') });
+        distance: localeNumber(Math.round(rings.toKm(line.value))) });
       return line.name ? `${where} · ${line.name}` : where;
     }
 
@@ -592,7 +596,7 @@
         const km = Number(String(n.value.value).replace(',', '.'));
         if (String(n.value.value).trim() === '' || !Number.isFinite(km) || km <= 0 || km >= rings.rimKm) {
           n.status.textContent = t('A ring is between 0 and {rim} km from the hub.', {
-            rim: Math.floor(rings.rimKm).toLocaleString('en-US') });
+            rim: localeNumber(Math.floor(rings.rimKm)) });
           n.value.focus?.();
           return;
         }

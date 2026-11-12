@@ -45,7 +45,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import annotations as anno
-from .ui_text import Joined, Text, messages
+from .ui_text import Figure, Joined, Text, messages
 
 SCHEMA_VERSION = 3
 
@@ -583,7 +583,7 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
             findings.append(_finding(
                 "homeland", "satisfied" if share > 0.25 else "compromised",
                 Text("{cells} land cells inside the homeland ({share}% of it).",
-                     cells=measured["land_cells"], share=f"{share * 100:.0f}"),
+                     cells=measured["land_cells"], share=Figure(share * 100, ".0f")),
                 "" if share > 0.25 else
                 Text("Mostly water; the realm will crowd onto what land there is.")))
 
@@ -665,12 +665,12 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
         if distance <= spec["max_coast_km"]:
             return _finding(request, "satisfied",
                             Text("{identity} suits this ground: open water is {km} km away.",
-                                 identity=label, km=f"{distance:.0f}"))
+                                 identity=label, km=Figure(distance, ".0f")))
         return _finding(
             request, "impossible",
             Text("{identity} needs {needs}, and the nearest open water is "
                  "{km} km from this homeland.",
-                 identity=label, needs=spec["needs"], km=f"{distance:.0f}"),
+                 identity=label, needs=spec["needs"], km=Figure(distance, ".0f")),
             Text("Move the homeland toward a coast, widen it until it reaches "
                  "one, or choose an inland identity."))
 
@@ -682,12 +682,12 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
         if value >= spec["min_suitability"]:
             return _finding(request, "satisfied",
                             Text("{identity} suits this ground: it will carry settlement at {value}.",
-                                 identity=label, value=f"{value:.2f}"))
+                                 identity=label, value=Figure(value, ".2f")))
         return _finding(
             request, "impossible",
             Text("{identity} needs {needs}, and the best ground in this "
                  "homeland scores {value}.",
-                 identity=label, needs=spec["needs"], value=f"{value:.2f}"),
+                 identity=label, needs=spec["needs"], value=Figure(value, ".2f")),
             Text("Move the homeland to better country, or choose an identity that "
                  "does not depend on the harvest."))
 
@@ -699,12 +699,12 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
         if value >= spec["min_resource"]:
             return _finding(request, "satisfied",
                             Text("{identity} suits this ground: prospectivity is {value}.",
-                                 identity=label, value=f"{value:.2f}"))
+                                 identity=label, value=Figure(value, ".2f")))
         return _finding(
             request, "impossible",
             Text("{identity} needs {needs}, and this homeland's "
                  "prospectivity is {value}.",
-                 identity=label, needs=spec["needs"], value=f"{value:.2f}"),
+                 identity=label, needs=spec["needs"], value=Figure(value, ".2f")),
             Text("Move the homeland onto worked ground, or choose another "
                  "identity."))
 
@@ -717,11 +717,11 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
             return _finding(request, "satisfied",
                             Text("{identity} suits this ground: something of power "
                                  "reaches {value} here.",
-                                 identity=label, value=f"{intensity:.2f}"))
+                                 identity=label, value=Figure(intensity, ".2f")))
         return _finding(
             request, "compromised",
             Text("{identity} wants {needs}; the strongest here is {value}.",
-                 identity=label, needs=spec["needs"], value=f"{intensity:.2f}"),
+                 identity=label, needs=spec["needs"], value=Figure(intensity, ".2f")),
             Text("The realm can still be magical by its own telling; the ground "
                  "simply does not supply a reason."))
 

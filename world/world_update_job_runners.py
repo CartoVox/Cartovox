@@ -23,7 +23,7 @@ from .manifest import (
 )
 from world.job_runner_common import _saved_config, _set_project_status
 from .windows_safe import rename_path, replace_file
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +249,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             world_dir, kind=spec.revision_kind, label=spec.label,
             resolved_config=_saved_config(world_dir), extra=extra)
         _set_project_status(world_dir, "completed")
-        handle.complete(Text("Finished in {seconds}s", seconds=f"{time.time() - started:.1f}"), outputs=outputs,
+        handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")), outputs=outputs,
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
         if not committed:
@@ -363,7 +363,7 @@ def run_resolution_upgrade(handle: JobHandle,
             pass
         handle.complete(
             Text("Finished full-resolution rebuild in {seconds}s",
-                 seconds=f"{time.time() - started:.1f}"),
+                 seconds=Figure(time.time() - started, ".1f")),
             outputs={"resolution_upgrade": prepared,
                      "atlas_render": stats.get("atlas_render") or {}},
             clear_atlas_phase=False)
@@ -497,7 +497,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         outputs = {"rebuilt": (stats or {}).get("rebuilt") or "whole"}
         if outputs["rebuilt"] == "local" and (stats or {}).get("rebuilt_area"):
             outputs["rebuilt_area"] = dict(stats["rebuilt_area"])
-        handle.complete(Text("Finished in {seconds}s", seconds=f"{time.time() - t0:.1f}"), eta=None,
+        handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - t0, ".1f")), eta=None,
                         clear_atlas_phase=False, outputs=outputs)
     except GenerationCancelled as exc:
         if previous_foundation is not None and not committed:
@@ -681,7 +681,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             record["region"] = rebuilt
             update.write_record(world_dir, record)
             rebuild_index()
-        handle.complete(Text("Updated to {running} in {seconds}s", running=running, seconds=f"{seconds:.0f}"),
+        handle.complete(Text("Updated to {running} in {seconds}s", running=running, seconds=Figure(seconds, ".0f")),
                         outputs={"version_update": record},
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:

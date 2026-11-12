@@ -18,6 +18,10 @@
   if (root) root.AtlasHelpers = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function helpersModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
@@ -592,7 +596,7 @@
     return fields.filter(field => orbit[field.name] !== undefined).map(field => {
       const raw = orbit[field.name];
       if (typeof raw !== 'number') return `${say(field.label)}: ${say(SPIN_SAID[raw] || String(raw))}`;
-      const shown = Math.abs(raw) >= 100 ? raw.toLocaleString('en-US', { maximumFractionDigits: 1 })
+      const shown = Math.abs(raw) >= 100 ? localeNumber(raw, { maximumFractionDigits: 1 })
         : String(Number(raw.toFixed(4)));
       return `${say(field.label)}: ${shown}${field.unit === '°' ? '°' : field.unit ? ` ${field.unit}` : ''}`;
     }).join(' · ');

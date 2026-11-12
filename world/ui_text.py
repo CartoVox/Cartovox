@@ -11,7 +11,10 @@ and the client's ``say()`` renders the sidecar in the reader's language,
 falling back to the English it sits beside.
 
 Values that are themselves ``Text`` are translated too; author data (a
-side's name, a place's name) and numbers are passed through as they are.
+side's name, a place's name) is passed through as it is. A number is
+written in the reader's language: a ``Figure`` keeps the English an
+f-string wrote ("2,000") beside the number, and a plain number gets the
+reader's decimal mark.
 """
 from __future__ import annotations
 
@@ -82,9 +85,58 @@ class Joined(str):
         return self.parts, self.separator
 
 
+#: An English figure Figure can say again: digits, comma groups, a point.
+_FIGURE = re.compile(r"-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+(?:\.\d+)?")
+
+
+class Figure(str):
+    """A number as English prose writes it ("2,000", "13.3"), remembering
+    the number, so another language writes it with its own decimal mark and
+    groups ("2 000", "13,3").
+
+    The English is exactly ``format(value, spec)``, the f-string it replaces
+    (f"{km:,.0f}" becomes ``Figure(km, ",.0f")``). The message carries the
+    number as shown, its decimals and whether it is grouped; the client
+    writes it with web/formatting.js, so a figure follows the same rules as
+    the numbers the page writes itself.
+    """
+
+    number: Optional[float]
+    digits: int
+    grouping: bool
+
+    def __new__(cls, value: Any, spec: str = "", *, text: Optional[str] = None) -> "Figure":
+        english = format(value, spec) if text is None else str(text)
+        figure = super().__new__(cls, english)
+        shown = _FIGURE.fullmatch(english)
+        figure.number = float(english.replace(",", "")) if shown else None
+        figure.digits = len(english.partition(".")[2]) if shown else 0
+        figure.grouping = "," in spec if text is None else "," in english
+        return figure
+
+    def message(self) -> Any:
+        """``{"number", "digits", "grouping", "text"}``; the English alone when
+        it is not a plain figure (an exponent, a nan)."""
+        if self.number is None:
+            return str(self)
+        return {"number": self.number, "digits": self.digits, "grouping": self.grouping, "text": str(self)}
+
+    def said(self, code: str) -> str:
+        """The figure in interface language ``code``: every interface
+        language but English writes a decimal comma, and groups with the
+        no-break space web/formatting.js uses."""
+        if language(code) == "en" or self.number is None:
+            return str(self)
+        return str(self).replace(",", "\u00a0").replace(".", ",")
+
+    def __getnewargs_ex__(self):
+        # A copy or a pickle keeps the English it was written as.
+        return (self.number,), {"text": str(self)}
+
+
 def message(value: Any) -> Any:
     """``value`` as the client says it: a message for Text, else as it is."""
-    if isinstance(value, (Text, Joined)):
+    if isinstance(value, (Text, Joined, Figure)):
         return value.message()
     return value
 
@@ -173,7 +225,14 @@ def english(value: Any) -> str:
         values = value.get("values") if isinstance(value.get("values"), Mapping) else {}
         return _TOKEN.sub(lambda match: english(values[match.group(1)]) if match.group(1) in values
                           else match.group(0), plain(value["key"]))
+    if _is_figure(value):
+        return value["text"]
     return "" if value is None else str(value)
+
+
+def _is_figure(value: Any) -> bool:
+    return (isinstance(value, Mapping) and isinstance(value.get("text"), str)
+            and isinstance(value.get("number"), (int, float)) and not isinstance(value.get("number"), bool))
 
 
 #: The interface languages (web/interface-language.js), English first.
@@ -215,6 +274,12 @@ def say(value: Any, code: str) -> str:
     messages_in = catalog(code)
 
     def said(item: Any) -> str:
+        if isinstance(item, Figure):
+            return item.said(code)
+        if isinstance(item, (int, float)) and not isinstance(item, bool):
+            # A number sent as it is: str() writes it with a point.
+            shown = str(item)
+            return shown.replace(".", ",") if language(code) != "en" and "e" not in shown else shown
         if isinstance(item, Joined):
             return item.separator.join(said(part) for part in item.parts)
         if isinstance(item, Text):
@@ -239,6 +304,8 @@ def revive(value: Any, fallback: Any = None) -> Any:
     if isinstance(value, Mapping) and isinstance(value.get("key"), str):
         values = value.get("values") if isinstance(value.get("values"), Mapping) else {}
         return Text(value["key"], **{str(name): revive(item, item) for name, item in values.items()})
+    if _is_figure(value):
+        return Figure(value["number"], text=value["text"])
     return fallback
 
 

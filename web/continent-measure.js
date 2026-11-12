@@ -21,6 +21,10 @@
   if (root) root.AtlasContinentMeasure = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentMeasureModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const RAD = Math.PI / 180;
@@ -165,7 +169,7 @@
 
     function areaText(km2) {
       return win.AtlasUnits?.format?.('area-km2', km2, { digits: km2 < 10 ? 1 : 0 })
-        || `${Math.round(km2).toLocaleString('en-US')} km²`;
+        || `${localeNumber(Math.round(km2))} km²`;
     }
 
     function distanceText(km) {

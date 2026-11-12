@@ -13,6 +13,10 @@
   if (root) root.AtlasTravel = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   // The result card's words in the reader's language (web/interface-language.js).
@@ -153,7 +157,7 @@
       `${result.party_size || 4} travellers`, dated ? `Year ${result.year} · ${result.history?.branch_title || result.history_branch || 'Canon'} (${result.history_branch || 'canon'}) · ${result.history?.basis || 'canon'} · ${result.history?.status || 'unknown'}` : 'Current saved world']
       .filter(Boolean).join(' · ');
     const note = `${summary}; ${result.distance_km} km in ${result.travel_days} days. Coordinates are this world's own `
-      + `degrees; its radius is ${Math.round(radius).toLocaleString('en-US')} km, so a tool that assumes Earth `
+      + `degrees; its radius is ${localeNumber(Math.round(radius))} km, so a tool that assumes Earth `
       + 'measures distances off by the ratio of the two radii.'
       + (dated ? ` ${result.history?.note || ''} ${result.history?.physical_basis || ''}` : '');
     const first = coordinates[0];

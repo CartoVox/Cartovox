@@ -41,7 +41,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from world.config import CONFIG, config_schema
 from world.setting_help import cost_for
-from world.ui_text import Joined, Text
+from world.ui_text import Figure, Joined, Text
 
 SCHEMA_VERSION = 1
 
@@ -422,7 +422,7 @@ def _duration(seconds: float) -> str:
     if minutes < 60:
         return Text("{count} minutes", count=int(minutes + 0.5))
     hours = minutes / 60.0
-    return Text("{count} hours", count=f"{hours:.1f}")
+    return Text("{count} hours", count=Figure(hours, ".1f"))
 
 
 # ---------------------------------------------------------------------------

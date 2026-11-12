@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 
 #: Land as a share of the planet's surface (ETOPO1: 148.9 / 510.1 M km²).
@@ -230,7 +230,7 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
     above = numbers.get("land_above")
     if above:
         parts = Joined((Text("{world} above {height} km (Earth about {earth})", world=_percent(above[int(h)]),
-                             height=f"{h / 1000:.0f}", earth=_percent(s))
+                             height=Figure(h / 1000, ".0f"), earth=_percent(s))
                         for h, s in HYPSOMETRY), "; ")
         report.add(
             "earth.hypsometry", SYSTEM, "info", Text("How high the land stands"),
@@ -283,7 +283,7 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
         report.add(
             "earth.dry_land", SYSTEM, "info", Text("Dry land"),
             Text("{share} of this world's land gets under {threshold} mm of rain a year; "
-                 "on Earth about {low}–{high} does.", share=f"{dry:.0%}", threshold=f"{DRY_RAIN_MM:.0f}",
+                 "on Earth about {low}–{high} does.", share=f"{dry:.0%}", threshold=Figure(DRY_RAIN_MM, ".0f"),
                  low=f"{DRY_LAND_SHARE[0]:.0%}", high=f"{DRY_LAND_SHARE[1]:.0%}"),
             evidence={"world": round(dry, 4), "earth": list(DRY_LAND_SHARE),
                       "threshold_mm": DRY_RAIN_MM,

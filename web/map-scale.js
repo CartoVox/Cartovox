@@ -8,6 +8,10 @@
   if (root) root.AtlasMapScale = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -51,10 +55,10 @@
     if (!(value > 0)) return '';
     if (unit === 'mi' || unit === 'ft') {
       const amount = Number(length ?? value / UNIT_KM[unit]);
-      return `${Number(amount.toPrecision(6)).toLocaleString('en-US')} ${unit}`;
+      return `${localeNumber(Number(amount.toPrecision(6)))} ${unit}`;
     }
-    if (value < 1) return `${Math.round(value * 1000).toLocaleString('en-US')} m`;
-    return `${Number(value.toPrecision(6)).toLocaleString('en-US')} km`;
+    if (value < 1) return `${localeNumber(Math.round(value * 1000))} m`;
+    return `${localeNumber(Number(value.toPrecision(6)))} km`;
   }
 
   // The scale's words in the reader's language (web/interface-language.js).

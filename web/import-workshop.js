@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function importWorkshopModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps en-US's own "2,000".
+    const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // The workshop's words in the reader's language (web/interface-language.js).
@@ -372,7 +376,7 @@
       }
 
       function regionLabel(region) {
-        const number = value => Number(value).toLocaleString('en-US');
+        const number = value => localeNumber(Number(value));
         return `${number(region.width)} × ${number(region.height)} ${region.unit === 'km' ? 'km' : 'mi'}`;
       }
 

@@ -22,7 +22,7 @@ from .health_places import (PLACE_KINDS, AuthorGround, author_ground, boundary_p
 from .manifest import atomic_write_json, read_json
 from .sphere import Grid
 from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
-from .ui_text import Joined, Text, english, messages
+from .ui_text import Figure, Joined, Text, english, messages
 
 
 SCHEMA_VERSION = 4
@@ -488,7 +488,7 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
         (Text("The land mask collapsed to a single surface type.")
          if degenerate else
          Text("Land covers {percent}% of the planetary surface.",
-              percent=f"{land_share * 100.0:.1f}")),
+              percent=Figure(land_share * 100.0, ".1f"))),
         evidence={"land_fraction": _json_number(land_share, 5),
                   "configured_target": _json_number(getattr(cfg, "target_land_fraction", None), 5)},
         expectation=Text("A normal world needs both terrain and hydrosphere cells."),
@@ -507,10 +507,10 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                 "terrain.elevation_range", "Terrain", status,
                 Text("Elevation remains inside planetary relief rails"),
                 (Text("Relief spans {low} to {high} metres.",
-                      low=f"{lo:z,.0f}", high=f"{hi:z,.0f}")
+                      low=Figure(lo, "z,.0f"), high=Figure(hi, "z,.0f"))
                  if status == "pass" else
                  Text("Relief spans {low} to {high} metres. This is unusually extreme "
-                      "for the compact crust model.", low=f"{lo:z,.0f}", high=f"{hi:z,.0f}")),
+                      "for the compact crust model.", low=Figure(lo, "z,.0f"), high=Figure(hi, "z,.0f"))),
                 evidence={"minimum_m": round(lo, 1), "maximum_m": round(hi, 1)},
                 location=_first_location(grid, extreme if extreme.any() else unusual, "relief"),
                 place=lambda: mask_place(extreme if extreme.any() else unusual, "cells"),
@@ -696,7 +696,7 @@ def _climate_checks(report: _Report, grid: Grid,
             "climate.water_budget", "Climate", status,
             Text("Global precipitation matches the configured water budget"),
             Text("Area-weighted precipitation is {mean} mm/year against a {target} mm/year target.",
-                 mean=f"{mean:,.0f}", target=f"{target:,.0f}"),
+                 mean=Figure(mean, ",.0f"), target=Figure(target, ",.0f")),
             evidence={"mean_mm_year": round(mean, 2), "target_mm_year": round(target, 2),
                       "relative_deviation": round(deviation, 4)},
             expectation=Text("The calibrated global mean should remain within 7% of its target."),
@@ -719,7 +719,7 @@ def _climate_checks(report: _Report, grid: Grid,
                 "error" if bad.any() else "pass",
                 Text("Moisture source fields reproduce annual precipitation"),
                 (Text("The largest source-field mismatch is {residual} mm/year.",
-                      residual=f"{np.nanmax(np.abs(residual)):.3f}")
+                      residual=Figure(np.nanmax(np.abs(residual)), ".3f"))
                  if bad.any() else
                  Text("Ocean, recycled, and unresolved source fields sum to annual rainfall.")),
                 evidence={
@@ -811,7 +811,7 @@ def _climate_checks(report: _Report, grid: Grid,
             "climate.temperature_range", "Climate", status,
             Text("Surface temperature remains inside compact-model rails"),
             Text("Annual cell temperatures span {low} to {high} °C.",
-                 low=f"{np.nanmin(temp):z.1f}", high=f"{np.nanmax(temp):z.1f}"),
+                 low=Figure(np.nanmin(temp), "z.1f"), high=Figure(np.nanmax(temp), "z.1f")),
             evidence={"minimum_c": _json_number(np.nanmin(temp), 2),
                       "maximum_c": _json_number(np.nanmax(temp), 2)},
             location=_first_location(grid, extreme if extreme.any() else unusual, "temperature"),
@@ -860,7 +860,7 @@ def _climate_checks(report: _Report, grid: Grid,
             "climate.ice_target", "Climate", status,
             Text("Realized ice cover matches the requested target"),
             Text("Ice covers {realized}% versus a {target}% target.",
-                 realized=f"{realized * 100:.1f}", target=f"{target_ice * 100:.1f}"),
+                 realized=Figure(realized * 100, ".1f"), target=Figure(target_ice * 100, ".1f")),
             evidence={"realized_fraction": round(realized, 5),
                       "target_fraction": round(target_ice, 5)},
             suggested_action=Text("Review the ice target temperature calibration."),
@@ -887,11 +887,11 @@ def _local_solve_check(report: _Report, solves: Optional[Sequence[Mapping[str, A
         Text("Climate solved again around local edits"),
         (Text("1 local rebuild since the last full one solved the climate again in windows of "
               "{cells} cells in all; outside them the climate is the last full rebuild's.",
-              cells=f"{cells:,}")
+              cells=Figure(cells, ","))
          if len(solves) == 1 else
          Text("{count} local rebuilds since the last full one solved the climate again in windows of "
               "{cells} cells in all; outside them the climate is the last full rebuild's.",
-              count=len(solves), cells=f"{cells:,}")),
+              count=len(solves), cells=Figure(cells, ","))),
         evidence={"solves": [{"window": row.get("window"),
                               "rain_changed_cells": row.get("rain_changed_cells"),
                               "max_rain_change_mm": row.get("max_rain_change_mm"),
@@ -995,7 +995,7 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
             action = Text("To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
                           "(now {breach} m); {level} m would breach about three in four, and {swept} "
                           "of the {broad} broad sinks with them.",
-                          swept=f"{swept:,}", broad=f"{broad:,}", **lever)
+                          swept=Figure(swept, ","), broad=Figure(broad, ","), **lever)
         pit_cells = np.zeros((grid.h, grid.w), dtype=bool)
         for basin in pits:
             mark_cells(pit_cells, basin.cells)
@@ -1016,7 +1016,7 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
                     "Raises the depth drainage may cut through from {now} m to {level} m, "
                     "everywhere on this world. Pits that shallow drain into the rivers around "
                     "them, and so does any broad sink as shallow.",
-                    now=f"{breach:g}", level=f"{target:,.0f}"),
+                    now=f"{breach:g}", level=Figure(target, ",.0f")),
                 "reach": {"pits": len(pits), "drained_pits": len(drained),
                           "broad_basins": broad, "drained_broad_basins": int(swept)},
                 "drained": [{"cell": int(basin.pit), "depth_m": round(float(basin.maximum_depth_m))}
@@ -1073,9 +1073,9 @@ def _earth_extreme_checks(report: _Report, grid: Grid,
             if location is None:
                 layer = "precipitation" if field is rain else "temperature"
                 location = _peak_location(grid, field * sign, usable, layer)
-    words = {"temp_annual_min_c": Text("a coldest annual mean of {value} °C", value=f"{coldest:z.1f}"),
-             "temp_annual_max_c": Text("a hottest annual mean of {value} °C", value=f"{hottest:z.1f}"),
-             "precip_annual_max_mm": Text("up to {value} mm of rain a year", value=f"{wettest:,.0f}")}
+    words = {"temp_annual_min_c": Text("a coldest annual mean of {value} °C", value=Figure(coldest, "z.1f")),
+             "temp_annual_max_c": Text("a hottest annual mean of {value} °C", value=Figure(hottest, "z.1f")),
+             "precip_annual_max_mm": Text("up to {value} mm of rain a year", value=Figure(wettest, ",.0f"))}
     report.add(
         "climate.earth_extremes", "Climate", "info" if beyond else "pass",
         (Text("Annual land climate goes past Earth's records") if beyond
@@ -1084,7 +1084,7 @@ def _earth_extreme_checks(report: _Report, grid: Grid,
               records=Joined((words[key] for key in beyond), "; "))
          if beyond else
          Text("Land annual means run from {coldest} to {hottest} °C, with up to {wettest} mm of rain a year.",
-              coldest=f"{coldest:z.1f}", hottest=f"{hottest:z.1f}", wettest=f"{wettest:,.0f}")),
+              coldest=Figure(coldest, "z.1f"), hottest=Figure(hottest, "z.1f"), wettest=Figure(wettest, ",.0f"))),
         evidence={"temp_annual_min_c": round(coldest, 2), "temp_annual_max_c": round(hottest, 2),
                   "precip_annual_max_mm": round(wettest, 1),
                   "earth_records": {key: value for key, (value, _where) in EARTH_EXTREMES.items()},
@@ -1129,7 +1129,7 @@ def _ecology_checks(report: _Report, grid: Grid,
         "ecology.biome_speckle", "Ecology", status,
         Text("Biome regions are spatially coherent"),
         Text("{percent}% of land cells are isolated from nearly all same-biome neighbours.",
-             percent=f"{share * 100:.2f}"),
+             percent=Figure(share * 100, ".2f")),
         evidence={"isolated_land_cell_share": round(share, 5), "grid": [grid.w, grid.h]},
         location=speckle_location,
         place=lambda: mask_place(visible_speckle, "cells"),
@@ -1163,7 +1163,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
         Text("Land drainage produces mapped river channels"),
         (Text("No river cells crossed the configured drainage threshold.")
          if status == "warning" else
-         Text("{count} cells form the rendered river network.", count=f"{river_cells:,}")),
+         Text("{count} cells form the rendered river network.", count=Figure(river_cells, ","))),
         evidence={"river_cells": river_cells},
         suggested_action=Text("Lower the river drainage threshold or review the precipitation field."),
     )
@@ -1176,7 +1176,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
         "hydrology.river_standing_water_overlap", "Hydrology", status,
         Text("River channels terminate at standing-water shorelines"),
         (Text("{count} river cells ({share}) also belong to a lake or salt pan.",
-              count=f"{overlap_cells:,}", share=f"{overlap_share:.1%}")
+              count=Figure(overlap_cells, ","), share=f"{overlap_share:.1%}")
          if overlap_cells else
          Text("No rendered river cell lies inside a lake or salt pan.")),
         evidence={"overlap_cells": overlap_cells,
@@ -1216,7 +1216,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
             "hydrology.dominant_basin", "Hydrology", status,
             Text("No single drainage basin overwhelms the land surface"),
             Text("The largest recorded catchment is {percent}% of all land area.",
-                 percent=f"{share * 100:.1f}"),
+                 percent=Figure(share * 100, ".1f")),
             evidence={"largest_drainage_km2": round(max_drainage),
                       "land_area_share": round(share, 4)},
             location=basin_location,
@@ -1312,7 +1312,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
             "hydrology.hairpin_turns", "Hydrology", status,
             Text("River routing avoids repeated raster hairpins"),
             Text("{percent}% of routed bends reverse by more than about 135°.",
-                 percent=f"{turn_share * 100:.2f}"),
+                 percent=Figure(turn_share * 100, ".2f")),
             evidence={"sharp_turns": sharp_turns, "routed_turns": routed_turns,
                       "sharp_turn_share": round(turn_share, 5)},
             location=first_turn,
@@ -1348,8 +1348,8 @@ def _hydrology_checks(report: _Report, grid: Grid,
             Text("River geometry is not dominated by right-angle raster elbows"),
             Text("{percent}% of delivered sub-cell bends turn by about 90 degrees (the underlying "
                  "raster path is {raster}%).",
-                 percent=f"{orthogonal_share * 100:.2f}",
-                 raster=f"{raster_orthogonal_share * 100:.2f}"),
+                 percent=Figure(orthogonal_share * 100, ".2f"),
+                 raster=Figure(raster_orthogonal_share * 100, ".2f")),
             evidence={"orthogonal_turns": orthogonal_turns,
                       "routed_turns": routed_turns,
                       "raster_orthogonal_turn_share": round(
@@ -1447,10 +1447,10 @@ def _hydrology_checks(report: _Report, grid: Grid,
             "hydrology.basin_coverage", "Hydrology",
             "error" if missing.any() else "pass",
             Text("Every land cell belongs to an outlet-defined drainage basin"),
-            (Text("{count} land cells lack a watershed identifier.", count=f"{int(missing.sum()):,}")
+            (Text("{count} land cells lack a watershed identifier.", count=Figure(int(missing.sum()), ","))
              if missing.any() else
              Text("All land cells are assigned across {count} watershed IDs.",
-                  count=f"{int(np.max(basin_ids)):,}")),
+                  count=Figure(int(np.max(basin_ids)), ","))),
             evidence={
                 "unassigned_land_cells": int(missing.sum()),
                 "basin_count": int(np.max(basin_ids)),
@@ -1576,11 +1576,11 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
             Text("River reaches descend on the delivered terrain"),
             (Text("{uphill} of {count} reaches ({share}) end higher than they start; the largest "
                   "rise is {rise} m.",
-                  uphill=f"{monotonic['uphill_count']:,}", count=f"{monotonic['reach_count']:,}",
-                  share=f"{share:.1%}", rise=f"{monotonic['maximum_rise_m']:.0f}")
+                  uphill=Figure(monotonic['uphill_count'], ","), count=Figure(monotonic['reach_count'], ","),
+                  share=f"{share:.1%}", rise=Figure(monotonic['maximum_rise_m'], ".0f"))
              if monotonic["uphill_count"] else
              Text("All {count} reaches end at or below their start.",
-                  count=f"{monotonic['reach_count']:,}")),
+                  count=Figure(monotonic['reach_count'], ","))),
             evidence={"uphill_count": int(monotonic["uphill_count"]),
                       "reach_count": int(monotonic["reach_count"]),
                       "uphill_share": round(float(share), 6),
@@ -1615,14 +1615,14 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
             (Text("Streams take {t1} side tributaries one order lower and {t2} two orders lower, "
                   "which implies a Horton bifurcation ratio of {ratio} against a {low}–{high} "
                   "dendritic band.",
-                  t1=f"{tokunaga['t1']:.2f}", t2=f"{tokunaga['t2']:.2f}", ratio=f"{ratio:.2f}",
-                  low=f"{low:.0f}", high=f"{high:.0f}")
+                  t1=Figure(tokunaga['t1'], ".2f"), t2=Figure(tokunaga['t2'], ".2f"), ratio=Figure(ratio, ".2f"),
+                  low=Figure(low, ".0f"), high=Figure(high, ".0f"))
              if median is None else
              Text("Streams take {t1} side tributaries one order lower and {t2} two orders lower, "
                   "which implies a Horton bifurcation ratio of {ratio} against a {low}–{high} "
                   "dendritic band; the per-basin median is {median}.",
-                  t1=f"{tokunaga['t1']:.2f}", t2=f"{tokunaga['t2']:.2f}", ratio=f"{ratio:.2f}",
-                  low=f"{low:.0f}", high=f"{high:.0f}", median=f"{median:.2f}")),
+                  t1=Figure(tokunaga['t1'], ".2f"), t2=Figure(tokunaga['t2'], ".2f"), ratio=Figure(ratio, ".2f"),
+                  low=Figure(low, ".0f"), high=Figure(high, ".0f"), median=Figure(median, ".2f"))),
             evidence={"bifurcation_ratio_tokunaga": rounded(ratio),
                       "tokunaga_a": rounded(tokunaga.get("a")),
                       "tokunaga_c": rounded(tokunaga.get("c")),
@@ -1653,13 +1653,13 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
             Text("Hack's law exponent"),
             (Text("Main-stem length scales with basin area to the power {exponent} across {sample} "
                   "basins; the Earth-like band is {low}–{high}.",
-                  exponent=f"{exponent:.2f}", sample=f"{form['hack']['sample']}",
-                  low=f"{low:.1f}", high=f"{high:.1f}")
+                  exponent=Figure(exponent, ".2f"), sample=f"{form['hack']['sample']}",
+                  low=Figure(low, ".1f"), high=Figure(high, ".1f"))
              if inside else
              Text("Main-stem length scales with basin area to the power {exponent} across {sample} "
                   "basins; the Earth-like band is {low}–{high}, so this world sits outside it.",
-                  exponent=f"{exponent:.2f}", sample=f"{form['hack']['sample']}",
-                  low=f"{low:.1f}", high=f"{high:.1f}")),
+                  exponent=Figure(exponent, ".2f"), sample=f"{form['hack']['sample']}",
+                  low=Figure(low, ".1f"), high=Figure(high, ".1f"))),
             evidence={"hack_exponent": round(float(exponent), 4),
                       "sample": int(form["hack"]["sample"]),
                       "reference_range": [low, high]},

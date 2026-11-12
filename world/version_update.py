@@ -42,6 +42,7 @@ from .manifest import atomic_write_json, load_manifest, read_json
 from .storage import CACHE_DIRS
 from .world_ids import is_world_id
 from .windows_safe import remove_tree, rename_path
+from .ui_text import Figure
 
 #: Manifest key on a kept previous version: which world it was kept from.
 KEPT_FIELD = "kept_version"
@@ -241,7 +242,7 @@ def _duration(seconds: float) -> str:
         return Text("About 1 minute")
     if minutes < 60:
         return Text("About {minutes} minutes", minutes=minutes)
-    return Text("About {hours} hours", hours=f"{minutes / 60.0:.1f}")
+    return Text("About {hours} hours", hours=Figure(minutes / 60.0, ".1f"))
 
 
 def estimate(world_dir: str, saved: Optional[Dict[str, Any]] = None

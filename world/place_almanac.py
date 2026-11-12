@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
-from .ui_text import Joined, Text, messages, say
+from .ui_text import Figure, Joined, Text, messages, say
 
 SCHEMA_VERSION = 1
 STEPS = ("month", "week")
@@ -418,8 +418,8 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
     light = book["daylight"]
     figure.text(0.1, 0.865, say(Text("Daylight from {short} to {long} hours · dashed lines are "
                                      "the equinoxes and solstices",
-                                     short=f"{light['shortest_hours']:.1f}",
-                                     long=f"{light['longest_hours']:.1f}"), language),
+                                     short=Figure(light['shortest_hours'], ".1f"),
+                                     long=Figure(light['longest_hours'], ".1f")), language),
                 fontsize=8, color="#555555")
     figure.text(0.1, 0.04, say(Text("Pale: the sun is up. Dots at the top: new and full moons. "
                                     "Stars at the foot: eclipses seen from here."), language),

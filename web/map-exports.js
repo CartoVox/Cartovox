@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function mapExportsModule() {
     'use strict';
+    // A figure as the reader's language writes it (web/formatting.js): an
+    // English interface keeps en-US's own "2,000".
+    const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -179,7 +183,7 @@
       if (hexPx < minimum) {
         reason = `Each hex would be ${hexPx} px across, too small to paint; choose a larger picture, larger hexes or a smaller region (at least ${minimum} px a hex).`;
       } else if (width * height > HEX_MAP_MAX_PIXELS) {
-        reason = `That picture is ${width.toLocaleString('en-US')} × ${height.toLocaleString('en-US')} px, more than ${HEX_MAP_MAX_PIXELS / 1000000} million pixels; choose a smaller one.`;
+        reason = `That picture is ${localeNumber(width)} × ${localeNumber(height)} px, more than ${HEX_MAP_MAX_PIXELS / 1000000} million pixels; choose a smaller one.`;
       }
       return { hex_px: hexPx, width, height, margin, ok: !reason, reason };
     }
@@ -1467,11 +1471,11 @@
         const body = plan.hollow ? `hollow with a ${plan.wall_mm} mm wall` : 'solid';
         const pieces = plan.halves ? ', in two halves with a joiner' : '';
         const peak = plan.peak_m
-          ? `the highest peak (${Math.round(plan.peak_m).toLocaleString('en-US')} m) rises ${mm(plan.peak_mm)} mm`
+          ? `the highest peak (${localeNumber(Math.round(plan.peak_m))} m) rises ${mm(plan.peak_mm)} mm`
           : `an Everest-high peak rises ${mm(plan.peak_mm)} mm`;
         const sea = plan.floor_mm ? `; the deepest sea floor sinks ${mm(plan.floor_mm)} mm` : ' from a smooth sea';
         const size = plan.triangles
-          ? ` · about ${(Math.round(plan.triangles / 1000) * 1000).toLocaleString('en-US')} triangles · `
+          ? ` · about ${localeNumber((Math.round(plan.triangles / 1000) * 1000))} triangles · `
             + formatBytes(plan.bytes)
           : '';
         return `A ${plan.diameter_mm} mm globe, ${body}${pieces}${size}. `
@@ -1498,12 +1502,12 @@
           summary.textContent = plan.error
             ? plan.error
             : !plan.within_limit
-              ? t('{triangles} triangles is more than a printer file may hold here. Choose a lower detail.', { triangles: plan.triangles.toLocaleString('en-US') })
+              ? t('{triangles} triangles is more than a printer file may hold here. Choose a lower detail.', { triangles: localeNumber(plan.triangles) })
               : t('About {size} mm', { size: plan.size_mm.join(' × ') })
                 + (plan.samples ? ' · ' + t('{samples} samples · {triangles} triangles · {bytes}', {
-                  samples: plan.samples.join(' × '), triangles: plan.triangles.toLocaleString('en-US'), bytes: formatBytes(plan.bytes) }) : '')
+                  samples: plan.samples.join(' × '), triangles: localeNumber(plan.triangles), bytes: formatBytes(plan.bytes) }) : '')
                 + '.'
-                + (plan.exaggeration ? ' ' + t('Heights exaggerated about {times}×.', { times: plan.exaggeration.toLocaleString('en-US') }) : '');
+                + (plan.exaggeration ? ' ' + t('Heights exaggerated about {times}×.', { times: localeNumber(plan.exaggeration) }) : '');
           summary.classList?.toggle('is-error', !ok);
         }
         if (button) {
@@ -1552,7 +1556,7 @@
             () => openExternal(`/api/worlds/${worldId}/export/${kind}?print=solid&${query}`, '_blank'));
           announce('completed', 'Printable terrain requested',
             plan.exaggeration
-              ? t('A closed solid of about {size} mm, heights exaggerated about {times}×.', { size: plan.size_mm.join(' × '), times: plan.exaggeration.toLocaleString('en-US') })
+              ? t('A closed solid of about {size} mm, heights exaggerated about {times}×.', { size: plan.size_mm.join(' × '), times: localeNumber(plan.exaggeration) })
               : t('A closed solid of about {size} mm.', { size: plan.size_mm.join(' × ') }));
         }
         closePrintSetup();
@@ -1651,13 +1655,13 @@
             ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.`
             : 'the whole world.';
           let text = plan.error ? plan.error
-            : `${plan.hexes.toLocaleString('en-US')} hexes, ${plan.columns} × ${plan.rows}, over `
+            : `${localeNumber(plan.hexes)} hexes, ${plan.columns} × ${plan.rows}, over `
               + regionText
-              + (plan.within_limit ? '' : ` Over the ${MAX_HEXES.toLocaleString('en-US')} limit: use larger hexes or zoom in.`)
+              + (plan.within_limit ? '' : ` Over the ${localeNumber(MAX_HEXES)} limit: use larger hexes or zoom in.`)
               + (plan.within_limit && node('hexcrawl-region')?.value === 'view' && !region ? ' Zoom in for a smaller region.' : '');
           if (picture && plan.within_limit) {
             text += picture.ok
-              ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's ${grid === 'square' ? 'square grid' : 'hex grid'} to ${picture.hex_px} px (${grid === 'square' ? 'squares' : grid === 'flat' ? 'flat-top, odd columns shifted south' : 'pointy-top, odd rows shifted east'}).`
+              ? ` Picture ${localeNumber(picture.width)} × ${localeNumber(picture.height)} px; set a VTT's ${grid === 'square' ? 'square grid' : 'hex grid'} to ${picture.hex_px} px (${grid === 'square' ? 'squares' : grid === 'flat' ? 'flat-top, odd columns shifted south' : 'pointy-top, odd rows shifted east'}).`
               : ` ${picture.reason}`;
           }
           if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && !reference) {
@@ -1867,11 +1871,11 @@
           exportWork('the hex map', () => openExternal(url, '_blank'));
           announce('completed', 'Hex map requested',
             t('{hexes} hexes painted as a {width} × {height} px picture, each hex {size} px across.', {
-              hexes: plan.hexes.toLocaleString('en-US'), width: picture.width.toLocaleString('en-US'),
-              height: picture.height.toLocaleString('en-US'), size: picture.hex_px }));
+              hexes: localeNumber(plan.hexes), width: localeNumber(picture.width),
+              height: localeNumber(picture.height), size: picture.hex_px }));
         } else {
           exportWork('the hexcrawl sheet', () => openExternal(url, '_blank'));
-          announce('completed', 'Hexcrawl requested', t('{hexes} hexes as a table, a hex map and a note on how they were read.', { hexes: plan.hexes.toLocaleString('en-US') }));
+          announce('completed', 'Hexcrawl requested', t('{hexes} hexes as a table, a hex map and a note on how they were read.', { hexes: localeNumber(plan.hexes) }));
         }
         closeHexSetup();
         return true;
@@ -2270,7 +2274,7 @@
             : t('This world has no illustrated plates to bind');
         const summary = node('atlas-pdf-plan-summary');
         const contents = { pages: plan.pages, plates: plan.plates,
-          places: Number(plan.gazetteer?.entries).toLocaleString('en-US') };
+          places: localeNumber(Number(plan.gazetteer?.entries)) };
         if (summary) summary.textContent = hasPlates
           ? (plan.gazetteer?.pages
             ? (plan.plates === 1

@@ -24,7 +24,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence
 
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 
 SCHEMA_VERSION = 1
@@ -519,7 +519,7 @@ def _duration(seconds: float) -> str:
     minutes = seconds / 60.0
     if minutes < 60:
         return Text("{count} min", count=_half_up(minutes))
-    return Text("{count} hr", count=f"{_half_up(minutes / 6.0) / 10:.1f}")
+    return Text("{count} hr", count=Figure(_half_up(minutes / 6.0) / 10, ".1f"))
 
 
 def _range_text(values: Sequence[int], formatter) -> str:

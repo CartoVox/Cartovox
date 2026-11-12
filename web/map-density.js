@@ -13,6 +13,10 @@
   if (root) root.AtlasMapDensity = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
 
   const AUTO_DOWNSHIFT_RATIO = 0.9;
 
@@ -97,7 +101,7 @@
       parts.push('simulation grid unavailable');
     }
     if (Number.isFinite(distancePerCell) && distancePerCell > 0) {
-      parts.push(`~${distancePerCell.toLocaleString('en-US', {
+      parts.push(`~${localeNumber(distancePerCell, {
         maximumFractionDigits: 1,
       })} ${distanceUnit}/cell`);
     }

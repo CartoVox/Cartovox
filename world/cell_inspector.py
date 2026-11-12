@@ -35,7 +35,7 @@ from .tectonics import BOUNDARY_NAMES
 from .hydrology import (
     CHANNEL_BED_IDS, CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES,
 )
-from .ui_text import Joined, Text
+from .ui_text import Figure, Joined, Text
 
 
 def _named(name: Any) -> Any:
@@ -46,7 +46,7 @@ def _named(name: Any) -> Any:
 
 def _away(km: float) -> Text:
     """"12 km away", the last piece of a nearby feature's detail."""
-    return Text("{distance} km away", distance=f"{km:,.0f}")
+    return Text("{distance} km away", distance=Figure(km, ",.0f"))
 
 
 def _detail(*parts: Any) -> Joined:
@@ -118,8 +118,8 @@ def _surface_detail(elevation, land) -> str:
     """A cell's height as its surface card reads it: land below the datum
     is below sea level, not a negative elevation."""
     if land and elevation is not None and elevation < 0:
-        return Text("{depth} m below sea level", depth=f"{-elevation:,.0f}")
-    return Text("{height} m elevation", height=f"{elevation:z,.0f}")
+        return Text("{depth} m below sea level", depth=Figure(-elevation, ",.0f"))
+    return Text("{height} m elevation", height=Figure(elevation, "z,.0f"))
 
 
 def _feature_actions(capability: str) -> list[str]:
@@ -451,7 +451,7 @@ def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
     # source is one message per kind of water, worded for "from" (or "on",
     # for a flood) in each language, with the river's or place's name in it.
     away = ("" if found["distance_km"] < 1.0
-            else Text(", {distance} km away", distance=f"{found['distance_km']:,.0f}"))
+            else Text(", {distance} km away", distance=Figure(found['distance_km'], ",.0f")))
     river = (_named_river(world_dir, summary, cell[0], cell[1], shape[1])
              if kind != "oasis" and bool(fields["is_river"][cell]) else None)
     river_name = Text("the {river}", river=_bare_river_name(river['name'])) if river else None
@@ -1427,7 +1427,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "type": "island" if is_island else ("land" if land else "water"),
             "name": Text("Island") if is_island else (
                 Text("Land surface") if land else Text("Sea floor")),
-            "detail": ((Text("{area} km² connected landmass", area=f"{landmass_km2:,.0f}")
+            "detail": ((Text("{area} km² connected landmass", area=Figure(landmass_km2, ",.0f"))
                         if is_island else _surface_detail(
                             _round(_cell(data, 'elevation', row, col, shape), 0), land))),
             "anchor": anchor,

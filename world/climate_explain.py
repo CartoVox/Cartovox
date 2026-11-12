@@ -56,7 +56,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 SCHEMA_VERSION = 1
 
@@ -638,12 +638,12 @@ def levers(prepared: Mapping[str, Any], upwind: Mapping[str, Any], row: int,
                 "Lower the high ground upwind, to the {direction}: the air crosses ground {height} m "
                 "higher than here and drops its rain there. By this world's own fit that range "
                 "takes about {rain} mm a year from this place.",
-                direction=towards, height=f"{barrier:.0f}", rain=f"{-shadow * barrier:.0f}"))
+                direction=towards, height=Figure(barrier, ".0f"), rain=Figure(-shadow * barrier, ".0f")))
         elif shadow < 0.0:
             add("drier", "sculpt", Text(
                 "Raise a range upwind, to the {direction}: by this world's own fit every {step} m of "
                 "high ground the air must cross takes about {rain} mm a year from this place.",
-                direction=towards, step=f"{LEVER_STEP_M:.0f}", rain=f"{-shadow * LEVER_STEP_M:.0f}"))
+                direction=towards, step=Figure(LEVER_STEP_M, ".0f"), rain=Figure(-shadow * LEVER_STEP_M, ".0f")))
         share = float(upwind.get("ocean_fetch_share") or 0.0)
         if share < 0.05:
             add("wetter", "sculpt", Text(
@@ -654,26 +654,26 @@ def levers(prepared: Mapping[str, Any], upwind: Mapping[str, Any], row: int,
             add("wetter", "sculpt", Text(
                 "Bring water closer upwind: only {percent}% of the air's way here, from the "
                 "{direction}, crosses sea. A gulf, inland sea or large lake there would feed it rain.",
-                percent=f"{share * 100.0:.0f}", direction=towards))
+                percent=Figure(share * 100.0, ".0f"), direction=towards))
         else:
             add("drier", "sculpt", Text(
                 "Put land between this place and the sea upwind: {percent}% of the air's way here, "
                 "from the {direction}, crosses water and arrives carrying rain.",
-                percent=f"{share * 100.0:.0f}", direction=towards))
+                percent=Figure(share * 100.0, ".0f"), direction=towards))
         lift = float(rain.get("orographic lift") or 0.0)
         if lift > 0.0:
             add("wetter", "sculpt", Text(
                 "Raise the ground the air climbs on its way here: by this world's own fit every {step} m "
                 "of climb wrings about {rain} mm a year more out of it.",
-                step=f"{LEVER_STEP_M:.0f}", rain=f"{lift * LEVER_STEP_M:.0f}"))
+                step=Figure(LEVER_STEP_M, ".0f"), rain=Figure(lift * LEVER_STEP_M, ".0f")))
     cooling = lapse * LEVER_STEP_M / 1000.0
     add("colder", "sculpt", Text(
         "Raise this ground: every {step} m higher is about {degrees} C colder, this world's lapse rate.",
-        step=f"{LEVER_STEP_M:.0f}", degrees=f"{cooling:.1f}"))
+        step=Figure(LEVER_STEP_M, ".0f"), degrees=Figure(cooling, ".1f")))
     if elevation_m >= LEVER_STEP_M:
         add("warmer", "sculpt", Text(
             "Lower this ground: it stands {height} m up, and every {step} m lower is about {degrees} C warmer.",
-            height=f"{elevation_m:.0f}", step=f"{LEVER_STEP_M:.0f}", degrees=f"{cooling:.1f}"))
+            height=Figure(elevation_m, ".0f"), step=Figure(LEVER_STEP_M, ".0f"), degrees=Figure(cooling, ".1f")))
     add("wetter", "climate", Text(
         "Raise the planet's rainfall in the Climate panel: every place gets wetter in proportion, "
         "and the terrain stays as it is."))
@@ -756,7 +756,7 @@ def build_model(world_dir: str) -> Dict[str, Any]:
         fitted["fixed"] = {"elevation": -lapse / 1000.0}
         fitted["fixed_note"] = Text(
             "Elevation is not fitted: the simulation applied "
-            "{lapse} C per km and that is what is charged here.", lapse=f"{lapse:.1f}")
+            "{lapse} C per km and that is what is charged here.", lapse=Figure(lapse, ".1f"))
         models["temperature"] = fitted
 
     if "precip_annual" in fields and upwind:

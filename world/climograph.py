@@ -35,7 +35,7 @@ import io
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .ui_text import Joined, Text, messages, say
+from .ui_text import Figure, Joined, Text, messages, say
 
 SCHEMA_VERSION = 1
 #: Days averaged inside each month.
@@ -73,13 +73,13 @@ def month_spans(year_days: float, calendar: Mapping[str, Any]) -> Dict[str, Any]
     length = float(year_days) / count
     if lunar:
         note = Text("The year cut into {count} equal months of {days} days, as many as its "
-                    "moon's months nearly fill it.", count=count, days=f"{length:.1f}")
+                    "moon's months nearly fill it.", count=count, days=Figure(length, ".1f"))
     elif month:
         note = Text("The year cut into twelve equal parts of {days} days: its moon makes too few "
-                    "or too many months for a chart.", days=f"{length:.1f}")
+                    "or too many months for a chart.", days=Figure(length, ".1f"))
     else:
         note = Text("The year cut into twelve equal parts of {days} days: this world has no "
-                    "moon to keep months by.", days=f"{length:.1f}")
+                    "moon to keep months by.", days=Figure(length, ".1f"))
     return {"count": count, "days": length, "lunar": lunar, "note": note}
 
 

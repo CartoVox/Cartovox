@@ -134,3 +134,45 @@ def test_paper_is_letter_only_where_the_interface_region_is_the_us():
     sizes = _run("console.log(JSON.stringify(['en-US','en-GB','en','de-DE','fr-CA','es-MX']"
                  ".map(locale => f.paperSize(locale))))")
     assert sizes == ['letter', 'a4', 'a4', 'a4', 'a4', 'a4']
+
+
+def test_figures_take_the_interface_languages_decimal_mark_and_english_is_unchanged():
+    # A German reader writes 13,3 km; the groups stay the house no-break
+    # space in every language. English is what it always was.
+    result = _run("""
+      globalThis.AtlasFormatting=f;
+      const shown={};
+      for (const lang of ['en','de','fr','es','pt','pl']) {
+        globalThis.__atlasInterfaceLanguage={language:()=>lang};
+        shown[lang]=[f.number(141.19,{maximumFractionDigits:2}),f.fixed(13.3,1,' km'),f.rounded(12345.5,1),
+          f.fixed(-.004,2),f.rounded(-.04,1,' m'),f.localeString(2000),
+          f.localeString(-0.3,{maximumFractionDigits:0,signDisplay:'negative'}),
+          u.format('distance-km',2000),u.format('temperature-delta-c',-.2,{sign:true,digits:0}),f.bytes(2.5e9)];
+      }
+      console.log(JSON.stringify(shown));
+    """)
+    assert result['en'] == ['141.19', '13.3 km', '12\u00a0345.5', '0.00', '0 m', '2,000', '0',
+                            '2\u00a0000 km', '0 °C', '2.5 GB']
+    for language in ('de', 'fr', 'es', 'pt', 'pl'):
+        assert result[language] == ['141,19', '13,3 km', '12\u00a0345,5', '0,00', '0 m', '2\u00a0000', '0',
+                                    '2\u00a0000 km', '0 °C', '2,5 GB'], language
+
+
+def test_a_figure_the_server_sent_is_written_in_the_readers_figures():
+    result = _run("""
+      globalThis.AtlasFormatting=f;
+      const il=require('./web/interface-language.js');
+      const figure={number:12345.7,digits:1,grouping:true,text:'12,345.7'};
+      const shown={};
+      for (const lang of ['en','de','fr']) {
+        globalThis.__atlasInterfaceLanguage={language:()=>lang,t:(key,values)=>il.message({},key,values)};
+        shown[lang]=[il.say(figure),il.say({key:'{distance} km away',values:{distance:figure}}),
+          il.say(0.25),il.say(1200)];
+      }
+      delete globalThis.__atlasInterfaceLanguage;
+      shown.none=[il.say(figure),il.say(0.25)];
+      console.log(JSON.stringify(shown));
+    """)
+    assert result['en'] == ['12,345.7', '12,345.7 km away', '0.25', '1200']
+    assert result['de'] == result['fr'] == ['12\u00a0345,7', '12\u00a0345,7 km away', '0,25', '1200']
+    assert result['none'] == ['12,345.7', '0.25']

@@ -23,7 +23,7 @@ import os
 import random
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from .ui_text import Text
+from .ui_text import Figure, Text
 
 #: Size words by reference residents, smallest first.
 SIZES = ((100, "hamlet"), (1000, "village"), (5000, "small town"), (15000, "town"),
@@ -196,7 +196,7 @@ def _services(world_dir: str, place_id: str):
     # its English is what the downloaded sheet and every test read.
     def per(count: int, more: str = "", **values) -> Text:
         key = "one to about {count} people" + more
-        return Text(key, count=f"{count:,}", **values)
+        return Text(key, count=Figure(count, ","), **values)
 
     line("inns", inns, Text("inns and taverns"),
          per(PEOPLE_PER_INN, ", and more for the travellers a market, a harbour or a court brings"
@@ -230,7 +230,7 @@ def _services(world_dir: str, place_id: str):
             guilds.append({"good": good, "good_label": label(good), "trade": trade, "name": f"Guild of {guild}"})
         guilds = guilds[:MAX_GUILDS]
     line("guilds", len(guilds), Text("guilds"),
-         Text("a town of {count} or more people has a guild for each good it makes", count=f"{GUILD_FROM:,}"),
+         Text("a town of {count} or more people has a guild for each good it makes", count=Figure(GUILD_FROM, ",")),
          one=Text("a guild"),
          names=[row["name"] for row in guilds])
     if capital:

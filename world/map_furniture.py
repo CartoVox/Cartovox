@@ -28,7 +28,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 from PIL import Image, ImageChops, ImageColor, ImageDraw
 
-from .ui_text import Text, say
+from .ui_text import Figure, Text, say
 
 #: The designs each piece of furniture offers, the first being the default.
 DESIGNS: Dict[str, Tuple[str, ...]] = {
@@ -573,7 +573,7 @@ def km_per_pixel(plan: Mapping[str, Any], radius_km: float, latitude: Optional[f
 def latitude_words(latitude: float) -> Any:
     if abs(latitude) < .5:
         return Text("the equator")
-    return Text("{degrees}°{hemisphere}", degrees=f"{abs(latitude):.0f}",
+    return Text("{degrees}°{hemisphere}", degrees=Figure(abs(latitude), ".0f"),
                 hemisphere=Text("N" if latitude > 0 else "S"))
 
 

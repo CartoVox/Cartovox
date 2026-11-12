@@ -25,7 +25,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
 import numpy as np
 
-from .ui_text import Text, say
+from .ui_text import Figure, Text, say
 
 MAX_POINTS = 400
 MAX_SAMPLES = 2000
@@ -423,8 +423,8 @@ def chart(reading: Mapping[str, Any], *, fmt: str = "svg", exaggeration: Any = N
     figure.text(0.07, 0.94, plain(heading), fontsize=13, color=INK, weight="bold")
     line = say(Text("{length} km · up {ascent} m · down {descent} m · {rivers} rivers crossed · "
                     "vertical exaggeration ×{scale}",
-                    length=f"{length:,.0f}", ascent=f"{summary.get('ascent_m', 0):,.0f}",
-                    descent=f"{summary.get('descent_m', 0):,.0f}",
+                    length=Figure(length, ",.0f"), ascent=Figure(summary.get('ascent_m', 0), ",.0f"),
+                    descent=Figure(summary.get('descent_m', 0), ",.0f"),
                     rivers=summary.get("rivers_crossed", 0), scale=f"{scale:,.3g}"), language)
     figure.text(0.07, 0.905, plain(line), fontsize=8, color="#555555")
 

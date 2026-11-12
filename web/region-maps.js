@@ -21,6 +21,10 @@
   if (root) root.AtlasRegionMaps = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionMapsModule() {
   'use strict';
+  // A figure as the reader's language writes it (web/formatting.js): an
+  // English interface keeps en-US's own "2,000".
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => Number(number).toLocaleString('en-US', given)))(value, options);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
@@ -56,7 +60,7 @@
   }
 
   function grouped(value, digits = 0) {
-    return Number(value || 0).toLocaleString('en-US', {
+    return localeNumber(Number(value || 0), {
       minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative',
     });
   }

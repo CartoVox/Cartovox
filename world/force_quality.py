@@ -43,7 +43,7 @@ import statistics
 from typing import Any, Dict, List, Mapping, Optional
 
 from .manifest import read_json
-from .ui_text import Joined, Text, messages
+from .ui_text import Figure, Joined, Text, messages
 
 LADDER = ("raw", "regular", "veteran", "elite")
 LABELS = {"raw": "Raw levies", "regular": "Regulars", "veteran": "Veterans", "elite": "Elite"}
@@ -94,7 +94,7 @@ def kind_of(row: Mapping[str, Any], lore: Mapping[str, Any]) -> Dict[str, Any]:
     if isinstance(budget, (int, float)) and budget > 0 and men > budget:
         return {"type": "levy", "quality": "raw",
                 "reason": Text("a levy: {men} men, more than its realm's whole standing budget of {budget}",
-                               men=f"{men:,}", budget=f"{int(budget):,}")}
+                               men=Figure(men, ","), budget=Figure(int(budget), ","))}
     if words & set(GUARD_WORDS):
         armies = sum(_total(other) for other in lore.get("regiments") or []
                      if isinstance(other, Mapping) and other.get("kind") == "army"
