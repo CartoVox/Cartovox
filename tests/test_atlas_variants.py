@@ -205,6 +205,8 @@ def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_
         # In-plate stage progress is a closure the loop makes per plate; the
         # rest of the call is what this test pins.
         assert callable(kwargs.pop("progress"))
+        # So is the hook that keeps the sheet's memory plan for the record.
+        assert callable(kwargs.pop("memory_report"))
         calls.append({"path": output.name, **kwargs})
         deferred_atlas.atlas.PLATE_AUDITS[str(output)] = {
             "label_mode": kwargs["label_mode"]}
