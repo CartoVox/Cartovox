@@ -1055,6 +1055,9 @@ This note grows as the work lands.
   now stands above the map key and scale instead of running under them.
 - On a phone, reopening the Sculptor with an edit pending shows the chosen
   tool whole in its palette instead of slightly cut off at the bottom.
+- If two of your edits ever end up saved under the same name, the review now
+  says so in plain words in your language, instead of an English technical
+  message.
 
 ## Render Studio
 
@@ -1925,6 +1928,9 @@ This note grows as the work lands.
 - A wide basin on the sharpened World map now fills to the same level on
   both sides of an invisible join, so its lake, rivers and valleys no longer
   step there.
+- After an edit rebuilds the continent or region map you are looking at, the
+  build dock no longer offers "Continent map ready · Open the map" for the
+  map already on screen.
 
 ## Writing, lore and history
 
@@ -3069,6 +3075,38 @@ This note grows as the work lands.
 - The city builder marks the size button matching the population (a fresh
   blank city shows Market town chosen), and exporting a city as a 3D model
   or GeoJSON no longer says it is "drawn in the Plan style".
+- Draw on the tabletop: the new Draw tool is a pen in any colour for
+  sketching an ambush, a route or a quick room, and Erase drawing takes away
+  the stroke you click (Turns & dice erases them all). Drawings stay with
+  the table and show on the player window and the players' picture, though
+  only where the players have explored.
+- Pointer: click a place with the tabletop's Pointer and a ring marked "Game
+  master" shows it on the player window for a few seconds. Nothing on the
+  table is changed.
+- Pin a note on the tabletop map: give it a title and what it says, and keep
+  it to yourself until the players find it. Tick Show to the players and it
+  opens as a card on the player window, and its pin stays on their map to
+  read again.
+- A token can let the players see its health bar (green, amber when
+  bloodied, red when down), worked out from its share of its maximum hit
+  points. The players never see the numbers. Tick Players see its health bar
+  under the token's Combat stats.
+- During a fight the player window now lists the turn order of the tokens
+  the players can see, with whoever is acting marked. A group appears once
+  ("Goblin ×4"), defeated tokens are struck through, and initiative numbers
+  are not shown.
+- Session recap: the tabletop keeps a record of what happens at the table:
+  turns and rounds, harm and healing, temporary hit points, conditions, who
+  was defeated or got back up, tokens coming into view, doors, reveals,
+  areas placed and notes shown. Download the session recap (beside the
+  session notes) saves it as a Markdown page with your dice rolls in order,
+  a table of the harm and healing each token took, and your session notes.
+  Start a new recap clears it for the next session.
+- The Area tool can mark what an area is: type or pick difficult terrain,
+  fire, darkness, fog, web, ice, spikes, deep water, a trap or any words you
+  like. The mark is written on the area for you and the players, shows in
+  Turns & dice and the session recap, and goes into the Foundry export with
+  the area.
 
 ## The living world
 
@@ -3306,6 +3344,26 @@ This note grows as the work lands.
   and the rest) stay crisp when zoomed in: the part on screen is drawn again
   in the style at your screen's resolution, with the map's names lettered
   over it.
+- A world's map appears sooner when you open it from the Library: about
+  twice as fast for a Full world the first time in a session (about 5
+  seconds instead of 11 on the test machine) and in well under a second and
+  a half afterwards. The map's picture is now fetched first, and the World
+  panel, places and Campaign tab fill in after it.
+- Clicking a place on the World map shows the cell inspector about four
+  times sooner: the app no longer redraws every road across the whole map to
+  find the ones near the click, and reads the world's summary once instead
+  of on every click. Compendium pages for realms and towns open faster for
+  the same reason.
+- Render Studio opens several seconds sooner the first time in a session: it
+  no longer paints every painting stamp before it can show anything. The
+  stamps are drawn in your map's look the first time you paint one, as
+  before.
+- Render Studio's preview and its sheet summary come back in about a third
+  to a half of the time: the sheet's files and the map's names and roads are
+  read once per preview instead of twice, and opening Render Studio asks for
+  the summary once instead of twice.
+- Opening a world spends less time preparing the Campaign tab's starter
+  campaigns.
 
 ## Saving, updating and the Library
 
