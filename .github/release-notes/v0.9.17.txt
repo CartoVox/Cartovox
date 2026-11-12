@@ -2189,6 +2189,14 @@ This note grows as the work lands.
   "Map document & saved versions" no longer have their arrow printed over
   the first letter, and the Weather panel's title fits on one line, with
   Enlarge moved down beside Sky & planet.
+- On a disc world's map, and on continent and region maps, Export opens one
+  panel at a time: choosing Large map puts the atlas plates away (it used to
+  leave the two standing on top of each other), and Large map, Atlas plates
+  and the map's Render Studio sheet always replace each other. Chosen while
+  Map layers is open, Large map or Atlas plates now puts Map layers away and
+  opens on top, where before it opened hidden behind the drawer and seemed
+  not to open at all; the World map's own Export › Large map does the same.
+  Esc puts the atlas plates away before it leaves a continent or region map.
 
 ## Writing, lore and history
 
