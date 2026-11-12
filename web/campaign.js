@@ -1522,15 +1522,17 @@ function starterCard(row) {
   const bound = row.destination ? `<li>${escapeHtml(t('Bound for {place}', { place: row.destination.name }))}</li>` : '';
   const hooks = (row.hooks || []).length
     ? `<li>${escapeHtml(t('Hooks: {hooks}', { hooks: row.hooks.join(' · ') }))}</li>` : '';
-  return `<article class="campaign-starter" data-campaign-starter-card="${escapeHtml(row.id)}">
-    <strong>${escapeHtml(t(title))}</strong>
+  // Five buttons read "Start this campaign"; each is described by its card's title.
+  const titleId = `campaign-starter-${escapeHtml(row.id)}-title`;
+  return `<article class="campaign-starter" data-campaign-starter-card="${escapeHtml(row.id)}" aria-labelledby="${titleId}">
+    <strong id="${titleId}">${escapeHtml(t(title))}</strong>
     <p>${escapeHtml(t(blurb))}</p>
     <ul>
       <li>${escapeHtml(where)}</li>${bound}
       <li>${escapeHtml(when)}</li>${hooks}
       <li>${escapeHtml(t('A party token, the first session’s strong start and {count} secrets', { count: row.secrets }))}</li>
     </ul>
-    <button type="button" class="btn btn-ghost btn-sm" data-campaign-starter="${escapeHtml(row.id)}">${escapeHtml(t('Start this campaign'))}</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-campaign-starter="${escapeHtml(row.id)}" aria-describedby="${titleId}">${escapeHtml(t('Start this campaign'))}</button>
   </article>`;
 }
 
@@ -1574,6 +1576,8 @@ async function campaignStarterAction(event) {
       { busy: { control: button, working: t('Creating…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     setCampaignStatus(t('Campaign “{name}” started at {town}.', { name, town: row.start.name }));
+    // The starters went with the empty state; the focus goes to the new campaign's choice.
+    if (!button.isConnected) document.getElementById('campaign-select')?.focus?.();
   } catch (error) {
     // A world rebuilt since the starters were read: read them again.
     if (error.status === 409) loadCampaignStarters(true);

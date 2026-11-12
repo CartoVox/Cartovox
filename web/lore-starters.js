@@ -51,7 +51,28 @@
       }
       return node;
     };
-    const redraw = () => context.render?.();
+    // The catalog redraws the whole page, which drops the focus. A control
+    // is remembered by its id or data-lore-starter-* mark and found again
+    // after the redraw; `focus` names where to go instead.
+    const OPENERS = { sets: '#lore-catalog-template', several: '#lore-catalog-several' };
+    const ITEM_MARKS = ['id', 'data-lore-starter-make', 'data-lore-starter-set', 'data-lore-starter-item', 'data-lore-starter-back'];
+    function remember(node) {
+      if (!node?.closest?.('#lore-starters, .lore-catalog-bar')) return null;
+      return ITEM_MARKS.map(name => [name, node.getAttribute?.(name)]).find(([, value]) => value !== null && value !== undefined) || null;
+    }
+    function find(mark) {
+      if (!mark) return null;
+      const [name, value] = mark;
+      return [...(doc.querySelectorAll?.(`[${name}]`) || [])].find(node => node.getAttribute(name) === value) || null;
+    }
+    function redraw(focus = '', from = remember(doc.activeElement)) {
+      context.render?.();
+      const target = (focus && doc.querySelector?.(focus)) || find(from);
+      if (target && !target.disabled && doc.activeElement !== target) target.focus?.({ preventScroll: true });
+    }
+    // Pages made are said in a notice as well, as the catalog's own saves
+    // are: the status line is drawn afresh with the page, too late to be heard.
+    const announce = text => context.announce?.('completed', text, '');
 
     async function api(body, worldId) {
       const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/lore-import`, {
@@ -66,18 +87,22 @@
       return data;
     }
 
+    // task answers where the focus goes once it is done ('' for back to
+    // the control that started it).
     async function run(task) {
       if (busy) return;
       const worldId = state.activeWorldId;
+      const from = remember(doc.activeElement);
+      let focus = '';
       busy = true;
-      redraw();
+      redraw('', from);
       try {
-        await task(worldId);
+        focus = await task(worldId) || '';
       } catch (error) {
         if (state.activeWorldId === worldId) message = error.message;
       } finally {
         busy = false;
-        if (state.activeWorldId === worldId) redraw();
+        if (state.activeWorldId === worldId) redraw(focus, from);
       }
     }
 
@@ -95,6 +120,7 @@
         const there = data.items.filter(row => row.exists).length;
         message = there ? t('{count} of these are already in your Compendium and stay as they are.', { count: there })
           : t('Nothing is made until you press Make.');
+        return '[data-lore-starter-item]:not(:disabled), [data-lore-starter-make]';
       });
     }
 
@@ -103,6 +129,7 @@
       if (!pages.length) return null;
       const body = { ...ask, action: ask.action.replace('preview', 'make'), token: plan.token,
                      selected: pages.map(row => row.key) };
+      const made = mode || 'sets';
       return run(async worldId => {
         try {
           const result = await api(body, worldId);
@@ -113,6 +140,8 @@
             ? t('{count} pages made. Kept your own pages of the same name: {names}.', { count: result.made, names: result.kept.join(', ') })
             : t('{count} pages made. They are yours to change, rename or delete.', { count: result.made });
           context.made?.(result);
+          announce(message);
+          return OPENERS[made] || '';
         } catch (error) {
           if (error.status !== 409) throw error;
           // The world or the vault moved on since the preview: show it again.
@@ -120,6 +149,7 @@
           if (state.activeWorldId !== worldId) return;
           adopt(data, ask);
           message = error.message;
+          return '[data-lore-starter-item]:not(:disabled), [data-lore-starter-make]';
         }
       });
     }
@@ -129,7 +159,8 @@
       mode = mode === next && !plan ? '' : next;
       plan = null;
       message = '';
-      redraw();
+      // Into the panel just opened, or back to its button when it folds.
+      redraw(mode === 'several' ? '#lore-several-names' : mode ? '[data-lore-starter-set]' : OPENERS[next]);
     }
 
     function previewList(box) {
@@ -157,9 +188,13 @@
                                                                            'data-lore-starter-make': '' });
       makeButton.disabled = busy || !count;
       makeButton.addEventListener('click', make);
-      const back = el('button', t('Back'), { type: 'button', class: 'btn btn-ghost btn-sm' });
+      const back = el('button', t('Back'), { type: 'button', class: 'btn btn-ghost btn-sm', 'data-lore-starter-back': '' });
       back.disabled = busy;
-      back.addEventListener('click', () => { plan = null; message = ''; redraw(); });
+      back.addEventListener('click', () => {
+        plan = null;
+        message = '';
+        redraw(mode === 'several' ? '#lore-several-preview' : '[data-lore-starter-set]');
+      });
       const row = el('div', null, { class: 'btn-row' });
       row.append(makeButton, back);
       box.append(list, row);
@@ -224,7 +259,13 @@
       if (mode) {
         const close = el('button', '×', { type: 'button', class: 'icon-btn lore-starters-close', 'data-panel-close': '',
                                           'aria-label': showing === 'several' ? t('Close Add several') : t('Close Start from a template') });
-        close.addEventListener('click', () => { mode = ''; plan = null; message = ''; redraw(); });
+        close.addEventListener('click', () => {
+          const opener = OPENERS[mode];
+          mode = '';
+          plan = null;
+          message = '';
+          redraw(opener);
+        });
         box.prepend(close);
       }
       return box;

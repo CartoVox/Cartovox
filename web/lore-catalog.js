@@ -245,7 +245,7 @@
     let message = '';
     // Start from a template and Add several (web/lore-starters.js).
     const starters = globalThis.AtlasLoreStarters?.create({ document: doc, state, fetch: request,
-      render: () => render(),
+      render: () => render(), announce,
       made: () => { context.importChanged?.(); invalidate(); } }) || null;
 
     function host() {
@@ -548,7 +548,12 @@
     /* The page is drawn again when the catalog arrives, which a refresh of
        the saved world starts while the author may be writing a new entry. */
     function render() {
+      // A button with an id (Start from a template, Add several) keeps the
+      // focus through the redraw as a box being typed in does.
+      const held = doc.activeElement;
+      const id = held?.id && held.closest?.('.lore-catalog') ? held.id : '';
       Helpers.keepTyping(doc, draw);
+      if (id && !held.isConnected) doc.getElementById?.(id)?.focus?.({ preventScroll: true });
     }
 
     function needleOf() {
