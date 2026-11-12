@@ -1032,9 +1032,22 @@ def test_compendium_pages_of_realms_away_from_the_edit_are_as_they_were(worlds):
         if not reached and np.array_equal(realm["saved"] == index, realm["local"] == index):
             kept.append(page.name)
     assert kept
+    # A realm's share of the world's land is a whole-world figure: an edit
+    # that adds a lake anywhere can move it across a rounding edge (3.7% to
+    # 3.8%) though the realm's own cells are untouched. Everything else on
+    # the page is as it was.
+    share = re.compile(r"(\d+(?:\.\d+)?)%")
     for name in kept:
-        after = worlds.local / "codex" / "_generated" / "realms" / name
-        assert after.read_bytes() == (saved_pages / name).read_bytes(), name
+        after = (worlds.local / "codex" / "_generated" / "realms" / name).read_text().splitlines()
+        before = (saved_pages / name).read_text().splitlines()
+        assert len(after) == len(before), name
+        for old_line, new_line in zip(before, after):
+            if old_line == new_line:
+                continue
+            assert share.sub("%", old_line) == share.sub("%", new_line), (name, old_line, new_line)
+            olds = [float(v) for v in share.findall(old_line)]
+            news = [float(v) for v in share.findall(new_line)]
+            assert all(abs(a - b) <= 0.1 + 1e-9 for a, b in zip(olds, news)), (name, old_line, new_line)
 
 
 def test_city_plans_are_drawn_again_only_where_their_town_changed(worlds):
