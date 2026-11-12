@@ -160,16 +160,37 @@ def test_the_panel_is_wired_to_the_tour():
       document.getElementById=id=>id==='capability-tour'?panel:id==='chosen'?{getBoundingClientRect:()=>target}:null;
       document.querySelector=selector=>{calls.push(['selector',selector]);return {getBoundingClientRect:()=>dock};};
       window.innerWidth=1440;window.innerHeight=900;
-      window.AtlasGuidePlacement={bestCorner:(...args)=>{calls.push(['place',...args]);return {corner:'top-left',clear:false};}};
+      window.AtlasGuidePlacement={bestCorner:(...args)=>{calls.push(['place',...args]);return {corner:'top-left',clear:false};},
+        insetFor:()=>({top:56,right:18,bottom:18,left:94})};
+      panel.style={setProperty:(name,value)=>calls.push(['style',name,value])};
       section.placeCapabilityTour('chosen');const chosen=panel.dataset.corner;
       section.placeCapabilityTour('missing');return {calls,chosen,fallback:panel.dataset.corner};
     """)
-    assert result == {'calls': [['selector', '.map-hud'], ['place', {'width': 300, 'height': 180},
+    # A left corner stands beside the workspace rail (insetFor).
+    inset = {'top': 56, 'right': 18, 'bottom': 18, 'left': 94}
+    assert result == {'calls': [['style', '--guide-left', '94px'], ['selector', '.map-hud'],
+                               ['place', {'width': 300, 'height': 180},
                                [{'left': 20, 'top': 30, 'width': 80, 'height': 44},
                                 {'left': 900, 'top': 700, 'width': 300, 'height': 100}],
-                               {'width': 1440, 'height': 900}], ['class', 'is-stood-aside', True],
+                               {'width': 1440, 'height': 900}, inset], ['class', 'is-stood-aside', True],
+                               ['style', '--guide-left', '94px'],
                                ['remove', 'is-stood-aside']], 'chosen': 'top-left', 'fallback': 'bottom-right'}
     css = (WEB / 'dashboard-shell.css').read_text(encoding='utf-8')
     for corner in ('bottom-right', 'bottom-left', 'top-right', 'top-left'):
         assert f'.capability-tour[data-corner="{corner}"]' in css
     assert 'guide-placement.js' in (WEB / 'index.html').read_text(encoding='utf-8')
+
+
+def test_a_left_corner_stands_beside_the_workspace_rail():
+    """At 1440x900 the tutorial's bottom-left card sat over the rail's
+    lower buttons (Layout, Review, Settings, Help): on a desktop width a
+    left corner starts where the rail ends."""
+    result = _run("""
+      const doc = rail => ({ querySelector: () => (rail ? { getBoundingClientRect: () => rail } : null) });
+      return {
+        column: place.insetFor(doc({ left: 0, top: 0, right: 72, bottom: 900, width: 72, height: 900 })).left,
+        phone: place.insetFor(doc({ left: 0, top: 740, right: 390, bottom: 812, width: 390, height: 72 })).left,
+        none: place.insetFor(doc(null)).left,
+      };
+    """)
+    assert result == {"column": 90, "phone": 18, "none": 18}

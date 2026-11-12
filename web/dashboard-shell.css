@@ -734,13 +734,13 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   right: 18px; bottom: 18px; left: auto; top: auto;
 }
 .capability-tour[data-corner="bottom-left"] {
-  left: 18px; bottom: 18px; right: auto; top: auto;
+  left: var(--guide-left, 18px); bottom: 18px; right: auto; top: auto;
 }
 .capability-tour[data-corner="top-right"] {
   right: 18px; top: 56px; left: auto; bottom: auto;
 }
 .capability-tour[data-corner="top-left"] {
-  left: 18px; top: 56px; right: auto; bottom: auto;
+  left: var(--guide-left, 18px); top: 56px; right: auto; bottom: auto;
 }
 /* Some steps point at something the size of the workspace -- the map itself,
    the open library -- which no corner gets clear of. Thin the card rather
@@ -829,9 +829,10 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
   box-shadow: var(--shadow-3);
 }
-.guided-tutorial[data-corner="bottom-left"] { left: 18px; right: auto; bottom: 18px; top: auto; }
+/* --guide-left: beside the workspace rail on a desktop width (guide-placement.js). */
+.guided-tutorial[data-corner="bottom-left"] { left: var(--guide-left, 18px); right: auto; bottom: 18px; top: auto; }
 .guided-tutorial[data-corner="top-right"] { right: 18px; left: auto; top: 56px; bottom: auto; }
-.guided-tutorial[data-corner="top-left"] { left: 18px; right: auto; top: 56px; bottom: auto; }
+.guided-tutorial[data-corner="top-left"] { left: var(--guide-left, 18px); right: auto; top: 56px; bottom: auto; }
 .guided-tutorial.is-stood-aside { opacity: 0.35; }
 .guided-tutorial.is-stood-aside:hover,
 .guided-tutorial.is-stood-aside:focus-within { opacity: 1; }

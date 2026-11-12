@@ -86,5 +86,14 @@
       return { corner: best, covered: least, clear: least === 0 };
     }
 
-    return { bestCorner, rectFor, overlap, CORNERS, DEFAULT_INSET };
+    /** The insets in this window: on a desktop width the workspace rail
+        stands down the left edge (the app header as a column), and a card
+        in a left corner stands beside it, clear of its lower buttons. */
+    function insetFor(doc) {
+      const rail = doc?.querySelector?.('.app-header')?.getBoundingClientRect?.();
+      const column = rail && rail.width > 0 && rail.height > rail.width && rail.left <= 1;
+      return { ...DEFAULT_INSET, left: column ? Math.ceil(rail.right) + DEFAULT_INSET.left : DEFAULT_INSET.left };
+    }
+
+    return { bestCorner, rectFor, overlap, insetFor, CORNERS, DEFAULT_INSET };
   }));

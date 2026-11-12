@@ -200,6 +200,9 @@
         const placement = window.AtlasGuidePlacement;
         const target = elementId && document.getElementById(elementId);
         const rect = target?.getBoundingClientRect?.();
+        // A left corner stands beside the workspace rail, not over it.
+        const inset = placement?.insetFor?.(document);
+        if (inset) panel.style.setProperty('--guide-left', `${inset.left}px`);
         if (!placement || !rect || (!rect.width && !rect.height)) {
           panel.dataset.corner = 'bottom-right';
           panel.classList.remove('is-stood-aside');
@@ -212,7 +215,7 @@
         const dock = document.querySelector('.map-hud')?.getBoundingClientRect();
         const chosen = placement.bestCorner(
           { width: card.width, height: card.height }, [rect, dock],
-          { width: window.innerWidth, height: window.innerHeight });
+          { width: window.innerWidth, height: window.innerHeight }, inset);
         panel.dataset.corner = chosen.corner;
         // A target as big as the workspace -- the map itself, an open library --
         // cannot be dodged by moving a card around inside it. Thin the card out

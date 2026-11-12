@@ -636,6 +636,9 @@
         if (!card || card.classList.contains('hidden')) return;
         const placement = win.AtlasGuidePlacement;
         const rect = outlined?.getBoundingClientRect?.();
+        // A left corner stands beside the workspace rail, not over it.
+        const inset = placement?.insetFor?.(doc);
+        if (inset) card.style.setProperty('--guide-left', `${inset.left}px`);
         if (!placement || !rect || (!rect.width && !rect.height)) {
           card.dataset.corner = (!finished && step()?.corner?.(probe)) || 'bottom-right';
           card.classList.remove('is-stood-aside');
@@ -645,7 +648,7 @@
         const dock = query('.map-hud')?.getBoundingClientRect?.();
         const chosen = placement.bestCorner(
           { width: box.width, height: box.height }, [rect, dock],
-          { width: win.innerWidth || 1280, height: win.innerHeight || 800 });
+          { width: win.innerWidth || 1280, height: win.innerHeight || 800 }, inset);
         card.dataset.corner = chosen.corner;
         card.classList.toggle('is-stood-aside', !chosen.clear);
       }
