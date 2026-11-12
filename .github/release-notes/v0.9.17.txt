@@ -1957,6 +1957,10 @@ This note grows as the work lands.
   page: its type is set a little smaller, as far as it stays readable,
   instead of a few lines spilling onto a second page. Only a sheet too full
   for that runs on, breaking between sections.
+- A hexcrawl's nested small hexes over a built region map now take their
+  rivers and lakes from that map too, so a narrow river shows in exactly the
+  small hexes it crosses instead of in every small hex of the big hex it
+  passes through.
 
 ## Writing, lore and history
 
@@ -3254,6 +3258,56 @@ This note grows as the work lands.
   show on your desk, the player window and the players' own devices, and the
   Foundry export gives the token its elevation and rotation. Whoever's turn
   it is now stands on a dashed turn marker too.
+- In the Foundry world module, a lore page you shared with your players now
+  carries its secrets too: they sit on a second page of the same journal,
+  "Secrets (GM only)", which only the game master can open, so the players
+  read the page and you keep its secrets beside it.
+- Hold the players' screen and Show players here now survive closing and
+  reopening the app: a screen you held before a break is still held, with
+  its picture and caption, and the player window opens on the place you last
+  showed.
+- Turns & dice no longer offers Previous turn and End combat before a fight
+  has begun: the one button reads Start combat until the first turn, then
+  Next turn, with Previous turn and End combat beside it.
+- On a tabletop scene not linked to a place, the greyed Quick NPC button now
+  says why: link the scene to a place in a world first, since a quick NPC is
+  named in the tongue spoken there.
+- The campaign's Today is now a card of its own at the top of At the table,
+  from the campaign's first day: its date in the campaign's calendar, the
+  festivals, and the weather where the party stands, or until a token is
+  placed, a line saying how to get it.
+- A fleet token you place by hand can now sail for a realm (Sails for, under
+  the token); at war, it blockades any enemy port within 150 km, as a copied
+  saved fleet does. Until you choose, it says that a fleet of no realm
+  blockades no one.
+- Campaign tokens now carry rations and water as two counts, each used a day
+  at a time as the clock moves. Forage by a river or lake fills the water
+  skins as well as the packs; Restock in town buys a week of both at a town
+  within 25 km. Three days or fewer shows amber and none shows red on the
+  token, and the Today card and the clock's message name whoever is running
+  low or out. Roll the road says on each day where a town lets the party
+  restock and where little water is to be found, and the session sheet lists
+  both counts.
+- A session's secrets and clues can each be tied to a card on the campaign
+  board (the abbot, the cult, the drowned abbey): choose the card beside the
+  secret in the session's Prep. The card then says how many of its secrets
+  are still to be found and lists them in its editor with their session, and
+  the prep download and the printed session sheet name the card each secret
+  is about.
+- A scene's Foundry export now carries its doors as the table left them: a
+  door you opened, closed, locked or kept secret during play arrives in
+  Foundry that way (open, closed, locked, or as a secret door), in the one-
+  scene module and in the world module alike. The scene itself keeps the
+  doors as you drew them.
+- A realm's pointcrawl now takes in its great caves and lava tubes as points
+  of their own, each reached by a dangerous track off the road from the
+  nearest town, drawn on the sheet, listed in the key and placed in the
+  Foundry scene with a cave icon. The players' copy shows a cave only once
+  your campaign has revealed it, as it does a place of power.
+- A Quick NPC now keeps a faith: one of the faiths your lore records for the
+  realm the scene's place lies in, written into the token's notes (and onto
+  the character page if you keep them). A realm whose faith is still only a
+  question gives no faith rather than an invented one.
 
 ## The living world
 
