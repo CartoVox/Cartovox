@@ -286,6 +286,13 @@ def test_new_settlement_from_a_world_starts_on_that_worlds_settlement(atlas_page
     page.wait_for_function(f'!!{BUILDER}')
     page.locator('#city-place option').first.wait_for(state='attached')
     page.wait_for_function("document.getElementById('city-start-world').checked")
+    # Once a world town is planned the settlement list stays, so another
+    # town of the world can be chosen; it used to be hidden.
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    page.wait_for_function(f'!{BUILDER}.state.busy && /^(Planned|Opened) /'
+                           '.test(document.getElementById("city-status").textContent)', timeout=180000)
+    assert page.locator('#city-world-places').is_visible()
+    assert page.locator('#city-place option').count() > 0
 
 
 @pytest.mark.viewports('desktop', reason='the form keeps the same values at every width')

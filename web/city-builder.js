@@ -889,8 +889,12 @@ function followPlace(){
  if(placeForm.name)node('city-name').value=placeForm.name;
  if(placeForm.people>0)setPopulation(placeForm.people);
 }
+/* Opened on a world without a place, the page keeps its settlement list
+   once a town is planned, so another can be chosen: it used to read the
+   town just planned as the page's own place and hide the list. */
+const choosingPlaces=!!state.worldId&&!state.placeId;
 function offerWorld(){
- const fromUrl=!!(state.worldId&&state.placeId),choosing=!!state.worldId&&!state.placeId;
+ const choosing=choosingPlaces,fromUrl=!choosing&&!!(state.worldId&&state.placeId);
  node('city-world-places').hidden=!choosing;
  const ok=fromUrl||(choosing&&!!node('city-place').value);
  node('city-start-world').disabled=!ok;
@@ -999,7 +1003,7 @@ node('city-new').addEventListener('submit',event=>{
   generate(recipeFromForm(),{sketch:isSketch(editor.doc)?editor.doc:null});
   return;
  }
- if(!state.placeId){
+ if(choosingPlaces&&node('city-place').value!==state.placeId){
   // The place chosen from the world's list: its saved city, or a plan at its site.
   state.placeId=node('city-place').value;
   offerWorld();
