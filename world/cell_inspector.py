@@ -171,6 +171,16 @@ def _read_json(path: str) -> dict[str, Any]:
         return {}
 
 
+def _read_shared_json(path: str) -> dict[str, Any]:
+    """:func:`_read_json` for one click: the world summary (10 MB at Quick)
+    is parsed once while it is unchanged and shared, read-only, between
+    clicks (``manifest.shared_document``); the smaller reports are read
+    afresh."""
+    from .manifest import read_shared_json
+    value = read_shared_json(path, {})
+    return value if isinstance(value, dict) else {}
+
+
 def _json_scalar(value: Any) -> Any:
     """Convert numpy values to JSON scalars and reject NaN/Infinity."""
     if isinstance(value, np.generic):
@@ -981,7 +991,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved cell data")
 
-    read = scope.json if scope is not None else _read_json
+    read = scope.json if scope is not None else _read_shared_json
     with (nullcontext(scope.data) if scope is not None
           else open_cell_data(data_path)) as data:
         summary = read(os.path.join(world_dir, "world_summary.json"))
@@ -1263,14 +1273,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
         editable_features.extend(
             feature for _km, feature in sorted(towns + landmarks, key=lambda item: item[0]))
         try:
-            from .feature_routes import _line_mask, route_ends, route_name, routes_at_cell
+            from .feature_routes import _line_reaches, route_ends, route_name, routes_at_cell
             from .recipe_roads import where_from
             routes = (scope.routes_at(row, col, shape) if scope is not None
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
                 # Selection reaches a few cells either side of a route; only
                 # a route whose line runs through this cell explains it.
-                on_line = bool(_line_mask(route["path"], shape)[row, col])
+                on_line = _line_reaches(route["path"], shape, row, col)
                 if route.get("drawn"):
                     # A road or sea lane the author drew or imported:
                     # withdrawn as the applied edit it is, or redrawn with the

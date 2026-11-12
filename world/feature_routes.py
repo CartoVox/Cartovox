@@ -10,7 +10,7 @@ from typing import Any, Mapping
 import numpy as np
 from PIL import Image
 
-from .manifest import load_manifest, read_json
+from .manifest import load_manifest, read_json, read_shared_json
 
 
 def _roles(source: Mapping[str, Any]) -> tuple[list[str], list[dict]]:
@@ -124,7 +124,7 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
             raise ValueError("Saved transport grid differs from the selected map")
         shape = recorded_shape
         config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-        summary = (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        summary = (read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
                    if config.get("save_json", True) else {})
         names = summary.get("names") or compact.get("names") or {}
         facts = transport_records(SimpleNamespace(**compact["settlement"]), names,
@@ -217,32 +217,62 @@ def route_ends(route: Mapping[str, Any], shape: tuple[int, int]) -> list[list[fl
             for row, col in (cells[0], cells[-1])]
 
 
+def _line_cells(path: np.ndarray, shape: tuple[int, int]
+                ) -> tuple[np.ndarray, np.ndarray]:
+    """Rows and columns of the cells a saved route's line is drawn through.
+
+    Each segment steps cell by cell along its longer axis, rounding half to
+    even, the short way round the date line; cells off the top or bottom of
+    the grid are left out. Cells may repeat where segments meet.
+    """
+    height, width = shape
+    path = np.asarray(path)
+    if path.ndim != 2 or path.shape[1] < 2 or len(path) < 2:
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    cells = path[:, :2].astype(np.int64)
+    y0, x0 = cells[:-1, 0], cells[:-1, 1]
+    y1, x1 = cells[1:, 0], cells[1:, 1]
+    dx = x1 - x0
+    x1 = np.where(dx > width // 2, x1 - width, np.where(dx < -width // 2, x1 + width, x1))
+    steps = np.maximum(np.maximum(np.abs(y1 - y0), np.abs(x1 - x0)), 1)
+    counts = steps + 1
+    segment = np.repeat(np.arange(len(steps)), counts)
+    step = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
+    # The same arithmetic, in the same order, as one segment at a time:
+    # y0 + (y1 - y0) * step / steps, rounded half to even.
+    rows = np.rint(y0[segment] + (y1 - y0)[segment] * step / steps[segment]).astype(np.int64)
+    cols = np.rint(x0[segment] + (x1 - x0)[segment] * step / steps[segment]).astype(np.int64) % width
+    inside = (rows >= 0) & (rows < height)
+    return rows[inside], cols[inside]
+
+
 def _line_mask(path: np.ndarray, shape: tuple[int, int], radius: int = 0
                ) -> np.ndarray:
-    height, width = shape
     mask = np.zeros(shape, dtype=bool)
-    if path.ndim != 2 or path.shape[1] < 2:
-        return mask
-    for first, second in zip(path[:-1], path[1:]):
-        y0, x0 = map(int, first[:2])
-        y1, x1 = map(int, second[:2])
-        dx = x1 - x0
-        if dx > width // 2:
-            x1 -= width
-        elif dx < -width // 2:
-            x1 += width
-        steps = max(abs(y1 - y0), abs(x1 - x0), 1)
-        for step in range(steps + 1):
-            y = int(round(y0 + (y1 - y0) * step / steps))
-            x = int(round(x0 + (x1 - x0) * step / steps)) % width
-            if 0 <= y < height:
-                mask[y, x] = True
+    rows, cols = _line_cells(path, shape)
+    mask[rows, cols] = True
     for _ in range(max(0, int(radius))):
         grown = mask | np.roll(mask, 1, axis=1) | np.roll(mask, -1, axis=1)
         grown[1:] |= mask[:-1]
         grown[:-1] |= mask[1:]
         mask = grown
     return mask
+
+
+def _line_reaches(path: np.ndarray, shape: tuple[int, int], row: int, col: int,
+                  radius: int = 0) -> bool:
+    """``_line_mask(path, shape, radius)[row, col]`` without drawing the grid.
+
+    Growing the mask ``radius`` times by its four neighbours (round the date
+    line, not over the poles) reaches every cell within ``radius`` steps, so
+    a cell is in it when a line cell lies that many rows plus columns away.
+    """
+    rows, cols = _line_cells(path, shape)
+    if not rows.size:
+        return False
+    across = np.abs(cols - int(col))
+    across = np.minimum(across, shape[1] - across)
+    return bool(np.any(np.abs(rows - int(row)) + across <= max(0, int(radius))))
 
 
 def route_reference(world_dir: str, feature_id: str,
@@ -275,7 +305,7 @@ def routes_at_cell(world_dir: str, row: int, col: int,
     radius = max(2, int(config.get("road_coarsen", 4)) // 2 + 1)
     matches = []
     for route in saved_routes(world_dir, shape):
-        if _line_mask(route["path"], shape, radius)[row, col]:
+        if _line_reaches(route["path"], shape, row, col, radius):
             matches.append(route)
     return matches
 
