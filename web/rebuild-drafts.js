@@ -359,7 +359,23 @@
     catch(error) {if(error.serverResponse) retrySubmission=null; if(current(world,ticket)) message(error.serverResponse ? error.message : uiText('{message} Refresh drafts before retrying; the build may already have started.',{message:error.message}));}
     finally {busy=false; node('btn-build-draft').disabled=false; if(current(world,ticket)) await refresh(false);}
   });
+  /* With nothing pending the panel steps aside unless a draft is listed
+     (sculpt-workspace.js syncCompare), and its list is read only once it is
+     open: a world that already holds drafts would never show them. The
+     closed panel looks for drafts when the world opens and when the Edits
+     tab is chosen, and lists any it finds. */
+  async function peek() {
+    const world=owner(), ticket=epoch;
+    if(!world || panel.open || busy) return;
+    try {
+      const data=await api(world,{action:'list'});
+      if(!current(world,ticket) || panel.open || !data.drafts.some(row=>row.status!=='discarded')) return;
+      render(world,data.drafts);
+      panel.hidden=false;
+    } catch(_error) { /* Opening the panel reads the list again and says what failed. */ }
+  }
   node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));
   panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else if(!pendingHandover) clearTimeout(timer);});
-  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>refresh(),0);}};
+  node('sculpt-open-edits')?.addEventListener('click',()=>peek());
+  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>panel.open ? refresh() : peek(),0);}};
 })();
