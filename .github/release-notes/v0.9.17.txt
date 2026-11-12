@@ -4072,6 +4072,9 @@ This note grows as the work lands.
   messages, the build notice, Render Studio's controls and its saved
   renders) switch to the new language straight away instead of waiting to be
   redrawn.
+- The "first hour" walk-through now follows the example world, Bjornowold,
+  as you will see it: every place, coordinate and number in its nine steps
+  is the one the app shows.
 
 ## Known limits
 
