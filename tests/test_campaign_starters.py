@@ -90,6 +90,24 @@ def test_a_starter_makes_an_ordinary_campaign_seeded_from_the_world(world):
     assert 'starter' not in saved and saved['name'] == 'The Long Autumn'
 
 
+def test_the_hexcrawl_players_map_ends_at_the_town(world):
+    from world import campaign_fog, player_handout
+    token = next(row['token'] for row in starters.previews(world)['starters'] if row['id'] == 'hexcrawl')
+    data = campaigns.update_campaigns(world, {'action': 'create_from_starter', 'starter': 'hexcrawl', 'token': token})
+    made = next(row for row in data['campaigns'] if row['id'] == data['active_id'])
+    party, = made['tokens']
+    # The players see the country round the town from the first evening ...
+    assert made['fog']['enabled'] and made['fog']['steps'][0]['radius_km'] == 60
+    towns = json.loads((Path(world) / 'world_summary.json').read_text())['cradles']
+    seen = [campaign_fog.visible(made['fog'], town['lon'], town['lat']) for town in towns]
+    here = next(i for i, town in enumerate(towns) if (town['lat'], town['lon']) == (party['lat'], party['lon']))
+    assert seen[here] and sum(seen) == 1
+    # ... and its towns are a kind of place they are shown, so the town is
+    # named for them while the fog keeps every name past it.
+    town = {'id': 'C1', 'category': 'settlements', 'name': 'Town', 'lat': towns[here]['lat'], 'lon': towns[here]['lon']}
+    assert player_handout.visible(town, made)
+
+
 def test_the_clock_starts_in_the_season_where_the_party_stands(world, monkeypatch):
     calendar = {'year': {'days': 400.0}, 'marks': [
         {'id': 'spring_equinox', 'day_of_year': 0.0}, {'id': 'summer_solstice', 'day_of_year': 100.0},

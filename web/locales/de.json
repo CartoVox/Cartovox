@@ -7007,6 +7007,7 @@
     "Faction": "Fraktion",
     "Factions": "Fraktionen",
     "Fade": "Verblassen",
+    "Faded places are not known to the players yet: {count} of {total}.": "Blasse Orte kennen die Spieler noch nicht: {count} von {total}.",
     "Failed": "Gescheitert",
     "Failed: {error}": "Fehlgeschlagen: {error}",
     "Faint portolan web over the sea.": "Feines Portolan-Netz über dem Meer.",

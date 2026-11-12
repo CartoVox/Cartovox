@@ -17,6 +17,9 @@
 #app .campaign-map-canvas > svg { touch-action: none; }
 #app .campaign-map-canvas > :is(#campaign-table-layer, #campaign-fog-layer) { pointer-events: none; }
 #app .campaign-map-canvas > #campaign-table-layer:is(.is-armed, .is-dragging) { pointer-events: all; }
+/* The game master's key to the faded places the players do not know yet. */
+#app .campaign-map-unknown { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel); color: var(--ink-2); font-size: var(--text-xs); pointer-events: none; }
+#app .campaign-map-unknown[hidden] { display: none; }
 
 /* The long profile and session forms share a short section row that stays
    in view. It sits above the form's own scroll, not over it: a row that stuck

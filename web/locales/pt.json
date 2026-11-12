@@ -7007,6 +7007,7 @@
     "Faction": "Fação",
     "Factions": "Facções",
     "Fade": "Esmaecimento",
+    "Faded places are not known to the players yet: {count} of {total}.": "Os lugares esbatidos ainda não são conhecidos dos jogadores: {count} de {total}.",
     "Failed": "Falhada",
     "Failed: {error}": "Falhou: {error}",
     "Faint portolan web over the sea.": "Leve rede de portulano sobre o mar.",

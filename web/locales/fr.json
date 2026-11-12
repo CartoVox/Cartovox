@@ -7007,6 +7007,7 @@
     "Faction": "Faction",
     "Factions": "Factions",
     "Fade": "Atténuation",
+    "Faded places are not known to the players yet: {count} of {total}.": "Les lieux estompés sont encore inconnus des joueurs : {count} sur {total}.",
     "Failed": "Échouée",
     "Failed: {error}": "Échec : {error}",
     "Faint portolan web over the sea.": "Fin réseau de portulan sur la mer.",

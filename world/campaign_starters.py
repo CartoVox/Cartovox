@@ -31,7 +31,10 @@ from .ui_text import Text
 #: said by the client (web/campaign.js) in the reader's language.
 STARTERS = (
     {"id": "hexcrawl", "title": "Sandbox hexcrawl", "start": "frontier", "season": "spring",
-     "supplies_days": 14, "reveal_km": 60, "fog": True},
+     "supplies_days": 14, "reveal_km": 60, "fog": True,
+     # The players' map ends at the town: they know the places round it
+     # and nothing past the fog (web/campaign.js campaignFeatureIsVisible).
+     "categories": ("capitals", "settlements", "ports", "markets", "wonders")},
     {"id": "intrigue", "title": "City intrigue", "start": "capital", "season": "autumn",
      "supplies_days": None, "reveal_km": 0, "fog": False},
     {"id": "quest", "title": "Quest across the realm", "start": "capital", "season": "spring",
@@ -353,13 +356,20 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
              "player_visible": True, "reveal_km": starter["reveal_km"], "supplies_days": starter["supplies_days"],
              "notes": str(_say("A placeholder for the party: write each player's character here, "
                                "with what they want and what they owe."))}
+    fog = {"enabled": bool(starter["fog"]), "steps": []}
+    if starter["fog"] and starter["reveal_km"]:
+        # The party has seen the country round where it stands; the fog
+        # hides the rest from the first evening (world/campaign_fog.py).
+        fog["steps"].append({"op": "reveal", "kind": "circle", "radius_km": starter["reveal_km"],
+                             "points": [[float(start["lon"]), float(start["lat"])]]})
     campaign = {
         "name": f"{starter['title']}: {start['name']}",
         "player_title": str(story["title"]),
         "player_summary": str(story["summary"]),
         "clock": {"day": 0, "start_day_of_year": day},
         "calendar": str(date.get("calendar") or ""),
-        "fog": {"enabled": bool(starter["fog"]), "steps": []},
+        "visible_lore_categories": list(starter.get("categories") or ()),
+        "fog": fog,
         "tokens": [party],
         "quests": [{"title": str(hook["title"]), "notes": str(hook["notes"]), "player_text": str(hook["player_text"]),
                     "player_visible": False, "feature_ids": [hook["place"]["id"]] if hook.get("place") else []}

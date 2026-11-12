@@ -875,6 +875,22 @@ function renderCampaignMap(campaign = activeCampaign()) {
   // Endpoints commonly coincide with city pins. Keep author drag handles on
   // top so the pin cannot swallow pointerdown; route lines ignore pointers.
   el.overlay.innerHTML = featureMarkup + trackMarkup;
+  markUnknownPlaces(campaign, features);
+}
+
+/* The game master's map shows every place, the ones the players do not
+   know yet faded; the key under it says so, and how many, so a fog or a
+   map that "ends at the town" reads as what the players will see. */
+function markUnknownPlaces(campaign, features) {
+  const key = document.getElementById?.('campaign-map-unknown');
+  if (!key) return;
+  const named = (features || []).filter(feature => feature.name);
+  const unknown = state.campaignPlayerMode || !campaign ? 0
+    : named.filter(feature => !campaignFeatureIsVisible(feature, campaign)).length;
+  key.hidden = !unknown;
+  key.textContent = unknown
+    ? t('Faded places are not known to the players yet: {count} of {total}.', { count: unknown, total: named.length })
+    : '';
 }
 
 /* A region world's campaign plays its region (web/campaign-region.js): the
@@ -904,6 +920,7 @@ function placeSheet(image, box) {
    fog are drawn over it by web/campaign-table.js through the same plate. */
 function renderRegionCampaignMap(campaign, region) {
   const el = campaignElements();
+  markUnknownPlaces(null, []);
   if (!region.plate) {
     if (el.image) el.image.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';

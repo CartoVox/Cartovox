@@ -7007,6 +7007,7 @@
     "Faction": "Faction",
     "Factions": "Factions",
     "Fade": "Fade",
+    "Faded places are not known to the players yet: {count} of {total}.": "Faded places are not known to the players yet: {count} of {total}.",
     "Failed": "Failed",
     "Failed: {error}": "Failed: {error}",
     "Faint portolan web over the sea.": "Faint portolan web over the sea.",
