@@ -1486,6 +1486,9 @@
       // A disc is drawn on its own plane only: its globe's projections
       // would show the globe.
       el('continent-projection-control').hidden = Boolean(open.info.disc);
+      // A disc's world is its disc: no exports of a globe behind it.
+      const worldItem = el('continent-export-items')?.querySelector('[data-continent-export="world"]');
+      if (worldItem) worldItem.hidden = Boolean(open.info.disc);
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();
@@ -2354,6 +2357,7 @@
       closeExportMenu();
       closePlates();
       exporter?.close();
+      el('export-dropdown-menu')?.classList.remove('continent-world-exports');
       const focusPanel = el('continent-focus');
       if (focusPanel) {
         focusPanel.hidden = true;
@@ -4604,18 +4608,24 @@
       el('btn-export-dropdown')?.setAttribute('aria-expanded', 'false');
     }
 
-    /* The world's own exports are for the World map: back to it, then its
-       Export menu, which then describes the sheet on screen. */
+    /* The world's own exports, from a continent or region map: the World
+       map's Export menu opens over the map, which stays open. A disc's
+       world is its disc, so a disc does not offer them. */
     function worldExports() {
       closeExportMenu();
-      close();
-      win.setTimeout(() => el('btn-export-dropdown')?.click(), 0);
+      if (!open || open.info.disc) return;
+      el('export-dropdown-menu')?.classList.add('continent-world-exports');
+      // After this click has finished: the World menu closes on a click
+      // outside it, and this one is.
+      win.setTimeout(() => win.AtlasMapShell?.instance?.worldClick('btn-export-dropdown'), 0);
     }
 
     function toggleExportMenu() {
       const items = el('continent-export-items');
       if (!items) return;
       items.hidden = !items.hidden;
+      // One Export menu at a time: the world's, opened over this map, goes.
+      if (!items.hidden) el('export-dropdown-menu')?.classList.add('hidden');
       el('btn-export-dropdown')?.setAttribute('aria-expanded', items.hidden ? 'false' : 'true');
       if (!items.hidden) items.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     }
@@ -5093,7 +5103,9 @@
 
     function onKey(event) {
       if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
-      if (doc.querySelector('dialog[open], .map-dock-menu[open]')) return;
+      // The World map's Export menu, opened over this map for the world's
+      // exports, closes on its own Esc.
+      if (doc.querySelector('dialog[open], .map-dock-menu[open], #export-dropdown-menu.continent-world-exports:not(.hidden)')) return;
       event.preventDefault();
       // Esc steps back one thing at a time: a line being drawn or the
       // Sculpt panel, the export menu and panel, the focus, the card, the
