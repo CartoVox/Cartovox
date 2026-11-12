@@ -620,6 +620,13 @@ This note grows as the work lands.
   the previous era, the era counter, the line that narrates each era during
   playback, the phase above the frame, Play and Pause and the foundation
   button are translated too.
+- A world now shows itself while it builds, in four pictures as each stage
+  lands: land and relief a few seconds in, then rain and warmth, then biomes
+  with the rivers and lakes, then the finished map with its towns, roads and
+  names. Each is captioned with what it shows and marked as provisional, and
+  it appears in the progress dock and on Create's Build step as well as in
+  the build window, so working elsewhere no longer means watching a bare
+  progress bar.
 
 ## Imported and drawn worlds
 
@@ -2836,6 +2843,11 @@ This note grows as the work lands.
   unsaved Advanced changes are restored exactly as before. The app's local
   service answers sooner at launch, preparing only what the first screen
   asks for.
+- Rebuilding a world now shows the same provisional pictures of the new
+  world as it takes shape, in the build window, the progress dock and, while
+  that world is open, in a small card over the World map that can be closed.
+  The pictures are removed when the rebuild ends, and drawing them costs a
+  few hundredths of a second.
 
 ## Saving, updating and the Library
 
