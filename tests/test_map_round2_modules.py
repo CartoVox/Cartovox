@@ -221,3 +221,49 @@ def test_no_grid_on_a_composite_sheet_and_none_before_the_picture_has_a_size():
     assert result["composite"]["hidden"] is True
     assert result["loading"] == {"hidden": False, "waiting": True}
     assert result["ready"] == {"waiting": False, "left": "10px", "top": "20px", "width": "800px", "height": "400px"}
+
+
+def test_the_grid_is_laid_out_at_its_size_on_screen_at_any_zoom():
+    """Delta V16 tester: "the latitude lines are all blurry". Laid out at the
+    plate's unzoomed size, the zoom magnified lines already drawn: at 1°
+    zoomed in they were thick soft bands. Laid out at the zoomed size and
+    scaled back down (map-geometry.js fitPlateOverlay), a 1 px line is 1 px
+    on screen at any zoom, and the grid still lies exactly on the plate."""
+    result = _run("""
+      globalThis.state = { activeLayer: 'relief', mapCatalog: [{ id: 'relief' }], mapZoom: 1 };
+      const attrs = new Map();
+      const svg = { attributes: attrs, innerHTML: '', style: {}, dataset: {},
+        setAttribute(n, v) { attrs.set(n, v); }, removeAttribute(n) { attrs.delete(n); }, hasAttribute(n) { return attrs.has(n); } };
+      svg.style.setProperty = (name, value) => { svg.style[name] = value; };
+      const plain = () => ({ style: {}, hidden: false, children: [], dataset: {}, textContent: '',
+        classList: { values: new Set(), toggle(n, on) { on ? this.values.add(n) : this.values.delete(n); } },
+        setAttribute() {}, removeAttribute() {}, hasAttribute() { return false; }, appendChild() {}, append() {},
+        addEventListener() {}, replaceChildren() {}, querySelectorAll() { return []; },
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }) });
+      const stage = plain(), viewport = plain();
+      const img = { naturalWidth: 2000, naturalHeight: 1000, offsetWidth: 800, offsetHeight: 400, offsetLeft: 10, offsetTop: 20,
+        getAttribute: n => (n === 'src' ? '/map.png' : null),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }) };
+      stage.clientWidth = 800; stage.clientHeight = 400;
+      const doc = { createElementNS: () => svg, createElement: () => plain(),
+        getElementById: id => ({ 'map-container': stage, 'map-viewport': viewport, 'active-map-img': img }[id] || null),
+        querySelector: () => null };
+      const win = { localStorage: { getItem() { return null; }, setItem() {} }, addEventListener() {}, removeEventListener() {},
+        AtlasMapGeometry: geometry };
+      const api = extras.create(doc, win);
+      const laid = () => ({ width: svg.style.width, height: svg.style.height, translate: svg.style.translate,
+        transform: svg.style.transform, viewBox: attrs.get('viewBox') });
+      api.setGrid('square');
+      const whole = laid();
+      state.mapZoom = 8;
+      api.setGrid('square');
+      const zoomed = laid();
+      process.stdout.write(JSON.stringify({ whole, zoomed }));
+    """)
+    # The viewBox is the plate's whatever the zoom, so no line moves.
+    assert result["whole"] == {"width": "800px", "height": "400px", "translate": "10px 20px",
+                               "transform": "", "viewBox": "0 0 1000 500"}
+    assert result["zoomed"] == {"width": "6400px", "height": "3200px", "translate": "10px 20px",
+                                "transform": "scale(0.125)", "viewBox": "0 0 1000 500"}
+    css = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
+    assert "vector-effect: non-scaling-stroke" in css.split(".map-grid-overlay path", 1)[1].split("}", 1)[0]

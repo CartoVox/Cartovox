@@ -1146,6 +1146,15 @@
         frame: { x: (0 - camera.cx) * camera.scale + width / 2, y: (0 - camera.cy) * camera.scale + height / 2,
           width: frame.width * camera.scale, height: frame.height * camera.scale },
         avoid: [el('world-task-rail'), el('continent-find')].map(relative).filter(Boolean),
+        // Whatever panel stands over a name's box ({x, y, width, height} on
+        // the canvas), found as on the World map (map-extras.js coverOver).
+        cover(label) {
+          const sheet = el('continent-sheet');
+          const found = win.AtlasMapExtras?.coverOver?.(doc, win,
+            { left: label.x, top: label.y, right: label.x + label.width, bottom: label.y + label.height }, box,
+            hit => Boolean(sheet?.contains?.(hit)) || hit === stage || Boolean(hit.contains?.(stage)));
+          return found ? { x: found.left, y: found.top, width: found.right - found.left, height: found.bottom - found.top } : null;
+        },
         project(lon, lat) {
           const at = laea()?.toFraction(frame, lat, lon);
           if (!at) return null;

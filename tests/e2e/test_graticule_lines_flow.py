@@ -68,3 +68,64 @@ def test_fine_grid_tropics_and_an_own_line_are_kept_with_the_world(atlas_page):
     # Removing it takes it off the map and out of the world.
     page.locator("#map-grid-lines-panel").get_by_role("button", name="Remove 45° N · Mid-latitudes").click()
     page.wait_for_function(f"() => ({MARKS})().own === 0")
+
+
+GRID_ON_SCREEN = """() => {
+  const svg = document.querySelector('#map-container .map-grid-overlay');
+  const img = document.getElementById('active-map-img');
+  if (!svg?.getClientRects().length || !img?.naturalWidth) return null;
+  const grid = svg.getBoundingClientRect(), box = img.getBoundingClientRect();
+  const ratio = img.naturalWidth / img.naturalHeight;
+  let width = box.width, height = width / ratio;
+  if (height > box.height) { height = box.height; width = height * ratio; }
+  const line = svg.querySelector('.map-grid-major') || svg.querySelector('path');
+  // A non-scaling stroke is drawn in the overlay's own laid-out pixels:
+  // on screen it is that times what the zoom does to the overlay.
+  const shown = grid.width / parseFloat(svg.style.width);
+  return { zoom: state.mapZoom, stroke: parseFloat(getComputedStyle(line).strokeWidth) * shown,
+    effect: getComputedStyle(line).vectorEffect,
+    off: Math.max(Math.abs(grid.left - (box.left + (box.width - width) / 2)),
+      Math.abs(grid.top - (box.top + (box.height - height) / 2)),
+      Math.abs(grid.width - width), Math.abs(grid.height - height)) };
+}"""
+
+LABELS_CLEAR = """() => {
+  const panel = document.getElementById('editor-toolbar').getBoundingClientRect();
+  const view = document.getElementById('map-viewport').getBoundingClientRect();
+  const labels = [...document.querySelectorAll('#map-viewport .map-grid-label:not([hidden])')]
+    .map(node => node.getBoundingClientRect());
+  const meets = r => r.left < panel.right && panel.left < r.right && r.top < panel.bottom && panel.top < r.bottom;
+  const inside = r => r.left >= view.left - 1 && r.right <= view.right + 1 && r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
+  return { shown: labels.length, under: labels.filter(meets).length, outside: labels.filter(r => !inside(r)).length };
+}"""
+
+
+def test_grid_lines_stay_hairlines_at_any_zoom_and_their_degrees_clear_the_sculptor(atlas_page):
+    """Delta V16 tester: "the latitude lines are all blurry" -- the grid was
+    laid out at the plate's unzoomed size and the zoom magnified lines
+    already drawn -- and "the sculpt terrain box covers up the latitude
+    markings". The grid is laid out at its size on screen, so a line is as
+    thin at 12x as at 1x and the grid still covers the picture exactly; its
+    degrees stand clear of the Sculpt terrain panel."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("document.getElementById('btn-map-grid').click()")
+    page.locator("#map-container .map-grid-overlay").wait_for(state="visible")
+    atlas_page.wait_for_map_ready()
+    seen = []
+    for zoom in (1, 4, 12):
+        page.evaluate("zoom => { state.mapZoom = zoom; updateMapTransform(); }", zoom)
+        page.wait_for_function(f"""zoom => {{ const g = ({GRID_ON_SCREEN})();
+          return g && Math.abs(g.zoom - zoom) < 1e-6 && g.off <= 1.5 && g.stroke < 2; }}""", arg=zoom)
+        seen.append(page.evaluate(GRID_ON_SCREEN))
+    assert all(row["effect"] == "non-scaling-stroke" for row in seen), seen
+    strokes = [row["stroke"] for row in seen]
+    assert max(strokes) - min(strokes) < 0.05, seen
+
+    if page.viewport_size["width"] < 900:
+        return  # On a phone the Sculpt terrain panel is a sheet over the whole map.
+    page.evaluate("document.getElementById('editor-toolbar').open = true")
+    page.locator("#editor-toolbar[open]").wait_for(state="visible")
+    page.wait_for_function(f"() => {{ const l = ({LABELS_CLEAR})(); return l.shown > 0 && l.under === 0; }}")
+    clear = page.evaluate(LABELS_CLEAR)
+    assert clear["under"] == 0 and clear["outside"] == 0 and clear["shown"] > 0, clear

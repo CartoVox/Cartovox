@@ -295,32 +295,46 @@
       }
     }
     (marks || []).forEach(mark => labels.push({ ...mark, text: mark.name }));
-    // A name is set where its line first shows on the map, clear of the bar.
-    const toScreen = (lon, lat) => {
-      const at = project(lon, lat);
-      if (!at || (frame && !within(frame, at[0], at[1])) || avoid.some(box => within(box, at[0], at[1]))) return [NaN, NaN];
-      return at;
-    };
+    // A name is set where its line first shows on the map, clear of the bar
+    // and of any panel over the map (`view.cover`, found where a name would
+    // lie under one): "the sculpt terrain box covers up the latitude
+    // markings" (Delta V16 tester).
     ctx.font = `600 11px ${look.sans || 'Archivo, sans-serif'}`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = look.halo || 'rgba(8, 12, 20, 0.8)';
+    const covers = [...avoid];
     for (const label of labels) {
-      const spot = label.at ? toScreen(label.at[0], label.at[1])
-        : Extras().lineEntry(label.axis, label.value, span, toScreen, width, height);
-      if (spot && !Number.isFinite(spot[0])) continue;
-      if (!spot || !label.text) continue;
-      ctx.fillStyle = label.ink || (label.kind === 'degrees' ? 'rgba(244, 236, 216, 0.85)' : 'rgb(244, 236, 216)');
-      ctx.textAlign = 'left';
-      ctx.textBaseline = label.axis === 'lat' ? 'bottom' : 'top';
-      const x = spot[0] + (label.axis === 'lat' ? 2 : 4);
-      const y = spot[1] + (label.axis === 'lat' ? -2 : 0);
-      // Left out rather than cut off where it would run under the bar.
-      const box = { x, y: label.axis === 'lat' ? y - 12 : y, width: ctx.measureText(label.text).width, height: 12 };
-      const overlaps = other => box.x < other.x + other.width && other.x < box.x + box.width
+      if (!label.text) continue;
+      const textWidth = ctx.measureText(label.text).width;
+      const boxAt = ([sx, sy]) => {
+        const x = sx + (label.axis === 'lat' ? 2 : 4);
+        const y = sy + (label.axis === 'lat' ? -2 : 0);
+        return { x, y: label.axis === 'lat' ? y - 12 : y, width: textWidth, height: 12 };
+      };
+      const overlaps = (box, other) => box.x < other.x + other.width && other.x < box.x + box.width
         && box.y < other.y + other.height && other.y < box.y + box.height;
-      if (avoid.some(overlaps)) continue;
-      ctx.strokeText(label.text, x, y);
-      ctx.fillText(label.text, x, y);
+      const toScreen = (lon, lat) => {
+        const at = project(lon, lat);
+        if (!at || (frame && !within(frame, at[0], at[1])) || covers.some(box => overlaps(boxAt(at), box))) return [NaN, NaN];
+        return at;
+      };
+      for (let tries = 0; tries < 6; tries += 1) {
+        const spot = label.at ? toScreen(label.at[0], label.at[1])
+          : Extras().lineEntry(label.axis, label.value, span, toScreen, width, height);
+        if (!spot || !Number.isFinite(spot[0])) break;
+        const box = boxAt(spot);
+        const cover = view.cover?.(box);
+        if (cover) {
+          covers.push(cover);
+          continue;
+        }
+        ctx.fillStyle = label.ink || (label.kind === 'degrees' ? 'rgba(244, 236, 216, 0.85)' : 'rgb(244, 236, 216)');
+        ctx.textAlign = 'left';
+        ctx.textBaseline = label.axis === 'lat' ? 'bottom' : 'top';
+        ctx.strokeText(label.text, box.x, label.axis === 'lat' ? box.y + 12 : box.y);
+        ctx.fillText(label.text, box.x, label.axis === 'lat' ? box.y + 12 : box.y);
+        break;
+      }
     }
     ctx.restore();
     return { lines: drawn, marks: marked };

@@ -345,6 +345,46 @@
     return values;
   }
 
+  /* What stands over a label on a map ("the sculpt terrain box covers up
+     the latitude markings", Delta V16 tester): `label` is the label's box
+     ({left, top, right, bottom}) in the pixels of the surface whose client
+     rectangle is `box`. The box, in the same pixels, of the panel, bar or
+     card over any of its corners, or null where the map shows there.
+     `isMap(element)` says what is the map's own (its picture and what is
+     drawn on it): those never hide a name. */
+  function coverOver(doc, win, label, box, isMap) {
+    if (typeof doc?.elementFromPoint !== 'function') return null;
+    const corners = [[label.left + 1, label.top + 1], [label.right - 1, label.top + 1],
+      [label.left + 1, label.bottom - 1], [label.right - 1, label.bottom - 1]];
+    for (const [x, y] of corners) {
+      const hit = doc.elementFromPoint(box.left + x, box.top + y);
+      const panel = hit && !isMap(hit) ? coveringPanel(doc, win, hit, box) : null;
+      if (!panel) continue;
+      const rect = panel.getBoundingClientRect();
+      return { left: rect.left - box.left, top: rect.top - box.top,
+        right: rect.right - box.left, bottom: rect.bottom - box.top };
+    }
+    return null;
+  }
+
+  /* The panel `hit` belongs to: its outermost box still smaller than most
+     of the map (not the page's layout) and not a full-view layer the
+     clicks pass through; null when even `hit` is that large. */
+  function coveringPanel(doc, win, hit, box) {
+    const most = box.width * box.height * 0.7;
+    const area = node => {
+      const rect = node.getBoundingClientRect();
+      return rect.width * rect.height;
+    };
+    let panel = hit;
+    while (panel.parentElement && panel.parentElement !== doc.body && panel.parentElement !== doc.documentElement) {
+      const parent = panel.parentElement;
+      if (area(parent) > most || win?.getComputedStyle?.(parent)?.pointerEvents === 'none') break;
+      panel = parent;
+    }
+    return area(panel) > most ? null : panel;
+  }
+
   /* Where a line enters a window: the leftmost point of a parallel and the
      topmost of a meridian that lie inside it, in window pixels. */
   function lineEntry(axis, value, span, toScreen, width, height) {
@@ -1286,7 +1326,7 @@
       }
       time.frame.hidden = true;
       time.overlay.removeAttribute('hidden');
-      fitToPlate(time.overlay);
+      fitOnScreen(time.overlay);
       drawEvents(lane, time.index);
     }
 
@@ -2139,7 +2179,7 @@
       hex: [['250', '250 km'], ['500', '500 km'], ['1000', '1,000 km'], ['2000', '2,000 km']],
     });
     const grid = { mode: 'off', size: { square: '10', hex: '1000' }, svg: null, card: null, nodes: {},
-      drawn: '', labels: null, labelPool: [], lines: null };
+      drawn: '', labels: null, labelPool: [], lines: null, covers: null, coverWatch: false };
 
     function planetRadiusKm() {
       const world = appState().activeWorldData || {};
@@ -2166,6 +2206,7 @@
       // than in the zoomed stage, so they stay one size at any zoom.
       grid.labels = make('div', 'map-grid-labels', { 'aria-hidden': 'true', hidden: '' });
       host.appendChild(grid.labels);
+      watchCovers();
       grid.card = make('div', 'map-grid-card', { hidden: '', role: 'group', 'aria-label': t('Map grid') });
       grid.nodes.title = make('strong', null, { text: t('Grid') });
       grid.nodes.size = make('select', 'map-grid-pick', { 'aria-label': t('Grid cell size'),
@@ -2314,12 +2355,32 @@
     }
 
     /* Until the picture has its size the grid waits unseen: drawn on a
-       guessed box it is the grid that stops short of the map. */
+       guessed box it is the grid that stops short of the map.
+       Laid out at the plate's size on screen and scaled back down by the
+       zoom (map-geometry.js fitPlateOverlay), as the measuring line and the
+       HD region's ink are: laid out at the plate's unzoomed size, the zoom
+       magnified lines already drawn, and at 1° zoomed in a tester saw thick
+       soft bands where hairlines belong (Delta V16). Its viewBox stays the
+       plate's, so nothing in it moves; its strokes (non-scaling) are screen
+       pixels at every zoom. */
     function fitGrid() {
       if (!grid.svg) return;
       if (!imageReady()) { grid.svg.setAttribute('data-waiting', ''); return; }
       grid.svg.removeAttribute('data-waiting');
-      fitToPlate(grid.svg);
+      fitOnScreen(grid.svg);
+    }
+
+    /* An overlay of the plate drawn at the screen's pixels, or fitted to
+       the plate where the geometry module is not loaded (a bare page). */
+    function fitOnScreen(node) {
+      const plate = currentPlate();
+      const geometry = win.AtlasMapGeometry;
+      if (!plate || !node || typeof geometry?.fitPlateOverlay !== 'function') {
+        fitToPlate(node);
+        if (node?.style) Object.assign(node.style, { translate: '', transform: '' });
+        return;
+      }
+      geometry.fitPlateOverlay(node, plate, Number(appState().mapZoom) || 1);
     }
 
     /* The degrees at the left and top of what is in view, and each marked
@@ -2358,10 +2419,12 @@
         markedLines(appState().mapPresentation, t).forEach(line => rows.push({ ...line, text: line.name }));
       }
       const placed = [];
+      // The names already set: a later one stands clear of them as of a panel.
+      const taken = [];
       const mercator = ['mercator', 'web-mercator'].includes(projection?.activeId?.());
       for (const row of rows) {
         if (row.axis === 'lat' && mercator && Math.abs(row.value) > 75.9) continue;
-        const spot = lineEntry(row.axis, row.value, span, toScreen, box.width, box.height);
+        const spot = clearEntry(row, span, toScreen, box, taken);
         if (spot) placed.push({ ...row, x: spot[0], y: spot[1] });
       }
       while (grid.labelPool.length < placed.length) {
@@ -2379,6 +2442,72 @@
         node.style.transform = `translate(${row.x.toFixed(1)}px, ${row.y.toFixed(1)}px)`;
       });
       layer.toggleAttribute?.('hidden', !placed.length);
+    }
+
+    /* Where a line's name can be read: where the line enters the view,
+       past whatever stands over that edge -- the Sculpt terrain panel, a
+       drawer, the map's own bars ("the sculpt terrain box covers up the
+       latitude markings. so i cant see the numbers", Delta V16 tester).
+       What covers a name is found where the name would lie under it, and
+       kept (grid.covers) until a panel opens, closes or the view changes
+       size. A name also stands clear of those already set (`taken`, which
+       it joins). Null when the line shows nowhere clear. */
+    function clearEntry(row, span, toScreen, box, taken = []) {
+      grid.covers ||= [];
+      const width = labelWidth(row.text);
+      const labelAt = (x, y) => (row.axis === 'lat'
+        ? { left: x + 2, top: y - 16, right: x + 4 + width, bottom: y }
+        : { left: x + 4, top: y, right: x + 6 + width, bottom: y + 14 });
+      const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const clear = (lon, lat) => {
+        const at = toScreen(lon, lat);
+        const label = labelAt(at[0], at[1]);
+        return grid.covers.some(cover => meets(label, cover)) || taken.some(other => meets(label, other))
+          ? [NaN, NaN] : at;
+      };
+      for (let tries = 0; tries < 6; tries += 1) {
+        const spot = lineEntry(row.axis, row.value, span, clear, box.width, box.height);
+        if (!spot) return null;
+        const host = viewport();
+        const cover = coverOver(doc, win, labelAt(spot[0], spot[1]), box, hit => hit === host
+          || hit.contains?.(host) || Boolean(stage()?.contains?.(hit)) || Boolean(grid.labels?.contains?.(hit)));
+        if (!cover) {
+          taken.push(labelAt(spot[0], spot[1]));
+          return spot;
+        }
+        grid.covers.push(cover);
+      }
+      return null;
+    }
+
+    /* A name's width on screen, near enough (web/survey-sheet.css
+       .map-grid-label: 11 to 12 px type): measuring each would lay the page
+       out again on every frame of a pan. */
+    function labelWidth(text) {
+      return String(text || '').length * 7 + 4;
+    }
+
+    /* The covers found are kept until something over the map opens,
+       closes or changes size; then the names are placed again, though the
+       map has not moved. */
+    function watchCovers() {
+      const host = viewport();
+      if (!host || grid.coverWatch) return;
+      const again = () => {
+        grid.covers = null;
+        if (grid.mode !== 'off') scheduleGridLabels();
+      };
+      grid.coverWatch = true;
+      if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(again).observe(host);
+      const layout = host.closest?.('.studio-layout') || host;
+      if (typeof win.MutationObserver === 'function') {
+        new win.MutationObserver(changes => {
+          // The map's own pan and zoom change the stage's style on every
+          // frame; the names follow those already.
+          const st = stage();
+          if (changes.some(change => !st?.contains?.(change.target) && !grid.labels?.contains?.(change.target))) again();
+        }).observe(layout, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+      }
     }
 
     function rememberGrid() {
@@ -2487,7 +2616,7 @@
       }
       if (time.on) {
         const lane = time.lanes[time.lane];
-        if (lane?.kind === 'frames') fitToPlate(time.frame); else fitToPlate(time.overlay);
+        if (lane?.kind === 'frames') fitToPlate(time.frame); else fitOnScreen(time.overlay);
       }
       // The stage's style changes on every frame of a pan or zoom. Measuring
       // the cards here forced the page's layout in the middle of the frame,
@@ -2620,7 +2749,7 @@
 
   const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup,
     projectedGraticule, projectedOutline, gridLines, fittedSpacing, majorSpacing, labelSpacing, markedLines,
-    sheetLine, plainMajor, degreesText, visibleSpan, lineEntry, createLinesPanel, GRID_SPACINGS,
+    sheetLine, plainMajor, degreesText, visibleSpan, lineEntry, coverOver, createLinesPanel, GRID_SPACINGS,
     GRATICULE_INKS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
