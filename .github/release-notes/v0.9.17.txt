@@ -402,6 +402,49 @@ This note grows as the work lands.
   with no room, the ground running out before everyone had a home) under
   Notes on the plan, in your language; a plan still saves these notes in
   English, so it reads the same whoever opens it.
+- A city on both banks of its river is bridged in proportion to its size, a
+  bridge for about every 20,000 people, spaced along its main river near the
+  middle of the city, each with a high road on into either bank. Before, a
+  city of 40,000 astride a 40 m river had one bridge and every road on the
+  far bank came back to it.
+- A town's houses stand on their street's building line, wall to wall along
+  it, and square to the street even on a plot cut on the slant at a block's
+  corner, in a hill town's curving outer streets as in a market town's high
+  street. Before, a hill town's houses stood a metre and a half and more
+  back from their streets in a ragged line, and a corner plot's house turned
+  off the street with the plot.
+- A manor or a smithy in a big block takes the end of it on its best street,
+  with its house and yard, and the rest of the block is built up with houses
+  round its streets; a town opened in the city builder houses all its
+  people, its houses a little fuller where its plan came out a few houses
+  short. Before, a market town of 3,000 had a manor block of nearly 4,000
+  square metres holding two manor houses and a smithy block of 3,000 square
+  metres with five plots, and housed only 2,616 of its people.
+- Every city map style letters in the app's own faces on every computer, on
+  the map, in its PNG and SVG exports and in the tilted view: the painted
+  styles and the night in a book serif with its own italic for the water,
+  the engraved and ink-and-wash styles with inscribed capitals for their
+  quarters and titles, the survey in a clean grotesque and the tabletop in a
+  face made to be read at a glance. Before, only the Old map did; the others
+  borrowed Georgia, Palatino or Helvetica, which a Linux computer does not
+  have, so one plan lettered differently on each.
+- A city's park is a few hectares of its newer ground; a larger outer
+  quarter is built up with houses. Before, a coastal capital of 80,000 had a
+  whole outer quarter of 80 hectares laid out as one wood with paths, more
+  ground than its old town.
+- A town has its well in its market place, and a desert oasis town (one with
+  no river, lake or sea) the pool its springs fill there, drawn on the map
+  and in every export. Before, only villages had a well or a pond, and a
+  desert oasis town of 4,000 had no water anywhere on its sheet.
+- A village's blocks that lie between its back lane and the next lane in,
+  with no street along them, have their cottages along the back lane as
+  well. Before, a forest village of 300 had two such blocks in its middle
+  with two or three cottages at their ends and the rest of the ground empty.
+- A city high in the mountains or in a cold climate (5 degrees or colder, or
+  above 1,600 metres unless the place is warm) is drawn with rough grazing
+  round a few small fields and no orchards. Before, a mountain fortress at
+  1,800 metres and 4 degrees was farmed in a lowland's strips and orchards
+  to its sheet's edge.
 
 ## Create
 
