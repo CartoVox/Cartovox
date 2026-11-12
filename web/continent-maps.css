@@ -567,4 +567,12 @@ body.disc-world-open #app .export-disc-note { display: block; }
     border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
   }
 }
+/* Below the desk width a map's panel (Large map, a dossier, Sculpt) stands
+   over the map, and the folded Planet pill sat on its close button: the
+   pill gives way while a panel is open, as it does for the cell inspector. */
+@media (max-width: 899px) {
+  body.continent-map-open #app #tab-studio .studio-layout:has(.continent-panel:not([hidden])) #world-planet {
+    display: none;
+  }
+}
 }
