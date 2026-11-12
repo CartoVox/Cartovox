@@ -1053,6 +1053,8 @@ This note grows as the work lands.
   unique edit identities".
 - The "Preview of your edits" note on a continent or region being sculpted
   now stands above the map key and scale instead of running under them.
+- On a phone, reopening the Sculptor with an edit pending shows the chosen
+  tool whole in its palette instead of slightly cut off at the bottom.
 
 ## Render Studio
 
@@ -3679,6 +3681,11 @@ This note grows as the work lands.
   stood open, Escape closed no tool panel at all.
 - A small world that takes a moment to open no longer says "A large world
   has many panels to fill"; only worlds of the Full detail or finer say so.
+- In German, French, Spanish, Portuguese and Polish, the Layout button, the
+  world switcher, the fullscreen buttons, the workspace rail, the "i"
+  explain marks, Keep open, Create's ways to begin and the sea-depth key now
+  read in your language from the moment the app opens, instead of staying in
+  English until something redrew them.
 
 ## Known limits
 
