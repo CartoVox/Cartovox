@@ -2197,6 +2197,20 @@ This note grows as the work lands.
   opens on top, where before it opened hidden behind the drawer and seemed
   not to open at all; the World map's own Export › Large map does the same.
   Esc puts the atlas plates away before it leaves a continent or region map.
+- On a Mac, the window that asks where to save an export now opens in full,
+  with its folder browser and a New Folder button, and starts in the folder
+  you last saved to. In Delta V15 it opened in its small form on Downloads
+  every time, so the only sign you could choose a folder was a small "Where"
+  menu. This holds for every export and download in the app, including the
+  disc world's, continent's and region's heightmap, atlas plates, large map,
+  poster and game engine pack. On Windows and Linux the save window also
+  starts in the folder you last saved to.
+- After a file is saved, a notice says its name and the folder it went to.
+  Before, World map exports said "It is in your Downloads folder" as soon as
+  you chose them, before you had picked a folder and even if you cancelled.
+- A refined region's City plan link and the Planet Advisor's Full report now
+  download the picture and the report. In the installed app they opened your
+  web browser, which could not show them.
 
 ## Writing, lore and history
 
@@ -4285,6 +4299,14 @@ This note grows as the work lands.
   at the foot of the map ("Click the map to add a measurement point") is no
   longer cut off and the campaign clock's Calendar picker stays inside its
   panel.
+- New in Settings › Data & privacy: Where downloads go. Choose "Ask where to
+  save each time" (the default) or "Always save to this folder" and pick a
+  folder with Choose folder…; every export and download then goes straight
+  there without asking. A file with the same name already there is never
+  replaced: the new one is saved as "name (2)", "name (3)" and so on. If the
+  folder is missing, for example on a drive that is not plugged in, the app
+  asks again until it is back. In a web browser the browser's own download
+  settings decide, and Settings says so.
 
 ## Known limits
 
