@@ -1798,6 +1798,26 @@ This note grows as the work lands.
   rather than a grid of little squares.
 - A rare stretch of flat ground no longer makes the finer ground there (or
   an HD region over it) wait for ever without appearing.
+- Continent and region maps stay sharp as you zoom in. Zoomed in past the
+  map's own cells, the hills and valleys are shaded at your screen's pixels
+  with the ground's roughness carried on below the cell, instead of turning
+  into a soft blur, and the edges between biomes, soils, climates and other
+  classes wander naturally instead of following a staircase of squares. On
+  Retina screens the deepest zoom is drawn at the screen's own sharpness.
+- Zooming a continent or region map never shows blank squares or drops to
+  blocks: while finer pictures come, the coarser ones stand in, the new ones
+  fade in over them, and the coastline stays drawn throughout. The pieces
+  meet without hairlines. The map fetches the middle of the view first,
+  stops fetching what a zoom or pan has left behind, and once you stop it
+  fetches the ground just around the view and the next zoom in, so the next
+  step is often already there.
+- Zooming in on the World map far enough over a continent whose map you have
+  built now carries straight on into that continent's map, in the same place
+  and at the same size, so you can keep zooming into its finer ground;
+  zooming back out returns you to the World map where you were.
+- Rivers, borders and roads on continent and region maps cost less to draw
+  while you zoom and pan, and the Planet panel follows the map once it comes
+  to rest rather than turning with every frame.
 
 ## Writing, lore and history
 
@@ -3492,3 +3512,9 @@ This note grows as the work lands.
   maps, the planet's winds, currents, storms and ice, and illustrated sheets
   still soften when zoomed far in. Where two pieces of finer ground meet, a
   small river can end at the edge.
+- On a continent map, the ground finer than its own cells is drawn, not
+  simulated: a plain stays fairly smooth, and lake shores and coasts still
+  follow the map's cells when zoomed very far in. Building Finer detail here
+  gives real finer ground. Handing over from the World map changes the
+  projection, so shapes far from the equator shift a little as the
+  continent's map fades in.
