@@ -3264,6 +3264,23 @@ This note grows as the work lands.
   rolls on any of them there, saying the roll and the result. A realm or
   biome without a rumours table offers "Make a rumours table", made from its
   ground and story as the roll tables panel makes one.
+- A scene's Universal VTT, every-floor and Atlas VTT exports now carry its
+  doors as the table left them, as the Foundry module already did: a door
+  opened, locked or found secret in play arrives that way. A new Doors
+  choice beside the export buttons (As left in play, As drawn) sends the
+  doors as you drew them instead, in every tabletop format.
+- A scene's Universal VTT and Atlas VTT exports can now take the table with
+  them. Include table drawings draws the pen strokes and marked areas from
+  the tabletop into the Universal VTT picture (each floor's own in the
+  every-floor ZIP) and adds the strokes to an Atlas collection as drawings
+  you can edit there. Include table notes saves the notes pinned on the
+  tabletop as a .notes.json file beside the Universal VTT map, placed on its
+  grid, and as pinned notes in an Atlas collection, where notes the players
+  were never shown stay for the game master only.
+- A token's aura now shows in Foundry: the scene's Foundry module gives the
+  token its own light, a faint glow in the aura's colour out to the aura's
+  radius, instead of keeping the aura out of sight in the token's data. Turn
+  the token's light off in Foundry if the aura should not light the ground.
 
 ## The living world
 
