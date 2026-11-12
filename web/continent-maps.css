@@ -65,6 +65,13 @@
 }
 #app .continent-canvas:active { cursor: grabbing; }
 #app .continent-canvas:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: -2px; }
+/* While the map moves, its names and lines held on a layer of their own,
+   moved with the map (continent-maps.js holdOver). */
+#app .continent-over {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none; transform-origin: 0 0;
+}
+#app .continent-over[hidden] { display: none; }
 /* Under the World/Maps pill (continent-maps.js places it). */
 #app .continent-bar {
   position: absolute; top: var(--space-2); left: var(--space-2);

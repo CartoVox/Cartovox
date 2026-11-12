@@ -159,6 +159,11 @@
   /* Moving, the tiles are drawn with quicker smoothing until the map has
      rested this long. */
   const MOVING_MS = 150;
+  // While the map moves, the names and lines are held on their own layer
+  // and laid out again once it has been scaled past this either way, or an
+  // edge of it has come this share of the view in from the view's edge.
+  const OVER_SCALE_LIMIT = 1.45;
+  const OVER_EDGE = 0.06;
   /* While a finer-detail job runs, how often the map looks for tiles it
      has finished. */
   const DETAIL_WATCH_MS = 2500;
@@ -770,6 +775,7 @@
         <canvas class="continent-canvas" id="continent-canvas" tabindex="0"
                 aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"
                 aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'))}"></canvas>
+        <canvas class="continent-over" id="continent-over" aria-hidden="true" hidden></canvas>
         <div class="continent-swipe" id="continent-swipe" hidden>
           <div class="continent-swipe-line" aria-hidden="true"></div>
           <div class="continent-swipe-chip" role="group" aria-label="${escapeHtml(t('Compare'))}">
@@ -1931,6 +1937,7 @@
       hideLocator();
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
       showDrawing(false);
+      releaseOver();
       const wasHome = open.home;
       dropTiles(open);
       open = null;
@@ -2259,13 +2266,16 @@
           store.loading -= 1;
           Object.assign(entry, { state: 'ready', ready: true, picture, readyAt: clock(), controller: null });
           current.shown.set(entry.place, entry);
-          if (open === current) draw();
+          // A tile fetched ahead (off the view) changes nothing drawn: the
+          // next one is fetched without painting the view again at its best.
+          if (open === current && entry.priority >= AHEAD_PRIORITY) pumpTiles();
+          else if (open === current) drawTiles();
         })
         .catch(() => {
           if (entry.state !== 'loading') return;
           store.loading -= 1;
           Object.assign(entry, { state: 'failed', seen: clock(), controller: null });
-          if (open === current) draw();
+          if (open === current) drawTiles();
         });
     }
 
@@ -2458,7 +2468,18 @@
       draw();
     }
 
+    // Whether anything over the ground may have changed since it was last
+    // laid out (anything but a tile coming or fading in).
+    let overDirty = true;
+
     function draw() {
+      overDirty = true;
+      drawTiles();
+    }
+
+    /* A paint for the tiles alone: what lies over them is kept as laid out
+       while the view still waits for tiles (holdOver). */
+    function drawTiles() {
       if (!open || frameRequest) return;
       frameRequest = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => {
         frameRequest = 0;
@@ -2572,6 +2593,8 @@
 
     // How many tiles the last paint was still waiting for.
     let tilesWaiting = 0;
+    // Whether the last paint was fading a tile in.
+    let lastFading = false;
 
     function paint() {
       if (!open || !canvas) return;
@@ -2609,6 +2632,7 @@
         placeBar();
         stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
         // The map's own tiles are not drawn: their fetches stop.
+        releaseOver();
         open.tiles.frame += 1;
         pumpTiles();
         return;
@@ -2625,7 +2649,13 @@
         restTimer = win.setTimeout(draw, AHEAD_AFTER_MS + 20);
       }
       const resting = now - lastMove >= MOVING_MS;
-      ctx.imageSmoothingQuality = resting ? 'high' : 'medium';
+      // Bilinear while moving or while tiles fade in: the tiles are drawn
+      // at one to two of their pixels to a screen pixel, where 'medium'
+      // adds nothing a changing picture shows and cost more than half the
+      // frame (mip levels built for every tile, every frame, on a software
+      // canvas). The still picture is drawn at its best.
+      const best = resting && !lastFading;
+      ctx.imageSmoothingQuality = best ? 'high' : 'low';
       const view = { camera, width, height, ratio, now, level };
       let waiting = 0;
       let fading = false;
@@ -2655,11 +2685,54 @@
       // level's under its middle are fetched ahead, so a pan or a zoom in
       // finds them held.
       if (!waiting && now - lastMove >= AHEAD_AFTER_MS) fetchAhead(view, left, top, right, bottom);
-      if (fading) draw();
+      // Fading in, drawn again next frame; done fading, once more at its best.
+      if (fading || (resting && !best)) drawTiles();
+      lastFading = fading;
       placeSwipe(width);
       // The weather year's frame (continent-weather.js), under the coast.
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       if (living()?.paintUnder(ctx, width, height)) waiting += 1;
+      // What lies over the ground: drawn here once the map is still and
+      // its tiles are in; while it moves or tiles still come, held on its
+      // own layer (holdOver), so a tile coming in repaints only the tiles.
+      let over = null;
+      if (resting && !waiting && !fading) {
+        releaseOver();
+        over = paintOverGround(ctx, view, tiles, left, top, right, bottom);
+        overDirty = false;
+      } else {
+        over = holdOver(view, tiles, left, top, right, bottom, resting);
+        // Held, the names and lines are drawn on the map once it is still.
+        waiting += 1;
+      }
+      if (over?.waiting) waiting += 1;
+      placeBar();
+      distanceScale()?.schedule();
+      // A flight (flyTo) is busy until the map comes to rest.
+      tilesWaiting = waiting;
+      if (stage) stage.setAttribute('aria-busy', waiting || stage.hasAttribute('data-flying') ? 'true' : 'false');
+      showDrawing(waiting > 0);
+      stage?.setAttribute('data-level', String(level));
+      stage?.setAttribute('data-view', open.view);
+      if (over) {
+        stage?.setAttribute('data-label-zoom', over.names.zoom === null ? '' : String(over.names.zoom));
+        stage?.setAttribute('data-labels', over.names.complete ? 'ready' : 'loading');
+      }
+      pumpTiles();
+      syncCells();
+      scheduleDetail();
+      schedulePlanet();
+    }
+
+    /* Everything over the ground, in order: the coast, the lines, the
+       living world's sky, the World tools' points, a sculpt, a focus, a
+       region's places, the grid, the names and Measure. Returns how the
+       names came out and whether anything is still coming. */
+    function paintOverGround(ctx, view, tiles, left, top, right, bottom) {
+      const { camera, width, height, ratio } = view;
+      const info = open.info;
+      let waiting = 0;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       // The coast, as vectors traced at this level; a tile whose coast has
       // not come yet is drawn with the nearest coarser coast held, clipped
       // to the tile, so the coast never drops out mid-zoom.
@@ -2703,20 +2776,67 @@
         rect: { left, top, right, bottom },
       }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen });
       measurer?.paintOver(ctx);
-      placeBar();
-      distanceScale()?.schedule();
-      // A flight (flyTo) is busy until the map comes to rest.
-      tilesWaiting = waiting;
-      if (stage) stage.setAttribute('aria-busy', waiting || stage.hasAttribute('data-flying') ? 'true' : 'false');
-      showDrawing(waiting > 0);
-      stage?.setAttribute('data-level', String(level));
-      stage?.setAttribute('data-view', open.view);
-      stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
-      stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
-      pumpTiles();
-      syncCells();
-      scheduleDetail();
-      schedulePlanet();
+      return { names, waiting };
+    }
+
+    /* While the map moves, what lies over the ground is not laid out again
+       every frame: its names, halos and lines were most of the frame's
+       drawing. It is drawn once on a layer of its own over the map's
+       canvas, moved and scaled with the map by the compositor, and laid out
+       again only when it has drifted far (OVER_SCALE_LIMIT, OVER_EDGE) or,
+       at rest (`resting`), when the map has moved at all or anything over
+       the ground changed. Returns how the names came out when laid out
+       now, else null. */
+    let overLayer = null;
+
+    function holdOver(view, tiles, left, top, right, bottom, resting) {
+      const { camera, width, height, ratio } = view;
+      const layerCanvas = overLayer?.canvas || el('continent-over');
+      if (!layerCanvas) return paintOverGround(canvas.getContext('2d'), view, tiles, left, top, right, bottom);
+      overLayer = overLayer || { canvas: layerCanvas, laid: null };
+      const laid = overLayer.laid;
+      const k = laid ? camera.scale / laid.scale : 0;
+      // Where the layer's corners fall on screen now (CSS pixels).
+      const dx = laid ? width / 2 * (1 - k) + (laid.cx - camera.cx) * camera.scale : 0;
+      const dy = laid ? height / 2 * (1 - k) + (laid.cy - camera.cy) * camera.scale : 0;
+      const edge = OVER_EDGE * Math.max(width, height);
+      const exact = laid && laid.cx === camera.cx && laid.cy === camera.cy && laid.scale === camera.scale;
+      const holds = laid && laid.width === width && laid.height === height && laid.ratio === ratio
+        && (resting ? exact && !overDirty
+          : k < OVER_SCALE_LIMIT && k > 1 / OVER_SCALE_LIMIT
+            && dx < edge && dy < edge && dx + width * k > width - edge && dy + height * k > height - edge);
+      let drawn = null;
+      if (!holds) {
+        const w = Math.round(width * ratio);
+        const h = Math.round(height * ratio);
+        if (layerCanvas.width !== w || layerCanvas.height !== h) {
+          layerCanvas.width = w;
+          layerCanvas.height = h;
+        }
+        const ctx = layerCanvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        drawn = paintOverGround(ctx, view, tiles, left, top, right, bottom);
+        overDirty = false;
+        overLayer.laid = { cx: camera.cx, cy: camera.cy, scale: camera.scale, width, height, ratio };
+        layerCanvas.style.transform = '';
+      } else {
+        layerCanvas.style.transform = `matrix(${k}, 0, 0, ${k}, ${dx}, ${dy})`;
+      }
+      layerCanvas.hidden = false;
+      return drawn;
+    }
+
+    /* The map at rest: everything is drawn on its canvas again and the
+       held layer is let go (its memory too). */
+    function releaseOver() {
+      if (!overLayer) return;
+      const layerCanvas = overLayer.canvas;
+      layerCanvas.hidden = true;
+      layerCanvas.style.transform = '';
+      layerCanvas.width = 0;
+      layerCanvas.height = 0;
+      overLayer = null;
     }
 
     /* Tiles still coming a moment after the map moved (a view worked out

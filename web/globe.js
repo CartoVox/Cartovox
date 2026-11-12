@@ -23,6 +23,10 @@ const VIEWER_SUN = Object.freeze([-4, 2.4, 6]);
 const ZOOM_RANGE = Object.freeze([1.3, 3.8]);
 /* How much of a throw's turn the planet keeps each frame as it coasts. */
 const FLING_KEEP = 0.93;
+// The most frames a second the planet is drawn while it only turns by itself.
+const SPIN_FPS = 30;
+// How long the planet takes to turn to the open map's place.
+const PLACE_TURN_MS = 450;
 /* A planet picture's height in pixels: 4K, sharp enough to print at A4. */
 const POSTCARD_SIZE = 3840;
 
@@ -1260,6 +1264,7 @@ class PlanetGlobe {
     const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lat * Math.PI / 180);
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - phi);
     this.placeTarget = tip.multiply(turn);
+    this.placeTurn = null;
     if (!this.placeLine) {
       this.placeLine = new THREE.Mesh(new THREE.BufferGeometry(),
         new THREE.MeshBasicMaterial({ color: 0xffd666, side: THREE.DoubleSide }));
@@ -1310,13 +1315,48 @@ class PlanetGlobe {
     this.renderer = null;
   }
 
+  /* What the scene would draw: every pose, size, texture and setting a
+     frame shows. A frame whose picture would equal the last one is not
+     drawn again (see animate). */
+  _sceneKey() {
+    const q = this.sphere?.quaternion;
+    const d = this.diskOrientation;
+    const u = this.material?.uniforms;
+    const disk = this.diskMaterial?.uniforms;
+    const clouds = this.cloudShell?.material?.uniforms?.clouds?.value;
+    const sun = u?.sunDirection?.value;
+    return [
+      this.mode, this.lightBackground, this.canvas?.width, this.canvas?.height,
+      this.renderer?.getPixelRatio?.(), this.camera?.position.z, this.camera?.aspect,
+      q && q.x, q && q.y, q && q.z, q && q.w, d && d.x, d && d.y, d && d.z, d && d.w,
+      sun && sun.x, sun && sun.y, sun && sun.z,
+      u?.map?.value?.uuid, u?.night?.value?.uuid, u?.snow?.value?.uuid, clouds?.uuid,
+      u?.hasNight?.value, u?.hasSnow?.value, u?.realism?.value, u?.printed?.value,
+      disk?.map?.value?.uuid, disk?.aspect?.value, disk?.pixel?.value, this.atmosphere?.visible,
+      this.atmosphere?.material?.uniforms?.strength?.value, this.cloudShell?.visible,
+      this.placeLine?.visible, this.placeLine?.geometry?.uuid,
+    ].join('|');
+  }
+
   animate() {
     if (this.disposed) return;
     requestAnimationFrame(() => this.animate());
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
        WebGL scene sixty times a second whether or not anyone can see it.
        When the planet is put away, stop. */
-    if (!this.canvas?.offsetParent) return;
+    if (!this.canvas?.offsetParent) {
+      this._drawnKey = '';
+      return;
+    }
+    const now = performance.now();
+    // Only turning by itself (the spin, or turning to the open map's place):
+    // drawn at most SPIN_FPS times a second, so the map beside it keeps the
+    // rest of the frame. A drag, a fling and a zoom are drawn every frame.
+    const handled = this.isDragging || this.fling || this.zoomTarget != null;
+    const step = Math.min(100, now - (this._turnedAt ?? now - 100));
+    if (!handled && (this.isRotating || this.placeTarget) && step < 1000 / SPIN_FPS - 2) return;
+    this._turnedAt = now;
+    const frames = step / (1000 / 60);
     if (this.deferredTexture) this.updateTexture(...this.deferredTexture);
     if (this.zoomTarget != null && this.camera) {
       const gap = this.zoomTarget - this.camera.position.z;
@@ -1333,24 +1373,31 @@ class PlanetGlobe {
       if (this.fling.angleTo(new THREE.Quaternion()) < 0.0004) this.fling = null;
       this._updateHud();
     }
-    // Turning to the open map's place (showPlace), unless held by a drag.
+    /* Turning to the open map's place (showPlace), unless held by a drag:
+       over PLACE_TURN_MS whatever the frame rate, so a slow device draws a
+       few frames of the turn rather than the same long turn at fewer
+       frames a second. */
     if (this.placeTarget && this.sphere && !this.isDragging && this.mode !== 'disks') {
-      if (this.sphere.quaternion.angleTo(this.placeTarget) < 0.002) {
+      if (!this.placeTurn) this.placeTurn = { from: this.sphere.quaternion.clone(), at: now };
+      const along = Math.min(1, (now - this.placeTurn.at) / PLACE_TURN_MS);
+      if (along >= 1 || this.sphere.quaternion.angleTo(this.placeTarget) < 0.002) {
         this.sphere.quaternion.copy(this.placeTarget);
         this.placeTarget = null;
+        this.placeTurn = null;
       } else {
-        this.sphere.quaternion.slerp(this.placeTarget, 0.14);
+        const eased = along * along * (3 - 2 * along);
+        this.sphere.quaternion.slerpQuaternions(this.placeTurn.from, this.placeTarget, eased);
       }
       this._updateHud();
     }
     if (this.isRotating && this.sphere && !this.isDragging) {
-      if (this.mode === 'disks') this._spinDisks(-0.0016);
+      // The same turn a second at any frame rate.
+      if (this.mode === 'disks') this._spinDisks(-0.0016 * frames);
       // About the planet's own axis, wherever a drag has left it pointing.
-      else this.sphere.rotateY(0.0016);
+      else this.sphere.rotateY(0.0016 * frames);
       // The spin moves the centre a tenth of a degree a frame, so the readout
       // changed every frame, and each change of text restyles the page under
       // the map beside it. Four times a second is as often as anyone reads it.
-      const now = performance.now();
       if (!(now - (this._hudAt || 0) < 250)) {
         this._hudAt = now;
         this._updateHud();
@@ -1359,12 +1406,20 @@ class PlanetGlobe {
     if (!this.renderer) return;
     // A sun over the planet's own ground turns with it.
     if (this.sunLocal) this._syncSun();
+    /* A still planet is not drawn again: held on the open map's place, or
+       not spinning, the WebGL scene cost a frame's worth of drawing sixty
+       times a second for the same picture, and the map beside it ran at
+       half speed. */
+    const key = this._sceneKey();
+    if (key === this._drawnKey) return;
+    this._drawnKey = key;
     if (this.mode === 'disks' && this.diskScene) {
       this.renderer.render(this.diskScene, this.diskCamera);
     } else if (this.scene && this.camera) {
       this.renderer.render(this.scene, this.camera);
     }
   }
+
 }
 
 window.planetGlobe = null;
