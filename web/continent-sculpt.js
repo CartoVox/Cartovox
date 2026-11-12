@@ -310,6 +310,8 @@
     // down and turned, and its row of `pending` once released (-1 before).
     let held = null;
     let busy = false;
+    // Rebuilds and map updates under way (wantGround waits for them).
+    let refreshing = 0;
     let opened = null;
     // How many times the continent was brought up to date (a journey waits on it).
     let updates = 0;
@@ -350,6 +352,10 @@
        view moves off what is held; a region's at the step it paints at. */
     function wantGround(open) {
       if (!open || !holdsGround() || open.projection !== 'laea') return;
+      // While the world rebuilds under an edit, and until the map is brought
+      // up to date with it, its ground is not there to read (the server
+      // answers 409, out of date): the draw after the update asks again.
+      if (refreshing || ['out_of_date', 'partial'].includes(open.info?.status)) return;
       const rect = viewer.canvas()?.getBoundingClientRect?.();
       if (!rect?.width) return;
       const { cx, cy, scale } = open.camera;
@@ -1670,9 +1676,11 @@
       // The map's tiles are written again under it: none is asked for until
       // it is brought up to date, or the rebuild ends without it.
       viewer.holdTiles?.(true);
+      refreshing += 1;
       try {
         return await rebuilt(open);
       } finally {
+        refreshing -= 1;
         viewer.holdTiles?.(false);
       }
     }
@@ -1713,6 +1721,17 @@
        edit applied here. A region world's region settles its peoples again
        where the ground changed (world/region_peoples.py). */
     async function bringUpToDate(open) {
+      refreshing += 1;
+      try {
+        await updateTiles(open);
+      } finally {
+        refreshing -= 1;
+      }
+      // The ground under the view is read again, now it is there.
+      if (viewer.current()) viewer.draw();
+    }
+
+    async function updateTiles(open) {
       say(words(open).updating);
       const world = `/api/worlds/${encodeURIComponent(open.worldId)}`;
       const { ok, body } = await (open.region
