@@ -120,7 +120,8 @@ out({frames:old.filter(o=>o.frame).length,plainFrames:plain.filter(o=>o.frame).l
     assert result['frames'] >= 5 and result['plainFrames'] == 0 and result['unframed'] == 0
     # The frame is no furniture a name must keep clear of; the title stands inside it.
     assert not result['whole'] and result['titleOld'] > result['titlePlain']
-    assert 'Chancery' in result['family'] and result['featured'] and result['paints']
+    # Lettered in the app's own script face, the same on every system (no system chancery).
+    assert result['family'].startswith("'CartoVox Script'") and 'Chancery' not in result['family'] and result['featured'] and result['paints']
 
 
 def test_a_city_sheet_can_be_drawn_in_each_season_and_summer_is_as_before():

@@ -7,6 +7,7 @@
 import {opOrigin,textureVisible,SYMBOL_NAMES} from './cartovox-city-paint.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {encodePng,base64} from './cartovox-city-art-png.js';
+import {scriptFace} from './cartovox-city-art-styles.js';
 
 const n=v=>{const r=Math.round(v*100)/100;return Object.is(r,-0)?'0':String(r);};
 export const escapeXml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -138,6 +139,11 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
  };
  for(const op of sorted(ops))await emit(op,frameMap,scale);
  for(const op of sorted(pageOps))await emit(op,pageMap,1);
+ // A name lettered in the old map's script face: the face goes with the drawing, so a
+ // viewer without it letters the sheet as the map does.
+ const face=scriptFace();
+ if(face&&[...ops,...pageOps].some(op=>op.kind==='text'&&op.items.some(item=>String(item.family).includes(face.family))))
+  defs.unshift(`<style>@font-face{font-family:'${face.family}';src:url(data:font/woff2;base64,${base64(face.bytes)}) format('woff2');}</style>`);
  // A fragment: the drawing alone, no paper under it, for another SVG to carry.
  if(fragment)return `<defs>${defs.join('')}</defs>${body.join('')}`;
  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`+

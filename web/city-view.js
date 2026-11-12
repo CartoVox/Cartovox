@@ -22,7 +22,7 @@
  */
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
-import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason} from './cartovox-city-art-styles.js';
+import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
 
@@ -83,6 +83,9 @@ export class CityView extends EventTarget{
   this.canvas.className='city-view-canvas';
   host.appendChild(this.canvas);
   this.ctx=this.canvas.getContext('2d',{alpha:false});
+  // The names and the furniture are lettered on the page in the styles' bundled faces:
+  // drawn again once they are ready.
+  loadMapFaces().then(ok=>{if(ok&&this.canvas.isConnected)this.requestFrame();});
   this.overlay=document.createElement('canvas');
   this.overlay.className='city-view-overlay';
   this.overlay.setAttribute('aria-hidden','true');

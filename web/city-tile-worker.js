@@ -37,15 +37,19 @@ import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
 import {cityGlb} from './cartovox-city-glb.js';
+import {loadMapFaces} from './cartovox-city-art-styles.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 let view=null;
 // The light the page asked for, kept across documents: each one opened is drawn in it.
 let light=null;
+// The bundled faces the styles letter in: a worker has no stylesheet to find them in.
+const faces=loadMapFaces();
 
 self.onmessage=async event=>{
  const {id,action,payload}=event.data||{};
  try{
+  await faces;
   if(action==='light'){
    light=payload.light||null;
    if(view)setLight(view,light);

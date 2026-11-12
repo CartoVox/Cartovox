@@ -49,18 +49,50 @@ function materialSet(base){
 const SERIF="Georgia, 'Times New Roman', serif";
 const BOOK="'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
 const SANS="'Helvetica Neue', Helvetica, Arial, sans-serif";
-/* A hand-lettered face for the old map: the chancery hands the systems carry (macOS,
-   Windows, Linux), then a book face. */
-const SCRIPT="'Apple Chancery', 'Lucida Calligraphy', 'Segoe Script', 'URW Chancery L', 'Palatino Linotype', Palatino, serif";
+/* A hand-lettered face for the old map: the app's own Newsreader italic, a book
+   italic with a pen's slope, loaded into whichever context letters the map
+   (loadMapFaces) so one plan letters alike on every system. It was the chancery hands
+   the systems carry (Apple Chancery, Lucida Calligraphy, Segoe Script, URW Chancery L),
+   one on each, and a different one on each. */
+export const SCRIPT_FAMILY='CartoVox Script';
+const SCRIPT_FILE='vendor/fonts/Newsreader-Italic-Variable.woff2';
+const SCRIPT=`'${SCRIPT_FAMILY}', 'Palatino Linotype', Palatino, serif`;
 
-function typography(family,ink,halo,{caps=true,italicWater=true,sans=false}={}){
+let faces=null,scriptBytes=null;
+/** Load the bundled faces the styles letter in into this context's fonts (a page's
+    document.fonts or a worker's own): a tile worker has no stylesheet to find them in.
+    Resolves true once they are ready; false where there is no FontFace (Node). */
+export function loadMapFaces(){
+ if(faces)return faces;
+ const set=globalThis.document?.fonts||globalThis.fonts;
+ if(!set||typeof FontFace!=='function'||typeof fetch!=='function')return faces=Promise.resolve(false);
+ faces=(async()=>{
+  try{
+   const response=await fetch(new URL('./'+SCRIPT_FILE,import.meta.url));
+   if(!response.ok)return false;
+   const bytes=await response.arrayBuffer();
+   const face=new FontFace(SCRIPT_FAMILY,bytes,{style:'normal',weight:'200 800'});
+   await face.load();
+   set.add(face);
+   scriptBytes=new Uint8Array(bytes);
+   return true;
+  }catch{return false;}
+ })();
+ return faces;
+}
+/** The old map's face as WOFF2 bytes, once loadMapFaces has them, for an SVG to carry. */
+export function scriptFace(){return scriptBytes?{family:SCRIPT_FAMILY,bytes:scriptBytes}:null;}
+
+function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,script=false}={}){
+ // A script face is italic already: nothing of it is slanted again.
+ const italic=value=>script?false:value;
  return {
   family,pdf:sans?'sans':'serif',
   street:{size:11,weight:400,italic:false,fill:ink,halo,haloPx:2.6,tracking:0},
   arterial:{size:12.5,weight:600,italic:false,fill:ink,halo,haloPx:3,tracking:.02},
   district:{size:15,weight:600,italic:false,fill:mix(ink,halo,.15),halo,haloPx:3,tracking:caps?.22:.04,caps},
-  water:{size:13,weight:400,italic:italicWater,fill:mix(ink,'#1f5a78',.55),halo,haloPx:2.4,tracking:.12},
-  landmark:{size:10.5,weight:400,italic:true,fill:ink,halo,haloPx:2.4,tracking:0},
+  water:{size:13,weight:400,italic:italic(italicWater),fill:mix(ink,'#1f5a78',.55),halo,haloPx:2.4,tracking:.12},
+  landmark:{size:10.5,weight:400,italic:italic(true),fill:ink,halo,haloPx:2.4,tracking:0},
   title:{size:30,weight:700,italic:false,fill:ink,tracking:.14,caps},
   small:{size:11,weight:400,italic:false,fill:ink,tracking:.02},
  };
@@ -154,7 +186,7 @@ const HAND={
   materials:{tile:'#a67a53',slate:'#7d7563',thatch:'#bb9c62',shingle:'#8d6e4c',lead:'#8d8a7b',copper:'#839a7f',plaster:'#d8c293',canvas:'#b79a6c'},
   fields:['#dccb8f','#d3c588','#c9c288','#dac69a','#c4c085'],reliefShadow:'#46311c',reliefLight:'#f6ead0',reliefStrength:1.1,contour:'#7a5934',contourAlpha:.32,
   textures:{hatch:true,water:'lines',paper:'fibre'},border:'corners',
-  type:typography(SCRIPT,'#3d2914','#ecdcb2',{caps:false})}),
+  type:typography(SCRIPT,'#3d2914','#ecdcb2',{caps:false,script:true})}),
  // The city by night: dark slate roofs under a moonlit sky, the water black, and every
  // street lit by its lamps and its houses by their windows.
  night:base('night','Night',{family:'night',paper:'#121826',land:'#222a35',countryside:'#1c252c',water:'#0e2034',waterDeep:'#0a1828',waterLight:'#22405a',waterEdge:'#3b5c7a',
