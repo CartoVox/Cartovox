@@ -4326,6 +4326,20 @@ This note grows as the work lands.
   the climate zones on the brief.
 - German and Polish text uses its own quotation marks („…“ and „…”), and
   Spanish questions open with ¿.
+- The Undo and Redo buttons in Advanced settings and the lore editor name
+  the change in your interface language ("changing Ocean fraction",
+  "renaming the world to …").
+- Screen-reader names in the lore catalogue, lore import and relationships,
+  the minimap, split view and time strip, and the rebuild review tips are
+  translated.
+- Opening a realm or division as its own working map says that it is framing
+  that map while you wait, in your language, instead of a generic "Still
+  working".
+- In Spanish, Portuguese and Polish (and the other languages) the Library's
+  Continue panel and Advanced settings follow a language change at once;
+  Advanced settings group names and choice lists, the campaign's player map
+  list, the reasons a greyed-out button gives and the planet card's
+  percentages are now in your language.
 
 ## Known limits
 
