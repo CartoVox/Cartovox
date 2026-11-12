@@ -278,12 +278,12 @@
                <span class="figure-action" data-i18n="Open the tables">Open the tables</span>
              </button>`
           /* The world beside Earth, figure by figure, in Sky & planet
-             (sky-observatory.js). */
+             (sky-observatory.js), named as the dialog it opens. */
           + `<button type="button" class="stat-cell stat-cell-locate" data-open-planet-earth
                      title="This world's size, day, year, climate and moon beside Earth's" data-i18n-attrs="title">
-               <span class="figure-label" data-i18n="Against Earth">Against Earth</span>
+               <span class="figure-label" data-i18n="Sky &amp; planet">Sky &amp; planet</span>
                <span class="figure-value" data-i18n="Compare">Compare</span>
-               <span class="figure-action" data-i18n="Side by side">Side by side</span>
+               <span class="figure-action" data-i18n="Compared with Earth">Compared with Earth</span>
              </button>`;
       }
 

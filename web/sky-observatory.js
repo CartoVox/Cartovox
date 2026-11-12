@@ -371,7 +371,7 @@
   }
   function togglePlay(){if(playing){pause();return;}if(!data)return;playing=true;node('sky-play').textContent=t('Pause');node('sky-play').setAttribute('aria-pressed','true');timer=win.setTimeout(playTick,500);}
   function close(){pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
-  /* `layer` opens on one picture: World › Tools › Day & night opens on the
+  /* `layer` opens on one picture: World › Tools › Sky & planet opens on the
      daylight layer, as the Weather drawer's Sky & planet keeps the last. */
   function open(options={}){if(!initialized||!state.activeWorldId)return;
    if(options.layer&&LAYERS.some(([k])=>k===options.layer)){node('sky-layer').value=options.layer;key();}
