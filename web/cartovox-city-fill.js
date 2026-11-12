@@ -766,9 +766,7 @@ function townSprings(town,props,{wet,height,count,streets}){
   scored.push({at:[Math.round(x*100)/100,Math.round(y*100)/100],score});
  }
  scored.sort((a,b)=>b.score-a.score||a.at[0]-b.at[0]||a.at[1]-b.at[1]);
- const clearOf=p=>!town.buildings.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<4))
-  &&streets.every(s=>s.points.every((q,i)=>!i||distToSegment(p,s.points[i-1],q)>(s.width||4)/2+3))
-  &&!town.blocks.some(b=>!['green','park','garden','market'].includes(b.ward)&&pointInRing(p,b.ring));
+ const clearOf=springGround(town,streets);
  const out=[],near=props.map(p=>p.at);
  for(const gap of [SPRING_APART_M,SPRING_APART_M/2]){
   for(const c of scored){
@@ -778,6 +776,38 @@ function townSprings(town,props,{wet,height,count,streets}){
   }
  }
  return out.map(at=>({at,kind:'spring',size:5}));
+}
+
+/* Whether a spring may rise at a point: clear of houses by 4 m and of streets by 3 m past
+   their kerbs, and in no block but an open one (a green, a park, a garden, a market), or
+   with `yards` in any block's yard. */
+function springGround(town,streets,{yards=false}={}){
+ return p=>!town.buildings.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<4))
+  &&streets.every(s=>s.points.every((q,i)=>!i||distToSegment(p,s.points[i-1],q)>(s.width||4)/2+3))
+  &&(yards||!town.blocks.some(b=>!['green','park','garden','market'].includes(b.ward)&&pointInRing(p,b.ring)));
+}
+
+/* A city district's springs: each where the plan read the ground for one (spec.springs),
+   on the nearest open ground within 60 m inside the district, searched ring by ring, else
+   (a quarter built wall to wall) in the nearest yard. */
+function districtSprings(town,points,{wet,streets,boundary}){
+ const out=[];
+ const nearest=([x,y],clearOf)=>{
+  for(let r=0;r<=60;r+=4){
+   const n=r?Math.ceil(2*Math.PI*r/4):1;
+   for(let k=0;k<n;k++){
+    const p=[Math.round((x+r*Det.cos(2*Math.PI*k/n))*100)/100,Math.round((y+r*Det.sin(2*Math.PI*k/n))*100)/100];
+    if(pointInRing(p,boundary)&&!wet(p)&&clearOf(p))return p;
+   }
+  }
+  return null;
+ };
+ const open=springGround(town,streets),yard=springGround(town,streets,{yards:true});
+ for(const point of points){
+  const at=nearest(point,open)||nearest(point,yard);
+  if(at)out.push({at,kind:'spring',size:5});
+ }
+ return out;
 }
 
 /**
@@ -1698,7 +1728,9 @@ function fillBounded(spec){
  // its open places and yards as a town's are.
  const cityPeople=Number(spec.recipe?.settlement?.population)||0;
  const wellShare=cityPeople>0?Math.round(validateWaterSystem(spec.recipe?.waterSystem).wellCount*(spec.people||0)/cityPeople):0;
- const props=wellShare>0?townWells({blocks,lots,buildings},[],{wet:p=>wet.some(ring=>pointInRing(p,ring)),count:wellShare,streets}):[];
+ const props=wellShare>0?townWells({blocks,lots,buildings},[],{wet:wetAt,count:wellShare,streets}):[];
+ // The springs the plan found this district's ground suits.
+ if(spec.springs?.length)props.push(...districtSprings({blocks,buildings},spec.springs,{wet:wetAt,streets,boundary}));
  const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings,props},
   {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe)});
  chunk.extra.push(['buildings.people','u16',people]);

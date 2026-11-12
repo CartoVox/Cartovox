@@ -532,6 +532,32 @@ out({wells:wells.length,springs:springs.length,wellGap:gap(wells),springGap:gap(
     assert result['inside'] == 0 and result['wet'] == 0 and result['placed'] == 5000, result
 
 
+def test_a_city_planned_by_districts_draws_its_springs_too():
+    result = run("""
+const recipe={version:1,engine:'auto',seed:24,settlement:{name:'Fontaine',population:40000},
+ waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:40,springCount:3,wellCount:24}};
+const g=await city.generateCity({version:1,recipe,intent:{terrainEdits:[{op:'raise',centre:[700,-300],radius:500,amount_m:70}]}});
+const springs=[],wells=[],rings=[];
+for(const [id,bytes] of g.chunks){
+ const chunk=doc.decodeChunk(bytes),[ox,oy]=chunk.origin;
+ const kinds=chunk.enums['props.kind']||[];
+ for(let i=0;i<(chunk.props?.count||0);i++){
+  const p=[chunk.props.coords[2*i]+ox,chunk.props.coords[2*i+1]+oy],k=kinds[chunk.props.kind[i]];
+  if(k==='spring')springs.push(p);else if(k==='well')wells.push(p);
+ }
+ const t=chunk.buildings;
+ for(let i=0;i<(t?.count||0);i++){const r=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);rings.push(r);}
+}
+const inRing=(p,r)=>{let c=false;for(let a=0,b=r.length-1;a<r.length;b=a++)if((r[a][1]>p[1])!==(r[b][1]>p[1])&&p[0]<r[a][0]+(r[b][0]-r[a][0])*(p[1]-r[a][1])/(r[b][1]-r[a][1]))c=!c;return c;};
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const gap=Math.min(...springs.flatMap((p,i)=>springs.slice(i+1).map(q=>Math.hypot(p[0]-q[0],p[1]-q[1]))));
+out({springs:springs.length,wells:wells.length,gap,inside:springs.filter(p=>rings.some(r=>inRing(p,r))).length,wet:springs.filter(p=>field.isWet(p)).length});
+""", timeout=300)
+    # A city's districts shared its wells but drew none of its springs.
+    assert result['springs'] == 3 and result['wells'] == 24, result
+    assert result['gap'] >= 60 and result['inside'] == 0 and result['wet'] == 0, result
+
+
 def test_a_town_has_a_well_in_its_market_and_an_oasis_town_its_pool():
     result = run("""
 const props=async(settlement,extra={})=>{

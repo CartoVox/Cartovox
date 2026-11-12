@@ -420,6 +420,47 @@ export function steepRings(field,box){
  return traceLoops({cols,rows,cell:cellM,origin:field.origin},member,cells).filter(loop=>loopArea(loop)!==0).map(roundPoints);
 }
 
+/* Springs stand at least this far apart, as a town's (cartovox-city-fill.js). */
+const SPRING_APART_M=140;
+
+/* Where a city's `count` springs rise, read from its ground as a town's are: at the foot
+   of a slope (the ground climbs behind, level here), else at the water's edge, else in a
+   hollow; a couple of hundred points sampled in each district, the best first, kept
+   SPRING_APART_M apart (then half that). On level, dry ground they rise nearest the
+   city's middle. Returns frame points inside the districts. */
+function citySprings(field,districts,count){
+ if(!(count>0))return [];
+ const dirs=Array.from({length:8},(_,k)=>[Det.cos(k*Math.PI/4),Det.sin(k*Math.PI/4)]);
+ const scored=[];
+ for(const spec of districts){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of spec.boundary){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+  const step=Math.max(10,Math.sqrt((x1-x0)*(y1-y0)/200));
+  for(let x=x0+step/2;x<x1;x+=step)for(let y=y0+step/2;y<y1;y+=step){
+   const p=[x,y];
+   if(!pointInRing(p,spec.boundary)||field.isWet(p))continue;
+   const h=field.heightAt(p);
+   let climb=0,local=0,water=false,lower=0;
+   for(const d of dirs){
+    climb=Math.max(climb,(field.heightAt([x+d[0]*25,y+d[1]*25])-h)/25);
+    local=Math.max(local,Math.abs(field.heightAt([x+d[0]*5,y+d[1]*5])-h)/5);
+    if(field.isWet([x+d[0]*10,y+d[1]*10]))water=true;
+    lower+=field.heightAt([x+d[0]*40,y+d[1]*40])-h;
+   }
+   const foot=climb>=.08&&local<=climb*.5;
+   const score=foot?1+climb:water?1:lower>0?.01+Math.min(.5,lower/400):.001/(1+Det.hypot(x,y)/200);
+   scored.push({at:[round2(x),round2(y)],score});
+  }
+ }
+ scored.sort((a,b)=>b.score-a.score||a.at[0]-b.at[0]||a.at[1]-b.at[1]);
+ const out=[];
+ for(const gap of [SPRING_APART_M,SPRING_APART_M/2])for(const c of scored){
+  if(out.length>=count)break;
+  if(!out.some(q=>Det.hypot(q[0]-c.at[0],q[1]-c.at[1])<gap))out.push(c.at);
+ }
+ return out;
+}
+
 /* The districts of a port whose waterfront is quays: the docks and the warehouses, and
    the old town, the markets, the works and the civic quarter where they meet the water. */
 const QUAYED=new Set(['docks','warehouse','old-town','market','industry','civic']);
@@ -845,6 +886,13 @@ export function planCity(raw){
   const owner=bounded.find(spec=>pointInRing(t.point,spec.boundary))
    ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-t.point[0],spec.centre[1]-t.point[1])<Det.hypot(best.centre[0]-t.point[0],best.centre[1]-t.point[1])?spec:best,null);
   if(owner)(owner.trades||(owner.trades=[])).push(t);
+ }
+ // The recipe's springs, each in the district whose ground suits one best; the district
+ // sets it by the nearest open ground (cartovox-city-fill.js). Before, a city drew none.
+ // Not on a working waterfront, whose quays and stores leave no open ground for one.
+ for(const at of citySprings(field,bounded.filter(spec=>!['docks','warehouse','industry'].includes(spec.type)),validateWaterSystem(recipe.waterSystem).springCount)){
+  const owner=bounded.find(spec=>pointInRing(at,spec.boundary));
+  if(owner)(owner.springs||(owner.springs=[])).push(at);
  }
  // The citadel of a realm's seat (or of a city that asks for one), on the most
  // defensible ground near the old town: each district it reaches clears its ground,
