@@ -208,7 +208,7 @@ MECHANISMS = {
     COMMIT: {
         "source": APP + EDITOR + LORE_EDITOR,
         "evidence": (
-            "saveLoreOverrides(`",
+            "saveLoreOverrides(t(",
             "server has folded this batch into the world's stored overrides",
             "window.mapEditor.clearPersisted();",
         ),
