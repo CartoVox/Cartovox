@@ -1324,6 +1324,12 @@ This note grows as the work lands.
   finishes on its own.
 - Roads away from a sculpt keep their rank (trunk road, spur or track) when
   the area round the edit is rebuilt.
+- Sculpting again in another part of the world keeps the plates an earlier
+  sculpt redrew: each edit redraws only the plates it reaches, however many
+  edits came before it. On the example world, three valleys on three
+  continents in a row each redrew four plates and kept the other eight.
+- Renaming the whole world also redraws its name on the plates in the
+  background, even if you close the window straight after saving.
 
 ## Render Studio
 
