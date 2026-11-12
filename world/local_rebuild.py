@@ -1472,7 +1472,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             raise LocalUnavailable(str(exc)) from exc
     else:
         clim = copy.copy(clim)
-    round_ground(grid, clim)
+    # The climate and the ice at the archive's precision, as a full rebuild
+    # rounds them before its final water (override.py): the ice the edit
+    # wore again is float64 here and float32 when the next local rebuild
+    # reads it back, and the rock's permeability read off it moved in the
+    # seventh figure, with the runoff and rivers of this edit's area, so
+    # the next edit elsewhere drew this one's plates again.
+    round_ground(grid, clim, glacial)
     if laid is not None:
         if record["climate"] is not None:
             # The waves and the reefs' warmth read on the window's own air,

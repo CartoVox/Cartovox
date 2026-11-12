@@ -1596,3 +1596,55 @@ def test_a_place_of_power_has_no_ghost_at_its_antipode():
     assert blob[row, col] > 0.9
     assert blob[71 - row, (col + 72) % 144] == 0.0
     assert not (blob > 0.3)[:, 60:120].any()
+
+
+#: Numbered in the order the whole world's basins, hollows and lakes are
+#: found, so an edit anywhere renumbers them; the shapes they number are
+#: compared through every other field.
+WORLD_NUMBERED = frozenset({"depression_id", "drainage_basin_id", "lake_id"})
+#: The ice the rock's permeability reads (Hydrology._substrate_permeability).
+GLACIAL_READ = ("deposition_m", "erosion_m")
+
+
+def test_a_second_edit_elsewhere_leaves_the_first_edits_area_as_it_saved_it(worlds, monkeypatch):
+    """A local rebuild's ice was float64 when its water ran on it and float32
+    when the next local rebuild read it back, so the rock's permeability,
+    runoff and rivers of the first edit's area moved in the seventh figure
+    on the second edit, and every atlas plate the first edit reached was
+    drawn again. The ice is rounded to the archive before the water, as a
+    full rebuild rounds it, and an edit elsewhere leaves the first one's
+    area byte for byte."""
+    from world.edit_influence import _dilate
+    from world.hydrology import Hydrology
+    first = _ice_edit(worlds.built, near_fjords=False)
+    if first is None:
+        pytest.skip("the test world has no ground the ice age wore")
+    read = []
+    permeability = Hydrology._substrate_permeability
+
+    def recorded(water):
+        read.append([np.array(getattr(water.glaciation, name)) for name in GLACIAL_READ])
+        return permeability(water)
+
+    monkeypatch.setattr(Hydrology, "_substrate_permeability", recorded)
+    after_first, _log, _captured = _rebuild(worlds.built, worlds.root / "first", first, True)
+    monkeypatch.undo()
+    with np.load(after_first / "world_data.npz") as a, np.load(worlds.built / "world_data.npz") as b:
+        if all(np.array_equal(a[name], b[name]) for name in a.files if name.startswith("glacial_")):
+            pytest.skip("the first edit does not change the ice the next rebuild reads")
+    # The water the rebuild saved ran on the ice the next one reads back.
+    assert all(np.array_equal(field, field.astype(np.float32)) for field in read[-1])
+    after_both, log, captured = _rebuild(after_first, worlds.root / "both", worlds.edits, True)
+    area = _footprint(worlds.built, first, None).masks["ground"]
+    elsewhere = _footprint(after_first, worlds.edits, captured).masks["ground"]
+    area &= ~_dilate(elsewhere, 2)
+    assert area.any()
+    differ = []
+    with np.load(after_first / "world_data.npz") as a, np.load(after_both / "world_data.npz") as b:
+        for name in sorted(set(a.files) - WORLD_NUMBERED):
+            x, y = a[name], b[name]
+            if x.shape[-2:] != area.shape:
+                continue
+            if not np.array_equal(x[..., area], y[..., area], equal_nan=x.dtype.kind == "f"):
+                differ.append(name)
+    assert differ == []
