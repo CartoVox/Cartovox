@@ -412,3 +412,30 @@ out({rise,flatRise:flat.terrain.heightAt([0,0])-flat.terrain.heightAt([flat.head
     assert result['landings'] >= 2 and result['many'] > result['one'], result
     assert result['abbeys'] and result['overPrecinct'] == 0, result
     assert result['id'] and result['big'] != 'cemetery', result
+
+
+def test_a_hill_towns_houses_stand_on_their_streets_building_line():
+    result = run("""
+const town=await import('./web/cartovox-settlement-town.js');
+const recipe=recipeFor(5000,{seed:7,layout:'hilltop'});
+recipe.settlement.walls=false;
+const made=town.planTown(recipe,fill.townOptions(recipe)),lots=new Map(made.lots.map(l=>[l.id,l]));
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy,t=d<1e-12?0:Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/d));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+// How far each house on a street plot stands back from the plot's front, and how far its
+// walls turn off the street it fronts (degrees).
+const back=[],turn=[];
+for(const b of made.buildings){
+ const lot=lots.get(b.lot);
+ if(b.church||!lot?.frontage||lot.ward!=='residential')continue;
+ back.push(Math.min(...b.ring.map(p=>seg(p,lot.frontage.a,lot.frontage.b))));
+ const t=lot.frontage.tangent,u=[Math.cos(b.angle),Math.sin(b.angle)];
+ turn.push(Math.acos(Math.min(1,Math.abs(t[0]*u[0]+t[1]*u[1])))*180/Math.PI);
+}
+out({houses:back.length,near:back.filter(x=>x<=1).length,square:turn.filter(x=>x<=5).length,buildings:made.buildings.length});
+""", timeout=300)
+    # Its houses stood a metre and a half and more back from their curving streets, each
+    # by its own jitter (72% of the town's houses within 3 m of a street, a market town's
+    # 81%); now a town house stands on its street's building line, square to the street.
+    assert result['houses'] >= 250, result
+    assert result['near'] >= .9 * result['houses'], result
+    assert result['square'] >= .97 * result['houses'], result

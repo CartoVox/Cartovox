@@ -251,6 +251,9 @@ function churchAt(lot,length,c){
  return null;
 }
 
+/* A plot's front edge turned off its street by more than 5 degrees is cut on the slant. */
+const SLANT_COS=Det.cos(5*Math.PI/180);
+
 export function buildingsFor(lots,streams,options={}){
  const out=[];
  const table=options.wards||WARDS;
@@ -265,28 +268,42 @@ export function buildingsFor(lots,streams,options={}){
   if(!ward.coverage||!ward.forms||!ward.forms.length)continue;
   const rng=streams.streamFor('building.fit',lot.id);
   const front=lot.frontage;
-  let u,v,origin;
+  let u,v,origin,fit,forward=0;
+  const maxDepth=Math.sqrt(lot.area)*2.4;
   if(front){
-   u=front.dir;v=[-u[1],u[0]];
    const c=centroid(lot.ring);
-   // point v into the lot
-   if(dot(sub(c,front.mid),v)<0)v=[-v[0],-v[1]];
-   const key=front.street.edge+':'+(dot(sub(c,front.mid),v)>=0?1:0);
+   const key=front.street.edge;
    let setback=frontLines.get(key);
    if(setback===undefined){
     setback=ward.setback;
     frontLines.set(key,setback);
    }
    const jitter=ward.align?(rng()*2-1)*(ward.jitter||0):(rng()*2-1)*(ward.jitter||0)+ward.jitter*.5;
-   origin=[front.mid[0]+v[0]*(setback+jitter),front.mid[1]+v[1]*(setback+jitter)];
+   // A town house on a narrow street plot stands on the building line, at the street's
+   // edge with its neighbours, half a metre back at most: set back a metre and a half
+   // and more, each by its own jitter, the houses of a hill town's curving outer streets
+   // stood off them in a ragged line (72% within 3 m of a street). It is fitted where its
+   // ward sets it and then moved forward (below), so its shape is the one it had.
+   if(!ward.detached&&(ward.strategy==='comb'||ward.terrace&&ward.width)&&dist(front.a,front.b)<=18)forward=Math.max(0,setback+jitter-.5);
+   // Square to the street itself, not to the plot's front edge: a plot cut on the slant
+   // at a block's corner (its edge turned more than 5 degrees off the street) turned its
+   // house off the street with it. Where the plot is too skewed to hold a house square
+   // to the street, it keeps to its own front edge.
+   const frame=fu=>{
+    const fv0=[-fu[1],fu[0]],fv=dot(sub(c,front.mid),fv0)<0?[-fv0[0],-fv0[1]]:fv0;
+    const o=[front.mid[0]+fv[0]*(setback+jitter),front.mid[1]+fv[1]*(setback+jitter)];
+    return {u:fu,v:fv,origin:o,fit:fitRectangle(lot.ring,o,fu,fv,maxDepth)};
+   };
+   let f=front.tangent&&Math.abs(dot(front.tangent,front.dir))<SLANT_COS?frame(front.tangent):null;
+   if(!f?.fit||f.fit.hi-f.fit.lo<2.5||f.fit.depth<2.5)f=frame(front.dir);
+   ({u,v,origin,fit}=f);
   }else{
    const box=orientedBox(lot.ring);
    u=box.axis;v=[-u[1],u[0]];
    origin=[box.centre[0]-u[0]*box.long/2,box.centre[1]-u[1]*box.long/2];
    origin=[box.centre[0]-v[0]*box.short/2,box.centre[1]-v[1]*box.short/2];
+   fit=fitRectangle(lot.ring,origin,u,v,maxDepth);
   }
-  const maxDepth=Math.sqrt(lot.area)*2.4;
-  const fit=fitRectangle(lot.ring,origin,u,v,maxDepth);
   if(!fit)continue;
   let w=fit.hi-fit.lo,d=fit.depth;
   if(w<2.5||d<2.5)continue;
@@ -348,6 +365,13 @@ export function buildingsFor(lots,streams,options={}){
    built=compose(form,cx,cy,w,d,u,v,rng);
   }
   if(!built.ring||built.ring.length<3)continue;
+  if(forward>0){
+   const step=[-v[0]*forward,-v[1]*forward],moved=built.ring.map(p=>add(p,step));
+   if(fitsWithin(moved,lot.ring)){
+    built={...built,ring:moved,ranges:built.ranges.map(r=>({...r,cx:r.cx+step[0],cy:r.cy+step[1]}))};
+    fit.base-=forward;
+   }
+  }
   // A terraced house is built to its plot's own side lines, not to a square inside them:
   // its party walls are its neighbours'. Fitted as the largest square box, a plot cut on
   // the slant at a block's corner or on a bending street kept a wedge of open ground at

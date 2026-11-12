@@ -342,12 +342,17 @@ function designateFrontage(lot,block,front=null){
    if(d>3.5)continue;
    // A burgage plot fronts its high street (`front`), whatever else its ends touch.
    const score=(k===front?1e6:0)+street.cls*1000-d+dist(a,b);
-   if(!best||score>best.score)best={score,index:i,street,a,b};
+   if(!best||score>best.score)best={score,index:i,street,a,b,sa,sb};
   }
  }
  if(!best)return null;
+ // The street's own line at the plot: a plot cut on the slant at a block's corner has a
+ // front edge turned off the street, and its house was built square to that edge.
+ const dir=unit(sub(best.b,best.a));
+ let tangent=unit(sub(best.sb,best.sa));
+ if(dot(tangent,dir)<0)tangent=[-tangent[0],-tangent[1]];
  return {index:best.index,street:best.street,a:best.a,b:best.b,
-         dir:unit(sub(best.b,best.a)),mid:[(best.a[0]+best.b[0])/2,(best.a[1]+best.b[1])/2]};
+         dir,tangent,mid:[(best.a[0]+best.b[0])/2,(best.a[1]+best.b[1])/2]};
 }
 
 function pointToSegment(p,a,b){
