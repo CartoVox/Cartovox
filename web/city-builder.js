@@ -829,7 +829,7 @@ async function describePlace(){
  }catch(error){about.textContent=t('This place could not be read: {error}',{error:error.message||String(error)});}
 }
 /* With "A settlement in a world" chosen, the form's name and population are
-   the chosen settlement's, not Blank ground's 200,000-person Westmarch, which
+   the chosen settlement's, not Blank ground's own Westmarch (a market town), which
    sat beside "Kawakura: 91,000 people" as if both would be planned. */
 let placeForm=null;
 function followPlace(){
@@ -1034,7 +1034,7 @@ else if(state.worldId){
  await listPlaces();
  // Scene maps' "New settlement from <world>" asks for the world's own
  // settlement (start=world). Left on Blank ground, Generate planned a
- // 200,000-person Westmarch that had nothing to do with the world.
+ // Westmarch that had nothing to do with the world.
  if(params.get('start')==='world'&&!node('city-start-world').disabled){
   node('city-start-world').checked=true;
   followPlace();

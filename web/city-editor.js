@@ -150,6 +150,9 @@ export function defaultEras(){
 /** Population presets for the new-city form; the cap is the document's (decision D2). */
 export const POPULATION_PRESETS=[
  {label:'Village',people:800},
+ // A fresh blank city's own size (city-builder.html): quick to plan, and showing a
+ // market town's burgage plots, inns and market place.
+ {label:'Market town',people:3000},
  {label:'Town',people:8000},
  {label:'City',people:60000},
  {label:'Great city',people:250000},
