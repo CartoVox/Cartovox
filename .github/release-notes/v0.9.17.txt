@@ -1947,6 +1947,16 @@ This note grows as the work lands.
 - The Sky & planet window has one name everywhere: the World Tools button
   (once "Day & night") and the World panel's figure (once "Against Earth")
   are both called Sky & planet. Searching "day and night" still finds it.
+- A hexcrawl's nested sheets (each hex read again as 3, 4 or 6 smaller
+  hexes) read their small hexes from a region map's finer ground wherever
+  one is built in the world, the finest first, so the small hexes inside one
+  big hex differ the way the ground does instead of all reading the same
+  world cell. Their rivers, lakes, realms and towns are still the world's,
+  and the sheet's notes say which region maps were read.
+- A busy session sheet (many secrets, clocks and rolls) stays on one printed
+  page: its type is set a little smaller, as far as it stays readable,
+  instead of a few lines spilling onto a second page. Only a sheet too full
+  for that runs on, breaking between sections.
 
 ## Writing, lore and history
 
@@ -3163,6 +3173,39 @@ This note grows as the work lands.
 - Scene maps opened inside CartoVox show a single "Back to the world" (or
   "Back to the place") link; the extra World Library button is gone, since
   the Library tab is already at the top of the window.
+- A tabletop scene's Foundry export now carries the table's drawings as
+  Foundry drawings and its pinned notes as map notes that open their own
+  journals; a note you showed the players opens to them, the rest stay
+  yours. Areas you marked (difficult terrain, deep water, ice, webs, fire,
+  or your own words) arrive as Foundry Regions under their mark, and the
+  ones that slow a walker carry Foundry V13's difficult terrain. The Foundry
+  V12 copy keeps the same Regions without the movement cost. (The Universal
+  VTT format has no place for drawings or notes, so they stay out of it.)
+- In the Foundry world module, the lore pages you shared with your players
+  now import open to them, without their secrets; everything else still
+  arrives for the game master only.
+- Players who join the table from their own phone or laptop now see what the
+  player window shows: your drawings and placed areas (only where they have
+  explored), the notes you showed them (the newest opens by itself, and they
+  can tap a pin to read it again), your pointer, the turn order during a
+  fight and the health bars you chose to share.
+- The player window follows the table at once: your pointer, a moved token,
+  a revealed room or a new drawing shows the moment you make it, instead of
+  up to a second and a half later. Players on their own devices already got
+  changes straight away.
+- Show players here (under Vision) moves the player window and the players'
+  own devices to the part of the map you are looking at, at the same zoom;
+  they can still pan and zoom afterwards.
+- Hold the players' screen blacks out the player window and the players'
+  devices while you set up, with a picture and a caption if you like ("Back
+  in five minutes"), until you release it. Players on their own devices see
+  nothing of the table while it is held.
+- Tokens can carry an aura (a ring of any colour reaching out from the
+  token, for a paladin's aura or a torch's glow), an elevation (a small "+30
+  ft" badge for a flier) and a facing (a pointer on its edge). All three
+  show on your desk, the player window and the players' own devices, and the
+  Foundry export gives the token its elevation and rotation. Whoever's turn
+  it is now stands on a dashed turn marker too.
 
 ## The living world
 
