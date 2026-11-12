@@ -401,6 +401,7 @@
     "editor-mirror-select": "MODE:sculpt",
     "editor-mountain-guide-own": "MODE:sculpt",
     "editor-mountain-guide-width": "MODE:sculpt",
+    "editor-overwrite": "MODE:sculpt",
     "editor-plate-motion-speed": "MODE:sculpt",
     "editor-polygon-equilateral": "MODE:sculpt",
     "editor-polygon-sides": "MODE:sculpt",

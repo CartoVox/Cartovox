@@ -8,7 +8,7 @@
    an outline, and the author places the whole drawing on the map with one
    press: a click puts it at the size typed in the panel, a drag sizes it to
    the pointer and turns it. Each shape is then an ordinary drawn island
-   (sculpt-preview.drawnIslandRecord), so Crisp edge, the rebuild, Undo and
+   (sculpt-preview.drawnIslandRecord), so Exact shape, the rebuild, Undo and
    the Edits list treat it like one drawn by hand.
 
    Nothing the file says is run or kept: its markup is read with DOMParser

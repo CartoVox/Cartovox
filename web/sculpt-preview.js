@@ -248,14 +248,14 @@
     },
     'paint-land': {
       name: 'Paint land', kind: 'paint', stroke: 'land', invert: 'paint-sea',
-      controls: ['radius', 'strength', 'target', 'hardness', 'pressure'],
+      controls: ['radius', 'strength', 'target', 'overwrite', 'hardness', 'pressure'],
       description: 'Raises sea floor and low ground up to the target height. Ground already higher is left alone.',
       instruction: 'Drag to paint coastline and new land. Alt paints sea.',
       defaults: { strength: 1, target: 150 },
     },
     'paint-sea': {
       name: 'Paint sea', kind: 'paint', stroke: 'sea', invert: 'paint-land',
-      controls: ['radius', 'strength', 'target', 'hardness', 'pressure'],
+      controls: ['radius', 'strength', 'target', 'overwrite', 'hardness', 'pressure'],
       description: 'Sinks ground down to the target depth: straits, bays, channels and inland seas. Deeper sea is left alone.',
       instruction: 'Drag across land to cut water through it. Alt paints land.',
       defaults: { strength: 1, target: -250 },
@@ -325,7 +325,7 @@
     },
     land: {
       name: 'Add island', kind: 'shape',
-      controls: ['island-shape', 'radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
+      controls: ['island-shape', 'radius', 'intensity', 'aspect', 'bearing', 'irregularity', 'overwrite'],
       description: 'Builds a shaped landmass to the chosen summit, even over deep seabed.',
       instruction: 'Set the coast detail, then click to place — or hold and drag to lay out the island along the direction you drag.',
       intensityLabel: 'Summit',
@@ -489,6 +489,11 @@
     }
     if (profile.controls.includes('affect') && brush.keepCoast) {
       template.keep_coast = true;
+    }
+    // Overwrite (world/sculpt_stroke.OVERWRITE_TOOLS): set to the target
+    // both ways. Written only when chosen, so a plain stroke is as it was.
+    if (profile.controls.includes('overwrite') && brush.overwrite) {
+      template.overwrite = true;
     }
     if (brush.pressure && brush.pressure !== 'none') {
       template.pressure = brush.pressure;
@@ -741,6 +746,7 @@
             ? Math.max(0, Math.min(1, suppliedIrregularity)) : 0,
           ...(island.shape === 'ring' ? { shape: 'ring', inner_share: ISLAND_RING_INNER } : {}),
           ...(island.crisp ? { crisp: true } : {}),
+          ...(island.overwrite ? { overwrite: true } : {}),
           label: 'island' };
       }
       default:
@@ -811,6 +817,10 @@
       radius_km: Math.round(reach * 10) / 10,
       delta_m: Math.max(50, Math.abs(Number(options.summitM) || 1200)),
       ...(options.crisp ? { crisp: true } : {}),
+      // Overwrite (world/crisp_coasts.overwrites): replaces the ground; the
+      // islands of one drawing share a group and spare each other.
+      ...(options.overwrite ? { overwrite: true } : {}),
+      ...(options.overwrite && options.group ? { overwrite_group: String(options.group) } : {}),
       label: 'island',
     };
   }

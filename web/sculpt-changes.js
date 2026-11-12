@@ -137,7 +137,28 @@
       heat.dataset.i18nAttrs = 'title';
       heat.title = t('Colour the changed ground by how many metres it moved');
       heat.append(this.heatInput, heatText);
-      this.bar.replaceChildren(this.count, this.showButton, this.beforeButton, heat);
+      // What the lines on the map are: a tester asked what "the yellow and
+      // blue" round a drawn island were.
+      const key = doc.createElement('span');
+      key.className = 'sculpt-change-key';
+      key.dataset.i18nAttrs = 'title';
+      key.title = t('The pending edits measured against the saved map: orange rings ground they raise, blue ground they lower, and dashed lines are the paths of painted strokes');
+      for (const [label, ink, dashed] of [['Raised', RAISED_INK, false], ['Lowered', LOWERED_INK, false],
+        ['Stroke path', PATH_INK, true]]) {
+        const item = doc.createElement('span');
+        item.className = 'sculpt-change-key-item';
+        const swatch = doc.createElement('i');
+        swatch.className = 'sculpt-change-swatch';
+        swatch.setAttribute('aria-hidden', 'true');
+        swatch.style.borderTopColor = ink;
+        swatch.style.borderTopStyle = dashed ? 'dashed' : 'solid';
+        const text = doc.createElement('span');
+        text.dataset.i18n = label;
+        text.textContent = t(label);
+        item.append(swatch, text);
+        key.append(item);
+      }
+      this.bar.replaceChildren(this.count, key, this.showButton, this.beforeButton, heat);
       viewport.append(this.bar);
 
       this.listen(this.showButton, 'click', () => this.showOnMap());
@@ -560,10 +581,13 @@
       }
       this.layer.classList.remove('hidden');
       const wanted = new Map();
+      // An island's Exact shape turned on or off redraws its tiles.
+      let edgeKey = 0;
+      for (const char of JSON.stringify(this.exactEdges())) edgeKey = (edgeKey * 31 + char.charCodeAt(0)) >>> 0;
       for (const item of plan.items) {
         const { warp } = item;
         item.version = [item.tile.signature, plan.s, view, this.mark, plan.hatchPx, warp.width, warp.height,
-          warp.x0.toFixed(6), warp.y0.toFixed(6)].join('|');
+          warp.x0.toFixed(6), warp.y0.toFixed(6), edgeKey].join('|');
         wanted.set(item.key, item);
       }
       // Tiles no longer changed, or off screen, go.
@@ -619,7 +643,7 @@
         this.tiles.get(key).asked = version;
         return slice;
       });
-      const options = { view, mark: this.mark, hatchPx: plan.hatchPx, seed: 7 };
+      const options = { view, mark: this.mark, hatchPx: plan.hatchPx, seed: 7, edges: this.exactEdges() };
       if (!worker) {
         for (const slice of slices) {
           const picture = this.patch.renderTile(slice, plan.s, options);
@@ -631,6 +655,24 @@
       this.job = id;
       worker.postMessage({ id, slices, s: plan.s, options },
         slices.flatMap(slice => [slice.before.buffer, slice.after.buffer, slice.wet.buffer, slice.kmEast.buffer]));
+    }
+
+    /** The outlines of the pending islands drawn with Exact shape
+        (world/crisp_coasts.py): [{corners: [[lat, lon], ...], land}], their
+        coasts drawn sample by sample on the fine patch. */
+    exactEdges() {
+      const engine = root.AtlasSculptEngine;
+      const radiusKm = this.live?.grid?.radiusKm;
+      if (!engine?.islandOutlines || !radiusKm) return [];
+      const edges = [];
+      for (const op of this.editor?.pendingEdits?.elevation_nudges || []) {
+        if (op?.enabled === false || op?.crisp !== true || !engine.isOutlinedIsland(op)) continue;
+        for (const loop of engine.islandOutlines(op, radiusKm)) {
+          const corners = engine.polygonCorners(loop.points);
+          if (corners) edges.push({ corners, land: loop.land });
+        }
+      }
+      return edges;
     }
 
     ensureWorker() {

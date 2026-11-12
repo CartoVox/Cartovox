@@ -1240,6 +1240,7 @@
     "id:editor-mirror-select": "select",
     "id:editor-mountain-guide-own": "input",
     "id:editor-mountain-guide-width": "input",
+    "id:editor-overwrite": "input",
     "id:editor-plate-motion-speed": "input",
     "id:editor-polygon-equilateral": "input",
     "id:editor-polygon-sides": "input",

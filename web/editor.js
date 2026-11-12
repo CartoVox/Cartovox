@@ -186,6 +186,10 @@ class MapEditor {
     this.brushBlendKm = 0;
     this.brushAffect = 'all';
     this.brushKeepCoast = false;
+    // Overwrite: Paint land, Paint sea and Add island replace the ground
+    // instead of building on it (world/sculpt_stroke.OVERWRITE_TOOLS,
+    // world/crisp_coasts.overwrites). Kept for the window, like the rest.
+    this.brushOverwrite = false;
     this.brushCliffFlip = false;   // a cliff raises its right-hand side
     this.brushPressure = 'strength';
     // Mirror: each finished stroke painted again, reflected across the
@@ -562,10 +566,12 @@ class MapEditor {
     // (world/crisp_coasts.py).
     this.listen(document.getElementById('editor-island-shape'), 'change', () => {
       if (['polygon', 'shape', 'svg'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the shape'));
+      this.followIslandShape();
       this.updateToolControls();
       this.refreshImmediatePreview();
     });
     this.listen(document.getElementById('editor-island-crisp'), 'change', () => {
+      this.islandCrispChosen = true;
       this.updateToolControls();
       this.refreshImmediatePreview();
     });
@@ -700,6 +706,8 @@ class MapEditor {
         this.brushKeepCoast = Boolean(event.target.checked);
         this.brushChanged();
       });
+    this.listen(document.getElementById('editor-overwrite'),
+      'change', event => this.setBrushOverwrite(event.target.checked));
     this.listen(document.getElementById('editor-cliff-flip'),
       'change', event => {
         this.brushCliffFlip = Boolean(event.target.checked);
@@ -1297,6 +1305,7 @@ class MapEditor {
       scaleKm: this.brushScaleKm,
       affect: this.brushAffect,
       keepCoast: this.brushKeepCoast,
+      overwrite: this.brushOverwrite,
       // Alt flips a cliff's side for one stroke, as it inverts Raise.
       cliffFlip: this.brushCliffFlip !== Boolean(this.altHeld),
       pressure: this.penSeen ? this.brushPressure : 'none',
@@ -1562,7 +1571,8 @@ class MapEditor {
       this.brushIrregularity, { blend_km: this.brushBlendKm,
         crater: this.craterSettings(),
         stamp: this.stampSettings(),
-        island: { shape: this.islandShape(), crisp: this.islandCrisp() } }) || null;
+        island: { shape: this.islandShape(), crisp: this.islandCrisp(),
+          overwrite: this.brushOverwrite } }) || null;
   }
 
   /** The Add island tool's shape: round, ring, a polygon dragged out from
@@ -1571,6 +1581,16 @@ class MapEditor {
   islandShape() {
     const value = document.getElementById('editor-island-shape')?.value;
     return ['ring', 'sided', 'polygon', 'svg'].includes(value) ? value : 'round';
+  }
+
+  /** A drawn shape -- a polygon, clicked corners, an SVG drawing -- is
+      built to its exact outline unless the author has said otherwise; a
+      round island or a ring keeps the natural coast. A tester drew a
+      twelve-sided island and got a round blob. */
+  followIslandShape() {
+    if (this.islandCrispChosen) return;
+    const box = document.getElementById('editor-island-crisp');
+    if (box) box.checked = ['sided', 'polygon', 'svg'].includes(this.islandShape());
   }
 
   /** True when the island's coast is to be the drawn shape exactly. */
@@ -1751,6 +1771,14 @@ class MapEditor {
     const magnitude = Math.abs(value);
     const step = magnitude < 100 ? fine : magnitude < 1000 ? medium : coarse;
     return Math.round(value / step) * step;
+  }
+
+  /** Overwrite on or off for the land-making tools, the box kept in step. */
+  setBrushOverwrite(value, options = {}) {
+    this.brushOverwrite = Boolean(value);
+    const box = document.getElementById('editor-overwrite');
+    if (box && box.checked !== this.brushOverwrite) box.checked = this.brushOverwrite;
+    if (!options.quiet) this.brushChanged();
   }
 
   brushChanged() {
@@ -2124,6 +2152,7 @@ class MapEditor {
     else if (controls.includes('target')) parts.push(editorText('to {height}', {
       height: editorDisplayUnit('length-m', Number(preset.targetM), 0) }));
     if (preset.mirror === 'equator' || preset.mirror === 'meridian') parts.push(editorText('mirrored'));
+    if (preset.overwrite === true) parts.push(editorText('overwrites'));
     if (Number(preset.steady) > 0) parts.push(editorText('steady'));
     return parts.join(' · ');
   }
@@ -2137,6 +2166,9 @@ class MapEditor {
       stepM: state.stepM, scaleKm: state.scaleKm, affect: state.affect,
       keepCoast: Boolean(state.keepCoast), mirror: this.brushMirror,
       steady: this.brushSteady };
+    if (state.overwrite && window.AtlasSculptPreview.toolProfile(tool)?.controls?.includes('overwrite')) {
+      preset.overwrite = true;
+    }
     // A meridian mirror keeps its own line: the brush paints back across
     // the meridian it was saved with, wherever the map is framed then.
     if (this.brushMirror === 'meridian') preset.mirrorLon = this.mirrorMeridian;
@@ -2176,6 +2208,7 @@ class MapEditor {
       this.setBrushMirror(preset.mirror, { meridian: preset.mirrorLon, quiet: true });
     }
     if (Number.isFinite(Number(preset.steady))) this.setBrushSteady(Number(preset.steady));
+    this.setBrushOverwrite(preset.overwrite === true, { quiet: true });
     this.brushChanged();
     this.updateToolControls();
     this.flashFeedback(editorText('Painting with {name}', { name: this.brushPresetName(preset) }));
@@ -2674,7 +2707,7 @@ class MapEditor {
   }
 
   /** Raise the drawing's islands where the press left them: one drawn
-      island each, so Crisp edge, Undo and the Edits list treat them alike. */
+      island each, so Exact shape, Undo and the Edits list treat them alike. */
   finishSvgPlacement() {
     const gesture = this.gesture;
     if (gesture?.phase !== 'svg') return;
@@ -2684,8 +2717,11 @@ class MapEditor {
     this.refreshImmediatePreview();
     let raised = 0;
     let refused = 0;
+    // Overwriting, the drawing's islands share a group so that none clears
+    // its neighbour (world/crisp_coasts.overwrite_group).
+    const group = `svg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     for (const corners of islands) {
-      if (this.addDrawnIsland(corners)) raised += 1; else refused += 1;
+      if (this.addDrawnIsland(corners, { group })) raised += 1; else refused += 1;
     }
     if (gesture.dragged) {
       const size = document.getElementById('editor-island-svg-size');
@@ -2701,14 +2737,15 @@ class MapEditor {
   }
 
   /** An island raised inside the corners the author drew, with its edge
-      crisp when Crisp edge is ticked (world/crisp_coasts.py). */
-  addDrawnIsland(corners) {
+      exact when Exact shape is ticked (world/crisp_coasts.py). */
+  addDrawnIsland(corners, options = {}) {
     if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
       this.flashFeedback(editorText('A drawn island cannot go all the way round a pole'));
       return null;
     }
     const record = window.AtlasSculptPreview.drawnIslandRecord(corners, {
       summitM: this.brushIntensityM, crisp: this.islandCrisp(),
+      overwrite: this.brushOverwrite, group: options.group,
       planetRadiusKm: this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371,
     });
     if (!record) {
@@ -2718,7 +2755,7 @@ class MapEditor {
     const prepared = this.recordOperation('elevation_nudges', record);
     this.keepMirrored('elevation_nudges', prepared);
     this.flashFeedback(record.crisp
-      ? editorText('Island · {count} corners · crisp edge', { count: record.polygon.length })
+      ? editorText('Island · {count} corners · exact shape', { count: record.polygon.length })
       : editorText('Island · {count} corners', { count: record.polygon.length }));
     this.updateToolControls();
     return prepared;
@@ -8141,7 +8178,8 @@ class MapEditor {
         const elevationText = operation.mode === 'island'
           ? ` · ${editorText('summit {height}', { height: editorDisplayUnit('length-m', delta, 0) })}`
             + (operation.shape === 'ring' ? ` · ${editorText('ring')}` : '')
-            + (operation.crisp === true ? ` · ${editorText('crisp edge')}` : '')
+            + (operation.crisp === true ? ` · ${editorText('exact shape')}` : '')
+            + (operation.overwrite === true ? ` · ${editorText('overwrites')}` : '')
           : delta ? ` · ${editorDisplayUnit(
             'length-m', delta, 0, { sign: true })}` : '';
         const blend = Number(operation.blend_km || 0);

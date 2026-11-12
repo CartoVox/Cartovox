@@ -42,6 +42,11 @@
   const SMOOTH_CORRECTIONS = 3;
   /* The "changed here" mark starts at half a metre of change. */
   const MARK_FROM_M = 0.5;
+  /* An island drawn with Exact shape (world/crisp_coasts.py
+     EDGE_BAND_CELLS): within this many cells of its edge the land and the
+     sea are the edge's two sides, sample by sample, so its straight sides
+     and sharp corners read at any zoom instead of the cells' soft blob. */
+  const EDGE_BAND_CELLS = 1.5;
   const RAISED = [240, 151, 65];
   const LOWERED = [64, 178, 224];
   /* Heat by metres changed: [metres, colour] for raised and for lowered. */
@@ -243,7 +248,7 @@
       the edit's change on (cols + 2) x (rows + 2) cells -- the tile and a
       ring of one cell, so its gradients reach its edge -- with the change's
       mean over every cell equal to that cell's change. */
-  function buildPatch(slice, s, seed = 0) {
+  function buildPatch(slice, s, seed = 0, edges = null) {
     const { sw, sh, cols, rows, before, after, w, c0, r0 } = slice;
     const cw = cols + 2;
     const ch = rows + 2;
@@ -321,7 +326,96 @@
         }
       }
     }
-    return { s, fw, fh, cw, ch, cols, rows, ground, delta, slice };
+    // Last, the exact shapes' sides: the shape is the coast, whatever the
+    // cells under it smooth to.
+    const side = edges && edges.length ? edgeSides(slice, s, fw, fh, edges) : null;
+    if (side) {
+      for (let p = 0; p < side.length; p += 1) {
+        if (!side[p]) continue;
+        const after = ground[p] + delta[p];
+        delta[p] = (side[p] > 0 ? Math.max(after, 1) : Math.min(after, -1)) - ground[p];
+      }
+    }
+    return { s, fw, fh, cw, ch, cols, rows, ground, delta, slice, side };
+  }
+
+  /** Each sample's side of the nearest exact-shape edge within
+      EDGE_BAND_CELLS of it: 1 land, -1 sea, 0 none. `edges` are
+      [{corners: [[lat, lon], ...], land}], an island's outline and a ring's
+      lagoon, measured on a plane at each outline's centre as
+      world/crisp_coasts.signed_distance_km measures them. As the maps do
+      (crisp_coasts.agreement), an edge is drawn only through cells that
+      agree with it -- land on its land side, sea on the other: where old
+      land the island did not replace runs on past it, the coast there is
+      the ground's. */
+  function edgeSides(slice, s, fw, fh, edges) {
+    const { w, h, c0, r0, kmNorth, sw, after } = slice;
+    const cw = fw / s;
+    const ch = fh / s;
+    const side = new Int8Array(fw * fh);
+    const best = new Float64Array(fw * fh).fill(Infinity);
+    const band = EDGE_BAND_CELLS * kmNorth;
+    // Kilometres a degree of latitude: a cell's height over its degrees.
+    const k = kmNorth * h / 180;
+    for (const edge of edges) {
+      const corners = edge?.corners;
+      if (!Array.isArray(corners) || corners.length < 3) continue;
+      const lats = corners.map(c => c[0]);
+      const lons = corners.map(c => c[1]);
+      const centreLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+      const centreLon = (Math.min(...lons) + Math.max(...lons)) / 2;
+      const cosC = Math.cos(centreLat * Math.PI / 180);
+      const planeX = lon => ((((lon - centreLon + 180) % 360) + 360) % 360 - 180) * cosC * k;
+      const vertices = corners.map(([lat, lon]) => [planeX(lon), (lat - centreLat) * k]);
+      const xs = vertices.map(v => v[0]);
+      const ys = vertices.map(v => v[1]);
+      const [x0, x1] = [Math.min(...xs) - band, Math.max(...xs) + band];
+      const [y0, y1] = [Math.min(...ys) - band, Math.max(...ys) + band];
+      const land = edge.land !== false;
+      // [distance to the outline, inside it] of a place on the plane.
+      const measure = (x, y) => {
+        let distance = Infinity;
+        let inside = false;
+        for (let e = 0; e < vertices.length; e += 1) {
+          const [ax, ay] = vertices[(e + vertices.length - 1) % vertices.length];
+          const [bx, by] = vertices[e];
+          const dx = bx - ax;
+          const dy = by - ay;
+          const length = dx * dx + dy * dy;
+          const t = length <= 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / length));
+          distance = Math.min(distance, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+          if ((by > y) !== (ay > y) && x < (ax - bx) * (y - by) / (ay - by) + bx) inside = !inside;
+        }
+        return [distance, inside];
+      };
+      // Which of the patch's cells agree with the edge: a cell whose centre
+      // is on its land side is land, one on its sea side is sea.
+      const agrees = new Uint8Array(cw * ch);
+      for (let cy = 0; cy < ch; cy += 1) {
+        const y = (90 - (r0 - 1 + cy + 0.5) * 180 / h - centreLat) * k;
+        for (let cx = 0; cx < cw; cx += 1) {
+          const [, inside] = measure(planeX(-180 + (c0 - 1 + cx + 0.5) * 360 / w), y);
+          const cellLand = after[(cy + MARGIN - 1) * sw + cx + MARGIN - 1] > 0;
+          agrees[cy * cw + cx] = (inside === land) === cellLand ? 1 : 0;
+        }
+      }
+      for (let j = 0; j < fh; j += 1) {
+        const lat = 90 - (r0 - 1 + (j + 0.5) / s) * 180 / h;
+        const y = (lat - centreLat) * k;
+        if (y < y0 || y > y1) continue;
+        for (let i = 0; i < fw; i += 1) {
+          const x = planeX(-180 + (c0 - 1 + (i + 0.5) / s) * 360 / w);
+          if (x < x0 || x > x1) continue;
+          if (!agrees[Math.floor(j / s) * cw + Math.floor(i / s)]) continue;
+          const [distance, inside] = measure(x, y);
+          const p = j * fw + i;
+          if (distance > band || distance >= best[p]) continue;
+          best[p] = distance;
+          side[p] = inside === land ? 1 : -1;
+        }
+      }
+    }
+    return side;
   }
 
   function heatColour(stops, metres) {
@@ -344,11 +438,13 @@
   function shadePatch(patch, options = {}) {
     const palette = options.palette || root.AtlasSculptLive?.palette;
     const { s, fw, cols, rows, ground, delta, slice } = patch;
+    const terrain = options.view !== 'overlay';
+    // Exact shapes draw their sides over the terrain only (buildPatch).
+    const sides = terrain ? patch.side : null;
     const width = cols * s;
     const height = rows * s;
     const pixels = new Uint8ClampedArray(width * height * 4);
     if (!palette) return { width, height, pixels };
-    const terrain = options.view !== 'overlay';
     const { LAND_RAMP, SEA_RAMP, BELOW_SEA_LAND, rampIndex, HILLSHADE_EXAGGERATION,
       SUN_SIN, SUN_COS, SUN_SIN_AZ, SUN_COS_AZ } = palette;
     const lit = (sx, sy) => {
@@ -366,7 +462,8 @@
         const p = j * fw + i;
         const change = delta[p];
         const amount = Math.abs(change);
-        if (amount <= CHANGE_EPSILON_M) continue;
+        const edge = sides ? sides[p] : 0;
+        if (amount <= CHANGE_EPSILON_M && !edge) continue;
         const o = (y * width + x) * 4;
         const after = ground[p] + change;
         const sx = (ground[p + 1] + delta[p + 1] - ground[p - 1] - delta[p - 1]) * dxScale;
@@ -374,7 +471,7 @@
         const light = lit(sx, sy);
         if (terrain) {
           const cell = cellRow * slice.sw + Math.floor(i / s) + MARGIN - 1;
-          const land = !(after <= 0 && slice.wet[cell] === 1);
+          const land = edge ? edge > 0 : !(after <= 0 && slice.wet[cell] === 1);
           const ramp = land ? LAND_RAMP : SEA_RAMP;
           const k = rampIndex(ramp, after);
           const tone = land && after < 0 ? BELOW_SEA_LAND : null;
@@ -385,7 +482,7 @@
           pixels[o + 2] = (tone ? tone[2] : ramp.table[k + 2]) * factor;
           // Fades in over the first two metres, so the patch meets the
           // ground drawn under it where the change runs out.
-          pixels[o + 3] = 255 * Math.min(1, amount / 2);
+          pixels[o + 3] = edge ? 255 : 255 * Math.min(1, amount / 2);
         } else {
           const bx = (ground[p + 1] - ground[p - 1]) * dxScale;
           const by = (ground[p + fw] - ground[p - fw]) * dyScale;
@@ -540,7 +637,7 @@
       tile. A flat sheet (warp.flat) is degrees on both axes, turned by
       warp.centre; any other is the projection's own inverse. */
   function renderTile(slice, s, options = {}) {
-    const patch = buildPatch(slice, s, options.seed || 0);
+    const patch = buildPatch(slice, s, options.seed || 0, options.edges || null);
     const picture = shadePatch(patch, options);
     const warp = slice.warp || options.warp;
     if (!warp) return picture;
@@ -613,6 +710,6 @@
   return {
     TILE, MARGIN, MAX_SUB, SAMPLE_BUDGET, CHANGE_EPSILON_M, MARK_FROM_M,
     subsampleFor, changedTiles, sliceTile, buildPatch, shadePatch, markPixel, warpPicture, renderTile,
-    blockMeans, contourSegments,
+    blockMeans, contourSegments, edgeSides, EDGE_BAND_CELLS,
   };
 }));

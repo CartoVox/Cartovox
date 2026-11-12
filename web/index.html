@@ -3371,7 +3371,7 @@
                           <option value="svg" data-i18n="From an SVG file">From an SVG file</option>
                         </select>
                         <label class="sculpt-inline-check" title="The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands" data-i18n-attrs="title">
-                          <input type="checkbox" id="editor-island-crisp"> <span data-i18n="Crisp edge">Crisp edge</span>
+                          <input type="checkbox" id="editor-island-crisp"> <span data-i18n="Exact shape">Exact shape</span>
                         </label>
                       </div>
                       <div class="slider sculpt-target-control sculpt-svg-islands" data-sculpt-control="island-svg" hidden>
@@ -3492,6 +3492,11 @@
                                 aria-pressed="false" title="Pick the height from the map (or Ctrl-click with the brush)" data-i18n="Pick" data-i18n-attrs="title">Pick</button>
                         <label class="sculpt-inline-check" title="Flatten to the height where each stroke starts instead of the Target" data-i18n-attrs="title">
                           <input type="checkbox" id="editor-target-auto"> <span data-i18n="From stroke start">From stroke start</span>
+                        </label>
+                      </div>
+                      <div class="slider" data-sculpt-control="overwrite" hidden>
+                        <label class="sculpt-inline-check" title="Replace the ground instead of building on it: the brush sets it to the Target, higher ground included, and an island clears the old coast round it. One step, one Undo." data-i18n-attrs="title">
+                          <input type="checkbox" id="editor-overwrite"> <span data-i18n="Overwrite">Overwrite</span>
                         </label>
                       </div>
                       <div class="slider sculpt-level-control" data-sculpt-control="level" hidden>

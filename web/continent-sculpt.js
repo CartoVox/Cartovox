@@ -251,7 +251,8 @@
             { lat: b.lat, lon: a.lon }]
           : points.map(p => ({ lat: p.lat, lon: p.lon }));
         const record = globalThis.AtlasSculptPreview?.drawnIslandRecord?.(corners, {
-          summitM: summit, crisp: settings.crisp, planetRadiusKm: settings.planetRadiusKm });
+          summitM: summit, crisp: settings.crisp, overwrite: settings.overwrite,
+          planetRadiusKm: settings.planetRadiusKm });
         if (record) return { bucket: 'elevation_nudges', record };
       }
       return { bucket: 'elevation_nudges', record: {
@@ -259,6 +260,8 @@
         radius_km: Math.max(10, size), delta_m: summit, strength: 1,
         ...(shape === 'ring' ? { shape: 'ring', inner_share: 0.5 } : {}),
         ...(settings.crisp ? { crisp: true } : {}),
+        // Overwrite (world/crisp_coasts.overwrites), as on the World map.
+        ...(settings.overwrite ? { overwrite: true } : {}),
       } };
     }
     if (tool === 'built_island') {
@@ -299,7 +302,9 @@
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
       stampShape: 'volcano', stampBlend: 'add', stampTurn: 0, stampDig: false, stampImage: null,
       stampHardness: STAMP_HARDNESS,
-      islandShape: 'round', crisp: false, planetRadiusKm: 6371,
+      // Exact shape follows the shape until the author ticks it either way:
+      // a drawn polygon is built to its outline, a round island is natural.
+      islandShape: 'round', crisp: false, crispChosen: false, overwrite: false, planetRadiusKm: 6371,
       // Mirror (the World map's Sculptor's): off, the equator, or the
       // meridian through the middle of the map when it was chosen.
       mirror: 'off', mirrorLon: 0 };
@@ -557,7 +562,10 @@
               `<option value="${id}">${escapeHtml(t(shape.label))}</option>`).join('')}</select></label>
           <label class="sculpt-inline-check" id="continent-sculpt-crisp-field" hidden
                  title="${escapeHtml(t("The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands"))}">
-            <input type="checkbox" id="continent-sculpt-crisp"> <span>${escapeHtml(t('Crisp edge'))}</span></label>
+            <input type="checkbox" id="continent-sculpt-crisp"> <span>${escapeHtml(t('Exact shape'))}</span></label>
+          <label class="sculpt-inline-check" id="continent-sculpt-overwrite-field" hidden
+                 title="${escapeHtml(t('Replace the ground instead of building on it: inside the outline the island stands alone, and old coast round it goes under the sea. One step, one Undo.'))}">
+            <input type="checkbox" id="continent-sculpt-overwrite"> <span>${escapeHtml(t('Overwrite'))}</span></label>
           <label class="continent-field" id="continent-sculpt-mirror-field"
                  title="${escapeHtml(t('Paint every stroke a second time, reflected across a line on the globe, as one edit'))}"><span>${escapeHtml(t('Mirror'))}</span>
             <select id="continent-sculpt-mirror">
@@ -725,8 +733,10 @@
       el('continent-sculpt-stamp-dig').checked = settings.stampDig;
       el('continent-sculpt-island-field').hidden = tool !== 'island';
       el('continent-sculpt-crisp-field').hidden = tool !== 'island';
+      el('continent-sculpt-overwrite-field').hidden = tool !== 'island';
       el('continent-sculpt-island-shape').value = settings.islandShape;
       el('continent-sculpt-crisp').checked = settings.crisp;
+      el('continent-sculpt-overwrite').checked = settings.overwrite;
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool)
         || (tool === 'island' && ['rectangle', 'polygon'].includes(settings.islandShape));
       el('continent-sculpt-size').min = String(minRadius(open));
@@ -844,12 +854,18 @@
       }
       if (id === 'continent-sculpt-island-shape') {
         settings.islandShape = ISLAND_SHAPES[event.target.value] ? event.target.value : 'round';
+        if (!settings.crispChosen) settings.crisp = ['rectangle', 'polygon'].includes(settings.islandShape);
         gesture = null;
         sync();
         viewer.draw();
         return;
       }
-      if (id === 'continent-sculpt-crisp') { settings.crisp = event.target.checked; return; }
+      if (id === 'continent-sculpt-crisp') {
+        settings.crisp = event.target.checked;
+        settings.crispChosen = true;
+        return;
+      }
+      if (id === 'continent-sculpt-overwrite') { settings.overwrite = event.target.checked; return; }
       if (id === 'continent-sculpt-mirror') { setMirror(event.target.value); return; }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;

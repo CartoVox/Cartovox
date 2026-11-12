@@ -475,6 +475,12 @@
 }
 .sculpt-change-bar[hidden] { display: none; }
 .sculpt-change-bar .sculpt-change-count { white-space: nowrap; }
+.sculpt-change-bar .sculpt-change-key { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.sculpt-change-bar .sculpt-change-key-item { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.sculpt-change-bar .sculpt-change-swatch {
+  /* The line's colour is the map's own, set where it is drawn (sculpt-changes.js). */
+  display: inline-block; width: 14px; border-top-width: 2px;
+}
 .sculpt-change-bar .sculpt-change-heat {
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
 }

@@ -183,3 +183,39 @@ def test_before_draws_the_saved_ground_in_the_same_colours():
     assert out["shown"]
     assert out["before"] != out["after"]
     assert out["again"] == out["after"]
+
+
+def test_an_exact_shape_island_draws_its_own_coast_sample_by_sample():
+    """A square island drawn with Exact shape (cells 200..213 by 40..47,
+    raised to 150 m out of the sea): near its edge every sample is land
+    inside the square and sea outside, where the smooth upsampling alone
+    rounds the corners and blurs the sides."""
+    out = _node({"w": 360, "h": 180}, """
+      for (let r = 34; r < 54; r++) for (let c = 194; c < 220; c++) {
+        const i = r * W + c;
+        saved[i] = -400;
+        current[i] = (r >= 40 && r < 48 && c >= 200 && c < 214) ? 150 : -400;
+      }
+      const lat = r => 90 - r * 180 / H;
+      const lon = c => -180 + c * 360 / W;
+      const corners = [[lat(40), lon(200)], [lat(40), lon(214)], [lat(48), lon(214)], [lat(48), lon(200)]];
+      const s = 8;
+      const slice = P.sliceTile(source, Math.floor(44 / P.TILE), Math.floor(207 / P.TILE));
+      const plain = P.buildPatch(slice, s, 7);
+      const exact = P.buildPatch(slice, s, 7, [{ corners, land: true }]);
+      let wrongPlain = 0, wrongExact = 0, sided = 0;
+      for (let j = 0; j < exact.fh; j++) for (let i = 0; i < exact.fw; i++) {
+        const row = slice.r0 - 1 + (j + 0.5) / s;
+        const col = slice.c0 - 1 + (i + 0.5) / s;
+        if (row < 39 || row > 49 || col < 199 || col > 215) continue;
+        const inside = row > 40 && row < 48 && col > 200 && col < 214;
+        const p = j * exact.fw + i;
+        if (exact.side[p]) sided += 1;
+        if ((plain.ground[p] + plain.delta[p] > 0) !== inside) wrongPlain += 1;
+        if ((exact.ground[p] + exact.delta[p] > 0) !== inside) wrongExact += 1;
+      }
+      console.log(JSON.stringify({ wrongPlain, wrongExact, sided }));
+    """)
+    assert out["sided"] > 0
+    assert out["wrongPlain"] > 0, "the blur alone rounds the square"
+    assert out["wrongExact"] == 0, out

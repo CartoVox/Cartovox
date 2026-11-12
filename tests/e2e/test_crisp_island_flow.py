@@ -3,7 +3,7 @@
 A tester asked for an island with "perfectly straight lines" where every map
 drew its coast with natural bays and headlands (world/crisp_coasts.py). This
 journey picks Add island, a four-sided polygon stretched to a rectangle and
-Crisp edge, drags it out in open sea, applies it, and reads the HD region's
+Exact shape, drags it out in open sea, applies it, and reads the HD region's
 coast back: every point of it on the drawn rectangle.
 
 The browser fixture's world is drawn rather than simulated, so it cannot be
@@ -144,7 +144,7 @@ def test_a_crisp_rectangle_island_keeps_straight_sides_in_hd(atlas_page):
     _show_controls(page)
     page.locator("#sculpt-open-edits").click()
     row = page.locator("#sculpt-pending-list li").first
-    assert "crisp edge" in row.inner_text()
+    assert "exact shape" in row.inner_text()
 
     # Apply: reviewed, then rebuilt.
     page.locator("#btn-apply-resimulate").click()
