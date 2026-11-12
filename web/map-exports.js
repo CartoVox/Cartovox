@@ -2658,6 +2658,7 @@
         exportKml,
         exportGeoPackage,
         showHexSetup,
+        showTreasureSetup,
         renderHexPlan,
         startHexDownload,
         showPrintSetup,

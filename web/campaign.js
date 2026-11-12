@@ -331,6 +331,7 @@ function campaignElements() {
     vault: document.getElementById('campaign-vault'),
     atlas: document.getElementById('campaign-atlas'),
     tokenSheet: document.getElementById('campaign-token-sheet'),
+    treasureMap: document.getElementById('campaign-treasure-map'),
     tokenSheetOption: document.getElementById('campaign-token-sheet-option'),
     everyCharacter: document.getElementById('campaign-token-all-characters'),
     exitPresent: document.getElementById('campaign-exit-present'),
@@ -1079,6 +1080,7 @@ function drawCampaignStudio() {
     if (el.vault) el.vault.disabled = true;
     if (el.atlas) el.atlas.disabled = true;
     if (el.tokenSheet) el.tokenSheet.disabled = true;
+    if (el.treasureMap) el.treasureMap.disabled = true;
     if (el.everyCharacter) el.everyCharacter.disabled = true;
     renderCampaignMap(null);
     renderCampaignLinks(null);
@@ -1105,6 +1107,7 @@ function drawCampaignStudio() {
   if (el.vault) el.vault.disabled = false;
   if (el.atlas) el.atlas.disabled = false;
   if (el.tokenSheet) el.tokenSheet.disabled = false;
+  if (el.treasureMap) el.treasureMap.disabled = false;
   if (el.everyCharacter) el.everyCharacter.disabled = false;
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
@@ -1385,6 +1388,7 @@ function setCampaignPlayerMode(enabled, options = {}) {
   el.vault?.classList.toggle('hidden', state.campaignPlayerMode);
   el.atlas?.classList.toggle('hidden', state.campaignPlayerMode);
   el.tokenSheet?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.treasureMap?.classList.toggle('hidden', state.campaignPlayerMode);
   el.tokenSheetOption?.classList.toggle('hidden', state.campaignPlayerMode);
   el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
   if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
@@ -1656,6 +1660,19 @@ async function campaignStarterAction(event) {
   }
 }
 
+/* The treasure map handout (world/treasure_map.py) is a player export
+   too: the same setup Export › Treasure map handout opens, from the
+   campaign's Player exports (web/map-exports.js). */
+async function openTreasureMap(event) {
+  event?.preventDefault?.();
+  document.getElementById('campaign-player-exports')?.removeAttribute('open');
+  try {
+    if (typeof mapExportsDomain === 'undefined') throw new Error(t('The treasure map could not be drawn.'));
+    await mapExportsDomain.ensure();
+    await mapExportsDomain.showTreasureSetup();
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
 async function saveTravelRouteToCampaign() {
   const worldId = state.activeWorldId;
   const result = state.travelResult;
@@ -1907,6 +1924,7 @@ function setupCampaignStudio() {
   listen(el.vault, 'click', downloadPlayerVault);
   listen(el.atlas, 'click', downloadPlayerAtlas);
   listen(el.tokenSheet, 'click', downloadTokenSheet);
+  listen(el.treasureMap, 'click', openTreasureMap);
   listen(el.characterReveals, 'click', toggleCharacterReveal);
   // Only an explicit exit clears the saved state. Anything else — a reload, a
   // crash, the desktop app restarting — must come back into player mode.
