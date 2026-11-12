@@ -363,8 +363,9 @@ CREST_RELIEF_KM = 220.0
 #: complete at the second. The ramp starts just above a glacier's equilibrium
 #: line (summer mean near 0 °C; Ohmura, Kasser & Funk 1992, J. Glaciology
 #: 38:397-411, the warmest sample running a degree or two above a summer
-#: mean) and is half-way at -2 °C, the warmest season the biome classifier
-#: already calls an ice cap.
+#: mean) and is half-way at -2 °C. The biome classifier draws an ice cap
+#: from Köppen's line, 0 °C, where the cover is a quarter
+#: (biomes.ICE_CAP_WARMEST_C).
 LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
 #: Sea ice spreads from the freezing onset to full cover this much colder.
 SEA_ICE_RAMP_C = 14.0

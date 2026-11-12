@@ -52,7 +52,9 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 #: classifies every tile's surface again on the ground and water already built.
 #: continent-surface-2: the modern resource families, and offshore oil and
 #: gas on the fine shelf sea.
-SURFACE_ALGORITHM = "continent-surface-2"
+#: continent-surface-3: ice from Köppen's line, a warmest season below 0 °C
+#: (biomes.ICE_CAP_WARMEST_C).
+SURFACE_ALGORITHM = "continent-surface-3"
 
 #: Where a level keeps its tiles' surface archives.
 SURFACE_DIR = "surface"

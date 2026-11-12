@@ -60,7 +60,9 @@ from .region_steps import LevelCrop
 #: region-surface-2: a finer simulated step's own ground shades the grade its
 #: classes read (:data:`GRADE_TEXTURE`).
 #: region-surface-3: the modern resource families (continent-surface-2).
-ALGORITHM = "region-surface-3"
+#: region-surface-4: ice from Köppen's line, a warmest season below 0 °C
+#: (biomes.ICE_CAP_WARMEST_C; continent-surface-3).
+ALGORITHM = "region-surface-4"
 
 #: The step above's ground a finer step's surface reads at each of its cells
 #: (where no tile of the step stores a cell, and the folded deserts' aridity).
@@ -159,6 +161,8 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
             # tile its world cell would lie in on 512-cell squares, and a
             # step whose tiles are much smaller loses whole tiles' surface.
             task["tile_cells"] = list(sf.tile_cells)
+            # Its rules are among what it reads: a change classifies it again.
+            task["algorithm"] = ALGORITHM
         return out
     from . import region_steps as rs
     above = steps[k - 1]
@@ -183,6 +187,8 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
                 and t["bounds"][2] < b[3] and t["bounds"][3] > b[2]]
         out.append({
             "mode": "surface", "kind": sf.kind, "tile": dict(tile), "frame": rg._frame_task(sf),
+            # Its rules are among what it reads: a change classifies it again.
+            "algorithm": ALGORITHM,
             "factor": f, "reach_km": sf.reach_km,
             "parent": {"offset": offset, "names": names, "tiles": under},
             "crop": rg._crop_for_bounds(sf.frame, b, inputs["grid"], world),
@@ -396,7 +402,7 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     """The surface fields ``names`` of procedural step ``sf`` over ``window``
     (``[r0, r1, c0, c1]`` of its cells), derived from the finest simulated
     step and the step's own ground and water (see the module's account)."""
-    from .biomes import BIOME_INDEX, WETLAND_CLASSES
+    from .biomes import BIOME_INDEX, ICE_CAP_WARMEST_C, WETLAND_CLASSES
     from .config import load_saved_config
     from .manifest import read_json
     from .regional_refinement_geometry import _neighbourhood
@@ -484,7 +490,7 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     polar_ice = (biome == idx["ice_cap"]) & ~parent_above
     lift = above & ~fixed & ~polar_ice
     biome = np.where(lift, idx["alpine"], biome)
-    biome = np.where(lift & (warmest < 0.0), idx["ice_cap"], biome)
+    biome = np.where(lift & (warmest < ICE_CAP_WARMEST_C), idx["ice_cap"], biome)
     biome = np.where(lake, idx["lake"], biome)
     # Fine sea: the step above's sea class, or shelf and ocean by depth.
     sea_parent = ~land_c.ravel()[parent]

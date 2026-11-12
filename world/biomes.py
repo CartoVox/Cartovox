@@ -143,6 +143,12 @@ CANOPY_EVAPORATIVE_FRACTION = (0.17, 0.68)
 #: draws tundra, polar desert or ice, and no crop ripens
 #: (civilization.too_cold_to_farm reads the same line).
 POLAR_WARMEST_C = 10.0
+#: Köppen's ice-cap line (EF, world/koppen.py): where the warmest season
+#: stays below this (°C) the ground is ice, on the polar lowlands and above
+#: the tree line alike. The lowlands once waited for -2 °C, so a cell whose
+#: summer stayed a degree below freezing was labelled an ice-cap climate
+#: and drawn as green tundra (docs/scientific-evidence/ice-line-2026-11-12).
+ICE_CAP_WARMEST_C = 0.0
 #: The classes drawn only where no month reaches ``POLAR_WARMEST_C``.
 POLAR_CLASSES = ("tundra", "polar_desert", "ice_cap")
 #: Warm of the polar line, a coldest month below this (°C) is the boreal
@@ -839,7 +845,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     out = b
 
     # Polar
-    ice = L & polar & (t_hot < -2.0)
+    ice = L & polar & (t_hot < ICE_CAP_WARMEST_C)
     out = np.where(L & polar, BIOME_INDEX["tundra"], out)
     out = np.where(L & polar & desert, BIOME_INDEX["polar_desert"], out)
     out = np.where(ice, BIOME_INDEX["ice_cap"], out)
@@ -895,7 +901,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # polar branch above already has the right answer.
     alpine = L & (elev > treeline_m) & (treeline_m > 300.0)
     out = np.where(alpine, BIOME_INDEX["alpine"], out)
-    out = np.where(alpine & (t_hot < 0.0), BIOME_INDEX["ice_cap"], out)
+    out = np.where(alpine & (t_hot < ICE_CAP_WARMEST_C), BIOME_INDEX["ice_cap"], out)
 
     # Wetlands: bogs where a cool climate's rain has nowhere to go, marshes
     # and swamps on floodplains, lake shores and deltas, salt marsh on the

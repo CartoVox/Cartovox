@@ -171,3 +171,21 @@ def test_saved_season_weights_follow_a_deep_time_eras_orbit(tmp_path):
     expected = orbital_time_weights(era, phases)
     assert np.ptp(expected) > 0.01
     np.testing.assert_array_equal(_season_weights(str(tmp_path)), expected)
+
+
+def test_the_ice_cap_climate_and_the_ice_cap_biome_share_one_line():
+    """A disc's cold hub read "EF Ice cap" at -14.6 °C over green tundra:
+    the biomes drew ice only below a -2 °C summer on the lowlands, Köppen
+    (and the biomes above the tree line) below 0 °C. One line now."""
+    from tests.test_wetlands import _SEA, _classify, _world
+    from world.biomes import BIOME_INDEX, ICE_CAP_WARMEST_C
+    assert ICE_CAP_WARMEST_C == 0.0
+    for hot in (-3.0, -1.0, -0.2, 0.2, 1.0):
+        code = classify_one(annual=hot - 14.0, hottest=hot, coldest=hot - 28.0,
+                            precipitation=250.0, aridity=1.2,
+                            temperatures=(hot - 28.0, hot - 14.0, hot, hot - 14.0))
+        biome, _, _ = _classify(_world(t_ann=hot - 14.0, t_hot=hot, t_cold=hot - 28.0,
+                                       precip=250.0, slope=0.01, latitudes=(70.0, 90.0)))
+        land = biome[~np.isin(biome, _SEA)]
+        iced = bool(np.all(land == BIOME_INDEX["ice_cap"]))
+        assert iced == (code == "EF"), (hot, code, sorted(set(land.tolist())))
