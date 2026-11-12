@@ -223,12 +223,22 @@
         return fields;
       }
 
-      function numberText(value) {
+      /* A number as a control holds it: no grouping, so the field reads it
+         back as it was typed. */
+      function plainNumber(value) {
         const number = Number(value);
         if (!Number.isFinite(number)) return '';
         if (Math.abs(number) >= 10000) return number.toFixed(0);
         if (Math.abs(number) >= 100) return number.toFixed(1).replace(/\.0$/, '');
         return unsignedZero(number.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''));
+      }
+
+      /* A number as the panel says it: a wobble of "170 000 years" was
+         "170000 years" beside a preset note's "25,772-year" (fresh-eyes
+         walk, Delta V16). Grouped the way the rest of the app groups. */
+      function numberText(value) {
+        return plainNumber(value).replace(/^([+-]?)(\d+)(\.\d+)?$/, (_match, sign, integer, fraction) =>
+          `${sign}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${fraction || ''}`);
       }
 
       function controlMarkup(spec, schema) {
@@ -267,7 +277,7 @@
           <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
           <span class="celestial-input-wrap">
             <input type="number" data-celestial-setting="${spec.name}"
-                   data-type="${type}" value="${escapeHtml(numberText(value))}"
+                   data-type="${type}" value="${escapeHtml(plainNumber(value))}"
                    step="${step}"${min}${max}>
             ${spec.unit ? `<em>${escapeHtml(spec.unit)}</em>` : ''}
           </span>
@@ -320,13 +330,23 @@
         return {label: name, unit: ''};
       }
 
+      /* A choice as its menu names it ("Spins freely"), not its stored
+         value ("none"). */
+      function choiceLabel(schema, value) {
+        const choice = (schema?.choices || []).find(row =>
+          String(typeof row === 'string' ? row : row.value) === String(value));
+        const label = choice && typeof choice === 'object' ? choice.label : '';
+        return label ? t(label) : (value === 'none' ? t('none') : value);
+      }
+
       /* What a preset set, in the panel's own words. */
       function presetSummary(values) {
+        const schema = schemaFields();
         return Object.entries(values).map(([name, value]) => {
           const spec = fieldSpec(name);
           let shown;
           if (typeof value === 'boolean') shown = value ? t('on') : t('off');
-          else if (typeof value === 'string') shown = value === 'none' ? t('none') : value;
+          else if (typeof value === 'string') shown = choiceLabel(schema.get(name), value);
           else if (spec.unit === '°') shown = `${numberText(value)}°`;
           else shown = spec.unit ? `${numberText(value)} ${t(spec.unit)}` : numberText(value);
           return `${t(spec.label)}: ${shown}`;
@@ -375,7 +395,7 @@
           if (value === undefined) return;
           if (control.dataset.type === 'bool') control.checked = !!value;
           else if (control.dataset.type === 'str') control.value = String(value);
-          else if (doc.activeElement !== control) control.value = numberText(value);
+          else if (doc.activeElement !== control) control.value = plainNumber(value);
         });
         const note = host.querySelector?.('[data-celestial-host-note]');
         if (note) note.hidden = !moon;
@@ -397,7 +417,7 @@
         const longitude = Number(values.substellar_lon_deg) || 0;
         [['lat', latitude], ['lon', longitude]].forEach(([key, value]) => {
           const control = doc.getElementById(`permanent-light-${key}`);
-          if (doc.activeElement !== control) control.value = numberText(value);
+          if (doc.activeElement !== control) control.value = plainNumber(value);
         });
         const status = doc.getElementById('permanent-light-status');
         status.textContent = t('Star-facing point: {latitude}° latitude, {longitude}° longitude. Opposite hemisphere stays dark.', {
@@ -917,7 +937,7 @@
           if (control.min !== '') value = Math.max(value, Number(control.min));
           if (control.max !== '') value = Math.min(value, Number(control.max));
           if (control.dataset.type === 'int') value = Math.round(value);
-          control.value = numberText(value);
+          control.value = plainNumber(value);
         }
         state.settingsValues[name] = value;
         context.noteSettingChange?.(name);
