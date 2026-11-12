@@ -29,7 +29,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import replace_file, replacing, windows_safe_name
+from .windows_safe import rename_path, replace_file, replacing, windows_safe_name
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -205,8 +205,8 @@ def _take_away_unwritten(generated_dir: str) -> None:
             if twin is not None and os.path.dirname(twin) == base \
                     and os.path.basename(twin) not in present:
                 interim = path + ".case"
-                os.rename(path, interim)
-                os.rename(interim, twin)
+                rename_path(path, interim)
+                rename_path(interim, twin)
                 continue
             os.remove(path)
         if base != root and base not in made and not os.listdir(base):
