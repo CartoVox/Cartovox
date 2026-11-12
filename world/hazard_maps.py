@@ -39,7 +39,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
 from .manifest import saved_world_stamp
-from .ui_text import signed_figure
+from .ui_text import Joined, Text, signed_figure
 
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
@@ -1421,44 +1421,50 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
         value = int(seismic(world_dir)["classes"][row, col])
         label = _label(SEISMIC_CLASSES, value)
         seam = _nearest_seam(world_dir, row, col, shape)
-        line = f"{label} seismic hazard" if label else "Stable ground"
+        # Each piece is said in the reader's language (world/ui_text.py).
+        parts = [Text("{label} seismic hazard", label=Text(label)) if label else Text("Stable ground")]
         if seam and seam[1] < 60.0:
-            line += f" · on a {seam[0]}"
+            parts.append(Text("on a {seam}", seam=Text(seam[0])))
         elif seam and seam[1] <= 900.0:
-            line += f" · {seam[0]} {int(round(seam[1], -1)):,} km away"
+            parts.append(Text("{seam} {distance} km away", seam=Text(seam[0]),
+                              distance=f"{int(round(seam[1], -1)):,}"))
+        line = Joined(parts, " · ")
     elif view_id == "tsunami_exposure":
         value = int(tsunami(world_dir)["classes"][row, col])
         label = _label(TSUNAMI_CLASSES, value)
         if value == 9:
-            line = "Tsunami-making seam"
+            line = Text("Tsunami-making seam")
         elif label:
-            line = label
+            line = Text(label)
         else:
-            line = "Inland" if on_land else "Open sea"
+            line = Text("Inland") if on_land else Text("Open sea")
     elif view_id in ("snow_depth", "snow_season"):
         data = snow(world_dir)
         if not on_land:
-            line = "Sea"
+            line = Text("Sea")
         elif data["lasting"][row, col]:
-            line = "Snow all year"
+            line = Text("Snow all year")
         else:
             peak = float(data["peak_cm"][row, col])
             months = int(data["months"][row, col])
             if peak < 0.5:
-                line = "No snow cover"
+                line = Text("No snow cover")
+            elif months == 1:
+                line = Text("Peak {peak} cm · 1 month under snow", peak=f"{peak:,.0f}")
             else:
-                line = (f"Peak {peak:,.0f} cm · {months} month"
-                        f"{'' if months == 1 else 's'} under snow")
+                line = Text("Peak {peak} cm · {months} months under snow",
+                            peak=f"{peak:,.0f}", months=months)
     elif view_id == "monsoon":
         data = monsoon(world_dir)
         value = int(data["classes"][row, col])
         swing = float(data["grid_swing"][row, col])
         label = _label(MONSOON_CLASSES, value) or "No monsoon"
-        line = f"{label} · summer {signed_figure(swing, 1)} mm/day"
+        parts = [Text(label), Text("summer {swing} mm/day", swing=signed_figure(swing, 1))]
         origin = _from_direction(float(data["grid_summer_u"][row, col]),
                                  float(data["grid_summer_v"][row, col]))
         if value >= 2 and origin:
-            line += f" · rain wind from {origin}"
+            parts.append(Text("rain wind from {origin}", origin=origin))
+        line = Joined(parts, " · ")
         evidence = {
             "derivation": "monsoon", "version": MONSOON_RECIPE_VERSION,
             "source_revision": source_revision,
@@ -1476,8 +1482,8 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
         data = cyclones(world_dir)
         passages = _cell(data["passages"], row, col, shape)
         severe = _cell(data["severe"], row, col, shape)
-        line = (f"{passages:.1f} cyclones a decade within 250 km"
-                f" · {severe:.1f} at hurricane strength")
+        line = Joined([Text("{count} cyclones a decade within 250 km", count=f"{passages:.1f}"),
+                       Text("{count} at hurricane strength", count=f"{severe:.1f}")], " · ")
     elif view_id == "storm_climate":
         data = storms(world_dir)
         parts = []
@@ -1485,8 +1491,8 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
             value = float(data[key][row, col])
             word = storm_word(value)
             if word:
-                parts.append(f"{STORM_NAMES[key]} {word}")
-        line = " · ".join(parts) or "No storm hazard stands out"
+                parts.append(Text("{name} " + word, name=Text(STORM_NAMES[key])))
+        line = Joined(parts, " · ") if parts else Text("No storm hazard stands out")
     else:
         raise ValueError(f"not a hazard view: {view_id}")
     if source_revision is not None and view_revision(world_dir, view_id) != source_revision:

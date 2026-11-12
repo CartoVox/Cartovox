@@ -1205,8 +1205,8 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
     col = min(w - 1, int(((longitude + 180) % 360) / 360 * w))
     home = bool((ocean if is_sea_species(first) else land)[row, col])
     compared = variant != "suitability"
-    # The hover line is said in the reader's language (world/ui_text.py);
-    # a species' and a realm's names pass through as they are.
+    # The hover line is said in the reader's language (world/ui_text.py),
+    # a species' name with it; a realm's name passes through as it is.
     if compared and second is None:
         line = Text("Choose a second species to compare habitat envelopes")
     elif compared and is_sea_species(first) != is_sea_species(second):
@@ -1217,17 +1217,17 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
         line = Text("Outside the selected habitat domain (including unmapped lake surfaces); plain geography")
     else:
         av = float(a[row, col])
-        parts = [Text("{name}: {value} habitat suitability", name=first["name"], value=f"{av:.2f}")]
+        parts = [Text("{name}: {value} habitat suitability", name=Text(first["name"]), value=f"{av:.2f}")]
         if (not compared and absent is not None and av >= LIVES
                 and int(absent[0][row, col]) not in absent[2] and int(absent[0][row, col]) >= 0):
             realm = absent[1][int(absent[0][row, col])]
             parts = [Text("{name}: {value} habitat suitability, but it never reached the {realm}: native range 0.00",
-                          name=first["name"], value=f"{av:.2f}", realm=realm)]
+                          name=Text(first["name"]), value=f"{av:.2f}", realm=realm)]
         if compared:
             bv = float(b[row, col])
             value = av - bv if variant == "difference" else min(av, bv)
             label = Text("first − second") if variant == "difference" else Text("shared minimum")
-            parts += [Text("{name}: {value}", name=second["name"], value=f"{bv:.2f}"),
+            parts += [Text("{name}: {value}", name=Text(second["name"]), value=f"{bv:.2f}"),
                       Text("{label}: {value}", label=label, value=signed_figure(value, 2))]
         parts.append(Text("habitat envelope, not observed occurrence"))
         line = Joined(parts, " · ")

@@ -26129,3 +26129,260 @@ Season follows compatible maps in this world.	Die Jahreszeit gilt für alle pass
 {preferred} unavailable here; showing {effective}. Your preferred season is retained.	{preferred} ist hier nicht verfügbar; gezeigt wird {effective}. Deine bevorzugte Jahreszeit bleibt erhalten.	{preferred} n’est pas disponible ici ; affichage de {effective}. Votre saison préférée est conservée.	{preferred} no está disponible aquí; se muestra {effective}. Tu estación preferida se conserva.	{preferred} não está disponível aqui; a mostrar {effective}. A sua estação preferida é mantida.	{preferred}: tutaj niedostępne; pokazano {effective}. Preferowana pora roku zostaje zachowana.
 {preferred} retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.	{preferred} bleibt für passende Karten erhalten. Diese Ansicht behält ihren gespeicherten Jahres-, Komposit- oder jahreszeitunabhängigen Inhalt.	{preferred} est conservé pour les cartes compatibles. Cette vue garde son contenu enregistré annuel, composite ou sans saison.	{preferred} se conserva para los mapas compatibles. Esta vista mantiene su contenido guardado anual, compuesto o sin estación.	{preferred} mantém-se para os mapas compatíveis. Esta vista mantém o seu conteúdo guardado anual, composto ou sem estação.	{preferred}: zachowane dla zgodnych map. Ten widok zachowuje zapisaną treść roczną, złożoną lub niesezonową.
 Gott double disk	Gott-Doppelscheibe	Double disque de Gott	Doble disco de Gott	Disco duplo de Gott	Podwójny dysk Gotta
+Wheat	Weizen	Blé	Trigo	Trigo	Pszenica
+Yearly mean	Jahresmittel	Moyenne annuelle	Media anual	Média anual	Średnia roczna
+Coldest month	Kältester Monat	Mois le plus froid	Mes más frío	Mês mais frio	Najzimniejszy miesiąc
+Warmest month	Wärmster Monat	Mois le plus chaud	Mes más cálido	Mês mais quente	Najcieplejszy miesiąc
+Rain, or modeled irrigation within 35 km of a reliable river or fresh lake or 8 km of an oasis or spring; half as much within 15 km of a river that floods in its wet season	Regen oder modellierte Bewässerung im Umkreis von 35 km um einen verlässlichen Fluss oder Süßwassersee bzw. 8 km um eine Oase oder Quelle; halb so viel im Umkreis von 15 km um einen Fluss, der in seiner Regenzeit über die Ufer tritt	Pluie, ou irrigation modélisée à moins de 35 km d’une rivière pérenne ou d’un lac d’eau douce, ou à moins de 8 km d’une oasis ou d’une source ; moitié moins à moins de 15 km d’une rivière qui déborde à la saison des pluies	Lluvia, o riego modelado a menos de 35 km de un río permanente o lago de agua dulce, o a menos de 8 km de un oasis o manantial; la mitad a menos de 15 km de un río que se desborda en su estación húmeda	Chuva, ou rega modelada a menos de 35 km de um rio perene ou lago de água doce, ou a menos de 8 km de um oásis ou nascente; metade a menos de 15 km de um rio que transborda na sua estação das chuvas	Deszcz lub modelowane nawadnianie w promieniu 35 km od stałej rzeki lub słodkowodnego jeziora albo 8 km od oazy lub źródła; o połowę mniej w promieniu 15 km od rzeki wylewającej w porze deszczowej
+Irrigation supports dry ground; excess rain still limits suitability	Bewässerung trägt trockenen Boden; zu viel Regen schränkt die Eignung trotzdem ein	L’irrigation soutient les sols secs ; l’excès de pluie limite toujours l’aptitude	El riego sostiene el terreno seco; el exceso de lluvia sigue limitando la aptitud	A rega sustenta o terreno seco; o excesso de chuva continua a limitar a aptidão	Nawadnianie wspiera suchy grunt; nadmiar deszczu nadal ogranicza przydatność
+Level or gently rolling ground	Ebenes oder sanft hügeliges Gelände	Terrain plat ou légèrement vallonné	Terreno llano o suavemente ondulado	Terreno plano ou suavemente ondulado	Teren płaski lub łagodnie pofałdowany
+Rich soil matters a great deal	Fruchtbarer Boden ist sehr wichtig	Un sol riche compte beaucoup	El suelo fértil importa mucho	O solo fértil importa muito	Żyzna gleba ma duże znaczenie
+Barley	Gerste	Orge	Cebada	Cevada	Jęczmień
+Rye	Roggen	Seigle	Centeno	Centeio	Żyto
+Rice (paddy)	Reis (Nassreis)	Riz (de rizière)	Arroz (inundado)	Arroz (alagado)	Ryż (na polach zalewowych)
+Rain, or a reliable river or fresh lake to draw on	Regen oder ein verlässlicher Fluss bzw. Süßwassersee als Wasserquelle	Pluie, ou une rivière pérenne ou un lac d’eau douce où puiser	Lluvia, o un río permanente o lago de agua dulce del que tomar agua	Chuva, ou um rio perene ou lago de água doce de onde tirar água	Deszcz albo stała rzeka lub słodkowodne jezioro jako źródło wody
+Flat ground only	Nur ebenes Gelände	Terrain plat uniquement	Solo terreno llano	Apenas terreno plano	Tylko płaski teren
+Maize	Mais	Maïs	Maíz	Milho	Kukurydza
+Sorghum	Sorghum	Sorgho	Sorgo	Sorgo	Sorgo
+Better on good soil	Besser auf gutem Boden	Meilleur sur un bon sol	Mejor en buen suelo	Melhor em bom solo	Lepiej na dobrej glebie
+Millet	Hirse	Millet	Mijo	Milho-miúdo	Proso
+Potato	Kartoffel	Pomme de terre	Patata	Batata	Ziemniak
+Up to hill country	Bis ins Hügelland	Jusqu’aux collines	Hasta zonas de colinas	Até às zonas de colinas	Aż po tereny pagórkowate
+Coffee	Kaffee	Café	Café	Café	Kawa
+Tea	Tee	Thé	Té	Chá	Herbata
+Hills and terraces	Hügel und Terrassen	Collines et terrasses	Colinas y terrazas	Colinas e socalcos	Wzgórza i tarasy
+Well-drained soil	Gut durchlässiger Boden	Sol bien drainé	Suelo bien drenado	Solo bem drenado	Dobrze przepuszczalna gleba
+Cacao	Kakao	Cacao	Cacao	Cacau	Kakaowiec
+Sugarcane	Zuckerrohr	Canne à sucre	Caña de azúcar	Cana-de-açúcar	Trzcina cukrowa
+Cotton	Baumwolle	Coton	Algodón	Algodão	Bawełna
+Flax	Flachs	Lin	Lino	Linho	Len
+Hemp	Hanf	Chanvre	Cáñamo	Cânhamo	Konopie
+Olive	Olive	Olivier	Olivo	Oliveira	Oliwka
+Makes do with poor soil	Kommt mit kargem Boden aus	Se contente d’un sol pauvre	Se conforma con suelo pobre	Contenta-se com solo pobre	Radzi sobie na ubogiej glebie
+Grape vine	Weinrebe	Vigne	Vid	Videira	Winorośl
+Hops	Hopfen	Houblon	Lúpulo	Lúpulo	Chmiel
+Apple	Apfel	Pommier	Manzano	Macieira	Jabłoń
+Citrus	Zitrusfrüchte	Agrumes	Cítricos	Citrinos	Cytrusy
+Banana	Banane	Bananier	Plátano	Bananeira	Banan
+Date palm	Dattelpalme	Palmier dattier	Palmera datilera	Tamareira	Palma daktylowa
+Beside a reliable river or fresh lake, or at an oasis or spring	An einem verlässlichen Fluss oder Süßwassersee oder an einer Oase oder Quelle	Au bord d’une rivière pérenne ou d’un lac d’eau douce, ou dans une oasis ou près d’une source	Junto a un río permanente o lago de agua dulce, o en un oasis o manantial	Junto a um rio perene ou lago de água doce, ou num oásis ou nascente	Przy stałej rzece lub słodkowodnym jeziorze albo w oazie lub przy źródle
+Tobacco	Tabak	Tabac	Tabaco	Tabaco	Tytoń
+Indigo	Indigo	Indigotier	Añil	Anil	Indygowiec
+Saffron	Safran	Safran	Azafrán	Açafrão	Szafran
+Cinnamon	Zimt	Cannelle	Canela	Canela	Cynamon
+Black pepper	Schwarzer Pfeffer	Poivre noir	Pimienta negra	Pimenta-preta	Pieprz czarny
+Clove	Gewürznelke	Girofle	Clavo de olor	Cravinho	Goździk korzenny
+Nutmeg	Muskatnuss	Muscade	Nuez moscada	Noz-moscada	Gałka muszkatołowa
+Vanilla	Vanille	Vanille	Vainilla	Baunilha	Wanilia
+Needs woodland or forest cover	Braucht Gehölz- oder Walddecke	A besoin d’un couvert boisé ou forestier	Necesita cubierta de arbolado o bosque	Precisa de cobertura arbórea ou florestal	Wymaga zadrzewień lub pokrywy leśnej
+Cardamom	Kardamom	Cardamome	Cardamomo	Cardamomo	Kardamon
+Mulberry	Maulbeerbaum	Mûrier	Morera	Amoreira	Morwa
+Cattle	Rinder	Bovins	Ganado vacuno	Gado bovino	Bydło
+Sheep	Schafe	Moutons	Ovejas	Ovelhas	Owce
+Open country, little forest	Offenes Land, wenig Wald	Pays ouvert, peu de forêt	Campo abierto, poco bosque	Campo aberto, pouca floresta	Otwarty teren, mało lasu
+Goats	Ziegen	Chèvres	Cabras	Cabras	Kozy
+Steep, rocky ground as well	Auch steiles, felsiges Gelände	Terrain escarpé et rocheux également	También terreno empinado y rocoso	Também terreno íngreme e rochoso	Również strome, skaliste tereny
+Pigs	Schweine	Porcs	Cerdos	Porcos	Świnie
+Chickens	Hühner	Poules	Gallinas	Galinhas	Kury
+Ducks	Enten	Canards	Patos	Patos	Kaczki
+Best near rivers and lakes	Am besten nahe Flüssen und Seen	Idéal près des rivières et des lacs	Mejor cerca de ríos y lagos	Melhor perto de rios e lagos	Najlepiej w pobliżu rzek i jezior
+Horses	Pferde	Chevaux	Caballos	Cavalos	Konie
+Donkeys	Esel	Ânes	Burros	Burros	Osły
+Camels	Kamele	Chameaux	Camellos	Camelos	Wielbłądy
+Yaks	Yaks	Yacks	Yaks	Iaques	Jaki
+Llamas	Lamas	Lamas	Llamas	Lamas	Lamy
+Alpacas	Alpakas	Alpagas	Alpacas	Alpacas	Alpaki
+Reindeer	Rentiere	Rennes	Renos	Renas	Renifery
+Water buffalo	Wasserbüffel	Buffles d’eau	Búfalos de agua	Búfalos-de-água	Bawoły wodne
+Honeybees	Honigbienen	Abeilles mellifères	Abejas melíferas	Abelhas melíferas	Pszczoły miodne
+Silkworms	Seidenraupen	Vers à soie	Gusanos de seda	Bichos-da-seda	Jedwabniki
+Only where mulberry grows	Nur wo Maulbeerbäume wachsen	Seulement là où pousse le mûrier	Solo donde crece la morera	Apenas onde cresce a amoreira	Tylko tam, gdzie rośnie morwa
+Deer	Hirsche	Cerfs	Ciervos	Veados	Jelenie
+Cannot cross the open sea: native only to the realms of wild life it reached	Kann das offene Meer nicht überqueren: nur in den Reichen der Wildnis heimisch, die es erreicht hat	Ne peut pas traverser la haute mer : indigène uniquement dans les royaumes de la vie sauvage qu’il a atteints	No puede cruzar el mar abierto: solo es nativo de los reinos de vida salvaje a los que llegó	Não consegue atravessar o mar aberto: só é nativo dos reinos de vida selvagem que alcançou	Nie przekracza otwartego morza: występuje naturalnie tylko w krainach dzikiej przyrody, do których dotarł
+Wolves	Wölfe	Loups	Lobos	Lobos	Wilki
+Bears	Bären	Ours	Osos	Ursos	Niedźwiedzie
+Bison and wild cattle	Bisons und Wildrinder	Bisons et bovins sauvages	Bisontes y bovinos salvajes	Bisontes e bovinos selvagens	Bizony i dzikie bydło
+Elephants	Elefanten	Éléphants	Elefantes	Elefantes	Słonie
+Great cats	Großkatzen	Grands félins	Grandes felinos	Grandes felinos	Wielkie koty
+Beavers	Biber	Castors	Castores	Castores	Bobry
+Beside a reliable river or fresh lake	An einem verlässlichen Fluss oder Süßwassersee	Au bord d’une rivière pérenne ou d’un lac d’eau douce	Junto a un río permanente o lago de agua dulce	Junto a um rio perene ou lago de água doce	Przy stałej rzece lub słodkowodnym jeziorze
+Ibex and wild goats	Steinböcke und Wildziegen	Bouquetins et chèvres sauvages	Íbices y cabras montesas	Íbices e cabras selvagens	Koziorożce i dzikie kozy
+Steep mountain ground only	Nur steiles Berggelände	Terrain de montagne escarpé uniquement	Solo terreno montañoso empinado	Apenas terreno montanhoso íngreme	Tylko strome tereny górskie
+Crocodiles	Krokodile	Crocodiles	Cocodrilos	Crocodilos	Krokodyle
+Crosses the sea on its own, floating or swimming	Überquert das Meer von selbst, treibend oder schwimmend	Traverse la mer par ses propres moyens, en flottant ou à la nage	Cruza el mar por sí solo, flotando o nadando	Atravessa o mar por si só, a flutuar ou a nadar	Samodzielnie przekracza morze, dryfując lub płynąc
+Oak	Eiche	Chêne	Roble	Carvalho	Dąb
+Pine and fir	Kiefer und Tanne	Pin et sapin	Pino y abeto	Pinheiro e abeto	Sosna i jodła
+Birch	Birke	Bouleau	Abedul	Bétula	Brzoza
+Crosses the sea on its own, on the wind or with birds	Überquert das Meer von selbst, mit dem Wind oder mit Vögeln	Traverse la mer par ses propres moyens, porté par le vent ou les oiseaux	Cruza el mar por sí solo, con el viento o con las aves	Atravessa o mar por si só, com o vento ou com as aves	Samodzielnie przekracza morze, z wiatrem lub z ptakami
+Palms	Palmen	Palmiers	Palmeras	Palmeiras	Palmy
+Bamboo	Bambus	Bambou	Bambú	Bambu	Bambus
+Cacti and succulents	Kakteen und Sukkulenten	Cactus et plantes grasses	Cactus y suculentas	Catos e suculentas	Kaktusy i sukulenty
+Mangroves	Mangroven	Mangroves	Manglares	Mangais	Namorzyny
+On the shore only	Nur an der Küste	Sur le rivage uniquement	Solo en la costa	Apenas na costa	Tylko na brzegu
+Pearl oysters	Perlmuscheln	Huîtres perlières	Ostras perlíferas	Ostras perlíferas	Perłopławy
+Water depth	Wassertiefe	Profondeur de l’eau	Profundidad del agua	Profundidade da água	Głębokość wody
+Sea surface, year round	Meeresoberfläche, ganzjährig	Surface de la mer, toute l’année	Superficie del mar, todo el año	Superfície do mar, todo o ano	Powierzchnia morza, przez cały rok
+Ice-free water	Eisfreies Wasser	Eaux libres de glace	Aguas libres de hielo	Águas livres de gelo	Woda wolna od lodu
+Murex (purple dye)	Purpurschnecken (Purpurfarbstoff)	Murex (pourpre)	Múrices (tinte púrpura)	Múrex (corante púrpura)	Rozkolce (barwnik purpurowy)
+Coral	Korallen	Corail	Coral	Coral	Koralowce
+Fisheries index	Fischereiindex	Indice halieutique	Índice pesquero	Índice de pesca	Wskaźnik połowów
+Cod and cold-water fish	Kabeljau und Kaltwasserfische	Morue et poissons d’eaux froides	Bacalao y peces de aguas frías	Bacalhau e peixes de águas frias	Dorsze i ryby zimnowodne
+Tolerates some sea ice	Verträgt etwas Meereis	Tolère un peu de banquise	Tolera algo de hielo marino	Tolera algum gelo marinho	Znosi niewielki lód morski
+Whales	Wale	Baleines	Ballenas	Baleias	Wieloryby
+Berries	Beeren	Baies	Bayas	Bagas	Jagody
+Poppies	Mohn	Pavots	Amapolas	Papoilas	Maki
+Rabbits	Kaninchen	Lapins	Conejos	Coelhos	Króliki
+Elk	Elche	Élans	Alces	Alces	Łosie
+Wild caribou	Wilde Karibus	Caribous sauvages	Caribúes salvajes	Caribus selvagens	Dzikie karibu
+Monkeys	Affen	Singes	Monos	Macacos	Małpy
+Great apes	Menschenaffen	Grands singes	Grandes simios	Grandes símios	Małpy człekokształtne
+Ostriches	Strauße	Autruches	Avestruces	Avestruzes	Strusie
+Squid	Kalmare	Calmars	Calamares	Lulas	Kałamarnice
+Cephalopods	Kopffüßer	Céphalopodes	Cefalópodos	Cefalópodes	Głowonogi
+Mollusks	Weichtiere	Mollusques	Moluscos	Moluscos	Mięczaki
+Crabs	Krabben	Crabes	Cangrejos	Caranguejos	Kraby
+Salmon	Lachs	Saumon	Salmón	Salmão	Łosoś
+Seals	Robben	Phoques	Focas	Focas	Foki
+Sharks	Haie	Requins	Tiburones	Tubarões	Rekiny
+Porpoises	Schweinswale	Marsouins	Marsopas	Botos	Morświny
+Rays	Rochen	Raies	Rayas	Raias	Płaszczki
+Eels	Aale	Anguilles	Anguilas	Enguias	Węgorze
+Warm-water fish	Warmwasserfische	Poissons d’eaux chaudes	Peces de aguas cálidas	Peixes de águas quentes	Ryby ciepłowodne
+Penguins	Pinguine	Manchots	Pingüinos	Pinguins	Pingwiny
+Rats	Ratten	Rats	Ratas	Ratos	Szczury
+Mosquitoes	Stechmücken	Moustiques	Mosquitos	Mosquitos	Komary
+Fleas	Flöhe	Puces	Pulgas	Pulgas	Pchły
+Ticks	Zecken	Tiques	Garrapatas	Carraças	Kleszcze
+Leeches	Blutegel	Sangsues	Sanguijuelas	Sanguessugas	Pijawki
+Wasps	Wespen	Guêpes	Avispas	Vespas	Osy
+Aloe	Aloe	Aloès	Aloe	Aloé	Aloes
+Witch hazel	Zaubernuss	Hamamélis	Hamamelis	Hamamélis	Oczar
+Chamomile	Kamille	Camomille	Manzanilla	Camomila	Rumianek
+Ginger	Ingwer	Gingembre	Jengibre	Gengibre	Imbir
+Lavender	Lavendel	Lavande	Lavanda	Alfazema	Lawenda
+Marshmallow root	Eibischwurzel	Racine de guimauve	Raíz de malvavisco	Raiz de alteia	Korzeń prawoślazu
+Garlic	Knoblauch	Ail	Ajo	Alho	Czosnek
+Mint	Minze	Menthe	Menta	Hortelã	Mięta
+Oregano	Oregano	Origan	Orégano	Orégão	Oregano
+Basil	Basilikum	Basilic	Albahaca	Manjericão	Bazylia
+Turmeric	Kurkuma	Curcuma	Cúrcuma	Açafrão-da-índia	Kurkuma
+Deadly nightshade	Tollkirsche	Belladone	Belladona	Beladona	Pokrzyk wilcza jagoda
+Poison hemlock	Gefleckter Schierling	Grande ciguë	Cicuta	Cicuta	Szczwół plamisty
+Livestock	Nutztiere	Bétail	Ganado	Gado	Zwierzęta gospodarskie
+Bees and silkworms	Bienen und Seidenraupen	Abeilles et vers à soie	Abejas y gusanos de seda	Abelhas e bichos-da-seda	Pszczoły i jedwabniki
+Wild animals	Wildtiere	Animaux sauvages	Animales salvajes	Animais selvagens	Dzikie zwierzęta
+Wild plants and trees	Wildpflanzen und Bäume	Plantes et arbres sauvages	Plantas y árboles silvestres	Plantas e árvores silvestres	Dzikie rośliny i drzewa
+Sea and shore	Meer und Küste	Mer et rivage	Mar y costa	Mar e costa	Morze i brzeg
+Pests	Schädlinge	Nuisibles	Plagas	Pragas	Szkodniki
+Medicinal and culinary plants	Heil- und Küchenpflanzen	Plantes médicinales et culinaires	Plantas medicinales y culinarias	Plantas medicinais e culinárias	Rośliny lecznicze i kulinarne
+Poisonous plants	Giftpflanzen	Plantes toxiques	Plantas venenosas	Plantas venenosas	Rośliny trujące
+Cannot live	Nicht lebensfähig	Ne peut pas vivre	No puede vivir	Não consegue viver	Nie może żyć
+Marginal	Grenzwertig	Marginal	Marginal	Marginal	Na granicy
+Thrives	Gedeiht	Prospère	Prospera	Prospera	Dobrze się rozwija
+Ideal	Ideal	Idéal	Ideal	Ideal	Idealnie
+Plain relief, no green: land it cannot live on (too cold, hot, dry, wet, high or steep; ice caps and salt flats)	Nur Relief, kein Grün: Land, auf dem die Art nicht leben kann (zu kalt, heiß, trocken, nass, hoch oder steil; Eiskappen und Salzpfannen)	Relief seul, sans vert : terres où l’espèce ne peut pas vivre (trop froides, chaudes, sèches, humides, hautes ou escarpées ; calottes glaciaires et salines)	Solo relieve, sin verde: tierra donde no puede vivir (demasiado fría, cálida, seca, húmeda, alta o empinada; casquetes de hielo y salares)	Só relevo, sem verde: terra onde não consegue viver (demasiado fria, quente, seca, húmida, alta ou íngreme; calotes de gelo e salinas)	Sam relief, bez zieleni: ląd, na którym gatunek nie może żyć (zbyt zimno, gorąco, sucho, mokro, wysoko lub stromo; czapy lodowe i solniska)
+Blue: the sea, darker where deeper; not mapped for a land species	Blau: das Meer, dunkler, je tiefer es ist; für eine Landart nicht kartiert	Bleu : la mer, plus foncée là où elle est plus profonde ; non cartographiée pour une espèce terrestre	Azul: el mar, más oscuro donde es más profundo; no se cartografía para una especie terrestre	Azul: o mar, mais escuro onde é mais fundo; não cartografado para uma espécie terrestre	Niebieski: morze, ciemniejsze tam, gdzie głębsze; nie mapowane dla gatunku lądowego
+Plain blue, no green: sea it cannot live in (too deep, cold, warm, icy or poor); paler blue is shallow water	Nur Blau, kein Grün: Meer, in dem die Art nicht leben kann (zu tief, kalt, warm, eisig oder nährstoffarm); helleres Blau ist flaches Wasser	Bleu seul, sans vert : mer où l’espèce ne peut pas vivre (trop profonde, froide, chaude, glacée ou pauvre) ; le bleu plus pâle indique les eaux peu profondes	Solo azul, sin verde: mar donde no puede vivir (demasiado profundo, frío, cálido, helado o pobre); el azul más pálido es agua poco profunda	Só azul, sem verde: mar onde não consegue viver (demasiado fundo, frio, quente, gelado ou pobre); o azul mais claro é água pouco profunda	Sam niebieski, bez zieleni: morze, w którym gatunek nie może żyć (zbyt głęboko, zimno, ciepło, lodowato lub ubogo); jaśniejszy niebieski to płytka woda
+Plain relief: land; not mapped for a sea species	Nur Relief: Land; für eine Meeresart nicht kartiert	Relief seul : terres ; non cartographiées pour une espèce marine	Solo relieve: tierra; no se cartografía para una especie marina	Só relevo: terra; não cartografada para uma espécie marinha	Sam relief: ląd; nie mapowany dla gatunku morskiego
+Equatorial: moist air rises under the intertropical convergence and rains most of the year.	Äquatorial: Feuchte Luft steigt in der innertropischen Konvergenz auf und regnet fast das ganze Jahr ab.	Équatorial : l’air humide s’élève sous la convergence intertropicale et apporte la pluie presque toute l’année.	Ecuatorial: el aire húmedo asciende bajo la convergencia intertropical y llueve la mayor parte del año.	Equatorial: o ar húmido sobe sob a convergência intertropical e chove durante a maior parte do ano.	Równikowy: wilgotne powietrze unosi się w strefie międzyzwrotnikowej zbieżności i przynosi deszcz przez większość roku.
+Tropical monsoon: a short dry season, then rains heavy enough to keep the forest.	Tropischer Monsun: eine kurze Trockenzeit, dann Regen, der stark genug ist, um den Wald zu erhalten.	Mousson tropicale : une courte saison sèche, puis des pluies assez fortes pour maintenir la forêt.	Monzón tropical: una estación seca corta y luego lluvias lo bastante intensas para mantener el bosque.	Monção tropical: uma estação seca curta, depois chuvas fortes o suficiente para manter a floresta.	Monsun tropikalny: krótka pora sucha, potem deszcze dość obfite, by utrzymać las.
+Tropical wet-and-dry: the convergence rains for half the year and the subtropical high dries the other half.	Tropisch wechselfeucht: Die Konvergenz bringt ein halbes Jahr Regen, das subtropische Hoch trocknet die andere Hälfte aus.	Tropical humide et sec : la convergence apporte la pluie la moitié de l’année et l’anticyclone subtropical assèche l’autre moitié.	Tropical húmedo y seco: la convergencia trae lluvia durante medio año y el anticiclón subtropical seca la otra mitad.	Tropical húmido e seco: a convergência traz chuva durante metade do ano e o anticiclone subtropical seca a outra metade.	Tropikalny wilgotno-suchy: strefa zbieżności przynosi deszcz przez pół roku, a wyż podzwrotnikowy wysusza drugą połowę.
+Tropical wet-and-dry with a dry summer: the rains come in the cooler months.	Tropisch wechselfeucht mit trockenem Sommer: Der Regen kommt in den kühleren Monaten.	Tropical humide et sec à été sec : les pluies arrivent pendant les mois plus frais.	Tropical húmedo y seco con verano seco: las lluvias llegan en los meses más frescos.	Tropical húmido e seco com verão seco: as chuvas chegam nos meses mais frescos.	Tropikalny wilgotno-suchy z suchym latem: deszcze przychodzą w chłodniejszych miesiącach.
+Desert: descending dry air under the subtropical high, or a rain shadow behind mountains upwind.	Wüste: absinkende trockene Luft unter dem subtropischen Hoch oder ein Regenschatten hinter windaufwärts gelegenen Bergen.	Désert : air sec descendant sous l’anticyclone subtropical, ou ombre pluviométrique derrière des montagnes situées au vent.	Desierto: aire seco descendente bajo el anticiclón subtropical, o una sombra pluviométrica tras montañas a barlovento.	Deserto: ar seco descendente sob o anticiclone subtropical, ou uma sombra de chuva atrás de montanhas a barlavento.	Pustynia: opadające suche powietrze pod wyżem podzwrotnikowym albo cień opadowy za górami od strony nawietrznej.
+Semi-arid: the fringe of the deserts, enough rain for grass but not for trees.	Halbtrocken: der Rand der Wüsten, genug Regen für Gras, aber nicht für Bäume.	Semi-aride : la bordure des déserts, assez de pluie pour l’herbe mais pas pour les arbres.	Semiárido: el borde de los desiertos, lluvia suficiente para la hierba pero no para los árboles.	Semiárido: a orla dos desertos, chuva suficiente para a erva mas não para as árvores.	Półsuchy: obrzeża pustyń, dość deszczu dla traw, ale nie dla drzew.
+Mediterranean: dry summers under the subtropical high, wet winters from the westerly storm track.	Mediterran: trockene Sommer unter dem subtropischen Hoch, nasse Winter aus der Zugbahn der Westwindstürme.	Méditerranéen : étés secs sous l’anticyclone subtropical, hivers humides apportés par la trajectoire des tempêtes d’ouest.	Mediterráneo: veranos secos bajo el anticiclón subtropical, inviernos húmedos por la ruta de tormentas del oeste.	Mediterrânico: verões secos sob o anticiclone subtropical, invernos húmidos trazidos pela rota de tempestades de oeste.	Śródziemnomorski: suche lata pod wyżem podzwrotnikowym, mokre zimy za sprawą zachodniego szlaku sztormów.
+Mediterranean: dry summers under the subtropical high, wet winters from the easterly storm track.	Mediterran: trockene Sommer unter dem subtropischen Hoch, nasse Winter aus der Zugbahn der Ostwindstürme.	Méditerranéen : étés secs sous l’anticyclone subtropical, hivers humides apportés par la trajectoire des tempêtes d’est.	Mediterráneo: veranos secos bajo el anticiclón subtropical, inviernos húmedos por la ruta de tormentas del este.	Mediterrânico: verões secos sob o anticiclone subtropical, invernos húmidos trazidos pela rota de tempestades de leste.	Śródziemnomorski: suche lata pod wyżem podzwrotnikowym, mokre zimy za sprawą wschodniego szlaku sztormów.
+Dry winters and a wet summer monsoon, with mild winters.	Trockene Winter und ein nasser Sommermonsun, bei milden Wintern.	Hivers secs et mousson d’été humide, avec des hivers doux.	Inviernos secos y un monzón de verano húmedo, con inviernos suaves.	Invernos secos e uma monção de verão húmida, com invernos amenos.	Suche zimy i wilgotny monsun letni, przy łagodnych zimach.
+Mild and wet in every season: the westerly storm track delivers rain the year round.	Mild und nass zu jeder Jahreszeit: Die Zugbahn der Westwindstürme bringt das ganze Jahr Regen.	Doux et humide en toute saison : la trajectoire des tempêtes d’ouest apporte la pluie toute l’année.	Templado y húmedo en todas las estaciones: la ruta de tormentas del oeste trae lluvia todo el año.	Ameno e húmido em todas as estações: a rota de tempestades de oeste traz chuva todo o ano.	Łagodnie i mokro o każdej porze roku: zachodni szlak sztormów przynosi deszcz przez cały rok.
+Mild and wet in every season: the easterly storm track delivers rain the year round.	Mild und nass zu jeder Jahreszeit: Die Zugbahn der Ostwindstürme bringt das ganze Jahr Regen.	Doux et humide en toute saison : la trajectoire des tempêtes d’est apporte la pluie toute l’année.	Templado y húmedo en todas las estaciones: la ruta de tormentas del este trae lluvia todo el año.	Ameno e húmido em todas as estações: a rota de tempestades de leste traz chuva todo o ano.	Łagodnie i mokro o każdej porze roku: wschodni szlak sztormów przynosi deszcz przez cały rok.
+Continental with dry summers: cold winters far from the sea's moderation.	Kontinental mit trockenen Sommern: kalte Winter fern vom mildernden Einfluss des Meeres.	Continental à étés secs : hivers froids, loin de l’influence modératrice de la mer.	Continental con veranos secos: inviernos fríos lejos de la influencia moderadora del mar.	Continental com verões secos: invernos frios longe da influência moderadora do mar.	Kontynentalny z suchymi latami: mroźne zimy z dala od łagodzącego wpływu morza.
+Continental with dry winters: cold, dry air sits over the interior in winter and the monsoon rains in summer.	Kontinental mit trockenen Wintern: Im Winter liegt kalte, trockene Luft über dem Landesinneren, im Sommer bringt der Monsun Regen.	Continental à hivers secs : l’air froid et sec stagne sur l’intérieur en hiver et la mousson apporte la pluie en été.	Continental con inviernos secos: el aire frío y seco se asienta sobre el interior en invierno y el monzón trae lluvia en verano.	Continental com invernos secos: o ar frio e seco instala-se sobre o interior no inverno e a monção traz chuva no verão.	Kontynentalny z suchymi zimami: zimą nad wnętrzem lądu zalega zimne, suche powietrze, a latem monsun przynosi deszcze.
+Humid continental: cold winters but hot summers, the deciduous-forest and prairie belt.	Feucht-kontinental: kalte Winter, aber heiße Sommer, der Gürtel der Laubwälder und Prärien.	Continental humide : hivers froids mais étés chauds, la ceinture des forêts de feuillus et des prairies.	Continental húmedo: inviernos fríos pero veranos calurosos, el cinturón de bosques caducifolios y praderas.	Continental húmido: invernos frios mas verões quentes, a faixa das florestas caducifólias e das pradarias.	Wilgotny kontynentalny: mroźne zimy, ale gorące lata, pas lasów liściastych i prerii.
+Humid continental: cold winters and warm summers, far from the sea's moderation.	Feucht-kontinental: kalte Winter und warme Sommer, fern vom mildernden Einfluss des Meeres.	Continental humide : hivers froids et étés tièdes, loin de l’influence modératrice de la mer.	Continental húmedo: inviernos fríos y veranos templados, lejos de la influencia moderadora del mar.	Continental húmido: invernos frios e verões amenos, longe da influência moderadora do mar.	Wilgotny kontynentalny: mroźne zimy i ciepłe lata, z dala od łagodzącego wpływu morza.
+Subarctic: long cold winters and short cool summers; conifers dominate.	Subarktisch: lange kalte Winter und kurze kühle Sommer; Nadelbäume herrschen vor.	Subarctique : longs hivers froids et étés courts et frais ; les conifères dominent.	Subártico: inviernos largos y fríos y veranos cortos y frescos; dominan las coníferas.	Subártico: invernos longos e frios e verões curtos e frescos; dominam as coníferas.	Subarktyczny: długie mroźne zimy i krótkie chłodne lata; dominują drzewa iglaste.
+Severe subarctic: winters colder than -38 °C and a brief summer.	Streng subarktisch: Winter kälter als -38 °C und ein kurzer Sommer.	Subarctique rigoureux : hivers plus froids que -38 °C et un été bref.	Subártico extremo: inviernos por debajo de -38 °C y un verano breve.	Subártico severo: invernos abaixo de -38 °C e um verão breve.	Surowy subarktyczny: zimy chłodniejsze niż -38 °C i krótkie lato.
+Tundra: the warmest month stays under 10 °C, too cold for trees.	Tundra: Der wärmste Monat bleibt unter 10 °C, zu kalt für Bäume.	Toundra : le mois le plus chaud reste sous 10 °C, trop froid pour les arbres.	Tundra: el mes más cálido no supera los 10 °C, demasiado frío para los árboles.	Tundra: o mês mais quente fica abaixo dos 10 °C, demasiado frio para árvores.	Tundra: najcieplejszy miesiąc nie przekracza 10 °C, za zimno na drzewa.
+Ice cap: no month rises above freezing.	Eiskappe: Kein Monat steigt über den Gefrierpunkt.	Calotte glaciaire : aucun mois ne dépasse le point de congélation.	Casquete glaciar: ningún mes supera el punto de congelación.	Calote de gelo: nenhum mês sobe acima do ponto de congelação.	Czapa lodowa: w żadnym miesiącu temperatura nie przekracza zera.
+Standing this high, the lapse rate makes it colder than its latitude alone would.	In dieser Höhe macht der Temperaturgradient es kälter, als die Breitenlage allein vermuten ließe.	À cette altitude, le gradient thermique le rend plus froid que sa seule latitude ne le laisserait prévoir.	A esta altitud, el gradiente térmico lo hace más frío de lo que indicaría solo su latitud.	A esta altitude, o gradiente térmico torna-o mais frio do que a latitude por si só faria.	Na tej wysokości gradient temperatury sprawia, że jest tu zimniej, niż wynikałoby z samej szerokości geograficznej.
+doldrums	Kalmen	pot-au-noir	calmas ecuatoriales	calmas equatoriais	cisze równikowe
+Under the intertropical convergence: surface winds converge and rise, light and fitful.	Unter der innertropischen Konvergenz: Bodenwinde laufen zusammen und steigen auf, schwach und unbeständig.	Sous la convergence intertropicale : les vents de surface convergent et s’élèvent, faibles et irréguliers.	Bajo la convergencia intertropical: los vientos de superficie convergen y ascienden, flojos e irregulares.	Sob a convergência intertropical: os ventos de superfície convergem e sobem, fracos e irregulares.	Pod strefą zbieżności międzyzwrotnikowej: wiatry przyziemne zbiegają się i wznoszą, słabe i zmienne.
+trade easterlies	Ostpassate	alizés d’est	alisios del este	alísios de leste	pasaty wschodnie
+Air flowing toward the intertropical convergence, bent west by the planet's rotation.	Luft, die zur innertropischen Konvergenz strömt und durch die Rotation des Planeten nach Westen abgelenkt wird.	Air qui s’écoule vers la convergence intertropicale, dévié vers l’ouest par la rotation de la planète.	Aire que fluye hacia la convergencia intertropical, desviado hacia el oeste por la rotación del planeta.	Ar que flui para a convergência intertropical, desviado para oeste pela rotação do planeta.	Powietrze płynące ku strefie zbieżności międzyzwrotnikowej, odchylane na zachód przez obrót planety.
+westerlies	Westwinde	vents d’ouest	vientos del oeste	ventos de oeste	wiatry zachodnie
+Air moving poleward from the subtropical high, bent east; the storm track lives here.	Luft, die vom subtropischen Hoch polwärts zieht, nach Osten abgelenkt; hier verläuft die Zugbahn der Stürme.	Air qui remonte vers le pôle depuis l’anticyclone subtropical, dévié vers l’est ; c’est ici que passent les tempêtes.	Aire que se desplaza hacia el polo desde el anticiclón subtropical, desviado hacia el este; por aquí pasa la ruta de las tormentas.	Ar que se desloca para o polo a partir do anticiclone subtropical, desviado para leste; é por aqui que passam as tempestades.	Powietrze płynące ku biegunowi od wyżu podzwrotnikowego, odchylane na wschód; tędy wiodą szlaki sztormów.
+polar easterlies	polare Ostwinde	vents d’est polaires	vientos polares del este	ventos polares de leste	wschodnie wiatry polarne
+Cold, dense air sliding off the pole, bent west; dry and carrying little moisture.	Kalte, dichte Luft, die vom Pol abfließt, nach Westen abgelenkt; trocken und mit wenig Feuchtigkeit.	Air froid et dense qui s’écoule depuis le pôle, dévié vers l’ouest ; sec et porteur de peu d’humidité.	Aire frío y denso que desciende desde el polo, desviado hacia el oeste; seco y con poca humedad.	Ar frio e denso que escorre do polo, desviado para oeste; seco e com pouca humidade.	Zimne, gęste powietrze spływające z bieguna, odchylane na zachód; suche i niosące mało wilgoci.
+trade westerlies	Westpassate	alizés d’ouest	alisios del oeste	alísios de oeste	pasaty zachodnie
+Air flowing toward the intertropical convergence, bent east by the planet's retrograde rotation.	Luft, die zur innertropischen Konvergenz strömt und durch die rückläufige Rotation des Planeten nach Osten abgelenkt wird.	Air qui s’écoule vers la convergence intertropicale, dévié vers l’est par la rotation rétrograde de la planète.	Aire que fluye hacia la convergencia intertropical, desviado hacia el este por la rotación retrógrada del planeta.	Ar que flui para a convergência intertropical, desviado para leste pela rotação retrógrada do planeta.	Powietrze płynące ku strefie zbieżności międzyzwrotnikowej, odchylane na wschód przez wsteczny obrót planety.
+easterlies	Ostwinde	vents d’est	vientos del este	ventos de leste	wiatry wschodnie
+Air moving poleward from the subtropical high, bent west by the retrograde spin; the storm track lives here.	Luft, die vom subtropischen Hoch polwärts zieht, durch die rückläufige Drehung nach Westen abgelenkt; hier verläuft die Zugbahn der Stürme.	Air qui remonte vers le pôle depuis l’anticyclone subtropical, dévié vers l’ouest par la rotation rétrograde ; c’est ici que passent les tempêtes.	Aire que se desplaza hacia el polo desde el anticiclón subtropical, desviado hacia el oeste por el giro retrógrado; por aquí pasa la ruta de las tormentas.	Ar que se desloca para o polo a partir do anticiclone subtropical, desviado para oeste pela rotação retrógrada; é por aqui que passam as tempestades.	Powietrze płynące ku biegunowi od wyżu podzwrotnikowego, odchylane na zachód przez wsteczny obrót; tędy wiodą szlaki sztormów.
+polar westerlies	polare Westwinde	vents d’ouest polaires	vientos polares del oeste	ventos polares de oeste	zachodnie wiatry polarne
+Cold, dense air sliding off the pole, bent east by the retrograde spin; dry and carrying little moisture.	Kalte, dichte Luft, die vom Pol abfließt, durch die rückläufige Drehung nach Osten abgelenkt; trocken und mit wenig Feuchtigkeit.	Air froid et dense qui s’écoule depuis le pôle, dévié vers l’est par la rotation rétrograde ; sec et porteur de peu d’humidité.	Aire frío y denso que desciende desde el polo, desviado hacia el este por el giro retrógrado; seco y con poca humedad.	Ar frio e denso que escorre do polo, desviado para leste pela rotação retrógrada; seco e com pouca humidade.	Zimne, gęste powietrze spływające z bieguna, odchylane na wschód przez wsteczny obrót; suche i niosące mało wilgoci.
+Very high	Sehr hoch	Très élevée	Muy alta	Muito elevada	Bardzo wysokie
+High exposure	Hohe Gefährdung	Exposition élevée	Exposición alta	Exposição elevada	Wysokie narażenie
+Moderate exposure	Mäßige Gefährdung	Exposition modérée	Exposición moderada	Exposição moderada	Umiarkowane narażenie
+Low exposure	Geringe Gefährdung	Exposition faible	Exposición baja	Exposição baixa	Niskie narażenie
+Tsunami-making seams	Tsunami-auslösende Nähte	Sutures génératrices de tsunamis	Suturas generadoras de tsunamis	Suturas geradoras de tsunamis	Szwy wywołujące tsunami
+Strong monsoon	Starker Monsun	Mousson forte	Monzón fuerte	Monção forte	Silny monsun
+Summer rains	Sommerregen	Pluies d’été	Lluvias de verano	Chuvas de verão	Letnie deszcze
+Wet-season wind	Regenzeitwind	Vent de saison humide	Viento de la estación húmeda	Vento da estação húmida	Wiatr pory deszczowej
+collision seam	Kollisionsnaht	suture de collision	sutura de colisión	sutura de colisão	szew kolizyjny
+subduction seam	Subduktionsnaht	suture de subduction	sutura de subducción	sutura de subducção	szew subdukcyjny
+island-arc seam	Inselbogennaht	suture d’arc insulaire	sutura de arco insular	sutura de arco insular	szew łuku wysp
+rift	Riftzone	zone de rift	zona de rift	zona de rifte	ryft
+plate seam	Plattennaht	suture de plaques	sutura de placas	sutura de placas	szew płyt
+Thunderstorms	Gewitter	Orages	Tormentas eléctricas	Trovoadas	Burze
+Tornadoes	Tornados	Tornades	Tornados	Tornados	Tornada
+Dust storms	Staubstürme	Tempêtes de poussière	Tormentas de polvo	Tempestades de poeira	Burze pyłowe
+Blizzards	Schneestürme	Blizzards	Ventiscas	Nevascas	Zamiecie śnieżne
+{label} seismic hazard	Erdbebengefahr: {label}	Risque sismique : {label}	Peligro sísmico: {label}	Perigo sísmico: {label}	Zagrożenie sejsmiczne: {label}
+Stable ground	Stabiler Untergrund	Sol stable	Terreno estable	Terreno estável	Stabilny grunt
+on a {seam}	an einer {seam}	sur une {seam}	sobre una {seam}	sobre uma {seam}	na styku: {seam}
+{seam} {distance} km away	{seam} {distance} km entfernt	{seam} à {distance} km	{seam} a {distance} km	{seam} a {distance} km	{seam} w odległości {distance} km
+Tsunami-making seam	Tsunami-auslösende Naht	Suture génératrice de tsunamis	Sutura generadora de tsunamis	Sutura geradora de tsunamis	Szew wywołujący tsunami
+Snow all year	Ganzjährig Schnee	Neige toute l’année	Nieve todo el año	Neve todo o ano	Śnieg przez cały rok
+No snow cover	Keine Schneedecke	Pas de couverture neigeuse	Sin capa de nieve	Sem cobertura de neve	Brak pokrywy śnieżnej
+Peak {peak} cm · 1 month under snow	Maximal {peak} cm · 1 Monat unter Schnee	Maximum {peak} cm · 1 mois sous la neige	Máximo {peak} cm · 1 mes bajo la nieve	Máximo {peak} cm · 1 mês sob a neve	Maksimum {peak} cm · 1 miesiąc pod śniegiem
+Peak {peak} cm · {months} months under snow	Maximal {peak} cm · {months} Monate unter Schnee	Maximum {peak} cm · {months} mois sous la neige	Máximo {peak} cm · {months} meses bajo la nieve	Máximo {peak} cm · {months} meses sob a neve	Maksimum {peak} cm · {months} mies. pod śniegiem
+No monsoon	Kein Monsun	Pas de mousson	Sin monzón	Sem monção	Brak monsunu
+summer {swing} mm/day	im Sommer {swing} mm/Tag	en été {swing} mm/jour	en verano {swing} mm/día	no verão {swing} mm/dia	latem {swing} mm/dzień
+rain wind from {origin}	Regenwind aus Richtung {origin}	vent pluvieux venant de {origin}	viento de lluvia desde {origin}	vento de chuva vindo de {origin}	deszczowy wiatr z kierunku {origin}
+{count} cyclones a decade within 250 km	{count} Wirbelstürme pro Jahrzehnt im Umkreis von 250 km	{count} cyclones par décennie dans un rayon de 250 km	{count} ciclones por década en un radio de 250 km	{count} ciclones por década num raio de 250 km	cyklony w promieniu 250 km na dekadę: {count}
+{count} at hurricane strength	{count} davon in Orkanstärke	{count} de force ouragan	{count} con fuerza de huracán	{count} com força de furacão	o sile huraganu: {count}
+{name} frequent	{name} häufig	{name} : souvent	{name}: a menudo	{name}: muitas vezes	{name}: często
+{name} common	{name} verbreitet	{name} : régulièrement	{name}: con regularidad	{name}: com regularidade	{name}: regularnie
+{name} occasional	{name} gelegentlich	{name} : parfois	{name}: de vez en cuando	{name}: ocasionalmente	{name}: sporadycznie
+No storm hazard stands out	Keine Sturmgefahr sticht hervor	Aucun risque de tempête ne se démarque	Ningún peligro de tormenta destaca	Nenhum perigo de tempestade se destaca	Żadne zagrożenie burzowe się nie wyróżnia
+No saved value at this cell	Kein gespeicherter Wert in dieser Zelle	Aucune valeur enregistrée dans cette cellule	No hay ningún valor guardado en esta celda	Não há nenhum valor guardado nesta célula	Brak zapisanej wartości w tej komórce
+{title}: nothing drawn here	{title}: Hier ist nichts gezeichnet	{title} : rien n’est dessiné ici	{title}: no hay nada dibujado aquí	{title}: nada desenhado aqui	{title}: nic tu nie narysowano
+No saved plate at this cell	Keine gespeicherte Platte in dieser Zelle	Aucune plaque enregistrée dans cette cellule	No hay ninguna placa guardada en esta celda	Não há nenhuma placa guardada nesta célula	Brak zapisanej płyty w tej komórce
+{name} (plate {number})	{name} (Platte {number})	{name} (plaque {number})	{name} (placa {number})	{name} (placa {number})	{name} (płyta {number})
+Area {value} million km²	Fläche {value} Mio. km²	Superficie {value} millions de km²	Superficie {value} millones de km²	Área {value} milhões de km²	Powierzchnia {value} mln km²
+Oceanic reference age {value} Myr	Ozeanisches Referenzalter {value} Mio. J.	Âge océanique de référence {value} Ma	Edad oceánica de referencia {value} Ma	Idade oceânica de referência {value} Ma	Referencyjny wiek oceaniczny {value} mln lat
+Rotation {value} °/Myr	Rotation {value} °/Mio. J.	Rotation {value} °/Ma	Rotación {value} °/Ma	Rotação {value} °/Ma	Obrót {value} °/mln lat
+Euler pole {latitude}°, {longitude}°	Euler-Pol {latitude}°, {longitude}°	Pôle d’Euler {latitude}°, {longitude}°	Polo de Euler {latitude}°, {longitude}°	Polo de Euler {latitude}°, {longitude}°	Biegun Eulera {latitude}°, {longitude}°
+{speed} cm/yr here (modelled)	{speed} cm/Jahr hier (modelliert)	{speed} cm/an ici (modélisé)	{speed} cm/año aquí (modelado)	{speed} cm/ano aqui (modelado)	{speed} cm/rok tutaj (modelowane)
+No saved reading at this cell	Kein gespeicherter Messwert in dieser Zelle	Aucune mesure enregistrée dans cette cellule	No hay ninguna lectura guardada en esta celda	Não há nenhuma leitura guardada nesta célula	Brak zapisanego odczytu w tej komórce
+from the {direction}	aus {direction}	venant du {direction}	del {direction}	de {direction}	z kierunku {direction}
+{belt}: {from}, {speed} m/s — {why}	{belt}: {from}, {speed} m/s — {why}	{belt} : {from}, {speed} m/s — {why}	{belt}: {from}, {speed} m/s — {why}	{belt}: {from}, {speed} m/s — {why}	{belt}: {from}, {speed} m/s — {why}
+{value} °C annual mean	{value} °C Jahresmittel	{value} °C en moyenne annuelle	{value} °C de media anual	{value} °C de média anual	{value} °C średnio w roku
+{value} mm a year	{value} mm pro Jahr	{value} mm par an	{value} mm al año	{value} mm por ano	{value} mm rocznie
+aridity {value}	Aridität {value}	aridité {value}	aridez {value}	aridez {value}	wskaźnik suchości {value}
+{value} m below sea level	{value} m unter dem Meeresspiegel	{value} m sous le niveau de la mer	{value} m bajo el nivel del mar	{value} m abaixo do nível do mar	{value} m poniżej poziomu morza
+sea floor {value} m	Meeresboden {value} m	fond marin {value} m	fondo marino {value} m	fundo marinho {value} m	dno morskie {value} m
+{value} km² drains through here	hier fließt das Wasser von {value} km² durch	{value} km² se drainent par ici	por aquí drenan {value} km²	por aqui drenam {value} km²	tędy odpływa woda z {value} km²
+Species	Arten	Espèces	Especies	Espécies	Gatunki
+species	Arten	espèces	especies	espécies	gatunków
+option	Optionen	options	opciones	opções	opcji
+Thrives on	Gedeiht auf	Prospère sur	Prospera en	Prospera em	Najlepiej żyje na
+Can live on	Kann leben auf	Peut vivre sur	Puede vivir en	Pode viver em	Może żyć na
+% of land	% der Landfläche	% des terres	% de tierra firme	% das terras	% lądu
+% of sea	% der Meeresfläche	% de la mer	% del mar	% do mar	% morza
+Choose a second species	Wähle eine zweite Art	Choisissez une deuxième espèce	Elige una segunda especie	Escolha uma segunda espécie	Wybierz drugi gatunek
+No {noun} matches “{query}” in this group	Keine {noun} in dieser Gruppe passen zu „{query}“	Aucun résultat parmi les {noun} de ce groupe pour « {query} »	Ninguna de las {noun} de este grupo coincide con «{query}»	Nenhuma das {noun} deste grupo corresponde a «{query}»	Brak {noun} pasujących do „{query}” w tej grupie
+No {noun} matches “{query}”	Keine {noun} passen zu „{query}“	Aucun résultat parmi les {noun} pour « {query} »	Ninguna de las {noun} coincide con «{query}»	Nenhuma das {noun} corresponde a «{query}»	Brak {noun} pasujących do „{query}”
+No {noun} matches in this group	Keine passenden {noun} in dieser Gruppe	Aucun résultat parmi les {noun} de ce groupe	Ninguna de las {noun} de este grupo coincide	Nenhuma das {noun} deste grupo corresponde	Brak pasujących {noun} w tej grupie
+No {noun} matches	Keine passenden {noun}	Aucun résultat parmi les {noun}	Ninguna de las {noun} coincide	Nenhuma das {noun} corresponde	Brak pasujących {noun}
+{shown} of {count} {noun} match	{shown} von {count} {noun} passen	{shown} {noun} sur {count} correspondent	Coinciden {shown} de {count} {noun}	Correspondem {shown} de {count} {noun}	Pasuje {shown} z {count} {noun}
+Enter shows {name}	Eingabetaste zeigt {name}	Entrée affiche {name}	Intro muestra {name}	Enter mostra {name}	Enter pokazuje {name}
+{count} {noun} · type a name or a use (spice, wine, dye, wool)	{count} {noun} · gib einen Namen oder eine Verwendung ein (Gewürz, Wein, Farbstoff, Wolle)	{count} {noun} · saisissez un nom ou un usage (épice, vin, teinture, laine)	{count} {noun} · escribe un nombre o un uso (especia, vino, tinte, lana)	{count} {noun} · escreva um nome ou uma utilização (especiaria, vinho, corante, lã)	{count} {noun} · wpisz nazwę lub zastosowanie (przyprawa, wino, barwnik, wełna)

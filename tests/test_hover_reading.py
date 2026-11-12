@@ -97,3 +97,51 @@ def test_browser_hover_cache_follows_refreshed_map_source():
     result=subprocess.run([node,'-e',script],text=True,capture_output=True,timeout=30)
     assert result.returncode==0,result.stderr
     assert json.loads(result.stdout)=={'before':1,'after':2,'line':'UV 2'}
+
+
+
+def test_a_hover_line_is_said_in_the_reader_language_and_its_english_is_unchanged(tmp_path):
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+    from world.ui_text import Joined, Text, keys, sidecars
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node is required')
+    world = build_professionalization_world(tmp_path)
+    hr._FIELDS.clear()
+    reading = json.loads(json.dumps(hr.read_point(str(world), 10.0, -20.0)))
+    # A retrograde Mediterranean class high in the hills, as read_point writes it.
+    code, name, _colour = next(row for row in KOPPEN_CLASSES if row[0].startswith('Cs'))
+    land = json.loads(json.dumps(sidecars({'land': True, 'koppen': {
+        'code': code, 'name': Text(name), 'why': Joined([
+            Text(hr.koppen_why(code, -1.0)),
+            Text("Standing this high, the lapse rate makes it colder than its latitude alone would.")])}})))
+    root = Path(__file__).resolve().parents[1]
+    catalogue = json.loads((root / 'web/locales/de.json').read_text(encoding='utf-8'))['messages']
+    assert sorted((keys(reading) | keys(land)) - set(catalogue)) == []
+    script = r"""
+      const fs=require('fs'),ui=require('./web/interface-language.js');
+      const api=require('./web/map-hover-reading.js');
+      const [reading,land]=READINGS;
+      const said=()=>[api.readingText('wind',reading),api.readingText('koppen',land),
+        api.readingText('relief',reading)];
+      const english=said();
+      const de=JSON.parse(fs.readFileSync('./web/locales/de.json','utf8')).messages;
+      globalThis.__atlasInterfaceLanguage={t:(key,values)=>ui.message(de,key,values),language:()=>'de'};
+      globalThis.AtlasInterfaceLanguage=ui;
+      process.stdout.write(JSON.stringify({english,german:said()}));
+    """.replace('READINGS', json.dumps([reading, land]))
+    result = subprocess.run([node, '-e', script], cwd=root, text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    said = json.loads(result.stdout)
+    wind, k = reading['wind'], land['koppen']
+    assert said['english'][:2] == [
+        f"{wind['belt']}: from the {wind['from']}, {float(wind['speed']):.1f} m/s — {wind['why']}",
+        f"{code} {k['name']} — {k['why']}"]
+    german = said['german']
+    assert wind['from'] in german[0] and wind['belt'] not in german[0]
+    assert german[1].startswith(code + ' ') and k['name'] not in german[1] and 'easterly' not in german[1]
+    assert german[2]

@@ -20,6 +20,7 @@ import numpy as np
 from .freshness import input_stamp
 from .biomes import BIOMES
 from .koppen import KOPPEN_CLASSES, classify_saved_world
+from .ui_text import Joined, Text, sidecars
 
 SCHEMA_VERSION = 1
 
@@ -193,7 +194,7 @@ def read_point(world_dir: str, latitude: float, longitude: float,
 
     biome_id = _value(fields.get("biome_id"), row, col, shape)
     if biome_id is not None and 0 <= int(biome_id) < len(BIOMES):
-        reading["biome"] = {"id": int(biome_id), "name": BIOMES[int(biome_id)][1]}
+        reading["biome"] = {"id": int(biome_id), "name": Text(BIOMES[int(biome_id)][1])}
 
     for name, key, digits in (("temp_annual", "temperature_c", 1),
                               ("precip_annual", "precipitation_mm", 0),
@@ -208,11 +209,13 @@ def read_point(world_dir: str, latitude: float, longitude: float,
         index = _value(koppen, row, col, shape)
         if index is not None and 0 <= int(index) < len(KOPPEN_CLASSES):
             code, name, _colour = KOPPEN_CLASSES[int(index)]
-            why = koppen_why(code, fields.get("spin", 1.0))
+            # The class name and its cause are said in the reader's language
+            # (world/ui_text.py); the code stays a code.
+            causes = [Text(why) for why in (koppen_why(code, fields.get("spin", 1.0)),) if why]
             if elevation_m is not None and elevation_m > 1500.0 and code[0] in "CDE":
-                why += (" Standing this high, the lapse rate makes it colder "
-                        "than its latitude alone would.")
-            reading["koppen"] = {"code": code, "name": name, "why": why.strip()}
+                causes.append(Text("Standing this high, the lapse rate makes it colder "
+                                   "than its latitude alone would."))
+            reading["koppen"] = {"code": code, "name": Text(name), "why": Joined(causes)}
 
     season_key = season if season in SEASONS else None
     u_name = f"season_{season_key}_wind_u" if season_key else "wind_u"
@@ -230,8 +233,8 @@ def read_point(world_dir: str, latitude: float, longitude: float,
             "season": season_key or "annual",
             "from": compass_from(u, v),
             "speed": round(math.hypot(u, v), 2),
-            "belt": belt,
-            "why": why,
+            "belt": Text(belt),
+            "why": Text(why),
         }
     from .hazard_maps import HAZARD_VIEW_IDS, reading as hazard_reading
     if layer in HAZARD_VIEW_IDS:
@@ -247,4 +250,4 @@ def read_point(world_dir: str, latitude: float, longitude: float,
             reading['layer_reading']=(plate_reading(world_dir,fields,row,col,shape) if layer=='tectonics'
                                       else layer_reading(world_dir,layer,row,col,parameters))
         except (OSError,KeyError,ValueError):reading['layer_reading']=None
-    return reading
+    return sidecars(reading)

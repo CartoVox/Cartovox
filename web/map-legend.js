@@ -65,7 +65,7 @@
         if (wanted && String(row.group_key || row.group || '') !== wanted) return false;
         if (!words.length) return true;
         const haystack = foldText([
-          row.label, row.key, row.group, ...(row.uses || []),
+          row.label, row.english, row.key, row.group, ...(row.uses || []),
         ].join(' '));
         return words.every(word => haystack.includes(word));
       });
@@ -275,11 +275,40 @@
         return groups;
       }
 
+      /* A browsable parameter (the species picker) in the reader's language.
+         The server sends its names, groups, needs and key in English; a
+         search still finds an option by its English name. */
+      function localParameter(parameter) {
+        const say = text => (typeof text === 'string' && text ? t(text) : text);
+        const legend = Object.fromEntries(Object.entries(parameter.legend || {}).map(([domain, row]) => [domain, {
+          ...row,
+          stops: (row.stops || []).map(stop => ({ ...stop, label: say(stop.label) })),
+          context: (row.context || []).map(item => ({ ...item, label: say(item.label) })),
+        }]));
+        return {
+          ...parameter,
+          english: parameter.label,
+          label: say(parameter.label),
+          groups: (parameter.groups || []).map(group => ({ ...group, label: say(group.label) })),
+          legend,
+          options: (parameter.options || []).map(row => ({
+            ...row,
+            english: row.label,
+            label: say(row.label),
+            group: say(row.group),
+            needs: (row.needs || []).map(need => ({ ...need, label: say(need.label) })),
+            habits: (row.habits || []).map(say),
+            metrics: (row.metrics || []).map(metric => ({ ...metric, label: say(metric.label), unit: say(metric.unit) })),
+          })),
+        };
+      }
+
       /* The browser a parameter with many grouped options gets (the species
          picker): a search over names and uses, the groups as filter chips,
          the filtered picker itself, a card for the chosen option and a key
          saying what every colour on the map means. */
-      function browseParameter(parameter, filter, view) {
+      function browseParameter(source, filter, view) {
+        const parameter = localParameter(source);
         const key = String(parameter.key);
         const state = filter.browse?.[key] || {};
         const query = String(state.query || '');
@@ -291,14 +320,14 @@
         const matches = filterParameterOptions(answered, { group });
         const groups = browseGroups(parameter);
         const collapsed = Boolean(context.mapClassesAreCollapsed?.());
-        const noun = String(parameter.label || 'option').toLowerCase();
+        const noun = t(String(parameter.english || 'option').toLowerCase());
         const id = `map-browse-${escape(key)}`;
         const option = row => `
           <option value="${escape(row.key)}" ${row.key === chosen?.key ? 'selected' : ''}>${
             escape(row.label)}</option>`;
         const grouped = [];
         matches.forEach(row => {
-          const name = String(row.group || 'Other');
+          const name = String(row.group || t('Other'));
           let entry = grouped.find(item => item.name === name);
           if (!entry) { entry = { name, rows: [] }; grouped.push(entry); }
           entry.rows.push(row);
@@ -310,12 +339,17 @@
         const choices = shown + grouped.map(entry => `<optgroup label="${escape(entry.name)}">${
           entry.rows.map(option).join('')}</optgroup>`).join('');
         const first = matches[0];
+        const missed = () => {
+          if (query && group) return t('No {noun} matches “{query}” in this group', { noun, query });
+          if (query) return t('No {noun} matches “{query}”', { noun, query });
+          return group ? t('No {noun} matches in this group', { noun }) : t('No {noun} matches', { noun });
+        };
         const count = query || group
           ? (matches.length
-            ? `${matches.length} of ${options.length} ${noun} match${
-              first && first.key !== chosen?.key ? ` · Enter shows ${first.label}` : ''}`
-            : `No ${noun} matches${query ? ` “${query}”` : ''}${group ? ' in this group' : ''}`)
-          : `${options.length} ${noun} · type a name or a use (spice, wine, dye, wool)`;
+            ? t('{shown} of {count} {noun} match', { shown: matches.length, count: options.length, noun })
+              + (first && first.key !== chosen?.key ? ` · ${t('Enter shows {name}', { name: first.label })}` : '')
+            : missed())
+          : t('{count} {noun} · type a name or a use (spice, wine, dye, wool)', { count: options.length, noun });
         const domain = chosen?.domain === 'sea' ? 'sea' : 'land';
         const variant = (view.dynamic?.variants || []).find(row => row.key === filter.variant)
           || view.dynamic?.variants?.[0];
@@ -528,10 +562,10 @@
               </div>
               ${browsing.map(parameter => browseParameter(parameter, filter, view)).join('')}
               ${parameters.filter(parameter => !parameter.browse).map(parameter => `
-                <label class="map-browse-pick"><span>${escape(parameter.label)}</span>
-                  <select data-map-parameter="${escape(parameter.key)}" aria-label="${escape(parameter.label)}">
+                <label class="map-browse-pick"><span>${escape(t(parameter.label))}</span>
+                  <select data-map-parameter="${escape(parameter.key)}" aria-label="${escape(t(parameter.label))}">
                     ${(parameter.options || []).map(option => `<option value="${escape(option.key)}"
-                      ${option.key === (filter.parameters?.[parameter.key] || parameter.default) ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}
+                      ${option.key === (filter.parameters?.[parameter.key] || parameter.default) ? 'selected' : ''}>${escape(t(option.label))}</option>`).join('')}
                   </select></label>`).join('')}
               ${view.id === 'species_ranges' ? '<p class="map-species-note" data-i18n="Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.">Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.</p>' : ''}
               ${variants.length > 1 ? `

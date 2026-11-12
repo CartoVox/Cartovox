@@ -41,25 +41,33 @@
     return `${Math.abs(lat).toFixed(1)}°${ns} ${Math.abs(lon).toFixed(1)}°${ew}`;
   }
 
-  /* The line for a layer, from a reading. Exported for tests. */
-  function readingText(kind, reading) {
-    if (!reading) return '';
-    if (kind === 'layer') return reading.layer_reading?.line || 'No saved reading at this cell';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  /* The line for a layer, from a reading. Exported for tests. The server's
+     names and causes arrive in English with their messages beside them
+     (world/ui_text.py); Köppen codes and compass points stay as they are. */
+  function readingText(kind, source) {
+    if (!source) return '';
+    const reading = globalThis.AtlasInterfaceLanguage?.sayAll?.(source) ?? source;
+    if (kind === 'layer') return reading.layer_reading?.line || t('No saved reading at this cell');
     if (kind === 'species') {
-      const line = reading.species?.line || '';
-      return globalThis.AtlasInterfaceLanguage?.say?.(reading.species?.i18n?.line, line) ?? line;
+      const line = source.species?.line || '';
+      return globalThis.AtlasInterfaceLanguage?.say?.(source.species?.i18n?.line, line) ?? line;
     }
     if (kind === 'hazard') return reading.hazard ? reading.hazard.line : '';
     if (kind === 'koppen') {
-      if (!reading.land) return reading.biome ? reading.biome.name : 'Sea';
+      if (!reading.land) return reading.biome ? reading.biome.name : t('Sea');
       const k = reading.koppen;
-      return k ? `${k.code} ${k.name} — ${k.why}` : 'Unclassified';
+      return k ? `${k.code} ${k.name} — ${k.why}` : t('Unclassified');
     }
     if (kind === 'wind') {
       const w = reading.wind;
       if (!w) return '';
-      const from = w.from ? `from the ${w.from}` : 'calm';
-      return `${w.belt}: ${from}, ${Number(w.speed).toFixed(1)} m/s — ${w.why}`;
+      const from = w.from ? t('from the {direction}', { direction: w.from }) : t('calm');
+      return t('{belt}: {from}, {speed} m/s — {why}', {
+        belt: w.belt, from, speed: Number(w.speed).toFixed(1), why: w.why });
     }
     if (kind === 'biome') {
       const parts = [];
@@ -70,27 +78,33 @@
       return parts.join(' · ');
     }
     if (kind === 'temperature') {
-      return reading.temperature_c != null ? `${reading.temperature_c} °C annual mean${reading.koppen ? ` · ${reading.koppen.code}` : ''}` : '';
+      return reading.temperature_c != null ? t('{value} °C annual mean', { value: reading.temperature_c })
+        + (reading.koppen ? ` · ${reading.koppen.code}` : '') : '';
     }
     if (kind === 'precipitation') {
-      return reading.precipitation_mm != null ? `${reading.precipitation_mm} mm a year${reading.koppen ? ` · ${reading.koppen.code}` : ''}` : '';
+      return reading.precipitation_mm != null ? t('{value} mm a year', { value: reading.precipitation_mm })
+        + (reading.koppen ? ` · ${reading.koppen.code}` : '') : '';
     }
     if (kind === 'aridity') {
-      return reading.aridity != null ? `aridity ${reading.aridity}${reading.koppen ? ` · ${reading.koppen.code} ${reading.koppen.name}` : ''}` : '';
+      return reading.aridity != null ? t('aridity {value}', { value: reading.aridity })
+        + (reading.koppen ? ` · ${reading.koppen.code} ${reading.koppen.name}` : '') : '';
     }
     if (kind === 'relief') {
       const parts = [];
       if (reading.elevation_m != null) {
+        const metres = Math.round(reading.elevation_m);
         parts.push(reading.land && reading.elevation_m < 0
-          ? `${Math.round(-reading.elevation_m)} m below sea level`
-          : `${reading.land ? '' : 'sea floor '}${Math.round(reading.elevation_m)} m`);
+          ? t('{value} m below sea level', { value: Math.round(-reading.elevation_m) })
+          : reading.land ? `${metres} m` : t('sea floor {value} m', { value: metres }));
       }
       if (reading.biome) parts.push(reading.biome.name);
       return parts.join(' · ');
     }
     if (kind === 'drainage') {
       const parts = [];
-      if (reading.drainage_km2 != null && reading.land) parts.push(`${Math.round(reading.drainage_km2).toLocaleString()} km² drains through here`);
+      if (reading.drainage_km2 != null && reading.land) {
+        parts.push(t('{value} km² drains through here', { value: Math.round(reading.drainage_km2).toLocaleString() }));
+      }
       if (reading.biome) parts.push(reading.biome.name);
       return parts.join(' · ');
     }

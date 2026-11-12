@@ -6,6 +6,7 @@ import numpy as np
 
 from .freshness import input_stamp
 from .manifest import read_json
+from .ui_text import Joined, Text
 
 
 @lru_cache(maxsize=4)
@@ -111,12 +112,14 @@ def reading(directory, view, row, col, parameters=None):
         return None
     value = float(values[row, col])
     if not np.isfinite(value):
-        return dict(line="No saved value at this cell")
+        return dict(line=Text("No saved value at this cell"))
+    # Class and view names are said in the reader's language at the client
+    # (world/ui_text.py); a name the catalogue lacks stays English.
     if int(value) in spec.get("_cell_labels", {}):
-        return dict(value=value, line=spec["_cell_labels"][int(value)])
+        return dict(value=value, line=Text(spec["_cell_labels"][int(value)]))
     category = next((item for item in spec.get("categories", []) if item.get("value") == value), None)
     if category:
-        return dict(value=value, line=category["label"])
+        return dict(value=value, line=Text(category["label"]))
     if spec.get("mode") in {"scalar", "variants"}:
         label = scale.get("label") or _view_title(view)
         # A property drawn as classes (the sea-level scenario's) names the
@@ -124,9 +127,11 @@ def reading(directory, view, row, col, parameters=None):
         named = next((row for row in scale.get("classes") or ()
                       if float(row.get("value")) == value), None)
         if named:
-            return dict(value=value, line=f"{label}: {named['label']}")
-        return dict(value=value, line=f"{label}: {_reading_value(value, scale.get('unit', ''))}")
-    return dict(value=value, line=f"{_view_title(view)}: nothing drawn here")
+            return dict(value=value, line=Text("{label}: {value}", label=Text(label),
+                                               value=Text(named['label'])))
+        return dict(value=value, line=Text("{label}: {value}", label=Text(label),
+                                           value=_reading_value(value, scale.get('unit', ''))))
+    return dict(value=value, line=Text("{title}: nothing drawn here", title=Text(_view_title(view))))
 
 
 def _view_title(view):
@@ -170,24 +175,26 @@ def plate_reading(directory, fields, row, col, shape):
         return None
     identifier = int(ids[row, col])
     if identifier < 0:
-        return dict(line="No saved plate at this cell")
+        return dict(line=Text("No saved plate at this cell"))
     provenance = read_json(os.path.join(directory, "tectonic_provenance.json"), {}) or {}
     plate = next((item for item in provenance.get("plates", []) if item.get("id") == identifier), {})
     from .tectonic_intent import region_names
     name = region_names(directory).get(identifier)
-    parts = [f"{name} (plate {identifier + 1})" if name else f"Plate {identifier + 1}"]
-    for key, label, unit in [("area_mkm2", "Area", "million km²"),
-                             ("oceanic_crust_reference_age_myr", "Oceanic reference age", "Myr"),
-                             ("angular_speed_deg_per_myr", "Rotation", "°/Myr")]:
+    parts = [Text("{name} (plate {number})", name=name, number=identifier + 1) if name
+             else Text("Plate {number}", number=identifier + 1)]
+    for key, label in [("area_mkm2", "Area {value} million km²"),
+                       ("oceanic_crust_reference_age_myr", "Oceanic reference age {value} Myr"),
+                       ("angular_speed_deg_per_myr", "Rotation {value} °/Myr")]:
         value = plate.get(key)
         if isinstance(value, (int, float)) and np.isfinite(value):
-            parts.append(f"{label} {value:g} {unit}")
+            parts.append(Text(label, value=f"{value:g}"))
     pole = plate.get("euler_pole") or {}
     if not isinstance(pole, dict):
         pole = {}
     if all(type(pole.get(key)) in (int, float) and np.isfinite(pole[key])
            for key in ("latitude_deg", "longitude_deg")):
-        parts.append(f"Euler pole {pole['latitude_deg']:g}°, {pole['longitude_deg']:g}°")
+        parts.append(Text("Euler pole {latitude}°, {longitude}°", latitude=f"{pole['latitude_deg']:g}",
+                          longitude=f"{pole['longitude_deg']:g}"))
     east, north = fields.get("plate_velocity_east"), fields.get("plate_velocity_north")
     if east is not None and north is not None and east.shape == north.shape == shape:
         from .species_ranges import saved_radius_km
@@ -195,5 +202,5 @@ def plate_reading(directory, fields, row, col, shape):
         # world's own radius, and 1 km/Myr is 0.1 cm/yr.
         speed = float(np.hypot(east[row, col], north[row, col])) * saved_radius_km(directory) / 10
         if np.isfinite(speed):
-            parts.append(f"{speed:.2g} cm/yr here (modelled)")
-    return dict(id=identifier, line=" · ".join(parts))
+            parts.append(Text("{speed} cm/yr here (modelled)", speed=f"{speed:.2g}"))
+    return dict(id=identifier, line=Joined(parts, " · "))
