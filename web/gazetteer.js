@@ -1056,6 +1056,8 @@
       if (preview.cardsKey === key) return;
       preview.cardsKey = key;
       preview.cards = new Map();
+      // Dossiers read before a rebuild may name arms and figures it removed.
+      preview.dossiers.clear();
       json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/cards`).then(result => {
         if (!result.ok || preview.cardsKey !== key || !result.body?.cards) return;
         preview.cards = new Map(Object.entries(result.body.cards));
@@ -2018,10 +2020,12 @@
           frame.querySelector('img')?.insertAdjacentHTML('afterend', realmAreasHtml(shapes));
         });
       }
-      // The featured realm's arms come with its dossier.
+      // The featured realm's arms come with its dossier. Not while the home
+      // is drawn from the index before a rebuild: its realms may be gone,
+      // their arms with them; the fresh index draws the home again.
       const featured = home.querySelector('[data-featured]');
       const id = featured?.dataset?.featured;
-      if (!id) return;
+      if (!id || indexStale(worldId)) return;
       const fill = dossier => {
         const arms = (dossier?.figures || []).find(row => row.kind === 'arms');
         const src = arms ? figureUrl(worldId, arms.path) : null;
