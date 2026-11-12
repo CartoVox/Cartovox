@@ -155,6 +155,8 @@ async function loadLoreOverrides() {
       : t('{count} unsaved fields kept from last time', { count: restored });
     status.style.color = '';
   }
+  // Setting the kept words aside is the author's choice, beside them.
+  if (restored) showConflict(KEPT_DRAFTS, { translated: true });
 }
 
 function leLore() {
@@ -716,6 +718,9 @@ function showConflict(message, { translated = false } = {}) {
   }
   box?.classList?.toggle('hidden', !message);
 }
+
+/* Said over the drafts put back on opening, beside Reload the latest lore. */
+const KEPT_DRAFTS = 'Words you had not saved are back in their fields. Reload the latest lore to set them aside.';
 
 /* A raw JSON draft is the whole document. Saved over lore that has changed
    since the draft was started -- a rename saved in another section, say --
