@@ -536,6 +536,13 @@ function setChronicleStatus(message, isError = false) {
   target.classList.toggle('is-error', Boolean(isError));
 }
 
+/* Each read of the Chronicle and each change made here takes the next
+   number; a read answered after a later one, or after a change, is of the
+   history as it was and is dropped. Opening a world reads it while its tab
+   reads it too, and the slower answer redrew the old order over a move
+   (and under a drag). */
+let chronicleTurn = 0;
+
 /* `options.control` is the button that asked (with `options.working` as its
    label meanwhile); a select or switch passes `options.region` instead,
    since the map it redraws is what dims. */
@@ -556,6 +563,7 @@ async function historicalMapCommand(command, options = {}) {
   if (!response.ok) throw new Error(result.error || t('Could not update the historical map'));
   result.worldId = worldId;
   if (state.activeWorldId !== worldId) return result;
+  chronicleTurn += 1;
   state.historicalMapData = result;
   const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
   if (activeIndex >= 0) state.historicalEraIndex = activeIndex;
@@ -575,8 +583,10 @@ async function loadHistoricalMap(options = {}) {
     connections?.refresh();
     return;
   }
-  setChronicleStatus(t('Reading authored historical eras…'));
   const worldId = state.activeWorldId;
+  // A history already on screen stays readable, and its line says what it
+  // shows, while it is read again.
+  if (state.historicalMapData?.worldId !== worldId) setChronicleStatus(t('Reading authored historical eras…'));
   forgetGrowth();
   // Another world: its Chronicle opens on Read with nothing half-written.
   if (state.historicalMapData?.worldId !== state.activeWorldId) {
@@ -586,20 +596,26 @@ async function loadHistoricalMap(options = {}) {
     contextOpener = null;
     setChronicleContext('read');
   }
+  const turn = ++chronicleTurn;
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || t('Could not load historical map'));
-    if (state.activeWorldId !== worldId) return false;
+    if (state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
     result.worldId = worldId;
-    state.historicalMapData = result;
-    const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
-    state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
-    renderChronicle();
+    // Read again as it is on screen (opening a world reads it as the tab
+    // opens): drawn again, it took the focus from the event row a person
+    // was moving with Alt+Up, or the row they were dragging.
+    if (JSON.stringify(result) !== JSON.stringify(state.historicalMapData)) {
+      state.historicalMapData = result;
+      const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
+      state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
+      renderChronicle();
+    }
     connections?.refresh();
     history?.load({force: Boolean(options.force)});
   } catch (error) {
-    if (state.activeWorldId !== worldId) return false;
+    if (state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
     state.historicalMapData = null;
     renderChronicle();
     setChronicleStatus(error.message, true);
