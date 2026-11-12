@@ -23,7 +23,13 @@
   };
   const tr = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  const titled = value => LABELS[value] || String(value).charAt(0).toUpperCase() + String(value).slice(1);
+  const LINE_LABELS = {plain: 'Straight line', wavy: 'Wavy line'};
+  // "Key" in the catalogue is a map's legend, so the key charge keeps its English name.
+  const UNTRANSLATED = new Set(['key']);
+  const titled = (value) => {
+    const english = LABELS[value] || String(value).charAt(0).toUpperCase() + String(value).slice(1);
+    return UNTRANSLATED.has(value) ? english : tr(english);
+  };
 
   /* The design the controls describe, in world/heraldry.py's shape. */
   function specFrom(values) {
@@ -219,7 +225,7 @@
       node('le-arms-second').innerHTML = tinctures(spec.field.tinctures[1] || (o.tinctures.find(row => row.metal !== o.tinctures.find(t => t.id === spec.field.tinctures[0])?.metal)?.id));
       node('le-arms-ordinary').innerHTML = options(o.ordinaries, spec.ordinary?.kind, tr('No ordinary'));
       node('le-arms-line').innerHTML = options(o.lines, spec.ordinary?.line || 'plain', '',
-        line => (line === 'plain' ? 'Straight line' : `${titled(line)} line`));
+        line => tr(LINE_LABELS[line] || `${titled(line)} line`));
       node('le-arms-ordinary-tincture').innerHTML = tinctures(spec.ordinary?.tincture || 'argent');
       node('le-arms-charge').innerHTML = options(o.charges, spec.charge?.kind, tr('No charge'));
       node('le-arms-arrangement').innerHTML = options(o.arrangements, spec.charge?.arrangement || 'one');

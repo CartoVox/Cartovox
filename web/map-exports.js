@@ -768,7 +768,7 @@
           gott:'Gott double disk', cahill:'Cahill butterfly', waterman:'Waterman butterfly',
           icosahedron:'Polyhedral',
         };
-        const label = labels[projection] || 'Projection';
+        const label = t(labels[projection] || 'Projection');
         const worldId = requireWorld(
           t('{label} export needs a saved world', { label }),
           t('Open or generate a committed world before exporting it.'));

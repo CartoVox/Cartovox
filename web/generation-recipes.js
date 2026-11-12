@@ -357,14 +357,14 @@
           catch (_error) {
             return {
               recipe: null, notes,
-              problems: ['That file is not valid JSON.'],
+              problems: [t('That file is not valid JSON.')],
             };
           }
         }
         if (!source || typeof source !== 'object' || Array.isArray(source)) {
           return {
             recipe: null, notes,
-            problems: ['A recipe must be a JSON object.'],
+            problems: [t('A recipe must be a JSON object.')],
           };
         }
         const name = cleanRecipeName(source.name) || 'Imported recipe';
@@ -372,8 +372,7 @@
         let preset = typeof source.preset === 'string'
           ? source.preset : 'balanced';
         if (presets.size && !presets.has(preset)) {
-          notes.push(`Its preset "${preset}" is not one this CartoVox has, so `
-            + 'Balanced is used instead.');
+          notes.push(t('Its preset "{preset}" is not one this CartoVox has, so Balanced is used instead.', { preset }));
           preset = 'balanced';
         }
         const overrides = {};
@@ -381,26 +380,25 @@
           && typeof source.overrides === 'object'
           && !Array.isArray(source.overrides) ? source.overrides : null;
         if (!rawOverrides) {
-          problems.push('That recipe has no settings in it.');
+          problems.push(t('That recipe has no settings in it.'));
         } else {
           Object.entries(rawOverrides).forEach(([field, value]) => {
             if (!/^[a-z][a-z0-9_]*$/.test(field)) {
-              notes.push(`"${cleanRecipeName(field)}" is not a setting name.`);
+              notes.push(t('"{name}" is not a setting name.', { name: cleanRecipeName(field) }));
               return;
             }
             if (value === null || typeof value === 'object') {
-              notes.push(`${field} was ignored: a setting cannot hold that.`);
+              notes.push(t('{field} was ignored: a setting cannot hold that.', { field }));
               return;
             }
             overrides[field] = value;
           });
           if (!Object.keys(overrides).length) {
-            problems.push('None of its settings could be read.');
+            problems.push(t('None of its settings could be read.'));
           }
         }
         if ((existing || []).length >= MAX_RECIPES) {
-          problems.push(
-            `You already have ${MAX_RECIPES} recipes. Delete one first.`);
+          problems.push(t('You already have {count} recipes. Delete one first.', { count: MAX_RECIPES }));
         }
         return {
           recipe: problems.length ? null : {

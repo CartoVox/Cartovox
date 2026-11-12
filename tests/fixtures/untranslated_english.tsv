@@ -1,13 +1,6 @@
 # Visible English in web/*.js that is not yet in the interface catalogue
 # (tools/untranslated_english.py). Translate a line and delete it here
 # (--prune-baseline); never add one: new words go through t() or data-i18n.
-web/arms-editor.js	table LABELS	Per bend
-web/arms-editor.js	table LABELS	Per bend sinister
-web/arms-editor.js	table LABELS	Per chevron
-web/arms-editor.js	table LABELS	Per fess
-web/arms-editor.js	table LABELS	Per pale
-web/arms-editor.js	table LABELS	Per saltire
-web/arms-editor.js	table LABELS	Plain field
 web/cartovox-city-plan.js	notes.push	The ground carries terrain edits the city no longer lists; open the city with its saved ground to remove them.
 web/cartovox-settlement-conduits.js	warnings.push	Public water: of fountains or wells could be sited in the squares and street corners.
 web/cartovox-settlement-conduits.js	warnings.push	Public water: outlet could not be fed downhill from any source and the ground holds no water for a well.
@@ -42,12 +35,3 @@ web/cartovox-settlement.js	warnings.push	This shore uses the explicitly requeste
 web/cartovox-settlement.js	warnings.push	Water input has unknown units; it is not a measured survey.
 web/cartovox-settlement.js	warnings.push	crosses sea or lake on the world alignment; no local crossing is inferred.
 web/cartovox-settlement.js	warnings.push	keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.
-web/generation-recipes.js	notes.push	" " is not a setting name.
-web/generation-recipes.js	notes.push	Balanced is used instead.
-web/generation-recipes.js	notes.push	Its preset " " is not one this CartoVox has, so
-web/generation-recipes.js	notes.push	was ignored: a setting cannot hold that.
-web/generation-recipes.js	problems.push	None of its settings could be read.
-web/generation-recipes.js	problems.push	That recipe has no settings in it.
-web/generation-recipes.js	problems.push	You already have recipes. Delete one first.
-web/map-catalog.js	table SEASON_LABELS	Annual
-web/map-exports.js	table labels	Gott double disk

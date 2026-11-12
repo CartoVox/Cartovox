@@ -26070,3 +26070,62 @@ The map as it will open. The other maps and the story are still being written.	D
 Provisional picture	Vorläufiges Bild	Image provisoire	Imagen provisional	Imagem provisória	Obraz tymczasowy
 Provisional picture {index} of {count}	Vorläufiges Bild {index} von {count}	Image provisoire {index} sur {count}	Imagen provisional {index} de {count}	Imagem provisória {index} de {count}	Obraz tymczasowy {index} z {count}
 Close build preview	Bauvorschau schließen	Fermer l’aperçu de construction	Cerrar la vista previa de la construcción	Fechar a pré-visualização da construção	Zamknij podgląd budowy
+A recipe must be a JSON object.	Ein Rezept muss ein JSON-Objekt sein.	Une recette doit être un objet JSON.	Una receta debe ser un objeto JSON.	Uma receita tem de ser um objeto JSON.	Przepis musi być obiektem JSON.
+"Its preset ""{preset}"" is not one this CartoVox has, so Balanced is used instead."	Seine Voreinstellung „{preset}“ gibt es in diesem CartoVox nicht, daher wird stattdessen Ausgewogen verwendet.	Son préréglage « {preset} » n’existe pas dans ce CartoVox ; Équilibré est utilisé à la place.	Su preajuste «{preset}» no existe en este CartoVox, así que se usa Equilibrado en su lugar.	A predefinição «{preset}» não existe neste CartoVox, por isso é usada Equilibrado.	Jego ustawienia „{preset}” nie ma w tym CartoVox, więc zamiast nich użyto Zrównoważone.
+That recipe has no settings in it.	Dieses Rezept enthält keine Einstellungen.	Cette recette ne contient aucun réglage.	Esa receta no contiene ningún ajuste.	Essa receita não contém definições.	Ten przepis nie zawiera żadnych ustawień.
+"""{name}"" is not a setting name."	„{name}“ ist kein Einstellungsname.	« {name} » n’est pas un nom de réglage.	«{name}» no es el nombre de un ajuste.	«{name}» não é o nome de uma definição.	„{name}” nie jest nazwą ustawienia.
+{field} was ignored: a setting cannot hold that.	{field} wurde ignoriert: Eine Einstellung kann das nicht aufnehmen.	{field} a été ignoré : un réglage ne peut pas contenir cela.	Se ignoró {field}: un ajuste no puede contener eso.	{field} foi ignorado: uma definição não pode conter isso.	Pominięto {field}: ustawienie nie może tego przechowywać.
+None of its settings could be read.	Keine seiner Einstellungen konnte gelesen werden.	Aucun de ses réglages n’a pu être lu.	No se pudo leer ninguno de sus ajustes.	Não foi possível ler nenhuma das suas definições.	Nie udało się odczytać żadnego z jego ustawień.
+You already have {count} recipes. Delete one first.	Du hast bereits {count} Rezepte. Lösche zuerst eines.	Vous avez déjà {count} recettes. Supprimez-en une d’abord.	Ya tienes {count} recetas. Elimina una primero.	Já tem {count} receitas. Elimine uma primeiro.	Masz już {count} przepisów. Najpierw usuń jeden.
+Plain field	Ungeteiltes Feld	Champ plein	Campo pleno	Campo pleno	Pole niedzielone
+Per pale	Gespalten	Parti	Partido	Partido	Dzielona w słup
+Per fess	Geteilt	Coupé	Cortado	Cortado	Dzielona w pas
+Per bend	Schrägrechts geteilt	Tranché	Tronchado	Fendido	Dzielona w skos
+Per bend sinister	Schräglinks geteilt	Taillé	Tajado	Talhado	Dzielona w lewy skos
+Per chevron	Sparrenweise geteilt	Divisé en chevron	Dividido en cabrio	Dividido em asna	Dzielona w krokiew
+Per saltire	Schräggeviert	Écartelé en sautoir	Cuartelado en sotuer	Esquartelado em aspa	Czwórdzielna w skos
+Quarterly	Geviert	Écartelé	Cuartelado	Esquartelado	Czwórdzielna
+Paly	Gepfählt	Palé	Palado	Palado	W słupy
+Barry	Mehrfach geteilt	Fascé	Fajado	Faixado	W pasy
+Bendy	Schräggestreift	Bandé	Bandado	Bandado	W skosy
+Chequy	Geschacht	Échiqueté	Jaquelado	Xadrezado	Szachowana
+Heater	Dreieckschild	Écu triangulaire	Escudo triangular	Escudo triangular	Tarcza trójkątna
+French	Französischer Schild	Écu français	Escudo francés	Escudo francês	Tarcza francuska
+Spanish	Spanischer Schild	Écu espagnol	Escudo español	Escudo espanhol	Tarcza hiszpańska
+Kite	Normannenschild	Écu normand	Escudo normando	Escudo normando	Tarcza normandzka
+Fess	Balken	Fasce	Faja	Faixa	Pas
+Pale	Pfahl	Pal	Palo	Pala	Słup
+Bend	Schrägbalken	Bande	Banda	Banda	Skos
+Bend sinister	Schräglinksbalken	Barre	Barra	Barra	Lewy skos
+Chevron	Sparren	Chevron	Cabrio	Asna	Krokiew
+Cross	Kreuz	Croix	Cruz	Cruz	Krzyż
+Saltire	Schragen	Sautoir	Sotuer	Aspa	Krzyż skośny
+Chief	Schildhaupt	Chef	Jefe	Chefe	Głowa
+Bordure	Bord	Bordure	Bordura	Bordadura	Bordiura
+Pile	Spitze	Pointe	Pila	Pila	Klin
+Wavy line	Wellenlinie	Ligne ondée	Línea ondada	Linha ondada	Linia falista
+Mullet	Stern	Molette	Estrella	Estrela	Gwiazda
+Estoile	Strahlenstern	Étoile	Estrella ondeante	Estrela ondeada	Gwiazda falista
+Crescent	Halbmond	Croissant	Creciente	Crescente	Półksiężyc
+Roundel	Scheibe	Tourteau	Roel	Arruela	Krążek
+Annulet	Ring	Annelet	Anillo	Anel	Pierścień
+Lozenge	Raute	Losange	Losange	Losango	Romb
+Sword	Schwert	Épée	Espada	Espada	Miecz
+Trimount	Dreiberg	Trois coupeaux	Tres montes	Monte de três picos	Trójwzgórze
+Fish	Fisch	Poisson	Pez	Peixe	Ryba
+Garb	Garbe	Gerbe	Gavilla	Feixe	Snop
+Axe	Axt	Hache	Hacha	Machado	Topór
+Two	Zwei	Deux	Dos	Dois	Dwa
+Three	Drei	Trois	Tres	Três	Trzy
+Or	Gold	Or	Oro	Ouro	Złoto
+Argent	Silber	Argent	Plata	Prata	Srebro
+Gules	Rot	Gueules	Gules	Goles	Czerwień
+Azure	Blau	Azur	Azur	Blau	Błękit
+Vert	Grün	Sinople	Sinople	Sinople	Zieleń
+Purpure	Purpur	Pourpre	Púrpura	Púrpura	Purpura
+Sable	Schwarz	Sable	Sable	Negro	Czerń
+Annual	Jahresmittel	Annuel	Anual	Anual	Roczna
+Season follows compatible maps in this world.	Die Jahreszeit gilt für alle passenden Karten dieser Welt.	La saison s’applique aux cartes compatibles de ce monde.	La estación se aplica a los mapas compatibles de este mundo.	A estação aplica-se aos mapas compatíveis deste mundo.	Pora roku obowiązuje na zgodnych mapach tego świata.
+{preferred} unavailable here; showing {effective}. Your preferred season is retained.	{preferred} ist hier nicht verfügbar; gezeigt wird {effective}. Deine bevorzugte Jahreszeit bleibt erhalten.	{preferred} n’est pas disponible ici ; affichage de {effective}. Votre saison préférée est conservée.	{preferred} no está disponible aquí; se muestra {effective}. Tu estación preferida se conserva.	{preferred} não está disponível aqui; a mostrar {effective}. A sua estação preferida é mantida.	{preferred}: tutaj niedostępne; pokazano {effective}. Preferowana pora roku zostaje zachowana.
+{preferred} retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.	{preferred} bleibt für passende Karten erhalten. Diese Ansicht behält ihren gespeicherten Jahres-, Komposit- oder jahreszeitunabhängigen Inhalt.	{preferred} est conservé pour les cartes compatibles. Cette vue garde son contenu enregistré annuel, composite ou sans saison.	{preferred} se conserva para los mapas compatibles. Esta vista mantiene su contenido guardado anual, compuesto o sin estación.	{preferred} mantém-se para os mapas compatíveis. Esta vista mantém o seu conteúdo guardado anual, composto ou sem estação.	{preferred}: zachowane dla zgodnych map. Ten widok zachowuje zapisaną treść roczną, złożoną lub niesezonową.
+Gott double disk	Gott-Doppelscheibe	Double disque de Gott	Doble disco de Gott	Disco duplo de Gott	Podwójny dysk Gotta

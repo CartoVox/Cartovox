@@ -167,17 +167,20 @@
         const preferred = seasonPreferences.get(state.activeWorldId) || 'annual';
         const parameter = seasonParameter(view);
         const options = parameter?.options || (windSeason(view)
-          ? state.mapCatalog.filter(row => row.available && windSeason(row)).map(row => ({key: windSeason(row), label: SEASON_LABELS[windSeason(row)]})) : []);
+          ? state.mapCatalog.filter(row => row.available && windSeason(row)).map(row => ({key: windSeason(row), label: t(SEASON_LABELS[windSeason(row)])})) : []);
         const effective = windSeason(view) || (parameter
           ? (options.some(row => row.key === preferred) ? preferred
             : options.some(row => row.key === 'annual') ? 'annual' : parameter.default || options[0]?.key)
           : null);
         if (!options.length && preferred === 'annual') return null;
+        const seasonLabel = key => (SEASON_LABELS[key] ? t(SEASON_LABELS[key]) : key);
         return {preferred, effective, options,
-          label: SEASON_LABELS[preferred] || preferred,
-          note: effective === preferred ? 'Season follows compatible maps in this world.'
-            : effective ? `${SEASON_LABELS[preferred]} unavailable here; showing ${SEASON_LABELS[effective] || effective}. Your preferred season is retained.`
-            : `${SEASON_LABELS[preferred]} retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.`};
+          label: seasonLabel(preferred),
+          note: effective === preferred ? t('Season follows compatible maps in this world.')
+            : effective ? t('{preferred} unavailable here; showing {effective}. Your preferred season is retained.', {
+              preferred: seasonLabel(preferred), effective: seasonLabel(effective) })
+            : t('{preferred} retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.', {
+              preferred: seasonLabel(preferred) })};
       }
       function restoreMapSeason(view, value) {
         value = value || windSeason(view);
