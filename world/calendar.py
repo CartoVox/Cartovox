@@ -271,6 +271,9 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
             "hours": round(day_hours, 4),
             "ratio_to_earth_day": round(day_hours / 24.0, 4),
         },
+        # A spin locked to the orbit has a sun that keeps its own time: two
+        # orbits for 3:2, never for 1:1 (world/orbit.py solar_day_hours).
+        "spin_orbit_resonance": str(setting("spin_orbit_resonance", "none") or "none"),
         "year": {
             "days": round(year, 4),
             "hours": round(year * day_hours, 2),
@@ -287,6 +290,11 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
                              precession["precession_year"])
     if cycle is not None:
         calendar["precession"] = cycle
+
+    if calendar["spin_orbit_resonance"] == "3:2":
+        calendar["day"]["solar_day_hours"] = round(2.0 * year * day_hours, 2)
+    elif calendar["spin_orbit_resonance"] == "1:1":
+        calendar["day"]["solar_day_hours"] = None
 
     if not has_moon:
         calendar["month"] = None
@@ -437,6 +445,14 @@ def describe(calendar: Mapping[str, Any]) -> List[str]:
         f"({calendar['day']['ratio_to_earth_day']:.2f} of Earth's).",
         f"A year is {calendar['year']['days']:.1f} local days.",
     ]
+    if "solar_day_hours" in calendar["day"]:
+        solar = calendar["day"]["solar_day_hours"]
+        lines[0] = (
+            f"The planet spins once every {calendar['day']['hours']:.1f} hours, "
+            + ("but its sun takes two whole years to come back to the same "
+               f"place in the sky ({solar / 24.0:,.1f} Earth days)."
+               if solar else
+               "always with the same face to its sun: there is no solar day."))
     month = calendar.get("month")
     if month:
         lines.append(

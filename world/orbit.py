@@ -144,6 +144,160 @@ def precessed_periapsis_phase_deg(source) -> float:
     return (phase + 360.0 * year / period) % 360.0
 
 
+def _exomoon(source) -> bool:
+    return bool(getattr(source, "exomoon_enabled", False))
+
+
+def simulated_obliquity_deg(source) -> float:
+    """The tilt in the year the build simulates.
+
+    With an obliquity cycle the tilt swings ``obliquity_cycle_amplitude_deg``
+    either side of ``axial_tilt_deg`` once every
+    ``obliquity_cycle_period_years`` (Earth swings 22.1 to 24.5 degrees every
+    41,000 years), counted from ``precession_year`` as the wobble is: year 0
+    is the tilt as set. It stays on its own side of 90 degrees, so the cycle
+    never turns the planet over. A moon's tilt is its host's to set.
+    """
+    source = _source(source)
+    tilt = float(getattr(source, "axial_tilt_deg", EARTH_OBLIQUITY_DEG))
+    swing = float(getattr(source, "obliquity_cycle_amplitude_deg", None) or 0.0)
+    period = _period(getattr(source, "obliquity_cycle_period_years", None))
+    year = float(getattr(source, "precession_year", None) or 0.0)
+    if not swing or not period or year == 0.0 or _exomoon(source):
+        return tilt
+    low, high = obliquity_range_deg(source)
+    now = tilt + swing * float(np.sin(2.0 * np.pi * year / period))
+    return float(min(max(now, low), high))
+
+
+def obliquity_range_deg(source):
+    """The lowest and highest tilt the obliquity cycle reaches."""
+    source = _source(source)
+    tilt = float(getattr(source, "axial_tilt_deg", EARTH_OBLIQUITY_DEG))
+    swing = abs(float(getattr(source, "obliquity_cycle_amplitude_deg", None) or 0.0))
+    if _exomoon(source):
+        swing = 0.0
+    floor, ceiling = ((0.0, TURNED_OVER_DEG) if tilt <= TURNED_OVER_DEG
+                      else (TURNED_OVER_DEG, 2.0 * TURNED_OVER_DEG))
+    return max(tilt - swing, floor), min(tilt + swing, ceiling)
+
+
+#: The Moon's node goes round once in 18.61 years; the first-order solar
+#: torque gives 17.9, so the estimate below is scaled to Earth's.
+EARTH_MOON_NODE_YEARS = 18.61
+EARTH_MOON_ORBIT_DAYS = 27.321661
+EARTH_MOON_INCLINATION_DEG = 5.145
+EARTH_YEAR_DAYS = 365.2422
+
+
+def _node_years(year_days: float, moon_days: float, inclination_deg: float) -> float:
+    return (4.0 / 3.0 * year_days ** 2 / moon_days
+            / max(abs(np.cos(np.deg2rad(inclination_deg))), 1e-3) / EARTH_YEAR_DAYS)
+
+
+def moon_node_period_years(year_earth_days, moon_earth_days,
+                           inclination_deg=EARTH_MOON_INCLINATION_DEG) -> Optional[float]:
+    """Years for a moon's orbit to turn its nodes once round, or None.
+
+    The star's pull turns a moon's tilted orbit backwards round the planet's
+    orbit (to first order 4/3 of the year squared over the month); the
+    eclipse seasons come round with it. Scaled to Earth's 18.61 years.
+    """
+    year, month = float(year_earth_days), float(moon_earth_days)
+    if not (year > 0.0 and month > 0.0) or month >= year:
+        return None
+    scale = EARTH_MOON_NODE_YEARS / _node_years(
+        EARTH_ORBIT_DAYS, EARTH_MOON_ORBIT_DAYS, EARTH_MOON_INCLINATION_DEG)
+    return float(_node_years(year, month, inclination_deg) * scale)
+
+
+def nutation_arcsec(precession_years, moon_share, inclination_deg,
+                    node_years) -> float:
+    """How far a moon makes the spin axis nod, in arcseconds.
+
+    The moon's share of the wobble's turning, swung by the tilt of its orbit
+    and turned once a node period, nods the axis by about its rate times the
+    sine of the inclination times the node period over 2 pi: Earth's 9.2.
+    """
+    if not (precession_years and node_years and moon_share > 0.0):
+        return 0.0
+    rate = 360.0 * 3600.0 / float(precession_years) * float(moon_share)
+    return float(rate * abs(np.sin(np.deg2rad(inclination_deg)))
+                 * float(node_years) / (2.0 * np.pi))
+
+
+def moon_share_of_wobble(source) -> float:
+    """The dominant moon's share of the torque that wobbles the axis."""
+    source = _source(source)
+    distance = max(float(getattr(source, "orbital_distance_au", 1.0) or 1.0), 1e-6)
+    eccentricity = min(max(float(getattr(source, "orbital_eccentricity", 0.0) or 0.0), 0.0), 0.99)
+    star = (max(float(getattr(source, "star_mass_solar", 1.0) or 0.0), 0.0)
+            / distance ** 3 / (1.0 - eccentricity ** 2) ** 1.5)
+    moon_distance = max(float(getattr(source, "moon_distance_km", 384_400.0) or 1.0), 1.0) / AU_KM
+    moon = (max(float(getattr(source, "moon_mass_lunar", 1.0) or 0.0), 0.0) * LUNAR_MASS_EARTH
+            / SOLAR_MASS_EARTH / moon_distance ** 3)
+    return moon / (star + moon) if star + moon > 0.0 else 0.0
+
+
+#: Spin-orbit locks a world may be in: a free spin, Mercury's three turns
+#: every two orbits, or one face always to its star.
+SPIN_ORBIT_RESONANCES = ("none", "3:2", "1:1")
+
+
+def spin_orbit_fields(source) -> Dict[str, object]:
+    """The settings a spin-orbit lock decides, or {} for a free spin.
+
+    The day is the spin the winds feel: two thirds of the orbit for 3:2,
+    the whole orbit for 1:1 (within the day's range), and the year is the
+    orbit in those days, both from Kepler's law; 1:1 also holds the star
+    still over one face (Permanent day/night). Never depends on the settings
+    it returns, so applying it twice changes nothing. A moon is locked to
+    its host instead.
+    """
+    from .config import LIMITS
+    source = _source(source)
+    mode = str(getattr(source, "spin_orbit_resonance", "none") or "none")
+    if mode not in SPIN_ORBIT_RESONANCES[1:] or _exomoon(source):
+        return {}
+    orbit_hours = 24.0 * kepler_year_earth_days(
+        getattr(source, "orbital_distance_au", 1.0), getattr(source, "star_mass_solar", 1.0))
+    spin = orbit_hours * (2.0 / 3.0 if mode == "3:2" else 1.0)
+    day_low, day_high = LIMITS["day_length_hours"]
+    year_low, year_high = LIMITS["year_length_days"]
+    day = min(max(spin, day_low), day_high)
+    out: Dict[str, object] = {
+        "day_length_hours": round(day, 6),
+        "year_length_days": round(min(max(orbit_hours / day, year_low), year_high), 6),
+    }
+    if mode == "1:1":
+        out["illumination_mode"] = "fixed"
+    return out
+
+
+def solar_day_hours(source) -> Optional[float]:
+    """How long the sun takes to come back to the same place in the sky.
+
+    For a free spin, the day as set. A 3:2 world's sun takes two whole
+    orbits (Mercury: 176 Earth days); a 1:1 world has no solar day at all.
+    """
+    source = _source(source)
+    mode = str(getattr(source, "spin_orbit_resonance", "none") or "none")
+    if mode == "1:1" and not _exomoon(source):
+        return None
+    if mode == "3:2" and not _exomoon(source):
+        return 2.0 * 24.0 * kepler_year_earth_days(
+            getattr(source, "orbital_distance_au", 1.0), getattr(source, "star_mass_solar", 1.0))
+    return float(getattr(source, "day_length_hours", 24.0))
+
+
+def resolve_spin_orbit(cfg):
+    """A config with its spin-orbit lock's day, year and light in place;
+    ``cfg`` itself, untouched, for a free spin."""
+    from dataclasses import replace
+    derived = spin_orbit_fields(cfg)
+    return replace(cfg, **derived) if derived else cfg
+
+
 def physical_precession_period_years(source) -> Optional[float]:
     """The wobble a planet like this would have, in Earth years, or None.
 
@@ -298,7 +452,8 @@ def fixed_orbital_state(cfg,
     return OrbitalState(
         age_myr=float(value("age_myr", 0.0)),
         obliquity_deg=float(value(
-            "obliquity_deg", getattr(cfg, "axial_tilt_deg", 23.44))),
+            "obliquity_deg", simulated_obliquity_deg(cfg)
+            if hasattr(cfg, "axial_tilt_deg") else 23.44)),
         eccentricity=float(np.clip(value(
             "eccentricity", getattr(cfg, "orbital_eccentricity", 0.0)),
             0.0, 0.92)),

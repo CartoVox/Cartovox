@@ -19,7 +19,10 @@ from world import sky_observatory as sky
 from world.celestial import describe
 from world.config import CONFIG
 from world.orbit import (axial_precession_deg, climatic_precession_period_years,
-                         physical_precession_period_years, precessed_periapsis_phase_deg)
+                         fixed_orbital_state, kepler_year_earth_days, moon_node_period_years,
+                         nutation_arcsec, obliquity_range_deg, physical_precession_period_years,
+                         precessed_periapsis_phase_deg, simulated_obliquity_deg,
+                         solar_day_hours, spin_orbit_fields)
 
 EARTH = {"axial_tilt_deg": 23.44, "day_length_hours": 24.0, "radius_km": 6371.0,
          "gravity": 9.80665, "orbital_distance_au": 1.0, "orbital_eccentricity": 0.0167,
@@ -166,3 +169,119 @@ def test_the_next_pole_star_is_found_ahead_on_the_cone():
     still = sky.celestial_pole(stars, np.array([2.0, 1.0]), _sky_axis(0.0, period=0.0),
                                lambda i: {})
     assert still["next_north_star"] is None
+
+
+# ------------------------------------------------------ more orbit options
+
+def test_earths_tilt_swings_between_22_1_and_24_5_degrees():
+    earth = {"axial_tilt_deg": 23.3, "obliquity_cycle_amplitude_deg": 1.2,
+             "obliquity_cycle_period_years": 41_000.0}
+    assert obliquity_range_deg(earth) == pytest.approx((22.1, 24.5))
+    assert simulated_obliquity_deg({**earth, "precession_year": 10_250.0}) == pytest.approx(24.5)
+    assert simulated_obliquity_deg({**earth, "precession_year": 30_750.0}) == pytest.approx(22.1)
+    # Year 0 is the tilt as set, and the climate simulates the year's tilt.
+    assert simulated_obliquity_deg(earth) == 23.3
+    import dataclasses
+    cfg = dataclasses.replace(CONFIG, axial_tilt_deg=23.3, obliquity_cycle_amplitude_deg=1.2,
+                              obliquity_cycle_period_years=41_000.0, precession_year=10_250.0)
+    assert fixed_orbital_state(cfg).obliquity_deg == pytest.approx(24.5)
+    assert fixed_orbital_state(CONFIG).obliquity_deg == CONFIG.axial_tilt_deg
+
+
+def test_a_swing_never_turns_the_planet_over():
+    near = {"axial_tilt_deg": 85.0, "obliquity_cycle_amplitude_deg": 20.0,
+            "obliquity_cycle_period_years": 1000.0, "precession_year": 250.0}
+    assert simulated_obliquity_deg(near) == 90.0
+    over = {**near, "axial_tilt_deg": 100.0, "precession_year": 750.0}
+    assert simulated_obliquity_deg(over) == 90.0
+    assert obliquity_range_deg(over) == (90.0, 120.0)
+    # A moon's host sets its tilt.
+    assert simulated_obliquity_deg({**near, "exomoon_enabled": True}) == 85.0
+
+
+def test_the_moons_node_turns_in_18_6_years_and_eclipse_seasons_drift():
+    node = moon_node_period_years(365.2569, 27.321661, 5.145)
+    assert node == pytest.approx(18.61, abs=0.01)
+    axis = describe({**EARTH, "year_length_days": 365.2569,
+                     "moon_orbital_period_days": 27.321661,
+                     "moon_inclination_deg": 5.145,
+                     "precession_period_years": 25_772.0})["axis"]
+    assert axis["moon_node"]["eclipse_year_earth_days"] == pytest.approx(346.62, abs=0.05)
+    assert axis["moon_node"]["earlier_each_year_local_days"] == pytest.approx(18.6, abs=0.1)
+    # The Moon nods Earth's axis by about 9.2 arcseconds.
+    assert axis["nutation"]["amplitude_arcsec"] == pytest.approx(9.2, abs=0.1)
+    assert axis["nutation"]["matters"] is False
+    assert nutation_arcsec(0.0, 0.7, 5.0, 18.6) == 0.0
+    assert describe({**EARTH, "moon_mass_lunar": 0.0})["axis"]["moon_node"] is None
+
+
+def test_the_sky_turns_the_moons_node_back_through_the_year():
+    import dataclasses
+    cfg = dataclasses.replace(CONFIG, moon_inclination_deg=5.0)
+    setup = sky.clean({})
+
+    def plane(day):
+        # Two positions a quarter-month apart span the moon's orbital plane.
+        first = sky.bodies(cfg, setup, day)[2][0]["position"]
+        second = sky.bodies(cfg, setup, day + cfg.moon_orbital_period_days / 4)[2][0]["position"]
+        normal = np.cross(first, second)
+        return normal / np.linalg.norm(normal)
+
+    turned = math.degrees(math.acos(float(np.clip(plane(0.0) @ plane(200.0), -1, 1))))
+    # The plane's pole circles the orbit's pole 5 degrees out: 200 days turn
+    # the node about 360 * 200 / node days, which moves the pole by a chord.
+    year_days = cfg.year_length_days * cfg.day_length_hours / 24.0
+    month = cfg.moon_orbital_period_days * cfg.day_length_hours / 24.0
+    node_days = moon_node_period_years(year_days, month, 5.0) * 365.2422
+    swing = math.radians(360.0 * 200.0 * cfg.day_length_hours / 24.0 / node_days)
+    expected = math.degrees(2.0 * math.asin(math.sin(math.radians(5.0)) * math.sin(swing / 2.0)))
+    assert turned == pytest.approx(expected, abs=0.6)
+
+
+def test_mercurys_3_2_lock_gives_a_176_day_solar_day():
+    mercury = {"orbital_distance_au": 0.387098, "star_mass_solar": 1.0,
+               "spin_orbit_resonance": "3:2"}
+    orbit_days = kepler_year_earth_days(0.387098, 1.0)
+    assert orbit_days == pytest.approx(87.97, abs=0.02)
+    assert solar_day_hours(mercury) / 24.0 == pytest.approx(175.9, abs=0.1)
+    fields = spin_orbit_fields(mercury)
+    # The spin the winds feel: 58.6 Earth days, a year of one and a half.
+    assert fields["day_length_hours"] / 24.0 == pytest.approx(58.65, abs=0.02)
+    assert fields["year_length_days"] == 1.5
+    assert "illumination_mode" not in fields
+    # Applying it twice changes nothing.
+    assert spin_orbit_fields({**mercury, **fields}) == fields
+    summary = describe(mercury)
+    assert summary["resonance"]["solar_day_earth_days"] == pytest.approx(175.9, abs=0.1)
+    assert summary["rotation"]["day_length_hours"] == fields["day_length_hours"]
+
+
+def test_a_tidal_lock_is_permanent_day_and_night_turning_once_an_orbit():
+    locked = {"orbital_distance_au": 0.05, "star_mass_solar": 0.3,
+              "spin_orbit_resonance": "1:1"}
+    fields = spin_orbit_fields(locked)
+    assert fields["illumination_mode"] == "fixed"
+    assert fields["day_length_hours"] == pytest.approx(
+        24.0 * kepler_year_earth_days(0.05, 0.3), abs=1e-4)
+    assert fields["year_length_days"] == 1.0
+    assert solar_day_hours(locked) is None
+    assert describe(locked)["illumination"]["mode"] == "fixed"
+    # A slow orbit's spin stays within the day's range.
+    slow = spin_orbit_fields({**locked, "orbital_distance_au": 1.0, "star_mass_solar": 1.0})
+    assert slow["day_length_hours"] == 2000.0
+    # A free spin and a moon are left alone.
+    assert spin_orbit_fields({}) == {}
+    assert spin_orbit_fields({**locked, "exomoon_enabled": True}) == {}
+
+
+def test_the_build_applies_the_lock_and_the_calendar_names_the_solar_day():
+    import dataclasses
+    from world.terrain_datum import generation_config
+    cfg = generation_config(dataclasses.replace(
+        CONFIG, spin_orbit_resonance="3:2", orbital_distance_au=0.387098))
+    assert cfg.year_length_days == 1.5
+    calendar = cal.build_calendar(cfg)
+    assert calendar["day"]["solar_day_hours"] / 24.0 == pytest.approx(175.9, abs=0.1)
+    assert "two whole years" in cal.describe(calendar)[0]
+    assert generation_config(CONFIG) == dataclasses.replace(
+        CONFIG, sea_level_m=0.0, terrain_source_sea_level_m=0.0)

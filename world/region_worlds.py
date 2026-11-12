@@ -503,9 +503,10 @@ def clean_planet(raw: Any) -> Optional[str]:
 #: planet can be the author's own system.
 ORBIT_SETTINGS = ("star_mass_solar", "star_luminosity_solar", "orbital_distance_au",
                   "orbital_eccentricity", "year_length_days", "day_length_hours",
-                  "axial_tilt_deg", "rotation_direction", "periapsis_phase_deg",
-                  "precession_period_years", "precession_year",
-                  "apsidal_precession_period_years")
+                  "axial_tilt_deg", "rotation_direction", "spin_orbit_resonance",
+                  "periapsis_phase_deg", "precession_period_years", "precession_year",
+                  "apsidal_precession_period_years", "obliquity_cycle_amplitude_deg",
+                  "obliquity_cycle_period_years")
 
 
 def clean_orbit(raw: Any) -> Dict[str, Any]:

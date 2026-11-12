@@ -64,6 +64,16 @@ class PlanetConfig:
     precession_period_years: float = 0.0  # years for the spin axis to go once round its cone; 0 = no wobble
     precession_year: float = 0.0          # which year of the cycle the build simulates; 0 = the closest approach as set
     apsidal_precession_period_years: float = 0.0  # years for the orbit's closest approach to turn once against the stars; 0 = none
+    # The tilt itself may swing (Earth 22.1-24.5 degrees every 41,000
+    # years): the build simulates the tilt of its year of the cycle, counted
+    # as the wobble's is, and Deep Time follows the whole swing.
+    obliquity_cycle_amplitude_deg: float = 0.0  # degrees the tilt swings either side of axial_tilt_deg; 0 = steady
+    obliquity_cycle_period_years: float = 0.0   # years for one swing of the tilt; 0 = steady
+    # A spin locked to the orbit: Mercury's three turns every two orbits, or
+    # one face always to the star. The lock sets the day and year from
+    # Kepler's law (world/orbit.py spin_orbit_fields); 1:1 also holds the
+    # star still (Permanent day/night).
+    spin_orbit_resonance: str = "none"  # "none" spins freely; "3:2" as Mercury; "1:1" tidally locked
 
     # A compact atmosphere/hydrosphere response, not a radiative-transfer or
     # ocean-chemistry model. Pressure affects the wind-density scale and a
@@ -859,6 +869,11 @@ SETTING_CHOICES = {
         ("prograde", "Prograde: with its orbit, as Earth"),
         ("retrograde", "Retrograde: against its orbit, as Venus"),
     ),
+    "spin_orbit_resonance": (
+        ("none", "Spins freely"),
+        ("3:2", "Three spins every two orbits, as Mercury"),
+        ("1:1", "Tidally locked: one face to the star"),
+    ),
     "land_relief": (
         ("generated", "Raised by the simulation"),
         ("flat", "Flat: a low plain to sculpt"),
@@ -1028,7 +1043,9 @@ LIMITS = {
     "disc_warm_ring_deg": (0.0, 90.0),
     "disc_climate_scale": (0.4, 6.0),
     "substellar_lon_deg": (-180.0, 180.0),
-    "year_length_days": (2.0, 100000.0),
+    # A 3:2 world's year is one and a half of its spins, a locked world's
+    # one (world/orbit.py spin_orbit_fields).
+    "year_length_days": (1.0, 100000.0),
     "solar_constant": (50.0, 6000.0),
     # TRAPPIST-1, a real star with Earth-sized worlds in its habitable
     # zone, shines 0.00055 Suns.
@@ -1040,6 +1057,10 @@ LIMITS = {
     "precession_period_years": (0.0, 1.0e9),
     "precession_year": (-1.0e9, 1.0e9),
     "apsidal_precession_period_years": (0.0, 1.0e10),
+    # Mars's chaotic tilt swings tens of degrees; 45 either way is the most
+    # a cycle may ask.
+    "obliquity_cycle_amplitude_deg": (0.0, 45.0),
+    "obliquity_cycle_period_years": (0.0, 1.0e9),
     "surface_pressure_bar": (0.05, 20.0),
     "atmospheric_greenhouse_c": (-80.0, 120.0),
     "ocean_salinity_ppt": (0.0, 120.0),
@@ -1581,7 +1602,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 43 reads precession_period_years as the spin axis's wobble round its
 #:    cone and adds apsidal_precession_period_years, the orbit's own turn
 #:    (0 keeps every closest approach where the wobble alone puts it).
-CONFIG_SCHEMA_VERSION = 43
+#: 44 adds the obliquity cycle, obliquity_cycle_amplitude_deg and
+#:    obliquity_cycle_period_years (0 keeps every tilt steady), and
+#:    spin_orbit_resonance ("none" spins every world freely, as before).
+CONFIG_SCHEMA_VERSION = 44
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

@@ -27,6 +27,8 @@
           Object.freeze({name: 'day_length_hours', label: 'Day length', unit: 'hours'}),
           Object.freeze({name: 'axial_tilt_deg', label: 'Axial tilt', unit: '°'}),
           Object.freeze({name: 'rotation_direction', label: 'Spin direction', unit: ''}),
+          Object.freeze({name: 'spin_orbit_resonance', label: 'Spin–orbit lock', unit: '',
+            depth: 'advanced'}),
           Object.freeze({name: 'periapsis_phase_deg', label: 'Closest approach after northern midwinter',
             unit: '°', depth: 'advanced'}),
         ]),
@@ -41,6 +43,10 @@
           Object.freeze({name: 'precession_period_years', label: 'Wobble period', unit: 'years'}),
           Object.freeze({name: 'precession_year', label: 'Year of the wobble', unit: 'years'}),
           Object.freeze({name: 'apsidal_precession_period_years', label: 'Orbit turn period',
+            unit: 'years', depth: 'advanced'}),
+          Object.freeze({name: 'obliquity_cycle_amplitude_deg', label: 'Tilt swing',
+            unit: '°', depth: 'advanced'}),
+          Object.freeze({name: 'obliquity_cycle_period_years', label: 'Tilt swing period',
             unit: 'years', depth: 'advanced'}),
         ]),
       }),
@@ -163,7 +169,7 @@
           </label>`;
         }
         if (type === 'str' && schema?.choices?.length) {
-          return `<label class="celestial-field">
+          return `<label class="celestial-field"${spec.depth ? ` data-depth="${spec.depth}"` : ''}>
             <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
             <span class="celestial-input-wrap">
               <select data-celestial-setting="${spec.name}" data-type="str">${
@@ -223,11 +229,14 @@
       function syncControls() {
         if (!host) return;
         const moon = isMoon();
-        const derived = moon ? lastSummary?.exomoon?.derived || {} : {};
+        // A spin locked to its orbit sets its own day and year (and, locked
+        // face-on, the light): they show its numbers, locked.
+        const locked = moon ? {} : lastSummary?.resonance?.derived || {};
+        const derived = moon ? lastSummary?.exomoon?.derived || {} : locked;
         host.querySelectorAll?.('[data-celestial-setting]').forEach(control => {
           const name = control.dataset.celestialSetting;
           // A moon's host sets these; they show its numbers, locked.
-          if (HOST_SET.includes(name)) control.disabled = moon;
+          if (HOST_SET.includes(name)) control.disabled = moon || name in locked;
           if (HOST_FIELDS.includes(name)) {
             const field = control.closest?.('.celestial-field');
             if (field) field.hidden = !moon;
@@ -247,10 +256,12 @@
         if (!lighting) return;
         const values = state.settingsValues || {};
         const toggle = doc.getElementById('permanent-light-toggle');
-        // A moon turns under its star once a synodic day: no fixed light.
-        const fixed = values.illumination_mode === 'fixed' && !isMoon();
+        // A moon turns under its star once a synodic day: no fixed light;
+        // a tidally locked world always has it.
+        const locked = !isMoon() && lastSummary?.resonance?.derived?.illumination_mode === 'fixed';
+        const fixed = (values.illumination_mode === 'fixed' || locked) && !isMoon();
         toggle.checked = fixed;
-        toggle.disabled = state.settingsBaseline?.illumination_mode === undefined || isMoon();
+        toggle.disabled = state.settingsBaseline?.illumination_mode === undefined || isMoon() || locked;
         doc.getElementById('permanent-light-placement').hidden = !fixed;
         const latitude = Number(values.substellar_lat_deg) || 0;
         const longitude = Number(values.substellar_lon_deg) || 0;
@@ -512,11 +523,57 @@
             ${climatic > 0 ? `<p class="side-note">${escapeHtml(t(
               'The closest approach comes round the seasons once every {years} years.', {
                 years: numberText(Math.round(climatic)) }))}</p>` : ''}
+            ${cycleNotes(axis)}
             ${estimate ? `<p class="side-note">${escapeHtml(t(
               'A planet like this would wobble about once every {years} years.', {
                 years: numberText(estimate) }))}</p>
               <button type="button" class="text-btn" data-use-physical-wobble>
                 ${escapeHtml(t('Use {years} years', { years: numberText(estimate) }))}</button>` : ''}
+          </article>`;
+      }
+
+      /* The tilt's own swing, the moon's nod of the axis and the turn of
+         its orbit's nodes, which moves the eclipse seasons. */
+      function cycleNotes(axis) {
+        const notes = [];
+        const tilt = axis.obliquity;
+        if (tilt && tilt.amplitude_deg > 0 && tilt.period_years > 0) {
+          notes.push(t('The tilt swings between {low}° and {high}° once every {years} years: {now}° in the year built.', {
+            low: numberText(tilt.low_deg), high: numberText(tilt.high_deg),
+            years: numberText(tilt.period_years), now: numberText(tilt.now_deg) }));
+        }
+        const node = axis.moon_node;
+        if (node) {
+          notes.push(t("The moon's orbit turns once every {years} years, so its eclipse seasons come every {days} days, {earlier} days earlier each year.", {
+            years: numberText(node.period_years), days: numberText(Math.round(node.eclipse_year_local_days * 10) / 10),
+            earlier: numberText(Math.round(node.earlier_each_year_local_days * 10) / 10) }));
+        }
+        const nod = axis.nutation;
+        if (nod && nod.amplitude_arcsec > 0) {
+          notes.push(nod.matters
+            ? t('The moon makes the axis nod by {degrees}° every {years} years; the build holds the tilt at its mean.', {
+              degrees: numberText(Math.round(nod.amplitude_arcsec / 360) / 10), years: numberText(nod.period_years) })
+            : t('The moon makes the axis nod by {arcsec}″ every {years} years, far too little to change the seasons.', {
+              arcsec: numberText(Math.round(nod.amplitude_arcsec * 10) / 10), years: numberText(nod.period_years) }));
+        }
+        return notes.map(note => `<p class="side-note" data-celestial-cycle>${escapeHtml(note)}</p>`).join('');
+      }
+
+      /* A spin locked to its orbit: the solar day it makes and what the
+         build sets for it (world/orbit.py spin_orbit_fields). */
+      function resonanceConsequence(lock) {
+        if (!lock) return '';
+        const hours = numberText(lock.spin_hours);
+        return `
+          <article class="celestial-consequence" data-celestial-resonance>
+            <span data-i18n="Spin–orbit lock">Spin–orbit lock</span>
+            <strong>${escapeHtml(lock.mode === '3:2'
+              ? t('Three spins every two orbits: the sun crosses the sky once every {days} Earth days', {
+                days: numberText(lock.solar_day_earth_days) })
+              : t('Tidally locked: one face always toward the star'))}</strong>
+            <p class="side-note">${escapeHtml(lock.mode === '3:2'
+              ? t("The build spins the planet once every {hours} hours for the winds and averages each spin's sunlight, so its year-long afternoons are approximate.", { hours })
+              : t('The build holds the star still over one face (Permanent day/night) and spins the planet once an orbit, every {hours} hours, for the winds.', { hours }))}</p>
           </article>`;
       }
 
@@ -597,6 +654,7 @@
           ${starConsequence(summary.star)}
           ${closestApproachConsequence(summary.orbit, summary.star)}
           ${axisConsequence(summary.axis)}
+          ${resonanceConsequence(summary.resonance)}
           <article class="celestial-consequence">
             <span data-i18n="Dominant moon">Dominant moon</span>
             <strong>${summary.satellite.enabled

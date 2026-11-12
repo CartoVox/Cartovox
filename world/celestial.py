@@ -20,6 +20,7 @@ from .orbit import (
     EARTH_GRAVITY_MS2,
     EARTH_RADIUS_KM,
     LUNAR_MASS_EARTH,
+    EARTH_YEAR_DAYS,
     REFERENCE_SOLAR_CONSTANT_WM2,
     SOLAR_MASS_EARTH,
     axial_precession_deg,
@@ -28,9 +29,16 @@ from .orbit import (
     is_turned_over,
     kepler_year_earth_days,
     main_sequence_luminosity,
+    moon_node_period_years,
+    moon_share_of_wobble,
+    nutation_arcsec,
+    obliquity_range_deg,
     physical_precession_period_years,
     precessed_periapsis_phase_deg,
+    simulated_obliquity_deg,
+    solar_day_hours,
     spectral_class,
+    spin_orbit_fields,
     star_temperature_k,
 )
 from .tides import semidiurnal_period_hours
@@ -155,7 +163,56 @@ def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
         "eccentricity": round(eccentricity, 5),
         "physical_period_years": (None if estimate is None
                                   else round(estimate, 0)),
+        **_cycles_reading(source, wobble, period or estimate),
     }
+
+
+#: A nod this large is worth a warning: the build holds the tilt at its mean.
+NUTATION_NOTE_ARCSEC = 3600.0
+
+
+def _cycles_reading(source, wobble: Mapping[str, float],
+                    wobble_years: float | None) -> dict[str, Any]:
+    """The tilt's own swing, the moon's nod of the axis and its node's turn."""
+    names = ("axial_tilt_deg", "obliquity_cycle_amplitude_deg",
+             "obliquity_cycle_period_years", "exomoon_enabled",
+             "orbital_distance_au", "orbital_eccentricity", "star_mass_solar",
+             "moon_mass_lunar", "moon_distance_km")
+    values = {name: _value(source, name) for name in names}
+    values["precession_year"] = wobble["precession_year"]
+    low, high = obliquity_range_deg(values)
+    swing = float(values["obliquity_cycle_amplitude_deg"] or 0.0)
+    out: dict[str, Any] = {
+        "obliquity": {
+            "now_deg": round(simulated_obliquity_deg(values), 3),
+            "low_deg": round(low, 3), "high_deg": round(high, 3),
+            "amplitude_deg": round(swing, 3),
+            "period_years": round(float(values["obliquity_cycle_period_years"] or 0.0), 3),
+        },
+        "nutation": None,
+        "moon_node": None,
+    }
+    if is_moonless(values["moon_mass_lunar"]) or values["exomoon_enabled"]:
+        return out
+    day = _number(source, "day_length_hours", 1e-6) / 24.0
+    year_days = _number(source, "year_length_days", 1e-6) * day
+    month_days = _number(source, "moon_orbital_period_days", 1e-6) * day
+    inclination = _number(source, "moon_inclination_deg", 0.0, 180.0)
+    node = moon_node_period_years(year_days, month_days, inclination)
+    if node is None:
+        return out
+    node_days = node * EARTH_YEAR_DAYS
+    eclipse_year = 1.0 / (1.0 / year_days + 1.0 / node_days)
+    out["moon_node"] = {
+        "period_years": round(node, 3),
+        "eclipse_year_earth_days": round(eclipse_year, 3),
+        "eclipse_year_local_days": round(eclipse_year / day, 3),
+        "earlier_each_year_local_days": round((year_days - eclipse_year) / day, 3),
+    }
+    nod = nutation_arcsec(wobble_years, moon_share_of_wobble(values), inclination, node)
+    out["nutation"] = {"period_years": round(node, 3), "amplitude_arcsec": round(nod, 2),
+                       "matters": nod >= NUTATION_NOTE_ARCSEC}
+    return out
 
 
 def _value(source: Mapping[str, Any] | object, name: str) -> Any:
@@ -235,6 +292,20 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         base = (dict(source) if isinstance(source, Mapping) else
                 {item.name: getattr(source, item.name) for item in fields(source)})
         source = {**base, **derived}
+    # So does a spin locked to its orbit (world/orbit.py spin_orbit_fields).
+    locked = spin_orbit_fields(source)
+    resonance = None
+    if locked:
+        base = (dict(source) if isinstance(source, Mapping) else
+                {item.name: getattr(source, item.name) for item in fields(source)})
+        mode = str(_value(source, "spin_orbit_resonance"))
+        solar = solar_day_hours(base)
+        source = {**base, **locked}
+        resonance = {
+            "mode": mode, "derived": locked,
+            "spin_hours": locked["day_length_hours"],
+            "solar_day_earth_days": None if solar is None else round(solar / 24.0, 3),
+        }
 
     radius_km = _number(source, "radius_km", 1.0)
     gravity = _number(source, "gravity", 1e-6)
@@ -495,16 +566,25 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "effect": tide_note,
             "affected_stages": ["tides", "coastal ecology", "calendar"],
         },
+        "resonance": resonance,
         "warnings": warnings,
         "model_limits": [
             "CartoVox models stellar luminosity and mass, not stellar colour, spectrum, flares, or age; the star's type and temperature are read from them.",
             "Precession is a slow turn of the spin axis round its cone and of the seasons against the orbit: each build simulates one year of it, not a wobble within a year.",
             "The wobble's own estimate assumes a fluid planet's bulge; a real planet's interior sets its true rate.",
+            "The tilt's swing is simulated at one year of its cycle; Deep Time follows the whole swing. The moon's nod of the axis is shown, not simulated.",
             "The orbit is a prescribed climatology, not an N-body stability simulation.",
             "One dominant moon drives tides and the calendar; additional satellites are not yet simulated.",
             "Tidal values are equilibrium ranges amplified from generated shelves and bays, not hourly tide tables.",
         ],
     }
+    if resonance:
+        summary["model_limits"].append(
+            "A 3:2 world's sun crosses its sky once every two orbits; the climate still averages "
+            "each spin's sunlight, so its year-long afternoons and nights are approximate."
+            if resonance["mode"] == "3:2" else
+            "A locked world is built under Permanent day/night with its spin once an orbit; "
+            "its circulation is approximate, not a solved tidally locked atmosphere.")
     if exomoon:
         # The day, year and tilt come from the host; each approximation the
         # moon makes is said beside the others.

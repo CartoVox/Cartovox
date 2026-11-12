@@ -41,8 +41,9 @@ OVERVIEW_SHAPE = (180, 360)
 #: frame reaching a little past the rim (world/disc_worlds.py).
 DISC_PIXELS = 360
 STAR_COUNT = 480
-LIMITS = ('Geometric test-body sky; circular moon/companion orbits, no refraction, atmospheric '
-          'extinction or nodal precession. Moon stability is a short N-body run, and extra moons '
+LIMITS = ('Geometric test-body sky; circular moon/companion orbits, no refraction or atmospheric '
+          'extinction; moons\' nodes turn at a first-order rate scaled to the Moon\'s 18.6 years. '
+          'Moon stability is a short N-body run, and extra moons '
           'change the tides of the next full build but not the climate. Aurora and '
           'impact zones are authored scenarios, not forecasts. The impact history is drawn from a '
           'size-frequency law and the world\'s air and erosion, not a record of this world\'s past.')
@@ -194,11 +195,25 @@ def bodies(cfg, setup, day):
                                      / (planet_mass + row['mass_lunar'] * LUNAR_MASS_EARTH))
                          * 24 / cfg.day_length_hours)
         moons.append(row)
+    # The star's pull turns each moon's orbit backwards round the planet's
+    # (world/orbit.py moon_node_period_years): the node set is the one on the
+    # first day of the year built, and the eclipse seasons come a little
+    # earlier through the year, as Earth's do by some 19 days.
+    from .orbit import EARTH_YEAR_DAYS, moon_node_period_years
+    earth_day = cfg.day_length_hours / 24.
     for row in moons:
-        angle = 2 * np.pi * day / row['period'] + math.radians(row['phase_deg'])
+        node = row['node_deg']
+        turn = moon_node_period_years(cfg.year_length_days * earth_day, row['period'] * earth_day,
+                                      row['inclination_deg'])
+        if turn:
+            node -= 360. * day * earth_day / (turn * EARTH_YEAR_DAYS)
+        # The moon keeps its pace along its orbit; only the plane turns, so
+        # its angle from the node grows by what the node gave back.
+        angle = (2 * np.pi * day / row['period'] + math.radians(row['phase_deg'])
+                 + math.radians(row['node_deg'] - node))
         orbit = equatorial(np.array([math.cos(angle), math.sin(angle), 0.]),
                            math.radians(row['inclination_deg']))
-        row['position'] = equatorial(rz(orbit, math.radians(row['node_deg'])),
+        row['position'] = equatorial(rz(orbit, math.radians(node)),
                                      tilt) * row['distance_km']
     return sun, star_distance, moons, planet_mass, lon, tilt
 
@@ -413,9 +428,40 @@ def celestial_pole(stars, magnitudes, axis, named):
                 next_north_star=following)
 
 
-def _star_direction(cfg, sun, clock_fraction):
+def _turn(cfg, sun, clock_fraction, time=None):
+    """How far the planet has turned: local noon on the prime meridian at
+    half past each day's start.
+
+    A day is the solar day, so the planet's turn follows the sun. A 3:2
+    world's day is its spin instead (its sun takes two orbits to come back,
+    world/orbit.py solar_day_hours): it turns once a local day against the
+    stars, from where the sun stood at the year's start, and its sun drifts
+    across its sky a third of the way each spin.
+    """
+    spin = rotation_sign(cfg) * 2 * np.pi
+    if (time is not None and getattr(cfg, 'spin_orbit_resonance', 'none') == '3:2'
+            and not getattr(cfg, 'exomoon_enabled', False)):
+        start = solar_longitude(0., cfg.year_length_days, cfg.orbital_eccentricity,
+                                _phase(cfg))
+        tilt = math.radians(_effective_tilt(cfg))
+        first = equatorial(np.array([math.cos(start), math.sin(start), 0.]), tilt)
+        return math.atan2(first[1], first[0]) + spin * (float(time) - .5)
+    return math.atan2(sun[1], sun[0]) + spin * (clock_fraction - .5)
+
+
+def _phase(cfg):
+    from .orbit import precessed_periapsis_phase_deg
+    return precessed_periapsis_phase_deg(cfg)
+
+
+def _effective_tilt(cfg):
+    from .orbit import effective_obliquity
+    return effective_obliquity(cfg.axial_tilt_deg)
+
+
+def _star_direction(cfg, sun, clock_fraction, time=None):
     """The planet's rotation angle and the substellar direction in its frame."""
-    theta = math.atan2(sun[1], sun[0]) + rotation_sign(cfg) * 2 * np.pi * (clock_fraction - .5)
+    theta = _turn(cfg, sun, clock_fraction, time)
     if cfg.illumination_mode == 'fixed':
         return theta, unit(cfg.substellar_lat_deg, cfg.substellar_lon_deg)
     return theta, rz(sun, -theta)
@@ -431,7 +477,7 @@ def sun_direction(cfg, setup, day, hour):
     """
     clock_fraction = float(hour) / cfg.day_length_hours
     sun = bodies(cfg, setup, float(day) + clock_fraction)[0]
-    return _star_direction(cfg, sun, clock_fraction)[1]
+    return _star_direction(cfg, sun, clock_fraction, float(day) + clock_fraction)[1]
 
 
 def saved_sky(world_dir):
@@ -644,8 +690,7 @@ def _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius):
     tracks = []
     for offset in np.linspace(-.2, .2, 49):
         sun, dist, moons, *_ = bodies(cfg, setup, time + offset)
-        angle = (math.atan2(sun[1], sun[0])
-                 + rotation_sign(cfg) * 2 * np.pi * (clock_fraction - .5 + offset))
+        angle = _turn(cfg, sun, clock_fraction + offset, time + offset)
         sun = unit(cfg.substellar_lat_deg, cfg.substellar_lon_deg) if fixed else rz(sun, -angle)
         for i, moon in enumerate(moons):
             pos = rz(moon['position'], -angle)
@@ -704,8 +749,7 @@ def _central_kind(cfg, setup, moment, point, star_radius):
     """Total or annular where the shadow's axis meets the ground."""
     sun, dist, moons, *_rest = bodies(cfg, setup, moment)
     fraction = moment - math.floor(moment)
-    angle = (math.atan2(sun[1], sun[0])
-             + rotation_sign(cfg) * 2 * np.pi * (fraction - .5))
+    angle = _turn(cfg, sun, fraction, moment)
     sun = rz(sun, -angle)
     moon = rz(moons[0]['position'], -angle)
     observer = unit(point['lat'], point['lon']) * cfg.radius_km
@@ -747,7 +791,7 @@ def _eclipse_calendar(world_dir, stamp):
         if np.dot(pos, sun) >= 0 or shadow >= umbra + moon_radius:
             continue
         fraction = moment - math.floor(moment)
-        angle = (math.atan2(sun[1], sun[0]) + rotation_sign(cfg) * 2 * np.pi * (fraction - .5))
+        angle = _turn(cfg, sun, fraction, moment)
         under = rz(pos, -angle)
         under = under / np.linalg.norm(under)
         out['events'].append(dict(
@@ -1021,7 +1065,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     time = day + clock_fraction
     sun, dist, moons, mass, solar_lon, _tilt = bodies(cfg, setup, time)
     fixed = cfg.illumination_mode == 'fixed'
-    theta, sun_geo = _star_direction(cfg, sun, clock_fraction)
+    theta, sun_geo = _star_direction(cfg, sun, clock_fraction, time)
     # A disc world's overview is the disc itself (world/disc_worlds.py).
     from .disc_worlds import disc_of
     disc = disc_of(str(world_dir))
@@ -1084,11 +1128,14 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     from .disc_shape import climate_lat_deg
     sun_lat = float(climate_lat_deg(float(lat), cfg))
     sun_zenith = zenith if sun_lat == lat else unit(sun_lat, lon)
+    from .orbit import solar_day_hours
+    solar_day = solar_day_hours(cfg) or cfg.day_length_hours
     if fixed:
         local_daylight = cfg.day_length_hours if float(np.dot(sun_zenith, sun_geo)) > 0 else 0.
     else:
+        # Hours of sun in a solar day: a 3:2 world's is two orbits long.
         local_daylight = round(float(daylight_hours(math.radians(sun_lat), dec,
-                                                    cfg.day_length_hours)), 3)
+                                                    solar_day)), 3)
     return dict(
         schema_version=VERSION, revision=stamp, setup=setup, day=day, hour=hour,
         image='data:image/png;base64,' + base64.b64encode(png).decode(),

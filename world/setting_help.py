@@ -883,6 +883,15 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "The day sets how strongly the spin bends the wind; the direction sets "
      "which way. A retrograde world keeps the same bands and runs each one "
      "the other way, so the rain shadows swap sides."),
+    (("spin_orbit_resonance", "day_length_hours", "year_length_days",
+      "illumination_mode"),
+     "A spin locked to its orbit sets the day and the year from Kepler's "
+     "law, whatever they say, and tidally locked turns Permanent day/night "
+     "on."),
+    (("axial_tilt_deg", "obliquity_cycle_amplitude_deg",
+      "obliquity_cycle_period_years", "precession_year"),
+     "The tilt swings round the axial tilt over its cycle; the year of the "
+     "wobble says which tilt of the swing the build simulates."),
     (("axial_tilt_deg", "rotation_direction"),
      "Both decide which way the planet really turns. A tilt past 90° turns "
      "the planet over, so it spins against its orbit with the direction on "
@@ -2017,6 +2026,25 @@ DEFINITIONS: Dict[str, str] = {
                        "sky as drawn; half a wobble later the closest "
                        "approach falls in the opposite season and the pole "
                        "points elsewhere among the stars.",
+    "obliquity_cycle_amplitude_deg": "How many degrees the tilt swings either "
+                                     "side of the axial tilt over its cycle, as "
+                                     "Earth's swings between 22.1° and 24.5°. "
+                                     "The build simulates the tilt of its year "
+                                     "of the cycle (the year of the wobble), so "
+                                     "the seasons, the climate and the sky all "
+                                     "take that tilt; Deep Time follows the "
+                                     "whole swing. 0 keeps the tilt steady.",
+    "obliquity_cycle_period_years": "How many years one swing of the tilt "
+                                    "takes; Earth's about 41,000. 0 keeps the "
+                                    "tilt steady.",
+    "spin_orbit_resonance": "Whether the spin is locked to the orbit. Three "
+                            "spins every two orbits, as Mercury, gives a sun "
+                            "that takes two whole years to cross the sky; "
+                            "tidally locked keeps one face always to the "
+                            "star (Permanent day/night). Either sets the day "
+                            "and the year from the orbit; the climate still "
+                            "averages each spin's sunlight, so it is "
+                            "approximate.",
     "apsidal_precession_period_years": "How many years the orbit itself takes "
                                        "to turn once against the stars, its "
                                        "closest approach moving forward round "
@@ -2533,6 +2561,9 @@ HINTS: Dict[str, str] = {
     "precession_period_years": "Years for the spin axis to wobble once round its cone; Earth about 25,772.",
     "precession_year": "Which year of the wobble to build; 0 keeps the sky as set.",
     "apsidal_precession_period_years": "Years for the orbit to turn once against the stars; Earth about 112,000.",
+    "obliquity_cycle_amplitude_deg": "Degrees the tilt swings either way; Earth about 1.2.",
+    "obliquity_cycle_period_years": "Years for one swing of the tilt; Earth about 41,000.",
+    "spin_orbit_resonance": "A locked spin sets the day and year from the orbit.",
     "atmospheric_greenhouse_c": "Warmer or colder planet: degrees added to every temperature before the climate is solved.",
     "ocean_salinity_ppt": "Saltier seas freeze colder.",
     "target_ice_fraction": "-1 lets ice emerge; otherwise the climate is tuned to reach this.",
@@ -3243,6 +3274,12 @@ LABEL_OVERRIDES = {
     # A tester looked for "global temperature" and found only a greenhouse.
     "atmospheric_greenhouse_c": "Global temperature (greenhouse)",
     "rotation_direction": "Spin direction",
+    "spin_orbit_resonance": "Spin–orbit lock",
+    "precession_period_years": "Wobble period",
+    "precession_year": "Year of the wobble",
+    "apsidal_precession_period_years": "Orbit turn period",
+    "obliquity_cycle_amplitude_deg": "Tilt swing",
+    "obliquity_cycle_period_years": "Tilt swing period",
     "world_shape": "World shape",
     "disc_rim_deg": "Disc's climate span",
     "disc_warm_ring_deg": "Disc's warmest ring",
