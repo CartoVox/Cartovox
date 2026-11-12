@@ -559,3 +559,26 @@ def test_a_rename_starts_its_label_redraw_on_the_server(tmp_path, monkeypatch):
     assert response.status == 200
     assert response.body == {"status": "running", "world_id": WORLD_ID}
     assert page.launches == []
+
+
+def test_a_world_rename_that_moves_its_folder_starts_the_redraw_there(tmp_path, monkeypatch):
+    """Renaming the world moves its folder to the new name before the Studio
+    looks for the labels-changed stamp; it read the old folder, found
+    nothing and started no redraw. It follows the move, under the new id."""
+    from studio_routes import jobs
+    from world.world_move import _record_alias
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=991, preset="balanced")
+    launcher = Launcher()
+    context = {"worlds_root": lambda: str(tmp_path), "launch": launcher}
+    monkeypatch.setattr("world.jobs.REGISTRY.describe", lambda key: None)
+    update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 12.5}})
+    moved = tmp_path / "renamed-reach"
+    world.rename(moved)
+    _record_alias(str(tmp_path), WORLD_ID, moved.name)
+    jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context)
+    [spec] = launcher.launches
+    assert spec.kind == "atlas_variants" and spec.world_id == moved.name
+    # A folder that is gone with no forwarding record starts nothing.
+    jobs.refresh_labels_after_edit("world-gone", str(tmp_path / "world-gone"), None, context)
+    assert len(launcher.launches) == 1

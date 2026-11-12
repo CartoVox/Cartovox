@@ -259,7 +259,18 @@ def refresh_labels_after_edit(world_id: str, world_dir: str, before: Any,
     Refresh atlas labels. A save that moves the stamp starts the job here;
     one made while a redraw runs is drawn by it (run_atlas_variants draws
     again when the names change under it).
+
+    A rename of the world itself moves its folder to the new name
+    (world/world_move.py ``follow_name``) before this runs; the redraw
+    follows it there, under the world's new id.
     """
+    if not os.path.isdir(world_dir):
+        from world.world_move import resolve_alias
+        root, old_id = os.path.split(os.path.normpath(world_dir))
+        moved_to = resolve_alias(root, old_id)
+        if moved_to is None:
+            return
+        world_id, world_dir = moved_to, os.path.join(root, moved_to)
     after = labels_changed_stamp(world_dir)
     if after is None or after == before or _running_label_refresh(world_id) is not None:
         return
