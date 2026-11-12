@@ -43,6 +43,12 @@ MAX_SESSIONS = 300
 MAX_SECRETS = 20
 MAX_TOKENS = 120
 MAX_SUPPLY_DAYS = 10000
+#: Days of rations or water at or under which a token is running low.
+LOW_SUPPLY_DAYS = 3
+#: How far a token may stand from a town to restock at its inns and markets.
+RESTOCK_KM = 25.0
+#: Days of rations and water one restock buys, unless the game master says.
+RESTOCK_DAYS = 7
 MAX_TRAIL = 300
 MAX_QUESTS = 300
 MAX_OPERATIONS = 300
@@ -483,6 +489,42 @@ def _supplies(value: Any) -> float | None:
     return round(_number(value, 0, MAX_SUPPLY_DAYS), 1)
 
 
+def water_near(world_dir: str, lat: float, lon: float) -> bool:
+    """Whether a river or lake runs in the world cell at a point or beside it."""
+    import numpy as np
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        names = [name for name in ("is_river", "lake") if name in data.files]
+        if not names:
+            return False
+        height, width = data[names[0]].shape
+        row = min(height - 1, max(0, int((90.0 - float(lat)) / 180.0 * height)))
+        col = int((float(lon) + 180.0) % 360.0 / 360.0 * width) % width
+        rows = slice(max(0, row - 1), row + 2)
+        cols = [(col + step) % width for step in (-1, 0, 1)]
+        return any(bool(np.asarray(data[name])[rows][:, cols].any()) for name in names)
+
+
+def town_near(world_dir: str, lat: float, lon: float) -> Dict[str, Any] | None:
+    """The nearest town within RESTOCK_KM of a point, or None."""
+    from .gazetteer import build_gazetteer_index
+    best = None
+    for entry in build_gazetteer_index(world_dir)["entries"]:
+        if entry.get("kind") != "cities" or entry.get("lat") is None:
+            continue
+        a, b = math.radians(float(lat)), math.radians(float(entry["lat"]))
+        dlon = math.radians(float(entry["lon"]) - float(lon))
+        cosine = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(dlon)
+        km = math.acos(max(-1.0, min(1.0, cosine))) * _radius_km(world_dir)
+        if km <= RESTOCK_KM and (best is None or km < best[0]):
+            best = (km, entry)
+    return None if best is None else {"name": best[1]["name"], "id": best[1]["id"], "km": round(best[0], 1)}
+
+
+def _radius_km(world_dir: str) -> float:
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return float(config.get("radius_km") or 6371.0)
+
+
 def _realm_key(value: Any) -> str:
     key = _text(value, 12)
     return key if key[:1] == "C" and key[1:].isdigit() else ""
@@ -511,9 +553,10 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
         # How far it sees: with the campaign's fog on, it clears that much of
         # the map around itself and along the way it goes. 0 clears nothing.
         "reveal_km": round(_number(value.get("reveal_km"), 0, 2000), 1),
-        # Days of food and water it carries; None is not counted. The clock
-        # eats one a day (advance_clock), never below zero.
+        # Days of rations and of water it carries; None is not counted. The
+        # clock uses one of each a day (advance_clock), never below zero.
         "supplies_days": _supplies(value.get("supplies_days")),
+        "water_days": _supplies(value.get("water_days")),
         # The realm a fleet placed by hand sails for (a world realm key, "C3");
         # a copied saved force names its own. "" for none.
         "realm": _realm_key(value.get("realm")),
@@ -910,11 +953,12 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                 moved = drive_clocks(world_dir, campaign, before, campaign["clock"]["day"])
                 if moved:
                     report = {"ticked": [row["title"] for row in moved], "moved": moved}
-            # Each day on the clock is a day's supplies eaten (or, turning the
-            # clock back, given back).
+            # Each day on the clock is a day's rations and water used (or,
+            # turning the clock back, given back).
             for token in campaign["tokens"]:
-                if token["supplies_days"] is not None:
-                    token["supplies_days"] = round(min(MAX_SUPPLY_DAYS, max(0.0, token["supplies_days"] - days)), 1)
+                for key in ("supplies_days", "water_days"):
+                    if token[key] is not None:
+                        token[key] = round(min(MAX_SUPPLY_DAYS, max(0.0, token[key] - days)), 1)
         elif action == "set_clock":
             campaign["clock"] = _normalise_clock({**campaign["clock"], **{
                 key: command[key] for key in ("day", "start_day_of_year", "weather_shown") if key in command}})
@@ -1015,7 +1059,30 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                 raise KeyError("Token not found")
             drawn = forage(world_dir, token["lat"], token["lon"])
             token["supplies_days"] = round(min(MAX_SUPPLY_DAYS, (token["supplies_days"] or 0) + drawn["days"]), 1)
-            report = {"forage": {**drawn, "token_id": token["id"], "supplies_days": token["supplies_days"]}}
+            # Where a river or lake runs by, the party fills its water too:
+            # as many days as it found food, and never less than it had.
+            water = water_near(world_dir, token["lat"], token["lon"])
+            if water and token["water_days"] is not None:
+                token["water_days"] = round(min(MAX_SUPPLY_DAYS, token["water_days"] + max(drawn["days"], 1)), 1)
+            report = {"forage": {**drawn, "token_id": token["id"], "supplies_days": token["supplies_days"],
+                                 "water": water, "water_days": token["water_days"]}}
+        elif action == "restock":
+            # Buying rations and filling the water skins at a town's inns and
+            # markets: only near one.
+            token = next((row for row in campaign["tokens"]
+                          if row["id"] == str(command.get("token_id") or "")), None)
+            if token is None:
+                raise KeyError("Token not found")
+            days = round(_number(command.get("days", RESTOCK_DAYS), 1, 365), 1)
+            town = town_near(world_dir, token["lat"], token["lon"])
+            if town is None:
+                from .ui_text import Text
+                raise ValueError(Text("No town within {km} km of {name} to restock at; forage instead, "
+                                      "or move the token to a town.", km=f"{RESTOCK_KM:g}", name=token["name"]))
+            for key in ("supplies_days", "water_days"):
+                token[key] = round(min(MAX_SUPPLY_DAYS, (token[key] or 0) + days), 1)
+            report = {"restock": {"token_id": token["id"], "town": town["name"], "days": days,
+                                  "supplies_days": token["supplies_days"], "water_days": token["water_days"]}}
         elif action == "undo_token_move":
             token = next((row for row in campaign['tokens'] if row['id'] == command.get('token_id')), None)
             if token is None:
@@ -1137,6 +1204,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             result["since_last_session"] = _since_last_session(world_dir, result, report["since"])
     elif report is not None and "forage" in report:
         result["forage"] = report["forage"]
+    elif report is not None and "restock" in report:
+        result["restock"] = report["restock"]
     elif report is not None and "chronicle" in report:
         result["chronicle"] = report["chronicle"]
     elif report is not None:

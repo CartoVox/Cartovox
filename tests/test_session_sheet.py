@@ -19,7 +19,7 @@ def world(tmp_path, monkeypatch):
         return next(row for row in data["campaigns"] if row["id"] == data["active_id"])
 
     act(action="save_token", token={"name": "The Company", "kind": "party", "lat": 10, "lon": 20, "supplies_days": 2})
-    act(action="save_token", token={"name": "Mule train", "lat": 10, "lon": 21, "supplies_days": 9})
+    act(action="save_token", token={"name": "Mule train", "lat": 10, "lon": 21, "supplies_days": 9, "water_days": 6})
     session = act(action="start_session", title="Into the marsh")["sessions"][0]
     act(action="save_session", session={**session, "strong_start": "Bog lights circle the camp", "secrets": [
         {"text": "The ferryman is the abbot's son", "found": True}, {"text": "The bell rings under water"}]})
@@ -57,7 +57,8 @@ def test_the_sheet_gathers_the_day_the_supplies_the_clocks_the_session_and_three
     text = session_sheet.markdown(sheet)
     assert "# The Ashen Road · Session 1: Into the marsh" in text
     assert "overcast, light rain, 7.5 °C" in text and "Lantern Night" in text
-    assert "The Company: 2 days (running low)" in text and "Mule train: 9 days\n" in text
+    assert "The Company: 2 days of rations (running low)" in text
+    assert "Mule train: 9 days of rations, 6 days of water\n" in text
     assert "The Drowned Choir wakes: ●●○○○○ 2/6 · moves at the session's end" in text
     assert "☐ The bell rings under water" in text and "abbot's son" not in text
     assert "- Make a roll table of encounters to roll for where the party stands." in text

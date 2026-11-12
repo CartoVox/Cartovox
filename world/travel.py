@@ -992,7 +992,8 @@ def solve_itinerary(world_dir: str, stops: Any, legs: Any, *, season: str = "ann
                                else Text("Days {first}–{last}", first=first, last=last)),
                      "text": Text("Resting at {place}.", place=end["name"]),
                      "lat": end.get("lat"), "lon": end.get("lon"), "distance_km": 0.0,
-                     "encounter_chance": ENCOUNTER_LEAST, "encounter_why": Joined([Text("near a town")], ", ")}
+                     "encounter_chance": ENCOUNTER_LEAST, "encounter_why": Joined([Text("near a town")], ", "),
+                     "settlement": True}
             entry["i18n"] = messages(entry, ("title", "text", "encounter_why"))
             journal.append(entry)
         route = result["route"]["coordinates"]

@@ -52,6 +52,30 @@ def test_the_clock_eats_a_days_supplies_a_day_and_never_below_zero(world):
     assert act(world, action="advance_clock", days=-1)["tokens"][0]["supplies_days"] == 1
 
 
+def test_rations_and_water_run_down_and_restock_only_near_a_town(world, monkeypatch):
+    company = act(world, action="save_token", token={"name": "The Company", "lat": 10, "lon": 20,
+                                                     "supplies_days": 5, "water_days": 2})["tokens"][0]
+    company = act(world, action="advance_clock", days=3)["tokens"][0]
+    assert (company["supplies_days"], company["water_days"]) == (2, 0)
+    monkeypatch.setattr(campaigns, "town_near", lambda *_: None)
+    with pytest.raises(ValueError, match="No town within 25 km"):
+        act(world, action="restock", token_id=company["id"])
+    monkeypatch.setattr(campaigns, "town_near", lambda *_: {"name": "Arn", "id": "cities:1", "km": 4.0})
+    data = campaigns.update_campaigns(world, {"action": "restock", "token_id": company["id"]})
+    assert data["restock"]["town"] == "Arn"
+    company = next(row for row in data["campaigns"] if row["id"] == data["active_id"])["tokens"][0]
+    assert (company["supplies_days"], company["water_days"]) == (2 + campaigns.RESTOCK_DAYS, campaigns.RESTOCK_DAYS)
+    # Foraging by a river fills the water skins as well as the packs.
+    from world import roll_tables
+    monkeypatch.setattr(roll_tables, "forage", lambda *_: {"text": "Berries", "days": 2, "table": "Woods", "table_id": "t"})
+    monkeypatch.setattr(campaigns, "water_near", lambda *_: True)
+    found = campaigns.update_campaigns(world, {"action": "forage", "token_id": company["id"]})["forage"]
+    assert found["water"] and (found["supplies_days"], found["water_days"]) == (11, 9)
+    monkeypatch.setattr(campaigns, "water_near", lambda *_: False)
+    found = campaigns.update_campaigns(world, {"action": "forage", "token_id": company["id"]})["forage"]
+    assert not found["water"] and (found["supplies_days"], found["water_days"]) == (13, 9)
+
+
 def test_secrets_the_party_did_not_find_wait_for_the_next_session(world):
     session = act(world, action="start_session", title="Into the marsh")["sessions"][0]
     secrets = [{"text": "The ferryman is the abbot's son", "found": True},

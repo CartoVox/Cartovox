@@ -305,6 +305,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 /* A token out of supplies (campaign-table.js). */
 @layer workspaces {
 #app .campaign-clock-days.is-empty input { border-color: var(--danger); color: var(--danger); }
+#app .campaign-clock-days.is-low input { border-color: var(--warning); color: var(--warning); }
 }
 
 /* Starter campaigns under the empty state (campaign.js renderCampaignStarters). */

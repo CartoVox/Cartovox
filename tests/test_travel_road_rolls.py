@@ -119,3 +119,18 @@ def test_a_saved_journeys_rolled_road_reaches_the_session_sheet(tmp_path):
         "weather_note": "", "supplies": [], "clocks": [], "rolled": {}, "road": road, "living": None})
     assert "## On the road: Aldhaven to Brack" in page
     assert "Day 3 (rolled 4 against 20): A lame horse *(from Road encounters)*" in page
+
+
+def test_each_rolled_day_says_where_the_party_restocks_or_finds_little_water(journey):
+    world, result = journey
+    for row in result["journal"]:
+        assert isinstance(row["settlement"], bool) and isinstance(row["water_scarce"], bool)
+    days = [{"day": 1, "until": 1, "lat": 0, "lon": 0, "encounter_chance": 0, "settlement": True},
+            {"day": 2, "until": 2, "lat": 0, "lon": 0, "encounter_chance": 0, "water_scarce": True},
+            {"day": 3, "until": 3, "lat": 0, "lon": 0, "encounter_chance": 0}]
+    rolled = roll_road(world, days, seed=1)
+    town, dry, plain = rolled["rolls"]
+    assert town["restock"] and "restock rations and water" in str(town["supplies"])
+    assert not dry["restock"] and "drinks from its reserve" in str(dry["supplies"])
+    assert plain["supplies"] is None and not plain["restock"]
+    assert "- Supplies: A town on the way" in road_markdown(rolled)

@@ -6,7 +6,7 @@ stands, for the table:
 * **Today**: the date on the campaign clock (in the calendar the campaign
   keeps), its feasts, and the weather where the party token stands, with the
   next days' outlook (world/campaign_today.py).
-* **Supplies**: each token's days of supplies, the ones running low first.
+* **Supplies**: each token's days of rations and of water, the ones running low first.
 * **Open clocks**: every board card whose progress clock is not yet full.
 * **The session**: the latest session's strong start and the secrets the
   party has not yet found, each with a box to tick.
@@ -33,6 +33,10 @@ ROLLS = 3
 ROLLED = (("rumours", "Rumours"), ("encounters", "Encounters"))
 #: Days of supplies at or under which a token is "running low".
 LOW_SUPPLIES = 3
+def _days(value):
+    return None if value is None else float(value)
+
+
 #: How many of the living world's rows the page has room for.
 HEARD_ROWS = 5
 WORLD_RUMOURS = 4
@@ -68,9 +72,11 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
     sessions = sorted(campaign.get("sessions") or [], key=lambda row: row["number"])
     session = sessions[-1] if sessions else None
     supplies = sorted(({"name": token.get("name") or "Token", "kind": token.get("kind") or "",
-                        "days": float(token["supplies_days"])}
-                       for token in campaign.get("tokens") or [] if token.get("supplies_days") is not None),
-                      key=lambda row: (row["days"], row["name"]))
+                        "days": _days(token.get("supplies_days")), "water": _days(token.get("water_days"))}
+                       for token in campaign.get("tokens") or []
+                       if token.get("supplies_days") is not None or token.get("water_days") is not None),
+                      key=lambda row: (min(value for value in (row["days"], row["water"]) if value is not None),
+                                       row["name"]))
     clocks = [{"title": card["title"], "clock": clock_text(card["clock"]),
                "filled": card["clock"]["filled"], "segments": card["clock"]["segments"],
                "ticks_at_session_end": bool(card["clock"].get("session_end"))}
@@ -198,8 +204,11 @@ def markdown(sheet: Mapping[str, Any]) -> str:
     lines += ["## Supplies", ""]
     if sheet["supplies"]:
         for row in sheet["supplies"]:
-            low = " (running low)" if row["days"] <= LOW_SUPPLIES else ""
-            lines.append(f"- {row['name']}: {row['days']:g} days{low}")
+            counted = [value for value in (row["days"], row.get("water")) if value is not None]
+            low = " (running low)" if min(counted) <= LOW_SUPPLIES else ""
+            said = [f"{value:g} days of {what}" for value, what in ((row["days"], "rations"), (row.get("water"), "water"))
+                    if value is not None]
+            lines.append(f"- {row['name']}: {', '.join(said)}{low}")
     else:
         lines.append("- No token counts its supplies.")
     lines.append("")

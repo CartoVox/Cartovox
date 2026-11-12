@@ -618,9 +618,11 @@
             <span data-i18n-ignore>${escapeHtml(check.encounter.text)}</span>
             <small>${escapeHtml(check.encounter.table ? t('from {table}', { table: check.encounter.table }) : t('a suggestion for this ground'))}</small></p>`).join('');
         const weather = row.weather ? `<small class="travel-road-weather">${escapeHtml([row.weather.date, say(row.weather.i18n?.line, row.weather.line)].filter(Boolean).join(': '))}</small>` : '';
+        // Where the party restocks its rations and water, or finds little water.
+        const supplies = row.supplies ? `<small class="travel-road-weather">${escapeHtml(say(row.i18n?.supplies, row.supplies))}</small>` : '';
         slot.innerHTML = `<div class="travel-road-roll${met ? ' is-hit' : ''}">
             <span class="travel-road-chance">${escapeHtml(t('Encounter chance {chance} in 100', { chance: row.chance }))}</span>
-            <span>${escapeHtml(say(row.i18n?.verdict, row.verdict))}</span>${weather}${met}
+            <span>${escapeHtml(say(row.i18n?.verdict, row.verdict))}</span>${weather}${supplies}${met}
             <button type="button" class="btn btn-ghost btn-sm" data-travel-road-reroll="${Number(row.day)}" aria-describedby="travel-journal-day-${Number(row.day)}" title="${escapeHtml(t('Roll these days again; the other days keep their rolls'))}">${escapeHtml(t('Roll again'))}</button>
           </div>`;
       }

@@ -423,6 +423,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             continue
         notes = []
         road = rail = 0.0
+        scarce = False
         biomes = np.asarray([int(biome[c]) for c in cells])
         counts = np.bincount(biomes, minlength=len(BIOME_NAMES))
         dominant = int(np.argmax(counts))
@@ -464,6 +465,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             dry = float(np.mean([bool(parched[c]) or float(runoff[c]) <= dry_threshold
                                  for c in cells]))
             if dry > 0.6:
+                scarce = True
                 notes.append(Text("water scarce, carry a reserve"))
             if any(coastal[c] for c in cells) and dominant not in (0, 1):
                 notes.append(Text("along the coast"))
@@ -495,6 +497,9 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             "ground": ground, "lat": lat, "lon": lon,
             "distance_km": round(distance, 1),
             "encounter_chance": chance, "encounter_why": why,
+            # For the party's rations and water: a town passed to restock
+            # at, and ground with little water to be found.
+            "settlement": bool(passed), "water_scarce": scarce,
         })
     if entries:
         entries[-1]["text"].append(Text("journey's end"))
@@ -682,7 +687,16 @@ def roll_road(world_dir: str, journal: Any, *, seed: Any = None, journey: str = 
             verdict = (Text("No encounter in {days} days.", days=len(days)) if not met
                        else Text("One encounter in {days} days.", days=len(days)) if len(met) == 1
                        else Text("{count} encounters in {days} days.", count=len(met), days=len(days)))
+        # The party's rations and water on these days: a town on the way
+        # (or a rest in one) to restock at, else little water to be found.
+        if entry.get("rest") or entry.get("settlement"):
+            supplies = Text("A town on the way: restock rations and water there.")
+        elif entry.get("water_scarce"):
+            supplies = Text("Little water to be found: the party drinks from its reserve.")
+        else:
+            supplies = None
         rolls.append({"day": day, "until": until, "chance": chance, "reroll": again,
+                      "supplies": supplies, "restock": bool(entry.get("rest") or entry.get("settlement")),
                       "title": (Text("Day {day}", day=day) if until == day
                                 else Text("Days {first}–{last}", first=day, last=until)),
                       "why": str(entry.get("encounter_why") or "")[:200], "verdict": verdict,
@@ -705,6 +719,8 @@ def road_markdown(rolled: Mapping[str, Any], start: str = "", end: str = "") -> 
             when = f"{row['weather']['date']}: " if row["weather"]["date"] else ""
             lines.append(f"- Weather: {when}{row['weather']['line']}")
         lines.append(f"- {row['verdict']}")
+        if row.get("supplies"):
+            lines.append(f"- Supplies: {row['supplies']}")
         several = len(row["checks"]) > 1
         for check in row["checks"]:
             if not check["encounter"]:

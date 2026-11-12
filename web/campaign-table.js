@@ -254,6 +254,21 @@
         ? `${row.station_name ? t('Saved station: {station}.', {station: row.station_name}) + ' ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.quality ? t('Quality: {quality}.', {quality: qualityText(row.quality)}) + ' ' : ''}${row.position ? t('Station coordinates are saved.') : t('No station coordinates; choose a position on the map.')}`
         : state.campaignData?.military_sources_notice || t('No saved military sources are available.');
     }
+    /* Rations and water: three days or fewer is running low, none is out
+       (world/campaign.py LOW_SUPPLY_DAYS). */
+    const LOW_SUPPLY_DAYS = 3;
+    const supplyClass = days => (days === 0 ? ' is-empty' : days !== null && days !== undefined && days <= LOW_SUPPLY_DAYS ? ' is-low' : '');
+    function supplyWarnings(current) {
+      const out = [], low = [];
+      for (const token of current?.tokens || []) {
+        const counted = [token.supplies_days, token.water_days].filter(days => days !== null && days !== undefined);
+        if (!counted.length) continue;
+        if (Math.min(...counted) === 0) out.push(shownName(token.name));
+        else if (Math.min(...counted) <= LOW_SUPPLY_DAYS) low.push(shownName(token.name));
+      }
+      return {out, low};
+    }
+
     /* A fleet placed by hand (not a copied saved force) sails for the realm
        chosen here; at war, it blockades an enemy port near where it lies. */
     function fleetRealmMarkup(token) {
@@ -479,14 +494,16 @@
             <select data-token-field="kind" aria-label="Kind of token" data-i18n-attrs="aria-label">${options(TOKEN_KINDS, token.kind)}</select>
             <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour" data-i18n-attrs="aria-label">
             <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="10" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: shownName(token.name)}))}"><span>km</span></label>
-            <label class="campaign-clock-days${token.supplies_days === 0 ? ' is-empty' : ''}"><span>${escapeHtml(t('Supplies'))}</span><input type="number" min="0" max="10000" step="1" value="${token.supplies_days ?? ''}" placeholder="–" data-token-field="supplies_days" aria-label="${escapeHtml(t('Days of supplies {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
+            <label class="campaign-clock-days${supplyClass(token.supplies_days)}"><span>${escapeHtml(t('Rations'))}</span><input type="number" min="0" max="10000" step="1" value="${token.supplies_days ?? ''}" placeholder="–" data-token-field="supplies_days" aria-label="${escapeHtml(t('Days of rations {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
+            <label class="campaign-clock-days${supplyClass(token.water_days)}"><span>${escapeHtml(t('Water'))}</span><input type="number" min="0" max="10000" step="1" value="${token.water_days ?? ''}" placeholder="–" data-token-field="water_days" aria-label="${escapeHtml(t('Days of water {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
             <label data-i18n="Players see it"><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
           ${fleetRealmMarkup(token)}
           <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'} data-i18n="Undo last recorded move">Undo last recorded move</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of supplies it finds'))}">${escapeHtml(t('Forage'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of rations it finds; by a river or lake it fills its water too'))}">${escapeHtml(t('Forage'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-restock="${escapeHtml(token.id)}" title="${escapeHtml(t('Buys a week of rations and water at the inns and markets of a town within 25 km'))}">${escapeHtml(t('Restock in town'))}</button>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
@@ -675,7 +692,7 @@
     }
 
     const field = input => (input.type === 'checkbox' ? input.checked
-      : input.dataset.tokenField === 'supplies_days' ? (input.value === '' ? null : Number(input.value)) : input.value);
+      : ['supplies_days', 'water_days'].includes(input.dataset.tokenField) ? (input.value === '' ? null : Number(input.value)) : input.value);
     /* Today on the clock where the party stands (world/campaign_today.py). */
     const today = {key: '', data: null, pending: null};
     const calendars = {worldId: null, rows: [], pending: null};
@@ -699,6 +716,10 @@
       // A card of its own from the campaign's first day: its heading, the
       // day in the campaign's calendar, then the weather or how to get it.
       const parts = [`<h3 class="campaign-today-head">${escapeHtml(t('Today'))}<span>${escapeHtml(data.date?.text || data.clock_label || '')}</span></h3>`];
+      // Whoever is out of rations or water, or nearly, the game master sees first.
+      const {out, low} = author ? supplyWarnings(current) : {out: [], low: []};
+      if (out.length) parts.push(`<p class="campaign-today-warning">${escapeHtml(t('Out of rations or water: {names}.', {names: out.join(', ')}))}</p>`);
+      if (low.length) parts.push(`<p class="campaign-today-warning">${escapeHtml(t('Running low: {names}.', {names: low.join(', ')}))}</p>`);
       if (data.festivals?.length) parts.push(`<p class="campaign-today-feast">${escapeHtml(t('Festival today: {names}', {names: data.festivals.join(', ')}))}</p>`);
       if (!data.weather) {
         if (author && data.note) parts.push(`<p class="side-note" data-keep-note>${escapeHtml(t(data.note))}</p>`);
@@ -782,9 +803,10 @@
        clocks the world moved (world/living_world.py). */
     function suppliesNote(result, said) {
       if (!result) return;
-      const out = (active()?.tokens || []).filter(token => token.supplies_days === 0).map(token => shownName(token.name));
+      const {out, low} = supplyWarnings(active());
       const lines = [];
-      if (out.length) lines.push(t('Out of supplies: {names}.', {names: out.join(', ')}));
+      if (out.length) lines.push(t('Out of rations or water: {names}.', {names: out.join(', ')}));
+      if (low.length) lines.push(t('Running low: {names}.', {names: low.join(', ')}));
       if (result.clocks_ticked?.length) lines.push(t('The world moved clocks: {names}.', {names: result.clocks_ticked.join(', ')}));
       if (lines.length) status(`${said} ${lines.join(' ')}`);
     }
@@ -975,8 +997,18 @@
           const token = current.tokens.find(row => row.id === foraging.dataset.tokenForage);
           const result = await command({action: 'forage', token_id: foraging.dataset.tokenForage}, null,
             {control: foraging, working: t('Foraging…')});
-          if (result?.forage && token) status(t('{name} forages: {result} (+{days} days of supplies; {total} in all).',
-            {name: shownName(token.name), result: result.forage.text, days: result.forage.days, total: result.forage.supplies_days}));
+          if (result?.forage && token) status(t('{name} forages: {result} (+{days} days of rations; {total} in all).',
+            {name: shownName(token.name), result: result.forage.text, days: result.forage.days, total: result.forage.supplies_days})
+            + (result.forage.water && result.forage.water_days !== null ? ' ' + t('Water skins filled at the river: {days} days of water.', {days: result.forage.water_days}) : ''));
+          return;
+        }
+        const restocking = event.target.closest('[data-token-restock]');
+        if (restocking && current && !playerMode()) {
+          const token = current.tokens.find(row => row.id === restocking.dataset.tokenRestock);
+          const result = await command({action: 'restock', token_id: restocking.dataset.tokenRestock}, null,
+            {control: restocking, working: t('Restocking…')});
+          if (result?.restock && token) status(t('{name} restocks in {town}: {rations} days of rations and {water} of water.',
+            {name: shownName(token.name), town: result.restock.town, rations: result.restock.supplies_days, water: result.restock.water_days}));
           return;
         }
         const undo = event.target.closest('[data-token-undo]');
