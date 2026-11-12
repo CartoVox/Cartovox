@@ -28818,3 +28818,58 @@ Restore the original proposal as rejected; identity confirmation stays separate.
 Make both records available to the manual pairing picker. No identity is confirmed.	Beide Einträge für die manuelle Paarauswahl freigeben. Keine Identität wird bestätigt.	Rendre les deux enregistrements disponibles dans le sélecteur d’appariement manuel. Aucune identité n’est confirmée.	Poner ambos registros a disposición del selector de emparejamiento manual. No se confirma ninguna identidad.	Disponibilizar ambos os registos no seletor de emparelhamento manual. Nenhuma identidade é confirmada.	Udostępnij oba rekordy w ręcznym wyborze par. Żadna tożsamość nie zostaje potwierdzona.
 Framing a working map of {name} on its ground, its borders drawn in.	Eine Arbeitskarte von {name} wird auf ihrem Gelände eingerahmt, ihre Grenzen eingezeichnet.	Cadrage d’une carte de travail de {name} sur son terrain, ses frontières tracées.	Encuadrando un mapa de trabajo de {name} sobre su terreno, con sus fronteras trazadas.	A enquadrar um mapa de trabalho de {name} no seu terreno, com as fronteiras traçadas.	Kadrowanie mapy roboczej: {name}, na jej terenie, z narysowanymi granicami.
 Framing a working map of the region on its ground, its borders drawn in.	Eine Arbeitskarte der Region wird auf ihrem Gelände eingerahmt, ihre Grenzen eingezeichnet.	Cadrage d’une carte de travail de la région sur son terrain, ses frontières tracées.	Encuadrando un mapa de trabajo de la región sobre su terreno, con sus fronteras trazadas.	A enquadrar um mapa de trabalho da região no seu terreno, com as fronteiras traçadas.	Kadrowanie mapy roboczej regionu na jego terenie, z narysowanymi granicami.
+Identity and grid	Identität und Gitter	Identité et grille	Identidad y cuadrícula	Identidade e grelha	Tożsamość i siatka
+Terrain import	Geländeimport	Import de terrain	Importación de terreno	Importação de terreno	Import terenu
+Tectonics — plates	Tektonik — Platten	Tectonique — plaques	Tectónica — placas	Tectónica — placas	Tektonika — płyty
+Tectonics — continents	Tektonik — Kontinente	Tectonique — continents	Tectónica — continentes	Tectónica — continentes	Tektonika — kontynenty
+Tectonics — relief	Tektonik — Relief	Tectonique — relief	Tectónica — relieve	Tectónica — relevo	Tektonika — rzeźba
+Presentation of the sphere	Darstellung der Kugel	Présentation de la sphère	Presentación de la esfera	Apresentação da esfera	Prezentacja sfery
+Climate — temperature	Klima — Temperatur	Climat — température	Clima — temperatura	Clima — temperatura	Klimat — temperatura
+Climate — circulation	Klima — Zirkulation	Climat — circulation	Clima — circulación	Clima — circulação	Klimat — cyrkulacja
+Climate — rainfall	Klima — Niederschlag	Climat — précipitations	Clima — lluvia	Clima — chuva	Klimat — opady
+Climate — ocean	Klima — Ozean	Climat — océan	Clima — océano	Clima — oceano	Klimat — ocean
+Surface geology and soils	Oberflächengeologie und Böden	Géologie de surface et sols	Geología superficial y suelos	Geologia de superfície e solos	Geologia powierzchni i gleby
+Civilisation	Zivilisation	Civilisation	Civilización	Civilização	Cywilizacja
+Naming	Benennung	Noms	Nombres	Nomes	Nazewnictwo
+The Salt Road	Die Salzstraße	La Route du sel	El camino de la sal	A estrada do sal	Solny szlak
+Rotating day and night	Wechsel von Tag und Nacht	Alternance du jour et de la nuit	Día y noche que se alternan	Dia e noite que se alternam	Zmienny dzień i noc
+Permanent day and night (approximate climate)	Ewiger Tag und ewige Nacht (Klima angenähert)	Jour et nuit permanents (climat approché)	Día y noche permanentes (clima aproximado)	Dia e noite permanentes (clima aproximado)	Wieczny dzień i noc (klimat przybliżony)
+A globe	Eine Kugel	Un globe	Un globo	Um globo	Kula
+A disc with an Edge	Eine Scheibe mit einem Rand	Un disque avec un Bord	Un disco con un Borde	Um disco com uma Borda	Dysk z Krawędzią
+Prograde: with its orbit, as Earth	Prograd: mit seiner Bahn, wie die Erde	Prograde : dans le sens de son orbite, comme la Terre	Progrado: con su órbita, como la Tierra	Progrado: com a sua órbita, como a Terra	Prosty: zgodnie z orbitą, jak Ziemia
+Retrograde: against its orbit, as Venus	Retrograd: gegen seine Bahn, wie die Venus	Rétrograde : à contre-sens de son orbite, comme Vénus	Retrógrado: contra su órbita, como Venus	Retrógrado: contra a sua órbita, como Vénus	Wsteczny: przeciwnie do orbity, jak Wenus
+Spins freely	Dreht sich frei	Tourne librement	Gira libremente	Gira livremente	Obraca się swobodnie
+Three spins every two orbits, as Mercury	Drei Drehungen je zwei Umläufe, wie Merkur	Trois rotations toutes les deux orbites, comme Mercure	Tres giros cada dos órbitas, como Mercurio	Três rotações a cada duas órbitas, como Mercúrio	Trzy obroty na dwa okrążenia, jak Merkury
+Tidally locked: one face to the star	Gebunden: eine Seite zum Stern	En rotation synchrone : une face vers l’étoile	Acoplamiento de marea: una cara hacia la estrella	Bloqueio de maré: uma face para a estrela	Obrót synchroniczny: jedna strona do gwiazdy
+Raised by the simulation	Von der Simulation aufgebaut	Élevé par la simulation	Elevado por la simulación	Erguido pela simulação	Wypiętrzony przez symulację
+Flat: a low plain to sculpt	Flach: eine niedrige Ebene zum Formen	Plat : une plaine basse à sculpter	Plano: una llanura baja para modelar	Plano: uma planície baixa para modelar	Płaski: niska równina do rzeźbienia
+From the picture where it has shading	Aus dem Bild, wo es Schattierung hat	De l’image là où elle a un ombrage	De la imagen donde tiene sombreado	Da imagem onde tem sombreado	Z obrazu tam, gdzie ma cieniowanie
+Always from the picture	Immer aus dem Bild	Toujours de l’image	Siempre de la imagen	Sempre da imagem	Zawsze z obrazu
+The picture as a guide	Das Bild als Vorlage	L’image comme guide	La imagen como guía	A imagem como guia	Obraz jako wskazówka
+Raised by CartoVox inside the coastline	Von CartoVox innerhalb der Küstenlinie aufgebaut	Élevé par CartoVox à l’intérieur du littoral	Elevado por CartoVox dentro de la costa	Erguido pelo CartoVox dentro da linha de costa	Wypiętrzony przez CartoVox wewnątrz linii brzegowej
+Fitted to a planet's heights	An die Höhen eines Planeten angepasst	Ajusté aux altitudes d’une planète	Ajustado a las alturas de un planeta	Ajustado às altitudes de um planeta	Dopasowany do wysokości planety
+Raw: the tones as stored	Roh: die Töne wie gespeichert	Brut : les tons tels qu’enregistrés	En bruto: los tonos tal como están guardados	Em bruto: os tons tal como guardados	Surowy: tony jak zapisane
+Full range: brightest land is the summit	Voller Umfang: das hellste Land ist der Gipfel	Plage complète : la terre la plus claire est le sommet	Rango completo: la tierra más clara es la cumbre	Gama completa: a terra mais clara é o cume	Pełny zakres: najjaśniejszy ląd to szczyt
+Metres you set for black and white	Meter, die du für Schwarz und Weiß festlegst	Mètres que vous fixez pour le noir et le blanc	Metros que fijas para el negro y el blanco	Metros que define para o preto e o branco	Metry ustawione dla czerni i bieli
+Shaped by CartoVox	Von CartoVox geformt	Façonné par CartoVox	Modelado por CartoVox	Modelado pelo CartoVox	Kształtowane przez CartoVox
+Rebuilt by the simulation from my map	Von der Simulation aus meiner Karte neu aufgebaut	Reconstruit par la simulation à partir de ma carte	Reconstruido por la simulación a partir de mi mapa	Reconstruído pela simulação a partir do meu mapa	Odbudowany przez symulację z mojej mapy
+Kept as I supplied it	So belassen, wie ich es geliefert habe	Conservé tel que je l’ai fourni	Conservado tal como lo di	Mantido tal como o forneci	Zachowany tak, jak go dostarczyłem
+Wherever the seed puts it	Wo der Seed es hinlegt	Là où la graine le place	Donde lo ponga la semilla	Onde a semente o puser	Tam, gdzie umieści je ziarno
+Along the coasts	Entlang der Küsten	Le long des côtes	A lo largo de las costas	Ao longo das costas	Wzdłuż wybrzeży
+Deep inland	Tief im Landesinneren	Loin dans les terres	Tierra adentro	No interior profundo	Głęboko w głębi lądu
+Low and rolling	Niedrig und wellig	Bas et vallonné	Bajo y ondulado	Baixo e ondulado	Niski i pofałdowany
+Auto detect	Automatisch erkennen	Détection automatique	Detección automática	Deteção automática	Wykryj automatycznie
+Heightfield	Höhenfeld	Champ de hauteurs	Mapa de alturas	Mapa de alturas	Mapa wysokości
+Transparent silhouette	Transparente Silhouette	Silhouette transparente	Silueta transparente	Silhueta transparente	Przezroczysta sylwetka
+Hypsometric relief map	Hypsometrische Reliefkarte	Carte du relief hypsométrique	Mapa hipsométrico del relieve	Mapa hipsométrico do relevo	Hipsometryczna mapa rzeźby
+Contour/topographic coastline	Kontur-/topografische Küstenlinie	Contour ou trait de côte topographique	Contorno o costa topográfica	Contorno ou linha de costa topográfica	Kontur lub topograficzna linia brzegowa
+Geological	Geologisch	Géologique	Geológica	Geológica	Geologiczna
+Celestial	Himmlisch	Céleste	Celeste	Celeste	Niebiańska
+Divine	Göttlich	Divine	Divina	Divina	Boska
+Biological	Biologisch	Biologique	Biológica	Biológica	Biologiczna
+Forbid	Verbieten	Interdire	Prohibir	Proibir	Zabroń
+None: I bring my own lore	Keine: Ich bringe meine eigene Lore mit	Aucun : j’apporte mon propre lore	Ninguna: traigo mi propia tradición	Nenhuma: trago a minha própria tradição	Brak: mam własną tradycję
+Distant	Fern	Lointains	Distantes	Distantes	Odległe
+Quiet	Zurückhaltend	Discret	Discreto	Discreto	Oszczędne
+Scientific	Wissenschaftlich	Scientifique	Científico	Científico	Naukowe
+Major only	Nur große	Grands seulement	Solo los grandes	Só os grandes	Tylko duże

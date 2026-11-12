@@ -149,7 +149,6 @@ STAYS_ENGLISH = {
     ('web/index.html', 'html-attr', 'placeholder={title} · {page}'): 'running-head template tokens the author types',
     ('web/index.html', 'html-attr', 'placeholder=The Ashen Road'): 'a sample campaign name',
     ('web/index.html', 'html-attr', 'placeholder=Westhaven → Saltmere'): 'a sample journey between sample places',
-    ('web/index.html', 'html-text', 'The Salt Road'): "a sample book title in the running-head preview",
     ('web/cartovox-settlement-faces.js', 'problems.push', 'component : bounded faces, Euler expects'): "a planar-graph self-check the engine's tests read; never shown",
     ('web/manuscript-tools.js', 'textContent', '{background:none;border-bottom:0;}'): 'a style sheet rule',
 }

@@ -1493,6 +1493,13 @@
         section?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
         doc?.getElementById?.('trash-summary')?.focus?.({ preventScroll: true });
       },
+      // The shelf's words were said when it was drawn: a new interface
+      // language draws it again from the worlds already listed.
+      language: () => {
+        if (Array.isArray(state.savedWorlds) && doc?.getElementById?.('tab-archive')?.dataset?.libraryState === 'ready') {
+          render(state.savedWorlds);
+        }
+      },
       refresh: () => trackWork(loadTrash, {
         control: trashElements().refresh, working: t('Refreshing…'), notice: false,
       }),
@@ -1520,6 +1527,7 @@
       doc?.getElementById?.('btn-library-reset-view')?.addEventListener('click', handlers.resetShelf);
       doc?.getElementById?.('btn-open-project-trash')?.addEventListener('click', handlers.showTrash);
       doc?.addEventListener?.('atlas:manuscript-cover-changed', loadArchive);
+      doc?.defaultView?.addEventListener?.('atlas:interface-language-changed', handlers.language);
       collectionListeners(true);
       initialized = true;
       return controller;
@@ -1541,6 +1549,7 @@
       doc?.getElementById?.('btn-library-reset-view')?.removeEventListener('click', handlers.resetShelf);
       doc?.getElementById?.('btn-open-project-trash')?.removeEventListener('click', handlers.showTrash);
       doc?.removeEventListener?.('atlas:manuscript-cover-changed', loadArchive);
+      doc?.defaultView?.removeEventListener?.('atlas:interface-language-changed', handlers.language);
       initialized = false;
     }
 

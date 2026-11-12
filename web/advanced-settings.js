@@ -247,6 +247,16 @@
         historyListeners.push([searchInput, onSearch, 'input'],
           [searchInput, onSearchKey, 'keydown']);
       }
+      // The sheet's group names and field words were said when it was
+      // drawn: a new interface language draws it again.
+      const view = doc.defaultView;
+      if (view?.addEventListener) {
+        const onLanguage = () => {
+          if (doc.getElementById?.('settings-body')?.children?.length) renderSettings();
+        };
+        view.addEventListener('atlas:interface-language-changed', onLanguage);
+        historyListeners.push([view, onLanguage, 'atlas:interface-language-changed']);
+      }
 
       state.settingsSchema = [];
       state.settingsValues = {};
@@ -412,9 +422,11 @@
          reads them in sentence case: every word lowered, the first raised.
          Lowering only the long words left "Identity And Grid" and
          "Presentation OF The Sphere". */
+      /* A group's name in the reader's language: the schema sends it in
+         capitals ("THE PLANET"), the catalogue holds it as a title. */
       function groupTitle(name) {
         const text = String(name || '').trim().toLowerCase();
-        return text.charAt(0).toUpperCase() + text.slice(1);
+        return t(text.charAt(0).toUpperCase() + text.slice(1));
       }
 
       function changedIn(group) {
@@ -964,8 +976,9 @@
       function renderSettingChoiceOptions(choices, selectedValue) {
         return (choices || []).map(choice => {
           const value = typeof choice === 'string' ? choice : choice.value;
+          // The schema's choice names are English; the catalogue says them.
           const label = typeof choice === 'string'
-            ? choice : (choice.label || choice.value);
+            ? choice : t(choice.label || choice.value);
           const selected = String(value) === String(selectedValue)
             ? ' selected' : '';
           return `<option value="${escapeHtml(value)}"${selected}>${

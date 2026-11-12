@@ -647,6 +647,12 @@ async function ensureActiveCampaign() {
   return activeCampaign();
 }
 
+/* A map group's name ("Climate & seasons") where the catalogue has one;
+   its id ('climate') is a code, not words. */
+function mapGroupTitle(id) {
+  return (state.mapCatalogGroups || []).find(group => group.id === id)?.title || '';
+}
+
 function campaignMapViews() {
   return (state.mapCatalog || []).filter(view =>
     view.available && view.layout === 'world-map' && view.url);
@@ -710,7 +716,7 @@ function renderCampaignEditor(campaign) {
   el.mapViews.innerHTML = views.map(view => `
     <label><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
       ${campaign.visible_map_views?.includes(view.id) ? 'checked' : ''}>
-      <span>${escapeHtml(t(view.title))}</span><em>${escapeHtml(t(view.group_label || view.group || ''))}</em></label>`
+      <span>${escapeHtml(t(view.title))}</span><em>${escapeHtml(t(view.group_label || mapGroupTitle(view.group)))}</em></label>`
   ).join('') || `<p class="side-note">${escapeHtml(t('No whole-world map views are available.'))}</p>`;
 
   const categories = state.loreMapData?.categories || [];
@@ -1137,7 +1143,7 @@ function drawCampaignStudio() {
     : campaignMapViews().filter(view => campaign.visible_map_views?.includes(view.id));
   const prior = el.playerMap.value;
   el.playerMap.innerHTML = visibleViews.map(view =>
-    `<option value="${escapeHtml(view.id)}">${escapeHtml(view.title)}</option>`).join('');
+    `<option value="${escapeHtml(view.id)}">${escapeHtml(t(view.title))}</option>`).join('');
   el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior
     : region ? visibleViews[0].id : campaign.base_map_view;
   el.present.disabled = !visibleViews.length;

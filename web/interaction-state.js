@@ -342,7 +342,8 @@
   }
 
   function fallbackDisabledReason(control) {
-    const text = String(control?.textContent || control?.getAttribute?.('aria-label') || '')
+    // The English words of a translated control are its data-i18n key.
+    const text = String(control?.dataset?.i18n || control?.textContent || control?.getAttribute?.('aria-label') || '')
       .replace(/\s+/g, ' ').trim().toLowerCase();
     if (text.includes('undo')) return 'There is no change to undo yet.';
     if (text.includes('redo')) return 'Undo a change before redoing it.';
@@ -391,7 +392,9 @@
       control.setAttribute?.('aria-disabled', String(unavailable));
     }
     if (unavailable) {
-      const copy = String(reason || reasonFor(control)).trim();
+      // Said in the reader's language: the title and the screen reader's
+      // description carry it as it is.
+      const copy = t(String(reason || reasonFor(control)).trim());
       const alreadyExplained = Boolean(control.dataset.disabledReason);
       if (!alreadyExplained && !control.dataset.originalDisabledTitle) {
         const own = controlTip(control);
