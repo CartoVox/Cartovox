@@ -42,6 +42,13 @@ world are in balance with its climate, so the depression is the equilibrium
 one; nothing beneath a grounded sheet reads the bed but the bed's own readings
 (``ground_under_ice``: the inspector, the heightmap of the ground under the
 ice), and every other reading keeps ``elevation``.
+
+**Ground the ice age pressed is still rising.** The glacial maximum's sheets
+(world/glaciation.py ``maximum_ice_thickness_m``) were thicker and wider than
+today's, and the mantle gives their hollow back slowly: ``rebound_owed`` is
+what is left of it, by Deep Time's own relaxation. The ice age lowers
+``elevation`` by it before the rivers and lakes are found, so the land the
+sheets left (Hudson Bay, the Baltic) lies low and holds its lakes.
 """
 
 from __future__ import annotations
@@ -73,6 +80,18 @@ ICE_DEPRESSION_SHARE = (ICE_DENSITY_KG_M3 / MANTLE_DENSITY_KG_M3) / (
 #: The thickest ice measured on Earth (East Antarctica's 4.8 km): the rise and
 #: its hollow together stop there.
 ICE_MAX_MEASURED_M = 4800.0
+#: How fast the mantle lets a bed come back up once its ice has gone, years:
+#: the e-folding time Deep Time relaxes its depression with
+#: (world/geologic_history.py ``ISOSTATIC_RESPONSE_MYR``).
+ISOSTATIC_RESPONSE_YR = 10_000.0
+#: Years since the last glacial maximum, when the ice age's sheets stood at
+#: their reconstructed thickness (Earth's: 26-19 ka, Clark et al. 2009).
+GLACIAL_MAXIMUM_AGE_YR = 20_000.0
+#: The share of the glacial maximum's surplus hollow the ground still owes:
+#: exp(-20 / 10) = 0.135. Under a 3 km dome, as the Laurentide's over Hudson
+#: Bay, that leaves about 110 m to rise at 11 mm a year; GPS measures the bay
+#: rising 10-13 mm a year (Sella et al. 2007).
+REBOUND_OWED_SHARE = float(np.exp(-GLACIAL_MAXIMUM_AGE_YR / ISOSTATIC_RESPONSE_YR))
 
 
 def ice_sheet_thickness(grid, cfg, elevation, ice_fraction, land) -> np.ndarray:
@@ -122,6 +141,21 @@ def bed_depression(ice_thickness) -> np.ndarray:
     ``ice_thickness_m``), the ice standing at most ``ICE_MAX_MEASURED_M`` deep."""
     rise = np.maximum(np.asarray(ice_thickness, dtype=float), 0.0)
     return np.minimum(rise * ICE_DEPRESSION_SHARE, np.maximum(ICE_MAX_MEASURED_M - rise, 0.0))
+
+
+def rebound_owed(maximum_ice_thickness, present_rise) -> np.ndarray:
+    """How far the ground still stands below where it will come to rest, m,
+    because the ice age's heavier ice pressed it down and the mantle has not
+    yet let it all back up: Deep Time's relaxation (the depression closes on
+    its target by exp(-t / ``ISOSTATIC_RESPONSE_YR``)), run from the glacial
+    maximum's Airy hollow under ``maximum_ice_thickness`` toward today's,
+    under the sheet's ``present_rise`` (``bed_depression``; zero where no
+    sheet stands). Where today's ice presses as hard or harder, nothing is
+    owed: that bed's hollow is the present sheet's."""
+    then = (np.maximum(np.asarray(maximum_ice_thickness, dtype=float), 0.0)
+            * (ICE_DENSITY_KG_M3 / MANTLE_DENSITY_KG_M3))
+    now = bed_depression(present_rise)
+    return np.maximum(then - now, 0.0) * REBOUND_OWED_SHARE
 
 
 def ground_under_ice(elevation, land, ice_thickness):

@@ -3,7 +3,9 @@
 The present climate supplies a reproducible cold-phase reconstruction. Ice
 expands from persistent polar and alpine accumulation zones, flows down its own
 surface, erodes where basal flux and relief are high, and deposits till around
-retreat margins. The result modifies elevation before final hydrology runs.
+retreat margins. The sheets' weight pressed the ground down, and the ground
+they left is still rising (world/ice_sheets.py ``rebound_owed``). The result
+modifies elevation before final hydrology runs.
 
 Individual kettle ponds and shield lakes are usually smaller than one global
 grid cell. They are therefore represented by an explicit sub-grid density
@@ -22,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .ice_sheets import ICE_SHEET_COVER
+from .ice_sheets import ICE_SHEET_COVER, rebound_owed
 from .sphere import Noise3D, jump_flood_distance, smoothstep
 
 
@@ -98,6 +100,7 @@ class Glaciation:
         self.ice_flux = np.zeros(shape, dtype=float)
         self.erosion_m = np.zeros(shape, dtype=float)
         self.deposition_m = np.zeros(shape, dtype=float)
+        self.rebound_m = np.zeros(shape, dtype=float)
         self.lake_potential = np.zeros(shape, dtype=float)
         self.lake_density_per_10000_km2 = np.zeros(shape, dtype=float)
         self.fjord_density = np.zeros(shape, dtype=float)
@@ -269,20 +272,32 @@ class Glaciation:
 
         erosion = np.where(L, erosion, 0.0)
         deposition = np.where(L, deposition, 0.0)
+        # The glacial maximum's ice pressed its bed down, and the ground it
+        # left has not finished rising (world/ice_sheets.py rebound_owed).
+        # The author's held ground keeps its own heights.
+        present_rise = getattr(self.climate, "ice_thickness_m", None)
+        rebound = rebound_owed(self.maximum_ice_thickness_m,
+                               0.0 if present_rise is None else present_rise)
+        rebound = np.where(L, rebound, 0.0)
+        if self.held is not None and self.held.shape == L.shape:
+            rebound[self.held] = 0.0
         if self.terrain_protection is not None:
             erosion[self.terrain_protection.mask] = 0.0
             deposition[self.terrain_protection.mask] = 0.0
+            rebound[self.terrain_protection.mask] = 0.0
         # Glaciation should reshape inherited land, not silently change the
         # requested land fraction or make new islands in this bounded pass.
         # A hollow already below the datum is land only because the sea
         # cannot reach it (world/sea_basins.py); lifting it to the floor
         # would fill in the lake it holds, so it keeps its own depth.
-        reshaped = elev - erosion + deposition
+        reshaped = elev - erosion + deposition - rebound
         modified = np.where(L, np.maximum(reshaped, 1.0), elev)
         hollow = L & (elev <= 0.0)
         if hollow.any():
             modified = np.where(hollow, reshaped, modified)
         modified = self._fjords(modified, erosion, deposition)
+        # A trough cut to the sea is all erosion (``_fjords``).
+        rebound[self.fjord_sea] = 0.0
 
         lake_potential = np.clip(
             self.intensity * (0.22 + 0.78 * self.ice_flux)
@@ -299,6 +314,7 @@ class Glaciation:
 
         self.erosion_m = erosion
         self.deposition_m = deposition
+        self.rebound_m = rebound
         self.lake_potential = lake_potential
         self.lake_density_per_10000_km2 = lake_density
         if self.terrain_protection is not None:
@@ -444,6 +460,7 @@ class Glaciation:
                 (area * self.lake_density_per_10000_km2 / 10000.0).sum()))),
             "maximum_erosion_m": round(float(self.erosion_m.max()), 2),
             "maximum_deposition_m": round(float(self.deposition_m.max()), 2),
+            "maximum_rebound_owed_m": round(float(self.rebound_m.max()), 2),
             "fjord_cells": int(self.fjord_sea.sum()),
             "fjord_area_km2": round(float(area[self.fjord_sea].sum()), 1),
             "deepest_fjord_m": round(float(

@@ -59,6 +59,28 @@ def test_glacial_history_is_deterministic_bounded_and_causal():
     assert first.summary["estimated_subgrid_lakes"] > 0
 
 
+def test_the_ground_the_ice_age_pressed_lies_lower_by_what_it_still_owes():
+    """The rebound still owed (world/ice_sheets.rebound_owed) lowers the
+    ground the glacial maximum's ice covered, never the sea floor, the
+    land floor or the author's held ground."""
+    from world.ice_sheets import rebound_owed
+    grid, cfg, elevation, land, climate, tectonics = synthetic_glacial_world()
+    pressed = Glaciation(grid, cfg, elevation, land, climate, tectonics).run()
+    owed = rebound_owed(pressed.maximum_ice_thickness_m, 0.0)
+    np.testing.assert_allclose(pressed.rebound_m, np.where(land, owed, 0.0))
+    assert float(pressed.rebound_m.max()) > 20.0
+    assert pressed.summary["maximum_rebound_owed_m"] > 20.0
+    free = land & ~pressed.fjord_sea & (elevation - pressed.erosion_m + pressed.deposition_m
+                                        - pressed.rebound_m > 1.0)
+    np.testing.assert_allclose(
+        pressed.elevation[free],
+        (elevation - pressed.erosion_m + pressed.deposition_m - pressed.rebound_m)[free])
+    assert np.all(pressed.elevation[land] >= 1.0)
+    held = Glaciation(grid, cfg, elevation, land, climate, tectonics,
+                      held=np.ones(land.shape, dtype=bool)).run()
+    assert not held.rebound_m.any()
+
+
 def test_glaciation_can_be_disabled_without_changing_terrain():
     grid, cfg, elevation, land, climate, tectonics = synthetic_glacial_world()
     cfg = replace(cfg, glaciation_enabled=False)

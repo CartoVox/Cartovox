@@ -267,8 +267,8 @@ GLACIAL_OUTSIDE_M = 1.0
 GLACIAL_SHARES = ("intensity", "ice_flux", "lake_potential", "fjord_density")
 #: The ice age's fields a local rebuild solves again inside the footprint.
 GLACIAL_FIELDS = ("intensity", "maximum_ice_thickness_m", "ice_flux", "erosion_m",
-                  "deposition_m", "lake_potential", "lake_density_per_10000_km2",
-                  "fjord_density")
+                  "deposition_m", "rebound_m", "lake_potential",
+                  "lake_density_per_10000_km2", "fjord_density")
 
 
 def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
@@ -300,16 +300,19 @@ def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
             or getattr(glacial, "erosion_m", None) is None):
         return delta, glacial, None
     pre = (np.asarray(unworn, dtype=np.float64) + np.asarray(glacial.erosion_m, dtype=np.float64)
-           - np.asarray(glacial.deposition_m, dtype=np.float64))
+           - np.asarray(glacial.deposition_m, dtype=np.float64)
+           + np.asarray(glacial.rebound_m, dtype=np.float64))
     lapse = float(getattr(cfg, "lapse_rate_c_per_km", 6.5))
     lift = (np.maximum(pre + delta, 0.0) - np.maximum(pre, 0.0)) / 1000.0 * lapse
     edited = SimpleNamespace(
         temp_annual=np.asarray(climate.temp_annual, dtype=np.float64) - lift,
         temp_warmest=np.asarray(climate.temp_warmest, dtype=np.float64) - lift,
         precip_annual=climate.precip_annual,
-        ice_fraction=getattr(climate, "ice_fraction", None))
-    if edited.ice_fraction is None:
-        del edited.ice_fraction
+        ice_fraction=getattr(climate, "ice_fraction", None),
+        ice_thickness_m=getattr(climate, "ice_thickness_m", None))
+    for name in ("ice_fraction", "ice_thickness_m"):
+        if getattr(edited, name) is None:
+            delattr(edited, name)
     before = Glaciation(grid, cfg, pre, land_before, climate, tectonics=tectonics,
                         terrain_protection=protection[0], held=held).run()
     after = Glaciation(grid, cfg, pre + delta, land_after, edited, tectonics=tectonics,

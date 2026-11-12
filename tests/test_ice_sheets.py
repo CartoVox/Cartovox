@@ -14,7 +14,7 @@ from world.climate import Climate
 from world.config import CONFIG
 from world.ice_sheets import (ICE_DENSITY_KG_M3, ICE_MAX_MEASURED_M, ICE_SHEET_MAX_THICKNESS_M,
                               ICE_YIELD_STRESS_PA, bed_depression, ground_under_ice,
-                              ice_sheet_thickness, ice_surface)
+                              ice_sheet_thickness, ice_surface, rebound_owed)
 from world.sphere import Grid
 
 EARTH = SimpleNamespace(gravity=9.81)
@@ -131,3 +131,19 @@ def test_a_sheet_presses_its_bed_down_and_keeps_its_surface():
     # No sheet, no hollow.
     zero = np.zeros(ground.shape)
     assert ground_under_ice(ground, land, zero)[0] is ground
+
+
+def test_ground_the_ice_age_left_still_owes_part_of_its_hollow():
+    """Deep Time's relaxation run from the glacial maximum: a 3 km dome's
+    Airy hollow (834 m) closes by exp(-2) over 20,000 years, leaving about
+    113 m still to rise, at 11 mm a year, as Hudson Bay rises today. Under a
+    sheet that still presses as hard, nothing is owed (packet
+    docs/scientific-evidence/glacial-rebound-2026-11-12)."""
+    owed = rebound_owed(np.array([3000.0, 3000.0, 1000.0, 0.0]),
+                        np.array([0.0, 2400.0, 1500.0, 0.0]))
+    assert abs(owed[0] - 112.8) < 0.5
+    assert abs(owed[0] / 10_000.0 * 1000.0 - 11.3) < 0.1
+    # Today's 2.4 km rise holds a 924 m hollow, more than the maximum's 834.
+    assert owed[1] == 0.0 and owed[2] == 0.0 and owed[3] == 0.0
+    partial = rebound_owed(np.array([3000.0]), np.array([1000.0]))[0]
+    assert 0.0 < partial < owed[0]
