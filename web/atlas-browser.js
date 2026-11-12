@@ -565,7 +565,7 @@
           selectCollection('region');
           showAtlasPlate(listed.dataset.url, listed.dataset.title, 'region', listed);
         }
-        return;
+        return Boolean(lead);
       }
       regionListing = '';
       list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the region’s plates…'))}</p>`;
@@ -602,7 +602,9 @@
       if (lead && first) {
         selectCollection('region');
         showAtlasPlate(first.dataset.url, first.dataset.title, 'region', first);
+        return true;
       }
+      return false;
     }
 
     async function loadAtlasPlates() {
@@ -615,6 +617,12 @@
       const worldId = state.activeWorldId;
       // A sheet asked for by URL wins over a region world's own plates.
       const sheetAsked = Boolean(worldId && state.pendingAtlasPlate?.worldId === worldId);
+      // Otherwise the region's own plates lead: the first sheet (a town's
+      // city plan) is not opened first, or its title stood over the region
+      // picture until the region's plates were read.
+      const home = worldId && state.activeWorldData?.id === worldId ? state.activeWorldData.region_world : null;
+      const regionLeads = !sheetAsked && Boolean(home?.built && home.region);
+      let firstSheet = null;
       if (!worldId) {
         loadRegionPlates(null, version, false);
         removeListeners(renderListeners);
@@ -704,7 +712,8 @@
           if (opened) setLettering(sheetView.lettering);
           const first = opened || sheetView.sheets.find(sheetMatches)?.source
             || sheetView.sheets[0]?.source;
-          if (first) showSheet(first);
+          if (first && (opened || !regionLeads)) showSheet(first);
+          else firstSheet = first;
         }
         for (const choice of deferredChoices) {
           const control = doc.getElementById(choice.id);
@@ -801,7 +810,10 @@
         logError('Failed to load plates:', error);
         list.innerHTML = '<div class="empty-state"><p data-i18n="Could not load plates.">Could not load plates.</p></div>';
       }
-      await loadRegionPlates(worldId, version, !sheetAsked);
+      const regionShown = await loadRegionPlates(worldId, version, !sheetAsked);
+      if (firstSheet && !regionShown && version === loadVersion && state.activeWorldId === worldId) {
+        showSheet(firstSheet);
+      }
       if (packs && version === loadVersion && state.activeWorldId === worldId) {
         try {
           const { response, data } = await trackWork(async () => {
