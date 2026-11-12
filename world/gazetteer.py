@@ -1075,13 +1075,15 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         entry["rank"] = int(row.get("level") or 1)
         entries.append(entry)
 
+    from .lore import culture_way
     for culture in world.lore_cultures:
         hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
         where = hearth or culture.get("centre") or {}
         entries.append(_entry(
             "cultures", str(culture.get("id")), str(culture.get("name") or culture.get("id")),
-            str(culture.get("archetype") or culture.get("way_of_life")
-                or culture.get("environment") or "culture"),
+            # The generator's word for the people is said in the reader's language.
+            culture_way(culture.get("archetype"), _status_of(culture, "archetype"))
+            or str(culture.get("way_of_life") or "") or culture_way(culture.get("environment")) or "culture",
             where.get("lat"), where.get("lon"),
             world.page_for("cultures", str(culture.get("name") or "")),
             aliases=[str(culture.get("demonym") or "")]))
@@ -2522,7 +2524,7 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
         if seat and culture.get("environment") and seat != culture.get("environment"):
             from .lore import KIND_LABEL
             if seat in KIND_LABEL:
-                text = Text("{culture}; in this realm they live as {way}", culture=text, way=KIND_LABEL[seat])
+                text = Text("{culture}; in this realm they live as {way}", culture=text, way=Text(KIND_LABEL[seat]))
         facts.append(_fact(Text("Culture"), text, SUGGESTION))
         related.append({"id": f"cultures:{culture.get('id')}", "name": culture.get("name"), "kind": "cultures",
                         "relation": Text("culture")})
@@ -4030,8 +4032,9 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name = str(culture.get("name") or fid)
     hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
     where = hearth or culture.get("centre") or {}
-    dossier = _base("cultures", fid, name, str(culture.get("archetype") or culture.get("way_of_life") or ""),
-                    where.get("lat"), where.get("lon"))
+    from .lore import culture_way
+    dossier = _base("cultures", fid, name, culture_way(culture.get("archetype"), _status_of(culture, "archetype"))
+                    or str(culture.get("way_of_life") or ""), where.get("lat"), where.get("lon"))
     if culture.get("id"):
         dossier["edit"] = {"bucket": "cultures", "id": str(culture["id"])}
 
@@ -4046,7 +4049,10 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
                        ("architecture", Text("Architecture")), ("attire", Text("Attire")),
                        ("diet", Text("Diet")), ("taboos", Text("Taboos")), ("military", Text("Arms")),
                        ("burial", Text("Burial"))):
-        if culture.get(key):
+        if culture.get(key) and key in ("environment", "archetype"):
+            # The generator's words for a people, in the reader's language.
+            facts.append(_fact(label, culture_way(culture[key], st(key)), st(key)))
+        elif culture.get(key):
             facts.append(_fact(label, _clean_markdown_links(culture[key]), st(key)))
     unset = [key for key in ("architecture", "attire", "diet", "taboos", "military", "burial") if not culture.get(key)]
     if unset:

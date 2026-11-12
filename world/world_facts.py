@@ -1182,6 +1182,8 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
         })
     settlement_rows.sort(key=lambda row: (row["rank"], row["name"]))
 
+    from .lore import culture_way
+    from .lore_status import field_status
     culture_rows = []
     realm_by_culture: Dict[str, List[Dict[str, Any]]] = {}
     for value, lore_row in lore_realms.items():
@@ -1196,7 +1198,9 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
         residents = sum(float(realm_residents.get(item["id"]) or 0.0) for item in held_realms)
         culture_rows.append({
             "name": str(culture.get("name") or culture.get("id") or ""),
-            "way": str(culture.get("archetype") or culture.get("environment") or ""),
+            # Said in the reader's language unless the author wrote it.
+            "way": culture_way(culture.get("archetype"), field_status(culture, "archetype"))
+            if culture.get("archetype") else culture_way(culture.get("environment")),
             "realms": len(held_realms),
             "realm_names": _listed([world.realm_name(item["value"]) for item in held_realms]),
             "area_km2": _round(area, 0),

@@ -192,7 +192,7 @@ def _scale(coins: Sequence[Mapping[str, Any]]) -> int:
 
 def price_list(world_dir: str, market_id: str) -> Dict[str, Any]:
     """Everything a market sells, in its realm's coins, and what a traveller pays."""
-    from .markets import CATEGORY_LABELS, GOODS, label, unit_of
+    from .markets import CATEGORY_LABELS, GOODS, good_word, label, unit_of
     summary = _read(world_dir, "world_summary.json")
     lore = _read(world_dir, "world_lore.json")
     market = next((row for row in lore.get("markets") or [] if isinstance(row, Mapping)
@@ -212,7 +212,7 @@ def price_list(world_dir: str, market_id: str) -> Dict[str, Any]:
         if not isinstance(price, Mapping) or price.get("price") is None:
             continue
         amount = float(price["price"]) * cart
-        goods.append({"id": good, "label": label(good), "category": GOODS.get(good, ("", ""))[1],
+        goods.append({"id": good, "label": good_word(good), "category": GOODS.get(good, ("", ""))[1],
                       "index": price["price"], "word": price.get("word") or "", "amount": round(amount),
                       "price": in_coins(amount, coins), "from": price.get("from_name") or "",
                       "distance_km": price.get("distance_km"),

@@ -173,12 +173,25 @@
   }
 
   /* ``own``: the world's own goods (lore.own_goods, world/deposit_edits.py). */
+  /* A listed good's name in the reader's language; the author's own good
+     by the name they gave it. */
+  const goodName = (good, own = []) => (LABEL.has(good) ? t(LABEL.get(good))
+    : own.find(row => row.id === good)?.name || good);
+
   function priceText(good, price, own = []) {
     const mine = own.find(row => row.id === good);
-    const name = LABEL.get(good) || mine?.name || good;
+    const name = goodName(good, own);
     const quote = price?.suggested_currency;
-    if (quote) return `${name}: ${quote.amount == null ? (price.price == null ? 'unpriced (no recorded route)' : 'unpriced (author must define a lot)') : `${quote.amount} ${quote.name}`} per ${quote.basis}`;
-    return `${name}: ${price?.price == null ? 'unpriced (no recorded route)' : `${price.price} relative index${mine?.unit ? ` per ${mine.unit}` : ''} (${price.word})`}`;
+    const unpriced = price?.price == null ? t('unpriced (no recorded route)') : t('unpriced (author must define a lot)');
+    if (quote) {
+      return t('{good}: {price}', {good: name, price: t('{amount} per {basis}', {
+        amount: quote.amount == null ? unpriced : `${quote.amount} ${quote.name}`, basis: quote.basis})});
+    }
+    if (price?.price == null) return t('{good}: {price}', {good: name, price: t('unpriced (no recorded route)')});
+    const word = t(price.word || '');
+    return t('{good}: {price}', {good: name, price: mine?.unit
+      ? t('{price} relative index per {unit} ({word})', {price: price.price, unit: mine.unit, word})
+      : t('{price} relative index ({word})', {price: price.price, word})});
   }
 
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}, fetch: request = null}) {
@@ -191,7 +204,7 @@
        goods, defined in the Deposits panel, world/deposit_edits.py). */
     const own = () => (Array.isArray(lore()?.own_goods) ? lore().own_goods : []);
     const allGoods = () => [...GOODS, ...own().map(row => [row.id, row.name, row.group])];
-    const labelOf = good => LABEL.get(good) || own().find(row => row.id === good)?.name || good;
+    const labelOf = good => goodName(good, own());
     const categoryOf = good => CATEGORY.get(good) || own().find(row => row.id === good)?.group || '';
 
     function mount() {
@@ -280,8 +293,8 @@
     /* The picker's goods under their groups (drinks, textiles, spices ...). */
     const picker = goods => CATEGORIES.map(([category, heading]) => {
       const options = allGoods().filter(([good, , group]) => group === category && !goods.includes(good))
-        .map(([good, label]) => `<option value="${good}">${escapeHtml(label)}</option>`).join('');
-      return `<optgroup label="${escapeHtml(heading)}" data-category="${category}">${options}</optgroup>`;
+        .map(([good, label]) => `<option value="${good}">${escapeHtml(LABEL.has(good) ? t(label) : label)}</option>`).join('');
+      return `<optgroup label="${escapeHtml(t(heading))}" data-category="${category}">${options}</optgroup>`;
     }).join('');
     /* What the market's towns are known for, by name (world/markets.py
        specialties): read-only, drawn from the ground; striking the good

@@ -27947,3 +27947,99 @@ Rebuilding with {running} re-simulates the planet with the newer generator, so t
 Saved with config schema v{version}	Mit Konfigurationsschema v{version} gespeichert	Enregistré avec le schéma de configuration v{version}	Guardado con el esquema de configuración v{version}	Guardado com o esquema de configuração v{version}	Zapisano ze schematem konfiguracji v{version}
 Saved before configs recorded a version	Gespeichert, bevor Konfigurationen eine Version festhielten	Enregistré avant que les configurations n’indiquent une version	Guardado antes de que las configuraciones registraran una versión	Guardado antes de as configurações registarem uma versão	Zapisano, zanim konfiguracje zaczęły zapisywać wersję
 {origin}: {changes}.	{origin}: {changes}.	{origin} : {changes}.	{origin}: {changes}.	{origin}: {changes}.	{origin}: {changes}.
+rice	Reis	riz	arroz	arroz	ryż
+dates	Datteln	dattes	dátiles	tâmaras	daktyle
+cheese and preserved dairy	Käse und haltbare Milchwaren	fromage et laitages conservés	queso y lácteos en conserva	queijo e lacticínios conservados	ser i trwały nabiał
+livestock	Vieh	bétail	ganado	gado	żywy inwentarz
+salt	Salz	sel	sal	sal	sól
+olive oil	Olivenöl	huile d’olive	aceite de oliva	azeite	oliwa
+ale and beer	Ale und Bier	ale et bière	cerveza y ale	cerveja e ale	ale i piwo
+tea	Tee	thé	té	chá	herbata
+coffee	Kaffee	café	café	café	kawa
+cacao	Kakao	cacao	cacao	cacau	kakao
+flax	Flachs	lin brut	lino en rama	linho em rama	len
+hemp and rope	Hanf und Seile	chanvre et cordages	cáñamo y cuerdas	cânhamo e cordas	konopie i liny
+cotton	Baumwolle	coton	algodón	algodão	bawełna
+woven cloth	gewebtes Tuch	étoffes tissées	paño tejido	pano tecido	tkaniny
+dyed cloth	gefärbtes Tuch	étoffes teintes	paño teñido	pano tingido	barwione tkaniny
+herbs and simples	Kräuter und Heilpflanzen	herbes et simples	hierbas y simples	ervas e plantas medicinais	zioła i rośliny lecznicze
+spices	Gewürze	épices	especias	especiarias	przyprawy
+pepper	Pfeffer	poivre	pimienta	pimenta	pieprz
+cinnamon	Zimt	cannelle	canela	canela	cynamon
+cardamom	Kardamom	cardamome	cardamomo	cardamomo	kardamon
+vanilla	Vanille	vanille	vainilla	baunilha	wanilia
+cloves	Gewürznelken	clous de girofle	clavo	cravinho	goździki
+nutmeg and mace	Muskatnuss und Muskatblüte	muscade et macis	nuez moscada y macis	noz-moscada e macis	gałka muszkatołowa i kwiat muszkatołowca
+saffron	Safran	safran	azafrán	açafrão	szafran
+reeds and thatch	Schilf und Reet	roseaux et chaume	juncos y paja	juncos e colmo	trzcina i strzecha
+cut peat for fuel	Brenntorf	tourbe de chauffage	turba para combustible	turfa para combustível	torf na opał
+building stone	Baustein	pierre à bâtir	piedra de construcción	pedra de construção	kamień budowlany
+resin and pitch pine	Harz und Pechkiefer	résine et pin à poix	resina y pino resinero	resina e pinho resinoso	żywica i sosna smolna
+coal and coke	Kohle und Koks	charbon et coke	carbón y coque	carvão e coque	węgiel i koks
+sawn lumber	Schnittholz	bois scié	madera aserrada	madeira serrada	tarcica
+hides and leather	Häute und Leder	peaux et cuir	pieles y cuero	peles e couro	skóry i wyprawiona skóra
+pitch and lamp oil	Pech und Lampenöl	poix et huile à lampe	brea y aceite de lámpara	breu e óleo de candeia	smoła i olej do lamp
+sulphur	Schwefel	soufre	azufre	enxofre	siarka
+obsidian	Obsidian	obsidienne	obsidiana	obsidiana	obsydian
+hardwoods	Harthölzer	bois durs	maderas duras	madeiras duras	twarde drewno
+alum	Alaun	alun	alumbre	alúmen	ałun
+marble	Marmor	marbre	mármol	mármore	marmur
+saltpetre	Salpeter	salpêtre	salitre	salitre	saletra
+dyestuffs	Farbstoffe	matières tinctoriales	tintes	corantes	barwniki
+rare minerals and glass flux	seltene Minerale und Glasflussmittel	minéraux rares et fondants pour le verre	minerales raros y fundentes para vidrio	minerais raros e fundentes para vidro	rzadkie minerały i topniki do szkła
+phosphate rock	Phosphatgestein	roche phosphatée	roca fosfórica	rocha fosfática	skała fosforytowa
+potash salts	Kalisalze	sels de potasse	sales potásicas	sais de potássio	sole potasowe
+limestone	Kalkstein	calcaire	caliza	calcário	wapień
+insulating mica	isolierender Glimmer	mica isolant	mica aislante	mica isolante	mika izolacyjna
+mineral abrasives	mineralische Schleifmittel	abrasifs minéraux	abrasivos minerales	abrasivos minerais	ścierniwa mineralne
+burnt lime	Branntkalk	chaux vive	cal viva	cal viva	wapno palone
+dressed marble	behauener Marmor	marbre taillé	mármol labrado	mármore lavrado	obrobiony marmur
+cellulose pulp	Zellstoff	pâte de cellulose	pasta de celulosa	pasta de celulose	masa celulozowa
+lead	Blei	plomb	plomo	chumbo	ołów
+zinc	Zink	zinc	zinc	zinco	cynk
+iron and worked tools	Eisen und Werkzeug	fer et outils forgés	hierro y herramientas forjadas	ferro e ferramentas forjadas	żelazo i narzędzia
+steel	Stahl	acier	acero	aço	stal
+quicksilver	Quecksilber	vif-argent	azogue	azougue	rtęć
+silver and gold	Silber und Gold	argent et or	plata y oro	prata e ouro	srebro i złoto
+garnets	Granate	grenats	granates	granadas	granaty
+amethyst	Amethyst	améthyste	amatista	ametista	ametyst
+amber	Bernstein	ambre	ámbar	âmbar	bursztyn
+turquoise	Türkis	turquoise	turquesa	turquesa	turkus
+opals	Opale	opales	ópalos	opalas	opale
+jade	Jade	jade	jade	jade	jadeit
+emeralds	Smaragde	émeraudes	esmeraldas	esmeraldas	szmaragdy
+sapphires	Saphire	saphirs	zafiros	safiras	szafiry
+rubies	Rubine	rubis	rubíes	rubis	rubiny
+diamonds	Diamanten	diamants	diamantes	diamantes	diamenty
+salt fish	Salzfisch	poisson salé	pescado salado	peixe salgado	solona ryba
+shells and shell goods	Muscheln und Muschelwaren	coquillages et objets en coquillage	conchas y objetos de concha	conchas e artigos de concha	muszle i wyroby z muszli
+whale oil	Walöl	huile de baleine	aceite de ballena	óleo de baleia	tran wielorybi
+red coral	rote Koralle	corail rouge	coral rojo	coral vermelho	czerwony koral
+murex purple	Purpur der Purpurschnecke	pourpre de murex	púrpura de múrice	púrpura de múrex	purpura z rozkolca
+horses	Pferde	chevaux	caballos	cavalos	konie
+tobacco	Tabak	tabac	tabaco	tabaco	tytoń
+furs	Pelze	fourrures	pieles finas	peles finas	futra
+incense and gums	Weihrauch und Harze	encens et gommes	incienso y gomas	incenso e gomas	kadzidło i żywice
+{good}: {price}	{good}: {price}	{good} : {price}	{good}: {price}	{good}: {price}	{good}: {price}
+{price} relative index per {unit} ({word})	{price} relativer Index je {unit} ({word})	indice relatif {price} par {unit} ({word})	{price} de índice relativo por {unit} ({word})	{price} de índice relativo por {unit} ({word})	{price} indeksu względnego za {unit} ({word})
+river-valley irrigation	Bewässerung im Flusstal	irrigation de vallée fluviale	regadío de valle fluvial	irrigação de vale fluvial	nawadnianie w dolinie rzeki
+rain-fed agrarian heartland	Kernland des Regenfeldbaus	cœur agricole pluvial	corazón agrario de secano	coração agrário de sequeiro	rolnicze serce upraw deszczowych
+maritime / archipelagic	maritim / Archipel	maritime / archipel	marítimo / archipiélago	marítimo / arquipélago	morski / archipelagowy
+highland basin	Hochlandbecken	bassin montagnard	cuenca de montaña	bacia de montanha	kotlina górska
+monsoon delta	Monsundelta	delta de mousson	delta monzónico	delta de monção	delta monsunowa
+steppe margin / pastoral	Steppenrand / Weidewirtschaft	marge de steppe / pastoralisme	margen estepario / pastoreo	orla da estepe / pastorícia	skraj stepu / pasterstwo
+cold margin / hunting and herding	kalter Rand / Jagd und Herden	marge froide / chasse et élevage	margen frío / caza y pastoreo	orla fria / caça e pastorícia	zimny skraj / łowy i pasterstwo
+river-valley farmers	Bauern des Flusstals	agriculteurs de vallée fluviale	agricultores de valle fluvial	agricultores de vale fluvial	rolnicy doliny rzecznej
+rain-fed farmers	Regenfeldbauern	agriculteurs pluviaux	agricultores de secano	agricultores de sequeiro	rolnicy upraw deszczowych
+coastal traders	Küstenhändler	marchands côtiers	comerciantes costeros	mercadores costeiros	kupcy wybrzeża
+pastoralists of the dry margin	Hirten des trockenen Randes	pasteurs de la marge sèche	pastores del margen seco	pastores da orla seca	pasterze suchego skraju
+highland clans	Hochlandclans	clans montagnards	clanes de montaña	clãs das terras altas	klany górskie
+delta people	Deltavolk	peuple du delta	pueblo del delta	povo do delta	lud delty
+hunters and herders of the cold margin	Jäger und Hirten des kalten Randes	chasseurs et éleveurs de la marge froide	cazadores y pastores del margen frío	caçadores e pastores da orla fria	łowcy i pasterze zimnego skraju
+coastal rain-fed farmers	Regenfeldbauern der Küste	agriculteurs pluviaux côtiers	agricultores de secano costeros	agricultores de sequeiro costeiros	nadmorscy rolnicy upraw deszczowych
+upland rain-fed farmers	Regenfeldbauern des Hochlands	agriculteurs pluviaux des hautes terres	agricultores de secano de las tierras altas	agricultores de sequeiro das terras altas	wyżynni rolnicy upraw deszczowych
+wet-country rain-fed farmers	Regenfeldbauern des feuchten Landes	agriculteurs pluviaux des pays humides	agricultores de secano de tierras húmedas	agricultores de sequeiro de terras húmidas	rolnicy upraw deszczowych z wilgotnych krain
+dryland rain-fed farmers	Regenfeldbauern des Trockenlands	agriculteurs pluviaux des terres sèches	agricultores de secano de tierras secas	agricultores de sequeiro de terras secas	rolnicy upraw deszczowych z suchych ziem
+cool-country rain-fed farmers	Regenfeldbauern des kühlen Landes	agriculteurs pluviaux des pays frais	agricultores de secano de tierras frescas	agricultores de sequeiro de terras frescas	rolnicy upraw deszczowych z chłodnych krain
+temperate rain-fed farmers	Regenfeldbauern des gemäßigten Landes	agriculteurs pluviaux tempérés	agricultores de secano templados	agricultores de sequeiro temperados	rolnicy upraw deszczowych strefy umiarkowanej
+{biome} rain-fed farmers	Regenfeldbauern ({biome})	agriculteurs pluviaux ({biome})	agricultores de secano ({biome})	agricultores de sequeiro ({biome})	rolnicy upraw deszczowych ({biome})

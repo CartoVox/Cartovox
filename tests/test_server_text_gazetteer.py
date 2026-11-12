@@ -41,7 +41,8 @@ def _vocabulary():
     """The fixed tables whose words a dossier sends as messages."""
     from world.biomes import BIOME_NAMES
     from world.diplomacy import LABELS
-    from world.lore import government_types
+    from world.lore import culture_words, government_types
+    from world.markets import LISTED_GOODS
     from world.measurements import LAND_BASIS
     from world.political_presentation import NO_REALMS_YET
     from world.route_kinds import WALL_KIND_LABELS
@@ -56,7 +57,7 @@ def _vocabulary():
             | set(gazetteer.REGION_ROAD_LABELS.values()) | set(WALL_KIND_LABELS.values())
             | set(gazetteer._COMPASS) | set(gazetteer.SEASON_LABELS.values())
             | set(gazetteer.STATUS_LABELS.values()) | {"the town", "the city", "built ground"}
-            | government_types())
+            | government_types() | culture_words() | {row[0] for row in LISTED_GOODS.values()})
 
 
 def _said_fields(tree):
@@ -171,3 +172,20 @@ def test_the_panel_says_a_dossier_in_german():
     assert result["messages"]["place"] in result["html"] and result["messages"]["port"] in result["html"]
     assert "The place" not in result["html"] and "a working port" not in result["html"]
     assert "Siedlung" in result["header"] or "Settlement" not in result["header"]
+
+
+def test_a_cultures_generated_words_and_a_goods_name_are_messages():
+    # Saved lore keeps the English; the panel says these from their message.
+    from world.lore import culture_way
+    from world.markets import good_word
+    from world.ui_text import english
+    upland = culture_way("upland rain-fed farmers")
+    assert upland.message() == {"key": "upland rain-fed farmers", "values": {}}
+    forest = culture_way("boreal forest rain-fed farmers")
+    assert english(forest.message()) == "boreal forest rain-fed farmers"
+    assert forest.message()["values"]["biome"]["key"] == "boreal forest"
+    assert culture_way("highland clans", "author") == "highland clans"
+    assert not hasattr(culture_way("highland clans", "author"), "message")
+    assert culture_way("Folk of the reed") == "Folk of the reed"
+    cloth = good_word("dyed_cloth")
+    assert cloth == "dyed cloth" and cloth.message()["key"] == "dyed cloth"

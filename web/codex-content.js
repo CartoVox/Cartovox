@@ -107,6 +107,30 @@ function governmentWord(realm) {
   return uiText(value);
 }
 
+/* A culture's environment or archetype in the reader's language: the
+   generator's words are catalogue messages (world/lore.py culture_way), a
+   rain-fed people's biome niche is said through its biome, and an author's
+   own word is said as written. */
+function cultureWord(culture, field) {
+  const value = String(culture?.[field] || '');
+  if (!value || culture.field_status?.[field] === 'author') return value;
+  const niche = /^(.+) rain-fed farmers$/.exec(value);
+  if (niche && !['coastal', 'upland', 'wet-country', 'dryland', 'cool-country', 'temperate'].includes(niche[1])) {
+    return uiText('{biome} rain-fed farmers', {biome: uiText(niche[1])});
+  }
+  return uiText(value);
+}
+
+/* A market good by its name, not its id ("dyed_cloth"): a listed good's
+   name in the reader's language (web/market-editor.js GOODS), the
+   author's own good by the name they gave it. */
+function goodWord(good, lore) {
+  const listed = (globalThis.AtlasMarketEditor?.GOODS || []).find(row => row[0] === good);
+  if (listed) return uiText(listed[1]);
+  const own = (lore?.own_goods || []).find(row => row?.id === good);
+  return own?.name || String(good).replace(/_/g, ' ');
+}
+
 function tradeSection(trade, field) {
   if (trade.field_status?.[field] === 'author') return [
     field === 'resources' ? uiText('Authored resources') : uiText('Authored trade routes'),
@@ -466,7 +490,7 @@ ${presentation.compact.map(r => `- **${r.name}** — ${uiText('capital [[{capita
 
 ## ${uiText('Cultures')}
 ${lore.cultures.map(c => kv([
-  [`[[${c.name}]]`, `${c.archetype} — ${c.environment}`],
+  [`[[${c.name}]]`, `${cultureWord(c, 'archetype')} — ${cultureWord(c, 'environment')}`],
 ])).join('')}
 
 ${interpretations.length ? `## ${uiText('Interpretations, not destiny')}
@@ -675,9 +699,9 @@ ${(lore.cultures || []).map(c => {
 > ${c.philosophy}
 
 ${kv([
-  [uiText('Archetype'), c.archetype],
+  [uiText('Archetype'), cultureWord(c, 'archetype')],
   [uiText('Hearth'), `[[${c.primary_hearth}]]`],
-  [uiText('Environment'), c.environment],
+  [uiText('Environment'), cultureWord(c, 'environment')],
 ])}
 
 ${historyMarkdown(c)}
@@ -838,7 +862,7 @@ ${(lore.markets || []).length ? `## ${uiText('Suggested market prices')}
 
 ${uiText('Author calibration of relative route estimates; monetary prices, output and demand are not measured. A lot must be authored before a currency amount is available.')}
 
-${(lore.markets || []).map(market => `<h3>${escapeHtml(market.name)}</h3>${Object.entries(market.prices || {}).map(([good, price]) => { const quote = price.suggested_currency; const text = quote ? uiText('{amount} per {basis}', {amount: quote.amount == null ? (price.price == null ? uiText('unpriced (no recorded route)') : uiText('unpriced (author must define a lot)')) : `${quote.amount} ${quote.name}`, basis: quote.basis}) : `${price.price == null ? uiText('unpriced (no recorded route)') : uiText('{price} relative index ({word})', {price: price.price, word: price.word})}`; return `<p>${escapeHtml(good)}: ${escapeHtml(text)}</p>`; }).join('')}`).join('')}` : ''}
+${(lore.markets || []).map(market => `<h3>${escapeHtml(market.name)}</h3>${Object.entries(market.prices || {}).map(([good, price]) => { const quote = price.suggested_currency; const text = quote ? uiText('{amount} per {basis}', {amount: quote.amount == null ? (price.price == null ? uiText('unpriced (no recorded route)') : uiText('unpriced (author must define a lot)')) : `${quote.amount} ${quote.name}`, basis: quote.basis}) : `${price.price == null ? uiText('unpriced (no recorded route)') : uiText('{price} relative index ({word})', {price: price.price, word: uiText(price.word)})}`; return `<p>${escapeHtml(goodWord(good, lore))}: ${escapeHtml(text)}</p>`; }).join('')}`).join('')}` : ''}
 
 ${resources.length ? `## ${tradeSection(t, 'resources')[0]}
 

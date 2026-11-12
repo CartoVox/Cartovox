@@ -481,6 +481,14 @@ def label(good: str) -> str:
     return GOODS[good][0] if good in GOODS else str(good)
 
 
+def good_word(good: str) -> str:
+    """:func:`label` as the interface says it: a listed good's name is a
+    message (tools/localisation/messages.tsv), an author's own good keeps
+    the name they gave it."""
+    from .ui_text import Text
+    return Text(LISTED_GOODS[good][0]) if good in LISTED_GOODS else label(good)
+
+
 def _value(good: str) -> float:
     return float(GOODS.get(good, ("", "", 0.0))[2])
 

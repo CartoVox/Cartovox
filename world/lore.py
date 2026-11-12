@@ -14,6 +14,7 @@ import re
 import numpy as np
 
 from .biomes import BIOME_NAMES
+from .ui_text import Text
 from .civilization import COLD_MARGIN, HARBOUR_REACH_KM, lives_by_the_sea
 from .held_passes import is_chokepoint, range_crossings_text
 from .measurements import (LAND_BASIS, label_adjacency, label_border_samples, land_outside_lakes,
@@ -238,6 +239,39 @@ def government_implied_by_name(name: str):
         if re.search(rf"\b{re.escape(marker)}\b", lowered):
             return government
     return None
+
+
+#: The niches culture_archetype names a rain-fed people by; any other niche
+#: is the hearth's own biome.
+RAIN_FED_QUALIFIERS = ("coastal", "upland", "wet-country", "dryland", "cool-country", "temperate")
+
+
+def culture_words() -> frozenset:
+    """Every word the generator saves as a culture's environment or
+    archetype: the settlement patterns, their peoples and each rain-fed
+    niche, and the message a biome niche is said with. The saved lore keeps
+    the English; the interface says these in the reader's language
+    (tools/localisation/messages.tsv)."""
+    farmers = KIND_LABEL["rain-fed agrarian heartland"]
+    return frozenset(list(KIND_LABEL) + list(KIND_LABEL.values())
+                     + [f"{qualifier} {farmers}" for qualifier in RAIN_FED_QUALIFIERS]
+                     + ["{biome} rain-fed farmers"])
+
+
+def culture_way(value: Any, status: str = "") -> Any:
+    """A culture's saved environment or archetype as a message the reader's
+    language can say, or as written: an author's own word, or one the
+    generator does not name, stays English."""
+    text = str(value or "")
+    if status == "author" or not text:
+        return text
+    if text in culture_words():
+        return Text(text)
+    suffix = " " + KIND_LABEL["rain-fed agrarian heartland"]
+    biome = text[:-len(suffix)] if text.endswith(suffix) else ""
+    if biome and biome in {name.lower() for name in BIOME_NAMES}:
+        return Text("{biome} rain-fed farmers", biome=Text(biome))
+    return text
 
 
 def culture_archetype(kind: str, cradle: Dict[str, Any]) -> str:
