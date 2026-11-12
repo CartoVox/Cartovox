@@ -146,6 +146,26 @@ def _fractions(frame, row: float, col: float) -> List[float]:
     return [round((col + 0.5) / frame.w, 6), round((row + 0.5) / frame.h, 6)]
 
 
+def at_city(place: Mapping[str, Any], mark: Optional[Mapping[str, Any]], frame) -> Dict[str, Any]:
+    """``place`` as a map draws it once the author has built its city: a river
+    town's city stands on its drawn river, off the place's recorded centre
+    (world/city_world.py ``map_marks``' ``centre``), so its dot, its cell and its
+    name stand where the city does, as on the World map. The place itself, and
+    everything saved, stays where the world recorded it; a centre off the
+    ``frame`` leaves the place as it was."""
+    centre = (mark or {}).get("centre")
+    if not centre:
+        return dict(place)
+    lon, lat = float(centre[0]), float(centre[1])
+    x, y = frame.forward_km(np.array([lat]), np.array([lon]))
+    col = (float(x[0]) - frame.x_min_km) / frame.cell_km
+    row = (frame.y_max_km - float(y[0])) / frame.cell_km
+    if not (math.isfinite(col) and math.isfinite(row) and 0 <= row < frame.h and 0 <= col < frame.w):
+        return dict(place)
+    return {**place, "lat": round(lat, 5), "lon": round(lon, 5), "cell": [int(row), int(col)],
+            "at": [round(col / frame.w, 6), round(row / frame.h, 6)]}
+
+
 def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mapping] = None,
            overlay: Optional[Mapping] = None) -> List[Dict[str, Any]]:
     """The world's places that lie on the continent's frame, settlements

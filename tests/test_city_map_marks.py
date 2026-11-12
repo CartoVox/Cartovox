@@ -155,3 +155,50 @@ def test_a_river_towns_dot_is_drawn_at_its_city_on_the_drawn_river(world):
     town = next(f for f in overlay['features'] if f['id'] == 'C1')
     assert town['city']['centre'] == [10.02, 20.01]
     assert (town['lon'], town['lat']) != (10.02, 20.01)
+
+
+class _PlainFrame:
+    """A frame whose plane is degrees times 100 km, 10 km cells, 40 by 30 of them."""
+    x_min_km, y_max_km, cell_km, w, h = 0.0, 300.0, 10.0, 40, 30
+
+    def forward_km(self, lat, lon):
+        return lon * 100.0, lat * 100.0
+
+
+def test_a_closer_map_draws_a_river_town_where_its_city_stands():
+    """Continent and region maps draw a river town's dot, cell and name where its built
+    city stands on the drawn river, as the World map does; a city with no centre of its
+    own, or one off the map, leaves the place where the world recorded it."""
+    from world.continent_places import at_city
+    place = {'id': 'C1', 'lat': 1.0, 'lon': 1.0, 'cell': [20, 10], 'at': [0.2625, 0.6833]}
+    moved = at_city(place, {'centre': [2.05, 1.5]}, _PlainFrame())
+    assert (moved['lon'], moved['lat']) == (2.05, 1.5)
+    assert moved['cell'] == [15, 20] and moved['at'] == [0.5125, 0.5]
+    assert at_city(place, {'people': 900}, _PlainFrame()) == place
+    assert at_city(place, None, _PlainFrame()) == place
+    assert at_city(place, {'centre': [9.0, 1.0]}, _PlainFrame()) == place
+
+
+def test_a_settled_regions_river_town_stands_at_its_city(tmp_path, monkeypatch, body, small_levels):  # noqa: F811
+    from tests.test_region_peoples import _settled_world
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
+    world, rid = _settled_world(tmp_path)
+    record = region_peoples.read(str(world), rid, 'standard')
+    path = region_peoples.peoples_path(str(world), rid, 'standard')
+    with open(path, 'rb') as handle:
+        settled = handle.read()
+    town = region_peoples.place_of(record, 't1')
+    centre = [round(town['lon'] + 0.01, 6), round(town['lat'] + 0.01, 6)]
+    packed = copy.deepcopy(body)
+    site = {**packed['document']['frame']['site'], 'place_id': 't1', 'lonlat': centre,
+            'recorded_lonlat': [town['lon'], town['lat']]}
+    packed['document']['frame']['site'] = site
+    saved = dispatch_city_route('POST', '/api/cities', worlds_root=str(world.parent),
+                                body={**packed, 'world_id': world.name, 'place_id': 't1'})
+    assert saved.status == 201, saved.body
+    view = region_peoples.place_of(region_peoples.read(str(world), rid, 'standard'), 't1')
+    assert (view['lon'], view['lat']) == (centre[0], centre[1])
+    assert view['at'] != town['at']
+    # Read, never settled again or written.
+    with open(path, 'rb') as handle:
+        assert handle.read() == settled

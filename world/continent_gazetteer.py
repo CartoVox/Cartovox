@@ -109,7 +109,13 @@ def _settle_places(world_dir: str, cat: Dict[str, Any], overlay: Mapping[str, An
     from .continent_places import places as world_places
     sheet, shape = cat["sheet"], cat["shape"]
     land = np.asarray(sheet["fields"]["land"], dtype=bool) & sheet["inside"]
-    places = world_places(world_dir, sheet, summary=cat["summary"], overlay=overlay)
+    # A river town's dot and name stand where its built city does
+    # (continent_places.at_city), as on the World map.
+    from .city_world import map_marks
+    from .continent_places import at_city
+    marks = map_marks(world_dir)
+    places = [at_city(place, marks.get(place["id"]), sheet["frame"])
+              for place in world_places(world_dir, sheet, summary=cat["summary"], overlay=overlay)]
     width = shape[1]
     cat.update({"places": places, "places_by_id": {p["id"]: p for p in places},
                 "place_cells": np.array([p["cell"][0] * width + p["cell"][1] for p in places], dtype=np.int64),

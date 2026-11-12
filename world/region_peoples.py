@@ -2658,6 +2658,7 @@ def _with_cities(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
         if held is not None and held[0] is record:
             return held[1]
     places = []
+    frame = None
     for p in record["places"]:
         mark = marks.get(p.get("id"))
         if mark:
@@ -2666,6 +2667,14 @@ def _with_cities(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
                 p["class"] = CITY_CLASSES[mark["size"]]
             if "population" in p:
                 p["population"] = mark["people"]
+            if mark.get("centre"):
+                # A river town's dot and name stand where its city does, on
+                # its drawn river (continent_places.at_city), as on the World map.
+                from .continent_places import at_city
+                if frame is None:
+                    rid, level = record["region"], record["level"]
+                    frame = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)["steps"][-1].frame
+                p = at_city(p, mark, frame)
         places.append(p)
     view = {**record, "places": places}
     view["labels"] = _labels(view)
