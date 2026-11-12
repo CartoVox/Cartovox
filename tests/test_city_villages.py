@@ -256,6 +256,23 @@ out([f({elevation:1800,temperature:4}),f({elevation:1800}),f({temperature:5}),f(
     assert result == ['cold', 'cold', 'cold', 'temperate', 'temperate', 'temperate', 'cold', 'temperate'], result
 
 
+def test_a_jungle_river_town_stands_in_its_clearing():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:83,settlement:{name:'Itzamal',population:5000,temple:true,plaza:true,trade:true,
+ goods:['timber','spice'],biome:'tropical',temperature:26,elevation:60,roadBearings:[45,225]},waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:120,riverWidthM:70}}});
+const h=g.header,roads=veg.fieldRoads(h,id=>doc.decodeChunk(g.chunks.get(id)));
+const land=veg.countryside(g.terrain,h.plan.footprint,h.frame.extent,h.seed,roads,veg.farmingFor(h),veg.forestFor(h),veg.villageFor(h));
+const world=veg.forestFor({recipe:{settlement:{biome:'tropical'},worldContext:{design:{forest_fraction:.1}}}});
+out({forest:veg.forestFor(h),woods:land.plots.filter(p=>p.kind==='wood').length,trees:land.trees.length,world});
+""", timeout=300)
+    # Walk: a jungle river town of 5,000 stood in open fields and plantations to its sheet's
+    # edge. A tropical town with no world to say otherwise stands in its clearing in the
+    # jungle; a world's own canopy still decides for a world's town.
+    assert result['forest'] >= .55 and result['woods'] > 20 and result['trees'] > 0, result
+    assert result['world'] == .1, result
+
+
 def test_a_walled_village_has_its_palisade_and_a_delta_its_islands():
     """A frontier fort's village of 800 asked for walls and had none: a village is closed
     with a palisade now, with no towers, gated where its road crosses. A delta village's

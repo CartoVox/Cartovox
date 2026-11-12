@@ -538,8 +538,14 @@ function farmedAs(kind,u,farming,slope){
 export function forestFor(header){
  const recipe=header?.recipe||{},own=Number(recipe.worldContext?.design?.forest_fraction);
  if(Number.isFinite(own))return Math.max(0,Math.min(1,own));
- return recipe.settlement?.biome==='forest'?.85:0;
+ // A tropical town the author sets down with no world to say otherwise stands in the
+ // jungle, as a forest village does in its woods: before, a jungle river town of 5,000
+ // stood in open fields and plantations to its sheet's edge.
+ const biome=recipe.settlement?.biome;
+ return biome==='forest'?.85:biome==='tropical'?TROPICAL_FOREST:0;
 }
+/* How wooded a tropical town's country is, with no world canopy to read. */
+const TROPICAL_FOREST=.8;
 
 /** Is a city a village, by its people (1,000 or fewer, planned whole)? null when the
     header does not say. */
