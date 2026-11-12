@@ -3595,6 +3595,13 @@ This note grows as the work lands.
 - Checks run about three times faster on a long book: a 40-chapter,
   186,000-word book in a Quick world is checked in about a second instead of
   three, with the same findings.
+- A book's Checks measure every "a week's ride from…" claim in a fraction of
+  a second: a book with forty journey claims checks in well under a second,
+  where it took over twenty. Planning a journey in the Travel tab is quicker
+  too, most of all by sea.
+- Saving an edit to your lore (a description, a note, a rename) takes about
+  a quarter of the time it did.
+- A realm's Compendium page and the lore layer on the map open faster.
 
 ## Saving, updating and the Library
 
