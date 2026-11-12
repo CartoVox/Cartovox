@@ -848,6 +848,10 @@
             setHealth(data.worker, data.status === 'running');
             context.showDock?.({
               kind,
+              // A disc world's map job says "Disc map ready", not "Region
+              // map ready ... later from Tools › Continents & regions"
+              // (job-presentation.js reads the subject the server sets).
+              ...(data.subject ? { subject: data.subject } : {}),
               outputs: data.outputs,
               world_id: reportedId,
               status: data.status,
