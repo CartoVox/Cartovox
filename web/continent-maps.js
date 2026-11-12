@@ -4956,6 +4956,33 @@
 
     // -- input -------------------------------------------------------------
 
+    /* The pointer's place in the world's degrees, in the readout under the
+       map key, as the World map says it. A continent or region map left
+       "Hover for coordinates" standing however the pointer moved. A disc
+       has no degrees, and a map shown in another projection is a sheet
+       read only by a click. */
+    function showHoverPlace(event) {
+      const readout = el('map-mouse-coords');
+      if (!readout || !open?.camera || open.info.disc || open.projection !== 'laea') return;
+      if (measurer?.isOn()) return;
+      const rect = canvas.getBoundingClientRect();
+      const { width, height } = size();
+      const camera = open.camera;
+      const frame = open.info.frame;
+      const fx = (camera.cx + (event.clientX - rect.left - width / 2) / camera.scale) / frame.width;
+      const fy = (camera.cy + (event.clientY - rect.top - height / 2) / camera.scale) / frame.height;
+      const inside = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1;
+      const place = inside ? laea()?.fromFraction(frame, fx, fy) : null;
+      let text = t('Move onto the map');
+      if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
+        const decimal = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
+        const lat = Math.abs(place.lat).toFixed(1);
+        const lon = Math.abs(place.lon).toFixed(1);
+        text = `${decimal(lat)}°${place.lat >= 0 ? 'N' : 'S'} ${decimal(lon)}°${place.lon >= 0 ? 'E' : 'W'}`;
+      }
+      if (readout.textContent !== text) readout.textContent = text;
+    }
+
     function wireStage() {
       let drag = null;
       canvas.addEventListener('pointerdown', event => {
@@ -4971,6 +4998,7 @@
       });
       canvas.addEventListener('pointermove', event => {
         if (sculptor?.pointerMove(event)) return;
+        if (!drag) showHoverPlace(event);
         if (!drag || !open) return;
         const dx = event.clientX - drag.x;
         const dy = event.clientY - drag.y;
@@ -4999,6 +5027,10 @@
         }
       });
       canvas.addEventListener('pointercancel', () => { drag = null; });
+      canvas.addEventListener('pointerleave', () => {
+        const readout = el('map-mouse-coords');
+        if (readout && open && !open.info.disc) readout.textContent = t('Hover for coordinates');
+      });
       canvas.addEventListener('wheel', event => {
         if (!open) return;
         event.preventDefault();
