@@ -1008,6 +1008,27 @@ This note grows as the work lands.
   little keeps your changes, and one a rebuild takes away is listed under
   Edits that lost their deposit, where you can keep it as a deposit of your
   own where it was or let it go.
+- Markets can sell goods of your own. In the Deposits panel, give a good a
+  name, a market group, the unit it is sold by and its price where it is
+  made, and say which deposits or living things yield it. Markets near a
+  worked deposit or a native species carry it and price it along their roads
+  like any other good, in the realm's coins, on inn cards and in every
+  export. A deposit kind of your own can sell as it, so dragonglass can be
+  dragonglass at last.
+- Deposits can be added and moved on continent and region maps in every
+  projection, not only the equal-area view: click the sheet and the deposit
+  goes where you clicked.
+- After a rebuild, its report lists the deposit edits that lost their
+  deposit, as the Deposits panel does, and the edits whose spot the new rock
+  turned into another mineral.
+- An edit whose deposit a rebuild turned into another mineral now stays on
+  its spot with your name, grade and notes, instead of being reported lost.
+  The Deposits panel lists these, and one click makes the edit name the new
+  mineral.
+- If the file holding your deposit changes is damaged, the map, the markets,
+  handouts and exports keep working with the deposits as the rock placed
+  them, and the Deposits panel says what happened and how to mend it.
+  Nothing overwrites the file until it is mended.
 
 ## Render Studio
 
@@ -2752,6 +2773,9 @@ This note grows as the work lands.
   stays out of player handouts, player vaults and player atlases until a
   campaign reveals its mine, and its market names the goods but never the
   mine.
+- Price lists and market cards give the unit a good of your own is sold by
+  ("per blade"), and a world currency prices it by that unit without a lot
+  to define.
 
 ## The living world
 
