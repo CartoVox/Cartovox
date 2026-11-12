@@ -441,7 +441,7 @@ def _feathered(world_dir: str, picture: FileResponse, query: Query,
         rows = math.ceil((90.0 - bottom) / lat_step - 1e-9) - math.floor((90.0 - top) / lat_step + 1e-9)
         columns = math.ceil((right + 180.0) / lon_step - 1e-9) - math.floor((left + 180.0) / lon_step + 1e-9)
 
-        def ramp(count, cells, across):
+        def ramp(count: int, cells: float, across: int) -> np.ndarray:
             if not cells:
                 return np.ones(count, dtype=np.float32)
             t = np.clip((np.arange(count) + 0.5) / max(count * cells / across, 1.0), 0.0, 1.0)
