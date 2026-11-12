@@ -165,6 +165,14 @@ def test_initiative_order_and_removal_does_not_break_turns(library):
     assert act(identifier, 'turn')['state']['active'] is not None
 
 
+def test_rolling_for_the_rest_when_everyone_has_rolled_is_not_a_second_recap_line(library):
+    identifier = scenes.create('Arena')['id']
+    act(identifier, 'token', token=dict(name='Mira', label='Mira', kind='party'))
+    act(identifier, 'initiative', scope='all')
+    events = act(identifier, 'initiative', scope='rest')['state']['events']
+    assert [row['kind'] for row in events].count('initiative') == 1
+
+
 def test_table_can_choose_a_floor_without_editing_the_map(library):
     identifier = scenes.create('Tower')['id']
     original = docs.read_document(scenes.resolve(identifier), 'composition')

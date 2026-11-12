@@ -95,6 +95,8 @@ def test_drawings_pointer_notes_health_order_and_recap_reach_the_table(atlas_pag
     assert text.startswith('# Session recap · Ambush at the ford')
     assert text.index("Mira's turn.") < text.index('Ogre brute took 30 harm.')
     assert 'The players were shown “Carved warning”.' in text and '| Ogre brute | 30 | 0 |' in text
+    # A round is a heading over what happened in it, not a prefix on every line.
+    assert '### Round 1' in text and 'Round 1 · ' not in text and 'Round 1 began.' not in text
     gm.screenshot(path=str(tmp_path / 'tabletop-play-aids-gm.png'))
     players.screenshot(path=str(tmp_path / 'tabletop-play-aids-players.png'))
     assert not errors and not player_errors

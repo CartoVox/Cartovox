@@ -1139,15 +1139,19 @@ def save(identifier, command):
         scope = command.get('scope', 'all')
         if scope not in ('all', 'rest'): raise ValueError('Choose whom to roll initiative for')
         groups = {}
+        rolled = 0
         for row in state['tokens']:
             if row['kind'] != 'marker' and (scope == 'all' or row['initiative'] is None):
+                rolled += 1
                 if row['group'] and row['group'] in groups:
                     row['initiative'] = groups[row['group']]
                     continue
                 row['initiative'] = _roll('d20', False)['total'] + row['initiative_bonus']
                 if row['group']: groups[row['group']] = row['initiative']
         if scope == 'all': state.update(round=0, active=None)
-        _event(state, 'initiative', '', scope)
+        # "Roll for the rest" with everyone already rolled changes nothing,
+        # and the recap does not say initiative was rolled again.
+        if rolled: _event(state, 'initiative', '', scope)
     elif action == 'turn':
         before = state['round']
         _turn(state, command.get('step', 1))

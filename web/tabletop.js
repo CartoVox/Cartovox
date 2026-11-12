@@ -1167,7 +1167,7 @@
       case 'defeated': return t('{name} was defeated.', values);
       case 'standing': return t('{name} is back in the fight.', values);
       case 'conditions': return row.value ? t('{name}: {value}.', values) : t('{name} is free of conditions.', values);
-      case 'initiative': return t('Initiative rolled.');
+      case 'initiative': return row.value === 'rest' ? t('Initiative rolled for the tokens without it.') : t('Initiative rolled for every token.');
       case 'round': return t('Round {value} began.', values);
       case 'turn': return t("{name}'s turn", values) + '.';
       case 'end': return t('The fight ended in round {value}.', values);
@@ -1183,14 +1183,35 @@
     }
   }
   function recap() {
-    const events = data.state.events.map(row => ({at: row.at, round: row.round, text: eventText(row)}));
+    const events = data.state.events.map(row => ({at: row.at, round: row.round, kind: row.kind, text: eventText(row)}));
     const since = events.length ? events[0].at : 0;
     const rolls = data.state.log.filter(row => row.at >= since).map(row => ({at: row.at, round: null,
       text: t('Roll {roll} · {who}', {roll: rollText(row), who: t(row.public ? 'Shared' : 'GM only')})}));
     const rows = [...events, ...rolls].sort((a, b) => a.at - b.at);
     const name = context?.scene?.name || data.name;
     const lines = [`# ${t('Session recap')} · ${name}`, '', new Date().toLocaleString(), '', `## ${t('What happened')}`, ''];
-    for (const row of rows) lines.push(`- ${row.round ? t('Round {round}', {round: row.round}) + ' · ' : ''}${row.text}`);
+    /* Each round is a heading over what happened in it, so a line does not
+       say its round again, and the round's own "began" line is the heading.
+       The same thing said twice running (initiative rolled again, a door
+       opened twice) is one line with a count. Rolls carry no round: they
+       go under the round in force when they were made. */
+    let round = 0, last = null;
+    for (const row of rows) {
+      const at = row.round ?? round;
+      if (at !== round && at) {
+        lines.push('', `### ${t('Round {round}', {round: at})}`, '');
+        last = null;
+      }
+      round = at;
+      if (row.kind === 'round' || !row.text) continue;
+      if (last && last.text === row.text) {
+        last.count += 1;
+        lines[last.index] = `- ${row.text} (×${last.count})`;
+        continue;
+      }
+      last = {text: row.text, count: 1, index: lines.length};
+      lines.push(`- ${row.text}`);
+    }
     if (!rows.length) lines.push(t('Nothing has happened at this table yet.'));
     const tally = new Map();
     for (const row of data.state.events.filter(row => row.kind === 'harm' || row.kind === 'heal')) {
