@@ -2319,6 +2319,8 @@ This note grows as the work lands.
   for coordinates" before.
 - A new disc world's build ends on "Disc map ready" rather than "Region map
   ready … open it later from Tools › Continents & regions".
+- A region world's Atlas now opens straight on its region's own plates,
+  without a town's "city plan" title flashing over the region picture first.
 
 ## Writing, lore and history
 
@@ -3753,6 +3755,9 @@ This note grows as the work lands.
 - The city builder, opened from a world on Blank ground, no longer shows the
   first settlement's figures ("Ankhanakhla: 248,400 people") beside the
   blank town's own; they show while A settlement in a world is chosen.
+- "Make a battle map here" now opens the table with the campaign's party
+  already standing at the middle of the new battle map, and the table linked
+  to that campaign.
 
 ## The living world
 
@@ -3900,6 +3905,10 @@ This note grows as the work lands.
   and the Baltic are: up to about a hundred metres under the thickest old
   ice. Those lowlands hold more lakes, and their rivers find new courses
   through them.
+- Ice caps now begin where the Köppen map's ice-cap climate does: polar
+  lowlands whose summers stay just below freezing are drawn as ice rather
+  than green tundra, so the climate label and the land agree on every world,
+  discs included.
 
 ## Speed and memory
 
@@ -4022,6 +4031,9 @@ This note grows as the work lands.
   one.
 - A Quick world needs up to about 250 MB less memory at its busiest, while
   its maps are drawn; it builds no slower and comes out exactly the same.
+- Create's memory figure for a disc world is now close to what the build
+  really uses: the smallest disc reads about 9–10 GB at Standard instead of
+  13 GB.
 
 ## Saving, updating and the Library
 
@@ -4471,6 +4483,11 @@ This note grows as the work lands.
 - The welcome's first climate reading says a cause's effect as the map's
   cell reading does ("Sea the wind crossed: 736 mm drier"), instead of a
   signed "-736 mm" that read as a negative amount of sea.
+- Create opens without filling the developer console with "preloaded but not
+  used" warnings: its scripts are fetched a few at a time as they are
+  needed.
+- The city builder keeps a world's list of settlements after you plan one,
+  so you can choose and plan another town without reopening it.
 
 ## Known limits
 
