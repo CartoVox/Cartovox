@@ -1562,7 +1562,8 @@ def test_the_kernel_source_exports_every_entry_point_on_windows():
     source = (ROOT / "native" / "atlas_transport" / "atlas_transport.c").read_text()
     assert "#define CVX_EXPORT __declspec(dllexport)" in source
     for entry in ("int cvx_transport_parallel(void)", "int cvx_transport_max_threads(void)",
-                  "int cvx_transport_max_tracers(void)", "int cvx_substeps_packed_threads(",
+                  "int cvx_transport_max_tracers(void)", "int cvx_transport_flow_index_bytes(void)",
+                  "int cvx_substeps_packed_threads(",
                   "int cvx_gather_packed_threads(", "int cvx_scatter_packed_threads(",
                   "int cvx_exchange_offset_threads(", "int cvx_river_version(void)",
                   "int64_t cvx_river_climbs(", "int64_t cvx_river_climbing_cells(",

@@ -50,6 +50,11 @@ MIN_CELLS = 40_000
 MAX_THREADS = 64
 #: The most tracers one call carries (``CVX_MAX_TRACERS``).
 MAX_TRACERS = 8
+#: A flow's ``starts`` and ``donor`` are int32 (``CVX_FLOW_INDEX_BYTES``):
+#: four seasons hold six flows each, about 0.2 GiB of indices at Full that
+#: int64 would double. A carrier this size or larger stays on the NumPy path.
+FLOW_INDEX = np.int32
+MAX_CELLS = 2 ** 29
 #: Substeps the kernel carries per pass over the edges. More passes in cache
 #: per read from memory, at the cost of a little arithmetic done twice where
 #: the threads' bands meet, and of Cancel waiting for the pass to land.
@@ -108,6 +113,7 @@ def _load() -> Any:
         try:
             library = ctypes.CDLL(str(path))
             long_p = np.ctypeslib.ndpointer(dtype=np.int64, flags="C_CONTIGUOUS")
+            flow_index_p = np.ctypeslib.ndpointer(dtype=FLOW_INDEX, flags="C_CONTIGUOUS")
             double_p = np.ctypeslib.ndpointer(dtype=np.float64,
                                               flags="C_CONTIGUOUS")
             # Only the threaded entry points are used; a library built from
@@ -117,8 +123,10 @@ def _load() -> Any:
             library.cvx_transport_max_tracers.restype = ctypes.c_int
             library.cvx_transport_max_tracers.argtypes = []
             library.cvx_substeps_packed_threads.restype = ctypes.c_int
+            library.cvx_transport_flow_index_bytes.restype = ctypes.c_int
+            library.cvx_transport_flow_index_bytes.argtypes = []
             library.cvx_substeps_packed_threads.argtypes = [
-                long_p, double_p, double_p, double_p, long_p,
+                flow_index_p, double_p, double_p, double_p, flow_index_p,
                 double_p, double_p, ctypes.c_int64, ctypes.c_int64,
                 ctypes.c_int64, ctypes.c_int64, ctypes.c_int,
             ]
@@ -140,11 +148,12 @@ def _load() -> Any:
                 ctypes.c_int64, ctypes.c_int,
             ]
             limits = (library.cvx_transport_max_threads(),
-                      library.cvx_transport_max_tracers())
+                      library.cvx_transport_max_tracers(),
+                      library.cvx_transport_flow_index_bytes())
         except (OSError, AttributeError, ValueError, TypeError) as exc:
             _reason = f"could not be loaded: {exc}"
             return None
-        if limits != (MAX_THREADS, MAX_TRACERS):
+        if limits != (MAX_THREADS, MAX_TRACERS, np.dtype(FLOW_INDEX).itemsize):
             _reason = (f"could not be loaded: it was built from other source "
                        f"(limits {limits})")
             return None
@@ -173,7 +182,7 @@ def available() -> bool:
 
 def usable(cells: int) -> bool:
     """Whether the kernel would be used for a carrier of ``cells`` cells now."""
-    return int(cells) >= MIN_CELLS and available()
+    return MIN_CELLS <= int(cells) < MAX_CELLS and available()
 
 
 #: The smallest plane the pair exchange is compiled for. Unlike a carrier's
@@ -429,14 +438,19 @@ def receiver_groups(receiver: np.ndarray, donor: np.ndarray,
     what makes the kernel's accumulation one sequential run per cell. A stable
     sort keeps equal-receiver edges in their original relative order, so each
     cell's sum is accumulated in exactly the order the reference's
-    ``np.bincount`` accumulates it.
+    ``np.bincount`` accumulates it. ``starts`` and the donors are
+    ``FLOW_INDEX``, the width the kernel reads.
     """
+    if len(receiver) >= 2 ** 31 or int(cells) >= 2 ** 31:
+        raise ValueError("a carrier this large has no int32 edge layout")
     order = np.argsort(receiver, kind="stable")
     counts = np.bincount(receiver, minlength=int(cells))
-    starts = np.zeros(len(counts) + 1, dtype=np.int64)
-    np.cumsum(counts, out=starts[1:])
+    starts = np.zeros(len(counts) + 1, dtype=FLOW_INDEX)
+    starts[1:] = np.cumsum(counts)
+    del counts
+    # Narrowed before the gather, so no int64 copy of the edges is made.
     return (starts,
-            np.ascontiguousarray(donor[order]),
+            np.asarray(donor, dtype=FLOW_INDEX)[order],
             np.ascontiguousarray(volume[order]))
 
 
@@ -468,8 +482,8 @@ def edge_reach(receiver: np.ndarray, donor: np.ndarray) -> int:
     """
     if len(receiver) == 0:
         return 0
-    return int(np.max(np.abs(np.asarray(receiver, dtype=np.int64)
-                             - np.asarray(donor, dtype=np.int64))))
+    apart = np.subtract(receiver, donor, dtype=np.int64)
+    return int(np.abs(apart, out=apart).max())
 
 
 def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,

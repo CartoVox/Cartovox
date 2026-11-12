@@ -181,6 +181,9 @@ def test_receiver_groups_keep_each_cells_edge_order(kernel):
     # Cell 3's were at 0, 2 and 4, in that order.
     np.testing.assert_array_equal(grouped_donor[3:6], [0, 2, 4])
     np.testing.assert_array_equal(grouped_volume[3:6], [1.0, 3.0, 5.0])
+    # The flow's indices are held at the width the kernel reads, half int64's.
+    assert starts.dtype == grouped_donor.dtype == np.int32
+    assert grouped_donor.flags.c_contiguous and starts.flags.c_contiguous
 
 
 def test_a_kernel_failure_falls_back_instead_of_failing_the_world(monkeypatch):

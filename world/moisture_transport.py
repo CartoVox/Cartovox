@@ -314,26 +314,37 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     if dt < 0:
         raise ValueError("moisture timestep must be nonnegative")
     cells, area, src, dst, inverse, mask, geometry = _reduced_geometry(grid)
+    # Each intermediate is let go as soon as the next is made: four seasons
+    # build their six flows side by side, and at Full one flow's
+    # intermediates were some 170 MB at once against the 30 MB it keeps.
     fx, fy, diagnostics = _project_face_flow(grid, u, v, dt)
     flow = np.bincount(inverse, weights=np.r_[fx[mask], fy.ravel()],
                        minlength=len(src)).astype(float, copy=False)
+    del fx, fy
     nonzero = flow != 0
     flow, src, dst = flow[nonzero], src[nonzero], dst[nonzero]
-    donor = np.where(flow >= 0, src, dst)
-    receiver = np.where(flow >= 0, dst, src)
+    del nonzero
+    forward = flow >= 0
+    donor = np.where(forward, src, dst)
+    receiver = np.where(forward, dst, src)
+    del forward, src, dst
     volume = np.abs(flow)
+    del flow
     outgoing = np.bincount(donor, weights=volume, minlength=len(area))
     incoming = np.bincount(receiver, weights=volume, minlength=len(area))
+    divergence = float(np.max(np.abs(incoming-outgoing)/area))
+    del incoming
     courant = float(np.max(outgoing/area))
     substeps = max(1, int(np.ceil(courant)))
     volume /= substeps
     keep = 1-outgoing/(substeps*area)
+    del outgoing
     diagnostics.update(geometry)
     diagnostics.update({
         'maximum_transport_outgoing_courant': courant,
         'cfl_substeps': substeps,
         'cached_flow_bytes': volume.nbytes+keep.nbytes+donor.nbytes+receiver.nbytes,
-        'maximum_transport_carrier_divergence_fraction': float(np.max(np.abs(incoming-outgoing)/area)),
+        'maximum_transport_carrier_divergence_fraction': divergence,
         'positive_oriented_edge_count': len(volume),
     })
 
@@ -344,10 +355,10 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     grouped = None
     starts = None
     if whole and transport_kernel.usable(len(area)):
+        reach = transport_kernel.edge_reach(receiver, donor)
         starts, donor_grouped, volume_grouped = transport_kernel.receiver_groups(
             receiver, donor, volume, len(area))
-        grouped = (starts, donor_grouped, volume_grouped,
-                   transport_kernel.edge_reach(receiver, donor),
+        grouped = (starts, donor_grouped, volume_grouped, reach,
                    _kernel_gather(grid, cells, len(area)))
         # The grouped edges are the flow from here on. ``np.bincount`` sums
         # each cell's bin in the order its edges come, and the grouping is a

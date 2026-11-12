@@ -25,7 +25,9 @@
  * a forward stream.
  *
  * Indices are int64_t, never `long`: NumPy hands the kernel int64 arrays, and
- * `long` is 32 bits on Windows, where it would read every index wrongly.
+ * `long` is 32 bits on Windows, where it would read every index wrongly. A
+ * flow's own `starts[]` and `donor[]` are int32_t (CVX_FLOW_INDEX_BYTES): four
+ * seasons hold six flows each, and a carrier never has 2^31 edges.
  *
  * Threads. Every substep writes each cell from the substep's starting values
  * alone, so a call splits its cells (or grid rows) into contiguous bands, one
@@ -138,6 +140,13 @@ CVX_EXPORT int cvx_transport_max_tracers(void) {
     return CVX_MAX_TRACERS;
 }
 
+/* The width of a flow's `starts[]` and `donor[]` entries, in bytes. The
+ * Python side refuses a library that reads them at any other width. */
+#define CVX_FLOW_INDEX_BYTES 4
+CVX_EXPORT int cvx_transport_flow_index_bytes(void) {
+    return CVX_FLOW_INDEX_BYTES;
+}
+
 /* ------------------------------------------------------------------ */
 /* Bands: one contiguous range of cells or rows per thread.            */
 
@@ -232,11 +241,11 @@ static int cvx_run_bands(cvx_body body, const void *args, int64_t count,
 /* Tracers carried by one flow.                                        */
 
 typedef struct {
-    const int64_t *donor;
+    const int32_t *donor;
     const double *volume;
     const double *keep;
     const double *area;
-    const int64_t *starts;
+    const int32_t *starts;
     const double *source;
     double *target;
     int64_t cells;
@@ -359,8 +368,8 @@ static int cvx_block_band(const void *data, int64_t b0, int64_t b1) {
  * Returns 0; 1 when the arguments are out of range; 2 when memory ran out
  * (`target` is then incomplete and the caller must take its own path). */
 CVX_EXPORT int cvx_substeps_packed_threads(
-        const int64_t *donor, const double *volume, const double *keep,
-        const double *area, const int64_t *starts, const double *source,
+        const int32_t *donor, const double *volume, const double *keep,
+        const double *area, const int32_t *starts, const double *source,
         double *target, int64_t cells, int64_t tracers, int64_t steps,
         int64_t reach, int threads) {
     cvx_flow_args args;
