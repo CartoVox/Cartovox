@@ -242,6 +242,21 @@ def test_online_players_see_drawings_under_their_fog_and_the_rest_of_the_table(l
     assert [(row['x'], row['y']) for row in json.loads(body)['table']['pointer']] == [(40, 40)]
 
 
+def test_a_held_screen_hides_the_table_from_online_players(library):
+    identifier = table_with_secrets()
+    status = lan.command(identifier, {'action': 'open'})
+    cookie = joined(status['url'])
+    act(identifier, 'hold', caption='Setting up the dungeon')
+    code, _, body = request(status['url'] + 'state', cookie=cookie)
+    view = json.loads(body)
+    assert view['hold']['caption'] == 'Setting up the dungeon' and 'table' not in view
+    assert request(status['url'] + 'map.png', cookie=cookie)[0] == 409
+    assert request(status['url'] + 'hold.png', cookie=cookie)[0] == 404
+    act(identifier, 'release')
+    code, _, body = request(status['url'] + 'state', cookie=cookie)
+    assert json.loads(body)['table']['state']['tokens']
+
+
 def test_the_desk_reaches_the_invitation_only_through_its_authoring_route(library):
     identifier = table_with_secrets()
     assert ('GET', '/api/scenes/{scene_id}/tabletop/invite') in SCENE_ROUTES

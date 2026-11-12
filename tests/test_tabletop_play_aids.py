@@ -142,3 +142,30 @@ def test_an_area_carries_its_mark_to_the_players_foundry_and_the_recap(library):
     assert templates[0]['flags'] == {'cartovox': {'label': 'Difficult terrain'}}
     with pytest.raises(ValueError):
         act(identifier, 'template', template=dict(shape='line', x=1, y=1, to_x=9, to_y=9, label='x' * 41))
+
+
+def test_the_game_master_shows_the_players_a_place_and_holds_their_screen(library):
+    import base64
+    import io
+    from PIL import Image
+    identifier = everything_revealed()
+    before = table.read(identifier)
+    result = act(identifier, 'show-here', x=30, y=40, span=25)
+    view = result['display']['view']
+    assert (view['x'], view['y'], view['span']) == (30, 40, 25)
+    # Neither moving the players' view nor holding their screen saves the table.
+    assert table.read(identifier)['revision'] == before['revision']
+    assert table.read(identifier, player=True)['display']['view'] == view
+    picture = io.BytesIO()
+    Image.new('RGB', (8, 8), '#336699').save(picture, 'PNG')
+    url = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
+    held = act(identifier, 'hold', caption='Back in five minutes', picture=url)['display']['hold']
+    assert held['caption'] == 'Back in five minutes' and len(held['picture']) == 16
+    assert table.hold_picture(identifier, 'composition', None) == (picture.getvalue(), 'image/png')
+    assert table.read(identifier, player=True)['display']['hold'] == held
+    for bad in ('data:text/html;base64,PGI+', 'data:image/png;base64,' + base64.b64encode(b'not a png').decode()):
+        with pytest.raises(ValueError):
+            act(identifier, 'hold', picture=bad)
+    act(identifier, 'release')
+    assert table.read(identifier, player=True)['display']['hold'] is None
+    assert table.hold_picture(identifier, 'composition', None) is None

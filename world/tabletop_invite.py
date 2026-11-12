@@ -273,6 +273,13 @@ class Invitation:
     def view(self, player_id):
         row = self.player(player_id)
         table = self.table()
+        if table['display']['hold']:
+            # The game master is holding the screen: the players get the
+            # hold and nothing of the table until it is released.
+            return dict(hold=table['display']['hold'], moves=self.moves,
+                        you=dict(name=row['name'], color=row['color'], token=None, assigned=row['token'] is not None,
+                                 can_move=False),
+                        players=[dict(name=p['name'], color=p['color']) for p in self.roster()])
         picture = hashlib.sha256(picture_key(table).encode()).hexdigest()[:24]
         visible = {t['id'] for t in table['state']['tokens']}
         token = row['token'] if row['token'] in visible else None

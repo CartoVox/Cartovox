@@ -25,7 +25,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'tabletop/npc', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
 
 #: Thumbnails drawn this session, by (scene, map, saved version). A version
 #: never changes once saved, so a picture of it never goes stale.
@@ -132,6 +132,12 @@ def dispatch_scene_route(
                 return JsonResponse(tabletop.read(identifier, document, player=suffix.endswith('/player'), floor=floor))
             if suffix == 'tabletop' and method == 'POST':
                 return JsonResponse(tabletop.save(identifier, body))
+            if suffix == 'tabletop/hold-picture' and method == 'GET':
+                # The picture on the players' held screen (tabletop.show_display).
+                held = tabletop.hold_picture(identifier, document, floor)
+                if held is None:
+                    return JsonResponse(error_body(Text("The players' screen shows no picture")), 404)
+                return BinaryResponse(held[0], content_type=held[1], cache_control='no-store')
             if suffix == 'tabletop/render' and method == 'POST':
                 return tabletop_picture(identifier, body.get('document', 'composition'), body.get('floor'), context)
             if suffix == 'tabletop/invite':

@@ -164,7 +164,29 @@
     [...state.log].reverse().slice(0, 6).forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row); node('table-rolls').append(li);});
     node('table-company').textContent = t('At the table: {names}', {names: view.players.map(row => row.name).join(', ')});
   }
+  /* A held screen (world/tabletop_invite.py view) covers everything; the
+     table comes back when it is released. A place the game master shows
+     moves the view once. */
+  let shownView = '', heldPicture = '';
+  function drawHold(hold) {
+    node('tabletop-player-hold').hidden = !hold;
+    if (!hold) return;
+    node('tabletop-player-hold-caption').textContent = hold.caption;
+    const picture = node('tabletop-player-hold-picture');
+    picture.hidden = !hold.picture;
+    if (hold.picture && hold.picture !== heldPicture) picture.src = 'hold.png?v=' + encodeURIComponent(hold.picture);
+    heldPicture = hold.picture;
+  }
+  function lookAt(place) {
+    if (!place || place.id === shownView || !image.naturalWidth) return;
+    shownView = place.id;
+    zoom = Math.min(fitScale * 10, Math.max(fitScale * .5, board.clientWidth / (image.naturalWidth * place.span / 100)));
+    offset = {x: board.clientWidth / 2 - place.x / 100 * image.naturalWidth * zoom, y: board.clientHeight / 2 - place.y / 100 * image.naturalHeight * zoom};
+    transform();
+  }
   async function show(value) {
+    drawHold(value.hold);
+    if (value.hold) {screen('table-play'); status(''); return;}
     view = value; screen('table-play');
     drawTokens(); drawPins(); drawPings(); drawPointers(); drawOrder(); drawInfo();
     if (value.picture !== picture) {
@@ -178,6 +200,7 @@
       sheet.hidden = false;
       if (!fitted) {fitted = true; fit();} else transform();
     }
+    lookAt(value.table.display?.view);
     status('');
   }
   function connect() {

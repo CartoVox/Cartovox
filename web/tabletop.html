@@ -175,6 +175,14 @@
       <h2 data-i18n="What players see">What players see</h2><label data-i18n="Visibility">Visibility<select id="tabletop-visibility"><option value="manual" data-i18n="Manual exploration fog">Manual exploration fog</option><option value="party" data-i18n="Live token sight">Live token sight</option></select></label>
       <p class="side-note" data-i18n="Live sight shows the area visible from shared tokens with a vision range. Walls and closed doors block it. Manual fog keeps areas revealed until you cover them.">Live sight shows the area visible from shared tokens with a vision range. Walls and closed doors block it. Manual fog keeps areas revealed until you cover them.</p>
       <button id="tabletop-player-picture" class="btn btn-secondary" title="What the players have seen, as a picture to hand out or post: their fog, their tokens and the areas, with the scene's name and scale" data-i18n="Download the players' picture" data-i18n-attrs="title">Download the players' picture</button>
+      <h2 data-i18n="The players' screen">The players' screen</h2>
+      <div class="btn-row"><button type="button" id="tabletop-show-here" class="btn btn-secondary" title="Move the player window and the players' own devices to what you are looking at now" data-i18n="Show players here" data-i18n-attrs="title">Show players here</button></div>
+      <form id="tabletop-hold-form">
+        <p class="side-note" data-i18n="Hold the players' screen to black it out while you set up, with a picture or a caption if you like, until you release it.">Hold the players' screen to black it out while you set up, with a picture or a caption if you like, until you release it.</p>
+        <label data-i18n="Caption">Caption<input id="tabletop-hold-caption" maxlength="200"></label>
+        <label data-i18n="Picture">Picture<input id="tabletop-hold-picture" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <div class="btn-row"><button id="tabletop-hold" class="btn btn-secondary" data-i18n="Hold the players' screen">Hold the players' screen</button><button type="button" id="tabletop-hold-release" class="btn btn-primary" hidden data-i18n="Release the players' screen">Release the players' screen</button></div>
+      </form>
       <label class="tabletop-check" data-i18n="Show player fog over GM map"><input id="tabletop-show-fog" type="checkbox" checked> Show player fog over GM map</label>
       <h2 data-i18n="Notes on the table">Notes on the table</h2><p class="side-note" data-i18n="Pin a note with the Pin a note tool. A shown note opens on the player window, and its pin stays there to read again.">Pin a note with the Pin a note tool. A shown note opens on the player window, and its pin stays there to read again.</p>
       <div id="tabletop-pin-list" class="tabletop-list"></div>
@@ -254,5 +262,6 @@
 </section>
 <div class="tabletop-status-row"><p id="tabletop-status" role="status" aria-live="polite" data-i18n="Opening tabletop…">Opening tabletop…</p><span id="tabletop-save-state" class="save-state" title="Each action you finish is kept with this scene's table." data-i18n-attrs="title"></span><button id="tabletop-controls-toggle" type="button" class="btn btn-ghost" aria-controls="tabletop-inspector" aria-expanded="true" data-i18n="GM controls">GM controls</button></div>
 <div id="tabletop-player-info" hidden><span id="tabletop-player-turn"></span><ol id="tabletop-player-order"></ol><ol id="tabletop-player-rolls"></ol></div>
+<section id="tabletop-player-hold" hidden aria-live="polite"><img id="tabletop-player-hold-picture" alt="" hidden><p id="tabletop-player-hold-caption"></p></section>
 <section id="tabletop-player-note" hidden aria-live="polite"><h2 id="tabletop-player-note-title"></h2><p id="tabletop-player-note-text"></p></section>
 </body></html>

@@ -290,6 +290,59 @@
       layer.append(ping); setTimeout(() => ping.remove(), 4000);
     }
   }
+  /* How the game master shows the players' screen (world/tabletop.py
+     show_display): a held screen covers everything with its picture and
+     caption, and a place to look at moves the view once. */
+  let shownView = '', heldPicture = '';
+  function showDisplay(value) {
+    const hold = value?.hold || null;
+    node('tabletop-player-hold').hidden = !hold;
+    if (hold) {
+      node('tabletop-player-hold-caption').textContent = hold.caption;
+      const picture = node('tabletop-player-hold-picture');
+      picture.hidden = !hold.picture;
+      if (hold.picture && hold.picture !== heldPicture) picture.src = `${base()}/hold-picture?document=${encodeURIComponent(map)}&floor=${data.floor}&v=${hold.picture}`;
+      heldPicture = hold.picture;
+    }
+    const view = value?.view;
+    if (view && view.id !== shownView && image.naturalWidth) {shownView = view.id; lookAt(view);}
+  }
+  /* What the desk is looking at, as the centre and the share of the sheet's
+     width it shows, and the same place brought into another window's view. */
+  function lookingAt() {
+    const width = image.naturalWidth * zoom, height = image.naturalHeight * zoom;
+    const clamp = n => Math.max(0, Math.min(100, Number(n.toFixed(3))));
+    return {x: clamp((board.clientWidth / 2 - offset.x) / width * 100), y: clamp((board.clientHeight / 2 - offset.y) / height * 100),
+      span: Math.max(1, Math.min(400, Number((board.clientWidth / width * 100).toFixed(3))))};
+  }
+  function lookAt(view) {
+    zoom = Math.min(fitScale * 10, Math.max(fitScale * .5, board.clientWidth / (image.naturalWidth * view.span / 100)));
+    offset = {x: board.clientWidth / 2 - view.x / 100 * image.naturalWidth * zoom, y: board.clientHeight / 2 - view.y / 100 * image.naturalHeight * zoom};
+    transform();
+  }
+  async function screenCommand(command, message) {
+    if (!data || busy || loading) return;
+    try {
+      const value = await json(base(), {document: map, floor: data.floor, ...command});
+      data.display = value.display; drawHold(); announceDisplay(command.action); status(message);
+    } catch (error) {status(error.message);}
+  }
+  function drawHold() {
+    const held = Boolean(data?.display?.hold);
+    node('tabletop-hold').hidden = held; node('tabletop-hold-release').hidden = !held;
+  }
+  /* A picture for the held screen, made small enough to send: at most 1,600
+     pixels across, as a JPEG. */
+  async function holdPicture(file) {
+    if (!file) return null;
+    let bitmap;
+    try {bitmap = await createImageBitmap(file);} catch (_) {throw Error(t('The picture could not be read'));}
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', .85);
+  }
   /* The placed area under a point, the topmost first, for dragging it. */
   function areaAt(at) {
     const c = node('tabletop-templates').getContext('2d'), width = image.naturalWidth, height = image.naturalHeight;
@@ -489,7 +542,7 @@
       div.append(label, select); node('tabletop-doors').append(div);
     }
     if (!data.doors.length) node('tabletop-doors').textContent = t('No authored doors on this floor.');
-    drawTemplateList(); drawPinList();
+    drawTemplateList(); drawPinList(); drawHold();
     node('tabletop-drawing-count').textContent = data.state.drawings.length ? t('{count} drawings on the table', {count: data.state.drawings.length}) : t('No drawings yet.');
     node('tabletop-recap-count').textContent = t('{count} moments kept for the recap', {count: data.state.events.length});
     node('tabletop-snap').checked = data.state.snap; node('tabletop-visibility').value = data.state.visibility;
@@ -866,7 +919,7 @@
         if (!player && selected && !tokenDirty) selectToken(selected);
         await render(epoch, player && !renderKey); if (player) status(''); else status('Saved table refreshed.');
       }
-      if (player) drawPointers(next.pointer);
+      if (player) {drawPointers(next.pointer); showDisplay(next.display);}
     } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status('{error}. Trying again…', {error: error.message});}
     finally {
       polling = false; clearTimeout(pollTimer);
@@ -1025,6 +1078,16 @@
     }
     if (completed) {previousParty = []; node('tabletop-copy-party').hidden = true;}
   });
+  node('tabletop-show-here').addEventListener('click', () => {
+    if (image.naturalWidth) screenCommand({action: 'show-here', ...lookingAt()}, t('The players now see what you see.'));
+  });
+  node('tabletop-hold-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    let picture = null;
+    try {picture = await holdPicture(node('tabletop-hold-picture').files[0]);} catch (error) {status(error.message); return;}
+    screenCommand({action: 'hold', caption: node('tabletop-hold-caption').value, picture}, t("The players' screen is held."));
+  });
+  node('tabletop-hold-release').addEventListener('click', () => screenCommand({action: 'release'}, t("The players' screen is released.")));
   node('tabletop-drawing-clear').addEventListener('click', () => change({action: 'draw-clear'}, t('Every drawing erased.')));
   /* The pointer is a moment, not part of the table: it is not saved, and
      the player window shows it for a few seconds (world/tabletop.py point). */

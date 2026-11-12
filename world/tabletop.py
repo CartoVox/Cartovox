@@ -416,7 +416,8 @@ def _view(folder, value, document, player=False, floor=None):
                   map_revision=saved['revision'], name=saved['name'], grid=saved['settings']['appearance']['scene'], vision=polygons)
     result['render_key'] = hashlib.sha256(json.dumps([saved['revision'], result['floor'], state['doors']], sort_keys=True).encode()).hexdigest()
     if not player:
-        return {**result, 'state': state, 'doors': door_rows(saved['settings']['appearance'], state)}
+        return {**result, 'state': state, 'doors': door_rows(saved['settings']['appearance'], state),
+                'display': display(folder, key)}
     visible = [row for row in state['tokens'] if row['visible'] and (
         any(_inside((row['x'], row['y']), p) for p in polygons) if state['visibility'] == 'party'
         else _shown((row['x'], row['y']), state['fog']))]
@@ -430,7 +431,7 @@ def _view(folder, value, document, player=False, floor=None):
             round=state['round'], log=[row for row in state['log'] if row['public']],
             templates=state['templates'], drawings=state['drawings'], order=[slot for slot in order if slot],
             pins=[{k: row[k] for k in ('id', 'x', 'y', 'title', 'text')} for row in state['pins'] if row['shown']]),
-            'pointer': pointers(folder, key)}
+            'pointer': pointers(folder, key), 'display': display(folder, key)}
 
 
 def _player_token(row):
@@ -466,6 +467,81 @@ def point(identifier, document, floor, x, y):
         _POINTERS[(str(folder), key)] = (_POINTERS.get((str(folder), key), []) + [row])[-10:]
     notify()
     return dict(pointer=row)
+
+
+#: What the game master is doing with the players' screen, per scene folder
+#: and map: the view they were last shown and a held screen. In memory, like
+#: the pointer: it is how the table is being shown, not part of the table.
+_DISPLAY = {}
+#: A held screen's picture, kept apart so the projection names it only.
+_HOLD_PICTURES = {}
+MAX_HOLD_PICTURE = 3 * 1024 * 1024
+HOLD_PICTURE_TYPES = {'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff', 'image/webp': b'RIFF'}
+
+
+def display(folder, key):
+    """The players' screen as the game master set it: ``view`` (a place to
+    look at: its centre and the share of the sheet's width to show, with an
+    identity so the players are moved once) and ``hold`` (a caption and the
+    name of a picture, or None when the screen is not held)."""
+    with _POINTERS_LOCK:
+        row = _DISPLAY.get((str(folder), key)) or {}
+        return dict(view=dict(row['view']) if row.get('view') else None,
+                    hold=dict(row['hold']) if row.get('hold') else None)
+
+
+def hold_picture(identifier, document, floor):
+    """The held screen's picture and its type, or None."""
+    folder = scenes.resolve(identifier); scenes.metadata(folder)
+    _, key, _ = _map(folder, read_folder(folder), document, floor)
+    with _POINTERS_LOCK:
+        return _HOLD_PICTURES.get((str(folder), key))
+
+
+def _picture(value):
+    """A picture sent as a data URL: PNG, JPEG or WebP, up to 3 MiB."""
+    import base64
+    import binascii
+    if not isinstance(value, str) or not value.startswith('data:'):
+        raise ValueError('Choose a PNG, JPEG or WebP picture')
+    header, _, encoded = value.partition(',')
+    kind = header.removeprefix('data:').removesuffix(';base64')
+    if kind not in HOLD_PICTURE_TYPES or not header.endswith(';base64') or len(encoded) > MAX_HOLD_PICTURE * 4 // 3 + 4:
+        raise ValueError('Choose a PNG, JPEG or WebP picture of up to 3 MB')
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except binascii.Error:
+        raise ValueError('The picture could not be read') from None
+    if len(data) > MAX_HOLD_PICTURE or not data.startswith(HOLD_PICTURE_TYPES[kind]):
+        raise ValueError('Choose a PNG, JPEG or WebP picture of up to 3 MB')
+    return data, kind
+
+
+def show_display(identifier, command):
+    """Move the players' view to a place, or hold or release their screen."""
+    folder = scenes.resolve(identifier); scenes.metadata(folder)
+    _, key, _ = _map(folder, read_folder(folder), command.get('document', 'composition'), command.get('floor'))
+    where = (str(folder), key)
+    action = command.get('action')
+    if action == 'show-here':
+        view = dict(id=uuid4().hex, x=round(_number(command.get('x'), 0, 100), 3),
+                    y=round(_number(command.get('y'), 0, 100), 3), span=round(_number(command.get('span'), 1, 400), 3))
+        with _POINTERS_LOCK:
+            _DISPLAY[where] = {**_DISPLAY.get(where, {}), 'view': view}
+    elif action == 'hold':
+        caption = _text(command.get('caption') or '', 200).strip()
+        picture = _picture(command['picture']) if command.get('picture') else None
+        hold = dict(caption=caption, picture=hashlib.sha256(picture[0]).hexdigest()[:16] if picture else '')
+        with _POINTERS_LOCK:
+            _DISPLAY[where] = {**_DISPLAY.get(where, {}), 'hold': hold}
+            if picture: _HOLD_PICTURES[where] = picture
+            else: _HOLD_PICTURES.pop(where, None)
+    else:
+        with _POINTERS_LOCK:
+            _DISPLAY[where] = {**_DISPLAY.get(where, {}), 'hold': None}
+            _HOLD_PICTURES.pop(where, None)
+    notify()
+    return dict(display=display(folder, key))
 
 
 def foundry_pieces(identifier, width, height, grid_px, distance, document='composition'):
@@ -809,6 +885,9 @@ def save(identifier, command):
         # A pointer is shown, not saved: no revision to match or bump.
         return point(identifier, command.get('document', 'composition'), command.get('floor'),
                      command.get('x'), command.get('y'))
+    if command.get('action') in ('show-here', 'hold', 'release'):
+        # Nor is how the players' screen is shown.
+        return show_display(identifier, command)
     value = read_folder(folder)
     if type(command.get('revision')) is not int or command['revision'] != value['revision']:
         raise documents.DocumentConflict('This table changed in another window. Reload saved table before editing; your pending change was not written.')

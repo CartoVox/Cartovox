@@ -504,6 +504,12 @@ class TableHandler(BaseHTTPRequestHandler):
                 return self._send(404, b'Not found', 'text/plain; charset=utf-8')
             if rest == 'map.png':
                 return self._picture(invitation, player)
+            if rest == 'hold.png':
+                invitation.player(player)
+                held = tabletop.hold_picture(invitation.scene, invitation.document, invitation.floor)
+                if held is None:
+                    return self._send(404, b'Not found', 'text/plain; charset=utf-8')
+                return self._send(200, held[0], held[1])
             if rest == 'events':
                 return self._events(invitation, player)
         except invite.Refused as error:
@@ -594,6 +600,9 @@ class TableHandler(BaseHTTPRequestHandler):
     def _picture(self, invitation, player):
         invitation.player(player)
         table = invitation.table()
+        if table['display']['hold']:
+            # A held screen hides the table, the picture too.
+            return self._refuse('The game master is holding the screen', 409)
         steps = invite.fog_steps(table)
         key = invite.picture_key(table)
         with invitation.render_lock:
