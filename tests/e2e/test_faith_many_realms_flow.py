@@ -11,7 +11,33 @@ pytestmark = pytest.mark.e2e
 WORLD_ID = "world_professionalization"
 
 
+LORE_FILES = ("world_lore.generated.json", "world_lore.json")
+
+
+def _with_a_faith(world):
+    """The fixture's lore names no faith; give it one, as a generated world
+    has (in the generated lore an edit is applied over, and the applied
+    lore), and return the files as they were."""
+    before = {name: (world / name).read_text() for name in LORE_FILES}
+    for name, text in before.items():
+        lore = json.loads(text)
+        lore["religions"] = [{"id": "religion_0", "name": "The Salt Choir", "followers": []}]
+        (world / name).write_text(json.dumps(lore))
+    return before
+
+
 def test_a_faith_is_applied_to_every_realm(atlas_page):
+    page = atlas_page.page
+    world = atlas_page.server.data_root / "worlds" / WORLD_ID
+    before = _with_a_faith(world)
+    try:
+        _apply_to_every_realm(atlas_page, world)
+    finally:
+        for name, text in before.items():
+            (world / name).write_text(text)
+
+
+def _apply_to_every_realm(atlas_page, world):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
@@ -28,7 +54,6 @@ def test_a_faith_is_applied_to_every_realm(atlas_page):
     with page.expect_response(lambda response: response.url.endswith("/lore_overrides")
                               and response.request.method == "PATCH" and response.status == 200):
         page.locator("#le-apply-faith").click()
-    world = atlas_page.server.data_root / "worlds" / WORLD_ID
     saved = json.loads((world / "lore_overrides.json").read_text())
     assert len(saved["religions"][chosen]["followers"]) == count
     # Leave the fixture as it was for the other viewports.
