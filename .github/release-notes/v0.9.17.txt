@@ -2645,6 +2645,54 @@ This note grows as the work lands.
   saved versions (such as "Initial generation") appear translated in Recent
   changes and the World panel's revision history. Your saved lore itself
   stays as written.
+- The Write tab has a Parts of speech lens: nouns, verbs, describing words
+  and adverbs each take their own soft tint in your English prose, so you
+  can see at a glance where a page leans on adjectives or runs short of
+  strong verbs.
+- Replace in whole book now lists every match first, each in its own words
+  with what it will become, so you can tick the ones to change and skip the
+  rest, then Replace accepted or Replace all. One Undo replace puts every
+  chapter back at once, and a chapter edited in the meantime is never
+  overwritten: the matches are simply found again.
+- Words typed in the Compendium's Lore editor and not yet saved are kept on
+  this computer as you type. Closing the editor, switching worlds or
+  quitting no longer loses them: opening the world's lore again puts each
+  one back in its field, and Reload the latest lore sets them aside when you
+  want a clean start.
+- Chronicle events read by era can be dragged into the order you want, or
+  moved with Alt+Up and Alt+Down on a selected event. The order is saved and
+  can be undone, and editing an event no longer sends it to the bottom of
+  its era.
+- The Lore editor has a Faiths of the realms section: choose a faith, tick
+  every realm that follows it (or click the realms on the World map with
+  Pick on the map) and apply it to all of them at once. A realm given a
+  faith this way leaves its old one, and its towns' temples, its Compendium
+  page and its codex entry follow the new faith.
+- The Compendium's Web of relations is now an editor too: turn on Draw ties
+  and drag from one name to another to tie them (a realm and a character,
+  two peoples, anyone the web holds), name the tie ("rival of", "sworn to",
+  or your own words), or add one from the From / To form. Every tie you drew
+  is listed to rename or remove, and they are saved with the world.
+- Calendars can have a leap month: in the calendar designer, insert a named
+  month every so many years, after the month you choose. The designer tells
+  you how far the calendar runs from the sun over the cycle and the length
+  that keeps it there, and the leap month reaches the campaign clock, the
+  year sheet, and the Simple Calendar (Foundry) and Calendarium files.
+- A Chronicle event that founds a place on a given day becomes a Founding
+  Day festival in the calendar of the people or realm that took part. A
+  calendar you have already saved offers the foundings it does not keep yet,
+  to add with one click. Saving a calendar that another window saved
+  meanwhile is refused instead of overwriting it.
+- The World map's Landmarks overlay has a Names in their tongue's script
+  layer: switch it on and each capital, port and town has its name written
+  beneath it in the invented script of the tongue it was named in, the same
+  signs as the tongue's script sheet.
+- The name forge has Send to a roll table: the batch of names on screen
+  becomes a roll table for your campaign, one result per name with its
+  meaning, titled for its tongue.
+- The Compendium's Trade and economy page now names each realm's coins (the
+  gold, silver and copper pieces it strikes, in its own tongue, and how many
+  of one make the next), beside the currency you wrote.
 
 ## Campaigns and the tabletop
 
