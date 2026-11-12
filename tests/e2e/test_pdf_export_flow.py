@@ -97,7 +97,7 @@ def test_a_print_shop_binding_is_chosen_in_the_same_setup(atlas_page, tmp_path):
     assert images and spaces == {'/DeviceCMYK'}
 
 
-def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names(atlas_page, tmp_path):
+def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names(atlas_page, tmp_path, monkeypatch):
     """Both export entrances guard old labels; the author can bind or refresh explicitly."""
     import shutil
     from playwright.sync_api import expect
@@ -119,6 +119,12 @@ def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names
         # This deliberately bypasses the rename UI. Finish the initial tile
         # reads before changing their canonical revision through the API.
         page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing')
+        # Since e8c14b3b5 the server redraws a renamed sheet's labels straight
+        # after the save. Held for this one save (the server runs in this
+        # process), the export meets the older sheets a failed or still
+        # running redraw leaves behind.
+        monkeypatch.setattr('studio_routes.jobs.refresh_labels_after_edit',
+                            lambda *args, **kwargs: None)
         response = page.evaluate("""async name => {
           const response = await fetch('/api/worlds/world_professionalization/names', {
             method:'PATCH', headers:{'Content-Type':'application/json'},
@@ -127,6 +133,7 @@ def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names
           return {status:response.status, body:await response.json()};
         }""", name)
         assert response['status'] == 200
+        monkeypatch.undo()
         page.locator('#btn-export-dropdown').click()
         page.locator('#btn-dl-atlas-pdf-quick').click()
         expect(page.locator('#atlas-pdf-freshness')).to_contain_text('older saved sheets')
