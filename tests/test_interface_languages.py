@@ -3,6 +3,7 @@ import importlib.util
 import csv
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import pytest
@@ -151,6 +152,17 @@ def test_each_requested_locale_has_the_same_complete_inert_message_set():
     assert all(row[1]==result[0][1] for row in result)
     assert [row[2] for row in result]==['Save','Speichern','Enregistrer','Guardar','Guardar','Zapisz']
     assert all('<' not in value and '>' not in value for row in result for value in row[2:])
+
+
+def test_french_spaces_before_punctuation_and_inside_guillemets_do_not_break():
+    # The glossary's French rule: a no-break space U+00A0 before : ; ? ! and
+    # inside « … » (the bundled fonts lack the narrow U+202F), and the
+    # typographic apostrophe. A plain space lets a line wrap leave the colon
+    # or the closing guillemet alone at the start of the next line.
+    with open(ROOT/'tools/localisation/messages.tsv',encoding='utf-8',newline='') as handle:
+        rows=list(csv.DictReader(handle,delimiter='\t',quoting=csv.QUOTE_NONE))
+    broken=[row['fr'] for row in rows if re.search(r' [:;?!»]|« | |\w\'\w',row['fr'] or '')]
+    assert broken==[]
 
 
 def test_missing_messages_and_invalid_choices_fall_back_without_mutating_names():
@@ -324,7 +336,6 @@ def _markup_tree(source):
 
 def _unmarked(node):
     """Leaves under node whose visible or spoken words name no message."""
-    import re
     found = []
 
     def walk(item):
