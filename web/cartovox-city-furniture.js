@@ -110,35 +110,59 @@ function likeWards(entries,style){
  const out=[],shown=[];
  for(const e of entries){
   const [kind,name]=e.key.split(':');
-  if(kind!=='ward'){out.push(e);continue;}
+  if(kind!=='ward'){out.push({...e,parts:[e.label]});continue;}
   const c=parseColour(style.wards[name]||style.lot);
   const same=shown.find(s=>Math.hypot(s.c[0]-c[0],s.c[1]-c[1],s.c[2]-c[2])<LIKE_WARDS);
-  if(same){same.entry.label=`${same.entry.label}, ${e.label}`;continue;}
-  const entry={...e};
+  if(same){same.entry.label=`${same.entry.label}, ${e.label}`;same.entry.parts.push(e.label);continue;}
+  const entry={...e,parts:[e.label]};
   shown.push({c,entry});out.push(entry);
  }
  return out;
 }
 
+/*
+ * A merged row's names ("Manors, Town houses, Poor quarter") as lines no wider than
+ * `limit` (page units at `size`), broken between names; one name is never broken.
+ */
+function wrapNames(parts,limit,size){
+ const lines=[];
+ for(const part of parts){
+  const last=lines.length-1,joined=last>=0?`${lines[last]}, ${part}`:null;
+  if(joined&&measureEm(`${joined},`)*size<=limit)lines[last]=joined;
+  else{if(last>=0)lines[last]+=',';lines.push(part);}
+ }
+ return lines;
+}
+
 /** A map key: entries [{key, label}] under a heading, in up to two columns. */
 export function legend({x,y,entries,heading,style,family,unit=1,anchor='bottom-right'}){
  entries=likeWards(entries,style);
- const row=20*unit,sw=24*unit,pad=12*unit,size=11.5*unit,spec={...style.type.small,fill:style.ink};
+ const row=20*unit,line=size=>size*1.3,sw=24*unit,pad=12*unit,size=11.5*unit,spec={...style.type.small,fill:style.ink};
  const rows=entries.length>12?Math.ceil(entries.length/2):entries.length,cols=entries.length>12?2:1;
+ // A row of grounds that share one colour carries all their names, and as one line its
+ // names widened the whole key: they wrap, between names, to the width the key's other
+ // words (and its longest single name) need.
+ const single=entries.filter(e=>e.parts.length<2).map(e=>measureEm(e.label)*size);
+ const limit=Math.max(...single,...entries.flatMap(e=>e.parts.map(n=>measureEm(`${n},`)*size)));
+ const lines=entries.map(e=>e.parts.length<2?[e.label]:wrapNames(e.parts,limit,size));
+ const tall=k=>row+(lines[k].length-1)*line(size);
  // Each column as wide as its own longest words (a key's two columns differ).
- const colW=[...Array(cols).keys()].map(c=>sw+10*unit+Math.max(40*unit,...entries.slice(c*rows,(c+1)*rows).map(e=>measureEm(e.label)*size)));
- const w=pad*2+colW.reduce((a,b)=>a+b,0)+(cols-1)*14*unit,h=pad*2+(heading?row*1.2:0)+rows*row;
+ const colW=[...Array(cols).keys()].map(c=>sw+10*unit+Math.max(40*unit,...lines.slice(c*rows,(c+1)*rows).flat().map(l=>measureEm(l)*size)));
+ const colH=[...Array(cols).keys()].map(c=>lines.slice(c*rows,(c+1)*rows).reduce((sum,_,k)=>sum+tall(c*rows+k),0));
+ const w=pad*2+colW.reduce((a,b)=>a+b,0)+(cols-1)*14*unit,h=pad*2+(heading?row*1.2:0)+Math.max(...colH);
  const bx=anchor.endsWith('right')?x-w:x,by=anchor.startsWith('bottom')?y-h:y,ops=[],items=[];
  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,alpha:.94,source:{rings:[rect(bx,by,w,h)]}});
  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.2,source:{rings:[rect(bx,by,w,h),rect(bx+3*unit,by+3*unit,w-6*unit,h-6*unit)]}});
  let top=by+pad;
  if(heading){items.push(text(heading,bx+w/2,top+row*.45,13*unit,{...spec,weight:700,caps:true,tracking:.12},family));top+=row*1.2;}
+ const down=new Array(cols).fill(0);
  entries.forEach((e,k)=>{
-  const c=Math.floor(k/rows),r=k%rows,cx=bx+pad+colW.slice(0,c).reduce((a,b)=>a+b+14*unit,0),cy=top+r*row;
+  const c=Math.floor(k/rows),cx=bx+pad+colW.slice(0,c).reduce((a,b)=>a+b+14*unit,0),cy=top+down[c];
+  down[c]+=tall(k);
   ops.push(...swatch(e.key,cx,cy+3*unit,sw,row-7*unit,style,unit));
   // Started at the swatch, not centred on a width the font may not keep: centred, the
   // key's words began a few points apart down the column.
-  items.push(text(e.label,cx+sw+10*unit,cy+row/2-unit,size,spec,family,{align:'left'}));
+  lines[k].forEach((words,i)=>items.push(text(words,cx+sw+10*unit,cy+row/2-unit+i*line(size),size,spec,family,{align:'left'})));
  });
  ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
  return {ops,width:w,height:h};

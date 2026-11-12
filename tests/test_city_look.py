@@ -174,7 +174,33 @@ const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[
 const onWall=placed.filter(l=>l.kind==='street'&&walls.some(w=>{const pts=w.closed?[...w.points,w.points[0]]:w.points;return pts.some((p,k)=>k>0&&seg([l.x,l.y],pts[k-1],p)<w.width/2);}));
 out({labels:words.map(i=>i.text),xs:[...new Set(words.map(i=>Math.round(i.x)))],streets:placed.filter(l=>l.kind==='street').length,walls:walls.length,onWall:onWall.length});
 """, timeout=300)
-    # Market and temple ground are one colour on the old map: one row, both names.
-    assert 'Market, Temple ground' in result['labels'] and len(result['labels']) == 4, result
+    # Market and temple ground are one colour on the old map: one row, both names (on two
+    # lines, the key's other words being short: test_a_long_merged_key_row_wraps...).
+    assert result['labels'][2:4] == ['Market,', 'Temple ground'] and len(result['labels']) == 5, result
     assert len(result['xs']) == 1, result
     assert result['walls'] and result['streets'] > 5 and result['onWall'] == 0, result
+
+
+def test_a_long_merged_key_row_wraps_within_the_keys_width():
+    result = run("""
+const furn=await import('./web/cartovox-city-furniture.js'),styles=await import('./web/cartovox-city-art-styles.js');
+const style=styles.styleFor('plan'),base=[{key:'arterials',label:'High roads'},{key:'streets',label:'Streets'},{key:'buildings',label:'Buildings'}];
+// Four grounds the plan style draws in one colour, as one row with all their names.
+const pale={...style,wards:{...style.wards,manor:style.wards.gentry,townhouse:style.wards.gentry,slum:style.wards.gentry}};
+const like=[{key:'ward:gentry',label:'Wealthy houses'},{key:'ward:manor',label:'Manors'},{key:'ward:townhouse',label:'Town houses'},{key:'ward:slum',label:'Poor quarter'}];
+const width=entries=>{const k=furn.legend({x:800,y:600,entries,heading:'Map key',style:pale,family:'serif',unit:1});return {w:k.width,h:k.height,
+ words:k.ops.filter(op=>op.kind==='text').flatMap(op=>op.items).filter(i=>i.align==='left')};};
+// The key with the longest of those names alone: a name is never broken.
+const alone=width([...base,like[0]]),merged=width([...base,...like]);
+const frame=[800-merged.w,600-merged.h,800,600];
+out({alone:alone.w,merged:merged.w,tall:[alone.h,merged.h],lines:merged.words.map(i=>i.text),
+ inside:merged.words.every(i=>i.x>=frame[0]&&i.x+i.width<=frame[2]&&i.y>=frame[1]&&i.y<=frame[3])});
+""")
+    # On one line, "Wealthy houses, Manors, Town houses, Poor quarter" widened the key to
+    # half again its width; now its names wrap between them within the key's own width.
+    # (as wide as that name and its comma)
+    assert result['merged'] <= result['alone'] + 5, result
+    assert result['tall'][1] > result['tall'][0], result
+    wrapped = [line for line in result['lines'] if line not in ('High roads', 'Streets', 'Buildings')][-4:]
+    assert len(wrapped) >= 2 and ' '.join(wrapped).replace(',', '') == 'Wealthy houses Manors Town houses Poor quarter', result
+    assert result['inside'], result
