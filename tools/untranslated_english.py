@@ -131,6 +131,7 @@ STAYS_ENGLISH = {
     ('web/index.html', 'html-attr', 'placeholder=The Ashen Road'): 'a sample campaign name',
     ('web/index.html', 'html-attr', 'placeholder=Westhaven → Saltmere'): 'a sample journey between sample places',
     ('web/index.html', 'html-text', 'The Salt Road'): "a sample book title in the running-head preview",
+    ('web/cartovox-settlement-faces.js', 'problems.push', 'component : bounded faces, Euler expects'): "a planar-graph self-check the engine's tests read; never shown",
 }
 # Errors no reader sees in these words: a catch puts its own translated
 # message in their place (or reads them as a signal), or they are checks

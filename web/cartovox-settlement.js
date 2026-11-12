@@ -25,6 +25,7 @@ import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
 import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg,blankRoadAngles} from './cartovox-settlement-transport.js';
 import {CASTLE_STYLES,CASTLE_MOATS,plannerKind,villagePlan,castleRequest,resolveCastle,planCastle,offsetConvex,entersRing} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
+import {note} from './cartovox-settlement-notes.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 export {waterReport} from './cartovox-settlement-water.js';
 export const VERSION='4.2.0';
@@ -344,7 +345,7 @@ export function generate(input,options={}){
  const path=(kind,points,props={})=>add(kind,{type:'LineString',coordinates:points},props);
  const waterArea=(points,props={})=>{waters.push(points);if(props.water_kind==='river')riverWaters.push(points);area('water',points,{water_kind:'water',...props});};
  for(const note of town?.notes||[])warnings.push(note);
- if(recipe.worldContext?.evidence?.land===false)warnings.push('The saved world cell is water. This local land plan is illustrative; check whether the settlement predates terrain changes.');
+ if(recipe.worldContext?.evidence?.land===false)warnings.push(note('The saved world cell is water. This local land plan is illustrative; check whether the settlement predates terrain changes.'));
  if(survey){
   if(survey.version!==1||!['measured','unknown-units'].includes(survey.status))throw Error(t('Use water-context version 1 with a measured or unknown-units status.'));
   if(survey.status==='measured'){
@@ -353,21 +354,21 @@ export function generate(input,options={}){
    if(survey.surveyRadiusM<half)throw Error(t('The water survey must cover at least {metres} metres.',{metres:Math.ceil(half)}));
    if(!Array.isArray(survey.bodies))throw Error(t('Measured water needs a bodies array.'));
    for(const body of survey.bodies){if(!['ocean','lake'].includes(body.kind))throw Error(t('Unknown surveyed water kind.'));number(body.distanceM,0,1e6,'Water distance');number(body.bearingDeg,-36000,36000,'Water bearing');if(body.polygonIndices?.some(i=>!Number.isInteger(i)||!b.coastlineGeometry?.[i]))throw Error(t('A water body references a missing polygon.'));}
-  }else warnings.push('Water input has unknown units; it is not a measured survey.');
+  }else warnings.push(note('Water input has unknown units; it is not a measured survey.'));
  }
  if(site)for(const body of siteWater?.bodies||[])waterArea(body.ring,{water_kind:body.kind,name:body.name,source_basis:waterPlan.basis,...body.properties});
  for(const water of authoredWater)waterArea(water.points,water.props);
  if(survey?.status==='measured')for(const body of survey.bodies){
   if(body.distanceM>half||body.polygonIndices?.length)continue;
   if(body.kind==='ocean'&&body.coastApproximation==='simple-local-coast'){
-   const angle=(body.bearingDeg-90)*Math.PI/180,co=Det.cos(angle),si=Det.sin(angle),f=(x,y)=>[x*co-y*si,x*si+y*co];waterArea([f(body.distanceM,-half*2),f(half*3,-half*2),f(half*3,half*2),f(body.distanceM,half*2)],{water_kind:body.kind==='ocean'?'coast':'lake',name:body.kind==='ocean'?'Surveyed coast':'Surveyed lake',source_basis:'survey'});warnings.push('This shore uses the explicitly requested local straight-coast approximation.');
+   const angle=(body.bearingDeg-90)*Math.PI/180,co=Det.cos(angle),si=Det.sin(angle),f=(x,y)=>[x*co-y*si,x*si+y*co];waterArea([f(body.distanceM,-half*2),f(half*3,-half*2),f(half*3,half*2),f(body.distanceM,half*2)],{water_kind:body.kind==='ocean'?'coast':'lake',name:body.kind==='ocean'?'Surveyed coast':'Surveyed lake',source_basis:'survey'});warnings.push(note('This shore uses the explicitly requested local straight-coast approximation.'));
   }else throw Error(t('Nearby measured water needs polygon associations or an explicit ocean-coast approximation.'));
  }
  if(!site&&!waters.length&&!survey&&b.oceanBearing!==undefined){
   // A traced shoreline with bays and headlands, not a straight edge (cartovox-settlement-banks.js).
   waterArea(coastShore({half,radius,shore:radius*.6,bearingDeg:b.oceanBearing,relief,seed:recipe.seed}),{water_kind:'coast',name:'Coast',source_basis:'authored'});
  }
- if(!site&&recipe.worldContext?.design?.illustrate_river&&recipe.worldContext?.evidence?.is_river){const waterWidth=Number(recipe.worldContext.evidence.channel_width_m)||12;number(waterWidth,.1,10000,'River sketch width');const flow=Number(recipe.worldContext.evidence.flow_angle_rad)||Math.PI/2;waterArea(ring(0,radius*.25,half*3,waterWidth,flow),{water_kind:'river',name:'Regional river sketch',source_basis:'world-evidence'});warnings.push('River position is an illustrative sketch from regional cells, not surveyed local banks.');}
+ if(!site&&recipe.worldContext?.design?.illustrate_river&&recipe.worldContext?.evidence?.is_river){const waterWidth=Number(recipe.worldContext.evidence.channel_width_m)||12;number(waterWidth,.1,10000,'River sketch width');const flow=Number(recipe.worldContext.evidence.flow_angle_rad)||Math.PI/2;waterArea(ring(0,radius*.25,half*3,waterWidth,flow),{water_kind:'river',name:'Regional river sketch',source_basis:'world-evidence'});warnings.push(note('River position is an illustrative sketch from regional cells, not surveyed local banks.'));}
  // Ponds and wells come after the plan: a pond lies out in the fields, clear of the
  // town, its river and its quays, and never where the plan has built.
  const siteRings=[...(siteWater?.bodies||[]).map(body=>body.corridor||body.ring),...waters];
@@ -400,11 +401,11 @@ export function generate(input,options={}){
    for(const section of sections){
     const middle=section.points[Math.floor((section.points.length-1)/2)],next=section.points[Math.floor((section.points.length-1)/2)+1]||middle;
     const river=section.wet&&riverWaters.some(w=>inWater([(middle[0]+next[0])/2,(middle[1]+next[1])/2],w,gridOf(w)));
-    if(section.wet&&!river){warnings.push(`${record.name||'Railway'} crosses sea or lake on the world alignment; no local crossing is inferred.`);continue;}
+    if(section.wet&&!river){warnings.push(note('{name} crosses sea or lake on the world alignment; no local crossing is inferred.',{name:record.name||'Railway'}));continue;}
     path('railway',section.points.map(p=>p.map(round)),{...props,class:record.kind,width:3,source_basis:'authored world alignment',street_crossings:'at grade; no station inferred',...(river?{crossing:'river'}:{})});
    }
   }
-  if(townWalls&&clippedLines(coordinates(alignment,2,'Railway'),radius).length)warnings.push(`${record.name||'Railway'} keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.`);
+  if(townWalls&&clippedLines(coordinates(alignment,2,'Railway'),radius).length)warnings.push(note('{name} keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.',{name:record.name||'Railway'}));
  }
  const layoutRng=random(recipe.seed^0x82b391),layout=castleOnly?'castle':recipe.layout&&recipe.layout!=='auto'?recipe.layout:(town?town.archetype:['organic','organic','organic','grid','radial','roadside'][Math.floor(layoutRng()*6)]);
  const shapeRng=random(recipe.seed^0x398a1),shape=castleOnly?'castle':town?(requestedShape||town.archetype):chooseSettlementShape(recipe,layout,shapeRng);
@@ -829,11 +830,11 @@ export function generate(input,options={}){
     street([G,J].map(p=>p.map(round)),{class:'town',width,role:'castle-road',name:'Castle road'});
     reserve(ring((G[0]+J[0])/2,(G[1]+J[1])/2,best.road.d,width+4,Det.atan2(J[1]-G[1],J[0]-G[0])));
    }
-  }else warnings.push('No defensible site clear of the streets and the water could fit the castle.');
+  }else warnings.push(note('No defensible site clear of the streets and the water could fit the castle.'));
  }
  const landmark=(kind,w,h,preferred)=>{
   for(let n=0;n<160;n++){const a=n*2.39996,r=preferred+Math.sqrt(n)*4,p=rotate(Det.cos(a)*r,Det.sin(a)*r),poly=ring(p[0],p[1],w,h,angle);if(!poly.every(p=>inside(p,buildBoundary))||blocked(poly)||roads.some(road=>road.points.some((q,j)=>j&&distance(p,road.points[j-1],q)<Det.hypot(w,h)/2+road.width/2)))continue;reserve(ring(p[0],p[1],w+8,h+8,angle));area(kind,poly,{angle,landmark:true});return true;}
-  warnings.push(`No dry site could fit the requested ${kind}.`);return false;
+  warnings.push(note('No dry site could fit the requested {kind}.',{kind}));return false;
  };
  // The plan's own square is the market place; a second one beside it only doubled it.
  const planSquare=!!town&&town.blocks.some(x=>WARDS[x.ward]?.open);
@@ -852,7 +853,7 @@ export function generate(input,options={}){
    if(!poly.every(p=>inside(p,buildBoundary))||blocked(poly)||roads.some(road=>road.points.some((q,j)=>j&&distance([x,y],road.points[j-1],q)<source.size/2+road.width/2+2)))continue;
    reserve(ring(x,y,source.size+4,source.size+4));area(source.kind,poly,{...source.properties,angle:0});placedSource=true;
   }
-  if(!placedSource)warnings.push(`No dry accessible site could fit ${source.properties.name.toLowerCase()}.`);
+  if(!placedSource)warnings.push(note('No dry accessible site could fit {name}.',{name:source.properties.name.toLowerCase()}));
  }
  let placed=0;const onLot=new Map();
  if(town){
@@ -910,8 +911,8 @@ export function generate(input,options={}){
     notes:'Open ground reserved by the street plan. Reshape or delete it to build here.',
    });
   }
-  if(b.temple&&![...civicSites.keys()].some(k=>k.startsWith('temple')))warnings.push('No block was prominent enough to reserve for a temple.');
-  if(b.citadel&&!civicSites.has('manor'))warnings.push('No block was prominent enough to reserve for a citadel.');
+  if(b.temple&&![...civicSites.keys()].some(k=>k.startsWith('temple')))warnings.push(note('No block was prominent enough to reserve for a temple.'));
+  if(b.citadel&&!civicSites.has('manor'))warnings.push(note('No block was prominent enough to reserve for a citadel.'));
  }
  const tries=town?0:Math.min(240000,target*24+300);
  for(let n=0;n<tries&&placed<target;n++){
@@ -1041,7 +1042,7 @@ export function generate(input,options={}){
  farming.plots=fields;
  const agriculture=agricultureReport(recipe,objects);
  // Not a failure: the sheet deliberately draws the near fields and reports the rest.
- if(!agriculture.target_met)warnings.push(`This sheet draws ${Math.round(agriculture.drawn_hectares).toLocaleString()} ha of the ${Math.round(agriculture.required_hectares).toLocaleString()} ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.`);
+ if(!agriculture.target_met)warnings.push(note('This sheet draws {drawn} ha of the {needed} ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.',{drawn:Math.round(agriculture.drawn_hectares).toLocaleString(),needed:Math.round(agriculture.required_hectares).toLocaleString()}));
 
  const biome=land.biome;
  const species=({desert:['acacia','acacia','palm','deadtree'],tundra:['pine','pine','birch','cypress'],tropical:['palm','palm','oak','willow'],coastal:['pine','palm','oak','poplar'],steppe:['acacia','birch','poplar']})[biome]||['oak','oak','birch','pine','willow','poplar'];
@@ -1202,7 +1203,7 @@ export function generate(input,options={}){
   for(const boat of harbour.boats){reserve(boat.ring);area('boat',boat.ring,{asset:'boat',angle:boat.angle,role:'moored-boat'});}
   if(harbour.breakwater){path('breakwater',harbour.breakwater,{width:b.harbourSize==='large'?10:8,role:'breakwater',name:'Breakwater',notes:'A stone mole sheltering the harbour, with an entrance left at its end.'});
    area('tower',circle(harbour.head[0],harbour.head[1],b.harbourSize==='large'?5:4,10),{role:'harbour-light',name:'Harbour light'});}
- }else if(b.port&&!castleOnly){let built=0;for(const polygon of waters){for(let i=0;i<polygon.length&&built<(b.harbourSize==='large'?6:3);i++){const a=polygon[i],z=polygon[(i+1)%polygon.length],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2];if(Det.hypot(...mid)>radius*1.3)continue;area('dock',ring(mid[0],mid[1],b.harbourSize==='large'?40:24,7,Det.atan2(z[1]-a[1],z[0]-a[0])+Math.PI/2));built++;}}if(!built)warnings.push('The requested port has no usable shoreline near the settlement.');}
+ }else if(b.port&&!castleOnly){let built=0;for(const polygon of waters){for(let i=0;i<polygon.length&&built<(b.harbourSize==='large'?6:3);i++){const a=polygon[i],z=polygon[(i+1)%polygon.length],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2];if(Det.hypot(...mid)>radius*1.3)continue;area('dock',ring(mid[0],mid[1],b.harbourSize==='large'?40:24,7,Det.atan2(z[1]-a[1],z[0]-a[0])+Math.PI/2));built++;}}if(!built)warnings.push(note('The requested port has no usable shoreline near the settlement.'));}
  // Ordinary streets render beneath water. Only a limited, spaced set of complete
  // bank-to-bank river crossings receive bridge decks above it.
  const bridgeLimit=village?1:b.population>=10000?4:b.population>=3000?3:2;
@@ -1298,7 +1299,7 @@ export function generate(input,options={}){
    served.set(best.source.index,(served.get(best.source.index)||0)+1);heads.push(best.from);channels++;
   }
  }
- if(food.granaries&&granaries<food.granaries)warnings.push(`Granaries: ${granaries} of ${food.granaries} could be sited beside the main roads.`);
+ if(food.granaries&&granaries<food.granaries)warnings.push(note('Granaries: {sited} of {wanted} could be sited beside the main roads.',{sited:granaries,wanted:food.granaries}));
  // Public water (cartovox-settlement-conduits.js): fountains in the squares and at
  // street corners, fed downhill by conduits from springs, cisterns, a reservoir or the
  // river, else public wells. Appended after everything else, so no earlier feature moves.
@@ -1346,11 +1347,11 @@ export function generate(input,options={}){
   for(let i=objects.length-1;i>=0;i--){const f=objects[i];if(f.geometry.type==='Polygon'&&!cover.has(f.properties.kind)&&!avoidsLockedStreets(f.geometry.coordinates[0],lockedStreets)){if(f.properties.roof)placed--;objects.splice(i,1);}}
  }
  verifyLockedConnections(objects,lockedStreets);
- if(placed<target)warnings.push(`Building target: ${placed} placed out of ${target}; ${target-placed} could not fit.`);
+ if(placed<target)warnings.push(note('Building target: {placed} placed out of {target}; {missing} could not fit.',{placed,target,missing:target-placed}));
  const water=waterReport(recipe,objects);
- if(water.status==='no-visible-source')warnings.push('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.');
- if(water.status==='groundwater-capacity-gap')warnings.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
- if(water.groundwater.renewable===false)warnings.push('The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.');
+ if(water.status==='no-visible-source')warnings.push(note('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.'));
+ if(water.status==='groundwater-capacity-gap')warnings.push(note('Estimated groundwater capacity is below the settlement water-demand assumption.'));
+ if(water.groundwater.renewable===false)warnings.push(note('The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.'));
  const foodSupply=foodReport(recipe,objects);
  const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,water_network:waterNetworkReport(recipe,objects,{village}),landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:Math.max(0,target-placed)},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
  // Steep ground in figures (cartovox-settlement-terraces.js); level ground says nothing.

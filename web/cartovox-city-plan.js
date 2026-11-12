@@ -23,6 +23,7 @@ import {goodsTrades} from './cartovox-settlement-blocks.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import * as Det from './cartovox-settlement-math.js';
+import {note} from './cartovox-settlement-notes.js';
 
 /* The recipe validator caps population at today's Settlement Studio limit; the city's own
    cap is checked here and the rest of the recipe is checked by that validator. */
@@ -300,7 +301,7 @@ export function cityGround(input,edits,blank){
   start=fieldFromDocument(t.meta,t.height,t.water);
   if(t.meta.base){
    skip=Math.min(clean.length,bakedEdits(start));
-   if(bakedEdits(start)>clean.length)notes.push('The ground carries terrain edits the city no longer lists; open the city with its saved ground to remove them.');
+   if(bakedEdits(start)>clean.length)notes.push(note('The ground carries terrain edits the city no longer lists; open the city with its saved ground to remove them.'));
   }else base=start;
  }else start=base=blankGround(blank.extent,clean,blank);
  const todo=clean.slice(skip);
@@ -635,7 +636,7 @@ export function planCity(raw){
  }
  joinCentres(grid,foot,centres,{population,links,eras});
  const diagnostics=[];
- if(!foot.reached)diagnostics.push(`The ground ran out: the land within reach holds about ${Math.round(foot.placed*MEAN_TYPE_PEOPLE).toLocaleString('en')} of ${population.toLocaleString('en')} people.`);
+ if(!foot.reached)diagnostics.push(note('The ground ran out: the land within reach holds about {placed} of {people} people.',{placed:Math.round(foot.placed*MEAN_TYPE_PEOPLE).toLocaleString('en'),people:population.toLocaleString('en')}));
  // A replan stands where the city already stands. Only inside the boxes of the terrain
  // edits that changed (state.reground) does the footprint give up ground the edit made
  // unbuildable and take as much again next to it; everywhere else it is the footprint
@@ -667,7 +668,7 @@ export function planCity(raw){
    const room=reached.reduce((sum,d)=>sum+d.raw*scale,0),share=room>0?Math.min(1,short/room):0;
    for(const d of reached)d.raw*=1+share;
    short-=room*share;
-   if(short>=1)diagnostics.push(`The ground you changed took homes for about ${Math.round(short).toLocaleString('en')} people that the districts round it had no room for.`);
+   if(short>=1)diagnostics.push(note('The ground you changed took homes for about {people} people that the districts round it had no room for.',{people:Math.round(short).toLocaleString('en')}));
   }
  }
  const waterRings=field.water.map(bodyRing);

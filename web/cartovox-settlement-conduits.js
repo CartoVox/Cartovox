@@ -26,6 +26,7 @@ import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {segmentIntersect} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
+import {note} from './cartovox-settlement-notes.js';
 
 /* A spout running a litre a second, all day. */
 export const OUTLET_M3_DAY=86.4;
@@ -312,9 +313,11 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
    result.conduits++;
   }
  }
- if(sites.length<want.outlets)result.warnings.push(`Public water: ${sites.length} of ${want.outlets} fountains or wells could be sited in the squares and street corners.`);
+ if(sites.length<want.outlets)result.warnings.push(note('Public water: {sited} of {wanted} fountains or wells could be sited in the squares and street corners.',{sited:sites.length,wanted:want.outlets}));
  const dry=sites.length-result.fountains-result.wells;
- if(dry)result.warnings.push(`Public water: ${dry} outlet${dry===1?'':'s'} could not be fed downhill from any source and the ground holds no water for a well.`);
+ if(dry)result.warnings.push(dry===1
+  ?note('Public water: {count} outlet could not be fed downhill from any source and the ground holds no water for a well.',{count:dry})
+  :note('Public water: {count} outlets could not be fed downhill from any source and the ground holds no water for a well.',{count:dry}));
  result.terrain=terrain.basis;
  return result;
 }

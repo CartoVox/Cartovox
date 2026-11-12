@@ -40,6 +40,7 @@ import {createTerrainTool} from './city-tools-terrain.js';
 import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
 import {createPanels} from './city-panels.js';
+import {sayNote} from './cartovox-settlement-notes.js';
 
 /* The castle planner's styles, by name (cartovox-settlement-castle.js CASTLE_STYLES). */
 const CASTLE_STYLE_NAMES={motte:'Motte and bailey',keep:'Stone keep castle',concentric:'Concentric castle',spur:'Hill or spur castle'};
@@ -385,7 +386,7 @@ function showStats(){
  list.replaceChildren();
  const doc=state.doc;
  node('city-districts').hidden=!doc;
- if(!doc)return;
+ if(!doc){node('city-plan-notes').hidden=true;return;}
  const header=doc.header,s=header.stats,[,,w,h]=header.frame.extent,more=cityStats(header);
  const rows=[
   [t('People'),number(header.population.placed)],
@@ -414,6 +415,11 @@ function showStats(){
   dt.textContent=label;dd.textContent=value;
   list.append(dt,dd);
  }
+ // What the planners could not do, saved in English with the plan and said here in the
+ // reader's language (cartovox-settlement-notes.js).
+ const notes=[...new Set(header.diagnostics||[])];
+ node('city-plan-notes').hidden=!notes.length;
+ node('city-plan-note-list').replaceChildren(...notes.map(text=>{const li=document.createElement('li');li.textContent=sayNote(text,t);return li;}));
  // Every district, planned and painted, with its people: click one to select it.
  const districts=node('city-district-list');
  districts.replaceChildren();

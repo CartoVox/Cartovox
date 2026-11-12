@@ -140,6 +140,7 @@
 .city-history .is-undone { color: var(--ink-3); text-decoration: line-through; }
 .city-history .city-note { list-style: none; margin-left: calc(-1 * var(--space-5)); }
 .city-districts > summary { font-size: var(--text-sm); }
+.city-plan-notes { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: var(--space-5); color: var(--ink-2); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .city-district-list { display: grid; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
 .city-district-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; }
 .city-district-pick:hover { background: var(--bg-hover); }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT. Atlas local water-system planning, September 2026. */
 import {riverChannel,coastShore,lakeShore,FORM_SINUOSITY} from './cartovox-settlement-banks.js';
 import * as Det from './cartovox-settlement-math.js';
+import {note} from './cartovox-settlement-notes.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 const copy=value=>structuredClone(value);
 const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(t('{label} must be between {min} and {max}.',{label,min,max}));return value;};
@@ -122,8 +123,8 @@ export function waterReport(recipe,features){
  if(!sources)status='no-visible-source';
  else if(!surface&&!stored&&!counts.spring&&groundwaterCapacity!==null)status=groundwaterCapacity>=demand?'groundwater-plan-meets-demand':'groundwater-capacity-gap';
  const notes=[...plan.notes];
- if(plan.renewable===false)notes.push('Fossil or weakly recharged groundwater is marked as a long-term risk.');
- if(status==='no-visible-source')notes.push('No visible water source supports this settlement; add or author one before treating the plan as viable.');
- if(status==='groundwater-capacity-gap')notes.push('The estimated groundwater capacity is below the planning demand; add storage, surface supply or more supported wells.');
+ if(plan.renewable===false)notes.push(note('Fossil or weakly recharged groundwater is marked as a long-term risk.'));
+ if(status==='no-visible-source')notes.push(note('No visible water source supports this settlement; add or author one before treating the plan as viable.'));
+ if(status==='groundwater-capacity-gap')notes.push(note('The estimated groundwater capacity is below the planning demand; add storage, surface supply or more supported wells.'));
  return {version:1,basis:plan.basis,status,daily_demand_m3:demand,daily_litres_per_person:plan.dailyLitresPerPerson,estimated_groundwater_capacity_m3_day:groundwaterCapacity,groundwater:{shown:counts.aquifer>0,aquifer_id:plan.aquiferId,name:plan.aquiferName,depth_m:plan.groundwaterDepthM,yield_per_well_m3_day:plan.groundwaterYieldM3Day,renewable:plan.renewable},features:counts,notes:[...new Set(notes)]};
 }
