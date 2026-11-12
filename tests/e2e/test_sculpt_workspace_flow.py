@@ -1,4 +1,6 @@
 """Sculpt's settings and history stay usable while the map remains reachable."""
+import re
+
 import pytest
 from test_sculpt_protection_flow import raise_sculptor, place
 
@@ -338,7 +340,9 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
                 page.locator('#sculpt-open-edits').click()
             page.locator('#sculpt-open-' + task.lower()).click()
         else:
-            page.get_by_role('tablist', name='Sculpt tasks').get_by_role('tab', name=task, exact=True).click()
+            # With an edit placed, the Edits tab also says how many are pending.
+            page.get_by_role('tablist', name='Sculpt tasks').get_by_role(
+                'tab', name=re.compile(rf'^{task}(\s*\d+)?$')).click()
         controls_in_view(page)
     assert page.locator('#sculpt-quick-look').evaluate('el => el.open')
     assert page.locator('#rebuild-drafts-panel').evaluate('el => el.open')
