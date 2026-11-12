@@ -289,14 +289,16 @@
 
     /* A front or back matter page: its heading (none for the copyright and
        dedication pages) and its paragraphs with their line breaks kept. */
-    function matterPage(key, heading, text, say) {
+    function matterPage(key, heading, text, say, values = {}) {
       const article = document.createElement('article');
       article.className = `manuscript-page manuscript-matter manuscript-matter-${key.replace('_', '-')}`;
       article.style.page = 'atlas-ms-matter';
       if (heading) {
         const title = document.createElement('h2');
         title.className = 'manuscript-page-chapter';
-        title.textContent = say ? say(heading) : heading;
+        // An English book has no translator: its heading is filled in here.
+        title.textContent = say ? say(heading, values)
+          : heading.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
         article.appendChild(title);
       }
       for (const block of String(text).split(/\n\s*\n/)) {
@@ -623,7 +625,12 @@
       const cast = style.dramatis_personae ? hub.dramatisText?.() : '';
       if (cast) pagesHost.appendChild(matterPage('dramatis', 'Dramatis personae', cast, say));
       if (glossary) pagesHost.appendChild(matterPage('glossary', 'Glossary', glossary, say));
-      for (const [key, heading] of matterText(style, 'back', say)) pagesHost.appendChild(matterPage(key, heading, matterPageText(style, key, say), say));
+      for (const [key, heading] of matterText(style, 'back', say)) {
+        // The Also by page names the book's author when it has one.
+        const author = key === 'also_by' ? String(style.author || '').trim() : '';
+        pagesHost.appendChild(matterPage(key, author ? Text.ALSO_BY_HEADING : heading,
+          matterPageText(style, key, say), say, { author }));
+      }
       if (printButton) printButton.disabled = false;
       const reading = Suggest ? texts.map(Suggest.accepted) : texts;
       const pending = Suggest ? texts.reduce((sum, text) => sum + Suggest.count(text), 0) : 0;

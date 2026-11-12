@@ -395,6 +395,8 @@
       bookDeadline: 'manuscript-book-deadline',
       bookDays: 'manuscript-book-days',
       bookDaysList: 'manuscript-book-days-list',
+      alsoBy: 'manuscript-also-by',
+      alsoByFill: 'manuscript-also-by-fill',
       bookProgress: 'manuscript-book-progress',
       goalHistory: 'manuscript-goal-history',
       focusToggle: 'manuscript-focus-toggle',

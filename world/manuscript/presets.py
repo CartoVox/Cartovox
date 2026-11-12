@@ -44,7 +44,7 @@ BUILT_IN_PRESETS: dict[str, dict[str, Any]] = {
             "header_text": "{author} / {title} / {page}", "header_align": "right", "footer": "none",
             "opening": "plain", "scene_break": "stars", "chapter_numbers": True, "page_layout": "prose",
             "cover_enabled": True, "cover_image": "", "contents_page": False, "page_start": 1,
-            "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "",
+            "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "", "also_by": "",
         },
     },
     "paperback": {

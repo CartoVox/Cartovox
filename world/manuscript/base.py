@@ -97,7 +97,7 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "cover_title_size": 44,
     "opening": "plain", "scene_break": "stars",
     # Front and back matter: pages around the chapters, written in Style.
-    "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "",
+    "copyright": "", "dedication": "", "acknowledgements": "", "about_author": "", "also_by": "",
     "contents_page": False, "copyright_notice": False,
     # The edition's fixed publication date (YYYY-MM-DD) for the copyright
     # notice; "" prints the day of the export.
@@ -118,7 +118,12 @@ MATTER_PAGES: tuple[tuple[str, str, str], ...] = (
     ("dedication", "", "front"),
     ("acknowledgements", "Acknowledgements", "back"),
     ("about_author", "About the author", "back"),
+    # The author's other books, as Vellum's and Atticus's Also By page; its
+    # heading names the book's author when it has one (export._matter).
+    ("also_by", "Also by the author", "back"),
 )
+#: The Also by page's heading when the book names its author.
+ALSO_BY_HEADING = "Also by {author}"
 MAX_MATTER_CHARS = 4_000
 MIN_FONT_SIZE, MAX_FONT_SIZE = 13, 26
 DOCX_FIGURE_MAX_PX = 2400

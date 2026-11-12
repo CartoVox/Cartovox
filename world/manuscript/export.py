@@ -11,6 +11,7 @@ import time
 import zipfile
 from typing import Any, Iterable
 from .base import (
+    ALSO_BY_HEADING,
     DOCX_FIGURE_MAX_PX,
     DOCX_FONTS,
     EXPORT_DIR,
@@ -167,7 +168,12 @@ def _matter(style: dict[str, Any], where: str) -> list[tuple[str, str, str]]:
         if place != where:
             continue
         text = copyright_text(style, code) if key == "copyright" else str(style.get(key) or "").strip()
-        if text:
+        if not text:
+            continue
+        author = str(style.get("author") or "").strip()
+        if key == "also_by" and author:
+            rows.append((key, words(ALSO_BY_HEADING, code, author=author), text))
+        else:
             rows.append((key, words(heading, code) if heading else "", text))
     return rows
 
@@ -983,7 +989,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             spine.append(f'<itemref idref="{ident}"/>')
 
         epub_types = {"copyright": "copyright-page", "dedication": "dedication",
-                      "acknowledgements": "acknowledgments", "about_author": "appendix",
+                      "acknowledgements": "acknowledgments", "about_author": "appendix", "also_by": "appendix",
                       "dramatis": "appendix", "glossary": "glossary"}
         # The cover's picture is the book's cover image, the one an e-reader
         # and a store show on the shelf, and the first page of the book.

@@ -394,6 +394,26 @@
       return result;
     }
 
+    /* Style › Also by: add the world's other books by this author to the
+       page, each series in reading order, after what is already written
+       there; a title already on the page is not added twice. */
+    async function fillAlsoBy() {
+      const book = currentBook();
+      const box = el(ids.alsoBy);
+      if (!book || !box) return null;
+      const written = String(box.value || '').replace(/\s+$/, '');
+      const have = new Set(written.split('\n').map(line => line.trim().toLowerCase()).filter(Boolean));
+      const titles = Text.alsoByTitles(view.manuscript?.books || [], book)
+        .filter(title => !have.has(title.toLowerCase()));
+      if (!titles.length) {
+        announceInteraction('unavailable', t('No other books to list'),
+          t('This world has no other books by this author that the page does not already list.'));
+        return null;
+      }
+      box.value = [written, ...titles].filter(Boolean).join('\n');
+      return setBookStyle({ also_by: box.value });
+    }
+
     /* Style › Book map: the world drawn in black ink at the book's trim
        (world/book_map.py), placed in the open chapter as a figure or
        downloaded for the printer. */
@@ -499,6 +519,8 @@
         else if (control.ownerDocument?.activeElement === control && control.tagName === 'TEXTAREA') return;
         else if (String(control.value) !== String(style[key] ?? '')) control.value = style[key] ?? '';
       });
+      const fill = el(ids.alsoByFill);
+      if (fill) fill.disabled = !book;
       const preview = el('manuscript-cover-preview');
       if (preview) preview.innerHTML = Design.coverHtml(view.worldId, currentBook() || {}, style);
       const showcase = el('manuscript-showcase');
@@ -971,6 +993,7 @@
         const sizeValue = el(ids.styleSizeValue);
         if (sizeValue) sizeValue.textContent = `${control.value}px`;
       });
+      listen(el(ids.alsoByFill), 'click', () => { fillAlsoBy(); });
       listen(el('manuscript-book-map'), 'click', event => {
         const button = event?.target?.closest?.('[data-book-map]');
         if (button && !button.disabled) bookMap(button.dataset.bookMap, button);

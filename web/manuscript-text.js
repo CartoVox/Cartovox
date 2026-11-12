@@ -81,7 +81,7 @@
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'a4', page_gutter: 'none', keep_lines: '2', chapter_numbers: true, opening: 'plain', scene_break: 'stars',
-    copyright: '', dedication: '', acknowledgements: '', about_author: '', contents_page: false,
+    copyright: '', dedication: '', acknowledgements: '', about_author: '', also_by: '', contents_page: false,
     copyright_notice: false, publication_date: '', language: 'auto', dramatis_personae: false, glossary: false,
     campaign: '',
     ...Design.defaults,
@@ -91,7 +91,10 @@
   const MATTER_PAGES = Object.freeze([
     ['copyright', '', 'front'], ['dedication', '', 'front'],
     ['acknowledgements', 'Acknowledgements', 'back'], ['about_author', 'About the author', 'back'],
+    ['also_by', 'Also by the author', 'back'],
   ]);
+  // The Also by page's heading when the book names its author (base.py ALSO_BY_HEADING).
+  const ALSO_BY_HEADING = 'Also by {author}';
   /* What a scene break prints as (world/manuscript/base.py SCENE_BREAK_MARKS);
      "space" is a blank line. */
   const SCENE_BREAK_MARKS = Object.freeze({
@@ -518,6 +521,37 @@
     return own ? `${notice}\n\n${own}` : notice;
   }
 
+  /* The titles an Also by page lists for `book`: the world's other books
+     by the same author (or with no author named), each series in reading
+     order -- a book after the one it follows -- and the rest as the
+     Library lists them. */
+  function alsoByTitles(books, book) {
+    const author = String(book?.style?.author || '').trim().toLowerCase();
+    const others = (books || []).filter(row => row && row.id !== book?.id && (!author
+      || [author, ''].includes(String(row.style?.author || '').trim().toLowerCase())));
+    const ids = new Set(others.map(row => row.id));
+    const followers = new Map();
+    for (const row of others) {
+      const before = ids.has(row.series_follows) ? row.series_follows : '';
+      if (!followers.has(before)) followers.set(before, []);
+      followers.get(before).push(row);
+    }
+    const titles = [];
+    const seen = new Set();
+    const walk = rows => {
+      for (const row of rows || []) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        titles.push(String(row.title || '').trim());
+        walk(followers.get(row.id));
+      }
+    };
+    walk(followers.get(''));
+    // A loop of books that follow one another still lists each once.
+    walk(others);
+    return titles.filter(Boolean);
+  }
+
   /* One matter page's text as it prints ("" leaves the page out). */
   function matterText(style, key, say = english) {
     return key === 'copyright' ? copyrightText(style, say) : String(style?.[key] || '').trim();
@@ -674,6 +708,7 @@
     bookParts,
     partLine,
     matterText,
+    alsoByTitles,
     longDate,
     BOOK_LANGUAGES,
     runningText,
@@ -692,6 +727,7 @@
     STYLE_DEFAULTS,
     SCENE_BREAK_MARKS,
     MATTER_PAGES,
+    ALSO_BY_HEADING,
     PAGE_SIZES,
     PAGE_MARGINS,
     PAGE_GUTTERS,
