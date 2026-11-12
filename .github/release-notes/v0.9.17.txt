@@ -4270,6 +4270,18 @@ This note grows as the work lands.
   matching "set by …" notes in Advanced.
 - A map's key view title ("Biomes · Key") and the name a new county map
   starts with are in your interface language.
+- The planet class card on Create reads fully in your interface language:
+  its stage names, why a stage is off, the "What this model does not do"
+  list and the lines that say which of your planet and geography won a
+  setting.
+- More of the app speaks your language: the Nations apply button and its
+  notes, the printable globe and hexcrawl summaries, Render Studio's
+  reference calibration lines, the sculpt review's technical details, the
+  county lens tips, the command palette's "Go to" coordinates, candidate
+  search history and summaries, undo and redo tips, the map density line and
+  the climate zones on the brief.
+- German and Polish text uses its own quotation marks („…“ and „…”), and
+  Spanish questions open with ¿.
 
 ## Known limits
 
