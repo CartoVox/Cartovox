@@ -509,6 +509,10 @@
         const period = Number(axis.precession_period_years) || 0;
         const climatic = Number(axis.climatic_period_years) || 0;
         const estimate = axis.physical_period_years;
+        // How far round its cone the axis has gone its own way: a planet
+        // turned over goes the other way round (axis.sense).
+        const phase = Number(axis.phase_deg) || 0;
+        const travelled = Number(axis.sense) < 0 ? (360 - phase) % 360 : phase;
         const legend = [...ORBIT_MARKS.map(mark =>
           `<li><span class="axis-diagram-key axis-diagram-${mark.key}"></span>${escapeHtml(t(mark.label))}</li>`),
         `<li><span class="axis-diagram-key axis-diagram-closest"></span>${escapeHtml(t('Closest approach'))}</li>`,
@@ -518,7 +522,7 @@
             <span data-i18n="Axis and orbit">Axis and orbit</span>
             <strong>${escapeHtml(period > 0
               ? t('Wobbles once every {years} years · {degrees}° round its cone in the year built', {
-                years: numberText(period), degrees: numberText(Math.round(Number(axis.phase_deg) || 0)) })
+                years: numberText(period), degrees: numberText(Math.round(travelled)) })
               : t('No wobble set: the axis holds still against the stars.'))}</strong>
             ${orbitDiagram(axis)}
             <ul class="axis-diagram-legend">${legend}</ul>
@@ -604,7 +608,9 @@
             return;
           }
           if (start === null) start = time;
-          const turn = 90 - Number(axis.phase_deg || 0) - (time - start) / WOBBLE_MS * 360;
+          // A planet turned over wobbles the other way round (axis.sense).
+          const sense = Number(axis.sense) < 0 ? -1 : 1;
+          const turn = 90 - Number(axis.phase_deg || 0) - sense * (time - start) / WOBBLE_MS * 360;
           const [x2, y2, x1, y1] = axisEnds(axis, turn);
           line.setAttribute('x1', round1(x1));
           line.setAttribute('y1', round1(y1));

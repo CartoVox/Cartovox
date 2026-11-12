@@ -36,7 +36,9 @@ from .orbit import (
     obliquity_range_deg,
     physical_precession_period_years,
     precessed_periapsis_phase_deg,
+    signed_climatic_period_years,
     simulated_obliquity_deg,
+    wobble_sense,
     solar_day_hours,
     spectral_class,
     spin_orbit_fields,
@@ -155,8 +157,10 @@ def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
         "apsidal_precession_period_years": round(apsidal, 3),
         "climatic_period_years": round(climatic_precession_period_years(wobble), 3),
         "simulated_year": round(wobble["precession_year"], 3),
-        # Degrees the axis has gone round its cone since year 0.
+        # Degrees the axis has gone round its cone since year 0, the way an
+        # upright planet's goes; -1 says this one goes the other way round.
         "phase_deg": round(axial_precession_deg(wobble), 3),
+        "sense": int(wobble_sense(wobble)),
         # The cone's half-angle is the tilt the seasons see.
         "cone_half_angle_deg": round(effective_obliquity(tilt), 3),
         "turned_over": is_turned_over(tilt),
@@ -326,10 +330,13 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         "precession_period_years": _number(source, "precession_period_years", 0.0),
         "apsidal_precession_period_years": _number(
             source, "apsidal_precession_period_years", 0.0),
-        "precession_year": _number(source, "precession_year", -1e12)}
+        "precession_year": _number(source, "precession_year", -1e12),
+        # A planet turned over wobbles the other way (world/orbit.py
+        # wobble_sense).
+        "axial_tilt_deg": _number(source, "axial_tilt_deg", 0.0, 180.0)}
     precession_year = wobble["precession_year"]
     # The closest approach walks round the seasons at the two turns' rates
-    # added: the axis's wobble and the orbit's own turn.
+    # together: the axis's wobble and the orbit's own turn.
     precession_years = climatic_precession_period_years(wobble)
     periapsis_phase = precessed_periapsis_phase_deg(wobble)
     solar_constant = _number(source, "solar_constant", 1e-6)
@@ -419,7 +426,8 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         luminosity_note = (
             "The luminosity agrees with a main-sequence star of this mass.")
     approach = closest_approach(periapsis_phase)
-    cycle = precession_cycle(periapsis_set, precession_years, precession_year)
+    cycle = precession_cycle(periapsis_set, signed_climatic_period_years(wobble),
+                             precession_year)
     warnings = _system_warnings(
         flux_ratio_to_earth, temperature_offset_c, eccentricity,
         periapsis_flux, apoapsis_flux, distance_au, star_mass,

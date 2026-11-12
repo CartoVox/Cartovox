@@ -104,6 +104,58 @@ def test_the_closest_approach_walks_at_the_climatic_rate_and_the_axis_at_its_own
     assert axial_precession_deg({**earth, "precession_year": 0.0}) == 0.0
 
 
+def test_a_turned_over_planet_wobbles_the_other_way():
+    # The bulge's torque goes as the cosine of the tilt: past 90 degrees
+    # the axis turns forwards with the orbit, not back against it.
+    upright = {"axial_tilt_deg": 82.0, "periapsis_phase_deg": 10.0,
+               "precession_period_years": 20_000.0, "precession_year": 5_000.0}
+    over = {**upright, "axial_tilt_deg": 98.0}
+    assert axial_precession_deg(upright) == pytest.approx(90.0)
+    assert axial_precession_deg(over) == pytest.approx(270.0)
+    # The closest approach walks earlier through the seasons, not later...
+    assert precessed_periapsis_phase_deg(upright) == pytest.approx(100.0)
+    assert precessed_periapsis_phase_deg(over) == pytest.approx(280.0)
+    # ... and the orbit's own turn, which goes forwards for both, takes the
+    # wobble away rather than adding to it.
+    turning = {"precession_period_years": 25_772.0, "apsidal_precession_period_years": 112_000.0}
+    assert climatic_precession_period_years({**turning, "axial_tilt_deg": 23.44}) == pytest.approx(
+        20_950, abs=10)
+    assert climatic_precession_period_years({**turning, "axial_tilt_deg": 156.56}) == pytest.approx(
+        1.0 / (1.0 / 25_772.0 - 1.0 / 112_000.0))
+    assert climatic_precession_period_years({"precession_period_years": 5.0, "axial_tilt_deg": 120.0,
+                                             "apsidal_precession_period_years": 5.0}) == 0.0
+
+
+def test_a_turned_over_planets_calendar_and_panel_follow_its_wobble():
+    over = {**EARTH, "axial_tilt_deg": 98.0, "orbital_eccentricity": 0.1,
+            "precession_period_years": 20_000.0}
+    cycle = cal.build_calendar(None, **over)["precession"]
+    assert cycle["degrees_per_year"] == pytest.approx(-360.0 / 20_000.0)
+    upright = cal.build_calendar(None, **{**over, "axial_tilt_deg": 82.0})["precession"]
+    # From midwinter the closest approach walks back into autumn first, a
+    # quarter of the cycle away; an upright planet's walks on into spring.
+    after, upright_after = (cycle["turning_points"][1], upright["turning_points"][1])
+    assert after["years_from_simulated_year"] == pytest.approx(5_000.0, abs=1.0)
+    assert upright_after["years_from_simulated_year"] == pytest.approx(5_000.0, abs=1.0)
+    assert (after["id"], upright_after["id"]) == ("autumn_equinox", "spring_equinox")
+    axis = describe({**over, "precession_year": 5_000.0})["axis"]
+    assert axis["sense"] == -1 and axis["phase_deg"] == pytest.approx(270.0)
+    assert describe(EARTH)["axis"]["sense"] == 1
+
+
+def test_a_turned_over_pole_reaches_its_next_star_the_other_way_round():
+    future = sky._pole_at(-90.0, 23.44)
+    epoch = sky.equatorial(future, math.radians(23.44))
+    stars = np.array([[0.0, 0.0, 1.0], epoch])
+    over = sky.celestial_pole(stars, np.array([2.0, 1.0]), {**_sky_axis(0.0), "sense": -1.0},
+                              lambda i: {"name": f"S{i}"})
+    assert over["next_north_star"]["name"] == "S1"
+    assert over["next_north_star"]["years_from_now"] <= 0.25 * 25_772
+    upright = sky.celestial_pole(stars, np.array([2.0, 1.0]), _sky_axis(0.0),
+                                 lambda i: {"name": f"S{i}"})
+    assert upright["next_north_star"]["years_from_now"] > 0.7 * 25_772
+
+
 def test_a_planet_like_earth_would_wobble_once_every_25772_years():
     assert physical_precession_period_years(EARTH) == pytest.approx(25_772, rel=0.002)
     # A slower spin has a smaller bulge and wobbles slower; no moon, slower

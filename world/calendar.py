@@ -42,8 +42,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .orbit import (climatic_precession_period_years, periapsis_solar_longitude_deg,
-                    precessed_periapsis_phase_deg)
+from .orbit import (periapsis_solar_longitude_deg, precessed_periapsis_phase_deg,
+                    signed_climatic_period_years)
 
 SCHEMA_VERSION = 1
 
@@ -195,29 +195,34 @@ def precession_cycle(periapsis_phase_deg: float, period_years: float,
     """How the seasons shift over the precession cycle, or None without one.
 
     The closest approach walks later through the seasons by a full turn
-    every ``period_years``. For each turning point of the year this says how
-    many years after the simulated one the closest approach reaches it, so
-    "in N years the closest approach falls at northern midwinter" is a read,
-    not a sum.
+    every ``period_years``; a negative period walks it earlier, as a planet
+    turned over whose wobble outruns its orbit's turn does
+    (world/orbit.py ``climatic_precession_rate_per_year``). For each turning
+    point of the year this says how many years after the simulated one the
+    closest approach reaches it, so "in N years the closest approach falls
+    at northern midwinter" is a read, not a sum.
     """
-    period = float(period_years)
+    signed_period = float(period_years)
+    period = abs(signed_period)
     if period <= 0.0:
         return None
-    now = precessed_periapsis_phase_deg({
-        "periapsis_phase_deg": periapsis_phase_deg,
-        "precession_period_years": period, "precession_year": year})
+    later = signed_period > 0.0
+    now = periapsis_phase_deg if not year else (
+        float(periapsis_phase_deg)
+        + math.copysign(360.0 * float(year) / period, signed_period)) % 360.0
     longitude = periapsis_solar_longitude_deg(now)
     ahead = []
     for key, target, label in _TURNING_POINTS:
-        years = ((target - longitude) % 360.0) / 360.0 * period
+        gap = (target - longitude) if later else (longitude - target)
+        years = (gap % 360.0) / 360.0 * period
         ahead.append({"id": key, "label": label,
                       "years_from_simulated_year": round(years, 1)})
     ahead.sort(key=lambda row: row["years_from_simulated_year"])
     return {
         "period_years": round(period, 3),
         "simulated_year": round(float(year), 3),
-        "periapsis_phase_deg": round(now, 3),
-        "degrees_per_year": round(360.0 / period, 6),
+        "periapsis_phase_deg": round(float(now), 3),
+        "degrees_per_year": round(math.copysign(360.0 / period, signed_period), 6),
         "turning_points": ahead,
     }
 
@@ -256,6 +261,8 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
         name: float(setting(name, 0.0))
         for name in ("periapsis_phase_deg", "precession_period_years",
                      "precession_year", "apsidal_precession_period_years")}
+    # A planet turned over wobbles the other way (world/orbit.py wobble_sense).
+    precession["axial_tilt_deg"] = float(setting("axial_tilt_deg", 23.4))
     periapsis = precessed_periapsis_phase_deg(precession)
     tilt = float(setting("axial_tilt_deg", 23.4))
 
@@ -286,7 +293,7 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
         "seasons": seasons,
     }
     cycle = precession_cycle(precession["periapsis_phase_deg"],
-                             climatic_precession_period_years(precession),
+                             signed_climatic_period_years(precession),
                              precession["precession_year"])
     if cycle is not None:
         calendar["precession"] = cycle

@@ -90,23 +90,56 @@ def _period(value) -> float:
     return value if value > 0.0 and np.isfinite(value) else 0.0
 
 
-def climatic_precession_period_years(source) -> float:
-    """Years for the closest approach to come once round the seasons.
+def wobble_sense(source) -> float:
+    """+1 where the axis wobbles against the orbit, -1 where it wobbles with it.
+
+    The star's pull on the equatorial bulge turns the spin axis round the
+    orbit's normal at a rate that goes as the cosine of the tilt: backwards
+    against the orbit for a tilt under 90 degrees (Earth's equinoxes slip
+    back), forwards with it for a planet turned over, whose cosine is
+    negative. The period is the same either way.
+    """
+    source = _source(source)
+    return -1.0 if is_turned_over(getattr(source, "axial_tilt_deg", 0.0)) else 1.0
+
+
+def climatic_precession_rate_per_year(source) -> float:
+    """Turns a year the closest approach makes through the seasons; signed.
 
     Two turns add: the spin axis's own wobble round its cone
     (``precession_period_years``), which carries the seasons round the
     orbit, and the orbit's own slow turn against the stars
     (``apsidal_precession_period_years``), which carries the closest
-    approach the other way to meet them. Their rates add: Earth's 25,772
-    and about 112,000 years make the 21,000-year cycle of the climate's
-    precession. 0 when neither turns.
+    approach forwards. Under 90 degrees the wobble slips the seasons back
+    to meet the closest approach and the rates add (Earth's 25,772 and about
+    112,000 years make its 21,000-year cycle); a planet turned over wobbles
+    forwards (``wobble_sense``), so its wobble takes the orbit's turn away.
+    Positive walks the closest approach later through the seasons.
     """
     source = _source(source)
-    rate = sum(1.0 / period for period in (
-        _period(getattr(source, "precession_period_years", None)),
-        _period(getattr(source, "apsidal_precession_period_years", None)))
-        if period)
+    axial = _period(getattr(source, "precession_period_years", None))
+    apsidal = _period(getattr(source, "apsidal_precession_period_years", None))
+    rate = 0.0
+    if axial:
+        rate += wobble_sense(source) / axial
+    if apsidal:
+        rate += 1.0 / apsidal
+    return rate
+
+
+def climatic_precession_period_years(source) -> float:
+    """Years for the closest approach to come once round the seasons, either
+    way round (``climatic_precession_rate_per_year``); 0 when nothing turns
+    or the two turns cancel."""
+    rate = abs(climatic_precession_rate_per_year(source))
     return 1.0 / rate if rate > 0.0 else 0.0
+
+
+def signed_climatic_period_years(source) -> float:
+    """``climatic_precession_period_years``, negative where the closest
+    approach walks earlier through the seasons."""
+    rate = climatic_precession_rate_per_year(source)
+    return float(np.copysign(1.0 / abs(rate), rate)) if rate else 0.0
 
 
 def axial_precession_deg(source) -> float:
@@ -114,14 +147,16 @@ def axial_precession_deg(source) -> float:
 
     The axis keeps its tilt and turns about the orbit's normal, once every
     ``precession_period_years``; ``precession_year`` is the year of the
-    cycle the build simulates. 0 at year 0 and without a wobble.
+    cycle the build simulates. Measured the way an upright planet's axis
+    goes, against the orbit: a planet turned over goes the other way round
+    (``wobble_sense``). 0 at year 0 and without a wobble.
     """
     source = _source(source)
     period = _period(getattr(source, "precession_period_years", None))
     year = float(getattr(source, "precession_year", None) or 0.0)
     if not period or year == 0.0:
         return 0.0
-    return (360.0 * year / period) % 360.0
+    return (wobble_sense(source) * 360.0 * year / period) % 360.0
 
 
 def precessed_periapsis_phase_deg(source) -> float:
@@ -129,19 +164,23 @@ def precessed_periapsis_phase_deg(source) -> float:
 
     ``periapsis_phase_deg`` is where the closest approach falls in year 0.
     Precession turns the spin axis (and with it the seasons) against the
-    orbit, and the orbit may turn too, so the closest approach walks later
-    through the seasons by a full turn every climatic period
-    (``climatic_precession_period_years``); ``precession_year`` is the year
-    of that cycle the build simulates. One year's climate depends on the
-    precession only through this phase. No turn at all is no precession.
+    orbit, and the orbit may turn too, so the closest approach walks through
+    the seasons at ``climatic_precession_rate_per_year``: later for an
+    upright planet, and for a planet turned over later or earlier as its
+    two turns decide. ``precession_year`` is the year of that cycle the build
+    simulates. One year's climate depends on the precession only through
+    this phase. No turn at all is no precession.
     """
     source = _source(source)
     phase = float(getattr(source, "periapsis_phase_deg", None) or 0.0)
-    period = climatic_precession_period_years(source)
+    rate = climatic_precession_rate_per_year(source)
     year = float(getattr(source, "precession_year", None) or 0.0)
-    if period <= 0.0 or year == 0.0:
+    if rate == 0.0 or year == 0.0:
         return phase
-    return (phase + 360.0 * year / period) % 360.0
+    # Divided by the period, as an upright planet's walk always was, so its
+    # phase is the very same number; the sign says which way it walks.
+    period = 1.0 / abs(rate)
+    return (phase + float(np.copysign(360.0 * year / period, rate))) % 360.0
 
 
 def _exomoon(source) -> bool:
@@ -548,6 +587,8 @@ def deep_time_orbit_terms(source) -> Dict[str, object]:
     eccentricity = float(getattr(source, "orbital_eccentricity", None) or 0.0)
     if eccentricity > 0.0:
         out["eccentricity_mean"] = min(eccentricity, 0.92)
+    # Its length only: a step of millions of years samples the cycle far
+    # too sparsely for its direction to show.
     climatic = climatic_precession_period_years(source)
     if climatic:
         out["precession_period_myr"] = climatic / 1.0e6

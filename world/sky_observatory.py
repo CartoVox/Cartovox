@@ -333,7 +333,7 @@ def axis_of(world_dir, cfg):
     changes. ``cfg`` is ``_saved_sky``'s, whose tilt is the one the climate
     simulated; the wobble is read from the saved settings.
     """
-    from .orbit import axial_precession_deg, effective_obliquity
+    from .orbit import axial_precession_deg, effective_obliquity, wobble_sense
     try:
         saved = json.loads((Path(world_dir) / 'world_config.json').read_text(encoding='utf-8'))
         authored, _ = load_saved_config(saved)
@@ -344,6 +344,8 @@ def axis_of(world_dir, cfg):
     mean = cfg.axial_tilt_deg if is_exomoon(authored) else authored.axial_tilt_deg
     return dict(precession_deg=axial_precession_deg(authored),
                 period_years=float(authored.precession_period_years or 0.0),
+                # A planet turned over wobbles the other way round its cone.
+                sense=wobble_sense(authored),
                 epoch_tilt_deg=effective_obliquity(mean),
                 tilt_deg=effective_obliquity(cfg.axial_tilt_deg))
 
@@ -409,7 +411,8 @@ def celestial_pole(stars, magnitudes, axis, named):
     period = axis['period_years']
     if period > 0.0 and fixed.size:
         steps = np.arange(1, POLE_SEARCH_STEPS + 1)
-        turns = np.radians(psi + 360.0 * steps / POLE_SEARCH_STEPS)
+        # The pole goes on round the way this planet wobbles.
+        turns = np.radians(psi + axis.get('sense', 1.0) * 360.0 * steps / POLE_SEARCH_STEPS)
         poles = np.stack([math.sin(math.radians(tilt)) * np.sin(turns),
                           math.sin(math.radians(tilt)) * np.cos(turns),
                           np.full(turns.shape, math.cos(math.radians(tilt)))], -1)
