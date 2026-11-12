@@ -355,3 +355,24 @@ out({farming:veg.farmingFor(mine.header),townSpread:Math.max(...town)-Math.min(.
     assert result['tracks'] == len(result['sites']) + 1 and result['crossing'] == 0, result
     # A farming village of the same size has no workings.
     assert result['farmWorks'] is None, result
+
+
+def test_a_walled_mining_towns_tracks_go_round_to_its_gates():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const upland=await import('./web/cartovox-city-upland.js');
+const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:67,settlement:{name:'Emberfold',population:3500,temple:true,plaza:true,walls:true,
+ goods:['sulphur','obsidian'],temperature:15,elevation:700,roadBearings:[200,300]}},
+ intent:{terrainEdits:[{op:'raise',centre:[1500,-1200],radius:2200,amount_m:900,falloff:'smooth'}]}});
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const foot=g.header.plan.footprint,roads=veg.fieldRoads(g.header,id=>doc.decodeChunk(g.chunks.get(id)));
+const works=upland.mineWorkings(g.header,field,foot,roads);
+const inside=p=>foot.some(r=>veg.pointInRing(p[0],p[1],r));
+const crossing=works.tracks.filter(line=>line.some((p,i)=>i&&[.25,.5,.75].some(t=>inside([line[i-1][0]+(p[0]-line[i-1][0])*t,line[i-1][1]+(p[1]-line[i-1][1])*t])))).length;
+const onRoad=p=>Math.min(...roads.map(l=>l.slice(1).reduce((m,q,i)=>{const a=l[i],dx=q[0]-a[0],dy=q[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.min(m,Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy));},Infinity)));
+out({tracks:works.tracks.length,crossing,ends:works.tracks.map(l=>onRoad(l.at(-1)))});
+""", timeout=300)
+    # A walled mining town's tracks ran to the foot of its wall, or across the town to a
+    # road on its far side: they go round outside the wall to a road out of a gate now.
+    assert result['tracks'] >= 2 and result['crossing'] == 0, result
+    assert all(d < 1 for d in result['ends']), result

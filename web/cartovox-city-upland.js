@@ -230,7 +230,10 @@ export function mineWorkings(header,field,footprint,roads=[]){
   }
  }
  const target=yardAt?[yardAt.c[0]+yardAt.o[0]*11,yardAt.c[1]+yardAt.o[1]*11]:null;
- const allSegs=[...edge,...roadSegs];
+ // A walled town is reached through its gates, where its roads go out: a track run to the
+ // foot of its wall led nowhere.
+ const walled=(header.plan?.walls||[]).length>0&&roadSegs.length>0;
+ const allSegs=walled?roadSegs:[...edge,...roadSegs];
  const sites=[],tracks=[];
  for(const c of chosen){
   if(yardAt&&Math.hypot(c.x-yardAt.c[0],c.y-yardAt.c[1])<60)continue;
@@ -253,9 +256,12 @@ export function mineWorkings(header,field,footprint,roads=[]){
   const near=nearestOn(allSegs,c.x,c.y);
   const crosses=q=>{const L=Math.hypot(q[0]-p[0],q[1]-p[1]);for(let t=10;t<L-10;t+=10)if(inside(p[0]+(q[0]-p[0])*t/L,p[1]+(q[1]-p[1])*t/L))return true;return false;};
   const to=target&&Math.hypot(target[0]-p[0],target[1]-p[1])<1.8*near.d+60&&!crosses(target)?target:near.at;
-  tracks.push(trackLine(field,p,to));
+  tracks.push(crosses(to)?roundTown(rings,p,to,field):trackLine(field,p,to));
  }
- if(yardAt)tracks.push([[yardAt.c[0]-yardAt.o[0]*11,yardAt.c[1]-yardAt.o[1]*11],yardAt.gate]);
+ if(yardAt){
+  const back=[yardAt.c[0]-yardAt.o[0]*11,yardAt.c[1]-yardAt.o[1]*11];
+  tracks.push([back,walled?nearestOn(allSegs,back[0],back[1]).at:yardAt.gate]);
+ }
  if(!sites.length&&!yard)return null;
  let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
  const grow=pts=>{for(const q of pts){bx0=Math.min(bx0,q[0]);by0=Math.min(by0,q[1]);bx1=Math.max(bx1,q[0]);by1=Math.max(by1,q[1]);}};
@@ -264,6 +270,19 @@ export function mineWorkings(header,field,footprint,roads=[]){
  for(const m of mills){grow(m.ring);if(m.slag)grow(m.slag);}
  tracks.forEach(grow);
  return {sites,yard,mills,tracks,box:[bx0-10,by0-10,bx1+10,by1+10]};
+}
+
+/* A track from p to q that would cross the town goes round it instead, a little way out
+   from its edge (`rings`, the town's outline): along the shorter way round its outline. */
+function roundTown(rings,p,q,field){
+ const near=(ring,x)=>{let best=0,d=Infinity;ring.forEach((v,k)=>{const e=Math.hypot(v[0]-x[0],v[1]-x[1]);if(e<d){d=e;best=k;}});return {k:best,d};};
+ const ring=rings.reduce((a,b)=>near(b,p).d<near(a,p).d?b:a);
+ let cx=0,cy=0;for(const v of ring){cx+=v[0]/ring.length;cy+=v[1]/ring.length;}
+ const out=k=>{const v=ring[k],l=Math.hypot(v[0]-cx,v[1]-cy)||1;return [v[0]+(v[0]-cx)/l*20,v[1]+(v[1]-cy)/l*20];};
+ const a=near(ring,p).k,b=near(ring,q).k,n=ring.length;
+ const forward=(b-a+n)%n,step=forward<=n-forward?1:-1,count=Math.min(forward,n-forward),path=[];
+ for(let i=0;i<=count;i++)path.push(out((a+step*i+n)%n));
+ return [...trackLine(field,p,path[0]),...path.slice(1),q];
 }
 
 /* A track from a working at p to q: straight where the climb is gentle, else zig-zagging
