@@ -116,9 +116,10 @@ def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atl
     before = hashlib.sha256(archive.read_bytes()).hexdigest()
     atlas_page.open_fixture_world()
     atlas_page.open_world_tool('#btn-climate-lab')
-    expect(page.locator('#climate-lab-season-readout')).to_contain_text('midwinter')
+    # A season's name leads the readout with a capital (34495993e).
+    expect(page.locator('#climate-lab-season-readout')).to_contain_text('Midwinter')
     page.get_by_label('Season', exact=True).fill('2')
-    expect(page.locator('#climate-lab-season-readout')).to_contain_text('midsummer')
+    expect(page.locator('#climate-lab-season-readout')).to_contain_text('Midsummer')
     expect(page.locator('#climate-lab-season-readout')).to_be_visible()
     page.get_by_label('Seasonal climate layer', exact=True).select_option('pressure')
     # Pressure is a signed anomaly read in hPa (v0.9.8 unit fix), not 'rel'.
