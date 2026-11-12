@@ -28,8 +28,12 @@ tongue: "Kelmar Ford", "Saltmere Light".
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import math
 import os
+import threading
+from collections import OrderedDict
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
 import numpy as np
@@ -548,6 +552,36 @@ def _hoards(world_dir: str, features: Sequence[Mapping[str, Any]]) -> List[Dict[
     return sites
 
 
+#: The road sites of the last few overlays, by the saved cells, the roads and
+#: the towns they were found from: every lore-map read walked every road
+#: again (a third of the overlay's time at Quick) for the same answer.
+_ROAD_SITES: "OrderedDict[tuple, List[Dict[str, Any]]]" = OrderedDict()
+_ROAD_SITES_LOCK = threading.Lock()
+
+
+def _kept_road_sites(world_dir: str, routes: Sequence[Mapping[str, Any]], saved: Mapping[str, Any],
+                     towns: _Towns) -> List[Dict[str, Any]]:
+    from .terrain_profile import _stamp
+    roads = hashlib.blake2b(digest_size=20)
+    for route in routes:
+        if route.get("category") == "roads":
+            roads.update(repr(route.get("segments") or []).encode())
+            roads.update(b"\0")
+    key = (_stamp(world_dir), tuple(saved["shape"]), float(saved["radius_km"]), roads.hexdigest(),
+           tuple(towns.names), towns.xyz.tobytes())
+    with _ROAD_SITES_LOCK:
+        kept = _ROAD_SITES.get(key)
+        if kept is not None:
+            _ROAD_SITES.move_to_end(key)
+            return copy.deepcopy(kept)
+    sites = _road_sites(routes, saved["fields"], saved["shape"], saved["radius_km"], towns)
+    with _ROAD_SITES_LOCK:
+        _ROAD_SITES[key] = copy.deepcopy(sites)
+        while len(_ROAD_SITES) > 4:
+            _ROAD_SITES.popitem(last=False)
+    return sites
+
+
 def route_sites(world_dir: str, features: Sequence[Mapping[str, Any]],
                 routes: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """Every proposed site, at most ``LIMITS`` of each kind."""
@@ -558,7 +592,7 @@ def route_sites(world_dir: str, features: Sequence[Mapping[str, Any]],
     except (OSError, ValueError):
         return []
     towns = _Towns(list(features) + _summary_towns(world_dir), saved["radius_km"])
-    sites = _road_sites(routes, saved["fields"], saved["shape"], saved["radius_km"], towns)
+    sites = _kept_road_sites(world_dir, routes, saved, towns)
     sites += _lighthouses(features, saved["fields"], saved["shape"])
     sites += _pass_towers(features)
     sites += _mines(world_dir)
