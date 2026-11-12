@@ -1178,7 +1178,10 @@
         throw Error(error.error || t('Download failed'));
       }
       const blob = await response.blob();
-      if (kind === 'image' && typeof navigator !== 'undefined' && navigator.canShare && typeof File !== 'undefined') {
+      // The installed app saves through its own save dialog (or the folder
+      // chosen in Settings), never a share sheet.
+      if (kind === 'image' && !globalThis.pywebview?.api
+          && typeof navigator !== 'undefined' && navigator.canShare && typeof File !== 'undefined') {
         const file = new File([blob], filename, { type: 'image/png' });
         if (navigator.canShare({ files: [file] })) {
           try { await navigator.share({ files: [file], title: card.name }); return; }

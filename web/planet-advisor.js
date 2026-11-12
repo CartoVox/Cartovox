@@ -261,7 +261,7 @@
           <button type="button" class="advisor-link" data-advisor="tectonics" data-tip="Which tectonic constraints this world met, in the Tectonics audit." data-i18n="Plate audit">Plate audit</button>
           <button type="button" class="advisor-link" data-advisor="climate" data-tip="Click a cell and have its climate explained cause by cause." data-i18n="Explain a climate">Explain a climate</button>
           <button type="button" class="advisor-link" data-advisor="erosion" data-tip="What erosion moved, in the Erosion Lab." data-i18n="Erosion">Erosion</button>
-          ${world.id ? `<a class="advisor-link" href="/api/worlds/${encodeURIComponent(world.id)}/health" target="_blank" rel="noopener" data-tip="The full health report as JSON." data-i18n="Full report">Full report</a>` : ''}
+          ${world.id ? `<a class="advisor-link" href="/api/worlds/${encodeURIComponent(world.id)}/health" download="health report.json" data-tip="The full health report as JSON." data-i18n="Full report">Full report</a>` : ''}
         </section>`;
     }
 

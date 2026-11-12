@@ -773,13 +773,14 @@ function renderRegionalProjectLedger(project) {
     return;
   }
   // A capital or seat on a fresh refinement has a city plan drawn on its
-  // refined site; the link opens it.
+  // refined site; the link saves it. A new tab could not show it in the
+  // installed app: its page lives only in the app's own window.
   const refinement = freshRefinement(project);
   const plans = new Map((refinement?.city_plans || []).map(plan => [plan.key, plan]));
   el.inherited.innerHTML = project.inherited_features?.length
     ? project.inherited_features.map(feature => {
       const plan = plans.get(feature.id);
-      const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(t('The plan of {name} on its refined site: {why}', { name: plan.name, why: plan.why }))}" data-i18n="City plan">City plan</a>` : '';
+      const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" download="${escapeHtml(`${plan.name} plan.png`)}" title="${escapeHtml(t('The plan of {name} on its refined site: {why}', { name: plan.name, why: plan.why }))}" data-i18n="City plan">City plan</a>` : '';
       const sceneAction = globalThis.AtlasPlaceActions?.rowHtml(feature, {
         worldId:state.activeWorldId, omit:['inspect','journey-from','journey-to','write','plan','city']}) || '';
       return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ` · ${escapeHtml(t('on its refined site'))}` : ''}</span></button>${link}${townPlanLink(project, feature)}${sceneAction}</div>`;
