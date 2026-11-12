@@ -160,7 +160,10 @@
           renderReaderPacket: () => services.readerPacketDomain.render(),
           renderNarrativeImpact: () => { services.narrativeImpactDomain.reset(); services.narrativeImpactDomain.render(); },
           primeGazetteer: () => services.gazetteerDomain.prime(),
-          decoratePage: (host, view) => services.gazetteerDomain.decoratePage(host, view),
+          decoratePage: (host, view) => {
+            services.codexContentDomain.syncAnswerActions(host);
+            services.gazetteerDomain.decoratePage(host, view);
+          },
           resolveGazetteer: title => services.gazetteerDomain.resolveName(title),
           openGazetteer: id => services.gazetteerDomain.show(id),
           openImportedPage: (batch, page) => services.loreImportDomain.openMappedNote(batch, page),

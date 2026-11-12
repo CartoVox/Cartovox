@@ -24,6 +24,7 @@
           pauseMapDrawing: () => services.mapDetailDomain.pause(),
           announceInteraction: actions.announceInteraction,
           followJob: () => actions.restoreGenerationState(),
+          answersRead: () => services.codexContentDomain.syncAnswerActions(),
           refreshAtlasLabels: () => services.atlasPlateBrowserDomain.refreshLabels({ background: true }),
           openExternal: actions.openAppFile,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),

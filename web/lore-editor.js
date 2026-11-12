@@ -23,6 +23,9 @@
     const announceInteraction = context.announceInteraction || (() => {});
     /* The job dock shows a rebuild's progress; the editor only starts it. */
     const followJob = context.followJob || (() => {});
+    /* The Compendium's answer actions wait for the saved answers; told
+       here once they are read. */
+    const answersRead = context.answersRead || (() => {});
     const openExternal = context.openExternal || (() => {});
     const schedule = context.setTimeout
       || ((callback, delay) => globalThis.setTimeout(callback, delay));
@@ -132,6 +135,7 @@ async function loadLoreOverrides() {
     if (!Helpers.adoptLoreOverrides(state, worldId,
       { overrides: data.overrides || emptyOverrides(), revision: data.revision })) return;
     resetHistory();
+    answersRead();
     if (status && status.dataset.unreadable) {
       status.textContent = ''; status.style.color = ''; delete status.dataset.unreadable;
     }
@@ -849,11 +853,23 @@ async function saveLoreOverrides(label = '', { record = true, control = null } =
 /* A note is a durable operation, not a click on another editor's button.
    Keep the candidate out of shared state until the server acknowledges it;
    refreshing the Compendium here would destroy the inline draft and its status. */
-async function saveNote(slug, text) {
+async function saveNote(slug, text, { replaces } = {}) {
   const worldId = state.activeWorldId;
   if (!worldId || !String(slug || '').trim()) {
     return { ok: false, error: t('Open a world and give the note a title first.') };
   }
+  // `replaces` is the saved text an answer form opened on ('' for none).
+  // The note is written only over that text: over the saved copy held
+  // here and, after a 409, over the server's own. A form opened on the
+  // blank template before an answer arrived, or while another window
+  // answered, would otherwise erase that answer.
+  const guarded = replaces !== undefined;
+  const check = doc => {
+    const now = doc?.notes?.[slug];
+    if (guarded && (typeof now === 'string' ? now : '') !== replaces) {
+      throw new Error(t('An answer to this question was saved after this one opened. Copy your draft, then open the question again to read it.'));
+    }
+  };
   // Snapshot after earlier answers are acknowledged, so two open cards
   // cannot each replace the other's newly saved note with older state.
   while (pendingNoteSave) await pendingNoteSave;
@@ -866,7 +882,13 @@ async function saveNote(slug, text) {
     // A note is one entry, so a save another window made first is no
     // conflict: the note goes on top of what is saved now.
     const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
-    const withNote = doc => ({ ...doc, notes: { ...(doc.notes || {}), [slug]: text } });
+    if (guarded && !held) {
+      return { ok: false, error: t('The saved answers are still being read. Try again in a moment.') };
+    }
+    const withNote = doc => {
+      check(doc);
+      return { ...doc, notes: { ...(doc.notes || {}), [slug]: text } };
+    };
     const overrides = withNote(clone(held ? held.overrides : (state.loreOverrides || emptyOverrides())));
     const result = await Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, overrides,
       withNote, held?.overrides);

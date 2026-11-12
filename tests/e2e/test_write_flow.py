@@ -99,7 +99,10 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
     open_compendium_section(page, 'questions')
-    page.locator('a[href^="#atlas-question-edit-"]').first.click()
+    # The answer action waits for the saved answers before it opens anything.
+    answer_action = page.locator('a[href^="#atlas-question-edit-"]').first
+    expect(answer_action).to_have_text("Write answer")
+    answer_action.click()
     form = page.locator(".author-answer")
     draft = "The pilgrims elect the keepers of the old well."
     form.locator("textarea").fill(draft)
@@ -130,7 +133,10 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     atlas_page.reload()
     atlas_page.open_workspace("write", "dossier")
     open_compendium_section(page, 'questions')
-    page.locator('a[href^="#atlas-question-edit-"]').first.click()
+    # After the reload the answered question says so and opens on its answer,
+    # never on the blank template an author could save over it.
+    expect(answer_action).to_have_text("Edit answer")
+    answer_action.click()
     expect(page.locator(".author-answer textarea")).to_have_value(draft)
     open_compendium_section(page, 'notes')
     page.locator('#dossier-content h1').filter(

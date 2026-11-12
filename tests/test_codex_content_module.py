@@ -304,7 +304,7 @@ def test_inline_answer_awaits_save_keeps_failed_draft_and_can_retry():
       return (async () => {
         const input = {value:'The water wardens answer to the pilgrims.'};
         const status = {textContent:''};
-        const form = {dataset:{}, setAttribute(){}, removeAttribute(){},
+        const form = {dataset:{answerBase:''}, setAttribute(){}, removeAttribute(){},
           querySelector:s => s === '[data-author-answer-text]' ? input : status,
           querySelectorAll:()=>[]};
         let answered = false, finish, calls = 0;
@@ -330,6 +330,81 @@ def test_inline_answer_awaits_save_keeps_failed_draft_and_can_retry():
     assert "Disk write failed" in result["failed"]["message"]
     assert result["failed"]["text"] == "The water wardens answer to the pilgrims."
     assert result["answered"] is True and result["saved"].startswith("Saved with the world")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_answered_question_waits_for_its_saved_answer_then_opens_on_it():
+    """After a reload the saved answers arrive after the page: until then
+    the action waits and opens nothing, then says Edit answer and opens the
+    saved text, and its save names that text as the one it replaces."""
+    result = _run("""
+      return (async () => {
+        const question = {id:'water', question:'Who keeps the well?',
+          override_target:{note_slug:'q-water'}};
+        const state = {activeWorldId:'one', activeWorldData:{lore:{author_questions:[question]}}};
+        const textarea = {value:'', focus(){}, setSelectionRange(){}};
+        const status = {textContent:''};
+        const made = [];
+        const link = {attrs:{href:'#atlas-question-edit-water'}, textContent:'',
+          getAttribute(name){ return this.attrs[name]; },
+          setAttribute(name, value){ this.attrs[name] = value; },
+          removeAttribute(name){ delete this.attrs[name]; },
+          closest:selector => selector === '.author-question-actions' ? actions : card};
+        const card = {classes:new Set(), form:null,
+          querySelector:() => card.form,
+          classList:{toggle(name, on){ on ? card.classes.add(name) : card.classes.delete(name); },
+                     add(name){ card.classes.add(name); }}};
+        const actions = {closest:() => card,
+          insertAdjacentElement(_where, element){ card.form = element; element.isConnected = true; }};
+        const host = {querySelectorAll:() => [link]};
+        const document = {querySelector:() => link, getElementById:() => host,
+          createElement:() => {
+            const form = {dataset:{}, isConnected:false, set innerHTML(_v){},
+              setAttribute(){}, removeAttribute(){}, scrollIntoView(){},
+              querySelector:s => s === '[data-author-answer-text]' ? textarea : status,
+              querySelectorAll:() => [],
+              remove(){ card.form = null; form.isConnected = false; }};
+            made.push(form);
+            return form;
+          }};
+        const saves = [];
+        const controller = content.create({document, state, requestAnimationFrame:() => {},
+          saveNote:async (slug, text, options) => { saves.push([slug, text, options]); return {ok:true}; }});
+        const page = controller.questions(state.activeWorldData.lore);
+        controller.syncAnswerActions();
+        const waiting = {label:link.textContent, disabled:link.attrs['aria-disabled'] || null,
+          waitingInPage:page.includes('Reading saved answers')};
+        controller.openQuestionEditor('water');
+        const formsWhileWaiting = made.length;
+        state.loreSaved = {world:'one', revision:'r1',
+          overrides:{notes:{'q-water':'The wardens keep the well.'}}};
+        controller.syncAnswerActions();
+        const loaded = {label:link.textContent, disabled:link.attrs['aria-disabled'] || null,
+          answered:card.classes.has('is-answered'),
+          inPage:controller.questions(state.activeWorldData.lore).includes('Edit answer')};
+        controller.openQuestionEditor('water');
+        const opened = {text:textarea.value, base:made[0]?.dataset.answerBase};
+        // A redraw of the page drops the open form; the next sync puts it back.
+        card.form = null; made[0].isConnected = false;
+        controller.syncAnswerActions();
+        const kept = card.form === made[0];
+        textarea.value = 'The pilgrims elect the wardens.';
+        await controller.handleInlineAnswer('save', 'water');
+        return {waiting, formsWhileWaiting, loaded, opened, kept, saves,
+          base:made[0].dataset.answerBase};
+      })();
+    """)
+    assert result["waiting"] == {"label": "Reading saved answers…", "disabled": "true",
+                                 "waitingInPage": True}
+    assert result["formsWhileWaiting"] == 0
+    assert result["loaded"] == {"label": "Edit answer", "disabled": None, "answered": True,
+                                "inPage": True}
+    assert result["opened"] == {"text": "The wardens keep the well.",
+                                "base": "The wardens keep the well."}
+    assert result["kept"] is True
+    assert result["saves"] == [["q-water", "The pilgrims elect the wardens.",
+                                {"replaces": "The wardens keep the well."}]]
+    assert result["base"] == "The pilgrims elect the wardens."
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

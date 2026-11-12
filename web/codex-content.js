@@ -51,6 +51,9 @@
     // the batch button is the one control this module can find itself.
     const namingRegion = () => doc.getElementById?.('dossier-content') || null;
     let initialized = false;
+    // Inline answer forms still open, by question id, so a redraw of the
+    // page can put them back (syncAnswerActions).
+    const openAnswerForms = new Map();
 
 // Markdown Generator Helpers for Views
 // --------------------------------------------------------------------------
@@ -321,17 +324,51 @@ function previewQuestions(questions, lore, limit = 3) {
   return chosen;
 }
 
+/* The note a question's answer is saved under. */
+function answerSlug(question) {
+  return question.override_target?.note_slug || String(question.id || 'author-question');
+}
+
+/* The open world's saved answers, by note slug, or null while they are
+   still being read: until then nobody can tell a new question from an
+   answered one, and a form opened on the blank template could be saved
+   over the answer that was about to arrive. */
+function savedAnswers() {
+  const saved = state.loreSaved;
+  if (!state.activeWorldId || saved?.world !== state.activeWorldId) return null;
+  return saved.overrides?.notes || {};
+}
+
+function savedAnswer(answers, question) {
+  const text = answers?.[answerSlug(question)];
+  return typeof text === 'string' ? text : '';
+}
+
+/* What the card's answer action says: wait, edit the saved answer, or
+   write the first one. */
+function answerState(question) {
+  const answers = savedAnswers();
+  if (!answers) return 'waiting';
+  return savedAnswer(answers, question).trim() ? 'answered' : 'open';
+}
+
+function answerActionLabel(stateName) {
+  if (stateName === 'waiting') return uiText('Reading saved answers…');
+  return stateName === 'answered' ? uiText('Edit answer') : uiText('Write answer');
+}
+
 function authorQuestionCard(question, options = {}) {
   const evidence = (question.measured_evidence || []).filter(item =>
     item && typeof item === 'object' && item.value);
   const context = (question.modelled_context || []).filter(item => item && item.value);
   const canMap = Number.isFinite(Number(question.map_focus?.lat))
     && Number.isFinite(Number(question.map_focus?.lon));
+  const answer = answerState(question);
   const actions = [
     canMap ? authorQuestionActionLink('map', question.id, uiText('Show on map')) : '',
-    authorQuestionActionLink('edit', question.id, uiText('Write answer')),
+    authorQuestionActionLink('edit', question.id, answerActionLabel(answer)),
   ].filter(Boolean).join('');
-  return `<div class="author-question-card${options.compact ? ' is-compact' : ''}">
+  return `<div class="author-question-card${options.compact ? ' is-compact' : ''}${answer === 'answered' ? ' is-answered' : ''}">
 <h3>${escapeHtml(question.question || uiText('What remains undecided?'))}</h3>
 ${question.why_now ? `<p>${escapeHtml(question.why_now)}</p>` : ''}
 ${!options.compact && evidence.length ? `<div class="author-question-evidence">${evidence.map(item =>
@@ -398,15 +435,48 @@ function inlineAnswerHost(question) {
   return { actions, card: actions?.closest?.('.author-question-card') };
 }
 
+/* Bring every answer action on the page up to date with what is known of
+   the saved answers, and put back any answer form a redraw of the page
+   took away, draft and status as they were. The Compendium calls this
+   after each page it draws, and the Lore editor once the answers are read. */
+function syncAnswerActions(host = doc.getElementById?.('dossier-content')) {
+  if (!host?.querySelectorAll) return;
+  host.querySelectorAll('a[href^="#atlas-question-edit-"]').forEach(link => {
+    const id = decodeURIComponent(link.getAttribute('href').slice('#atlas-question-edit-'.length));
+    const question = authorQuestionById(id);
+    if (!question) return;
+    const answer = answerState(question);
+    link.textContent = answerActionLabel(answer);
+    if (answer === 'waiting') link.setAttribute('aria-disabled', 'true');
+    else link.removeAttribute('aria-disabled');
+    link.closest?.('.author-question-card')?.classList.toggle('is-answered', answer === 'answered');
+  });
+  for (const [id, form] of openAnswerForms) {
+    if (form.dataset.worldId !== String(state.activeWorldId || '')) {
+      openAnswerForms.delete(id);
+      continue;
+    }
+    if (form.isConnected) continue;
+    const question = authorQuestionById(id);
+    const { actions, card } = question ? inlineAnswerHost(question) : {};
+    if (!card || card.querySelector('.author-answer')) continue;
+    actions.insertAdjacentElement('afterend', form);
+  }
+}
+
 function openInlineAnswer(question, slug) {
   const { actions, card } = inlineAnswerHost(question);
   if (!card || !saveNote) return false;
   card.querySelector('.author-answer')?.remove();
-  const existing = state.loreOverrides?.notes?.[slug] || '';
+  const existing = savedAnswer(savedAnswers(), question);
   const id = encodeURIComponent(question.id);
   const form = doc.createElement('div');
   form.className = 'author-answer';
   form.dataset.questionId = String(question.id);
+  form.dataset.worldId = String(state.activeWorldId || '');
+  // The saved answer this form was opened on: its save replaces that and
+  // nothing else (web/lore-editor.js saveNote).
+  form.dataset.answerBase = existing;
   form.innerHTML = `
     <label class="author-answer-field">
       <span data-i18n="Your answer">Your answer</span>
@@ -421,6 +491,7 @@ function openInlineAnswer(question, slug) {
   const text = form.querySelector('[data-author-answer-text]');
   text.value = existing || `## ${question.question || uiText('Author decision')}\n\n`;
   actions.insertAdjacentElement('afterend', form);
+  openAnswerForms.set(String(question.id), form);
   scheduleFrame(() => {
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     text.focus();
@@ -433,13 +504,16 @@ function openInlineAnswer(question, slug) {
 async function handleInlineAnswer(action, questionId) {
   const question = authorQuestionById(questionId);
   if (!question) return false;
-  const target = question.override_target || {};
-  const slug = target.note_slug || String(question.id || 'author-question');
+  const slug = answerSlug(question);
   const { card } = inlineAnswerHost(question);
   const form = card?.querySelector?.('.author-answer');
   if (form?.dataset.saving === 'true') return true;
-  if (action === 'cancel') { form?.remove(); return true; }
-  if (action === 'full') { form?.remove(); openLoreEditorForQuestion(question, slug); return true; }
+  if (action === 'cancel' || action === 'full') {
+    form?.remove();
+    openAnswerForms.delete(String(question.id));
+    if (action === 'full') openLoreEditorForQuestion(question, slug);
+    return true;
+  }
   if (action !== 'save' || !form) return false;
   if (!saveNote) return false;
   const input = form.querySelector('[data-author-answer-text]');
@@ -451,7 +525,12 @@ async function handleInlineAnswer(action, questionId) {
   if (status) status.textContent = uiText('Saving…');
   let result;
   try {
-    result = await saveNote(slug, input.value);
+    // A form that does not know which saved answer it opened on (none
+    // opened here does) replaces nothing.
+    const base = form.dataset.answerBase;
+    result = typeof base === 'string'
+      ? await saveNote(slug, input.value, { replaces: base })
+      : { ok: false, error: uiText('The saved answers are still being read. Try again in a moment.') };
   } catch (error) {
     result = { ok: false, error: error.message };
   } finally {
@@ -463,15 +542,21 @@ async function handleInlineAnswer(action, questionId) {
   if (status) status.textContent = result.ok
     ? uiText('Saved with the world; it survives regeneration.')
     : uiText('Not saved. {reason} Your draft is still here.', {reason: result.error || uiText('Please try again.')});
-  if (result.ok) card.classList.add('is-answered');
+  if (result.ok) {
+    // The next save from this form replaces what this one saved.
+    form.dataset.answerBase = input.value;
+    card.classList.add('is-answered');
+    syncAnswerActions();
+  }
   return true;
 }
 
 function openAuthorQuestionEditor(questionId) {
   const question = authorQuestionById(questionId);
   if (!question) return;
-  const target = question.override_target || {};
-  const slug = target.note_slug || String(question.id || 'author-question');
+  // Not before the saved answers are read: the action says so meanwhile.
+  if (!savedAnswers()) return;
+  const slug = answerSlug(question);
   if (openInlineAnswer(question, slug)) return;
   openLoreEditorForQuestion(question, slug);
 }
@@ -489,7 +574,7 @@ function openLoreEditorForQuestion(question, slug) {
   editor.open = true;
   if (realm && realmSelect) realmSelect.value = realm.id || realm.name;
   slugInput.value = slug;
-  noteInput.value = state.loreOverrides?.notes?.[slug]
+  noteInput.value = savedAnswer(savedAnswers(), question)
     || `## ${question.question || uiText('Author decision')}\n\n`;
   scheduleFrame(() => {
     editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1613,6 +1698,7 @@ async function dateName(entityId) {
       showQuestionOnMap: showAuthorQuestionOnMap,
       openQuestionEditor: openAuthorQuestionEditor,
       handleInlineAnswer,
+      syncAnswerActions,
       applySuggestedNameBatch,
       lockName,
       editNameMeaning,

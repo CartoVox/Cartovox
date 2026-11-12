@@ -4468,6 +4468,8 @@ body { --graticule: none; }
   font-weight: 500;
 }
 #app .dossier-content .author-question-action:hover { color: var(--ink); border-color: var(--ink-3); background: var(--sheet-3); }
+/* Waiting for the saved answers: says so, and opens nothing yet. */
+#app .dossier-content .author-question-action[aria-disabled="true"] { color: var(--ink-3); border-style: dashed; background: transparent; cursor: progress; }
 #app .dossier-content .lede-rule, #app .dossier-lede { border-left-color: var(--brass); }
 
 /* =================================================================== atlas */

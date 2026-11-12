@@ -290,6 +290,51 @@ def test_note_save_commits_only_acknowledged_data_and_never_destroys_inline_draf
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_answer_form_replaces_only_the_saved_answer_it_opened_on():
+    """The inline answer's save names the text it opened on: a form opened
+    on the blank template never writes over an answer that arrived (or was
+    saved in another window) after it opened, held copy or 409 copy."""
+    result = _run("""
+      return (async () => {
+        const writes = [];
+        let server = {notes:{water:'The wardens keep the well.'}}, revision = 'r2';
+        const fetch = async (_url, options = {}) => {
+          if (options.method !== 'PATCH') return {ok:true, json:async()=>({overrides:server, revision})};
+          const body = JSON.parse(options.body);
+          if (body.revision !== revision) return {ok:false, status:409,
+            json:async()=>({error:'stale', conflict:{overrides:server, revision}})};
+          writes.push(body.overrides.notes);
+          server = body.overrides; revision = revision + '+';
+          return {ok:true, json:async()=>({overrides:server, revision})};
+        };
+        const state = {activeWorldId:'one', loreOverrides:null, loreSaved:null};
+        let read = 0;
+        const editor = lore.create({document:{getElementById:()=>null}, state, fetch,
+          answersRead:() => { read++; }});
+        // Before the answers are read nothing is written.
+        const unread = await editor.saveNote('water', '## Template', {replaces:''});
+        await editor.load();
+        // Opened on the blank template ('') while 'The wardens…' was saved.
+        const blank = await editor.saveNote('water', '## Template', {replaces:''});
+        // Opened on the saved answer: the edit goes through.
+        const edit = await editor.saveNote('water', 'The pilgrims elect the wardens.',
+          {replaces:'The wardens keep the well.'});
+        // Another window answers meanwhile; this window still holds r2+.
+        server = {notes:{water:'Elsewhere.'}}; revision = 'r9';
+        const raced = await editor.saveNote('water', 'Mine.', {replaces:'The pilgrims elect the wardens.'});
+        return {unread, blank, edit, raced, writes, server:server.notes, read};
+      })();
+    """)
+    assert result["unread"]["ok"] is False and "still being read" in result["unread"]["error"]
+    assert result["blank"]["ok"] is False and "saved after this one opened" in result["blank"]["error"]
+    assert result["edit"] == {"ok": True}
+    assert result["raced"]["ok"] is False and "saved after this one opened" in result["raced"]["error"]
+    assert result["writes"] == [{"water": "The pilgrims elect the wardens."}]
+    assert result["server"] == {"water": "Elsewhere."}
+    assert result["read"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_concurrent_answers_wait_for_acknowledged_state_before_merging():
     result = _run("""
       return (async () => {
