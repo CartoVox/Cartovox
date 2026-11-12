@@ -953,7 +953,7 @@
               ['Overflow at the rim', h.lake_budget.spills ? cellMeasurement('flow-m3s', h.lake_budget.outflow_m3s, 2) : 'None: losses use its water'],
             ] : []),
             ...([1, 2, 3].includes(h.terrain_repair_model) ? [
-              ['Drainage terrain change', h.terrain_repair_m == null ? cellValue(null) : h.terrain_repair_m === 0 ? 'Unchanged' : `${h.terrain_repair_m > 0 ? 'Raised' : 'Lowered'} ${cellMeasurement('length-m', Math.abs(h.terrain_repair_m), 2)}`],
+              ['Drainage terrain change', h.terrain_repair_m == null ? cellValue(null) : h.terrain_repair_m === 0 ? 'Unchanged' : `${t(h.terrain_repair_m > 0 ? 'Raised' : 'Lowered')} ${cellMeasurement('length-m', Math.abs(h.terrain_repair_m), 2)}`],
               ['Drainage protection', h.terrain_repair_protected == null ? cellValue(null) : h.terrain_repair_protected ? 'Protected ground' : 'Not protected'],
             ] : []),
             [tidalLabel, tidalValue],
