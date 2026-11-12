@@ -90,6 +90,17 @@
     (doc.getElementById('app') || doc.body).append(panel);
     panel.querySelector('[data-panel-close]').addEventListener('click', close);
     panel.addEventListener('close', () => hideOverlay());
+    /* Shown beside the map, not as a modal, so the browser gives Escape no
+       meaning here; it closed every other tool panel but not this one
+       (fresh-eyes walk, Delta V16). Focus goes back to its button. */
+    doc.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !panel?.open) return;
+      // A modal over it (a confirmation, another dialog) takes Escape first.
+      try { if (doc.querySelector(':modal')) return; } catch (_error) { /* no :modal: go on */ }
+      event.preventDefault();
+      close();
+      doc.getElementById?.('btn-trade-flows')?.focus?.();
+    });
     node('trade-flows-good').addEventListener('change', event => show(event.target.value));
     panel.addEventListener('click', event => {
       const file = event.target.closest?.('[data-trade-file]');

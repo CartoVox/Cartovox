@@ -855,7 +855,13 @@ let renderStudioDomain;
       if (heldRoom && heldMark && !held.isConnected) {
         [...list.children].find(item => item.dataset.room === heldRoom)?.querySelector(heldMark)?.focus();
       }
-      if (!value.rooms.length) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
+      /* With no rooms there is nothing to number, draw or download: the
+         buttons rest until the first room (fresh-eyes walk, Delta V16). */
+      const empty = !value.rooms.length;
+      for (const id of ['scene-room-key-numbers', 'scene-room-key-reroll', 'scene-room-key-md', 'scene-room-key-pdf', 'scene-room-key-players']) {
+        node(id).disabled = empty;
+      }
+      if (empty) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
       else if (value.tables.length) roomKeyStatus('{count} rooms. Game-master lines are drawn from {tables}.', {count: value.rooms.length, tables: value.tables.join(', ')});
       else roomKeyStatus('{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.', {count: value.rooms.length});
     }
