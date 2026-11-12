@@ -63,8 +63,8 @@
        against the latitude's, then its strongest cause, said from the
        pieces tools/build_tour_why.py saved beside the English ([cause,
        effect, note, the note's figure], indexing the readings' messages).
-       In English they are exactly the baked lines; a cell baked without
-       the pieces keeps its English. */
+       In English they are the baked lines, the cause's effect worded as
+       drier or wetter; a cell baked without the pieces keeps its English. */
     function whyLines(data, cell) {
       const lines = (cell?.lines || []).slice(0, 2);
       if (!lines.length) return lines;
@@ -72,8 +72,13 @@
         { label: t('Annual rainfall'), value: cell.rain, unit: 'mm', average: cell.average });
       const said = cell.said, messages = data?.messages || [];
       if (lines.length > 1 && Array.isArray(said) && messages[said[0]] && messages[said[2]]) {
-        lines[1] = t('{cause}: {effect} {unit}. {note}', {
-          cause: t(messages[said[0]]), effect: said[1], unit: 'mm',
+        // What the cause does, as the cell inspector says it: "736 mm
+        // drier", not a signed "-736 mm" that read as a negative amount of
+        // sea crossed.
+        const effect = Number(said[1]);
+        lines[1] = t('{cause}: {effect}. {note}', {
+          cause: t(messages[said[0]]),
+          effect: t(effect < 0 ? '{amount} drier' : '{amount} wetter', { amount: `${Math.abs(effect)} mm` }),
           note: t(messages[said[2]], { value: said[3] }) });
       }
       return lines;

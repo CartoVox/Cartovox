@@ -557,7 +557,9 @@ def test_the_bake_refuses_a_world_that_is_not_the_example(tmp_path):
 @pytest.mark.parametrize("language", ["en", "de"])
 def test_the_readings_are_said_in_the_readers_language(language):
     """The why panel's two lines are said from the pieces baked beside their
-    English: in English exactly the baked lines, in German every one changes."""
+    English: in English the baked lines, the cause's signed effect said as
+    the inspector says it ("736 mm drier", not "-736 mm"); in German every
+    one changes."""
     source = textwrap.dedent("""
       const fs = require('fs');
       const root = process.argv[1], language = process.argv[2];
@@ -576,7 +578,11 @@ def test_the_readings_are_said_in_the_readers_language(language):
     assert len(result) > 100
     for english, said in result:
         if language == "en":
-            assert said == english
+            def worded(match):
+                amount = int(match.group(1))
+                return f": {abs(amount)} mm {'drier' if amount < 0 else 'wetter'}."
+            assert said == [english[0], *(re.sub(r": ([+-]?\d+) mm\.", worded, line, count=1)
+                                          for line in english[1:])]
         else:
             assert len(said) == len(english) == 2
             assert all(line != baked for line, baked in zip(said, english)), said

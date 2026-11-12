@@ -26847,6 +26847,7 @@
     "{category} · applies to {where} · {source}": "{category} · gilt für {where} · {source}",
     "{category}, applies to {where}": "{category}, gilt für {where}",
     "{cause}: {effect} {unit}. {note}": "{cause}: {effect} {unit}. {note}",
+    "{cause}: {effect}. {note}": "{cause}: {effect}. {note}",
     "{cells} cells at this depth": "{cells} Zellen in dieser Tiefe",
     "{cells} cells at this depth in {patches} patches": "{cells} Zellen in dieser Tiefe in {patches} Flecken",
     "{cells} cells at this height": "{cells} Zellen auf dieser Höhe",
