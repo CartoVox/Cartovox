@@ -17,13 +17,18 @@ MAX_WORKERS = 4
 #: Apple M5 Pro (18 cores): a lone Full season gains little beyond eight,
 #: where it is waiting on memory rather than arithmetic.
 MAX_KERNEL_THREADS = 8
-# What each season beyond the first holds: scratch planes, source tracers
-# and its six cached flows. A flow is about 32-39 MB at Full whether or not
-# the compiled transport kernel runs: the kernel's receiver-grouped edges
-# are the flow's only copy (world/moisture_transport.py), where until Delta
-# V16 they were a second one, 192 bytes a cell then counted for the kernel
-# alone and now in this allowance for every installation.
-EXTRA_BYTES_PER_CELL = 960
+# What each season beyond the first holds: scratch planes, source tracers,
+# its six cached flows (the kernel's receiver-grouped edges are a flow's only
+# copy, with or without the kernel, world/moisture_transport.py) and a share
+# of the transport kernel's threads. Measured on 2026-11-12 (Delta V16 memory
+# round three, docs/PERFORMANCE.md) as the rise of the climate's own peak
+# from one season at a time to four at once: 160 MiB a season at Quick and
+# 307 MiB at Full, which a fixed part and a part a cell meet with 15% over
+# both. Until then each season was admitted with 960 bytes a cell, set
+# against the peaks before memory round two: 1.0 GB a season at Full
+# against the 0.32 GB it now takes.
+SEASON_BASE_BYTES = 128 * 1024**2
+SEASON_BYTES_PER_CELL = 230
 RESERVE_BYTES = 2 * 1024**3
 
 _SCOPE = threading.local()
@@ -86,14 +91,14 @@ def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
     return max(1, min(requested, spare // max(1, bytes_per_worker)))
 
 
-def season_bytes_per_cell() -> int:
-    """What one more season solved alongside takes, per grid cell."""
-    return EXTRA_BYTES_PER_CELL
+def season_bytes(cfg) -> int:
+    """What one more season solved alongside takes on ``cfg``'s grid."""
+    return SEASON_BASE_BYTES + int(cfg.width) * int(cfg.height) * SEASON_BYTES_PER_CELL
 
 
 def extra_memory(cfg, workers):
     """Memory the seasons beyond the first take, on ``cfg``'s grid."""
-    return max(0, int(workers) - 1) * int(cfg.width) * int(cfg.height) * season_bytes_per_cell()
+    return max(0, int(workers) - 1) * season_bytes(cfg)
 
 
 def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
@@ -120,7 +125,7 @@ def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
     if available <= 0 or baseline <= 0:
         return 1
     spare = max(0, available - baseline - max(RESERVE_BYTES, available // 5))
-    per_worker = max(1, int(cfg.width) * int(cfg.height) * season_bytes_per_cell())
+    per_worker = season_bytes(cfg)
     seasons = len(getattr(cfg, 'seasons', ()) or ()) or MAX_WORKERS
     return max(1, min(requested, seasons, cpus or os.cpu_count() or 1,
                       1 + spare // per_worker))

@@ -136,28 +136,28 @@ BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
 PUBLICATION_REFERENCE_SECONDS = (720, 1380)
 
 
-# Peak resident memory of a whole build without plates, measured with
-# `time -l` on REFERENCE_MACHINE on 2026-10-16 (epoch 61; seed 991 at every
-# tier through scripts/benchmark_generation.py, so Studio's starter brief and
-# quality rules, with the compiled transport kernel): the climate seasons
-# solved one at a time, and four at once, which that machine chose by default.
-# The 22 September figures (0.89 / 1.70 / 3.81 GB, one season at a time)
-# predated the kernel and parallel seasons. Seed 20260914 peaked at 1.01 /
-# 2.00 / 6.37 GB with four at once. Plates are not in these numbers: each
-# plate is sized to the memory free when it is drawn, and deferred if even the
-# smallest does not fit, so a run with an atlas peaks no higher than this plus
-# what the plate budget allows.
-# Checked on 2026-11-11 (Delta V16 memory round, docs/PERFORMANCE.md; seed
-# 20260914, the physical footprint's peak, four seasons at once): Sketch 1.25,
-# Quick 2.42-2.52, Full 6.32 GB and Low memory 1.72 GB, each under the figure
-# quoted from this table with its margin. Before that round's cuts Full's
-# footprint was 7.32 GB, over the 7.05 GB quoted; the table is kept as the
-# cautious side rather than lowered to one seed on a loaded machine.
+# Peak memory of a whole build without plates on REFERENCE_MACHINE,
+# measured on 2026-11-12 (Delta V16 memory round three, docs/PERFORMANCE.md;
+# seed 20260914 at every tier through scripts/benchmark_generation.py, so
+# Studio's starter brief and quality rules, with the compiled transport
+# kernel): the larger of the resident high-water mark and the physical
+# footprint's peak, with the climate seasons solved one at a time
+# (``--climate-workers 1``) and four at once, which that machine chose.
+# Low memory (Quick, one season at a time) peaked at 1.47 GB, under the
+# Quick one-season figure of 1.50 GB it is quoted from. Plates are not in
+# these numbers: each plate is sized to the memory free when it is drawn, and
+# deferred if even the smallest does not fit, so a run with an atlas peaks no
+# higher than this plus what the plate budget allows.
+# The 2026-10-16 table (seed 991, `time -l`: 0.95 / 1.73 / 4.84 GB one season
+# at a time, 1.16 / 2.64 / 6.13 GB four at once) predated memory rounds one
+# and two, which took 0.3-1.3 GB off these builds; quoted with its margin it
+# over-stated a Quick build by a third to a half and kept seasons from
+# machines that had room for them.
 MEASURED_PEAK_BYTES = (
     # cells, one season at a time, MEASURED_SEASONS at once
-    (360 * 180, 948_273_152, 1_157_496_832),       # Sketch
-    (720 * 360, 1_726_382_080, 2_641_018_880),     # Quick
-    (1440 * 720, 4_835_721_216, 6_129_401_856),    # Full
+    (360 * 180, 715_674_092, 996_241_572),         # Sketch
+    (720 * 360, 1_497_366_528, 2_009_816_105),     # Quick
+    (1440 * 720, 4_569_432_064, 5_070_536_049),    # Full
 )
 MEASURED_SEASONS = 4
 # Headroom over the measurement for other seeds, presets and imported terrain.
@@ -185,11 +185,10 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
     not given) move it in a straight line from the one-season peak to the
     measured four-season one. That rise is measured, not the per-season
     allowance ``workers_for`` admits seasons with: at Full the one-season build
-    peaks later, in its maps, so four seasons add 1.3 GB, not the allowance's
-    3.0 GB. The measurements ran with the transport kernel, which then held
-    a second copy of each season's flows; since Delta V16 a flow is held
-    once with or without it, so an installation without the kernel is
-    quoted the same, and both on the cautious side.
+    peaks later, in its styles, so four seasons add 0.5 GB to the build's
+    peak while the climate's own peak rises 0.97 GB, which the allowance
+    (1.1 GB) covers. A flow is held once with or without the transport
+    kernel, so an installation without it is quoted the same.
     """
     cells = max(1, int(getattr(cfg, "width", 0)) * int(getattr(cfg, "height", 0)))
     serial = _measured_peak(cells, 1) * PEAK_MEMORY_MARGIN

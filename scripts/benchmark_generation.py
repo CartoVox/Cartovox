@@ -36,6 +36,8 @@ def arguments():
     parser.add_argument('--seed', type=int, default=822666382)
     parser.add_argument('--preset', help='Use the preset directly instead of a compiled brief')
     parser.add_argument('--memory-profile', choices=('standard', 'low_memory'), default='standard')
+    parser.add_argument('--climate-workers', type=int, metavar='N',
+                        help='solve at most N climate seasons at once (as generate.py --climate-workers)')
     parser.add_argument('--brief', type=Path)
     parser.add_argument('--heightmap', type=Path)
     parser.add_argument('--world-plate', choices=('none', 'draft', 'publication'), default='none')
@@ -195,6 +197,7 @@ def worker(args):
     sampler.start()
     result = {'status': 'failed', 'tier': args.tier, 'seed': args.seed,
               'preset': args.preset, 'memory_profile': args.memory_profile,
+              'climate_workers': getattr(args, 'climate_workers', None),
               'experiment': args.experiment, 'profiled': args.profile,
               'implementation': args.implementation,
               'portable_reference': bool(getattr(args, 'portable_reference', False)),
@@ -206,6 +209,7 @@ def worker(args):
                 profiler.enable()
             # Low memory solves one climate season at a time, as in the Studio.
             seasons = (worker_limit(1) if args.memory_profile == 'low_memory'
+                       else worker_limit(args.climate_workers) if getattr(args, 'climate_workers', None)
                        else nullcontext())
             try:
                 with seasons:
@@ -310,6 +314,8 @@ def main():
         path = getattr(args, name)
         if path:
             command.extend([f'--{name}', str(path.resolve())])
+    if getattr(args, 'climate_workers', None):
+        command.extend(['--climate-workers', str(args.climate_workers)])
     if args.profile:
         command.append('--profile')
     if args.portable_reference:

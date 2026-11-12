@@ -418,7 +418,7 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     tight = preflight(cfg=CONFIG, tier="full")
     assert tight["memory"]["fits"] is False
     warning = next(w for w in tight["warnings"] if w["id"] == "low-memory")
-    assert "about 5.2 GiB" in warning["text"] and "or choose Quick" in warning["text"]
+    assert "about 4.9 GiB" in warning["text"] and "or choose Quick" in warning["text"]
     assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="sketch")["warnings"])
 
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, 0))

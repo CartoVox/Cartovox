@@ -11,7 +11,7 @@ import pytest
 
 from world.config import CONFIG
 from world.climate import Climate
-from world.generation_performance import extra_memory, worker_limit, workers_for
+from world.generation_performance import extra_memory, season_bytes, worker_limit, workers_for
 from test_climate_advection import fixture
 
 
@@ -85,7 +85,7 @@ def test_workers_are_limited_by_cpu_spare_memory_and_processor(monkeypatch):
     assert workers_for(cfg, memory={**memory, 'available_bytes': 5 * 1024**3}, cpus=8, backend='cpu') == 1
     assert workers_for(cfg, memory={}, cpus=8, backend='cpu') == 1
     assert workers_for(cfg, memory=memory, cpus=8, backend='metal') == 1
-    assert extra_memory(cfg, 4) == 3 * cfg.width * cfg.height * 960
+    assert extra_memory(cfg, 4) == 3 * season_bytes(cfg)
     # Not a setting: a saved world cannot carry another machine's count here.
     assert not hasattr(CONFIG, 'climate_workers')
 
@@ -93,8 +93,8 @@ def test_workers_are_limited_by_cpu_spare_memory_and_processor(monkeypatch):
 def test_a_seasons_flows_are_counted_the_same_with_or_without_the_kernel(monkeypatch):
     """A flow's grouped edges are its only copy, so an installation without
     the kernel holds as much as one with it: both are quoted the measured
-    peaks, and each season beyond the first is admitted with 960 bytes a
-    cell, its flows included."""
+    peaks, and each season beyond the first is admitted with the same
+    allowance a cell, its flows included."""
     from world import transport_kernel
     from world.generation_preflight import MEASURED_PEAK_BYTES, PEAK_MEMORY_MARGIN, memory_estimate
     cfg = replace(CONFIG, width=1440, height=720)
@@ -104,7 +104,43 @@ def test_a_seasons_flows_are_counted_the_same_with_or_without_the_kernel(monkeyp
         monkeypatch.setattr(transport_kernel, 'available', lambda kernel=kernel: kernel)
         assert memory_estimate(cfg, workers=1)['estimate_bytes'] == int(serial * PEAK_MEMORY_MARGIN)
         assert memory_estimate(cfg, workers=4)['estimate_bytes'] == int(together * PEAK_MEMORY_MARGIN)
-        assert extra_memory(cfg, 4) == 3 * 1440 * 720 * 960
+        assert extra_memory(cfg, 4) == 3 * season_bytes(cfg)
+
+
+def test_the_season_allowance_covers_what_a_season_was_measured_to_add():
+    """Each season beyond the first is admitted with what one was measured
+    to add to the climate's peak (160 MiB at Quick, 307 at Full, 2026-11-12)
+    and 15% more, and with no more than a quarter over that: the old 960
+    bytes a cell asked 1.0 GB a season of a Full build, three times what it
+    takes, and kept seasons from machines with room for them."""
+    from world.generation_preflight import PEAK_MEMORY_MARGIN
+    for (width, height), rise_mib in (((720, 360), 160), ((1440, 720), 307)):
+        cfg = replace(CONFIG, width=width, height=height)
+        rise = rise_mib * 1024**2
+        assert rise * PEAK_MEMORY_MARGIN <= season_bytes(cfg) <= rise * 1.25
+    # Whole-build peaks: four seasons never add more than the allowance does.
+    from world.generation_preflight import MEASURED_PEAK_BYTES
+    for cells, serial, together in MEASURED_PEAK_BYTES:
+        side = int(round((cells / 2) ** 0.5))
+        cfg = replace(CONFIG, width=2 * side, height=side)
+        assert together - serial < extra_memory(cfg, 4)
+
+
+def test_a_machine_short_of_memory_now_solves_seasons_it_can_afford(monkeypatch):
+    """An 8 GB laptop with 4 GB free at Quick: the old table and allowance
+    (a 1.99 GB serial quote, 249 MB a season) left it one season at a time;
+    the measured ones give it three at once and still quote under what is free."""
+    from world.generation_preflight import memory_estimate
+    monkeypatch.setattr('world.read_caches.room_for_work', lambda: (4 * 1024**3, 8 * 1024**3))
+    quick = replace(CONFIG, width=720, height=360)
+    serial = memory_estimate(quick, workers=1)
+    assert serial['estimate_bytes'] < 1.8e9
+    workers = workers_for(quick, memory=serial, cpus=8, backend='cpu')
+    assert workers == 3
+    together = memory_estimate(quick, workers=workers)
+    assert together['estimate_bytes'] < 4 * 1024**3 and together['fits'] is True
+    old_spare = 4 * 1024**3 - int(1_726_382_080 * 1.15) - 2 * 1024**3
+    assert 1 + old_spare // (720 * 360 * 960) == 1
 
 
 def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypatch, tmp_path):
