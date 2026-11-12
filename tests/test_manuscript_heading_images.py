@@ -87,6 +87,32 @@ def test_a_picture_taken_off_the_shelf_is_left_out_not_broken(tmp_path):
     assert "heading-art" not in epub.read("OEBPS/chapter-001.xhtml").decode()
 
 
+def test_renaming_a_shelf_picture_keeps_every_heading_on_it_and_removing_it_says_who_lost_it(tmp_path):
+    world = _world(tmp_path)
+    _details(world, "One", heading_image="research/Crest.png")
+    _details(world, "Two", part="The Road", part_image="research/Crest.png", heading_image="01_relief.png")
+    renamed = update_manuscript(world, {"action": "rename_research", "book": "Book", "file": "Crest.png",
+                                        "title": "House crest"})
+    assert renamed["research"]["file"] == "House crest.png"
+    rows = {row["file"]: row for row in renamed["manuscript"]["books"][0]["chapters"]}
+    assert rows["One"]["heading_image"] == "research/House crest.png"
+    assert (rows["Two"]["part_image"], rows["Two"]["heading_image"]) == ("research/House crest.png", "01_relief.png")
+    assert read_chapter(world, "Book", "One")["heading_image"] == "research/House crest.png"
+    epub = zipfile.ZipFile(export_book(world, "Book", "epub")["path"])
+    assert {"OEBPS/images/art-chapter-001.png", "OEBPS/images/art-part-002.png"} <= set(epub.namelist())
+    removed = update_manuscript(world, {"action": "delete_research", "book": "Book", "file": "House crest.png"})
+    assert removed["research"]["lost_pictures"] == [
+        {"chapter": "One", "title": "One", "which": "heading"},
+        {"chapter": "Two", "title": "Two", "which": "part"}]
+    rows = {row["file"]: row for row in removed["manuscript"]["books"][0]["chapters"]}
+    assert (rows["One"]["heading_image"], rows["Two"]["part_image"], rows["Two"]["heading_image"]) == (
+        "", "", "01_relief.png")
+    # A picture with no chapter under it goes quietly.
+    update_manuscript(world, {"action": "add_research", "book": "Book", "name": "Loose.png", "data": _png()})
+    assert update_manuscript(world, {"action": "delete_research", "book": "Book",
+                                     "file": "Loose.png"})["research"]["lost_pictures"] == []
+
+
 def test_the_markdown_export_carries_the_pictures_and_the_character_arcs(tmp_path):
     world = _world(tmp_path)
     create_chapter(world, "Book", "Three", markdown="Dawn.\n\n<!-- atlas:scene id=s1 -->\n\nThe ford.\n")

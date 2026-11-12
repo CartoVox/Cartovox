@@ -264,24 +264,58 @@
       if (result?.research) {
         hub.forgetLinkTargets?.();
         if (view.research?.file === file) view.research = { path: result.research.path, file: result.research.file };
+        // The server moved every heading picture on to the new name.
+        followOpenChapter(`research/${file}`, `research/${result.research.file}`);
         renderResearch();
       }
       return result;
+    }
+
+    // The chapters that open under a shelf picture, as a heading or Part picture.
+    function picturedChapters(book, file) {
+      const ref = `research/${file}`;
+      return (book?.chapters || []).filter(row => row.heading_image === ref || row.part_image === ref);
+    }
+
+    // The open chapter's card still holds the picture's old name: the Plan
+    // tab shows it and saves it back, so it follows the shelf too.
+    function followOpenChapter(before, after) {
+      const chapter = view.chapter;
+      if (!chapter || before === after) return;
+      let moved = false;
+      for (const key of ['heading_image', 'part_image']) {
+        if (chapter[key] === before) {
+          chapter[key] = after;
+          moved = true;
+        }
+      }
+      if (!moved) return;
+      hub.renderPlanArt?.();
+      if (view.reading) hub.buildReadView?.();
     }
 
     async function removeItem(file) {
       const book = currentBook();
       const row = (book?.research || []).find(item => item.file === file);
       if (!row) return null;
+      const pictured = picturedChapters(book, file).map(chapter => chapter.title).join(', ');
+      let description = t('The file is taken off the shelf and deleted from the book’s folder. Links to it in the chapters stay, unresolved.');
+      if (pictured) description += ` ${t('Chapters that open under it lose their picture: {chapters}.', { chapters: pictured })}`;
       const confirmed = await requestConfirmation({
         eyebrow: t('Research'), title: t('Remove {title}?', { title: row.title }),
-        description: t('The file is taken off the shelf and deleted from the book’s folder. Links to it in the chapters stay, unresolved.'),
-        confirmLabel: t('Remove'),
+        description, confirmLabel: t('Remove'),
       });
       if (!confirmed) return null;
       if (view.research?.file === file) closeResearch();
       const result = await runCommand({ action: 'delete_research', book: book.id, file });
       hub.forgetLinkTargets?.();
+      const lost = result?.research?.lost_pictures || [];
+      if (lost.length) {
+        followOpenChapter(`research/${file}`, '');
+        const chapters = [...new Set(lost.map(chapter => chapter.title))].join(', ');
+        announceInteraction('completed', t('{title} removed', { title: row.title }),
+          t('Chapters that lost their picture: {chapters}.', { chapters }));
+      }
       renderResearch();
       return result;
     }

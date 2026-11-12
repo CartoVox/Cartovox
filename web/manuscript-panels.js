@@ -1078,7 +1078,7 @@
 
     const panels = {
       setSideOpen, setSideTab, renderSide,
-      renderPlan, renderPlanStatus, setChapterStatus, setChapterTarget,
+      renderPlan, renderPlanStatus, renderPlanArt, setChapterStatus, setChapterTarget,
       saveChapterDetails, flushChapterDetails, detailsPending, cancelDetails, scheduleDetailsSave,
       renderSearch, searchBook, scheduleBookSearch, replaceAllInChapter,
       applyStyle, setBookStyle, renderStyleForm, setEditorZoom, stepEditorZoom,

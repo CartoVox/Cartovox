@@ -8,7 +8,8 @@ it, a backup carries it as the author's, and a ``[[Title]]`` link reaches
 it as it reaches any vault page (world/manuscript/links.py). Files are
 checked by their own signature, with the size caps lore attachments use
 (world/lore_import.py). Nothing on the shelf is a chapter: the book's
-listing adopts only Markdown at its top level, and no export reads it.
+listing adopts only Markdown at its top level, and an export reads a
+picture only when a chapter opens under it (a heading or Part picture).
 """
 from __future__ import annotations
 
@@ -20,7 +21,8 @@ from typing import Any
 from ..lore_import import ATTACHMENT_SIGNATURES, MAX_ATTACHMENT_BYTES
 from ..windows_safe import rename_path, replace_file
 from .base import ManuscriptError, ManuscriptNotFound
-from .storage import _atomic_write_text, _book_dir, _inside, clean_title, locked_write
+from .storage import (_atomic_write_text, _book_dir, _inside, _load_manifest, _save_manifest, clean_title,
+                      locked_write)
 
 RESEARCH_DIR = "research"
 #: The kinds a shelf holds, by extension.
@@ -159,7 +161,26 @@ def rename_research(world_dir: str, book: Any, file: Any, title: Any) -> dict[st
     target = os.path.join(_shelf(book_dir), _free_name(book_dir, stem, extension, keep=os.path.basename(path)))
     if target != path:
         rename_path(path, target)
+        # A heading picture names its shelf file, so it follows the rename.
+        _repoint_pictures(book_dir, os.path.basename(path), os.path.basename(target))
     return next(row for row in list_research(book_dir) if row["file"] == os.path.basename(target))
+
+
+def _repoint_pictures(book_dir: str, old: str, new: str) -> list[dict[str, str]]:
+    """Every chapter heading picture and Part picture that was shelf file
+    ``old``, now ``new`` ("" takes it off): the chapters it touched, each
+    with ``which`` picture ("heading" or "part")."""
+    before, after = f"{RESEARCH_DIR}/{old}", f"{RESEARCH_DIR}/{new}" if new else ""
+    manifest = _load_manifest(book_dir, include_missing=True)
+    touched: list[dict[str, str]] = []
+    for row in manifest["chapters"]:
+        for key, which in (("heading_image", "heading"), ("part_image", "part")):
+            if row.get(key) == before:
+                row[key] = after
+                touched.append({"chapter": row["file"], "title": row["title"], "which": which})
+    if touched:
+        _save_manifest(book_dir, manifest)
+    return touched
 
 
 @locked_write
@@ -175,11 +196,14 @@ def set_clipping(world_dir: str, book: Any, file: Any, text: Any) -> dict[str, A
 
 @locked_write
 def delete_research(world_dir: str, book: Any, file: Any) -> dict[str, Any]:
-    """The item taken off the shelf and its file removed."""
+    """The item taken off the shelf and its file removed. A chapter that
+    opened under it as a heading or Part picture loses that picture; the
+    reply lists those chapters (``lost_pictures``) so the author is told."""
     book_dir = _book_dir(world_dir, book)
     path = _item_path(book_dir, file)
     os.remove(path)
-    return {"file": os.path.basename(path), "removed_at": int(time.time())}
+    lost = _repoint_pictures(book_dir, os.path.basename(path), "")
+    return {"file": os.path.basename(path), "removed_at": int(time.time()), "lost_pictures": lost}
 
 
 def shelve_research(world_dir: str, book: Any, items: list[dict[str, Any]]) -> dict[str, int]:
