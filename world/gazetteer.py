@@ -519,6 +519,22 @@ class _World:
             return []
 
     @cached_property
+    def campaigns(self) -> List[dict]:
+        """The world's campaigns as saved, read once (world/campaign.py)."""
+        raw = self._json("campaigns.json", {}) or {}
+        rows = raw.get("campaigns") if isinstance(raw, Mapping) else None
+        return [row for row in rows if isinstance(row, Mapping)] if isinstance(rows, list) else []
+
+    @cached_property
+    def roll_tables(self) -> Dict[str, Any]:
+        """The author's roll tables (world/roll_tables.py), read once."""
+        from .roll_tables import read
+        try:
+            return read(self.dir)
+        except (OSError, ValueError):
+            return {"revision": 0, "tables": []}
+
+    @cached_property
     def chronicle_events(self) -> List[Tuple[dict, dict]]:
         """The canon Chronicle's events the author wrote there, with their eras.
 
@@ -2839,6 +2855,7 @@ def _mentioned_section(world: _World, dossier: Dict[str, Any],
     realm. Pages already listed under "Your lore that applies here", and the
     entry's own page, are left out.
     """
+    from .lore_scope import split_secrets
     names = _mention_names(dossier)
     if not names or not world.author_lore:
         return None
@@ -2852,7 +2869,12 @@ def _mentioned_section(world: _World, dossier: Dict[str, Any],
         text = str(row.get("text") or "")
         if not any(name.casefold() in text.casefold() for name in names):
             continue
-        sentence = _mention_sentence(text, pattern)
+        # A page's secret is quoted as one, so the author knows not to share it.
+        public, secrets = split_secrets(text)
+        sentence = _mention_sentence(public, pattern)
+        if not sentence and secrets:
+            found = _mention_sentence("\n\n".join(secrets), pattern)
+            sentence = Text("In a secret: {sentence}", sentence=found) if found else None
         if not sentence:
             continue
         items.append({"kind": "lore", "id": row["id"], "name": row["title"],
@@ -2868,6 +2890,97 @@ def _mentioned_section(world: _World, dossier: Dict[str, Any],
     return _section("mentioned", Text("Mentioned in your lore"),
                     items=[{key: item[key] for key in ("kind", "id", "title", "text")} for item in items],
                     status=AUTHORED)
+
+
+def _campaign_texts(campaign: Mapping[str, Any]) -> Iterator[Tuple[Any, str]]:
+    """What a campaign's game master wrote, piece by piece: each session,
+    quest and board card with its title, its notes and its secrets."""
+    name = str(campaign.get("name") or "")
+
+    def rows(key: str) -> List[Mapping[str, Any]]:
+        value = campaign.get(key)
+        return [row for row in value if isinstance(row, Mapping)] if isinstance(value, list) else []
+
+    for session in rows("sessions"):
+        secrets = [str(row.get("text") or "") for row in session.get("secrets") or [] if isinstance(row, Mapping)]
+        title = str(session.get("title") or "")
+        label = (Text("{campaign}: session {number}, {title}", campaign=name, number=session.get("number"), title=title)
+                 if title else Text("{campaign}: session {number}", campaign=name, number=session.get("number")))
+        yield label, "\n\n".join([title, str(session.get("strong_start") or ""),
+                                   str(session.get("notes") or ""), *secrets])
+    for quest in rows("quests"):
+        yield (Text("{campaign}: quest {title}", campaign=name, title=str(quest.get("title") or "")),
+               "\n\n".join(str(quest.get(key) or "") for key in ("title", "player_text", "notes")))
+    board = campaign.get("board") if isinstance(campaign.get("board"), Mapping) else {}
+    for card in board.get("cards") or []:
+        if isinstance(card, Mapping):
+            yield (Text("{campaign}: card {title}", campaign=name, title=str(card.get("title") or "")),
+                   "\n\n".join(str(card.get(key) or "") for key in ("title", "body")))
+
+
+def _campaigns_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """Where the game master's campaigns name this entry.
+
+    A backlink from play, beside the ones from the author's lore and books:
+    a session's notes, a quest or a card on the board that names the town is
+    part of its story too, as Kanka lists every mention of an entity.
+    """
+    names = _mention_names(dossier)
+    if not names or not world.campaigns:
+        return None
+    pattern = re.compile(r"(?<![\w'’])(?:" + "|".join(re.escape(name) for name in names)
+                         + r")(?![\w'’])", re.I)
+    items = []
+    for campaign in world.campaigns:
+        for label, text in _campaign_texts(campaign):
+            if not pattern.search(text):
+                continue
+            sentence = _mention_sentence(text, pattern)
+            items.append({"kind": "campaign", "title": label, "text": sentence, "status": AUTHORED})
+            if len(items) >= MENTION_LIMIT:
+                break
+        if len(items) >= MENTION_LIMIT:
+            break
+    return _section("campaigns", Text("In your campaigns"), items=items, status=AUTHORED) if items else None
+
+
+def _table_scope(dossier: Mapping[str, Any]) -> Optional[str]:
+    """The roll-table scope an entry is (world/roll_tables.py catalog): a
+    realm or a biome; None for anything else."""
+    kind, _, fid = str(dossier.get("id") or "").partition(":")
+    if kind == "realms" and re.fullmatch(r"C[1-9][0-9]*", fid):
+        return f"realm:{int(fid[1:]) - 1}"
+    if kind == "biomes" and fid.isdigit():
+        from .biomes import BIOMES
+        index = int(fid)
+        return f"biome:{BIOMES[index][0]}" if index < len(BIOMES) else None
+    return None
+
+
+def _roll_tables(world: _World, dossier: Dict[str, Any]) -> None:
+    """The author's roll tables for this page, ready to roll on it.
+
+    A realm's and a biome's own tables, and on a town's page the tables of
+    the realms, biomes and regions it stands in (a table names up to eight
+    towns of its ground). As World Anvil and Kanka keep a page's random
+    tables beside it: "rumours in this town" is a roll away from its page.
+    """
+    scope = _table_scope(dossier)
+    name = str(dossier.get("name") or "")
+    rows = []
+    for table in world.roll_tables.get("tables") or []:
+        held = table.get("scope") or {}
+        here = (held.get("id") == scope if scope
+                else dossier.get("kind") == "cities" and name and name in (held.get("places") or []))
+        if not here:
+            continue
+        rows.append({"id": table["id"], "title": table["title"], "kind": table["kind"],
+                     "entries": [{"text": row["text"], "weight": row["weight"]} for row in table["entries"]]})
+    if rows:
+        dossier["roll_tables"] = rows
+    if scope:
+        # Where the page may start a table of its own.
+        dossier["roll_table_scope"] = {"id": scope, "revision": world.roll_tables.get("revision", 0)}
 
 
 def _chronicle_when(era: Mapping[str, Any], event: Mapping[str, Any]) -> str:
@@ -2947,6 +3060,8 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     dossier["sections"].append(_chronicle_section(world, dossier))
     dossier["sections"].append(_mentioned_section(world, dossier, filed))
     dossier["sections"].append(_books_section(world, dossier))
+    dossier["sections"].append(_campaigns_section(world, dossier))
+    _roll_tables(world, dossier)
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])
     dossier["pages"] = _uniq(dossier["pages"])

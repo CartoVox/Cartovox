@@ -16,7 +16,9 @@ the rules its player view already applies:
   page is the author's working notes; the token sheet uses the same rule;
 * each page is the place's dossier without its story material, and without
   any line that names a place the players have not been shown;
-* no author notes, imported lore, manuscripts or game-master summaries.
+* no manuscripts or game-master summaries, and of the author's notes and
+  imported lore only the pages they chose to share with the players, each
+  without its secret blocks (world/lore_scope.py ``split_secrets``).
 
 Pages link to each other with ``[[wiki links]]`` only where both ends are in
 the vault, so a link never leads to a page the players do not have.
@@ -139,7 +141,8 @@ def page(dossier: Mapping[str, Any], included: Mapping[str, str],
     for section in dossier.get("sections") or []:
         # Story material is the GM's, and so is what a realm has under arms;
         # the author's books, imported notes and filed lore are the author's.
-        if str(section.get("id") or "").startswith("story") or section.get("id") in ("armies", "books", "imported", "lore"):
+        if str(section.get("id") or "").startswith("story") or section.get("id") in (
+                "armies", "books", "imported", "lore", "campaigns", "secrets"):
             continue
         facts = [fact for fact in section.get("facts") or []
                  if fact.get("value") not in (None, "")
@@ -166,6 +169,49 @@ def page(dossier: Mapping[str, Any], included: Mapping[str, str],
     return "\n".join(lines).rstrip() + "\n"
 
 
+#: The folder the pages of the author's lore shared with the players go in.
+SHARED_FOLDER = "Lore"
+_WIKI_LINK = re.compile(r"(!?)\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]*))?\]\]")
+
+
+def shared_lore(world_dir: str) -> List[Dict[str, Any]]:
+    """The pages of the author's lore they chose to share with the players."""
+    from .lore_scope import catalog
+    try:
+        rows = catalog(world_dir, text=True)["entries"]
+    except (OSError, ValueError, KeyError):
+        return []
+    return [row for row in rows if row.get("players")]
+
+
+def shared_page(row: Mapping[str, Any], links: Mapping[str, str], hidden_names: Set[str]) -> str:
+    """One shared lore page as the players read it.
+
+    Its secrets are left out, and so is any paragraph that names a place the
+    party has not been shown or someone it has not met. A link stays a link
+    only to a page the vault holds; any other reads as its words.
+    """
+    from .lore_scope import split_secrets
+    body = re.sub(r"^---\n.*?\n---\n", "", split_secrets(row.get("text") or "")[0], flags=re.S)
+    body = re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", body, count=1)
+    known = {name.split("|", 1)[0].casefold() for name in links.values()}
+
+    def link(match: "re.Match[str]") -> str:
+        if match[1]:
+            return ""
+        target = match[2].strip()
+        if target.casefold() in known:
+            return match[0]
+        return (match[4] or target.rsplit("/", 1)[-1]).strip()
+
+    kept = [part.strip() for part in body.split("\n\n")
+            if part.strip() and not _mentions(_WIKI_LINK.sub(lambda m: m[4] or m[2], part), hidden_names)]
+    front = ["---", f"kind: {json.dumps(str(row.get('category_label') or 'Note'), ensure_ascii=False)}", "---"]
+    lines = front + ["", f"# {row.get('title') or 'Untitled'}", ""]
+    lines.append("\n\n".join(_WIKI_LINK.sub(link, part) for part in kept))
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """The vault as a zip in memory, and what went into it."""
     campaign = _campaign(world_dir, campaign_id)
@@ -185,6 +231,14 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
         names[entry["id"]] = name
         plain = _file_name(entry.get("name") or entry["id"])
         links[entry["id"]] = name if base == plain else f"{name}|{plain}"
+    # The author's own pages they chose to share, after the world's places.
+    shared = shared_lore(world_dir)
+    shared_names: Dict[str, str] = {}
+    for row in shared:
+        base = _file_name(row.get("title") or row["id"])
+        name = base if base.lower() not in taken else _file_name(f"{base} (Lore)")
+        taken.add(name.lower())
+        shared_names[row["id"]] = name
     counts: Dict[str, int] = {}
     buffer = io.BytesIO()
     # Hundreds of dossiers from one reading of the world, not one each.
@@ -212,6 +266,10 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
                 text = text.replace(heading, heading + f"\n![[{image}]]\n", 1)
             archive.writestr(f"{root}/{folder}/{names[entry['id']]}.md", text)
             counts[folder] = counts.get(folder, 0) + 1
+        for row in shared:
+            archive.writestr(f"{root}/{SHARED_FOLDER}/{shared_names[row['id']]}.md",
+                             shared_page(row, {**links, **shared_names}, hidden_names))
+            counts[SHARED_FOLDER] = counts.get(SHARED_FOLDER, 0) + 1
         index = [f"# {title}", ""]
         summary = str(campaign.get("player_summary") or "").strip()
         if summary:
@@ -221,9 +279,12 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
             members = sorted((links[e["id"]] for e in entries if e.get("kind") == kind), key=str.lower)
             if members:
                 index += [f"## {folder}", ""] + [f"- [[{name}]]" for name in members] + [""]
+        if shared:
+            members = sorted(shared_names.values(), key=str.lower)
+            index += [f"## {SHARED_FOLDER}", ""] + [f"- [[{name}]]" for name in members] + [""]
         archive.writestr(f"{root}/Index.md", "\n".join(index).rstrip() + "\n")
         from .free_reader import build as build_reader, FILENAME
         archive.writestr(f"{root}/{FILENAME}", build_reader())
     data = buffer.getvalue()
-    return {"zip": data, "bytes": len(data), "pages": len(entries), "folders": counts,
+    return {"zip": data, "bytes": len(data), "pages": len(entries) + len(shared), "folders": counts,
             "root": root, "campaign": campaign.get("id")}

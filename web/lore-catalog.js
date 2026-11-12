@@ -105,13 +105,15 @@
 
   /** A note and its filing folded into the overrides document on the server,
       so saving one never erases the renames and notes beside it. */
-  function withNote(overrides, slug, { text, category, scope } = {}) {
+  function withNote(overrides, slug, { text, category, scope, players } = {}) {
     const out = { ...(overrides || {}) };
     if (text !== undefined) out.notes = { ...(out.notes || {}), [slug]: text };
     const meta = { ...(out.note_meta || {}) };
     const row = {};
     if (category && category !== 'note') row.category = category;
     if (scope) row.scope = scope;
+    // Shared with the players (world/player_vault.py) until said otherwise.
+    if (players ?? meta[slug]?.players === true) row.players = true;
     if (Object.keys(row).length) meta[slug] = row;
     else delete meta[slug];
     out.note_meta = meta;
@@ -374,6 +376,23 @@
       }, control, t('Saving…'), t('{title} is filed as {category}.', { title: row.title, category: CATEGORY_LABELS[category] ? t(CATEGORY_LABELS[category]) : t('a note') }));
     }
 
+    function saveSharing(row, players, control) {
+      return run(async () => {
+        if (row.source === 'imported') {
+          await api({ action: 'edit-record', id: row.batch, revision: row.revision, page_id: row.page, players });
+          context.importChanged?.();
+        } else {
+          const world = state.activeWorldId;
+          await updateOverrides(world, held => withNote(held, row.slug, {
+            category: row.category, scope: row.saved_scope, players }));
+          await context.refreshWorldData?.();
+        }
+        highlight = row.id;
+        reveal = true;
+      }, control, t('Saving…'), players ? t('{title} is shared with players, without its secrets.', { title: row.title })
+        : t('{title} is kept from players.', { title: row.title }));
+    }
+
     function saveNew(draft, control) {
       const title = String(draft.title || '').trim();
       if (!title) { message = t('Give the new entry a title first.'); render(); return null; }
@@ -456,7 +475,22 @@
       const insert = element('button', t('Insert a name'), {type: 'button', class: 'btn btn-ghost btn-sm'});
       insert.disabled = busy;
       insert.addEventListener('click', () => context.insertName?.(text, title.value || 'this lore entry'));
-      box.append(insert, save, cancel);
+      // A secret block (world/lore_scope.py split_secrets) at the cursor.
+      const secret = element('button', t('Add a secret'), {type: 'button', class: 'btn btn-ghost btn-sm',
+        title: t('A block only you see: players and readers never get it')});
+      secret.disabled = busy;
+      secret.addEventListener('click', () => {
+        const at = text.selectionEnd ?? text.value.length;
+        const before = text.value.slice(0, at).replace(/\s*$/, '');
+        const after = text.value.slice(at).replace(/^\s*/, '');
+        const block = `${before ? '\n\n' : ''}> [!secret]\n> `;
+        text.value = before + block + (after ? `\n\n${after}` : '');
+        const cursor = before.length + block.length;
+        text.focus();
+        text.setSelectionRange?.(cursor, cursor);
+        draft.text = text.value;
+      });
+      box.append(insert, secret, save, cancel);
       return box;
     }
 
@@ -470,6 +504,12 @@
         : row.scope?.kind === 'none' ? t('nothing yet') : row.scope?.label || '';
       card.append(element('p', t('{category} · applies to {where} · {source}', { category: row.category_label, where, source }),
                           { class: 'lore-entry-meta' }));
+      // Who reads it: shared pages go into a campaign's player vault, their
+      // secret blocks left out.
+      const reach = [row.players ? t('Shared with players') : '',
+        row.secrets === 1 ? t('1 secret, kept from players') : row.secrets > 1 ? t('{count} secrets, kept from players', { count: row.secrets }) : '']
+        .filter(Boolean).join(' · ');
+      if (reach) card.append(element('p', reach, { class: 'lore-entry-meta lore-entry-reach' }));
       if (row.excerpt) card.append(element('p', row.excerpt, { class: 'lore-entry-excerpt' }));
       const links = element('div', null, { class: 'ms-chips' });
       for (const entry of row.scope?.entries || []) {
@@ -518,7 +558,13 @@
       const dossier = element('button', t('Dossier'), { type: 'button', class: 'btn btn-ghost btn-sm',
                                                      'aria-label': `Open the dossier of ${row.title}` });
       dossier.addEventListener('click', () => context.openGazetteer?.(row.id));
-      actions.append(change, read, dossier);
+      const share = element('button', row.players ? t('Stop sharing with players') : t('Share with players'), {
+        type: 'button', class: 'btn btn-ghost btn-sm', 'data-lore-share': row.id, 'aria-pressed': row.players ? 'true' : 'false',
+        title: t('A shared page goes into each campaign’s player vault, without its secrets'),
+      });
+      share.disabled = busy;
+      share.addEventListener('click', () => saveSharing(row, !row.players, share));
+      actions.append(change, read, dossier, share);
       card.append(actions);
       if (editing === row.id) card.append(filingForm(row));
       return card;

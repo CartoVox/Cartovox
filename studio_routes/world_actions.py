@@ -149,7 +149,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             if action == 'edit-record':
                 result = lore_records.edit_record(world_dir, body.get('id'), body.get('revision'),
                     page_id=body.get('page_id'), entity_type=body.get('type'), aliases=body.get('aliases'),
-                    fields=body.get('fields'), operation=body.get('operation', 'set'),
+                    fields=body.get('fields'), players=body.get('players'), operation=body.get('operation', 'set'),
                     # Absent keeps what it applies to; null is "a point on the map".
                     **({'scope': body.get('scope')} if 'scope' in body else {}))
             elif action == 'merge-record':

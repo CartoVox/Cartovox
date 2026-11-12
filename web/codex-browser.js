@@ -335,11 +335,29 @@
       restoreTrustedWikiLinks(fragment, wikiTargets);
       restoreTrustedActions(fragment, trustedActions);
       restoreTrustedFigures(fragment, trustedFigures);
+      markSecrets(fragment);
       if (wikiTargets.length) {
         if (aliasNames()) markAliasLinks(fragment);
         else loadAliases().then(() => markAliasLinks(target));
       }
       target.append(...fragment.childNodes);
+    }
+
+    /* A "> [!secret]" quote is a secret block (world/lore_scope.py
+       split_secrets): framed apart and said to be the author's alone, the
+       marker itself left out. */
+    function markSecrets(fragment) {
+      for (const quote of fragment.querySelectorAll?.('blockquote') || []) {
+        const first = quote.querySelector('p');
+        const text = first?.firstChild;
+        if (!text || text.nodeType !== 3 || !/^\s*\[!secret\][+-]?/i.test(text.nodeValue)) continue;
+        text.nodeValue = text.nodeValue.replace(/^\s*\[!secret\][+-]?[ \t]*/i, '');
+        quote.classList.add('lore-secret');
+        const label = quote.ownerDocument.createElement('p');
+        label.className = 'lore-secret-label';
+        label.textContent = t('Secret: only you see this. Players and readers never get it.');
+        quote.prepend(label);
+      }
     }
 
     function searchMarkdownSnippets(markdownText, query) {

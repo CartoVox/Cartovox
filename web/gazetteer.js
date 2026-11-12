@@ -223,7 +223,7 @@
   /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
      escaper; `figureSrc` maps a figure path to a URL or null. */
   function renderers({ escapeHtml, figureSrc = () => null, tongueFigureSrc = () => null,
-                      canInsertFigure = false, openAll = false, canAddCharacter = false } = {}) {
+                      canInsertFigure = false, openAll = false, canAddCharacter = false, canRoll = false } = {}) {
     const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
     function badgeHtml(status, statuses) {
@@ -288,6 +288,23 @@
     function chipsSectionHtml(id, title, rows, noteOf, open) {
       if (!rows?.length) return '';
       return `<details class="ms-section" data-ms-section="${esc(id)}"${open ? ' open' : ''}><summary>${esc(title)}</summary><div class="ms-chips">${rows.map(row => chipHtml(row, noteOf(row))).join('')}</div></details>`;
+    }
+
+    /* The author's roll tables for this page (world/gazetteer.py
+       _roll_tables): rolled where they stand where the page can roll, and a
+       realm or biome without a rumours table offers to make one. */
+    function rollTablesHtml(dossier) {
+      const tables = dossier.roll_tables || [];
+      const scope = canRoll ? dossier.roll_table_scope : null;
+      const makes = scope && !tables.some(row => row.kind === 'rumours');
+      if (!tables.length && !makes) return '';
+      const rows = tables.map(row => {
+        const count = row.entries.length === 1 ? t('1 result') : t('{count} results', { count: row.entries.length });
+        const roll = canRoll ? ` <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-roll="${esc(row.id)}" aria-label="${esc(t('Roll on {title}', { title: row.title }))}">${esc(t('Roll'))}</button>` : '';
+        return `<li class="ms-roll-table"><strong>${esc(row.title)}</strong> <small>${esc(count)}</small>${roll}${canRoll ? `<span class="ms-roll-result" data-roll-result="${esc(row.id)}" aria-live="polite"></span>` : ''}</li>`;
+      }).join('');
+      const make = makes ? `<p class="ms-roll-make"><button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="make-rumours">${esc(t('Make a rumours table'))}</button> <span data-roll-table-status role="status"></span></p>` : '';
+      return `<details class="ms-section" data-ms-section="roll-tables" open><summary>${esc(t('Tables to roll'))}</summary>${rows ? `<ul class="ms-roll-tables">${rows}</ul>` : ''}${make}</details>`;
     }
 
     function lexiconHtml(lexicon) {
@@ -426,6 +443,7 @@
         parts.push(sectionHtml(section, statuses, openIds.has(section.id)));
       }
       place();
+      parts.push(rollTablesHtml(dossier));
       parts.push(familyHtml(dossier.family_tree));
       parts.push(neighboursHtml(dossier.neighbours));
       parts.push(chipsSectionHtml('reach', t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
@@ -1005,7 +1023,7 @@
       return renderers({
         escapeHtml, figureSrc: path => figureUrl(view.worldId, path), canInsertFigure: false, openAll: true,
         tongueFigureSrc: (kind, tongue) => tongueFigureUrl(view.worldId, kind, tongue),
-        canAddCharacter: typeof request === 'function',
+        canAddCharacter: typeof request === 'function', canRoll: true,
       });
     }
 
@@ -1201,6 +1219,45 @@
       }
     }
 
+    /* One roll on a table of this page, weighted as the table is
+       (world/roll_tables.py draw), said under the table. */
+    function rollTable(id) {
+      const table = (view.dossier?.roll_tables || []).find(row => row.id === id);
+      // A table's id is letters, numbers, - and _ (world/roll_tables.py IDENTITY).
+      const line = /^[\w-]+$/.test(id) ? host()?.querySelector?.(`[data-roll-result="${id}"]`) : null;
+      if (!table || !line) return;
+      const total = table.entries.reduce((sum, row) => sum + row.weight, 0);
+      const random = new Uint32Array(1);
+      (globalThis.crypto || context.window?.crypto).getRandomValues(random);
+      const rolled = Math.floor((random[0] / 2 ** 32) * total) + 1;
+      let edge = 0;
+      const row = table.entries.find(entry => { edge += entry.weight; return rolled <= edge; });
+      line.textContent = t('Rolled {roll} of {total}: {text}', { roll: rolled, total, text: row?.text || '' });
+    }
+
+    /* A rumours table for this realm or biome, made from its ground and
+       story (roll tables' generate), then the page again with it. */
+    async function makeRumours(button) {
+      const worldId = forWorld();
+      const scope = view.dossier?.roll_table_scope;
+      if (!worldId || !scope) return;
+      const line = host()?.querySelector?.('[data-roll-table-status]');
+      button.disabled = true;
+      if (line) line.textContent = t('Making the table…');
+      try {
+        const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/roll-tables`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'generate', kind: 'rumours', scope: scope.id, revision: scope.revision }),
+        });
+        const body = await answer.json().catch(() => ({}));
+        if (!answer.ok) throw new Error(body.error || t('The table could not be made.'));
+        open(view.entryId);
+      } catch (error) {
+        button.disabled = false;
+        if (line) line.textContent = error.message;
+      }
+    }
+
     /* The dossier's body beside its infobox. The infobox carries the first
        section when that section is facts alone; the body then starts at the
        second. Also used for every page of a printed kind. */
@@ -1387,10 +1444,16 @@
         addCharacter(character.dataset.addCharacter, character.dataset.characterTongue, character, character.dataset.characterPronouns);
         return true;
       }
+      const roll = event.target?.closest?.('[data-gazetteer-roll]');
+      if (roll && target?.contains?.(roll)) {
+        rollTable(roll.dataset.gazetteerRoll);
+        return true;
+      }
       const action = event.target?.closest?.('[data-gazetteer-action]');
       if (action && target?.contains?.(action)) {
         const kind = action.dataset.gazetteerAction;
         if (kind === 'copy') copyBrief();
+        else if (kind === 'make-rumours') makeRumours(action);
         else if (kind === 'print') printArticle();
         else if (kind === 'print-list') printList();
         else if (kind === 'print-kind') printKind(action);

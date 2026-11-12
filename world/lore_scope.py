@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 #: Categories an entry can be filed under, in the order the Compendium lists them.
 #: The keys are the import review's record types; "note" is a page with no
@@ -74,6 +74,40 @@ SCOPE_KINDS = frozenset({
 MAX_SCOPE_ENTRIES = 40
 _SCOPE_ID = re.compile(r"[a-z]+:[A-Za-z0-9_.\-]{1,80}")
 MAX_NOTE_META = 2000
+
+#: A secret inside a page, written as Obsidian writes a callout: a quote whose
+#: first line is ``> [!secret]`` (a title may follow it), every line after it
+#: that still starts with ``>`` belonging to it. LegendKeeper's secret blocks
+#: and World Anvil's secrets, in a form the vault shows as a callout too. It is
+#: the game master's: the Compendium shows it apart, and nothing a player or a
+#: reader gets (a shared page in the player vault, an excerpt, the Glossary)
+#: carries it.
+_SECRET_START = re.compile(r"^[ \t]*>[ \t]*\[!secret\][+-]?[ \t]*(.*)$", re.I)
+
+
+def split_secrets(text: Any) -> Tuple[str, List[str]]:
+    """A page's text without its secret blocks, and each secret as plain text."""
+    kept: List[str] = []
+    secrets: List[List[str]] = []
+    current: Optional[List[str]] = None
+    for line in str(text or "").split("\n"):
+        start = _SECRET_START.match(line)
+        if start:
+            current = [start[1]]
+            secrets.append(current)
+            continue
+        if current is not None and line.lstrip().startswith(">"):
+            current.append(re.sub(r"^[ \t]*>[ \t]?", "", line))
+            continue
+        current = None
+        kept.append(line)
+    public = re.sub(r"\n{3,}", "\n\n", "\n".join(kept))
+    said = [" ".join(" ".join(lines).split()) for lines in secrets]
+    return public, [line for line in said if line]
+
+
+def without_secrets(text: Any) -> str:
+    return split_secrets(text)[0]
 
 
 def category_label(category: Any) -> str:
@@ -167,6 +201,10 @@ def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
             scope = None
         if scope:
             row["scope"] = scope
+        # Shared with the players: the page goes into a campaign's player
+        # vault, its secrets left out (world/player_vault.py).
+        if meta.get("players") is True:
+            row["players"] = True
         if row:
             out[str(slug)] = row
     return out
@@ -185,8 +223,8 @@ def _entries_by_id(world_dir: str) -> Dict[str, Mapping[str, Any]]:
 
 
 def _excerpt(text: str, limit: int = 280) -> str:
-    """The first paragraph of a page, front matter and headings left out."""
-    text = re.sub(r"^---\n.*?\n---\n", "", str(text or ""), flags=re.S)
+    """The first paragraph of a page, front matter, headings and secrets left out."""
+    text = re.sub(r"^---\n.*?\n---\n", "", without_secrets(text), flags=re.S)
     body = [part.strip() for part in text.split("\n\n")
             if part.strip() and not part.lstrip().startswith("#")]
     first = " ".join(body[0].split()) if body else ""
@@ -263,6 +301,8 @@ def _imported_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
                 "page": page["id"],
                 "path": f"{li.ACTIVE}/{batch['id']}/{page['file']}",
                 "fields": dict(page.get("fields") or {}) if category != "note" else {},
+                "players": page.get("players") is True,
+                "secrets": len(split_secrets(text)[1]),
                 "excerpt": _excerpt(text),
                 "text": text,
                 **({"is": {"id": merged.get("entity"), "name": merged.get("name"),
@@ -295,6 +335,8 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
             "slug": str(slug),
             "path": "codex/_generated/Author_Notes.md",
             "fields": {},
+            "players": row.get("players") is True,
+            "secrets": len(split_secrets(text)[1]),
             "excerpt": _excerpt(re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", text, count=1)),
             "text": text,
         }
@@ -448,10 +490,12 @@ def _find(world_dir: str, entry_id: str) -> Mapping[str, Any]:
 def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
     """A gazetteer dossier for one entry of the author's lore."""
     from .gazetteer import AUTHORED, STATUS_LABELS, _fact, _section
+    from .ui_text import Text
     row = _find(world_dir, entry_id)
     scope = row["scope"]
     subtitle = f"{row['category_label']} · applies to {scope['label'].lower() if scope['kind'] == 'world' else scope['label']}"
-    body = re.sub(r"^---\n.*?\n---\n", "", row.get("text") or "", flags=re.S)
+    public, secrets = split_secrets(row.get("text") or "")
+    body = re.sub(r"^---\n.*?\n---\n", "", public, flags=re.S)
     body = re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", body, count=1)
     paragraphs = [" ".join(part.split()) for part in body.split("\n\n")
                   if part.strip() and not part.lstrip().startswith("#")][:6]
@@ -474,14 +518,19 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         related.append({"id": row["is"]["id"], "name": row["is"].get("name"), "kind": row["is"]["id"].split(":")[0],
                         "relation": "is this in the world"})
     label = "Imported note" if row["source"] == "imported" else "Your note"
-    sections = [_section("lore-text", "In your words", facts, paragraphs=paragraphs, status=AUTHORED)]
+    if row.get("players"):
+        facts.append(_fact(Text("Players"), Text("Shared with players, without its secrets"), AUTHORED))
+    sections = [_section("lore-text", "In your words", facts, paragraphs=paragraphs, status=AUTHORED),
+                # Kept apart, so a reader can tell at a glance what a player
+                # never sees.
+                _section("secrets", Text("Secrets: only you see these"), paragraphs=secrets[:12], status=AUTHORED)]
     # A faith or a war the author wrote has a timeline, other pages that
     # name it and chapters it appears in, as any place in the world does.
-    from .gazetteer import _World, _books_section, _chronicle_section, _mentioned_section
+    from .gazetteer import _World, _books_section, _campaigns_section, _chronicle_section, _mentioned_section
     world = _World(world_dir)
     entry = {"id": row["id"], "name": row["title"], "kind": GAZETTEER_KIND, "related": related}
     sections += [_chronicle_section(world, entry), _mentioned_section(world, entry, []),
-                 _books_section(world, entry)]
+                 _books_section(world, entry), _campaigns_section(world, entry)]
     return {
         "schema_version": 1, "id": row["id"], "kind": GAZETTEER_KIND, "kind_label": row["category_label"],
         "group": GAZETTEER_GROUP, "name": row["title"], "subtitle": subtitle, "location": None,
