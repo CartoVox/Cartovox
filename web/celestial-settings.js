@@ -82,6 +82,77 @@
       }),
     ]);
 
+    /* One-click orbits (Create › Planet): each fills the same orbit
+       settings with a known world's values and nothing else, so the star,
+       the distance and the moon stay the author's. A preset is an edit
+       like any other: one step of Undo, and its values show as changed on
+       the Advanced sheet. */
+    const ORBIT_PRESETS = Object.freeze([
+      Object.freeze({
+        id: 'earth', title: 'Earth-like',
+        note: "Earth's tilt, its slightly oval orbit, its 25,772-year wobble and its gentle tilt swing.",
+        values: Object.freeze({
+          axial_tilt_deg: 23.44, orbital_eccentricity: 0.0167, periapsis_phase_deg: 13,
+          precession_period_years: 25772, precession_year: 0, apsidal_precession_period_years: 112000,
+          obliquity_cycle_amplitude_deg: 1.2, obliquity_cycle_period_years: 41000,
+          chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
+      }),
+      Object.freeze({
+        id: 'mars', title: 'Mars-like',
+        note: 'A more oval orbit, a slow wobble, a tilt swinging 10° either way, and in Deep Time a tilt that wanders chaotically.',
+        values: Object.freeze({
+          axial_tilt_deg: 25.19, orbital_eccentricity: 0.0934, periapsis_phase_deg: 341,
+          precession_period_years: 170000, precession_year: 0, apsidal_precession_period_years: 72800,
+          obliquity_cycle_amplitude_deg: 10, obliquity_cycle_period_years: 124000,
+          chaotic_obliquity: true, spin_orbit_resonance: 'none'}),
+      }),
+      Object.freeze({
+        id: 'mercury', title: 'Mercury-like 3:2 lock',
+        note: 'Three spins every two orbits on an oval orbit with almost no tilt: a sun that takes two years to cross the sky.',
+        values: Object.freeze({
+          axial_tilt_deg: 0.03, orbital_eccentricity: 0.2056, periapsis_phase_deg: 0,
+          precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
+          obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
+          chaotic_obliquity: false, spin_orbit_resonance: '3:2'}),
+      }),
+      Object.freeze({
+        id: 'locked', title: 'Tidally locked',
+        note: 'One face always to the star on a round orbit: an eyeball world with a lit side, a dark side and a ring of twilight.',
+        values: Object.freeze({
+          axial_tilt_deg: 0, orbital_eccentricity: 0, periapsis_phase_deg: 0,
+          precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
+          obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
+          chaotic_obliquity: false, spin_orbit_resonance: '1:1'}),
+      }),
+      Object.freeze({
+        id: 'uranus', title: 'Uranus-like',
+        note: 'Tilted 98°, the planet lies on its side: each pole has half a year of day, then half a year of night.',
+        values: Object.freeze({
+          axial_tilt_deg: 97.77, orbital_eccentricity: 0.046, periapsis_phase_deg: 0,
+          precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
+          obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
+          chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
+      }),
+      Object.freeze({
+        id: 'eccentric', title: 'Highly eccentric',
+        note: "A long oval orbit: a short, fierce summer at the closest approach and a long, cold winter far out, as a comet's.",
+        values: Object.freeze({
+          axial_tilt_deg: 10, orbital_eccentricity: 0.6, periapsis_phase_deg: 0,
+          precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
+          obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
+          chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
+      }),
+      Object.freeze({
+        id: 'fast-wobble', title: 'Fast wobble',
+        note: 'The axis wobbles once every 1,200 years on a slightly oval orbit, so the seasons drift within recorded history.',
+        values: Object.freeze({
+          axial_tilt_deg: 23.44, orbital_eccentricity: 0.05, periapsis_phase_deg: 0,
+          precession_period_years: 1200, precession_year: 0, apsidal_precession_period_years: 0,
+          obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
+          chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
+      }),
+    ]);
+
     /* What the host decides for a moon, so the panel shows them as set by
        it rather than as something to type (world/exomoon.py derived). */
     const HOST_SET = Object.freeze([
@@ -212,7 +283,7 @@
         }
         /* The host's settings are specialist: Essentials keeps them back
            (web/surface-depth.js). */
-        host.innerHTML = groups.map(group => `
+        host.innerHTML = presetsMarkup() + groups.map(group => `
           <fieldset class="celestial-group" data-celestial-group="${group.id}"${
             group.id === 'host' ? ' data-depth="advanced"' : ''}>
             <legend data-i18n="${escapeHtml(group.title)}">${escapeHtml(group.title)}</legend>
@@ -221,6 +292,63 @@
             group.id === 'host' ? `
             <p class="side-note" data-celestial-host-note hidden data-i18n="One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.">One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.</p>` : ''}
           </fieldset>`).join('');
+        return true;
+      }
+
+      /* The presets come first where the panel can apply them as one edit
+         (context.applyPreset); a region's own orbit sheet has none. */
+      function presetsMarkup() {
+        if (!context.applyPreset) return '';
+        return `
+          <fieldset class="celestial-group celestial-presets" data-celestial-presets>
+            <legend data-i18n="Orbit presets">Orbit presets</legend>
+            <p class="side-note" data-i18n="Each fills only the orbit settings below; your star, distance and moon stay as they are.">Each fills only the orbit settings below; your star, distance and moon stay as they are.</p>
+            <div class="celestial-preset-grid">${ORBIT_PRESETS.map(preset => `
+              <button type="button" class="celestial-preset" data-orbit-preset="${preset.id}">
+                <strong data-i18n="${escapeHtml(preset.title)}">${escapeHtml(t(preset.title))}</strong>
+                <span data-i18n="${escapeHtml(preset.note)}">${escapeHtml(t(preset.note))}</span>
+              </button>`).join('')}</div>
+            <p class="side-note" data-orbit-preset-status role="status" aria-live="polite" hidden></p>
+          </fieldset>`;
+      }
+
+      function fieldSpec(name) {
+        for (const group of GROUPS) {
+          const spec = group.fields.find(field => field.name === name);
+          if (spec) return spec;
+        }
+        return {label: name, unit: ''};
+      }
+
+      /* What a preset set, in the panel's own words. */
+      function presetSummary(values) {
+        return Object.entries(values).map(([name, value]) => {
+          const spec = fieldSpec(name);
+          let shown;
+          if (typeof value === 'boolean') shown = value ? t('on') : t('off');
+          else if (typeof value === 'string') shown = value === 'none' ? t('none') : value;
+          else if (spec.unit === '°') shown = `${numberText(value)}°`;
+          else shown = spec.unit ? `${numberText(value)} ${t(spec.unit)}` : numberText(value);
+          return `${t(spec.label)} ${shown}`;
+        }).join(' · ');
+      }
+
+      function applyPreset(id) {
+        const preset = ORBIT_PRESETS.find(row => row.id === id);
+        if (!preset || !context.applyPreset) return false;
+        const values = {...preset.values};
+        const label = t('choosing the {preset} orbit', { preset: t(preset.title) });
+        const applied = context.applyPreset(values, label) || [];
+        if (!applied.length) return false;
+        syncControls();
+        scheduleRefresh();
+        const status = host?.querySelector?.('[data-orbit-preset-status]');
+        if (status) {
+          status.textContent = t('{preset} set {settings}.', {
+            preset: t(preset.title),
+            settings: presetSummary(Object.fromEntries(applied.map(name => [name, values[name]]))) });
+          status.hidden = false;
+        }
         return true;
       }
 
@@ -755,6 +883,11 @@
         if (control && host?.contains?.(control)) applyControl(control);
       }
 
+      function onPreset(event) {
+        const button = event.target?.closest?.('[data-orbit-preset]');
+        if (button && host?.contains?.(button)) applyPreset(button.dataset.orbitPreset);
+      }
+
       function onClick(event) {
         const mainSequence = event.target?.closest?.('[data-use-main-sequence]');
         if (mainSequence && consequences?.contains?.(mainSequence) && lastSummary) {
@@ -810,6 +943,7 @@
         if (initialized) return controller;
         initialized = true;
         listen(host, 'change', onChange);
+        listen(host, 'click', onPreset);
         listen(consequences, 'click', onClick);
         if (ids.actions) listen(doc.getElementById?.(ids.actions), 'click', onClick);
         listen(lighting, 'change', onLightingChange);
@@ -836,6 +970,7 @@
         refresh,
         syncFromState,
         applyControl,
+        applyPreset,
         groups,
         isInitialized: () => initialized,
         listenerCount: () => listeners.length,
@@ -843,5 +978,5 @@
       return controller;
     }
 
-    return {create, GROUPS, keplerLocalDays};
+    return {create, GROUPS, ORBIT_PRESETS, keplerLocalDays};
   }));

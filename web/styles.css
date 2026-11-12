@@ -9939,6 +9939,23 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   text-transform: uppercase;
 }
 .celestial-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.celestial-presets > .side-note { margin: 0 0 var(--space-2); }
+.celestial-preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
+.celestial-preset {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.celestial-preset:hover, .celestial-preset:focus-visible { border-color: var(--accent); }
+.celestial-preset strong { font-size: var(--text-xs); }
+.celestial-preset span { color: var(--ink-2); font-size: var(--text-2xs); line-height: 1.35; white-space: normal; }
 .celestial-field { display: grid; gap: var(--space-1); min-width: 0; color: var(--ink-2); font-size: var(--text-xs); }
 .celestial-input-wrap { display: flex; align-items: center; gap: var(--space-1); }
 .celestial-input-wrap input { width: 100%; min-width: 0; }

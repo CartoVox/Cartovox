@@ -7,6 +7,7 @@ from app_composition_probe import run_app_section
 
 import json
 import math
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -254,11 +255,66 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
     assert result["spun"] is True
     assert result["spin"] == "retrograde"
     assert result["spinSelect"] is True
-    assert result["listeners"] == ["change", "click", "click"]
-    assert result["removed"] == ["change", "click", "click"]
+    # The host listens for its presets' clicks as well as its controls.
+    assert result["listeners"] == ["change", "click", "click", "click"]
+    assert result["removed"] == ["change", "click", "click", "click"]
     assert result["calls"].count("advanced") == 2
     assert result["calls"].count("count") == 2
     assert result["hasControls"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_orbit_preset_is_one_edit_of_existing_settings():
+    result = _run_module("""
+      const status = {textContent: '', hidden: true};
+      const host = {innerHTML: '', addEventListener() {}, removeEventListener() {},
+        querySelectorAll() { return []; },
+        querySelector(selector) { return selector === '[data-orbit-preset-status]' ? status : null; },
+        contains() { return true; }};
+      const names = celestial.GROUPS.flatMap(group => group.fields).map(field => field.name);
+      const values = Object.fromEntries(names.map(name => [name, 0]));
+      const state = {settingsSchema: [{id: 'planet', fields: names.map(name => ({name, type: 'float', value: 0}))}],
+        settingsValues: {...values}, settingsBaseline: {...values}};
+      const applied = [];
+      const controller = celestial.create({
+        document: {getElementById: id => (id === 'celestial-controls' ? host : null), activeElement: null},
+        state, setTimeout: () => 1, clearTimeout: () => {},
+        applyPreset: (set, label) => {
+          applied.push(label);
+          Object.assign(state.settingsValues, set);
+          return Object.keys(set);
+        },
+      });
+      controller.init();
+      const known = celestial.ORBIT_PRESETS.every(preset =>
+        Object.keys(preset.values).every(name => names.includes(name)));
+      const ok = controller.applyPreset('uranus');
+      return {known, ok, applied, tilt: state.settingsValues.axial_tilt_deg,
+        lock: state.settingsValues.spin_orbit_resonance, status: status.textContent,
+        shown: !status.hidden, buttons: (host.innerHTML.match(/data-orbit-preset="/g) || []).length,
+        ids: celestial.ORBIT_PRESETS.map(preset => preset.id)};
+    """)
+    # Every preset is only values for settings the panel already has.
+    assert result["known"] is True
+    assert result["ok"] is True
+    assert result["applied"] == ["choosing the Uranus-like orbit"]
+    assert result["tilt"] == 97.77 and result["lock"] == "none"
+    assert result["shown"] and result["status"].startswith("Uranus-like set Axial tilt 97.77°")
+    assert result["buttons"] == len(result["ids"]) == 7
+    assert result["ids"] == ["earth", "mars", "mercury", "locked", "uranus", "eccentric", "fast-wobble"]
+
+
+def test_every_orbit_preset_is_within_the_settings_limits():
+    from world.config import LIMITS
+    found = 0
+    text = (WEB / "celestial-settings.js").read_text(encoding="utf-8")
+    block = text[text.index("const ORBIT_PRESETS"):text.index("/* What the host decides")]
+    for name, value in re.findall(r"(\w+): (-?[0-9.]+)[,}]", block):
+        if name in LIMITS:
+            low, high = LIMITS[name]
+            assert low <= float(value) <= high, name
+            found += 1
+    assert found == 7 * 8
 
 
 def test_create_and_advanced_surfaces_share_one_state_and_explain_limits():

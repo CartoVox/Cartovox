@@ -7,7 +7,8 @@ units, shows what they make (Kepler's year, the sunlight against Earth's,
 the star's type, the closest approach's season, the precession cycle) and
 warns rather than refuses. The axis's wobble has its own group and an
 animated gyroscope diagram; Essentials keeps the closest approach and the
-orbit's own turn back as specialist controls.
+orbit's own turn back as specialist controls. One-click orbit presets fill
+those same controls, say what they set, and are one step of Undo.
 """
 from __future__ import annotations
 
@@ -121,3 +122,37 @@ def test_an_author_enters_their_own_star_system(atlas_page):
     expect(page.locator('[data-celestial-setting="precession_period_years"]')).to_be_visible()
     expect(page.locator('[data-celestial-setting="orbital_distance_au"]')).to_be_visible()
     page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")
+
+
+@pytest.mark.viewports('desktop', reason='the presets fill the same controls; layout is covered elsewhere')
+def test_an_author_picks_an_orbit_preset_and_takes_it_back(atlas_page):
+    page = open_create(atlas_page)
+    _open_designer(page)
+    presets = page.locator('[data-celestial-presets]')
+    expect(presets.locator('[data-orbit-preset]')).to_have_count(7)
+    before = page.evaluate('({...state.settingsValues})')
+
+    # One click fills the orbit's own settings and says what it set.
+    presets.locator('[data-orbit-preset="uranus"]').click()
+    values = page.evaluate('state.settingsValues')
+    assert values['axial_tilt_deg'] == 97.77
+    assert values['orbital_eccentricity'] == 0.046
+    # The star, the distance and the moon stay the author's.
+    for name in ('star_mass_solar', 'orbital_distance_au', 'moon_mass_lunar'):
+        assert values[name] == before[name]
+    expect(presets.locator('[data-orbit-preset-status]')).to_contain_text('Uranus-like set Axial tilt 97.77°')
+    expect(page.locator('[data-celestial-setting="axial_tilt_deg"]')).to_have_value('97.77')
+    # The panel reads the turned-over world it made.
+    expect(page.locator('[data-celestial-axis]')).to_contain_text('No wobble set', timeout=20_000)
+    # It is an edit like any other: the recipe carries it, and Undo takes it back.
+    assert page.evaluate('collectWorldRecipe().overrides')['axial_tilt_deg'] == 97.77
+    assert page.evaluate('advancedSettingsDomain.historyState().undo.at(-1)') == 'choosing the Uranus-like orbit'
+    page.evaluate('advancedSettingsDomain.undo()')
+    assert page.evaluate('state.settingsValues.axial_tilt_deg') == before['axial_tilt_deg']
+
+    # A lock fills the lock: Mercury's three spins every two orbits.
+    presets.locator('[data-orbit-preset="mercury"]').click()
+    expect(page.locator('[data-celestial-resonance]')).to_contain_text('Three spins every two orbits',
+                                                                       timeout=20_000)
+    clipped = [row for row in scan(page) if 'celestial' in row['selector']]
+    assert not clipped, format_rows(clipped)

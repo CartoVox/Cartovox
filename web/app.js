@@ -502,6 +502,7 @@ celestialSettingsDomain = workspaceAssets.defer('brief', () => window.AtlasCeles
   noteSettingChange: name => advancedSettingsDomain.noteSettingChange(name),
   keepYearInStep: name => advancedSettingsDomain.keepYearInStep(name),
   applySettings: values => advancedSettingsDomain.applyValues(values, 'moving permanent day/night'),
+  applyPreset: (values, label) => advancedSettingsDomain.applyValues(values, label),
   openAdvanced: () => openAdvancedSettings({ group: 'THE PLANET' }),
 }), { syncFromState: () => {} });
 
