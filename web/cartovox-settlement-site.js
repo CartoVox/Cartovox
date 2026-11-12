@@ -248,7 +248,9 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
    const ring=islandShore({half:Math.max(sheetHalf*2,radius*8),radius,shore,bearingDeg:plan.bearingDeg,relief,seed,neck:Math.max(QUAY_M*2+16,Math.min(48,radius*.12))});
    if(!ring)return null;
    const corridor=grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,radius*3)});
-   return {bodies:[{kind:'coast',ring,corridor,name,properties}],bars:[],basin:null,straddle:false,side:()=>1};
+   // The causeway's line (islandShore's landward axis): the town's road comes in down it.
+   const angle=plan.bearingDeg*Math.PI/180-Math.PI/2,causeway={u:[-Det.cos(angle),-Det.sin(angle)],shore};
+   return {bodies:[{kind:'coast',ring,corridor,name,properties,causeway}],bars:[],basin:null,straddle:false,side:()=>1};
   };
   return {kind:'coast',island:true,at};
  }
@@ -508,6 +510,12 @@ function rayHit(p,d,ring,limit){
  * within two channel widths of it and turned square to the flow; it runs from the quay
  * on one bank to the quay on the other, so it lands on a street at both ends.
  */
+/* How far out from an island town's middle (in plan radii) its all-round quay is laid: past
+   its shore (about 0.9 of a radius), short of the causeway's far end. */
+const ISLAND_QUAY_REACH=1.25;
+/* Ends of an island's quay this near (metres) are the two sides of its causeway. */
+const ISLAND_NECK_JOIN_M=120;
+
 export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],toward=[0,0],centre=[0,0]}){
  const bodies=site?.bodies||[];
  const corridors=bodies.map(b=>b.corridor||b.ring).filter(Boolean);
@@ -537,9 +545,23 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
  const across=Math.max(0,...bodies.filter(b=>b.centre?.length).flatMap(b=>b.centre.map(c=>c.left+c.right)));
  // Laid well past the plan's radius (a plan drawn out along its bank reaches further), and
  // cut back below to the streets that meet it.
- const shore=[],reach=radius*1.1+across,quayReach=radius*1.8+across;
+ const shore=[],reach=radius*1.1+across,quayReach=radius*1.8+across,whole=new Set();
  for(const body of bodies){
   const ring=body.corridor;if(!ring)continue;
+  // An island town's shore is its waterfront all round: its quay follows the coast the
+  // whole way to the causeway (cut where the causeway runs out past the island), not only
+  // between the streets that happen to reach it. Laid from the plan's ends to the shore,
+  // a harbour plan at 244 m lined 51% of its island's shore, the far side open fields.
+  if(body.properties?.island){
+   for(let run of clipRingToDisc(ring,radius*ISLAND_QUAY_REACH)){
+    if(pathLength(run)<8)continue;
+    // Its two ends face each other across the causeway: joined over it, the quay is a
+    // ring the causeway's road crosses, not a lane run out to a dead end on either side.
+    if(run.length>2&&dist(run[0],run.at(-1))<=ISLAND_NECK_JOIN_M)run=[...run,run[0]];
+    shore.push(run);whole.add(run);
+   }
+   continue;
+  }
   // A lake small enough to lie wholly within the reach has its whole shore to lay a quay
   // on, from its far side round: cut to the disc it had none, so the streets the water
   // cut were left hanging and a lake village lost every block on its lakeside.
@@ -636,8 +658,8 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
  for(const run of shore){
   const pts=coarsen(withContacts(run,contacts),contacts,QUAY_STEP);
   const on=pts.map((p,i)=>contacts.some(c=>Det.hypot(c[0]-p[0],c[1]-p[1])<.02)?i:-1).filter(i=>i>=0);
-  if(on.length<2)continue;
-  const kept=pts.slice(on[0],on.at(-1)+1);
+  if(on.length<(whole.has(run)?1:2))continue;
+  const kept=whole.has(run)?pts:pts.slice(on[0],on.at(-1)+1);
   if(pathLength(kept)<8)continue;
   quays.push(kept);out.push({pts:kept,cls:4,width:6,role:'quay',kind:'town'});
  }

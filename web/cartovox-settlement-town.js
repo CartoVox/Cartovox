@@ -8,6 +8,7 @@
  */
 import {constrainStreetPlan,avoidsLockedStreets,verifyLockedGraph,streetWidth} from './cartovox-settlement-locked-streets.js';
 import {streams} from './cartovox-settlement-rng.js';
+import {roadWidth} from './cartovox-settlement-transport.js';
 import {area, centroid, dist, bbox, pointInRing, crossesProperly} from './cartovox-settlement-geom.js';
 import {planSeed, hillStreetPlan, chooseArchetype, approachLines, ARCHETYPES} from './cartovox-settlement-plan.js';
 import {buildStreetGraph, pruneToCore, dropEnclosed, keepComponentNear, keepEdges} from './cartovox-settlement-graph.js';
@@ -153,6 +154,9 @@ function attempt(archetype,radius,seed,context){
   for(const a of anchors)a.pt=move(a.pt);
   planLines=conformStreets([...lines,...approaches].map(line=>({...line,pts:line.pts.map(move)})),ground);
  }
+ // An island town's road comes in over its causeway, down its middle (causewayRoad).
+ const causeway=site?.bodies?.find(body=>body.causeway)?.causeway;
+ if(causeway)planLines=causewayRoad(planLines,causeway,radius,ground);
  const wetRings=[...(site?.bodies||[]).map(body=>body.corridor||body.ring).filter(Boolean),...obstacles];
  let fitted=null;
  if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0],centre:site?.shift||[0,0]});planLines=fitted.lines;}
@@ -259,6 +263,35 @@ function fieldShore(water,reach){
   }
  }
  return {points,flow:best<=reach?flow:null};
+}
+
+/* How far out (in plan radii) an island town's causeway road runs, toward the mainland
+   past the sheet; and how far off the causeway's line (radians) a road in comes over it. */
+const CAUSEWAY_ROAD_REACH=4,CAUSEWAY_ROAD_SPREAD=.6;
+
+/*
+ * An island town's road in, laid down the middle of its causeway from the mainland to the
+ * island's shore and on to the town as the plan's road in from that side ran: a road in
+ * laid by its bearing alone wandered off the causeway's thirty-odd metres into the sea and
+ * was cut there, leaving the causeway bare out from the island. A town with no road from
+ * that side has one laid in over it to the shore.
+ */
+function causewayRoad(lines,{u,shore},radius,ground){
+ const along=line=>{
+  const p=line.pts[0],d=Det.hypot(p[0],p[1]);
+  return d>shore&&(p[0]*u[0]+p[1]*u[1])/d>Det.cos(CAUSEWAY_ROAD_SPREAD);
+ };
+ const far=[u[0]*radius*CAUSEWAY_ROAD_REACH,u[1]*radius*CAUSEWAY_ROAD_REACH],root=[u[0]*shore,u[1]*shore];
+ let laid=-1;
+ const out=lines.map((line,k)=>{
+  if(line.role!=='approach'||laid>=0||!along(line))return line;
+  laid=k;
+  const i=line.pts.findIndex(p=>Det.hypot(p[0],p[1])<=shore*.92);
+  return {...line,pts:[far,root,...(i>=0?line.pts.slice(i):[line.pts.at(-1)])]};
+ });
+ if(laid<0){out.push({pts:[far,root,[u[0]*shore*.8,u[1]*shore*.8]],cls:5,width:roadWidth('main'),role:'approach',kind:'main'});laid=out.length-1;}
+ out[laid]=conformStreets([out[laid]],ground)[0];
+ return out;
 }
 
 export function planTown(recipe,options={}){
