@@ -1041,14 +1041,19 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
 
     for fid, name in realm_names.items():
         lore = world.lore_realm_by_fid.get(str(fid)) or {}
-        bits = [str(lore.get("government_type") or "Realm")]
+        pieces = [str(lore.get("government_type") or "") or Text("Realm")]
         if lore.get("capital"):
-            bits.append(f"capital {lore['capital']}")
+            pieces.append(Text("capital {name}", name=lore["capital"]))
         seat = (lore.get("provenance") or {}).get("seat") or {}
-        entries.append(_entry(
-            "realms", str(fid), str(name), " · ".join(bits), seat.get("lat"), seat.get("lon"),
+        subtitle = Joined(pieces, " · ")
+        entry = _entry(
+            "realms", str(fid), str(name), str(subtitle), seat.get("lat"), seat.get("lon"),
             world.page_for("realms", str(name)),
-            aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")]))
+            aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")])
+        # The line stays English in the index (search reads it); the reader
+        # sees it in their language from its message (world/ui_text.py).
+        entry["i18n"] = {"subtitle": subtitle.message()}
+        entries.append(entry)
 
     for row in _divisions(world):
         label = row.get("label") or {}

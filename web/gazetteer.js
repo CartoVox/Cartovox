@@ -38,6 +38,9 @@
   /* A dossier's sentences in the reader's language, from the messages the
      server sent beside its English (world/ui_text.py sidecars). */
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  /* An index row's line in the reader's language: a realm's "capital …"
+     carries its message beside the English the search reads. */
+  const subtitleOf = row => (row?.i18n ? sayAll(row).subtitle : row?.subtitle) || '';
   /* The panel's own words in the reader's language (web/interface-language.js). */
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -598,7 +601,7 @@
       const bar = letters.map(([letter]) =>
         `<button type="button" class="gazetteer-letter" data-gazetteer-letter="${esc(letter)}">${esc(letter)}</button>`).join('');
       const body = letters.map(([letter, rows]) => `<section class="gazetteer-az-letter" data-letter="${esc(letter)}"><h5>${esc(letter)}</h5><ul>${rows.map(row =>
-        `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${row.subtitle ? `<small>${esc(row.subtitle)}</small>` : ''}</button></li>`).join('')}</ul></section>`).join('');
+        `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${row.subtitle ? `<small>${esc(subtitleOf(row))}</small>` : ''}</button></li>`).join('')}</ul></section>`).join('');
       return `<section class="gazetteer-az" aria-label="${esc(t('{kind}, A to Z', { kind: label }))}">
         <header class="gazetteer-az-head"><h4>${esc(t('{kind}, A to Z', { kind: label }))} <small>${esc(String(entries.length))}</small></h4>
           <div class="gazetteer-az-actions">
@@ -1677,7 +1680,7 @@
       const card = !said && preview.cards.has(id) ? sayAll(preview.cards.get(id)) : null;
       const name = said?.name || entry?.name || '';
       const kind = said?.kind_label || entry?.kind_label || '';
-      const subtitle = said?.subtitle || entry?.subtitle || '';
+      const subtitle = said?.subtitle || subtitleOf(entry);
       const arms = card ? (card.arms ? { path: card.arms } : null) : (said?.figures || []).find(row => row.kind === 'arms');
       const armsSrc = arms ? figureUrl(view.worldId, arms.path) : null;
       const facts = card ? card.facts || [] : (said ? (infoboxSection(said) || said.sections?.[0]) : null)?.facts || [];
@@ -1812,7 +1815,7 @@
           <p class="eyebrow">${escapeHtml(t('Featured realm'))}</p>
           <div class="compendium-home-featured-arms"></div>
           <h3>${escapeHtml(featured.name)}</h3>
-          ${featured.subtitle ? `<p>${escapeHtml(featured.subtitle)}</p>` : ''}
+          ${featured.subtitle ? `<p>${escapeHtml(subtitleOf(featured))}</p>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-compendium-open="${escapeHtml(featured.id)}">${escapeHtml(t('Read the page'))}</button>
         </article>` : '';
       const revisions = [...(state.activeWorldData?.manifest?.revisions || [])].reverse().slice(0, 5);

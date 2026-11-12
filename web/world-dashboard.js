@@ -556,7 +556,7 @@
                 ? `${delta > 0 ? '+' : ''}${delta}` : '';
               const isActive = revision.id === world.active_revision;
               return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? `disabled data-disabled-reason="${escapeHtml(t('This revision is already active.'))}"` : ''}>
-                <strong>${escapeHtml(revision.label || revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
+                <strong>${escapeHtml(revision.label ? t(revision.label) : revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
                 ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
               </button>`;
             }).join('')}</div>
