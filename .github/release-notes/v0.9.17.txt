@@ -386,6 +386,45 @@ This note grows as the work lands.
   with no room, the ground running out before everyone had a home) under
   Notes on the plan, in your language; a plan still saves these notes in
   English, so it reads the same whoever opens it.
+- A city's streets are drawn at widths that follow their rank: high roads
+  widest, then main streets, streets, lanes and the narrow alleys behind the
+  houses, the same on the map, in every export and in the tilted view, and a
+  street's details name its rank. Before, a town's back lanes could come out
+  as wide as its streets, and its alleys were drawn as lanes.
+- A city's squares take the shape of the quarter they open in: an old town's
+  market place is a many-sided place where its streets cross, a wedge where
+  a street forks or a long street market, and a planned quarter (a civic,
+  college or wealthy quarter, or one planned residential quarter in two) has
+  a rectangular square laid out square to its streets. The blocks of an old
+  quarter come in every size and few are rectangles, and a planned quarter's
+  blocks are rectangles of a few sizes. Before, every square was a round
+  many-sided place, planned quarters had none, and a quarter's blocks were
+  halved again and again into blocks of one size.
+- A world's town where the world's main roads meet, or where a road crosses
+  its river, opens in the city builder larger than the World map's figure
+  (up to three tenths larger) and built up the more at its crossing, and the
+  place's line says so; the World map's own figure is unchanged. Before,
+  every town was planned at exactly the World map's figure, whatever roads
+  ran through it.
+- A river town you have built a city for is drawn on the World map where its
+  city stands, on its river at the city's market, rather than at the middle
+  of the map square the world recorded it in; the place's own position is
+  unchanged. Before, the dot could sit hundreds of metres off the city and
+  its river.
+- The Old map style letters a city in the app's own hand-lettered italic on
+  every computer, on the map, in its PNG and SVG exports and in the tilted
+  view, so one plan looks the same on a Mac, on Windows and on Linux.
+  Before, it borrowed whichever calligraphic font the computer had, a
+  different one on each.
+- A town's main street, and a city quarter's, is named as a street (a High
+  Street, a Market Street, a Gate) rather than an Avenue; avenues are left
+  to a city's own broad high roads. Before, a market town of 3,000 had its
+  main street named an Avenue.
+- A long, thin town such as a port strung along its shore is drawn on a
+  sheet no more than a quarter longer than it is wide, its fields and roads
+  running on either side of it. Before, a port of 8,000 sat on a strip of
+  map less than a kilometre across with its countryside sheared off a few
+  fields from the houses.
 
 ## Create
 
