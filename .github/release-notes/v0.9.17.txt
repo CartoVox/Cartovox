@@ -2596,6 +2596,21 @@ This note grows as the work lands.
   names.
 - In the Lexicon, a button waiting on a change being saved now says to wait,
   instead of "Complete the required information before saving."
+- A page of your lore can hold secrets: start a quote with "[!secret]" (the
+  button Add a secret writes one at the cursor) and it is kept apart on the
+  page under "Secrets: only you see these", counted on the page's card in
+  Your lore, and left out of the page's summary, its excerpts and a book's
+  Glossary. In the Obsidian vault it shows as a callout.
+- Share with players, on any page of Your lore, puts the page in every
+  campaign's player vault under Lore, without its secrets, and without any
+  paragraph that names a place the party has not been shown or someone it
+  has not met; a link reads as a link only to a page the players have. Stop
+  sharing takes it out again.
+- Every page of the Compendium now lists "In your campaigns": the sessions,
+  quests and board cards of your campaigns that name it, each with the
+  sentence that names it. A page of your lore that is named only inside
+  another page's secret is listed as "In a secret: …", so you know not to
+  share it.
 
 ## Campaigns and the tabletop
 
@@ -3107,6 +3122,20 @@ This note grows as the work lands.
   like. The mark is written on the area for you and the players, shows in
   Turns & dice and the session recap, and goes into the Foundry export with
   the area.
+- A realm's, a biome's and a town's page in the Compendium lists your roll
+  tables for it (a town gets the tables of the ground it stands in) and
+  rolls on any of them there, saying the roll and the result. A realm or
+  biome without a rumours table offers "Make a rumours table", made from its
+  ground and story as the roll tables panel makes one.
+- Pin this page, in a Compendium page's More menu, keeps the page on the
+  gazetteer's front page and the Compendium's home under Pinned pages, for
+  each world and between sessions, so the pages you return to every session
+  are one click away.
+- An imported page of your lore shows the pictures it carries (those it
+  embeds or that you attached to it) as its gallery, the first beside its
+  title, and a realm's, town's or other place's page shows the pictures of
+  the pages filed to it, after its own, each marked "From" the page it
+  belongs to.
 
 ## The living world
 
