@@ -3335,6 +3335,13 @@ This note grows as the work lands.
   sea-level changes, landmarks and more), their descriptions and overlays
   now read in your language, in the key and when you hover; Köppen and rock
   codes stay as they are.
+- In French, Spanish, Portuguese and Polish a map pin and a marker now have
+  one name (repère, marcador, marcador, znacznik), as German already did
+  with Markierung, so a story pin, a homeland pin, a lore pin and a scene's
+  pins read the same in every sentence; the pins that Chronicle history
+  keeps have a word of their own.
+- The oasis note on the geosites maps and the "Very low" band of the farming
+  map, the two lines with a "less than" sign, now read in your language too.
 
 ## Known limits
 
