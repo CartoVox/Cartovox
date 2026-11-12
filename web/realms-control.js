@@ -38,6 +38,11 @@
       Object.freeze({ value: 'authored', label: 'Only the places I place' }),
       Object.freeze({ value: 'none', label: 'No peoples — a physical world' }),
     ]);
+    /* The towns answer as the world's line says it (a world without
+       peoples has no towns line). */
+    const TOWN_LINE_LABELS = Object.freeze({
+      full: 'Towns: generated towns', authored: 'Towns: only the places i place',
+    });
     /* Which roads: build_roads (the generated network) and drawn_roads (the
        Sculptor's Road tool) as one question (studio_routes/jobs.ROAD_LABELS).
        A world built without roads is "Only the roads I draw" with none drawn,
@@ -81,7 +86,7 @@
     }
 
     function realmCount(count) {
-      return `${count} realm${count === 1 ? '' : 's'}`;
+      return count === 1 ? t('1 realm') : t('{count} realms', { count });
     }
 
     /** Which of the three road answers a saved setting is. */
@@ -113,8 +118,8 @@
         imported GeoJSON or Azgaar map is the author's map). */
     function ownRoutes(setting, kind) {
       const count = key => Math.max(0, Number(setting.counts?.[`${kind}_${key}`]) || 0);
-      return [count('drawn') ? `${count('drawn')} you drew` : '',
-        count('imported') ? `${count('imported')} from your map` : ''].filter(Boolean);
+      return [count('drawn') ? t('{count} you drew', { count: count('drawn') }) : '',
+        count('imported') ? t('{count} from your map', { count: count('imported') }) : ''].filter(Boolean);
     }
 
     /** The world's roads in words:
@@ -123,48 +128,56 @@
       if (!setting || setting.available === false) return '';
       const own = ownRoutes(setting, 'roads');
       const ownLanes = ownRoutes(setting, 'sea_lanes');
-      const lanes = { generated: ['sea lanes between ports', ...ownLanes],
-        authored: ['only your own sea lanes', ...(ownLanes.length ? ownLanes : ['none yet'])],
-        none: ['no sea lanes'] }[lanesOf(setting)];
-      const roads = { generated: ['Roads: generated', ...own],
-        authored: ['Roads: only your own', ...(own.length ? own : ['none drawn yet'])],
-        none: ['Roads: none'] }[roadsOf(setting)];
+      const lanes = { generated: [t('sea lanes between ports'), ...ownLanes],
+        authored: [t('only your own sea lanes'), ...(ownLanes.length ? ownLanes : [t('none yet')])],
+        none: [t('no sea lanes')] }[lanesOf(setting)];
+      const roads = { generated: [t('Roads: generated'), ...own],
+        authored: [t('Roads: only your own'), ...(own.length ? own : [t('none drawn yet')])],
+        none: [t('Roads: none')] }[roadsOf(setting)];
       // Railways are only ever the author's own (world/route_kinds.py).
       const rails = ['drawn', 'imported'].map(key => Math.max(0, Number(setting.counts?.[`railways_${key}`]) || 0));
-      const railWords = [rails[0] ? `${rails[0]} railway${rails[0] === 1 ? '' : 's'} you drew` : '',
-        rails[1] ? `${rails[1]} railway${rails[1] === 1 ? '' : 's'} from your map` : ''].filter(Boolean);
+      const railWords = [
+        rails[0] ? (rails[0] === 1 ? t('1 railway you drew') : t('{count} railways you drew', { count: rails[0] })) : '',
+        rails[1] ? (rails[1] === 1 ? t('1 railway from your map') : t('{count} railways from your map', { count: rails[1] })) : '',
+      ].filter(Boolean);
       return [...roads, ...railWords, ...lanes].join(' · ');
     }
 
     /** The world's realms in words: "Generated realms · 9 realms". */
     function summary(setting, options = {}) {
       if (!setting || setting.available === false) return '';
-      if (options.rebuilding) return 'Rebuilding the peoples…';
-      if (setting.civilisation === 'none') return 'No realms · no peoples, a physical world';
+      if (options.rebuilding) return t('Rebuilding the peoples…');
+      if (setting.civilisation === 'none') return t('No realms · no peoples, a physical world');
       const count = Math.max(0, Number(setting.counts?.realms) || 0);
       const realms = realmsOf(setting);
-      if (realms === 'off') return 'No realms · realm borders are off';
+      if (realms === 'off') return t('No realms · realm borders are off');
       if (realms === 'authored') {
-        return count ? `Only the realms you draw · ${realmCount(count)}`
-          : 'Only the realms you draw · none drawn yet';
+        return count ? t('Only the realms you draw · {realms}', { realms: realmCount(count) })
+          : t('Only the realms you draw · none drawn yet');
       }
-      return count ? `Generated realms · ${realmCount(count)}` : 'No realms';
+      return count ? t('Generated realms · {realms}', { realms: realmCount(count) }) : t('No realms');
     }
 
     function townsLine(setting) {
       if (!setting || setting.available === false || setting.civilisation === 'none') return '';
       const row = TOWNS.find(item => item.value === setting.civilisation) || TOWNS[0];
-      return `Towns: ${row.label.toLowerCase()}`;
+      return t(TOWN_LINE_LABELS[row.value]);
     }
 
     function costText(price) {
       if (!price) return '';
       const seconds = Number(price.seconds);
       const about = Number.isFinite(seconds) && seconds > 0
-        ? (seconds >= 90 ? `about ${Math.round(seconds / 60)} min` : `about ${seconds} s`) : '';
-      return price.starts_at === 'peoples'
-        ? `Rebuilds from the peoples onward${about ? `, ${about}` : ''}. Terrain, climate and rivers stay identical.`
-        : `This world has no saved ground to start from (${price.reason || 'it was not kept'}), so the rebuild simulates the whole world${about ? `, ${about}` : ''}. Terrain comes out the same.`;
+        ? (seconds >= 90 ? t('about {minutes} min', { minutes: Math.round(seconds / 60) })
+          : t('about {seconds} s', { seconds })) : '';
+      const reason = price.reason || t('it was not kept');
+      if (price.starts_at === 'peoples') {
+        return about ? t('Rebuilds from the peoples onward, {about}. Terrain, climate and rivers stay identical.', { about })
+          : t('Rebuilds from the peoples onward. Terrain, climate and rivers stay identical.');
+      }
+      return about
+        ? t('This world has no saved ground to start from ({reason}), so the rebuild simulates the whole world, {about}. Terrain comes out the same.', { reason, about })
+        : t('This world has no saved ground to start from ({reason}), so the rebuild simulates the whole world. Terrain comes out the same.', { reason });
     }
 
     function options(rows, selected) {

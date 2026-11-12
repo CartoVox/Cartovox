@@ -337,12 +337,13 @@
         const facts = regionWorld ? [] : preview.story_affordances || [
           continentCount === null || continentCount === undefined
             ? t('Continents are not solved yet.')
-            : `${value(continentCount)} major ${Number(continentCount) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
+            : Number(continentCount) === 1 ? t('{count} major continent shapes the known world.', { count: value(continentCount) })
+              : t('{count} major continents shape the known world.', { count: value(continentCount) }),
           lore.realms?.length
-            ? `${lore.realms.length} named polities occupy the simulated frontiers.`
+            ? t('{count} named polities occupy the simulated frontiers.', { count: lore.realms.length })
             : null,
           audit.total
-            ? `${audit.total} names keep to their places through every rebuild.`
+            ? t('{count} names keep to their places through every rebuild.', { count: audit.total })
             : null,
         ].filter(Boolean);
         const warnings = [];
