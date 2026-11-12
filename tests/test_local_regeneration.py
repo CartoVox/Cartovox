@@ -140,6 +140,9 @@ def _decided(monkeypatch, report):
         pass
     influence = Influence()
     influence.report = report
+    # The review prices plates by the local ground footprint; the fixture world
+    # has no atlas plates, so no footprint is read.
+    influence.masks = {"ground": None}
     monkeypatch.setattr("world.edit_influence.analyse",
                         lambda *_args, **_kwargs: influence)
 
