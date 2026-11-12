@@ -173,16 +173,30 @@ export function cartouche({x,y,title,subtitle,style,family,unit=1}){
  return {ops,width:w,height:h,y};
 }
 
-/** The numbered places' figures on the map: a small paper disc with its number. */
+/** A numbered place's figure's radius, in page units of one `unit`. */
+export const MARKER_PX=8.5;
+
+/**
+ * The numbered places' figures on the map: a small paper disc with its number, at the
+ * place or at the spot off the walls and streets it was moved to ({mx, my}, page units);
+ * one moved off its place (`leader`) has a fine line back to a dot on it.
+ */
 export function placeMarkers({places,style,family,unit=1}){
- const r=8.5*unit,discs=[],items=[],spec={weight:700,fill:style.ink};
+ const r=MARKER_PX*unit,discs=[],items=[],leaders=[],dots=[],spec={weight:700,fill:style.ink};
  for(const p of places){
-  discs.push(p.px,p.py,r);
-  const label=String(p.n);
-  items.push(text(label,p.px,p.py+r*.36,10*unit,spec,family));
+  const x=Number.isFinite(p.mx)?p.mx:p.px,y=Number.isFinite(p.my)?p.my:p.py;
+  if(p.leader){
+   const d=Math.hypot(p.px-x,p.py-y)||1;
+   leaders.push([[x+(p.px-x)/d*r,y+(p.py-y)/d*r],[p.px,p.py]]);
+   dots.push(p.px,p.py,1.8*unit);
+  }
+  discs.push(x,y,r);
+  items.push(text(String(p.n),x,y+r*.36,10*unit,spec,family));
  }
  if(!discs.length)return [];
  return [
+  ...(leaders.length?[{layer:LAYERS.labels,kind:'lines',stroke:style.ink,width:unit*.9,cap:'round',source:{rings:leaders}},
+   {layer:LAYERS.labels,kind:'circles',fill:style.ink,source:{points:Float32Array.from(dots)}}]:[]),
   {layer:LAYERS.labels,kind:'circles',fill:style.paper,stroke:style.ink,width:unit*1.3,source:{points:Float32Array.from(discs)}},
   {layer:LAYERS.labels,kind:'text',items,source:{rings:[]}},
  ];
@@ -312,7 +326,7 @@ export function mapBorder({width,height,style,unit=1}){
 /**
  * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
  * spec: {show: {title, legend, scale, compass, places, border}, title, subtitle, legend: [{key, label}],
- * legendHeading, places: [{n, name, px, py}] (page units), placesHeading, units, northRad,
+ * legendHeading, places: [{n, name, px, py, mx?, my?, leader?}] (page units), placesHeading, units, northRad,
  * north, unit}. styleId: a city style's id or a style object of that shape.
  */
 export function furnitureOps(spec,styleId,width,height,mpp){

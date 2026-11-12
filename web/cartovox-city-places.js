@@ -95,12 +95,76 @@ function centre(table,i){
  return {x:x/Math.max(1,b-a),y:y/Math.max(1,b-a),area:Math.abs(area)/2};
 }
 
+/* The town walls and the streets near `box`, as bands: {a, b, half} (frame metres). */
+function bandsNear(view,box){
+ const out=[],meets=(x0,y0,x1,y1)=>x1>=box[0]&&x0<=box[2]&&y1>=box[1]&&y0<=box[3];
+ for(const wall of wallLines(view.header)){
+  const pts=wall.closed?[...wall.points,wall.points[0]]:wall.points;
+  for(let k=1;k<pts.length;k++){
+   const a=pts[k-1],b=pts[k];
+   if(meets(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])))out.push({a,b,half:wall.width/2});
+  }
+ }
+ for(const v of view.chunks.values()){
+  const s=v.chunk.streets,[ox,oy]=v.chunk.origin;
+  for(let i=0;i<s.count;i++){
+   const half=(s.width?.[i]||6)/2;
+   for(let q=s.offsets[i]+1;q<s.offsets[i+1];q++){
+    const a=[s.coords[2*q-2]+ox,s.coords[2*q-1]+oy],b=[s.coords[2*q]+ox,s.coords[2*q+1]+oy];
+    if(meets(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])))out.push({a,b,half});
+   }
+  }
+ }
+ return out;
+}
+
+/* How far p is from the segment a-b. */
+function segmentDistance(p,a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;
+ const t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0;
+ return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+}
+
+/**
+ * Where each place's figure (a disc `radius` metres across the middle) is drawn: on the
+ * place, or where that would sit on a town wall or a street (a gate's figure sat on its
+ * wall's line), at the nearest spot off them within five radii, clear of the figures
+ * already set. Adds {mx, my} to a place it moves, and `leader` when the figure no longer
+ * covers the place, so a line is drawn from the figure to it.
+ */
+export function placeMarkers(view,places,radius){
+ if(!(radius>0)||!places.length)return places;
+ const set=[],reach=radius*5;
+ return places.map(p=>{
+  const at=[p.x,p.y],bands=bandsNear(view,[p.x-reach-radius-20,p.y-reach-radius-20,p.x+reach+radius+20,p.y+reach+radius+20]);
+  // How far a figure at q stays clear of the walls, the streets and the figures set
+  // (negative: it overlaps one by that much).
+  const room=q=>Math.min(...bands.map(s=>segmentDistance(q,s.a,s.b)-s.half-radius*1.15),...set.map(m=>Math.hypot(m[0]-q[0],m[1]-q[1])-radius*2.3),Infinity);
+  let spot=at,best=room(at);
+  // Rings outward, a half radius apart, sixteen spots a ring: the nearest clear one, else
+  // (a gate among the citadel's walls) the one with the most room.
+  for(let k=1;best<0&&k<=10;k++){
+   const d=k*radius/2;
+   for(let j=0;j<16&&best<0;j++){
+    const a=j*Math.PI/8,q=[p.x+Math.cos(a)*d,p.y+Math.sin(a)*d],r=room(q);
+    if(r>best){spot=q;best=r;}
+   }
+  }
+  if(spot===at){set.push(at);return p;}
+  set.push(spot);
+  const moved=Math.hypot(spot[0]-p.x,spot[1]-p.y);
+  return {...p,mx:Math.round(spot[0]*10)/10,my:Math.round(spot[1]*10)/10,...(moved>radius*1.2?{leader:true}:{})};
+ });
+}
+
 /**
  * The numbered places inside `area` ([x0, y0, x1, y1] in frame metres; the whole sheet
  * when null): [{n, id, kind, x, y, name}], at most `limit`, no two closer than `gap`
- * metres (a twentieth of the area's shorter side when not given).
+ * metres (a twentieth of the area's shorter side when not given). With `marker` (the
+ * figure's radius on the page, in frame metres), a figure that would sit on a wall or a
+ * street carries the spot it is drawn at instead (placeMarkers: mx, my, leader).
  */
-export function cityPlaces(view,{area=null,limit=PLACES_MAX,gap=null}={}){
+export function cityPlaces(view,{area=null,limit=PLACES_MAX,gap=null,marker=0}={}){
  const [ex,ey,ew,eh]=view.header.frame.extent,box=area||[ex,ey,ex+ew,ey+eh];
  const spacing=gap??Math.min(box[2]-box[0],box[3]-box[1])/20;
  const inside=p=>p.x>=box[0]&&p.x<=box[2]&&p.y>=box[1]&&p.y<=box[3];
@@ -121,7 +185,8 @@ export function cityPlaces(view,{area=null,limit=PLACES_MAX,gap=null}={}){
  // Reading order: in bands a sixth of the area tall, then west to east.
  const band=(box[3]-box[1])/6||1;
  kept.sort((p,q)=>Math.floor((p.y-box[1])/band)-Math.floor((q.y-box[1])/band)||p.x-q.x);
- return kept.map((p,i)=>({n:i+1,id:p.id,kind:p.kind,x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10,name:p.name,...(p.ring?{area:p.area,ring:p.ring}:{})}));
+ const numbered=kept.map((p,i)=>({n:i+1,id:p.id,kind:p.kind,x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10,name:p.name,...(p.ring?{area:p.area,ring:p.ring}:{})}));
+ return placeMarkers(view,numbered,marker);
 }
 
 /**

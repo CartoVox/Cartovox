@@ -832,6 +832,37 @@ out({n:list.length,numbers:list.map(p=>p.n),kinds:[...new Set(list.map(p=>p.kind
     assert result['inset']['church'] == 'church' and result['inset']['plain']
 
 
+def test_a_places_figure_stands_off_the_walls_and_streets_with_a_line_back_to_it():
+    result = run("""
+const places=await import('./web/cartovox-city-places.js');
+const works=await import('./web/cartovox-city-art-works.js');
+const furniture=await import('./web/cartovox-city-furniture.js');
+const made=await city.generateCity({version:1,recipe:recipeFor(40000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}})});
+const view={header:made.header,names:{},chunks:new Map([...made.chunks].map(([id,b])=>[id,{chunk:doc.decodeChunk(b)}]))};
+const radius=12,list=places.cityPlaces(view,{marker:radius}),plain=places.cityPlaces(view);
+const near=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const bands=[];
+for(const w of works.wallLines(made.header)){const pts=w.closed?[...w.points,w.points[0]]:w.points;for(let k=1;k<pts.length;k++)bands.push([pts[k-1],pts[k],w.width/2,true]);}
+for(const {chunk} of view.chunks.values()){const s=chunk.streets,[ox,oy]=chunk.origin;for(let i=0;i<s.count;i++)for(let q=s.offsets[i]+1;q<s.offsets[i+1];q++)
+ bands.push([[s.coords[2*q-2]+ox,s.coords[2*q-1]+oy],[s.coords[2*q]+ox,s.coords[2*q+1]+oy],(s.width[i]||6)/2]);}
+const on=(p,walls=false)=>bands.some(([a,b,half,wall])=>(wall||!walls)&&near(p,a,b)<half+radius);
+const at=p=>Number.isFinite(p.mx)?[p.mx,p.my]:[p.x,p.y];
+const moved=list.filter(p=>Number.isFinite(p.mx));
+// The figures drawn with a leader: a line and a dot under each.
+const ops=furniture.placeMarkers({places:moved.map(p=>({n:p.n,px:p.x,py:p.y,mx:p.mx,my:p.my,leader:p.leader})),style:styles.styleFor('plan'),family:'serif'});
+out({n:list.length,same:list.map(p=>[p.n,p.x,p.y]).join()===plain.map(p=>[p.n,p.x,p.y]).join(),
+ onBefore:plain.filter(p=>on([p.x,p.y])).length,stillOn:list.filter(p=>on(at(p))).length,onWall:list.filter(p=>on(at(p),true)).length,moved:moved.length,gatesMoved:moved.filter(p=>p.kind==='gate').length,
+ far:moved.map(p=>Math.hypot(p.mx-p.x,p.my-p.y)/radius),leaders:moved.filter(p=>p.leader).length,
+ leadersRight:moved.every(p=>!!p.leader===Math.hypot(p.mx-p.x,p.my-p.y)>radius*1.2),lines:ops.filter(o=>o.kind==='lines').reduce((n,o)=>n+o.source.rings.length,0)});
+""".replace('styles.styleFor', "(await import('./web/cartovox-city-art-styles.js')).styleFor"))
+    # The same places, numbered the same; a gate's figure sat on its wall's line.
+    assert result['same'] and result['onBefore'] >= 1 and result['gatesMoved'] >= 1, result
+    # Now none stands on a wall and at most one, hemmed in, on a street; none moved more
+    # than five radii, and one moved off its place has a line back to it.
+    assert result['onWall'] == 0 and result['stillOn'] <= 1 and max(result['far']) <= 5.01, result
+    assert result['leadersRight'] and result['lines'] == result['leaders'], result
+
+
 def test_a_desert_towns_yards_are_earth_not_grass():
     """A desert town's yards, courts and greens are drawn as packed earth and sand, not a
     temperate sheet's green; its yard trees are a few palms (Delta V16). A temperate town

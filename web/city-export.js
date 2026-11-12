@@ -11,7 +11,7 @@
  * dialog opens from the city view's Export button (city-view.js).
  */
 import {pngWriter,encodePng,zipStored,base64} from './cartovox-city-art-png.js';
-import {furnitureOps,furnitureBoxes} from './cartovox-city-furniture.js';
+import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
 import {styleFor} from './cartovox-city-art-styles.js';
@@ -73,7 +73,7 @@ export async function furnitureFor(view,area,width,height,mpp,show,unit){
  if(show.legend)view.legendKeys=await legendKeys(view,area,mpp);
  // The numbered places of the area exported, on the page's own scale.
  let places=[],inset=null;
- if(show.places){try{({places,inset}=await view.pool.run('places',{area},{priority:5}));}catch{places=[];}}
+ if(show.places){try{({places,inset}=await view.pool.run('places',{area,marker:MARKER_PX*unit*mpp},{priority:5}));}catch{places=[];}}
  const project=p=>[(p[0]-area[0])/mpp,(p[1]-area[1])/mpp];
  const spec={...view.furnitureSpec({unit,show,places,inset,project}),legend:show.legend?legendEntries(view.legendKeys):[]};
  return furnitureOps(spec,view.style,width,height,mpp);

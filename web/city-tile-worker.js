@@ -15,7 +15,8 @@
  *   sheet of `area` at `mpp`, kept off its furniture and its walls (placeLabels)
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
- * {action: 'places', payload: {area}}           → {places: [{n, id, kind, x, y, name}], inset}: the numbered places
+ * {action: 'places', payload: {area, marker}}   → {places: [{n, id, kind, x, y, name, mx?, my?, leader?}], inset}: the numbered places,
+ *   each figure (`marker` metres in radius) moved off the walls and streets
  * {action: 'key', payload: {area}}              → {grid, places, districts, streets}: the printed key's lists
  * {action: 'render', payload: {area, width, height, style, part, furniture}} → {pixels, ms},
  *   the RGBA bytes of one part of an export page, transferred
@@ -92,7 +93,7 @@ self.onmessage=async event=>{
    return;
   }
   if(action==='places'){
-   self.postMessage({id,result:placesWithInset(view,{area:payload.area||null})});
+   self.postMessage({id,result:placesWithInset(view,{area:payload.area||null,marker:Number(payload.marker)||0})});
    return;
   }
   if(action==='key'){

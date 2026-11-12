@@ -19,7 +19,7 @@
  */
 import {SHEET_PALETTES,EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
  settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
-import {furnitureOps} from './cartovox-city-furniture.js';
+import {furnitureOps,MARKER_PX} from './cartovox-city-furniture.js';
 import {legendEntries} from './city-view.js';
 import {growthSteps,GrowthMask} from './city-growth.js';
 import {SupplyLayer} from './city-layers.js';
@@ -135,7 +135,7 @@ export function createPanels(ctx){
  async function sheetFurniture(scene,square,size,paletteId,show){
   const mpp=(square[2]-square[0])/size,unit=Math.max(1,size/1100);
   let places=[],inset=null;
-  if(show.places){try{({places,inset}=await view.pool.run('places',{area:square},{priority:5}));}catch{places=[];}}
+  if(show.places){try{({places,inset}=await view.pool.run('places',{area:square,marker:MARKER_PX*unit*mpp},{priority:5}));}catch{places=[];}}
   const project=p=>[(p[0]-square[0])/mpp,(p[1]-square[1])/mpp];
   const spec={...view.furnitureSpec({unit,show,places,inset,project}),legend:show.legend?legendEntries(sheetLegendKeys(scene)):[]};
   const furniture=furnitureOps(spec,sheetStyle(paletteId),size,size,mpp);

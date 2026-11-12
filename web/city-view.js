@@ -23,7 +23,7 @@
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
 import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason} from './cartovox-city-art-styles.js';
-import {furnitureOps,furnitureBoxes} from './cartovox-city-furniture.js';
+import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
 
 /* The sun the author chose to draw cities under, kept between sessions. */
@@ -351,7 +351,10 @@ export class CityView extends EventTarget{
  furnitureSpec({unit=1,show=this.furniture,places=this.places,inset=this.inset,project=p=>{const s=this.toScreen(p);return [s[0]*this.dpr,s[1]*this.dpr];}}={}){
   const header=this.header,words=header?titleFor(header):{title:'',subtitle:''};
   return {show,title:words.title,subtitle:words.subtitle,legend:legendEntries(this.legendKeys),legendHeading:t('Map key'),
-   places:(places||[]).map(p=>{const [px,py]=project([p.x,p.y]);return {n:p.n,name:p.name,px,py};}),placesHeading:t('Places'),
+   places:(places||[]).map(p=>{
+    const [px,py]=project([p.x,p.y]),moved=Number.isFinite(p.mx)?project([p.mx,p.my]):null;
+    return {n:p.n,name:p.name,px,py,...(moved?{mx:moved[0],my:moved[1],leader:!!p.leader}:{})};
+   }),placesHeading:t('Places'),
    inset:inset?{...inset,heading:t('Plan of {name}',{name:inset.name})}:null,
    units:document.documentElement.dataset.unitSystem==='imperial'?'imperial':'metric',northRad:header?.frame?.site?.north_rad||0,north:t('N'),unit};
  }
@@ -409,7 +412,7 @@ export class CityView extends EventTarget{
   this._legendTimer=setTimeout(async()=>{
    try{
     const {box,mpp}=this.viewport;
-    if(this.furniture.places)({places:this.places,inset:this.inset}=await this.pool.run('places',{area:box},{priority:-100}));
+    if(this.furniture.places)({places:this.places,inset:this.inset}=await this.pool.run('places',{area:box,marker:MARKER_PX*this.mpp},{priority:-100}));
     if(this.furniture.legend)this.legendKeys=await this.pool.run('legend',{area:box,mpp:mpp/this.dpr,style:this.style},{priority:-100});
     this.requestFrame();
    }catch(error){if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));}
