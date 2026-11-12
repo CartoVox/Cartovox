@@ -237,8 +237,9 @@ function fillField(field, value) {
    opening the world's lore again puts every draft back where it was
    typed (with the realm, era or place it was typed for). A draft goes
    when its field is saved or cleared back to what the world holds, and
-   when the author asks for the latest lore. The raw JSON box keeps its
-   own guard and is not kept here. */
+   when the author asks for the latest lore. The raw JSON box is kept
+   too, with the lore it was started from, so its stale-save guard still
+   knows, after a restart, what the draft began as. */
 const LORE_DRAFT_PREFIX = 'cartovox.loreEditorDraft.v1:';
 const LORE_DRAFT_FIELDS = Object.freeze({
   'le-world-name': [],
@@ -247,8 +248,11 @@ const LORE_DRAFT_FIELDS = Object.freeze({
   'le-event-year': ['le-era-select'], 'le-event-text': ['le-era-select'],
   'le-hook-title': [], 'le-hook-category': [], 'le-hook-synopsis': [],
   'le-note-slug': [], 'le-note-text': [],
+  'le-json': [],
 });
 const LORE_DRAFT_LIMIT = 200_000;
+// The raw JSON is the whole document: a large world's lore runs longer.
+const LORE_JSON_DRAFT_LIMIT = 2_000_000;
 
 function loreDraftKey(world = state.activeWorldId) {
   return world ? LORE_DRAFT_PREFIX + world : null;
@@ -285,11 +289,15 @@ function keepLoreDraft(field) {
   if (!field || !Object.hasOwn(LORE_DRAFT_FIELDS, field.id) || !state.activeWorldId) return;
   const drafts = readLoreDrafts();
   const value = String(field.value ?? '');
-  if (value === loreFieldBaseline(field) || value.length > LORE_DRAFT_LIMIT) delete drafts[field.id];
+  const limit = field.id === 'le-json' ? LORE_JSON_DRAFT_LIMIT : LORE_DRAFT_LIMIT;
+  if (value === loreFieldBaseline(field) || value.length > limit) delete drafts[field.id];
   else {
     const where = {};
     for (const id of LORE_DRAFT_FIELDS[field.id]) where[id] = document.getElementById(id)?.value || '';
+    const began = drafts[field.id]?.base;
     drafts[field.id] = { value, where };
+    // The JSON the draft began from, kept from its first keystroke.
+    if (field.id === 'le-json') drafts[field.id].base = typeof began === 'string' ? began : loreFieldBaseline(field);
   }
   writeLoreDrafts(drafts);
 }
@@ -331,6 +339,8 @@ function restoreLoreDrafts() {
       }
     }
     field.value = draft.value;
+    // Started from older lore than the world holds now: Save JSON warns.
+    if (typeof draft.base === 'string') filled.set(id, { world: state.activeWorldId, value: draft.base });
     restored += 1;
   }
   return restored;
@@ -1141,7 +1151,8 @@ function setupLoreEditor() {
       syncJsonApply();
       state.loreOverrides = parsed;
       applyField(el('le-json'), () =>
-        saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }));
+        saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }))
+        .then(saved => { if (saved) forgetLoreDrafts(['le-json']); });
     } catch (e) {
       const status = el('lore-editor-status');
       status.textContent = t('invalid JSON: {message}', { message: e.message });

@@ -550,3 +550,49 @@ def test_typed_lore_fields_outlive_the_editor_and_come_back_on_reopen():
     assert result["otherWorld"] is False
     # Asking for the latest lore sets the drafts aside.
     assert result["afterReload"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_raw_json_draft_comes_back_with_the_lore_it_was_started_from():
+    result = _run("""
+      const store = new Map();
+      globalThis.localStorage = {getItem: key => store.has(key) ? store.get(key) : null,
+        setItem: (key, value) => store.set(key, String(value)), removeItem: key => store.delete(key)};
+      const fields = new Map(), handlers = new Map();
+      const node = id => {
+        if (!fields.has(id)) fields.set(id, {id, value: '', textContent: '', style: {}, dataset: {}, options: [],
+          classList: {toggle() {}}, querySelectorAll() { return []; },
+          addEventListener(type, handler) { handlers.set(id + ':' + type, handler); },
+          removeEventListener() {}});
+        return fields.get(id);
+      };
+      const document = {getElementById: node};
+      const state = {activeWorldId: 'w1', activeWorldData: {
+        lore: {world_name: 'Test', realms: [], cultures: [], religions: [], timeline: [], story_hooks: []},
+        summary: {names: {}}}};
+      let saved = {renames: {}};
+      const fetch = async () => ({ok: true, json: async () => ({overrides: saved, revision: 'r1'})});
+      const open = () => { const editor = lore.create({document, state, fetch, elements: {activeWorldTitle: {}}}); editor.init(); return editor; };
+      return (async () => {
+        let editor = open();
+        await editor.load();
+        const started = node('le-json').value;
+        node('le-json').value = '{"renames": {}, "notes": {"tide": "Typed in the JSON"}}';
+        handlers.get('lore-editor-body:input')({target: node('le-json')});
+        const kept = JSON.parse(store.get('cartovox.loreEditorDraft.v1:w1'))['le-json'];
+        editor.dispose();
+        // Meanwhile the lore moved on (a rename saved elsewhere).
+        saved = {renames: {cities: {C1: 'Saltmere'}}};
+        node('le-json').value = '';
+        editor = open();
+        await editor.load();
+        const restored = node('le-json').value;
+        await handlers.get('le-apply-json:click')();
+        return {base: kept.base === started && started.includes('renames'), restored,
+                warned: node('lore-editor-status').textContent};
+      })();
+    """)
+    assert result["base"] is True
+    assert result["restored"] == '{"renames": {}, "notes": {"tide": "Typed in the JSON"}}'
+    # The draft began before the rename, so Save JSON warns before taking it back.
+    assert result["warned"] == "not saved: the lore changed since this JSON was started"
