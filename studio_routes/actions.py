@@ -567,10 +567,10 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                     return drawing
                 played = None
                 if doors == "played":
-                    def played(level, shown):
+                    def played(level: int, shown: dict[str, Any]) -> dict[str, Any]:
                         return table_doors(folder.name, shown, floor=level)
 
-                def pinned(level, size):
+                def pinned(level: int, size: Any) -> dict[str, Any] | None:
                     return tabletop.uvtt_notes(folder.name, size, floor=level)
                 document = every_floor(drawn, picture, name, int(pixels), doors=played,
                                        notes=pinned if table_notes else None)
