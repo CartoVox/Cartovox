@@ -71,8 +71,9 @@ def test_completed_climate_rebuild_refreshes_the_lab_and_keeps_travel_open(atlas
     if page.locator('#climate-lab-panel').evaluate("el => el.classList.contains('hidden')"):
         atlas_page.open_world_tool('#btn-climate-lab')
     canonical = page.request.get(f'{atlas_page.server.url}/api/worlds/{world.name}/climate-seasons').json()
-    expect(page.locator('#climate-lab-season-readout')).to_contain_text(
-        f"global mean {canonical['frames'][0]['mean']:.2f}")
+    # The readout gives the mean to a tenth of a degree (34495993e).
+    mean = f"{canonical['frames'][0]['mean']:.1f}".rstrip('0').rstrip('.')
+    expect(page.locator('#climate-lab-season-readout')).to_contain_text(f"global mean {mean} °C")
     # The field starts again from the rebuilt world, where a temperature
     # change starts empty (9c464e8e); the same +3 is then a step from 3.
     expect(page.locator('#climate-lab-value')).to_have_value('')
