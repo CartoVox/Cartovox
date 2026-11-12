@@ -46,7 +46,7 @@ def test_a_market_is_made_famous(province_page, tmp_path):
 
     province_page.open_workspace("world", "studio")
     province_page.open_world_tool("#btn-lore-overlay")
-    choice = page.locator('[data-lore-category="markets"]')
+    choice = page.locator('input[data-lore-category="markets"]')
     choice.wait_for(state="visible")
     if not choice.is_checked():
         choice.check()

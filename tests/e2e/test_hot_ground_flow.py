@@ -91,11 +91,11 @@ def test_hot_ground_is_found_from_the_palette_landmarks_and_gazetteer(atlas_page
     # 4. Landmarks: active volcanoes and the hot ground are on from the start.
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_world_tool("#btn-lore-overlay")
-    choice = page.locator('[data-lore-category="hot_springs"]')
+    choice = page.locator('input[data-lore-category="hot_springs"]')
     choice.wait_for(state="visible")
     assert choice.is_checked()
-    assert not page.locator('[data-lore-category="volcanoes"]').is_checked()
-    assert not page.locator('[data-lore-category="sea_vents"]').is_checked()
+    assert not page.locator('input[data-lore-category="volcanoes"]').is_checked()
+    assert not page.locator('input[data-lore-category="sea_vents"]').is_checked()
     page.locator(f'.lore-marker[aria-label="{springs[0]["name"]}"]').wait_for(state="attached")
     page.locator("#map-viewport").screenshot(path=str(tmp_path / "landmarks.png"))
 
