@@ -766,6 +766,9 @@ window.AtlasEditorBridge = Object.freeze({
   // The editor reads a drawn region's description through the server rather
   // than keeping a second copy of the vocabulary in the browser.
   fetch: (...args) => window.fetch(...args),
+  // A workspace's scripts, loaded when a sibling first needs them: a closer
+  // map's Render Studio paints with the World map's brushes (closer-sheet.js).
+  ensureWorkspace: group => workspaceAssets.ensure(group),
   currentGeoFrame,
   setMapMeasureEnabled,
   requestTextInput,

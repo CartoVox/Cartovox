@@ -4813,6 +4813,10 @@
         // is on.
         grid: grid()?.exportGrid() || null,
         studio, disc: Boolean(open.info.disc),
+        // Render Studio paints with the World map's brushes and stamps
+        // (render-painting.js, loaded with Render Studio's own scripts).
+        ensurePainting: () => bridge().ensureWorkspace?.('render'),
+        requestConfirmation: options => bridge().requestConfirmation?.(options),
         // The World map's looks, the one it wears chosen first.
         styles: [...(el('map-style-select')?.options || [])]
           .map(option => ({ value: option.value, label: option.textContent.trim() })),

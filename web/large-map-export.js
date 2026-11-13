@@ -13,7 +13,9 @@
    Render Studio on a continent, region or disc map opens the same panel as
    that map's sheet (`studio`): a live preview of the picture drawn small
    (POST …/large-map/preview), a map look for this picture alone, a title,
-   and a disc's sheet cut round, over the same choices and the same export.
+   and a disc's sheet cut round, over the same choices and the same export;
+   its art direction, painting, artwork, View and tilted camera are
+   closer-sheet.js's.
 
    Markup and requests only: the viewer (continent-maps.js) opens it and
    places it beside its other panels; the World map's Export menu
@@ -171,6 +173,8 @@
     let planTimer = 0;
     // Render Studio's live preview: the newest asked for wins.
     let previewRequest = 0;
+    // Render Studio's art direction, painting and artwork (closer-sheet.js).
+    let sheetEditor = null;
     let previewTimer = 0;
     let previewUrl = '';
     /* By map (subjectKey): the exports still running and the last file
@@ -224,8 +228,11 @@
       };
     }
 
-    /* The export's body for the choices: what Export and the preview send. */
-    function exportBody(asked, picked) {
+    /* The export's body for the choices: what Export and the preview send.
+       The preview carries the art direction alone: the painting is laid
+       over it in the browser (closer-sheet.js). */
+    function exportBody(asked, picked, { preview = false } = {}) {
+      const sheet = asked.studio && sheetEditor ? (preview ? sheetEditor.previewBody() : sheetEditor.body()) : null;
       const subject = asked.subject.kind === 'world'
         ? { kind: 'world', projection: picked.projection || asked.subject.projection } : asked.subject;
       return {
@@ -236,6 +243,7 @@
         ...(asked.studio && picked.style ? { style: picked.style } : {}),
         ...(asked.studio && picked.title ? { title: picked.title } : {}),
         ...(asked.studio && asked.disc && picked.round ? { round: true } : {}),
+        ...(sheet ? { sheet } : {}),
       };
     }
 
@@ -260,7 +268,7 @@
             <select id="large-map-projection">${options(current.projections || [], current.subject.projection)}</select></label>` : '';
       const studio = Boolean(current.studio);
       const intro = studio
-        ? t('The sheet of {name}: its own ground at its own detail, with its names, places, borders and rivers, drawn at the size you choose. Art direction, painting, artwork and the tilted camera draw the World map only.', { name: current.name || '' })
+        ? t('The sheet of {name}: its own ground at its own detail, with its names, places, borders and rivers, drawn at the size you choose, in its own art direction, painting and tilted view.', { name: current.name || '' })
         : world
           ? t('Drawn tile by tile at the size you choose, in the projection you choose. The whole world is exported.')
           : t('Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.', { name: current.name || '' });
@@ -272,7 +280,8 @@
             <select id="large-map-style">${options(current.styles || [], current.style || '')}</select></label>
           <label class="continent-export-field"><span>${escapeHtml(t('Title'))}</span>
             <input type="text" id="large-map-title" maxlength="80" placeholder="${escapeHtml(current.name || '')}"></label>
-          ${current.disc ? `<label class="continent-export-check"><input type="checkbox" id="large-map-round" checked> ${escapeHtml(t('Round sheet: the disc on paper'))}</label>` : ''}` : '';
+          ${current.disc ? `<label class="continent-export-check"><input type="checkbox" id="large-map-round" checked> ${escapeHtml(t('Round sheet: the disc on paper'))}</label>` : ''}
+          ${win.AtlasCloserSheet?.markup() || ''}` : '';
       panel.innerHTML = `<header class="continent-panel-head">
           <div class="continent-panel-title">
             <span class="continent-panel-kind">${escapeHtml(t(studio ? 'Render Studio' : 'Export'))}</span>
@@ -311,6 +320,16 @@
         </div>`;
       restore();
       syncFields();
+      sheetEditor?.dispose();
+      sheetEditor = null;
+      if (studio && win.AtlasCloserSheet) {
+        sheetEditor = win.AtlasCloserSheet.createEditor({
+          doc, win, worldId: current.worldId, subject: current.subject, getJson,
+          ensurePainting: current.ensurePainting, requestConfirmation: current.requestConfirmation,
+        });
+        sheetEditor.attach(panel);
+        sheetEditor.setLook(choice().style || current.style);
+      }
     }
 
     /* The last choices (size, format, lettering, peak heights and the
@@ -367,6 +386,11 @@
 
     function onChange(event) {
       if (!current) return;
+      // The painting tools change the strokes, never the plan or the
+      // preview under them; the art direction changes both.
+      const id = event?.target?.id || '';
+      if (id.startsWith('closer-sheet-') && id !== 'closer-sheet-direction') return;
+      if (id === 'large-map-style') sheetEditor?.setLook(event.target.value);
       syncFields();
       win.clearTimeout(planTimer);
       planTimer = win.setTimeout(refreshPlan, 220);
@@ -394,7 +418,7 @@
       try {
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/preview`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(exportBody(asked, choice())),
+          body: JSON.stringify(exportBody(asked, choice(), { preview: true })),
         });
         if (response.ok) blob = await response.blob();
         else error = (await response.json().catch(() => ({}))).error || '';
@@ -428,6 +452,8 @@
       const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(current.worldId)}/large-map/plan?${planQuery(current.subject, choice())}`);
       if (asked !== planRequest || !current) return;
       panel.dataset.plan = ok ? (body.estimate?.fits ? 'fits' : 'refused') : 'error';
+      // Strokes are measured on the frame's own proportions.
+      if (ok) sheetEditor?.setFrame(body.subject);
       if (!ok) {
         estimate.textContent = body.error || t('The large map could not be planned.');
         return;
@@ -456,6 +482,12 @@
       const said = fresh ? t('The large map is ready.') : t('Your last large map is kept.');
       result.innerHTML = `${escapeHtml(said)} <a class="continent-export-download" id="large-map-download" href="${escapeHtml(file.url)}" download="${escapeHtml(file.name)}">${escapeHtml(t('Download {name}', { name: file.name }))}</a>`;
       if (file.format === 'png') result.append(posterForm(file));
+      // Render Studio's finished sheet: View it whole, or tilt it.
+      if (current.studio && win.AtlasCloserSheet) {
+        result.append(win.AtlasCloserSheet.finishedTools({
+          doc, win, worldId: current.worldId, file, getJson,
+          title: current.name || file.name }));
+      }
     }
 
     /* What the panel says when it opens on a map: its export still
@@ -585,6 +617,8 @@
 
     function close() {
       current = null;
+      sheetEditor?.dispose();
+      sheetEditor = null;
       planRequest += 1;
       previewRequest += 1;
       latestRequest += 1;
