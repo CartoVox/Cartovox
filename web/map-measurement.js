@@ -234,12 +234,41 @@
           tools = globalThis.AtlasMeasureTools.create({
             document: doc, fetch: context.fetch,
             worldId: () => state.activeWorldId,
-            redraw: () => { savedLayers = null; syncOverlay(); },
+            redraw: () => {
+              savedLayers = null;
+              syncOverlay();
+              syncInstruments(selectedMeasurement());
+            },
             formatDistance: formatMapDistance, formatArea: formatMapArea,
             formatHeight: metres => displayUnit('length-m', metres, 0),
           });
         }
         return tools;
+      }
+
+      /* The instruments row. A viewshed can be read at any clicked point,
+         so that one button always stands; what reads a measurement shows
+         once one is selected, the tower's height while something will read
+         with it, and Hide sight lines while there are lines to hide. Shown
+         before any measurement, the whole row covered all but a strip of a
+         phone's map. */
+      function syncInstruments(selected) {
+        const instruments = doc.getElementById?.('map-measure-instruments');
+        if (instruments) instruments.hidden = false;
+        const armed = Boolean(state.mapMeasureSightArmed);
+        doc.querySelectorAll?.('[data-measure-instrument]')?.forEach?.(button => {
+          const kind = button.dataset.measureInstrument;
+          if (kind === 'sight-here') {
+            button.setAttribute?.('aria-pressed', armed ? 'true' : 'false');
+          } else if (kind === 'hide') {
+            button.hidden = !tools?.hasReadings?.();
+          } else {
+            button.disabled = !selected;
+            button.hidden = !selected;
+          }
+        });
+        const options = instruments?.querySelector?.('.map-measure-instrument-options');
+        if (options) options.hidden = !selected && !armed;
       }
 
       function measurements() {
@@ -768,19 +797,8 @@
           close.textContent = t('Close shape');
         }
         renderList(radius);
-        const instruments = doc.getElementById?.('map-measure-instruments');
-        // The panel stands without a selection too: a viewshed can be read
-        // at any clicked point. What reads a measurement waits for one.
-        if (instruments) instruments.hidden = false;
-        doc.querySelectorAll?.('[data-measure-instrument]')?.forEach?.(button => {
-          const kind = button.dataset.measureInstrument;
-          if (kind === 'sight-here') {
-            button.setAttribute?.('aria-pressed', state.mapMeasureSightArmed ? 'true' : 'false');
-          } else if (kind !== 'hide') {
-            button.disabled = !selected;
-          }
-        });
         measureTools()?.select(selected);
+        syncInstruments(selected);
         const status = projectStore?.status();
         const recovery = doc.getElementById?.('map-measure-recovery');
         if (recovery) recovery.hidden = !status || (!status.error && !status.recovery);
@@ -1007,6 +1025,11 @@
         // The measure panel's own way off the map. The Tools button that
         // opened it is the same switch, but nothing on the panel said so.
         else if (button.id === 'btn-measure-done') setEnabled(false);
+        else if (button.id === 'btn-measure-instruments') {
+          const open = button.getAttribute('aria-expanded') !== 'true';
+          button.setAttribute('aria-expanded', String(open));
+          doc.getElementById?.('map-measure-panel')?.classList?.toggle('is-instruments-open', open);
+        }
         else if (button.dataset?.measureInstrument) {
           const item = selectedMeasurement();
           const kind = button.dataset.measureInstrument;

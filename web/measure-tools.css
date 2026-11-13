@@ -14,6 +14,15 @@
 .map-measure-instrument-options input[type="number"] { width: 5.5em; }
 .map-measure-instrument-status { margin: 0; font-size: var(--text-2xs); color: var(--ink-2); overflow-wrap: anywhere; }
 .map-measure-instrument-status:empty { display: none; }
+/* On a phone the map is a band under the measure sheet: shown open, the
+   instruments covered all but a strip of it and no row was free to click.
+   They fold behind Profile and view beside Done (map-measurement.js). */
+#btn-measure-instruments { display: none; }
+@media (max-width: 899px) {
+  #app #tab-studio #btn-measure-instruments { display: inline-flex; }
+  #app #tab-studio #map-measure-panel:not(.is-instruments-open) #map-measure-instruments { display: none; }
+  #app #tab-studio #btn-measure-instruments[aria-expanded="true"] { color: var(--dock-accent-hi); border-color: var(--dock-accent-hi); }
+}
 
 .instrument-sight polygon { fill: color-mix(in srgb, var(--success) 38%, transparent); stroke: none; }
 .instrument-tower path,

@@ -740,6 +740,7 @@
     "id:btn-measure-close": "button",
     "id:btn-measure-done": "button",
     "id:btn-measure-finish": "button",
+    "id:btn-measure-instruments": "button",
     "id:btn-measure-recover": "button",
     "id:btn-measure-reload": "button",
     "id:btn-measure-retry": "button",

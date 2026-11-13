@@ -215,6 +215,7 @@
     "btn-measure-close": "NESTED:btn-map-measure",
     "btn-measure-done": "NESTED:btn-map-measure",
     "btn-measure-finish": "NESTED:btn-map-measure",
+    "btn-measure-instruments": "NESTED:btn-map-measure",
     "btn-measure-recover": "NESTED:btn-map-measure",
     "btn-measure-reload": "NESTED:btn-map-measure",
     "btn-measure-retry": "NESTED:btn-map-measure",
