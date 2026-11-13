@@ -2251,6 +2251,9 @@ This note grows as the work lands.
   zoom in and out: finer ground already on screen stays until the view's new
   ground has all arrived, rather than dropping back to the coarser map in
   between.
+- After renaming or recolouring a nation (or any edit in another window),
+  the sharp political and culture maps redraw at their new colours straight
+  away instead of falling back to the soft map for a moment.
 
 ## Writing, lore and history
 
@@ -3028,6 +3031,12 @@ This note grows as the work lands.
   breaking over two lines.
 - Templates and Wiki links in a new Your lore entry stay open once you open
   them, instead of folding again as the lore list finishes loading.
+- After a reload, an answered question in the Compendium says Edit answer
+  and opens on your saved answer; while the saved answers are still being
+  read its button says so and opens nothing, so a blank answer can no longer
+  be saved over yours. A question answered in another window meanwhile is
+  never overwritten: your draft stays and the save tells you to look first.
+  An answer box you are typing in stays open when the page redraws.
 
 ## Campaigns and the tabletop
 
