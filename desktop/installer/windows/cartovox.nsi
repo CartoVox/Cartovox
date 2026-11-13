@@ -2,13 +2,13 @@ Unicode True
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.9.17"
+  !define APP_VERSION "0.9.18"
 !endif
 ; What Windows shows as the version in its installed-apps list. From
 ; Delta V2 on people see the release name; the number stays in the
 ; file-version fields, which Windows requires to be numeric.
 !ifndef RELEASE_NAME
-  !define RELEASE_NAME "Delta V16"
+  !define RELEASE_NAME "Delta V16.1"
 !endif
 !ifndef SOURCE_DIR
   !error "SOURCE_DIR must point to the frozen CartoVox folder"

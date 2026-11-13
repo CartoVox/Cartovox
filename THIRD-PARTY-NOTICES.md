@@ -34,7 +34,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** Delta V16
+**CartoVox version:** Delta V16.1
 **Inventory generated:** 29 September 2026
 
 ---
