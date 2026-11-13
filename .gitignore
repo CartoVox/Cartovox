@@ -459,3 +459,4 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/orbit-real-numbers-2026-11-12/*.md
 !docs/scientific-evidence/release-baselines-0.9.17/*.md
 !docs/scientific-evidence/disc-island-shapes-2026-11-12/*.md
+!docs/scientific-evidence/disc-tile-footprint-2026-11-13/*.md

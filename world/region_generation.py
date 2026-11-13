@@ -696,6 +696,90 @@ def held_yardstick(measured: float, held: Any) -> float:
     return held if apart <= YARDSTICK_HOLD_STEPS + 1e-6 else measured
 
 
+def _dilate(mask: np.ndarray, rows: int, cols, wrap: bool) -> np.ndarray:
+    """``mask`` grown ``rows`` cells up and down and ``cols`` (one count, or
+    one a row) along each row, the columns wrapping round a whole ring."""
+    out = mask.copy()
+    for d in range(1, int(rows) + 1):
+        out[d:] |= mask[:-d]
+        out[:-d] |= mask[d:]
+    reach = np.broadcast_to(np.asarray(cols, dtype=np.int64), (mask.shape[0],))
+    grown = out.copy()
+    for d in range(1, int(reach.max(initial=0)) + 1):
+        if wrap:
+            east, west = np.roll(out, d, axis=1), np.roll(out, -d, axis=1)
+        else:
+            east, west = np.zeros_like(out), np.zeros_like(out)
+            east[:, d:], west[:, :-d] = out[:, :-d], out[:, d:]
+        far = reach >= d
+        grown[far] |= east[far] | west[far]
+    return grown
+
+
+def world_footprint(task: Mapping[str, Any]) -> Optional[np.ndarray]:
+    """The world cells of a first-step ground or survey task's crop its tile
+    reads, or None when that is the whole crop.
+
+    A tile that reaches round a pole crops every column of the world's rows
+    there (continent_tiles.crop_extent): each of a disc's four first-step
+    tiles cut the whole polar cap, so an edit anywhere on the disc moved
+    what all four read, and all four were built again after every edit. A
+    tile reads the world at its fine cells and its parent blocks' centres
+    (continent_tiles.world_crop_for) and in the 3 x 3 neighbourhoods round
+    them; this is those cells grown by the margin a crop that does not ring
+    the pole keeps (continent_tiles.WORLD_MARGIN, and one more), and on a
+    disc's hub every group whose means are held together
+    (disc_shape.hub_groups) whole, with the groups beside along its row that
+    its ramps read (continent_terrain._ramp_groups), grown by the margin
+    again to whole groups. A tile built from the same reads there is the
+    same tile (docs/scientific-evidence/disc-tile-footprint-2026-11-13)."""
+    if task.get("parent") is not None or task.get("mode") not in ("build", "survey"):
+        return None
+    from .continent_tiles import WORLD_MARGIN, TileWindow, WorldCrop
+    from .disc_shape import HUB_GROUP_FIELD
+    from .frames import LAEAFrame
+    c = task["crop"]
+    crop = WorldCrop(c["height"], c["width"], c["radius_km"], c["row0"], c["row1"],
+                     c["col0"], c["ncols"], {})
+    if not crop.full:
+        # A crop not round a pole is the footprint and its margin already.
+        return None
+    f = task["frame"]
+    frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
+                      f["radius_km"], x_min_km=f["x_min_km"], y_max_km=f["y_max_km"])
+    window = TileWindow(frame, task["factor"], task["tile"], task["reach_km"])
+    row, col = crop.cell_of(np.r_[window.lat.ravel(), window.coarse_lat.ravel()],
+                            np.r_[window.lon.ravel(), window.coarse_lon.ravel()])
+    read = np.zeros(crop.shape, dtype=bool)
+    read[row, col] = True
+    margin = WORLD_MARGIN + 1
+    read = _dilate(read, margin, margin, wrap=True)
+    groups = c["fields"].get(HUB_GROUP_FIELD)
+    if groups is not None:
+        groups = np.asarray(groups)
+        spans = np.array([np.unique(r, return_counts=True)[1].max() for r in groups])
+        for _ in range(2):
+            read |= np.isin(groups, np.unique(groups[read]))
+            read = _dilate(read, 0, spans, wrap=True)
+        read |= np.isin(groups, np.unique(groups[read]))
+        read = _dilate(read, margin, margin, wrap=True)
+        read |= np.isin(groups, np.unique(groups[read]))
+    return None if read.all() else read
+
+
+def _outside_cleared(value: np.ndarray, footprint: np.ndarray) -> np.ndarray:
+    """``value`` with the cells its tile does not read set alike (NaN, or
+    the type's least value), so they never read as moved."""
+    value = np.asarray(value)
+    if value.dtype.kind in "fc":
+        fill = np.nan
+    elif value.dtype.kind == "b":
+        fill = False
+    else:
+        fill = np.iinfo(value.dtype).min
+    return np.where(footprint, value, np.asarray(fill).astype(value.dtype)).astype(value.dtype)
+
+
 def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]]] = None
                ) -> Dict[str, Any]:
     """What one tile's pass reads, split in two: ``key``, a digest of what
@@ -733,8 +817,10 @@ def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]
     plain["crop"] = {k: crop[k] for k in ("height", "width", "radius_km", "row0", "row1",
                                           "col0", "ncols")}
     known = None
-    fields = {f"crop/{name}": value for name, value in crop["fields"].items()
-              if name not in skipped}
+    # Only the world cells the tile reads (world_footprint) are measured.
+    footprint = world_footprint(task)
+    fields = {f"crop/{name}": value if footprint is None else _outside_cleared(value, footprint)
+              for name, value in crop["fields"].items() if name not in skipped}
     if task.get("parent") is not None:
         parent = task["parent"]
         # Where the step above's archives lie is not what they hold.

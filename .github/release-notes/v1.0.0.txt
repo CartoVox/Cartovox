@@ -63,3 +63,10 @@ since Delta V16.
   than the area around it, the rebuild review now says so, so you can untick
   it and rebuild only the area around the edit.
 
+## Speed and memory
+
+- Bringing a disc map up to date after an edit that rebuilds only the area
+  around it now builds its coarsest detail again only in the quarter of the
+  disc the edit reaches, instead of in all four quarters every time. The disc
+  map comes out the same; the update does a quarter of that work, a few
+  seconds sooner on a fast computer and more on one with few cores.
