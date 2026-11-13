@@ -277,6 +277,44 @@ class Degradation(unittest.TestCase):
         self.assertGreater(result["summary"]["frontal"], 0)
 
 
+def _forced(directory, **response):
+    with open(os.path.join(directory, "orbital_forcing.json"), "w", encoding="utf-8") as handle:
+        json.dump({"climate_response": response}, handle)
+
+
+class RelativeSeaWarmth(unittest.TestCase):
+    """A cyclone needs sea warm for its own climate. The same world cooled
+    11 °C everywhere by a fainter star breeds the warm world's storms, not
+    none; cooled with no forcing behind it (its own geography), it stays
+    calm; and Earth's settings, which force nothing, change nothing."""
+
+    def test_a_fainter_stars_world_keeps_its_cyclones(self):
+        with tempfile.TemporaryDirectory() as warm_dir, tempfile.TemporaryDirectory() as cold_dir:
+            build_world(warm_dir)
+            build_world(cold_dir, warm=False)
+            _forced(cold_dir, radiative_temperature_offset_c=-6.0,
+                    greenhouse_temperature_offset_c=-5.0,
+                    pressure_temperature_offset_c=0.0,
+                    ice_target_temperature_offset_c=0.0)
+            warm = we.weather_events(warm_dir, seed=11, steps=12, variability=0.0)
+            cold = we.weather_events(cold_dir, seed=11, steps=12, variability=0.0)
+            self.assertEqual(wy.load_year(cold_dir).storm_shift_c, -11.0)
+        self.assertGreater(warm["summary"]["cyclones"], 0)
+        self.assertAlmostEqual(cold["character"]["cyclone_potential"],
+                               warm["character"]["cyclone_potential"], places=2)
+        self.assertGreater(cold["summary"]["cyclones"], 0)
+
+    def test_earths_settings_shift_nothing(self):
+        with tempfile.TemporaryDirectory() as plain, tempfile.TemporaryDirectory() as earth:
+            build_world(plain)
+            build_world(earth)
+            _forced(earth, radiative_temperature_offset_c=0.0, pressure_temperature_offset_c=0.0,
+                    greenhouse_temperature_offset_c=0.0, ice_target_temperature_offset_c=0.0)
+            self.assertEqual(wy.storm_warmth_shift_c(earth), 0.0)
+            self.assertEqual(json.dumps(we.weather_events(plain, seed=11, steps=12)["events"]),
+                             json.dumps(we.weather_events(earth, seed=11, steps=12)["events"]))
+
+
 def we_min_lat():
     return wy.STORM_MIN_LATITUDE_DEG
 

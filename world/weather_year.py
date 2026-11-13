@@ -57,6 +57,16 @@ MAX_VECTOR_COLUMNS = 360
 #: between which one can both spin up and stay over warm water.
 STORM_SEA_TEMPERATURE_C = 26.0
 STORM_SEA_TEMPERATURE_FULL_C = 29.0
+#: Those sea temperatures are Earth's. The warmth deep convection needs
+#: rises and falls with the tropics' mean under a forced change of climate
+#: (Johnson & Xie 2010), so a cyclone keys on sea warm for its own climate
+#: (relative SST; Vecchi & Soden 2007), not on Earth's 26 °C: a world whose
+#: star, air, greenhouse or ice target warms or cools every place by some
+#: degrees moves the threshold by as many (``storm_warmth_shift_c``). Earth's
+#: settings shift it by exactly 0. Typed in from a fainter star, 4.5 °C
+#: cooler tropics used to give no cyclones at all.
+STORM_SHIFT_TERMS = ("radiative_temperature_offset_c", "pressure_temperature_offset_c",
+                     "greenhouse_temperature_offset_c", "ice_target_temperature_offset_c")
 STORM_MIN_LATITUDE_DEG = 5.0
 STORM_FULL_LATITUDE_DEG = 12.0
 STORM_FADE_LATITUDE_DEG = 30.0
@@ -228,6 +238,9 @@ class YearData:
     #: Millimetres of rain a day (the world's own day) per unit of the
     #: solver's raw rain, the world's typical calibration (_rain_calibration).
     rain_mm_day: Optional[float] = None
+    #: Degrees the planet's forced warming or cooling moves the cyclones'
+    #: sea warmth (``STORM_SHIFT_TERMS``): 0 for Earth's settings.
+    storm_shift_c: float = 0.0
     #: Heatwave, gust and polar-vortex climatology, read once on first use
     #: (world/weather_extremes.py).
     extremes: Optional[dict] = field(default=None, repr=False)
@@ -474,7 +487,26 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         land_native=land_full,
         rain_mm_day=_rain_calibration(frames, annual_rain,
                                       float(getattr(cfg, "year_length_days", 365.25))),
+        storm_shift_c=storm_warmth_shift_c(world_dir),
     )
+
+
+def storm_warmth_shift_c(world_dir: str) -> float:
+    """The degrees the planet's forced warming or cooling moves the
+    cyclones' sea warmth (``STORM_SHIFT_TERMS``), from the climate response
+    the build saved; 0 for Earth's settings, or where none was saved."""
+    import json
+    try:
+        with open(os.path.join(world_dir, "orbital_forcing.json"), encoding="utf-8") as handle:
+            response = (json.load(handle) or {}).get("climate_response") or {}
+    except (OSError, ValueError, AttributeError):
+        return 0.0
+    shift = 0.0
+    for name in STORM_SHIFT_TERMS:
+        value = response.get(name)
+        if isinstance(value, (int, float)) and np.isfinite(value):
+            shift += float(value)
+    return shift
 
 
 def _rain_calibration(frames: Dict[str, Dict[str, np.ndarray]],
@@ -673,9 +705,10 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def storm_index(year: YearData, temperature: np.ndarray) -> np.ndarray:
-    """Sea warm enough and far enough from the equator to feed a cyclone."""
+    """Sea warm enough for its climate (``storm_shift_c``) and far enough
+    from the equator to feed a cyclone."""
     warmth = np.clip(
-        (temperature - STORM_SEA_TEMPERATURE_C)
+        (temperature - year.storm_shift_c - STORM_SEA_TEMPERATURE_C)
         / (STORM_SEA_TEMPERATURE_FULL_C - STORM_SEA_TEMPERATURE_C),
         0.0, 1.0)
     latitude = np.abs(year.latitude_deg)[:, None]

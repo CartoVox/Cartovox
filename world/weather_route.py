@@ -334,7 +334,7 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         bergs_near = (bergs_now.near(day, lat, lon, year_days, radius_km)
                       if bergs_now is not None and at_sea else [])
         sighted.update((turn, berg) if turn > 0 else berg for berg in bergs_near)
-        fuel = storm_fuel(temperature, lat) if at_sea else 0.0
+        fuel = storm_fuel(temperature, lat, year.storm_shift_c) if at_sea else 0.0
         near = storms_now.near(day, lat, lon, year_days, radius_km)
         if turn > 0 and later:
             near = [{**hit, "years_after_departure": turn} for hit in near]

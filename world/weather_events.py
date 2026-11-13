@@ -215,14 +215,15 @@ def cyclone_potential(year: YearData, phase: float, sea_offset: float = 0.0
     return storm_index(year, temperature)
 
 
-def storm_fuel(temperature_c: float, latitude_deg: float) -> float:
-    """The storm-prone-sea index for one sea cell, as ``storm_index`` scores it."""
+def storm_fuel(temperature_c: float, latitude_deg: float, shift_c: float = 0.0) -> float:
+    """The storm-prone-sea index for one sea cell, as ``storm_index`` scores
+    it; ``shift_c`` is the year's ``storm_shift_c``."""
     from .weather_year import (
         STORM_FADE_LATITUDE_DEG, STORM_FULL_LATITUDE_DEG, STORM_MAX_LATITUDE_DEG,
         STORM_MIN_LATITUDE_DEG, STORM_SEA_TEMPERATURE_C,
         STORM_SEA_TEMPERATURE_FULL_C,
     )
-    warmth = min(1.0, max(0.0, (temperature_c - STORM_SEA_TEMPERATURE_C)
+    warmth = min(1.0, max(0.0, (temperature_c - shift_c - STORM_SEA_TEMPERATURE_C)
                           / (STORM_SEA_TEMPERATURE_FULL_C - STORM_SEA_TEMPERATURE_C)))
     latitude = abs(latitude_deg)
     spin = min(1.0, max(0.0, (latitude - STORM_MIN_LATITUDE_DEG)
@@ -403,7 +404,7 @@ def _trace_cyclone(year: YearData, clock: DayClock, rng: np.random.Generator,
             wind -= CYCLONE_LAND_LOSS_PER_DAY
         else:
             temperature = _value_at(year, "temperature", phase, row, col) + sea_offset
-            fuel = storm_fuel(temperature, lat)
+            fuel = storm_fuel(temperature, lat, year.storm_shift_c)
             if fuel > 0:
                 wind = min(cap, wind + CYCLONE_GAIN_PER_DAY * fuel * intensity)
             else:

@@ -391,7 +391,8 @@ def _sea_hazards(world_dir: str, shape: tuple) -> Dict[str, np.ndarray]:
     warm-sea storm belt, world/weather_year.py storm_index, read off the
     warmest month's temperature)."""
     from .weather_year import (STORM_FADE_LATITUDE_DEG, STORM_FULL_LATITUDE_DEG, STORM_MAX_LATITUDE_DEG,
-                               STORM_MIN_LATITUDE_DEG, STORM_SEA_TEMPERATURE_C, STORM_SEA_TEMPERATURE_FULL_C)
+                               STORM_MIN_LATITUDE_DEG, STORM_SEA_TEMPERATURE_C, STORM_SEA_TEMPERATURE_FULL_C,
+                               storm_warmth_shift_c)
     wanted = ("elevation", "land", "reef_density", "temp_warmest", "wind_u", "wind_v")
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in wanted if name in data.files}
@@ -410,7 +411,9 @@ def _sea_hazards(world_dir: str, shape: tuple) -> Dict[str, np.ndarray]:
     stormy = np.zeros(shape, dtype=bool)
     if "temp_warmest" in fields:
         latitude = np.abs(90.0 - (np.arange(shape[0]) + 0.5) * 180.0 / shape[0])[:, None]
-        warmth = np.clip((fields["temp_warmest"] - STORM_SEA_TEMPERATURE_C)
+        # Sea warm for its own climate, as the weather year reads it.
+        shift = storm_warmth_shift_c(world_dir)
+        warmth = np.clip((fields["temp_warmest"] - shift - STORM_SEA_TEMPERATURE_C)
                          / (STORM_SEA_TEMPERATURE_FULL_C - STORM_SEA_TEMPERATURE_C), 0.0, 1.0)
         spin = np.clip((latitude - STORM_MIN_LATITUDE_DEG) / (STORM_FULL_LATITUDE_DEG - STORM_MIN_LATITUDE_DEG), 0.0, 1.0)
         reach = np.clip((STORM_MAX_LATITUDE_DEG - latitude) / (STORM_MAX_LATITUDE_DEG - STORM_FADE_LATITUDE_DEG), 0.0, 1.0)
