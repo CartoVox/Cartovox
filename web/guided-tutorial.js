@@ -108,7 +108,7 @@
         {
           id: 'sketch',
           title: 'Build a Sketch world',
-          text: 'Under What to make, choose Sketch world, then Create Sketch world. A Sketch takes about 20 seconds.',
+          text: 'Under What to make, choose Sketch world, then Create Sketch world. A Sketch takes about 15 seconds.',
           tab: 'explorer',
           targets: probe => (probe.checked('#create-make-sketch')
             ? ['#btn-generate-full'] : ['#create-make-sketch', '#create-make']),

@@ -59,19 +59,20 @@ RECIPE: Dict[str, Any] = {
 }
 
 #: Measured by building it from the Library of a sandbox Studio on macOS arm64,
-#: Python 3.14.8, on the reference Mac below: the job finished in **101.8
-#: seconds** and the saved world holds **238,271,201 bytes** for this exact
-#: recipe. Stated as a range because a slower machine is the common case, and a
-#: number without a machine attached is a promise rather than an estimate.
+#: Python 3.14.8, on the reference Mac below (generator epoch 180, the compiled
+#: transport kernel): the job finished in **80.0 seconds** and the saved world
+#: holds **274,822,166 bytes** for this exact recipe. Stated as a range because
+#: a slower machine is the common case, and a number without a machine
+#: attached is a promise rather than an estimate.
 #: The upper bound is deliberately generous: being early is forgivable here,
 #: being late is what makes someone think the app has hung.
 COST: Dict[str, Any] = {
-    "seconds": [102, 360],
-    "bytes": [227 * 1024 * 1024, 264 * 1024 * 1024],
-    "text": ("about 1¾ minutes on an M5 Pro Mac, up to 6 on slower machines, "
-             "and about 240 MB of disk"),
+    "seconds": [80, 300],
+    "bytes": [262 * 1024 * 1024, 305 * 1024 * 1024],
+    "text": ("about 80 seconds on an M5 Pro Mac, up to 5 minutes on slower machines, "
+             "and about 275 MB of disk"),
     "measured_on": ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
-                    "macOS 27.0.1), 16 October 2026"),
+                    "macOS 27.0.1), 13 November 2026"),
 }
 
 #: What the fixed recipe actually names the world. Generation is deterministic,

@@ -228,6 +228,10 @@ def test_an_installed_app_shows_plain_words_not_developer_reasons(monkeypatch):
     8 GB user saw "needs remeasurement for this runtime"."""
     from world import low_memory
     monkeypatch.setattr(low_memory.sys, 'frozen', True, raising=False)
+    # The packaged record belongs to this release, so an installed copy would
+    # quote it; one recorded for another release must read as plain words.
+    monkeypatch.setattr(low_memory, 'release_identity',
+                        lambda: {'app_version': '0.0.1', 'generator_epoch': 0})
     status = low_memory.measured_status()
     assert status['reference'] is None
     assert status['text'] == low_memory.UNMEASURED_TEXT

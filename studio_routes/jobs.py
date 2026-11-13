@@ -1488,8 +1488,8 @@ def post_generate(body: Body, context: Context,
 def post_example_world(_body: Body, context: Context) -> JsonResponse:
     """Build the example world, or point at the one that already exists.
 
-    Deliberately not automatic. The build costs a measured minute and a half
-    and about 180 MB of the author's disk, and an app that quietly spends
+    Deliberately not automatic. The build costs a measured 80 seconds and
+    about 275 MB of the author's disk (``COST``), and an app that quietly spends
     either on first launch has decided something that was not its to decide.
     """
     from world.example_world import MANIFEST_KEY, RECIPE, find_example

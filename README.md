@@ -150,13 +150,13 @@ workflow.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight.
-  Measured on 7 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
+  Measured on 13 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
   48 GB memory, macOS 27.0.1) from the starter brief, running from source with
   Python 3.14 (the packaged app has not been timed itself): without
-  plates, a Sketch world took about 20 seconds, Quick about 45 seconds and Full
-  about 2½ minutes; a Full world with every publication plate took about
+  plates, a Sketch world took about 15 seconds, Quick about 30 seconds and Full
+  about 1½ minutes; a Full world with every publication plate took about
   15 minutes when last measured, on 16 October. A build without the compiled
-  climate kernel takes more than twice as long at Full (about 6 minutes), and
+  climate kernel takes about three times as long at Full (about 5 minutes), and
   Create quotes that when it is missing.
   Windows has not been re-measured; earlier beta runs of the full plate set took
   50–55 minutes on a high-end Windows test machine against 20–25 on a Mac.

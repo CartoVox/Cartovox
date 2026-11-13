@@ -820,8 +820,11 @@ This note grows as the work lands.
   loaded sheet.
 - The build times Create, the first-run tour, the manual and the README
   quote before your machine has a history of its own were measured again on
-  Delta V15: Sketch about 20 seconds, Quick about 45 seconds and Full about
-  2½ minutes (about 6 minutes without the compiled climate kernel).
+  Delta V16: Sketch about 15 seconds, Quick about 30 seconds and Full about
+  1½ minutes (about 5 minutes without the compiled climate kernel), instead
+  of about 20 seconds, 45 seconds and 2½ minutes. The example world's offer
+  says it takes about 80 seconds and 275 MB of disk, instead of about
+  1¾ minutes and 240 MB.
 - Installed copies of CartoVox show Low memory's measured memory use when
   one was recorded for their release, instead of always saying it has not
   been measured.
@@ -3900,8 +3903,8 @@ This note grows as the work lands.
 ## Speed and memory
 
 - A new world is ready sooner: on the machine we measure on, a Quick build
-  of the starter brief takes about 33 seconds against 46 in Delta V15, and a
-  Full build about 112 seconds against about 2½ minutes. More of the build
+  of the starter brief takes about 31 seconds against 46 in Delta V15, and a
+  Full build about 96 seconds against about 2½ minutes. More of the build
   runs as compiled code (the land's noise, the climate's smoothing, rain,
   air mixing, its look-ahead over mountains, ocean-current tracing, the
   sweeps that find lakes and basins, and the fine arithmetic of every river

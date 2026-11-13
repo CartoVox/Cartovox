@@ -58,7 +58,7 @@ def test_advanced_physics_and_morphology_are_not_pooled(tmp_path, overrides):
                        overrides=overrides, storage_path=tmp_path)
     assert result['time']['known'] is False
     assert result['time']['range_text'] == 'Not measured'
-    assert result['time']['reference_range_seconds'] == [90, 210]
+    assert result['time']['reference_range_seconds'] == [75, 150]
     # The reference names the machine and date it was measured on, and says
     # it is not this recipe's time.
     assert REFERENCE_MACHINE in result['time']['text']

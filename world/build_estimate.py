@@ -95,7 +95,7 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
 }
 
 #: A whole build on the reference machine, wall clock in seconds. A new
-#: world's are the preflight's own reference builds of 7 November 2026
+#: world's are the preflight's own reference builds of 13 November 2026
 #: (world/generation_preflight.py; BASE_DURATION_SECONDS sits around them).
 #: A rebuild's were measured on 10 November 2026 (generator epoch 126) on the
 #: same machine, busy with other work: Studio's starter brief, seed 20260914,
@@ -107,11 +107,14 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
 #: 40.7 s, Full 161.6 s). The 18 October figures these replace were scaled
 #: from a slower record and quoted a Quick local rebuild that took 34-40 s as
 #: "15-30 sec". A local rebuild's wall clock holds the 2-30 s it spends
-#: reading its saved ground back, its "sculpt" phase.
+#: reading its saved ground back, its "sculpt" phase. When the new worlds were
+#: re-measured on 13 November 2026 (Sketch 20.4 -> 14.6 s, Quick 46.2 -> 31.1 s,
+#: Full 145.6 -> 95.8 s), the rebuilds moved by the same ratio, as the scaling
+#: above says; the rebuilds themselves were not timed again.
 REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
-    "generation": {"sketch": 20.4, "quick": 46.2, "full": 145.6},
-    "rebuild": {"sketch": 18.1, "quick": 51.6, "full": 170.0},
-    "local_rebuild": {"sketch": 18.8, "quick": 44.5, "full": 96.0},
+    "generation": {"sketch": 14.6, "quick": 31.1, "full": 95.8},
+    "rebuild": {"sketch": 13.0, "quick": 34.7, "full": 111.9},
+    "local_rebuild": {"sketch": 13.5, "quick": 30.0, "full": 63.2},
 }
 
 #: How much longer the two climate phases take without the compiled transport
