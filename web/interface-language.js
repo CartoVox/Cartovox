@@ -22,6 +22,10 @@
   // means two things has a message for each meaning, and the English shown
   // is the word without its context (docs/localisation-glossary.md).
   const CONTEXT=/\|[a-z][a-z0-9-]*$/;
+  // The attributes a runtime switch says again from what t() said for them.
+  const SAID_ATTRIBUTES=Object.freeze(['aria-label','aria-description','title','placeholder','alt','data-tip','data-tip-name']);
+  const SAID_SELECTOR=SAID_ATTRIBUTES.map(name=>'['+name+']').join(', ');
+  const SAID_LIMIT=20000;
   const english=key=>String(key).replace(CONTEXT,'');
   // A message holds no markup, so English with a sign in it ("Very low
   // (<5%)") is filed under {lt} and {gt}, which its message says back as
@@ -41,6 +45,32 @@
     let language='en',desired='en',messages=Object.freeze(Object.create(null)),generation=0;
     const read=()=>{try{return normalize(settings.read(win.localStorage).appearance.language);}catch(_){return 'en';}};
     const translated=key=>message(messages,key);
+    // What t() said, by the words it said, so an attribute a card was built
+    // with (a minimap's aria-label, a field's placeholder, a tip) is said
+    // again when the language changes, without each card drawing itself
+    // again. Only the newest SAID_LIMIT sayings are kept.
+    let said=new Map();
+    function saying(key,values) {
+      const result=message(messages,key,values);
+      if(said.size>=SAID_LIMIT) said.delete(said.keys().next().value);
+      said.set(result,[key,values]);
+      return result;
+    }
+    // Each attribute in the old language's words that t() said is said in
+    // the new one; one the page marks (data-i18n-attrs) is the scan's, and
+    // author content is never touched.
+    function resay(previous) {
+      if(!previous.size) return;
+      for(const element of doc.querySelectorAll(SAID_SELECTOR)) {
+        if(element.closest('[data-i18n-ignore], [contenteditable]:not([contenteditable="false"]), pre, code')) continue;
+        const marked=(element.getAttribute('data-i18n-attrs')||'').split(' ');
+        for(const name of SAID_ATTRIBUTES) {
+          if(marked.includes(name) || !element.hasAttribute(name)) continue;
+          const spoken=previous.get(element.getAttribute(name));
+          if(spoken) element.setAttribute(name,saying(spoken[0],spoken[1]));
+        }
+      }
+    }
     function text(element) {
       // Hints and icons appended by other UI helpers keep their own nodes.
       const nodes=[...element.childNodes].filter(node=>node.nodeType===3);
@@ -149,7 +179,9 @@
       }
       if(ticket!==generation) return;
       if(!failed && chosen!=='en') history.set(chosen,loaded);
+      const previous=chosen===language?null:said;
       language=chosen;messages=loaded;doc.documentElement.lang=language;
+      if(previous) {said=new Map();resay(previous);}
       // Untranslated UI/legal prose keeps English pronunciation; marked
       // messages override this. Authored content is never traversed for text.
       doc.body.setAttribute('lang','en');scan(doc);
@@ -191,7 +223,7 @@
       };
       json.atlasSaysErrors=true;win.Response.prototype.json=json;
     }
-    const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language,translator});
+    const api=Object.freeze({set,t:saying,language:()=>language,translator});
     win.__atlasInterfaceLanguage=api;void set(read());return api;
   }
   // Text a script renders (a status line, an option, a count): the active

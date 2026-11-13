@@ -287,6 +287,38 @@ def test_an_attribute_may_name_its_key_with_a_context():
     assert keys==[('title','Plates|tectonic')]
 
 
+def test_a_label_a_card_was_built_with_follows_a_language_switch():
+    # A card says its aria-label, placeholder or tip with t() once, when it
+    # is built; a runtime switch says each again in the new language, with
+    # its values, and leaves author content and marked attributes alone.
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const element=(attrs,ignored=false)=>({nodeType:1,childNodes:[],attrs,closest:()=>ignored?{}:null,
+        hasAttribute(name){return name in this.attrs;},getAttribute(name){return name in this.attrs?this.attrs[name]:null;},
+        setAttribute(name,value){this.attrs[name]=String(value);},removeAttribute(name){delete this.attrs[name];}});
+      const card=element({}),field=element({}),author=element({}),marked=element({'data-i18n-attrs':'title'});
+      const all=[card,field,author,marked],body=element({});body.querySelectorAll=()=>all;
+      const doc={documentElement:{},body,getElementById:()=>null,querySelectorAll:()=>all};
+      const catalogs={de:{'Minimap':'Minikarte','Show {line}':'{line} zeigen','Seed':'Startwert'},
+        fr:{'Minimap':'Mini-carte','Show {line}':'Afficher {line}','Seed':'Graine'}};
+      const win={document:doc,localStorage:{},queueMicrotask,
+        AtlasAppSettings:{STORAGE_KEY:'k',read:()=>({appearance:{language:'de'}})},
+        fetch:async url=>{const locale=url.match(/(\\w+)\\.json$/)[1];return {ok:true,text:async()=>JSON.stringify({locale,messages:catalogs[locale]})};},
+        MutationObserver:class{observe(){}},addEventListener(){},dispatchEvent(){},CustomEvent:class{}};
+      const api=ui.install(win);
+      setTimeout(async()=>{
+        card.setAttribute('aria-label',api.t('Minimap'));
+        field.setAttribute('data-tip',api.t('Show {line}',{line:'66°'}));
+        author.attrs['aria-label']='Minikarte';author.closest=()=>({});
+        marked.setAttribute('title',api.t('Seed'));
+        await api.set('fr');const french=[card.attrs['aria-label'],field.attrs['data-tip'],author.attrs['aria-label'],marked.attrs.title];
+        await api.set('en');
+        process.stdout.write(JSON.stringify([french,card.attrs['aria-label'],field.attrs['data-tip']]));
+      },50);
+    """)
+    assert result==[['Mini-carte','Afficher 66°','Minikarte','Startwert'],'Minimap','Show 66°']
+
+
 def test_english_with_a_sign_is_filed_under_its_sign_placeholder():
     # A message holds no markup, so "Very low (<5%)" is the catalogue's
     # "Very low ({lt}5%)": the reader sees the sign, English is unchanged,
