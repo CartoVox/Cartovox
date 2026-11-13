@@ -2290,6 +2290,11 @@ This note grows as the work lands.
   the panel on that map again and it offers the last large map it made, with
   its download link and, for a PNG, the poster PDF. This holds for disc,
   continent and region maps and the whole world.
+- A disc world's coast and reefs stop at its rim. Bits of island outline and
+  reef symbols no longer stand on the dark beyond the Edge, on the disc's
+  own map or in its large maps, atlas plates and Render Studio sheets (a
+  round sheet's paper stays clean too). Atlas plates already kept for a disc
+  are drawn again the next time they are opened.
 
 ## Writing, lore and history
 
