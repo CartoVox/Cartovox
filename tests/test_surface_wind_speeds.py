@@ -58,6 +58,27 @@ class ZonalWindTests(unittest.TestCase):
         self.assertGreater(trades, 5.5)
         self.assertLess(trades, 8.5)
 
+    def test_the_trades_mean_speed_is_a_scatterometers(self):
+        # A scatterometer's 7-8 m/s in the trades (Risien & Chelton 2008) is
+        # the mean of the wind's speed, weather and all; the seasons' steady
+        # wind is nearer its vector mean. With the gusts the sea's evaporation
+        # and its stress already feel (``SEA_GUST_MS``, ``STORM_GUST_MS``;
+        # Monahan 2006) the trades' mean speed is Earth's (packet
+        # docs/scientific-evidence/v1-climate-2026-11-13).
+        scalar = 0.0
+        for weight, season in zip(self.weights, self.climate.seasons.values()):
+            eddies = self.climate._eddy_activity(
+                np.asarray(season["temperature"], dtype=float),
+                climate_module.STORM_TRACK_SMOOTHING_KM)
+            scalar = scalar + weight * np.sqrt(
+                season["wind_u"] ** 2 + season["wind_v"] ** 2
+                + climate_module.SEA_GUST_MS ** 2
+                + (climate_module.STORM_GUST_MS * eddies) ** 2)
+        trades = self._band(scalar, 10.0, 20.0)
+        self.assertGreater(trades, 6.8)
+        self.assertLess(trades, 8.5)
+        self.assertGreater(trades, self._band(self.speed, 10.0, 20.0))
+
     def test_the_westerlies_blow_as_hard_as_the_trades_and_the_highs_are_calm(self):
         trades = self._band(self.speed, 10.0, 20.0)
         westerlies = max(self._band(self.speed, low, low + 5.0) for low in (40.0, 45.0, 50.0))
