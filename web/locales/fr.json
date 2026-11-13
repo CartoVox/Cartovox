@@ -13688,6 +13688,8 @@
     "Overview": "Aperçu",
     "Overview & questions": "Aperçu et questions",
     "Overwrite": "Écraser",
+    "Overwrite replaces the ground under the edit instead of building on it; without it only the area around the edit would be rebuilt": "« Écraser » remplace le sol sous la modification au lieu de bâtir dessus ; sans lui, seule la zone autour de la modification serait reconstruite",
+    "Overwrite replaces the ground under this edit instead of building on it, so the whole world rebuilds. Untick Overwrite to rebuild only the area around it.": "« Écraser » remplace le sol sous cette modification au lieu de bâtir dessus, donc le monde entier est reconstruit. Décochez « Écraser » pour ne reconstruire que la zone autour.",
     "Owner": "Propriétaire",
     "Owner, name or saved ID": "Propriétaire, nom ou ID enregistré",
     "Owns": "Possède",

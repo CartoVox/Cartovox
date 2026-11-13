@@ -13688,6 +13688,8 @@
     "Overview": "Visão geral",
     "Overview & questions": "Visão geral e perguntas",
     "Overwrite": "Substituir",
+    "Overwrite replaces the ground under the edit instead of building on it; without it only the area around the edit would be rebuilt": "«Substituir» troca o terreno sob a alteração em vez de construir sobre ele; sem isso só a área à volta da alteração seria reconstruída",
+    "Overwrite replaces the ground under this edit instead of building on it, so the whole world rebuilds. Untick Overwrite to rebuild only the area around it.": "«Substituir» troca o terreno sob esta alteração em vez de construir sobre ele, por isso o mundo inteiro é reconstruído. Desmarque «Substituir» para reconstruir só a área à volta.",
     "Owner": "Dono",
     "Owner, name or saved ID": "Proprietário, nome ou ID guardado",
     "Owns": "Possui",

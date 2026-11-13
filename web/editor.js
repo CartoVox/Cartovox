@@ -188,7 +188,8 @@ class MapEditor {
     this.brushKeepCoast = false;
     // Overwrite: Paint land, Paint sea and Add island replace the ground
     // instead of building on it (world/sculpt_stroke.OVERWRITE_TOOLS,
-    // world/crisp_coasts.overwrites). Kept for the window, like the rest.
+    // world/crisp_coasts.overwrites). The active tool's; each tool keeps
+    // its own (rememberTool), and every one starts off.
     this.brushOverwrite = false;
     this.brushCliffFlip = false;   // a cliff raises its right-hand side
     this.brushPressure = 'strength';
@@ -1233,6 +1234,10 @@ class MapEditor {
       hardness: this.brushHardness,
       target: this.brushTargetM,
       targetAuto: this.brushTargetAuto,
+      // One tool's Overwrite is not another's: left on after an island it
+      // flattened every Paint land stroke after it, and a stroke that
+      // rebuilt the area round it rebuilt the whole world.
+      overwrite: this.brushOverwrite,
     };
   }
 
@@ -1258,6 +1263,7 @@ class MapEditor {
     this.brushTargetAuto = tool === 'flatten' ? (memory.targetAuto ?? false) : false;
     const auto = document.getElementById('editor-target-auto');
     if (auto) auto.checked = this.brushTargetAuto;
+    this.setBrushOverwrite(memory.overwrite === true, { quiet: true });
   }
 
   updateCursor() {
@@ -11041,7 +11047,13 @@ class MapEditor {
       // Any other reason a local rebuild cannot hold: the first one said
       // (world/edit_influence.py). An edit that rebuilt locally a moment
       // ago and now costs a quarter of an hour read as a fault otherwise.
-      const why = (review.local_rebuild?.blockers || [])
+      // Overwrite alone made it whole (world/sculpt_review.py): said
+      // plainly, so the author can untick it.
+      const overwrote = (review.local_rebuild?.blockers || []).some(row => row.code === 'overwrite');
+      if (overwrote) {
+        lead += ` ${editorText('Overwrite replaces the ground under this edit instead of building on it, so the whole world rebuilds. Untick Overwrite to rebuild only the area around it.')}`;
+      }
+      const why = overwrote ? null : (review.local_rebuild?.blockers || [])
         .find(row => row.reason && row.code !== 'plate_motion' && row.code !== 'mountain_guide');
       if (why) lead += ` ${editorText('Not only the area around it, because {reason}.', { reason: why.reason })}`;
     }

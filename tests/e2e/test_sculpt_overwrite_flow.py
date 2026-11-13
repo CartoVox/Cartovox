@@ -9,7 +9,7 @@ built to its exact shape unless the author says otherwise.
 """
 import pytest
 
-from test_built_island_flow import _hide_controls, _on_map
+from test_built_island_flow import _hide_controls, _on_map, _show_controls
 from test_sculpt_protection_flow import raise_sculptor
 
 pytestmark = pytest.mark.e2e
@@ -102,3 +102,12 @@ def test_an_island_drawn_with_overwrite_replaces_the_coast(atlas_page):
     assert counts["island"] == counts["inside"] > 0, counts
     assert counts["oldLand"] > 0 and counts["kept"] == counts["oldLand"], counts
     assert counts["cleared"] > 0, counts
+
+    # Each tool keeps its own Overwrite: left on for the island, Paint land
+    # still starts off (ticked, every stroke of it rebuilt the whole world).
+    _show_controls(page)
+    tool.select_option("paint-land")
+    overwrite.wait_for(state="visible")
+    assert not page.locator("#editor-overwrite").is_checked()
+    tool.select_option("land")
+    assert page.locator("#editor-overwrite").is_checked()

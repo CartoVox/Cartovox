@@ -54,3 +54,12 @@ since Delta V16.
   pending edits: orange rings ground your edits raise, blue ground they
   lower, and the dashed line with dots is a shape or line you drew but have
   not applied yet.
+- In the World Sculptor, Paint land, Paint sea and Add island each keep their
+  own Overwrite tick, and Paint land and Paint sea start with it off. Leaving
+  Overwrite on after drawing an island no longer makes every Paint land stroke
+  after it flatten the hills under it and rebuild the whole world. A saved
+  brush still brings back the Overwrite it was saved with.
+- When Overwrite is the only reason an edit rebuilds the whole world rather
+  than the area around it, the rebuild review now says so, so you can untick
+  it and rebuild only the area around the edit.
+

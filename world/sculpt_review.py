@@ -20,6 +20,35 @@ def _revision(world_dir):
     return str((load_manifest(world_dir) or {}).get("active_revision") or "legacy")
 
 
+#: What an edit's Overwrite adds to it (world/sculpt_stroke.OVERWRITE_TOOLS,
+#: world/crisp_coasts.overwrites).
+OVERWRITE_KEYS = ("overwrite", "overwrite_group")
+
+
+def _say_when_overwrite_is_why(world_dir, stored, effective, report):
+    """Put an ``overwrite`` blocker first in a whole rebuild's ``report``
+    when the same pending edits without Overwrite would rebuild only the
+    area round them: Overwrite flattens the ground under a Paint land
+    stroke to its target both ways, so a stroke reaching a fraction of a
+    percent of the land rebuilt the whole world, and the author, told only
+    of rain shadows or glaciers, did not know a tick box was why."""
+    from .edit_influence import analyse
+    added = {op["id"] for op in effective["elevation_nudges"]} \
+        - {op["id"] for op in normalise_overrides(stored)["elevation_nudges"]}
+    pending = [op for op in effective["elevation_nudges"]
+               if op["id"] in added and op.get("overwrite") is True]
+    if not pending:
+        return
+    plain = {**effective, "elevation_nudges": [
+        {k: v for k, v in op.items() if k not in OVERWRITE_KEYS} if op in pending else op
+        for op in effective["elevation_nudges"]]}
+    if analyse(world_dir, stored, plain).report.get("decision") != "local":
+        return
+    report["blockers"] = [{"code": "overwrite", "reason": Text(
+        "Overwrite replaces the ground under the edit instead of building on it; without it "
+        "only the area around the edit would be rebuilt")}, *(report.get("blockers") or [])]
+
+
 def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     if REGISTRY.running(world_id):
         raise RuntimeError("This world is rebuilding. Wait for it to finish, then review again.")
@@ -136,6 +165,8 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
         try:
             influence = analyse(world_dir, stored, effective)
             local_rebuild = influence.report
+            if local_rebuild.get("decision") != "local":
+                _say_when_overwrite_is_why(world_dir, stored, effective, local_rebuild)
         except (OSError, KeyError, TypeError, ValueError) as exc:
             local_rebuild = {"decision": "full", "blockers": [{
                 "code": "unmeasured",

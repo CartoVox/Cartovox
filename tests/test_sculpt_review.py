@@ -176,3 +176,45 @@ def test_review_says_when_another_generator_made_the_world(tmp_path):
     saved=json.loads(config.read_text(encoding='utf-8'))
     config.write_text(json.dumps({**saved,STAMP_FIELD:current_stamp()}),encoding='utf-8')
     assert review(world,[brush()])['generator'] is None
+
+
+def _overwrite_influence(monkeypatch):
+    # The whole world for any pending edit with Overwrite, the area round
+    # it without: what a Paint land stroke with Overwrite on does to a disc.
+    import world.edit_influence as influence
+
+    class Measured:
+        def __init__(self, decision):
+            self.report = {'decision': decision, 'blockers': [] if decision == 'local' else [
+                {'code': 'too_large', 'reason': 'the edit reaches 37% of the land, more than 15%'}]}
+
+    def analyse(world_dir, stored, effective, **_kwargs):
+        whole = any(op.get('overwrite') is True for op in effective['elevation_nudges'])
+        return Measured('full' if whole else 'local')
+
+    monkeypatch.setattr(influence, 'analyse', analyse)
+
+
+def test_review_says_when_overwrite_alone_makes_an_edit_whole(tmp_path, monkeypatch):
+    from world.sculpt_review import _say_when_overwrite_is_why
+    from world.edit_schema import normalise_overrides
+    _overwrite_influence(monkeypatch)
+    world=_world(tmp_path)
+    stroke=dict(id='edit_land_overwrite', mode='stroke', tool='land', radius_km=40, target_m=400,
+                overwrite=True, path=[{'lat': 0, 'lon': 0}])
+    effective=normalise_overrides({'elevation_nudges': [stroke]})
+    report={'decision': 'full', 'blockers': [{'code': 'too_large', 'reason': 'too large'}]}
+    _say_when_overwrite_is_why(str(world), {}, effective, report)
+    assert [row['code'] for row in report['blockers']] == ['overwrite', 'too_large']
+    assert 'Overwrite' in str(report['blockers'][0]['reason'])
+    # An edit whole without Overwrite too is not blamed on it, and one
+    # already saved is not this batch's.
+    monkeypatch.setattr('world.edit_influence.analyse',
+                        lambda *a, **k: type('M', (), {'report': {'decision': 'full'}})())
+    report={'decision': 'full', 'blockers': []}
+    _say_when_overwrite_is_why(str(world), {}, effective, report)
+    assert report['blockers'] == []
+    _overwrite_influence(monkeypatch)
+    report={'decision': 'full', 'blockers': []}
+    _say_when_overwrite_is_why(str(world), effective, effective, report)
+    assert report['blockers'] == []

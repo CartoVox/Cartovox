@@ -13688,6 +13688,8 @@
     "Overview": "Przegląd",
     "Overview & questions": "Przegląd i pytania",
     "Overwrite": "Nadpisz",
+    "Overwrite replaces the ground under the edit instead of building on it; without it only the area around the edit would be rebuilt": "„Nadpisz” zastępuje teren pod zmianą zamiast budować na nim; bez tego przebudowany zostałby tylko obszar wokół zmiany",
+    "Overwrite replaces the ground under this edit instead of building on it, so the whole world rebuilds. Untick Overwrite to rebuild only the area around it.": "„Nadpisz” zastępuje teren pod tą zmianą zamiast budować na nim, więc przebudowuje się cały świat. Odznacz „Nadpisz”, aby przebudować tylko obszar wokół.",
     "Owner": "Właściciel",
     "Owner, name or saved ID": "Właściciel, nazwa lub zapisany identyfikator",
     "Owns": "Posiada",

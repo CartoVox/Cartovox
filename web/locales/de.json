@@ -13688,6 +13688,8 @@
     "Overview": "Überblick",
     "Overview & questions": "Überblick und Fragen",
     "Overwrite": "Überschreiben",
+    "Overwrite replaces the ground under the edit instead of building on it; without it only the area around the edit would be rebuilt": "„Überschreiben“ ersetzt den Boden unter der Änderung, statt darauf aufzubauen; ohne es würde nur das Gebiet um die Änderung neu aufgebaut",
+    "Overwrite replaces the ground under this edit instead of building on it, so the whole world rebuilds. Untick Overwrite to rebuild only the area around it.": "„Überschreiben“ ersetzt den Boden unter dieser Änderung, statt darauf aufzubauen, daher wird die ganze Welt neu aufgebaut. Entferne das Häkchen bei „Überschreiben“, um nur das Gebiet darum neu aufzubauen.",
     "Owner": "Besitzer",
     "Owner, name or saved ID": "Besitzer, Name oder gespeicherte ID",
     "Owns": "Besitzt",
