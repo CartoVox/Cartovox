@@ -1253,6 +1253,11 @@ class Hydrology:
         areas = np.bincount(inverse, weights=cell_area[land])
         maximum_drainage = np.zeros(len(unique), dtype=float)
         np.maximum.at(maximum_drainage, inverse, drainage[land])
+        # A basin's number is its rank by area, 1 the largest: the summaries
+        # are read by it (summaries[basin - 1]), so an edit that moves one
+        # basin past others renumbers those it passes. Continent and region
+        # tiles read the numbers by their order (region_generation.LABEL_FIELDS),
+        # which that keeps.
         order = np.argsort(-areas, kind="stable")
         key_to_id = {int(unique[index]): rank + 1
                      for rank, index in enumerate(order)}

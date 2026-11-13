@@ -268,7 +268,8 @@ def courses_from(start: np.ndarray, saved_receiver: np.ndarray, receiver: np.nda
     for ids in lake_ids:
         ids = np.asarray(ids, dtype=np.int64).reshape(courses.shape)
         crossed = np.unique(ids[courses])
-        crossed = crossed[crossed > 0]
+        # Lakes are numbered from 0; -1 is no lake.
+        crossed = crossed[crossed >= 0]
         if len(crossed):
             courses |= np.isin(ids, crossed)
     flat = courses.reshape(-1)
@@ -582,7 +583,9 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
             continue
         ids = ids.astype(np.int64)
         touched = np.unique(ids[_dilate(height | valleys, 1)])
-        touched = touched[touched > 0]
+        # Lakes and hollows are numbered from 0 (the first lake, often a
+        # world's only one, was left out); -1 is none.
+        touched = touched[touched >= 0]
         if len(touched):
             water |= np.isin(ids, touched)
             if name == "lake_id":

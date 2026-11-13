@@ -36,8 +36,10 @@ def world(tmp_path):
     land = (rows >= 16) & (rows < 40) & (cols >= 30) & (cols < 110)
     elevation = np.where(land, 300.0 + 4.0 * np.minimum(cols - 30, 110 - cols), -3000.0)
     basin = np.where(land, (cols - 30) // 10 + 1, 0).astype(np.int32)
-    lake = np.zeros((H, W), dtype=np.int32)
-    lake[26:29, 90:94] = 1
+    # Lakes and hollows are numbered from 0, as the hydrology numbers them;
+    # -1 is none. The one lake is lake 0.
+    lake = np.full((H, W), -1, dtype=np.int32)
+    lake[26:29, 90:94] = 0
     wind_u = np.full((H // 2, W // 2), 8.0, dtype=np.float16)
     wind_v = np.zeros((H // 2, W // 2), dtype=np.float16)
     fields = {
@@ -225,8 +227,8 @@ def test_a_captured_river_brings_in_its_old_and_new_course_and_the_lakes_on_them
     saved = np.full(shape, -1, dtype=np.int64)
     for row in (1, 4):
         saved[row, :-1] = index[row, 1:]
-    lakes = np.zeros(shape, dtype=np.int64)
-    lakes[4, 5:7] = lakes[5, 6] = 3
+    lakes = np.full(shape, -1, dtype=np.int64)
+    lakes[4, 5:7] = lakes[5, 6] = 0
     # The edit turns the first river south at column 2, into the second.
     rebuilt = saved.copy()
     rebuilt[1, 2], rebuilt[2, 2], rebuilt[3, 2] = index[2, 2], index[3, 2], index[4, 2]

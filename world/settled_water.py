@@ -1243,6 +1243,15 @@ def settle(hydrology):
             regime = "open" if pool.full else ("closed_saline" if saline else "closed_fresh")
         else:
             regime = "seasonal_salt_pan" if saline else "small_freshwater_lake"
+        # A lake's number is its place in the pool order, so a lake made or
+        # lost by an edit renumbers the lakes after it, though their shapes
+        # hold. Nothing that follows a lake through rebuilds reads the
+        # number (a kept lake keeps its cells, names follow by continuity),
+        # but continent and region tiles hold it as the world's own (their
+        # lakes take its names), so their water is routed again where it
+        # moved. The lake records, nodes and counts read it as 0 to n - 1, and a
+        # number held from the saved world would make a rebuilt world differ
+        # from a fresh build of the same ground.
         node_id = len(nodes)
         if permanent or not saline:
             lake[pool.cells] = True
