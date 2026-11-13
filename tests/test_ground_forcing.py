@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from world.config import PlanetConfig
-from world.orbit import fixed_orbital_state, stellar_flux_wm2, annual_mean_stellar_flux
+from world.orbit import (annual_mean_stellar_flux, climate_irradiance_wm2, fixed_orbital_state,
+                         stellar_flux_wm2)
 from world.ground_forcing import saved_ground_forcing
 from world import desert_ground as dg
 from world.biomes import BIOME_INDEX
@@ -24,8 +25,8 @@ def geometry(tilt=60, eccentricity=.2, precession=30, distance=1.5, mean=900):
 
 def test_reconstructing_phase_flux_matches_the_existing_climate_orbit():
     cfg = PlanetConfig(axial_tilt_deg=60, orbital_eccentricity=.2,
-        periapsis_phase_deg=30, orbital_distance_au=1.5, star_luminosity_solar=2,
-        solar_constant=1500)
+        longitude_of_periapsis_deg=120, orbital_distance_au=1.5, star_luminosity_solar=2,
+        stellar_irradiance_wm2=1500)
     orbit = fixed_orbital_state(cfg)
     fields = geometry(mean=annual_mean_stellar_flux(orbit))
     forcing = saved_ground_forcing(PlanetConfig(), fields)
@@ -49,14 +50,16 @@ def test_archive_geometry_and_flux_win_over_stale_sidecar_and_config():
     stale = {'obliquity_deg': 10, 'eccentricity': 0, 'semi_major_axis_au': 2,
              'solar_constant_wm2': 500, 'star_luminosity_solar': 20}
     a = saved_ground_forcing(PlanetConfig(), geometry(), stale)
-    b = saved_ground_forcing(PlanetConfig(solar_constant=5000, axial_tilt_deg=5), geometry())
+    b = saved_ground_forcing(PlanetConfig(stellar_irradiance_wm2=5000, axial_tilt_deg=5), geometry())
     np.testing.assert_array_equal(a.flux(np.arange(12) / 12), b.flux(np.arange(12) / 12))
     assert a.orbit.obliquity_deg == b.orbit.obliquity_deg == 60
 
 
 def test_legacy_fallback_keeps_report_or_uses_normalized_star_settings():
-    cfg = PlanetConfig(solar_constant=1500, star_luminosity_solar=2, orbital_distance_au=2)
-    assert saved_ground_forcing(cfg, {}).flux(.5) == 750
+    cfg = PlanetConfig(stellar_irradiance_wm2=1500, star_luminosity_solar=2, orbital_distance_au=2)
+    # The config's irradiance is on Earth's scale; the forcing is in the
+    # climate's own units (world/orbit.py climate_irradiance_wm2).
+    assert saved_ground_forcing(cfg, {}).flux(.5) == pytest.approx(climate_irradiance_wm2(1500) * 2 / 4)
     legacy = saved_ground_forcing(cfg, {}, {'solar_constant_wm2': 1000, 'semi_major_axis_au': 1})
     assert legacy.flux(.5) == 2000
     assert 'legacy forcing report' in legacy.evidence()['sources']['stellar_flux']
@@ -95,7 +98,7 @@ def build_world(tmp_path):
         'temp_warmest': np.full(shape, 32.), 'temp_coldest': np.full(shape, 5.),
         'temp_annual': np.full(shape, 20.), 'aridity': np.full(shape, .1)}
     np.savez_compressed(tmp_path / 'world_data.npz', **fields)
-    (tmp_path / 'world_config.json').write_text(json.dumps({'axial_tilt_deg': 5, 'solar_constant': 4000}))
+    (tmp_path / 'world_config.json').write_text(json.dumps({'axial_tilt_deg': 5, 'stellar_irradiance_wm2': 4000}))
     (tmp_path / 'orbital_forcing.json').write_text(json.dumps({'orbital_state': {
         'obliquity_deg': 10, 'solar_constant_wm2': 500}}))
     return fields

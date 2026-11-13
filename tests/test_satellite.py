@@ -283,7 +283,7 @@ def test_storm_tracks_are_read_once_per_revision(tmp_path, monkeypatch):
 def _sky(tilt=23.44):
     from world import sky_observatory
     cfg = replace(CONFIG, axial_tilt_deg=tilt, day_length_hours=24.0, year_length_days=360.0,
-                  orbital_eccentricity=0.0, periapsis_phase_deg=0.0,
+                  orbital_eccentricity=0.0, longitude_of_periapsis_deg=90.0,
                   illumination_mode="rotating")
     return cfg, sky_observatory.clean({})
 

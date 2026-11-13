@@ -308,8 +308,12 @@ def _saved_sky(world_dir):
         orbit = saved_orbit(archive)
         illumination = saved_illumination(archive)
     mapping = {'obliquity_deg': 'axial_tilt_deg', 'eccentricity': 'orbital_eccentricity',
-               'precession_deg': 'periapsis_phase_deg', 'semi_major_axis_au': 'orbital_distance_au'}
-    # The saved phase is the one the climate simulated, precession and all.
+               'precession_deg': 'longitude_of_periapsis_deg', 'semi_major_axis_au': 'orbital_distance_au'}
+    if 'precession_deg' in orbit:
+        # The saved phase is the one the climate simulated, precession and
+        # all, held on the author's scale as the setting is.
+        from .orbit import periapsis_longitude_from_phase
+        orbit = {**orbit, 'precession_deg': periapsis_longitude_from_phase(orbit['precession_deg'])}
     cfg = replace(cfg, **{mapping[key]: value for key, value in orbit.items()}, **illumination,
                   **({'precession_year': 0.0} if 'precession_deg' in orbit else {}))
     return cfg, load(world_dir)

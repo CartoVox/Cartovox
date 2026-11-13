@@ -24,7 +24,7 @@ from .orbit import (
     EARTH_RADIUS_KM,
     LUNAR_MASS_EARTH,
     EARTH_YEAR_DAYS,
-    REFERENCE_SOLAR_CONSTANT_WM2,
+    EARTH_SOLAR_CONSTANT_WM2,
     SOLAR_MASS_EARTH,
     axial_precession_deg,
     chaotic_tilt_range_deg,
@@ -38,6 +38,9 @@ from .orbit import (
     nutation_arcsec,
     obliquity_range_deg,
     physical_precession_period_years,
+    year_in_earth_years,
+    periapsis_longitude_from_phase,
+    periapsis_phase_from_longitude,
     precessed_periapsis_phase_deg,
     signed_climatic_period_years,
     simulated_obliquity_deg,
@@ -155,6 +158,13 @@ def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
         "axial_tilt_deg", "day_length_hours", "radius_km", "gravity",
         "orbital_distance_au", "orbital_eccentricity", "star_mass_solar",
         "moon_mass_lunar", "moon_distance_km")})
+    # Worked in Earth years, offered in the world's own, the years the
+    # wobble's settings count ("Use 25,772 years" on a 402-day world filled
+    # in Earth years beside a year of the wobble counted in its own).
+    own_year = year_in_earth_years({name: _value(source, name) for name in (
+        "year_length_days", "day_length_hours")})
+    if estimate is not None:
+        estimate = estimate / own_year
     return {
         "precession_period_years": round(period, 3),
         "apsidal_precession_period_years": round(apsidal, 3),
@@ -168,10 +178,15 @@ def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
         "cone_half_angle_deg": round(effective_obliquity(tilt), 3),
         "turned_over": is_turned_over(tilt),
         "periapsis_phase_deg": round(periapsis_phase, 3),
+        "longitude_of_periapsis_deg": round(
+            periapsis_longitude_from_phase(periapsis_phase), 3),
         "eccentricity": round(eccentricity, 5),
         "physical_period_years": (None if estimate is None
                                   else round(estimate, 0)),
-        **_cycles_reading(source, wobble, period or estimate),
+        # The wobble in Earth years, beside the moon's node, which is worked
+        # in them.
+        **_cycles_reading(source, wobble, None if not (period or estimate)
+                          else (period or estimate) * own_year),
         "seasons_cycle": _seasons_cycle(source, wobble, eccentricity),
     }
 
@@ -285,14 +300,16 @@ def _cycles_reading(source, wobble: Mapping[str, float],
         return out
     node_days = node * EARTH_YEAR_DAYS
     eclipse_year = 1.0 / (1.0 / year_days + 1.0 / node_days)
+    # Said in the world's own years, as the wobble's settings count them.
+    node_own_years = node_days / year_days
     out["moon_node"] = {
-        "period_years": round(node, 3),
+        "period_years": round(node_own_years, 3),
         "eclipse_year_earth_days": round(eclipse_year, 3),
         "eclipse_year_local_days": round(eclipse_year / day, 3),
         "earlier_each_year_local_days": round((year_days - eclipse_year) / day, 3),
     }
     nod = nutation_arcsec(wobble_years, moon_share_of_wobble(values), inclination, node)
-    out["nutation"] = {"period_years": round(node, 3), "amplitude_arcsec": round(nod, 2),
+    out["nutation"] = {"period_years": round(node_own_years, 3), "amplitude_arcsec": round(nod, 2),
                        "matters": nod >= NUTATION_NOTE_ARCSEC}
     return out
 
@@ -418,9 +435,9 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     star_mass = _number(source, "star_mass_solar", 0.01)
     distance_au = _number(source, "orbital_distance_au", 0.001)
     eccentricity = _number(source, "orbital_eccentricity", 0.0, 0.999)
-    periapsis_set = _number(source, "periapsis_phase_deg", -1e12)
+    periapsis_set = _number(source, "longitude_of_periapsis_deg", -1e12)
     wobble = {
-        "periapsis_phase_deg": periapsis_set,
+        "longitude_of_periapsis_deg": periapsis_set,
         "precession_period_years": _number(source, "precession_period_years", 0.0),
         "apsidal_precession_period_years": _number(
             source, "apsidal_precession_period_years", 0.0),
@@ -433,7 +450,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     # together: the axis's wobble and the orbit's own turn.
     precession_years = climatic_precession_period_years(wobble)
     periapsis_phase = precessed_periapsis_phase_deg(wobble)
-    solar_constant = _number(source, "solar_constant", 1e-6)
+    irradiance = _number(source, "stellar_irradiance_wm2", 1e-6)
     moon_mass = _number(source, "moon_mass_lunar", 0.0)
     moon_distance = max(
         _number(source, "moon_distance_km", 1.0), radius_km * 1.01)
@@ -494,14 +511,16 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         max(1.0 - eccentricity, 0.0) / (1.0 + eccentricity))
 
     mean_flux = (
-        solar_constant * luminosity
+        irradiance * luminosity
         / (distance_au ** 2 * math.sqrt(max(1.0 - eccentricity ** 2, 1e-9)))
     )
-    periapsis_flux = solar_constant * luminosity / max(periapsis_au ** 2, 1e-12)
-    apoapsis_flux = solar_constant * luminosity / max(apoapsis_au ** 2, 1e-12)
-    flux_ratio = mean_flux / REFERENCE_SOLAR_CONSTANT_WM2
-    # Earth gets the solar constant: a Sun at 1 AU on a circular orbit.
-    flux_ratio_to_earth = mean_flux / solar_constant
+    periapsis_flux = irradiance * luminosity / max(periapsis_au ** 2, 1e-12)
+    apoapsis_flux = irradiance * luminosity / max(apoapsis_au ** 2, 1e-12)
+    # The irradiance is on Earth's scale, so Earth's own sunlight is the
+    # climate's calibration (world/orbit.py climate_irradiance_wm2): the two
+    # ratios are one.
+    flux_ratio = mean_flux / EARTH_SOLAR_CONSTANT_WM2
+    flux_ratio_to_earth = flux_ratio
     # The climate's own response to the starlight (world/climate.py).
     temperature_offset_c = 288.0 * (flux_ratio ** 0.25 - 1.0)
     main_sequence = main_sequence_luminosity(star_mass)
@@ -520,7 +539,8 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         luminosity_note = (
             "The luminosity agrees with a main-sequence star of this mass.")
     approach = closest_approach(periapsis_phase)
-    cycle = precession_cycle(periapsis_set, signed_climatic_period_years(wobble),
+    cycle = precession_cycle(periapsis_phase_from_longitude(periapsis_set),
+                             signed_climatic_period_years(wobble),
                              precession_year)
     warnings = _system_warnings(
         flux_ratio_to_earth, temperature_offset_c, eccentricity,

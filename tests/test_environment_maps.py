@@ -122,12 +122,14 @@ def test_mantle_indicator_keeps_upwelling_and_subduction_separate(world):
 
 
 def test_orbital_sunlight_integrates_energy_and_scales_with_star(world):
-    from world.orbit import fixed_orbital_state, annual_mean_stellar_flux
+    from world.orbit import fixed_orbital_state, annual_mean_stellar_flux, author_irradiance_wm2
     from world.config import PlanetConfig
     directory, f = world
     flux = em.calculate("annual_insolation", f, str(directory))["annual_insolation_wm2"]
     weights = np.cos(np.deg2rad(90 - (np.arange(24) + .5) * 180 / 24))
-    expected = annual_mean_stellar_flux(fixed_orbital_state(PlanetConfig())) / 4
+    # Shown on Earth's scale: the default star is Earth's 1361 W/m2.
+    expected = author_irradiance_wm2(annual_mean_stellar_flux(fixed_orbital_state(PlanetConfig())) / 4)
+    assert float(expected) == pytest.approx(1361.0 / 4)
     assert np.average(flux[:, 0], weights=weights) == pytest.approx(expected, rel=.003)
     config = json.loads((directory / "world_config.json").read_text())
     config["star_luminosity_solar"] = 2
@@ -302,7 +304,8 @@ def test_waterfall_gradient_uses_receiver_distance(world):
 
 
 def test_high_tilt_insolation_uses_exact_declination(world):
-    from world.orbit import fixed_orbital_state, daily_mean_insolation, orbital_time_weights, stellar_flux_wm2
+    from world.orbit import (fixed_orbital_state, daily_mean_insolation, orbital_time_weights,
+                             stellar_flux_wm2, author_irradiance_wm2)
     from world.config import PlanetConfig
     directory, f = world
     f["orbital_obliquity_deg"] = np.array([60.])
@@ -313,6 +316,7 @@ def test_high_tilt_insolation_uses_exact_declination(world):
         np.arcsin(-np.sin(np.deg2rad(60)) * np.cos(2 * np.pi * phase)),
         float(stellar_flux_wm2(state, phase)))
         for phase, weight in zip(phases, orbital_time_weights(state, phases)))
+    expected = author_irradiance_wm2(expected)
     actual = em.calculate("annual_insolation", f, str(directory))["annual_insolation_wm2"]
     np.testing.assert_allclose(actual[:, 0], expected, rtol=1e-12)
 

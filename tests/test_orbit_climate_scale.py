@@ -22,7 +22,8 @@ import pytest
 
 from world.climate import CALIBRATED_TILT_DEG, Climate
 from world.config import CONFIG
-from world.orbit import fixed_orbital_state, precessed_periapsis_phase_deg
+from world.orbit import (fixed_orbital_state, periapsis_longitude_from_phase,
+                         precessed_periapsis_phase_deg)
 from world.sphere import Grid
 
 #: Earth's orbit as an author would type it from a reference book: the tilt,
@@ -31,7 +32,7 @@ from world.sphere import Grid
 #: over 41,000 years, built in a year away from the cycle's start.
 EARTH_ORBIT = {
     "axial_tilt_deg": 23.44, "orbital_eccentricity": 0.0167,
-    "periapsis_phase_deg": 13.0, "precession_period_years": 25_772.0,
+    "longitude_of_periapsis_deg": 103.0, "precession_period_years": 25_772.0,
     "precession_year": 2026.0, "apsidal_precession_period_years": 112_000.0,
     "obliquity_cycle_amplitude_deg": 1.2, "obliquity_cycle_period_years": 41_000.0,
 }
@@ -113,7 +114,8 @@ def test_a_wobble_reaches_the_year_only_through_its_closest_approach():
     closest approach typed in directly is the same orbit."""
     cfg = dataclasses.replace(CONFIG, **{**EARTH_ORBIT, "obliquity_cycle_amplitude_deg": 0.0})
     direct = dataclasses.replace(
-        cfg, periapsis_phase_deg=precessed_periapsis_phase_deg(cfg),
+        cfg, longitude_of_periapsis_deg=periapsis_longitude_from_phase(
+            precessed_periapsis_phase_deg(cfg)),
         precession_period_years=0.0, apsidal_precession_period_years=0.0,
         precession_year=0.0)
     assert fixed_orbital_state(cfg) == fixed_orbital_state(direct)

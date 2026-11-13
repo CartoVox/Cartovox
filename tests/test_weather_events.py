@@ -74,7 +74,7 @@ def build_world(directory, height=90, width=180, seasonal=True,
                    "year_length_days": 365.25, "day_length_hours": 24.0,
                    "moon_orbital_period_days": 27.3,
                    "orbital_eccentricity": eccentricity,
-                   "periapsis_phase_deg": periapsis,
+                   "longitude_of_periapsis_deg": (periapsis + 90.0) % 360.0,
                    "ocean_salinity_ppt": 35.0, "seasons": list(SEASONS)},
                   handle)
     with open(os.path.join(directory, "world.json"), "w",

@@ -25,18 +25,60 @@ EARTH_GRAVITY_MS2 = 9.80665
 LUNAR_MASS_EARTH = 0.012300037
 SOLAR_MASS_EARTH = 332946.0
 AU_KM = 149_597_870.7
-# The shipped climate was calibrated at this top-of-atmosphere flux. Keeping a
-# named reference lets the user-facing solar_constant control change the heat
-# budget instead of accidentally dividing itself back out during calibration.
+# The shipped climate was calibrated at this top-of-atmosphere flux: the app's
+# own units, in which the Sun at 1 AU is 1395. Keeping a named reference lets
+# the stellar irradiance change the heat budget instead of accidentally
+# dividing itself back out during calibration.
 REFERENCE_SOLAR_CONSTANT_WM2 = 1395.0
+#: Earth's measured solar constant (total solar irradiance, Kopp & Lean
+#: 2011). An author enters ``stellar_irradiance_wm2`` on this scale, so
+#: Earth's own 1361 builds the climate the app was calibrated at, and every
+#: other value builds in proportion (``climate_irradiance_wm2``).
+EARTH_SOLAR_CONSTANT_WM2 = 1361.0
 EARTH_ORBIT_DAYS = 365.2568983
 SUN_TEMPERATURE_K = 5772.0
 
 #: The climate counts its year from northern midwinter, which is solar
 #: longitude 270 degrees; the calendar counts from the northern spring
-#: equinox, solar longitude 0. ``periapsis_phase_deg`` is measured from the
-#: climate's zero, so 0 puts the closest approach at northern midwinter.
+#: equinox, solar longitude 0. The climate's ``periapsis_phase_deg`` is
+#: measured from its zero, so 0 puts the closest approach at northern
+#: midwinter.
 PHASE_ZERO_SOLAR_LONGITUDE_DEG = 270.0
+
+#: An author enters the closest approach as astronomy tables give it: the
+#: longitude of periapsis, measured from the planet's own northern spring
+#: equinox (Earth 102.9 degrees). The sun then stands 180 degrees round the
+#: sky from it, so the longitude that falls at northern midwinter (the
+#: climate's phase 0) is 270 - 180 = 90.
+PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG = PHASE_ZERO_SOLAR_LONGITUDE_DEG - 180.0
+
+
+def climate_irradiance_wm2(stellar_irradiance_wm2) -> float:
+    """The climate's sunlight, in the app's own units, for an author's
+    stellar irradiance in W/m2 at 1 AU: Earth's measured 1361 is the 1395
+    the climate was calibrated at, and every other value in proportion."""
+    return REFERENCE_SOLAR_CONSTANT_WM2 * (
+        float(stellar_irradiance_wm2) / EARTH_SOLAR_CONSTANT_WM2)
+
+
+def author_irradiance_wm2(climate_wm2):
+    """An app-units flux (``climate_irradiance_wm2``) back in Earth's W/m2,
+    for anything shown to an author beside Earth's own figures."""
+    return np.asarray(climate_wm2, dtype=float) * (
+        EARTH_SOLAR_CONSTANT_WM2 / REFERENCE_SOLAR_CONSTANT_WM2)
+
+
+def periapsis_phase_from_longitude(longitude_deg) -> float:
+    """The climate's phase of the closest approach (degrees after northern
+    midwinter) for an author's longitude of periapsis (degrees after the
+    northern spring equinox): Earth's 102.9 is 12.9, Mars's 71 is 341."""
+    return (float(longitude_deg) - PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG) % 360.0
+
+
+def periapsis_longitude_from_phase(phase_deg) -> float:
+    """The longitude of periapsis for a climate phase; the inverse of
+    ``periapsis_phase_from_longitude``."""
+    return (float(phase_deg) + PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG) % 360.0
 
 #: The year length, in hours, the seasonal damping settings were calibrated
 #: at: the default world's 402 local days of 26 hours.
@@ -162,8 +204,10 @@ def axial_precession_deg(source) -> float:
 def precessed_periapsis_phase_deg(source) -> float:
     """The closest approach's phase in the year the build simulates.
 
-    ``periapsis_phase_deg`` is where the closest approach falls in year 0.
-    Precession turns the spin axis (and with it the seasons) against the
+    ``longitude_of_periapsis_deg`` is where the closest approach falls in
+    year 0, on the astronomers' scale (``periapsis_phase_from_longitude``);
+    a source that already holds the climate's ``periapsis_phase_deg`` (a
+    saved year's orbit) is read as it stands. Precession turns the spin axis (and with it the seasons) against the
     orbit, and the orbit may turn too, so the closest approach walks through
     the seasons at ``climatic_precession_rate_per_year``: later for an
     upright planet, and for a planet turned over later or earlier as its
@@ -172,7 +216,11 @@ def precessed_periapsis_phase_deg(source) -> float:
     this phase. No turn at all is no precession.
     """
     source = _source(source)
-    phase = float(getattr(source, "periapsis_phase_deg", None) or 0.0)
+    longitude = getattr(source, "longitude_of_periapsis_deg", None)
+    if longitude is not None:
+        phase = periapsis_phase_from_longitude(longitude)
+    else:
+        phase = float(getattr(source, "periapsis_phase_deg", None) or 0.0)
     rate = climatic_precession_rate_per_year(source)
     year = float(getattr(source, "precession_year", None) or 0.0)
     if rate == 0.0 or year == 0.0:
@@ -381,6 +429,17 @@ def physical_precession_period_years(source) -> Optional[float]:
     return float(EARTH_AXIAL_PRECESSION_YEARS / rate)
 
 
+def year_in_earth_years(source) -> float:
+    """The world's own year (``year_length_days`` of ``day_length_hours``)
+    in Earth years. The wobble's settings and the year of the wobble count
+    the world's own years, as its calendar does; an estimate worked in
+    Earth years is divided by this to be offered in them."""
+    source = _source(source)
+    days = float(getattr(source, "year_length_days", None) or EARTH_YEAR_DAYS)
+    hours = float(getattr(source, "day_length_hours", None) or 24.0)
+    return max(days * hours / 24.0, 1e-9) / EARTH_YEAR_DAYS
+
+
 def periapsis_solar_longitude_deg(periapsis_phase_deg) -> float:
     """Solar longitude (from the northern spring equinox) of the closest
     approach, for a phase measured from northern midwinter."""
@@ -506,8 +565,8 @@ def fixed_orbital_state(cfg,
         star_mass_solar=max(0.01, float(value(
             "star_mass_solar", getattr(cfg, "star_mass_solar", 1.0)))),
         solar_constant_wm2=max(1.0, float(value(
-            "solar_constant_wm2", getattr(
-                cfg, "solar_constant", REFERENCE_SOLAR_CONSTANT_WM2)))),
+            "solar_constant_wm2", climate_irradiance_wm2(getattr(
+                cfg, "stellar_irradiance_wm2", EARTH_SOLAR_CONSTANT_WM2))))),
         milankovitch_enabled=bool(value("milankovitch_enabled", False)),
     )
 
@@ -691,7 +750,7 @@ def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
         star_mass_solar=max(0.01, float(getattr(
             cfg, "star_mass_solar", 1.0))),
         solar_constant_wm2=max(1.0, float(getattr(
-            cfg, "solar_constant_wm2", 1395.0))),
+            cfg, "solar_constant_wm2", REFERENCE_SOLAR_CONSTANT_WM2))),
         milankovitch_enabled=enabled,
     )
 

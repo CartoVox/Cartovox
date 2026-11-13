@@ -182,7 +182,7 @@ def test_fixed_star_bloom_and_surface_belts_cannot_suggest_a_rotating_sun(world)
 
 
 def test_eccentric_sky_radius_uses_the_same_anomaly_as_its_calendar():
-    cfg=dataclasses.replace(CONFIG,orbital_eccentricity=.5,periapsis_phase_deg=70)
+    cfg=dataclasses.replace(CONFIG,orbital_eccentricity=.5,longitude_of_periapsis_deg=160)
     from world.calendar import day_for_solar_longitude
     from world.orbit import AU_KM
     # 70 degrees after northern midwinter: solar longitude 340, as the climate has it.

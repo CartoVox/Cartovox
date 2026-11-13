@@ -114,6 +114,18 @@ def _measured(world_dir: str) -> Dict[str, Optional[float]]:
     return out
 
 
+def _starlight_wm2(planet: Mapping[str, Any], config: Mapping[str, Any]) -> Optional[float]:
+    """The year's sunlight the climate ran on, on Earth's scale: the saved
+    orbit holds it in the app's own units (world/orbit.py
+    ``climate_irradiance_wm2``), where Earth's 1361 W/m2 is 1395."""
+    from .orbit import author_irradiance_wm2
+    state = planet.get("orbital_state")
+    saved = _number(state.get("annual_mean_stellar_flux_wm2")) if isinstance(state, dict) else None
+    if saved is not None:
+        return float(author_irradiance_wm2(saved))
+    return _number(config.get("stellar_irradiance_wm2"))
+
+
 def compare(world_dir: str) -> Dict[str, Any]:
     """The world's rows beside Earth's."""
     config = _read_json(os.path.join(world_dir, "world_config.json"))
@@ -133,10 +145,7 @@ def compare(world_dir: str) -> Dict[str, Any]:
         "year_earth_days": year_days * day_hours / 24.0,
         "axial_tilt_deg": _number(config.get("axial_tilt_deg")),
         "eccentricity": _number(config.get("orbital_eccentricity")),
-        "starlight_wm2": _number(
-            (planet.get("orbital_state") or {}).get("annual_mean_stellar_flux_wm2")
-            if isinstance(planet.get("orbital_state"), dict) else None)
-            or _number(config.get("solar_constant")),
+        "starlight_wm2": _starlight_wm2(planet, config),
         "surface_pressure_bar": _number(config.get("surface_pressure_bar")),
         "land_pct": (_number(planet.get("land_fraction")) or 0.0) * 100.0
         if planet.get("land_fraction") is not None else None,

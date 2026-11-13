@@ -38,12 +38,12 @@ def _orbit_warning(summary):
 
 def test_the_eccentric_warning_names_the_seasons_the_near_pass_sharpens():
     # Phase 180 after northern midwinter is northern midsummer.
-    summer = describe({"orbital_eccentricity": 0.3, "periapsis_phase_deg": 180.0})
+    summer = describe({"orbital_eccentricity": 0.3, "longitude_of_periapsis_deg": 270.0})
     assert "northern summers are far harsher than southern" in _orbit_warning(summer)
-    winter = describe({"orbital_eccentricity": 0.3, "periapsis_phase_deg": 0.0})
+    winter = describe({"orbital_eccentricity": 0.3, "longitude_of_periapsis_deg": 90.0})
     assert "southern summers are far harsher than northern" in _orbit_warning(winter)
     # Phase 90 is the spring equinox: neither hemisphere's summer.
-    equinox = describe({"orbital_eccentricity": 0.3, "periapsis_phase_deg": 90.0})
+    equinox = describe({"orbital_eccentricity": 0.3, "longitude_of_periapsis_deg": 180.0})
     assert "springs and autumns" in _orbit_warning(equinox)
 
 
@@ -157,7 +157,7 @@ def test_a_turned_over_pole_reaches_its_next_star_the_other_way_round():
 
 
 def test_the_seasons_over_the_cycle_follow_the_closest_approach():
-    earth = {**EARTH, "periapsis_phase_deg": 13.0, "precession_period_years": 25_772.0,
+    earth = {**EARTH, "longitude_of_periapsis_deg": 103.0, "precession_period_years": 25_772.0,
              "apsidal_precession_period_years": 112_000.0}
     cycle = describe(earth)["axis"]["seasons_cycle"]
     samples = cycle["samples"]
@@ -200,7 +200,9 @@ def test_a_planet_like_earth_would_wobble_once_every_25772_years():
 
 
 def test_the_planet_panel_reads_the_wobble():
-    axis = describe({**EARTH, "precession_period_years": 25_772.0,
+    # Earth's own year: the physical wobble is offered in the world's years.
+    axis = describe({**EARTH, "year_length_days": 365.2422,
+                     "precession_period_years": 25_772.0,
                      "apsidal_precession_period_years": 112_000.0,
                      "precession_year": 6_443.0})["axis"]
     assert axis["phase_deg"] == pytest.approx(90.0, abs=0.01)

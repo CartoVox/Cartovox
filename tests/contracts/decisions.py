@@ -506,6 +506,16 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "solar_constant": (
+        "stellar_irradiance_wm2",
+        "Delta V16 real numbers: the solar constant is entered on Earth's scale, where Earth's "
+        "measured 1361 W/m2 builds the climate the old default 1395 did; a new name so a saved "
+        "1395 is never read as 2.5% more sunlight."),
+    "periapsis_phase_deg": (
+        "longitude_of_periapsis_deg",
+        "Delta V16 real numbers: the closest approach is the longitude of perihelion astronomy "
+        "tables give (Earth 102.9, from the northern spring equinox), not degrees after northern "
+        "midwinter (Earth 13); a new name so an old phase is never misread."),
     "cartovox.mapRealDetailAuto": (
         "cartovox.mapSharpen",
         "Delta V15 zoom that keeps going: the real-detail card's Automatically switch became "

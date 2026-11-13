@@ -536,7 +536,7 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         from .config import load_saved_config
         from .orbit import (fixed_orbital_state, annual_insolation_by_latitude,
                             fixed_stellar_insolation, annual_mean_stellar_flux,
-                            saved_illumination)
+                            saved_illumination, author_irradiance_wm2)
         with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
             cfg, _ = load_saved_config(json.load(handle))
         orbit = fixed_orbital_state(cfg, saved_orbit(fields))
@@ -545,21 +545,25 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         from .disc_shape import climate_lat_rad
         lat = climate_lat_rad(lat, cfg)
         light = saved_illumination(fields)
-        if light["illumination_mode"] == "fixed":
-            longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])
-            slat, slon = light["substellar_lat_deg"], light["substellar_lon_deg"]
-            return {"annual_insolation_wm2": fixed_stellar_insolation(
-                lat[:, None], longitude[None, :], slat, slon,
-                annual_mean_stellar_flux(orbit))}
+        longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])
         from .exomoon import annual_insolation, enabled as is_exomoon
-        if is_exomoon(cfg):
+        if light["illumination_mode"] == "fixed":
+            slat, slon = light["substellar_lat_deg"], light["substellar_lon_deg"]
+            flux = fixed_stellar_insolation(
+                lat[:, None], longitude[None, :], slat, slon,
+                annual_mean_stellar_flux(orbit))
+        elif is_exomoon(cfg):
             # A moon of a giant: its near side loses the eclipses and gains
             # the host's light, as its climate read them.
-            longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])
-            return {"annual_insolation_wm2": annual_insolation(
-                lat[:, None], longitude[None, :], cfg, orbit, samples=96)}
-        flux = annual_insolation_by_latitude(lat, orbit, samples=360)
-        return {"annual_insolation_wm2": np.broadcast_to(flux[:, None], land.shape)}
+            flux = annual_insolation(
+                lat[:, None], longitude[None, :], cfg, orbit, samples=96)
+        else:
+            flux = np.broadcast_to(
+                annual_insolation_by_latitude(lat, orbit, samples=360)[:, None], land.shape)
+        # Shown on Earth's scale, as the author enters the star: the
+        # climate's own units hold Earth's sunlight at 1395 (world/orbit.py
+        # climate_irradiance_wm2).
+        return {"annual_insolation_wm2": author_irradiance_wm2(flux)}
     if view_id == "isotherms":
         return {"isotherm_temperature_c": np.asarray(fields["temp_annual"], dtype=float)}
     if view_id == "doldrums":

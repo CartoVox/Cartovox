@@ -64,7 +64,7 @@ def build_world(directory, height=90, width=180, seasonal=True, wind_east=True):
         json.dump({"seed": 777, "radius_km": 6371.0, "axial_tilt_deg": 23.4,
                    "width": width, "height": height, "year_length_days": 365.25,
                    "day_length_hours": 24.0, "moon_orbital_period_days": 27.3,
-                   "orbital_eccentricity": 0.0, "periapsis_phase_deg": 0.0,
+                   "orbital_eccentricity": 0.0, "longitude_of_periapsis_deg": 90.0,
                    "ocean_salinity_ppt": 35.0, "seasons": list(SEASONS)}, handle)
     with open(os.path.join(directory, "world.json"), "w", encoding="utf-8") as handle:
         json.dump({"id": "w1", "name": "Route Test World"}, handle)

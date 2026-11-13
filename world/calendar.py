@@ -23,9 +23,10 @@ What is derived here, and from what:
   near periapsis, so the season containing it is *shorter* — Kepler's second
   law, which CartoVox already applies to climate. On Earth this makes northern
   winter about five days shorter than northern summer; on an eccentric world
-  it is dramatic. Which seasons are short follows the closest approach,
-  ``periapsis_phase_deg``, measured as the climate measures it: degrees of
-  the year after northern midwinter.
+  it is dramatic. Which seasons are short follows the closest approach: the
+  author's ``longitude_of_periapsis_deg`` (after the northern spring
+  equinox, Earth 102.9), read here as the climate reads it,
+  ``periapsis_phase_deg``: degrees of the year after northern midwinter.
 * **Precession** walks the closest approach through the seasons: the spin
   axis's wobble (``precession_period_years``) and the orbit's own turn
   (``apsidal_precession_period_years``) together; the calendar says where in
@@ -42,7 +43,9 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .orbit import (periapsis_solar_longitude_deg, precessed_periapsis_phase_deg,
+from .orbit import (PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG, periapsis_longitude_from_phase,
+                    periapsis_phase_from_longitude,
+                    periapsis_solar_longitude_deg, precessed_periapsis_phase_deg,
                     signed_climatic_period_years)
 
 SCHEMA_VERSION = 1
@@ -185,6 +188,8 @@ def closest_approach(periapsis_phase_deg: float) -> Dict[str, Any]:
     return {
         "phase_after_northern_midwinter_deg": round(
             float(periapsis_phase_deg) % 360.0, 3),
+        "longitude_of_periapsis_deg": round(
+            periapsis_longitude_from_phase(periapsis_phase_deg), 3),
         "solar_longitude_deg": round(longitude, 3),
         "northern_season": season,
     }
@@ -259,8 +264,16 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     eccentricity = float(setting("orbital_eccentricity", 0.0))
     precession = {
         name: float(setting(name, 0.0))
-        for name in ("periapsis_phase_deg", "precession_period_years",
-                     "precession_year", "apsidal_precession_period_years")}
+        for name in ("precession_period_years", "precession_year",
+                     "apsidal_precession_period_years")}
+    # The orbit a climate ran under holds its closest approach as the
+    # climate's phase; a setting is the author's longitude of periapsis.
+    if "periapsis_phase_deg" in overrides:
+        precession["periapsis_phase_deg"] = float(overrides["periapsis_phase_deg"])
+    else:
+        precession["periapsis_phase_deg"] = periapsis_phase_from_longitude(
+            setting("longitude_of_periapsis_deg",
+                    PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG))
     # A planet turned over wobbles the other way (world/orbit.py wobble_sense).
     precession["axial_tilt_deg"] = float(setting("axial_tilt_deg", 23.4))
     periapsis = precessed_periapsis_phase_deg(precession)

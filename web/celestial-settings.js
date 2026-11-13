@@ -31,7 +31,7 @@
           Object.freeze({name: 'rotation_direction', label: 'Spin direction', unit: ''}),
           Object.freeze({name: 'spin_orbit_resonance', label: 'Spin–orbit lock', unit: '',
             depth: 'advanced'}),
-          Object.freeze({name: 'periapsis_phase_deg', label: 'Closest approach after northern midwinter',
+          Object.freeze({name: 'longitude_of_periapsis_deg', label: 'Longitude of perihelion',
             unit: '°', depth: 'advanced'}),
         ]),
       }),
@@ -42,14 +42,14 @@
         id: 'axis',
         title: 'Axis wobble',
         fields: Object.freeze([
-          Object.freeze({name: 'precession_period_years', label: 'Wobble period', unit: 'years'}),
-          Object.freeze({name: 'precession_year', label: 'Year of the wobble', unit: 'years'}),
+          Object.freeze({name: 'precession_period_years', label: 'Wobble period', unit: 'local years'}),
+          Object.freeze({name: 'precession_year', label: 'Year of the wobble', unit: 'local years'}),
           Object.freeze({name: 'apsidal_precession_period_years', label: 'Orbit turn period',
-            unit: 'years', depth: 'advanced'}),
+            unit: 'local years', depth: 'advanced'}),
           Object.freeze({name: 'obliquity_cycle_amplitude_deg', label: 'Tilt swing',
             unit: '°', depth: 'advanced'}),
           Object.freeze({name: 'obliquity_cycle_period_years', label: 'Tilt swing period',
-            unit: 'years', depth: 'advanced'}),
+            unit: 'local years', depth: 'advanced'}),
           Object.freeze({name: 'chaotic_obliquity', label: 'Chaotic tilt in Deep Time, as Mars',
             unit: '', depth: 'advanced'}),
         ]),
@@ -85,16 +85,19 @@
     ]);
 
     /* One-click orbits (Create › Planet): each fills the same orbit
-       settings with a known world's values and nothing else, so the star,
-       the distance and the moon stay the author's. A preset is an edit
-       like any other: one step of Undo, and its values show as changed on
-       the Advanced sheet. */
+       settings with a known world's values and nothing else, so the star
+       and the moon stay the author's, and the distance too unless the
+       preset keeps the year's sunlight (``keepYearlySunlight``). A preset
+       is an edit like any other: one step of Undo, and its values show as
+       changed on the Advanced sheet. The closest approach is the longitude
+       of perihelion, from the northern spring equinox (Earth 102.9, Mars
+       71; 90 is northern midwinter). */
     const ORBIT_PRESETS = Object.freeze([
       Object.freeze({
         id: 'earth', title: 'Earth-like',
         note: "Earth's tilt, its slightly oval orbit, its 25,772-year wobble and its gentle tilt swing.",
         values: Object.freeze({
-          axial_tilt_deg: 23.44, orbital_eccentricity: 0.0167, periapsis_phase_deg: 13,
+          axial_tilt_deg: 23.44, orbital_eccentricity: 0.0167, longitude_of_periapsis_deg: 103,
           precession_period_years: 25772, precession_year: 0, apsidal_precession_period_years: 112000,
           obliquity_cycle_amplitude_deg: 1.2, obliquity_cycle_period_years: 41000,
           chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
@@ -103,7 +106,7 @@
         id: 'mars', title: 'Mars-like',
         note: 'A more oval orbit, a slow wobble, a tilt swinging 10° either way, and in Deep Time a tilt that wanders chaotically.',
         values: Object.freeze({
-          axial_tilt_deg: 25.19, orbital_eccentricity: 0.0934, periapsis_phase_deg: 341,
+          axial_tilt_deg: 25.19, orbital_eccentricity: 0.0934, longitude_of_periapsis_deg: 71,
           precession_period_years: 170000, precession_year: 0, apsidal_precession_period_years: 72800,
           obliquity_cycle_amplitude_deg: 10, obliquity_cycle_period_years: 124000,
           chaotic_obliquity: true, spin_orbit_resonance: 'none'}),
@@ -112,7 +115,7 @@
         id: 'mercury', title: 'Mercury-like 3:2 lock',
         note: 'Three spins every two orbits on an oval orbit with almost no tilt: a sun that takes two years to cross the sky.',
         values: Object.freeze({
-          axial_tilt_deg: 0.03, orbital_eccentricity: 0.2056, periapsis_phase_deg: 0,
+          axial_tilt_deg: 0.03, orbital_eccentricity: 0.2056, longitude_of_periapsis_deg: 90,
           precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
           obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
           chaotic_obliquity: false, spin_orbit_resonance: '3:2'}),
@@ -121,7 +124,7 @@
         id: 'locked', title: 'Tidally locked',
         note: 'One face always to the star on a round orbit: an eyeball world with a lit side, a dark side and a ring of twilight.',
         values: Object.freeze({
-          axial_tilt_deg: 0, orbital_eccentricity: 0, periapsis_phase_deg: 0,
+          axial_tilt_deg: 0, orbital_eccentricity: 0, longitude_of_periapsis_deg: 90,
           precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
           obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
           chaotic_obliquity: false, spin_orbit_resonance: '1:1'}),
@@ -130,16 +133,20 @@
         id: 'uranus', title: 'Uranus-like',
         note: 'Tilted 98°, the planet lies on its side: each pole has half a year of day, then half a year of night.',
         values: Object.freeze({
-          axial_tilt_deg: 97.77, orbital_eccentricity: 0.046, periapsis_phase_deg: 0,
+          axial_tilt_deg: 97.77, orbital_eccentricity: 0.046, longitude_of_periapsis_deg: 90,
           precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
           obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
           chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
       }),
       Object.freeze({
         id: 'eccentric', title: 'Highly eccentric',
-        note: "A long oval orbit: a short, fierce summer at the closest approach and a long, cold winter far out, as a comet's.",
+        note: "A long oval orbit: a short, fierce summer at the closest approach and a long, cold winter far out, as a comet's. The orbit widens to keep the year's sunlight.",
+        // An orbit this oval gets 1.25 times a round one's year of sunlight
+        // at the same distance (world/orbit.py annual_mean_stellar_flux), and
+        // built at the author's distance it ran 36 °C with no cold season.
+        keepYearlySunlight: true,
         values: Object.freeze({
-          axial_tilt_deg: 10, orbital_eccentricity: 0.6, periapsis_phase_deg: 0,
+          axial_tilt_deg: 10, orbital_eccentricity: 0.6, longitude_of_periapsis_deg: 90,
           precession_period_years: 0, precession_year: 0, apsidal_precession_period_years: 0,
           obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
           chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
@@ -148,7 +155,7 @@
         id: 'fast-wobble', title: 'Fast wobble',
         note: 'The axis wobbles once every 1,200 years on a slightly oval orbit, so the seasons drift within recorded history.',
         values: Object.freeze({
-          axial_tilt_deg: 23.44, orbital_eccentricity: 0.05, periapsis_phase_deg: 0,
+          axial_tilt_deg: 23.44, orbital_eccentricity: 0.05, longitude_of_periapsis_deg: 90,
           precession_period_years: 1200, precession_year: 0, apsidal_precession_period_years: 0,
           obliquity_cycle_amplitude_deg: 0, obliquity_cycle_period_years: 0,
           chaotic_obliquity: false, spin_orbit_resonance: 'none'}),
@@ -355,13 +362,30 @@
         }).join(' · ');
       }
 
+      /* The distance at which an orbit of eccentricity ``next`` gets the
+         year's sunlight the author's orbit gets now: the year's mean goes
+         as 1 / (a² √(1 − e²)) (world/orbit.py annual_mean_stellar_flux). */
+      function sunlightKeepingDistance(values, next) {
+        const distance = Number(values?.orbital_distance_au);
+        if (!Number.isFinite(distance) || distance <= 0) return null;
+        const clamp = e => Math.min(Math.max(Number(e) || 0, 0), 0.92);
+        const now = clamp(values?.orbital_eccentricity);
+        const scale = ((1 - now * now) / (1 - clamp(next) ** 2)) ** 0.25;
+        return Math.round(distance * scale * 10000) / 10000;
+      }
+
       function applyPreset(id) {
         const preset = ORBIT_PRESETS.find(row => row.id === id);
         if (!preset || !context.applyPreset) return false;
         const values = {...preset.values};
+        if (preset.keepYearlySunlight) {
+          const distance = sunlightKeepingDistance(state.settingsValues, values.orbital_eccentricity);
+          if (distance !== null) values.orbital_distance_au = distance;
+        }
         const label = t('choosing the {preset} orbit', { preset: t(preset.title) });
         const applied = context.applyPreset(values, label) || [];
         if (!applied.length) return false;
+        if (applied.includes('orbital_distance_au')) context.keepYearInStep?.('orbital_distance_au');
         syncControls();
         scheduleRefresh();
         const status = host?.querySelector?.('[data-orbit-preset-status]');
@@ -577,9 +601,9 @@
               ? t(NORTHERN_SEASON[approach.northern_season]) : '')} · ${
               escapeHtml(t('{near} W/m² near, {far} W/m² far', {
                 near: numberText(star.periapsis_flux_w_m2), far: numberText(star.apoapsis_flux_w_m2) }))}</strong>
-            <p class="side-note">${escapeHtml(t('{near} AU to {far} AU; solar longitude {longitude}°.', {
+            <p class="side-note">${escapeHtml(t('{near} AU to {far} AU; longitude of perihelion {longitude}° in the year built.', {
               near: numberText(orbit.periapsis_distance_au), far: numberText(orbit.apoapsis_distance_au),
-              longitude: numberText(approach.solar_longitude_deg) }))}</p>
+              longitude: numberText(approach.longitude_of_periapsis_deg) }))}</p>
             ${cycle ? `<p class="side-note" data-celestial-precession>${escapeHtml(t(
               'Precession turns the seasons once every {period} years: in {years} years the closest approach falls at {when}.', {
                 period: numberText(cycle.period_years), years: numberText(next.years_from_simulated_year),
@@ -682,10 +706,10 @@
             ${cycleNotes(axis)}
             ${seasonsChart(axis.seasons_cycle)}
             ${estimate ? `<p class="side-note">${escapeHtml(t(
-              'A planet like this would wobble about once every {years} years.', {
+              'A planet like this would wobble about once every {years} of its own years.', {
                 years: numberText(estimate) }))}</p>
               <button type="button" class="text-btn" data-use-physical-wobble>
-                ${escapeHtml(t('Use {years} years', { years: numberText(estimate) }))}</button>` : ''}
+                ${escapeHtml(t('Use {years} local years', { years: numberText(estimate) }))}</button>` : ''}
           </article>`;
       }
 

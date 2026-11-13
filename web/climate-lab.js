@@ -30,14 +30,14 @@
       Object.freeze(['day_length_hours', 'Day length']),
       Object.freeze(['year_length_days', 'Year length']),
       Object.freeze(['surface_pressure_bar', 'Surface pressure']),
-      Object.freeze(['solar_constant', 'Stellar flux']),
+      Object.freeze(['stellar_irradiance_wm2', 'Stellar flux']),
       Object.freeze(['orbital_eccentricity', 'Orbital eccentricity']),
     ]);
 
     // How a world's value is written beside its field (world/climate_lab.UNITS).
     const UNITS = Object.freeze({
       axial_tilt_deg: '°', day_length_hours: ' h', year_length_days: ' days', surface_pressure_bar: ' bar',
-      solar_constant: ' W/m²', orbital_eccentricity: '',
+      stellar_irradiance_wm2: ' W/m²', orbital_eccentricity: '',
     });
 
     // Earth's own value of each parameter, the yardstick every worldbuilding
@@ -47,7 +47,7 @@
     // orbital eccentricity.
     const EARTH = Object.freeze({
       axial_tilt_deg: 23.4, day_length_hours: 24, year_length_days: 365.25, surface_pressure_bar: 1,
-      solar_constant: 1361, orbital_eccentricity: 0.017,
+      stellar_irradiance_wm2: 1361, orbital_eccentricity: 0.017,
     });
     const MEANING = Object.freeze({
       [TEMPERATURE]: 'Warms or cools every place by about this much before the winds, rain and ice settle again.',
@@ -55,7 +55,7 @@
       day_length_hours: 'How fast the planet spins: a shorter day narrows the wind belts and storm tracks, a longer one widens them.',
       year_length_days: 'How long the year is: a longer year gives each season longer to bite, so summers run hotter and winters colder, most of all far from the sea.',
       surface_pressure_bar: 'How thick the air is: thicker air carries more heat, so poles and equator, summer and winter grow more alike.',
-      solar_constant: 'How much sunlight reaches the planet: more is warmer everywhere, less is colder.',
+      stellar_irradiance_wm2: 'How much sunlight reaches the planet: more is warmer everywhere, less is colder.',
       orbital_eccentricity: 'How oval the orbit is: a more oval orbit makes the half of the year near the star warmer than the other.',
     });
     //: Earth's mean surface temperature, the yardstick for the result.

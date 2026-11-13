@@ -216,10 +216,10 @@ def _same(a: Any, b: Any) -> bool:
 PREVIEWS = {
     "axial_tilt_deg": _insolation,
     "orbital_eccentricity": _insolation,
-    "periapsis_phase_deg": _insolation,
+    "longitude_of_periapsis_deg": _insolation,
     "orbital_distance_au": _insolation,
     "star_luminosity_solar": _insolation,
-    "solar_constant": _insolation,
+    "stellar_irradiance_wm2": _insolation,
     "noise_octaves": _terrain_detail,
     "noise_base_frequency": _terrain_detail,
     "noise_lacunarity": _terrain_detail,

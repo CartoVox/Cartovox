@@ -49,12 +49,12 @@ class PlanetConfig:
     substellar_lat_deg: float = 0.0   # fixed star-facing point, degrees north
     substellar_lon_deg: float = 0.0   # fixed star-facing point, degrees east
     year_length_days: float = 402.0    # local days per orbit
-    solar_constant: float = 1395.0     # W/m^2 for a Sun-like star at 1 AU
+    stellar_irradiance_wm2: float = 1361.0  # W/m^2 at 1 AU from a one-Sun star; Earth's measured 1361 builds the calibrated climate
     star_luminosity_solar: float = 1.0 # stellar luminosity in Suns
     star_mass_solar: float = 1.0       # stellar mass in Suns; also drives solar tide
     orbital_distance_au: float = 1.0   # semi-major axis in astronomical units
     orbital_eccentricity: float = 0.0  # 0 circular; Earth currently ~0.0167
-    periapsis_phase_deg: float = 0.0   # 0 = periapsis at northern midwinter
+    longitude_of_periapsis_deg: float = 90.0  # degrees from the northern spring equinox, as tables give it (Earth 102.9); 90 = at northern midwinter
     # Axial precession: the spin axis wobbles round the orbit's normal like a
     # gyroscope, once a period (Earth: about 25,772 years), carrying the
     # seasons round the orbit and the pole star round the sky. The orbit may
@@ -1050,14 +1050,14 @@ LIMITS = {
     # A 3:2 world's year is one and a half of its spins, a locked world's
     # one (world/orbit.py spin_orbit_fields).
     "year_length_days": (1.0, 100000.0),
-    "solar_constant": (50.0, 6000.0),
+    "stellar_irradiance_wm2": (50.0, 6000.0),
     # TRAPPIST-1, a real star with Earth-sized worlds in its habitable
     # zone, shines 0.00055 Suns.
     "star_luminosity_solar": (0.0001, 1000.0),
     "star_mass_solar": (0.01, 100.0),
     "orbital_distance_au": (0.01, 1000.0),
     "orbital_eccentricity": (0.0, 0.92),
-    "periapsis_phase_deg": (0.0, 360.0),
+    "longitude_of_periapsis_deg": (0.0, 360.0),
     "precession_period_years": (0.0, 1.0e9),
     "precession_year": (-1.0e9, 1.0e9),
     "apsidal_precession_period_years": (0.0, 1.0e10),
@@ -1587,7 +1587,7 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    host_radius_jupiter, host_internal_temperature_k, host_obliquity_deg,
 #:    exomoon_distance_km, exomoon_inclination_deg and exomoon_eccentricity.
 #: 37 adds axial precession: precession_period_years and precession_year
-#:    (0 keeps the closest approach where periapsis_phase_deg puts it).
+#:    (0 keeps the closest approach where its setting puts it).
 #: 38 adds world_shape ("globe" builds every world as before; "disc" puts
 #:    the land on a cap round the pole, laid flat as a disc world) and
 #:    disc_rim_deg, the disc's rim in degrees from the pole.
@@ -1611,7 +1611,13 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    spin_orbit_resonance ("none" spins every world freely, as before).
 #: 45 adds chaotic_obliquity, Deep Time's Mars-like wandering tilt (off
 #:    keeps every history's regular swing).
-CONFIG_SCHEMA_VERSION = 45
+#: 46 renames two orbit settings onto the scales reference books use:
+#:    solar_constant becomes stellar_irradiance_wm2, where Earth's measured
+#:    1361 W/m2 builds the climate the old 1395 did, and periapsis_phase_deg
+#:    becomes longitude_of_periapsis_deg, counted from the northern spring
+#:    equinox (Earth 102.9; the old 0 is 90). The old names load as unknown
+#:    fields, so a saved value is never read on the wrong scale.
+CONFIG_SCHEMA_VERSION = 46
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

@@ -39,18 +39,19 @@ def test_the_panel_derives_the_year_flux_and_star_from_the_numbers():
     summary = describe({
         "star_mass_solar": 0.8, "star_luminosity_solar": 0.35,
         "orbital_distance_au": 0.6, "orbital_eccentricity": 0.3,
-        "solar_constant": 1395.0, "day_length_hours": 24.0,
+        "stellar_irradiance_wm2": 1361.0, "day_length_hours": 24.0,
         "year_length_days": 600.0})
     star, orbit = summary["star"], summary["orbit"]
-    # Inverse square, and the time mean of a Kepler ellipse.
+    # Inverse square, and the time mean of a Kepler ellipse, on Earth's
+    # scale as the irradiance was entered.
     assert star["annual_mean_flux_w_m2"] == pytest.approx(
-        1395.0 * 0.35 / (0.36 * math.sqrt(1 - 0.09)), abs=0.01)
+        1361.0 * 0.35 / (0.36 * math.sqrt(1 - 0.09)), abs=0.01)
     assert star["flux_ratio_to_earth"] == pytest.approx(
         0.35 / (0.36 * math.sqrt(0.91)), abs=1e-4)
     assert star["periapsis_flux_w_m2"] == pytest.approx(
-        1395.0 * 0.35 / (0.6 * 0.7) ** 2, abs=0.01)
+        1361.0 * 0.35 / (0.6 * 0.7) ** 2, abs=0.01)
     assert star["apoapsis_flux_w_m2"] == pytest.approx(
-        1395.0 * 0.35 / (0.6 * 1.3) ** 2, abs=0.01)
+        1361.0 * 0.35 / (0.6 * 1.3) ** 2, abs=0.01)
     assert orbit["kepler_year_earth_days"] == pytest.approx(
         365.2568983 * math.sqrt(0.216 / 0.8), abs=1e-3)
     assert star["spectral_class"] == "K"
@@ -100,7 +101,7 @@ def test_very_hot_and_very_cold_systems_warn_but_are_kept():
     ("year_length_days", 6.1),
     ("day_length_hours", 5.0),
     ("axial_tilt_deg", 97.8),
-    ("periapsis_phase_deg", 13.0),
+    ("longitude_of_periapsis_deg", 102.9),
     ("precession_period_years", 21000.0),
     ("precession_period_years", 40.0),
     ("precession_year", -12000.0),
@@ -111,7 +112,7 @@ def test_a_real_systems_numbers_are_not_clamped(name, value):
 
 def test_precession_settings_save_and_load():
     cfg = dataclasses.replace(CONFIG, precession_period_years=26000.0,
-                              precession_year=6500.0, periapsis_phase_deg=13.0)
+                              precession_year=6500.0, longitude_of_periapsis_deg=103.0)
     record = {item.name: getattr(cfg, item.name)
               for item in dataclasses.fields(cfg)}
     loaded, _ = load_saved_config(record)
@@ -123,7 +124,7 @@ def test_precession_settings_save_and_load():
 # ----------------------------------------------------------------- precession
 
 def test_no_precession_leaves_the_closest_approach_as_set():
-    cfg = dataclasses.replace(CONFIG, periapsis_phase_deg=37.0)
+    cfg = dataclasses.replace(CONFIG, longitude_of_periapsis_deg=127.0)
     assert precessed_periapsis_phase_deg(cfg) == 37.0
     assert fixed_orbital_state(cfg).precession_deg == 37.0
     # A cycle with year 0 is the closest approach as set, too.
@@ -132,7 +133,7 @@ def test_no_precession_leaves_the_closest_approach_as_set():
 
 
 def test_precession_moves_the_closest_approach_the_climate_simulates():
-    cfg = dataclasses.replace(CONFIG, periapsis_phase_deg=0.0,
+    cfg = dataclasses.replace(CONFIG, longitude_of_periapsis_deg=90.0,
                               precession_period_years=1000.0,
                               precession_year=500.0)
     assert fixed_orbital_state(cfg).precession_deg == 180.0
@@ -144,7 +145,7 @@ def test_precession_moves_the_closest_approach_the_climate_simulates():
 def test_the_calendar_says_when_the_closest_approach_reaches_each_season():
     calendar = cal.build_calendar(
         None, year_length_days=365.25, orbital_eccentricity=0.0167,
-        periapsis_phase_deg=13.0, precession_period_years=21000.0,
+        longitude_of_periapsis_deg=103.0, precession_period_years=21000.0,
         moon_orbital_period_days=27.3)
     cycle = calendar["precession"]
     by_id = {row["id"]: row["years_from_simulated_year"]
@@ -166,7 +167,7 @@ def test_the_calendars_shortest_season_holds_the_climates_closest_approach(phase
     midwinter; the calendar's seasons used to read it from the spring
     equinox instead, 90 degrees away."""
     state = fixed_orbital_state(dataclasses.replace(
-        CONFIG, orbital_eccentricity=0.3, periapsis_phase_deg=phase))
+        CONFIG, orbital_eccentricity=0.3, longitude_of_periapsis_deg=(phase + 90.0) % 360.0))
     phases = np.linspace(0.0, 1.0, 3600, endpoint=False)
     nearest = phases[int(np.argmin(orbital_distance_au(state, phases)))]
     longitude = (270.0 + 360.0 * nearest) % 360.0
@@ -193,9 +194,9 @@ def test_the_eccentric_preset_has_the_short_summer_it_promises():
 
 def test_perihelion_in_northern_summer_brightens_northern_summer():
     summer = fixed_orbital_state(dataclasses.replace(
-        CONFIG, orbital_eccentricity=0.3, periapsis_phase_deg=180.0))
+        CONFIG, orbital_eccentricity=0.3, longitude_of_periapsis_deg=270.0))
     winter = fixed_orbital_state(dataclasses.replace(
-        CONFIG, orbital_eccentricity=0.3, periapsis_phase_deg=0.0))
+        CONFIG, orbital_eccentricity=0.3, longitude_of_periapsis_deg=90.0))
     # Phase 0.5 is northern midsummer.
     ratio = float(stellar_flux_wm2(summer, 0.5) / stellar_flux_wm2(winter, 0.5))
     assert ratio == pytest.approx((1.3 / 0.7) ** 2, rel=1e-9)

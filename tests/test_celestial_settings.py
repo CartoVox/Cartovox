@@ -31,7 +31,7 @@ def test_earth_reference_reports_rotation_kepler_flux_and_tides():
         "gravity": 9.80665,
         "day_length_hours": 24.0,
         "year_length_days": 365.2568983,
-        "solar_constant": 1395.0,
+        "stellar_irradiance_wm2": 1361.0,
         "star_luminosity_solar": 1.0,
         "star_mass_solar": 1.0,
         "orbital_distance_au": 1.0,
@@ -302,6 +302,46 @@ def test_an_orbit_preset_is_one_edit_of_existing_settings():
     assert result["shown"] and result["status"].startswith("Uranus-like set Axial tilt: 97.77°")
     assert result["buttons"] == len(result["ids"]) == 7
     assert result["ids"] == ["earth", "mars", "mercury", "locked", "uranus", "eccentric", "fast-wobble"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_highly_eccentric_preset_keeps_the_years_sunlight():
+    """An orbit of eccentricity 0.6 gets 1.25 times a round one's year of
+    sunlight at the same distance: the preset promised a long, cold winter
+    and built a 36 °C world with none. It widens the orbit so the year's mean
+    stays the author's, and lets the year follow Kepler's law."""
+    result = _run_module("""
+      const host = {innerHTML: '', addEventListener() {}, removeEventListener() {},
+        querySelectorAll() { return []; }, querySelector() { return null; },
+        contains() { return true; }};
+      const names = celestial.GROUPS.flatMap(group => group.fields).map(field => field.name);
+      const values = {...Object.fromEntries(names.map(name => [name, 0])),
+        orbital_distance_au: 1.5, orbital_eccentricity: 0};
+      const state = {settingsSchema: [{id: 'planet', fields: names.map(name => ({name, type: 'float', value: 0}))}],
+        settingsValues: {...values}, settingsBaseline: {...values}};
+      const followed = [];
+      const controller = celestial.create({
+        document: {getElementById: id => (id === 'celestial-controls' ? host : null), activeElement: null},
+        state, setTimeout: () => 1, clearTimeout: () => {},
+        applyPreset: (set) => { Object.assign(state.settingsValues, set); return Object.keys(set); },
+        keepYearInStep: name => followed.push(name),
+      });
+      controller.init();
+      controller.applyPreset('eccentric');
+      const once = state.settingsValues.orbital_distance_au;
+      controller.applyPreset('eccentric');
+      controller.applyPreset('earth');
+      return {once, twice: state.settingsValues.orbital_distance_au, followed,
+        e: state.settingsValues.orbital_eccentricity};
+    """)
+    # The year's mean goes as 1 / (a^2 sqrt(1 - e^2)).
+    assert result["once"] == pytest.approx(1.5 / 0.64 ** 0.25, abs=1e-4)
+    assert (1.5 ** 2) / (result["once"] ** 2 * 0.8) == pytest.approx(1.0, abs=1e-3)
+    # Applied again it is already that orbit; another preset leaves the
+    # distance be, and only the eccentric one asks the year to follow.
+    assert result["twice"] == result["once"]
+    assert result["followed"] == ["orbital_distance_au", "orbital_distance_au"]
+    assert result["e"] == 0.0167
 
 
 def test_every_orbit_preset_is_within_the_settings_limits():

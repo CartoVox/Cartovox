@@ -508,7 +508,7 @@
         'host_mass_jupiter', 'host_radius_jupiter', 'host_internal_temperature_k',
         'host_obliquity_deg', 'exomoon_distance_km', 'exomoon_inclination_deg',
         'exomoon_eccentricity', 'exomoon_sub_host_lon_deg', 'radius_km', 'gravity',
-        'star_mass_solar', 'orbital_eccentricity', 'solar_constant', 'precession_year']);
+        'star_mass_solar', 'orbital_eccentricity', 'stellar_irradiance_wm2', 'precession_year']);
       function giantHost() {
         const values = state.settingsValues || {};
         if (values.exomoon_enabled !== true) return null;

@@ -49,14 +49,14 @@ def test_an_author_enters_their_own_star_system(atlas_page):
     _enter(page, 'star_luminosity_solar', 0.35)
     _enter(page, 'orbital_distance_au', 0.6)
     _enter(page, 'orbital_eccentricity', 0.3)
-    _enter(page, 'periapsis_phase_deg', 180)
+    _enter(page, 'longitude_of_periapsis_deg', 270)
     _enter(page, 'precession_period_years', 5000)
 
     values = page.evaluate('state.settingsValues')
     assert values['star_mass_solar'] == 0.8
     assert values['star_luminosity_solar'] == 0.35
     assert values['orbital_eccentricity'] == 0.3
-    assert values['periapsis_phase_deg'] == 180
+    assert values['longitude_of_periapsis_deg'] == 270
     assert values['precession_period_years'] == 5000
     # Kepler's year followed the orbit, in local days (the link is on).
     kepler_days = 365.2568983 * (0.6 ** 3 / 0.8) ** 0.5 * 24 / values['day_length_hours']
@@ -121,7 +121,7 @@ def test_an_author_enters_their_own_star_system(atlas_page):
     # axis's wobble is a main control.
     page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
     expect(page.locator('[data-celestial-setting="apsidal_precession_period_years"]')).to_be_hidden()
-    expect(page.locator('[data-celestial-setting="periapsis_phase_deg"]')).to_be_hidden()
+    expect(page.locator('[data-celestial-setting="longitude_of_periapsis_deg"]')).to_be_hidden()
     expect(page.locator('[data-celestial-setting="precession_period_years"]')).to_be_visible()
     expect(page.locator('[data-celestial-setting="orbital_distance_au"]')).to_be_visible()
     page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")

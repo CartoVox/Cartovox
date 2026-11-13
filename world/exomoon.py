@@ -80,7 +80,7 @@ import numpy as np
 
 from .config import CONFIG, LIMITS
 from .orbit import (AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM,
-                    SOLAR_MASS_EARTH, effective_obliquity,
+                    SOLAR_MASS_EARTH, climate_irradiance_wm2, effective_obliquity,
                     precessed_periapsis_phase_deg)
 
 GRAVITATIONAL_CONSTANT = 6.67430e-11
@@ -556,7 +556,7 @@ class _Orbit:
                                            self.retrograde)
         self.shadow_ratio = min(self.host_radius_km / self.distance_km, 1.0)
         self.stellar_flux = (
-            cfg.solar_constant * cfg.star_luminosity_solar
+            climate_irradiance_wm2(cfg.stellar_irradiance_wm2) * cfg.star_luminosity_solar
             / (self.distance_au ** 2
                * math.sqrt(max(1.0 - self.host_eccentricity ** 2, 1e-9))))
 
@@ -858,8 +858,8 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
         "radius_km", "gravity", "host_mass_jupiter", "host_radius_jupiter",
         "exomoon_distance_km", "exomoon_eccentricity", "host_internal_temperature_k",
         "star_mass_solar", "orbital_distance_au", "orbital_eccentricity",
-        "host_obliquity_deg", "exomoon_inclination_deg", "solar_constant",
-        "star_luminosity_solar", "periapsis_phase_deg",
+        "host_obliquity_deg", "exomoon_inclination_deg", "stellar_irradiance_wm2",
+        "star_luminosity_solar", "longitude_of_periapsis_deg",
         "precession_period_years", "precession_year",
         "apsidal_precession_period_years", "exomoon_sub_host_lon_deg")}, **derived)
     state = fixed_orbital_state(cfg)

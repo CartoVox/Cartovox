@@ -935,7 +935,7 @@ COMPARABLE = {
     "rotation_direction": "Spin direction",
     "year_length_days": "Year length",
     "surface_pressure_bar": "Surface pressure",
-    "solar_constant": "Stellar flux",
+    "stellar_irradiance_wm2": "Stellar flux",
     "orbital_eccentricity": "Orbital eccentricity",
     "atmospheric_greenhouse_c": "Greenhouse warming",
     "global_mean_precip_mm": "Planetary rainfall",
@@ -971,7 +971,7 @@ CHANGES = {TEMPERATURE_CHANGE: TEMPERATURE_FIELD, RAINFALL_CHANGE: RAINFALL_FIEL
 #: How a changed value is written in a label: after the number.
 UNITS = {
     "axial_tilt_deg": "°", "day_length_hours": " h", "year_length_days": " days",
-    "surface_pressure_bar": " bar", "solar_constant": " W/m²",
+    "surface_pressure_bar": " bar", "stellar_irradiance_wm2": " W/m²",
     "atmospheric_greenhouse_c": " °C", TEMPERATURE_CHANGE: " °C",
     "global_mean_precip_mm": " mm", RAINFALL_CHANGE: "%",
 }
@@ -1088,7 +1088,7 @@ def _number(value: Any) -> str:
 _SETTING_WORDS = {
     "axial_tilt_deg": Text("axial tilt"), "day_length_hours": Text("day length"),
     "rotation_direction": Text("spin direction"), "year_length_days": Text("year length"),
-    "surface_pressure_bar": Text("surface pressure"), "solar_constant": Text("stellar flux"),
+    "surface_pressure_bar": Text("surface pressure"), "stellar_irradiance_wm2": Text("stellar flux"),
     "orbital_eccentricity": Text("orbital eccentricity"),
     "atmospheric_greenhouse_c": Text("greenhouse warming"),
     "global_mean_precip_mm": Text("planetary rainfall"), "target_ice_fraction": Text("ice target"),

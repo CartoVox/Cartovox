@@ -20,7 +20,7 @@ from world.presets import get_preset_config
 # northern midwinter solstice: solar longitude 283.
 EARTH = dict(year_length_days=365.2422, day_length_hours=24.0,
              moon_orbital_period_days=27.3217, axial_tilt_deg=23.44,
-             orbital_eccentricity=0.0167, periapsis_phase_deg=13.0)
+             orbital_eccentricity=0.0167, longitude_of_periapsis_deg=103.0)
 
 
 class SynodicTests(unittest.TestCase):

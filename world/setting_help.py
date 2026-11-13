@@ -836,7 +836,7 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "Together they set how much warmth the surface keeps: a brighter star "
      "or a closer orbit can be offset by a thinner greenhouse, and the other "
      "way round."),
-    (("periapsis_phase_deg", "precession_period_years", "precession_year",
+    (("longitude_of_periapsis_deg", "precession_period_years", "precession_year",
       "apsidal_precession_period_years", "orbital_eccentricity"),
      "The axis's wobble and the orbit's own turn together walk the closest "
      "approach through the seasons: the build simulates the year of the "
@@ -1999,24 +1999,28 @@ DEFINITIONS: Dict[str, str] = {
                             "like the Hawaiian islands.",
     # --- plain words for tectonics, hydrology and other internals ---------
     # These showed only their code note from config.py until Delta V16.
-    "solar_constant": "How much sunlight reaches the top of the air at 1 AU "
-                      "from a Sun-like star, in watts per square metre. It is "
-                      "multiplied by the star's brightness and weakened by "
-                      "distance, so raising it warms the whole planet.",
+    "stellar_irradiance_wm2": "How much sunlight reaches the top of the air "
+                              "at 1 AU from a one-Sun star, in watts per "
+                              "square metre: Earth's measured 1361 builds "
+                              "Earth's own climate. It is multiplied by the "
+                              "star's brightness and weakened by distance, so "
+                              "raising it warms the whole planet.",
     "star_mass_solar": "The star's mass, where 1 is our Sun. In the build it "
                        "sets the star's share of the tides; the planet sheet "
                        "also uses it to check that the year and brightness "
                        "you chose fit a real star.",
-    "periapsis_phase_deg": "When in the year the planet passes closest to its "
-                           "star, in degrees around the orbit from northern "
-                           "midwinter: 0 puts it at northern midwinter, 180 "
-                           "at northern midsummer; Earth's is about 13, in "
-                           "early January. Reference books count it from "
-                           "elsewhere: take 270 from the sun's longitude at "
-                           "the closest approach (Mars's 251° gives 341), and "
-                           "Earth's 102.9° longitude of perihelion is this "
-                           "same 13. It matters only on an eccentric orbit, "
-                           "where it makes one hemisphere's seasons harsher.",
+    "longitude_of_periapsis_deg": "Where on its orbit the planet passes "
+                                  "closest to its star, as astronomy tables "
+                                  "give it: the longitude of perihelion, in "
+                                  "degrees from the northern spring equinox. "
+                                  "Earth's is 102.9, in early January; 90 "
+                                  "puts it at northern midwinter, 270 at "
+                                  "northern midsummer. For another planet "
+                                  "count from its own spring equinox: the "
+                                  "sun's longitude at the closest approach "
+                                  "less 180, so Mars's 251° gives 71. It "
+                                  "matters only on an eccentric orbit, where "
+                                  "it makes one hemisphere's seasons harsher.",
     "precession_period_years": "How many years the spin axis takes to wobble "
                                "once round its cone, like a spinning top's: "
                                "the star's and moon's pull on the planet's "
@@ -2569,7 +2573,7 @@ HINTS: Dict[str, str] = {
     "year_length_days": "In local days; follows the orbit when kept in step. Longer years swing wider.",
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",
-    "periapsis_phase_deg": "0 is northern midwinter; Earth's is 13, which tables give as 102.9° perihelion longitude.",
+    "longitude_of_periapsis_deg": "Degrees from the northern spring equinox, as tables give it: Earth 102.9, Mars 71.",
     "precession_period_years": "Years for the spin axis to wobble once round its cone; Earth about 25,772.",
     "precession_year": "Which year of the wobble to build; 0 keeps the sky as set.",
     "apsidal_precession_period_years": "Years for the orbit to turn once against the stars; Earth about 112,000.",
@@ -2932,7 +2936,7 @@ SEARCH_WORDS: Tuple[Tuple[str, str], ...] = (
     (r"name|syllable|apostrophe|famil", "names language languages naming words"),
     (r"radius_km$|gravity", "size planet world gravity"),
     (r"day_length|rotation|illumination|substellar", "day night spin rotation sun"),
-    (r"star|solar|luminosity|orbital_distance|year_length", "sun star light year orbit"),
+    (r"star|solar|irradiance|luminosity|orbital_distance|year_length", "sun star light year orbit"),
     (r"exomoon|host_", "moon gas giant host planet"),
     (r"atlas|plate_width|plate_max|palette|hillshade|graticule|label|draw_titles|brush",
      "map style look illustrated atlas print labels"),
@@ -3184,6 +3188,7 @@ UNIT_DEFINITIONS: Dict[str, Dict[str, str]] = {
     "bar": {"id": "bar", "label": "bar"},
     "ppt": {"id": "ppt", "label": "ppt"},
     "watt_per_m2": {"id": "watt_per_m2", "label": "W/m²"},
+    "local_year": {"id": "local_year", "label": "local years"},
     "solar_mass": {"id": "solar_mass", "label": "solar masses"},
     "solar_luminosity": {"id": "solar_luminosity", "label": "solar luminosities"},
     "lunar_mass": {"id": "lunar_mass", "label": "lunar masses"},
@@ -3209,7 +3214,12 @@ UNIT_DEFINITIONS: Dict[str, Dict[str, str]] = {
 
 UNIT_OVERRIDES: Dict[str, str] = {
     "gravity": "metre_per_second_squared",
-    "solar_constant": "watt_per_m2",
+    "stellar_irradiance_wm2": "watt_per_m2",
+    # The wobble's settings count the world's own years, as its calendar does.
+    "precession_period_years": "local_year",
+    "precession_year": "local_year",
+    "apsidal_precession_period_years": "local_year",
+    "obliquity_cycle_period_years": "local_year",
     "star_luminosity_solar": "solar_luminosity",
     "star_mass_solar": "solar_mass",
     "orbital_distance_au": "astronomical_unit",
@@ -3288,6 +3298,8 @@ LABEL_OVERRIDES = {
     "atmospheric_greenhouse_c": "Global temperature (greenhouse)",
     "rotation_direction": "Spin direction",
     "spin_orbit_resonance": "Spin–orbit lock",
+    "stellar_irradiance_wm2": "Solar constant",
+    "longitude_of_periapsis_deg": "Longitude of perihelion",
     "precession_period_years": "Wobble period",
     "precession_year": "Year of the wobble",
     "apsidal_precession_period_years": "Orbit turn period",
@@ -3359,8 +3371,9 @@ DEFAULT_RATIONALES: Dict[str, str] = {
     "rotation_direction": "Prograde is the spin every world was built with, "
                           "and the one the wind-belt names and calibration "
                           "assume.",
-    "solar_constant": "Chosen with the default orbit and greenhouse forcing "
-                      "to keep the balanced baseline broadly habitable.",
+    "stellar_irradiance_wm2": "Earth's measured solar constant: the climate is "
+                              "calibrated so Earth's own numbers build "
+                              "Earth's own weather.",
     "target_land_fraction": "Thirty percent land leaves room for several "
                             "continents, ocean circulation, and meaningful sea travel.",
     "n_plates": "Fifteen plates give planetary-scale boundaries without "
@@ -3451,6 +3464,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "terrain_height_range": 42,
     "terrain_height_low_m": 42,
     "terrain_height_high_m": 42,
+    "stellar_irradiance_wm2": 46,
+    "longitude_of_periapsis_deg": 46,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "
@@ -3476,6 +3491,20 @@ RETIRED_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {
         "status": "retired", "retired_in": 9,
         "replacement": "channel_meander_scale",
         "reason": "Solved reach geometry replaced the decorative atlas-only sine.",
+    },
+    "solar_constant": {
+        "status": "retired", "retired_in": 46,
+        "replacement": "stellar_irradiance_wm2",
+        "reason": "Renamed onto Earth's scale: Earth's measured 1361 W/m2 now "
+                  "builds the climate the old default 1395 did, so an old "
+                  "value is not read on the new scale.",
+    },
+    "periapsis_phase_deg": {
+        "status": "retired", "retired_in": 46,
+        "replacement": "longitude_of_periapsis_deg",
+        "reason": "Renamed onto the astronomers' scale, the longitude of "
+                  "perihelion from the northern spring equinox (Earth 102.9; "
+                  "the old phase 0 is 90), so an old value is not misread.",
     },
 }
 

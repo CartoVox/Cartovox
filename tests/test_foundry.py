@@ -833,7 +833,7 @@ class OrbitalAndTideTests(unittest.TestCase):
             / annual_mean_stellar_flux(near), 0.25, places=7)
 
         eccentric = fixed_orbital_state(replace(
-            near_cfg, orbital_eccentricity=0.2, periapsis_phase_deg=0.0))
+            near_cfg, orbital_eccentricity=0.2, longitude_of_periapsis_deg=90.0))
         periapsis = float(stellar_flux_wm2(eccentric, 0.0))
         apoapsis = float(stellar_flux_wm2(eccentric, 0.5))
         self.assertAlmostEqual(periapsis / apoapsis, 2.25, places=6)
@@ -853,7 +853,7 @@ class OrbitalAndTideTests(unittest.TestCase):
             grid, replace(base, star_luminosity_solar=1.32),
             elevation, land).run()
         high_flux = Climate(
-            grid, replace(base, solar_constant=1600.0),
+            grid, replace(base, stellar_irradiance_wm2=1600.0),
             elevation, land).run()
         self.assertGreater(
             float(np.mean(bright.temp_annual - dim.temp_annual)), 20.0)

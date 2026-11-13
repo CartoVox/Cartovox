@@ -391,7 +391,12 @@ PRESETS = {
         "tip": Text("A stretched orbit: winters are harder and far longer than summers."),
         "config": {
             "orbital_eccentricity": 0.52,
-            "periapsis_phase_deg": 180.0,
+            # An orbit this oval gets 1 / sqrt(1 - e^2) = 1.17 times a round
+            # one's year of sunlight at the same distance, 11 °C of warming
+            # the long winter never had; this distance gives the year back
+            # a round orbit's sunlight (world/orbit.py annual_mean_stellar_flux).
+            "orbital_distance_au": 1.082,
+            "longitude_of_periapsis_deg": 270.0,
             "max_seasonal_swing_c": 58.0,
             "equator_sst_c": 27.0,
             "polar_sst_c": -16.0,
