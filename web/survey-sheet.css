@@ -2514,6 +2514,10 @@ body.cmdk-open .ui-tip { display: none; }
    width: auto; transform: none; max-height: min(50dvh, 360px); overflow-y: auto;
    backdrop-filter: blur(14px);
  }
+ /* A continent's or region's card stands at the left too, so its Lines
+    drop-down hangs from the card's left edge: centred on the narrow card,
+    the 360 px popover began past the screen's left edge. */
+ #app #map-viewport > .map-grid-card.continent-grid > .map-grid-lines-panel { left: 0; transform: none; }
 }
 
 }
