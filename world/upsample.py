@@ -1110,7 +1110,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "primary_field": "cyclone_passages", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "hazard",
         "recipe_version": 1,
-        "cache_dependencies": ("weather_sheet.json",),
+        # The climate's forced shift moves the sea warmth genesis needs
+        # (weather_year.storm_warmth_shift_c reads orbital_forcing.json).
+        "cache_dependencies": ("weather_sheet.json", "orbital_forcing.json"),
         "variants": (
             {
                 "key": "passages", "label": "All tropical cyclones",
