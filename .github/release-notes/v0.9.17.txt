@@ -1336,6 +1336,15 @@ This note grows as the work lands.
 - The World tectonics panel opens shorter: How these plates were made folds
   under its heading until you open it, so the panel no longer covers half a
   laptop screen at the largest text.
+- On a disc, Sculpt's islands are the shapes you draw on the disc: a dragged
+  Rectangle island is that rectangle, a polygon's edges and an Exact shape
+  outline are straight on the disc, a round island or a ring is round there,
+  and an island drawn round the hub keeps the hub. Before, they were laid
+  out on the hidden globe behind the disc, so a rectangle came out as a
+  curved slice of a ring.
+- A staged Rectangle island now shows all four of its sides, and a staged
+  polygon island its closing edge, on continent, region and disc maps,
+  instead of just the line between your two clicks or an open outline.
 
 ## Render Studio
 
@@ -2315,6 +2324,17 @@ This note grows as the work lands.
   own map or in its large maps, atlas plates and Render Studio sheets (a
   round sheet's paper stays clean too). Atlas plates already kept for a disc
   are drawn again the next time they are opened.
+- A disc's large map is named once ("Leonida - Physical relief 1024 px.png"
+  rather than "leonida - Leonida - ..."), and a round sheet from Render
+  Studio says "round sheet" in its name, so it no longer has the same name
+  as a plain large map of the same size.
+- The time a large map of a disc or a region will take is now close to what
+  it really takes (a few seconds for a small disc map, not "about 2 min").
+- The Game engine pack dialog on a disc says "This disc's ground", and the
+  pack's notes say it came from a disc world's map.
+- Mountain passes have names: each is named for the range it crosses, or for
+  the town its road leads to, instead of "Pass 1", "Pass 2" on every map,
+  inspector card and fort.
 
 ## Writing, lore and history
 
