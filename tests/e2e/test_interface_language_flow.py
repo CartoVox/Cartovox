@@ -134,3 +134,26 @@ def test_a_manual_paragraph_is_one_message_around_its_own_markup(atlas_page):
     selector.select_option('en')
     expect(page.locator('html')).to_have_attribute('lang','en')
     assert paragraph.evaluate('p=>p.innerHTML')==before
+
+
+def test_labels_a_card_was_built_with_follow_a_runtime_switch(atlas_page):
+    # The minimap card and the palette say their aria-labels and placeholder
+    # once, when they are built; a language chosen afterwards says them
+    # again, and the palette's long lists load with its first opening.
+    page=atlas_page.page;atlas_page.open_fixture_world()
+    page.evaluate("document.getElementById('btn-map-minimap').click()")
+    minimap=page.locator('.map-minimap')
+    expect(minimap).to_have_attribute('aria-label','Minimap')
+    page.locator('#rail-search').click()
+    page.locator('.cmdk-input').wait_for(state='visible')
+    assert page.evaluate("AtlasCommand.instance.catalogue().some(row => row.id === 'act:keys')")
+    page.keyboard.press('Escape')
+    palette=page.locator('.cmdk')
+    for language,minimap_label,palette_label in [('de','Minikarte','Überall hin'),('fr','Mini-carte','Aller n’importe où'),('en','Minimap','Go anywhere')]:
+        page.evaluate("lang=>window.atlasAppSettings.set({appearance:{language:lang}})",language)
+        expect(page.locator('html')).to_have_attribute('lang',language)
+        expect(minimap).to_have_attribute('aria-label',minimap_label)
+        expect(palette).to_have_attribute('aria-label',palette_label)
+    # The desktop menu's palette items run through the palette, lists and all.
+    page.evaluate("AtlasCommand.instance.run('act:keys')")
+    expect(page.get_by_role('dialog',name='Keyboard shortcuts')).to_be_visible()

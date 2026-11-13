@@ -35,6 +35,17 @@ since Delta V16.
   freeze either.
 - Create diagnostics, in Settings, now includes the local service's log and
   any crash record, not just the window's log.
+- Choosing another language in Settings now changes the names screen readers
+  hear and the tooltips on panels that are already open, such as the
+  minimap, split view, time strip, lore import and the command palette.
+  Before, they kept the old language until the panel was opened again.
+- On a region world, the campaign's region table and the region's Travel now
+  explain in your language why they cannot do something, such as a grid too
+  fine for the region or two places no sea lane joins. Three tooltips that
+  stayed in English are translated too: a campaign pin's Visible to players
+  box and the polyhedral map and terrain kit exports.
+- The command palette's longer lists load the first time you open it, so
+  CartoVox has a little less to load when it starts.
 
 ## Maps and exports
 
