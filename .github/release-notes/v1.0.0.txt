@@ -128,3 +128,10 @@ since Delta V16.
 - A token's aura arrives in Foundry as a faint ring of its colour round the
   token, drawn by the scene's module, rather than as the token's light, which
   lit the ground round the token in a dark scene.
+
+## Imported and drawn worlds
+
+- On an ink or parchment map, the names lettered beside a forest no longer
+  widen it: letters of a name are no longer read as tree marks. Names whose
+  letters run into each other, or two names written over one another, are no
+  longer read as an inked river.

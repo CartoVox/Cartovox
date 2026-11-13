@@ -116,3 +116,56 @@ def test_plain_land_is_one_paper_tone():
     assert map_ink.plain_land(rgb, land)[0]
     rgb[:, 20:] = (96, 150, 80)
     assert not map_ink.plain_land(rgb, land)[0]
+
+
+def _lettered(text_rows, *, river=False, trees=True, face="DejaVuSans.ttf", size=16):
+    """The parchment at twice the size, where a name's letters are no
+    larger than its tree marks, with names written on it."""
+    import os
+
+    import matplotlib
+    from PIL import ImageFont
+    image = Image.open(io.BytesIO(parchment(river=river, carets=False, trees=trees))).convert("RGB")
+    image = image.resize((1800, 900), Image.NEAREST)
+    font = ImageFont.truetype(os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data/fonts/ttf", face), size)
+    pen = ImageDraw.Draw(image)
+    for (x, y), words in text_rows:
+        pen.text((x, y), words, font=font, fill=INK)
+    land = Image.new("L", image.size, 0)
+    ImageDraw.Draw(land).ellipse((180, 100, 1620, 800), fill=255)
+    return image, np.asarray(land) > 0
+
+
+def test_lettering_beside_a_forest_does_not_widen_it():
+    bare, land = _lettered([])
+    named, _land = _lettered([((1290, 560), "Moorwood"), ((1290, 600), "Rooks Hollow"), ((1290, 640), "Coombe Moor")])
+    forest = map_ink.read_symbols(np.asarray(bare, dtype=np.float32), land)
+    beside = map_ink.read_symbols(np.asarray(named, dtype=np.float32), land)
+    # The letters' "o"s and "e"s were read as tree marks, and the forest
+    # spread over the names (50,796 pixels against 30,923).
+    assert beside["trees"] == forest["trees"] == 28
+    assert int(beside["forest"].sum()) == int(forest["forest"].sum())
+
+
+def test_overlapping_lettering_is_not_an_inked_river():
+    names = [((700, 420), "Marrowmere Downs of the Eld"), ((712, 425), "the Sorrowing Waters")]
+    image, _land = _lettered(names, trees=False, face="DejaVuSans-Bold.ttf", size=18)
+    lettering = iw.inspect(_png(image), "names.png", complete_world=False)["map_rivers"]
+    assert lettering["count"] == 0 and not lettering.get("inked_strokes")
+    # A river inked beside them is still read, alone.
+    image, _land = _lettered(names, river=True, trees=False, face="DejaVuSans-Bold.ttf", size=18)
+    river = iw.inspect(_png(image), "river.png", complete_world=False)["map_rivers"]
+    assert river["inked_strokes"] == 1 and river["count"] == 1
+
+
+def test_lettering_is_rows_of_unlike_letters_not_rows_of_stamps():
+    ink = np.zeros((400, 800), dtype=bool)
+    # A row of one stamp, a few pixels apart: no lettering.
+    for x in range(20, 200, 12):
+        ink[20:28, x:x + 8] = True
+    # Letters of unlike widths, close together on one line: lettering.
+    for x, width in ((20, 6), (28, 10), (40, 4), (46, 8)):
+        ink[100:112, x:x + width] = True
+    letters = map_ink.lettering(ink)
+    assert not letters[20:28].any()
+    assert letters[100:112, 20:54].sum() == ink[100:112, 20:54].sum()
