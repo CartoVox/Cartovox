@@ -732,8 +732,18 @@ def world_footprint(task: Mapping[str, Any]) -> Optional[np.ndarray]:
     (disc_shape.hub_groups) whole, with the groups beside along its row that
     its ramps read (continent_terrain._ramp_groups), grown by the margin
     again to whole groups. A tile built from the same reads there is the
-    same tile (docs/scientific-evidence/disc-tile-footprint-2026-11-13)."""
-    if task.get("parent") is not None or task.get("mode") not in ("build", "survey"):
+    same tile (docs/scientific-evidence/disc-tile-footprint-2026-11-13).
+
+    A finer step's tile (one with a ``parent``) reads the world only at its
+    parent blocks' centres and at the ring of blocks round them its water
+    reads (region_steps._world_fields, water_crop; region_surface.surface_crop),
+    each at its own cell or between it and the next: those cells and one
+    more all round, however wide the crop's margin is. Its world cut to them,
+    a World-map edit beside a small region that leaves the step above as it
+    was keeps the finer tiles (docs/scientific-evidence/region-world-footprint-2026-11-13)."""
+    if task.get("parent") is not None:
+        return _nested_footprint(task)
+    if task.get("mode") not in ("build", "survey"):
         return None
     from .continent_tiles import WORLD_MARGIN, TileWindow, WorldCrop
     from .disc_shape import HUB_GROUP_FIELD
@@ -764,6 +774,31 @@ def world_footprint(task: Mapping[str, Any]) -> Optional[np.ndarray]:
         read |= np.isin(groups, np.unique(groups[read]))
         read = _dilate(read, margin, margin, wrap=True)
         read |= np.isin(groups, np.unique(groups[read]))
+    return None if read.all() else read
+
+
+def _nested_footprint(task: Mapping[str, Any]) -> Optional[np.ndarray]:
+    """The world cells a finer step's tile reads (:func:`world_footprint`),
+    or None when that is its whole crop."""
+    from .continent_tiles import TileWindow, WorldCrop
+    from .frames import LAEAFrame
+    c = task.get("crop")
+    if not c:
+        return None
+    crop = WorldCrop(c["height"], c["width"], c["radius_km"], c["row0"], c["row1"],
+                     c["col0"], c["ncols"], {})
+    f = task["frame"]
+    frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
+                      f["radius_km"], x_min_km=f["x_min_km"], y_max_km=f["y_max_km"])
+    window = TileWindow(frame, task["factor"], task["tile"], task["reach_km"])
+    # The ring holds the parent blocks' own centres.
+    lat, lon = rs._ring_points(window, rs.WATER_MARGIN_BLOCKS)
+    row, col = crop.cell_of(np.r_[lat.ravel(), window.coarse_lat.ravel()],
+                            np.r_[lon.ravel(), window.coarse_lon.ravel()])
+    read = np.zeros(crop.shape, dtype=bool)
+    read[row, col] = True
+    # Read between a cell and the next (WorldCrop.bilinear), either way.
+    read = _dilate(read, 1, 1, wrap=crop.full)
     return None if read.all() else read
 
 

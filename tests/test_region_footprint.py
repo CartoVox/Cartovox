@@ -10,6 +10,8 @@ tile is the same bytes (docs/scientific-evidence/disc-tile-footprint-2026-11-13)
 """
 import numpy as np
 
+from tests.test_region_maps import small_levels  # noqa: F401  (a fixture)
+
 from world import region_generation as rg
 from world.continent_tiles import TileWindow, world_crop_for
 from world.disc_shape import HUB_GROUP_FIELD, hub_groups
@@ -101,5 +103,113 @@ def test_only_a_ground_or_survey_pass_round_a_pole_is_cut_to_its_footprint():
     # A crop that does not ring the pole is its footprint already.
     box = {**task, "crop": {**task["crop"], "col0": 10, "ncols": 120}}
     assert rg.world_footprint(box) is None
-    # A finer step reads the step above, not the world's crop.
-    assert rg.world_footprint({**task, "parent": {}}) is None
+    # A finer step's tile is measured round its own blocks
+    # (test_a_finer_steps_tile_reads_the_world_only_round_its_blocks).
+    assert rg.world_footprint({**task, "parent": {}}) is not None
+
+
+# ---------------------------------------------------------------------------
+# A finer step's tile reads the world round its blocks only
+# ---------------------------------------------------------------------------
+
+def _region(tmp_path):
+    from tests.test_region_maps import EXTENT, _room, _world
+    from world import region_maps as rm
+    world = _world(tmp_path)
+    rid = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())["id"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    return world, rid
+
+
+def _finer_tasks(world, rid, k, mode):
+    from world import region_maps as rm
+    from world import region_surface as rsf
+    from world.continent_sculpt import fold_records
+    plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")
+    steps = plan["steps"]
+    inputs = rg._read_world(str(world), plan["grid"], steps[0], fold_records(str(world)))
+    from world.manifest import read_json
+    stored = read_json(rg.build_path(str(world), rid, "standard"), None)
+    scales = stored["steps"][k]["scales"]
+    if mode == "surface":
+        return steps, rsf.tasks(str(world), rid, "standard", steps, k, inputs, scales,
+                                steps[k].tiles, 1)
+    return steps, rg._nested_tasks(str(world), rid, "standard", steps, k, inputs, scales, mode,
+                                   steps[k].tiles, 1)
+
+
+def _scrambled(task, footprint):
+    """``task`` with every world value outside ``footprint`` replaced."""
+    fields = {}
+    for name, value in task["crop"]["fields"].items():
+        value = np.asarray(value)
+        if value.dtype.kind == "f":
+            other = value + 900.0
+        elif value.dtype.kind == "b":
+            other = ~value
+        else:
+            other = value + 7
+        fields[name] = np.where(footprint, value, other).astype(value.dtype)
+    return {**task, "crop": {**task["crop"], "fields": fields}}
+
+
+def test_a_finer_steps_tile_reads_the_world_only_round_its_blocks(tmp_path, small_levels):
+    """A finer step's tile crops the world four cells past its window, but
+    reads it only at its blocks and the ring its water reads: a World-map
+    edit inside that margin, which leaves the step above as it was, moved
+    every finer tile's reads, and a small region was built again whole
+    (5.2 s for a cell five away on this test world, 0.6 s now). Built with
+    every value outside the footprint changed, the tile is the same bytes."""
+    from world import region_steps as rs
+    from world import region_surface as rsf
+    from world.continent_generation import file_digest
+    world, rid = _region(tmp_path)
+    for k, mode, runner in ((1, "build", rs.run_nested_tile), (2, "build", rs.run_nested_tile),
+                            (1, "water", rs.run_nested_tile), (1, "surface", rsf.runner(1))):
+        steps, tasks = _finer_tasks(world, rid, k, mode)
+        task = tasks[0]
+        footprint = rg.world_footprint(task)
+        assert footprint is not None, (k, mode)
+        assert footprint.mean() < 0.5, (k, mode)
+        digests = []
+        for trial in (task, _scrambled(task, footprint)):
+            path = str(tmp_path / f"trial-{k}-{mode}-{len(digests)}.npz")
+            runner({**trial, "path": path})
+            digests.append(file_digest(path))
+        assert digests[0] == digests[1], (k, mode)
+
+
+def test_a_world_edit_beside_a_small_region_builds_only_what_it_moves(tmp_path, small_levels):
+    """The world's cell five west of a small region's raised 90 m: its first
+    step reads it and is built again, the same bytes, so every finer tile is
+    kept, and the region is the one a fresh build on the edited world makes."""
+    import json
+    import shutil
+    from tests.test_region_maps import EXTENT, _room
+    from world import region_maps as rm
+    from world import region_sculpt as rsc
+    world, rid = _region(tmp_path / "w")
+    with np.load(world / "world_data.npz") as data:
+        arrays = {name: np.asarray(data[name]) for name in data.files}
+    h, w = arrays["elevation"].shape
+    row = int((90.0 - EXTENT["lat"]) * h / 180.0)
+    col = (int((EXTENT["lon"] + 180.0) * w / 360.0) - 5) % w
+    arrays["elevation"] = arrays["elevation"].copy()
+    arrays["elevation"][row, col] += 90.0
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [
+        {"id": "beside", "mode": "delta", "lat": 90.0 - (row + 0.5) * 180.0 / h,
+         "lon": -180.0 + (col + 0.5) * 360.0 / w, "radius_km": 100.0, "delta_m": 90.0}]}))
+    record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    by_step = record["measured"]["by_step"]
+    assert by_step[0]["built"] == 1
+    assert [s["built"] for s in by_step[1:]] == [0, 0]
+    fresh = tmp_path / "fresh"
+    shutil.copytree(world, fresh)
+    shutil.rmtree(fresh / "regions" / rid / "standard")
+    rg.generate(str(fresh), rid, "standard", workers=1, room=_room())
+    for sf in rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")["steps"]:
+        box = (0, sf.frame.h, 0, sf.frame.w)
+        kept, _known = rsc.stored_ground(str(world), rid, "standard", sf, box)
+        built, _known = rsc.stored_ground(str(fresh), rid, "standard", sf, box)
+        assert np.array_equal(np.asarray(kept), np.asarray(built)), sf.step
