@@ -690,6 +690,31 @@ def signed_distance_km(lat: np.ndarray, lon: np.ndarray, shape: Mapping[str, Any
     return out
 
 
+def shape_inside(lat: np.ndarray, lon: np.ndarray, shape: Mapping[str, Any],
+                 radius_km: float) -> np.ndarray:
+    """Whether each place (``lat``, ``lon``, arrays of one shape, degrees)
+    lies inside ``shape``'s outline, its edges straight on its plane."""
+    corners = np.asarray(shape["corners"], dtype=float)
+    plane = shape.get("plane")
+    project = _projector(corners, plane, radius_km)
+    lat, lon = np.broadcast_arrays(np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
+    out = np.zeros(lat.shape, dtype=bool)
+    vx, vy = project(corners[:, 0], corners[:, 1])
+    if plane == DISC:
+        low, high = _disc_band(vx, vy, radius_km)
+    else:
+        low, high = float(corners[:, 0].min()), float(corners[:, 0].max())
+    near = (lat >= low) & (lat <= high)
+    if not near.any():
+        return out
+    x, y = project(lat[near], lon[near])
+    within = (x >= vx.min()) & (x <= vx.max()) & (y >= vy.min()) & (y <= vy.max())
+    values = np.zeros(x.shape, dtype=bool)
+    values[within] = _inside(x[within], y[within], vx, vy)
+    out[near] = values
+    return out
+
+
 def edge_field(lat: np.ndarray, lon: np.ndarray, shapes: Sequence[Mapping[str, Any]],
                radius_km: float, band_km: float, off=None) -> Optional[np.ndarray]:
     """The signed distance (km, positive on land) to the nearest crisp edge
@@ -864,18 +889,28 @@ def tile_edges(z: np.ndarray, land: np.ndarray, lat: np.ndarray, lon: np.ndarray
 
     field = edge_field(lat, lon, shapes, radius_km, band_km, off=off)
     if field is None:
-        return z, land, None
-    use = np.isfinite(field)
-    z = crisp_heights(z, field, cell_km, sea_level=sea_level, use=use)
-    land = np.where(use, field > 0.0, land)
+        use = np.zeros(np.shape(z), dtype=bool)
+    else:
+        use = np.isfinite(field)
+        z = crisp_heights(z, field, cell_km, sea_level=sea_level, use=use)
+        land = np.where(use, field > 0.0, land)
     for shape in shapes:
         if shape["height_m"] is None:
             continue
-        # A built island's paving stands at its height right up to the
-        # drawn wall, not on the ramp a natural shore rises on.
-        signed = edge_field(lat, lon, [shape], radius_km, band_km, off=off)
-        if signed is not None:
-            paved = use & land & np.isfinite(signed) & (signed > 0.0)
+        # A built island's paving: every cell inside the drawn wall stands
+        # at its height, right up to the wall (not on the ramp a natural
+        # shore rises on) and all across it, so no generated hill or hollow
+        # is left on the paving. Not where the edge field says sea (a
+        # nearer edge's water side) or the world's cells disagree with it.
+        paved = shape_inside(lat, lon, shape, radius_km) & ~(use & ~land)
+        skip = off(shape)
+        if skip is not None:
+            paved &= ~skip
+        if paved.any():
             z = np.where(paved, sea_level + float(shape["height_m"]), z)
+            land = land | paved
+            use = use | paved
+    if not use.any():
+        return z, land, None
     return z, land, use
 

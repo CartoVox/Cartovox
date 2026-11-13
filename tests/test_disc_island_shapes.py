@@ -251,6 +251,15 @@ def test_a_built_island_with_straight_edges_is_its_drawn_wall_on_a_finer_map():
     assert np.allclose(z[near & tile_land], 6.0)
     assert (z[near & ~tile_land] < 0.0).all()
     assert cc.agreement(grid.lat_deg, grid.lon_deg, land, shapes).all()
+    # Far from every edge, a tile inside it is paving all across, at its
+    # height: no generated hill or hollow is left on it (a disc's interior
+    # had both, and pockets of sea).
+    mx, my = np.meshgrid(np.arange(-20.0, 60.0, 0.8), np.arange(860.0, 900.0, 0.8))
+    inner = cc.disc_latlon(mx.ravel(), my.ravel(), RADIUS_KM)
+    hills = np.where(np.arange(mx.size) % 2, 40.0, -30.0)
+    z, tile_land, use = cc.tile_edges(hills, np.arange(mx.size) % 2 == 1, inner[:, 0], inner[:, 1],
+                                      edges, 0.8)
+    assert use.all() and tile_land.all() and np.allclose(z, 6.0)
 
 
 def test_a_built_island_record_is_checked():
