@@ -13,7 +13,7 @@ from desktop.version import APP_VERSION, RELEASE_NAME, version_tuple
 from world.paths import resource_root
 
 #: From Delta V1 on a release is known by its Delta name, not its number.
-DELTA_NAME = re.compile(r"\bDelta V\d+\b")
+DELTA_NAME = re.compile(r"\bDelta V\d+(?:\.\d+)?\b")
 
 
 def release_label(version: str, title: str) -> str:
