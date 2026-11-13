@@ -18,7 +18,12 @@ three things a composition adds to it and the camera that tilts it:
 
 The painting a sheet keeps is the author's and lives in ``render_sheets/``,
 one file a map: a region's levels share it, since a stroke is a place on the
-region, not a cell of one level.
+region, not a cell of one level. A stroke's points are kept as places on the
+ground: the file records the plane its percentages were drawn on (``ground``:
+the frame's centre, sphere and corners), and reading it lays every point
+through latitude and longitude onto the map's frame as it is now, so a
+rebuild that reframes a continent, or a region's other level, carries the
+painting with the ground under it.
 """
 from __future__ import annotations
 
@@ -80,19 +85,99 @@ def _path(world_dir: str, subject: Mapping[str, Any]) -> str:
     return os.path.join(world_dir, FOLDER, key(subject) + ".json")
 
 
+def frame_of(world_dir: str, subject: Mapping[str, Any]):
+    """The map's frame as it is now, which a sheet's percentages are of; None
+    where the map cannot be framed (no world, an unbuilt region)."""
+    from .continents import ContinentsUnavailable
+    try:
+        if subject.get("kind") == "continent":
+            from .continent_views import _frame
+            return _frame(world_dir, int(subject["number"]))
+        from . import region_maps as rm
+        plan = rm.plan_level(world_dir, rm.read_spec(world_dir, str(subject["id"])),
+                             str(subject.get("level") or "standard"))
+        return plan["steps"][-1].frame
+    except (ContinentsUnavailable, OSError, KeyError, LookupError, TypeError, ValueError):
+        return None
+
+
+def plane(frame) -> Dict[str, float]:
+    """The ground a sheet's percentages are of: the frame's projection and
+    corners (km on its plane)."""
+    return {"lat0": float(frame.lat0), "lon0": float(frame.lon0), "radius_km": float(frame.radius_km),
+            "x_min_km": float(frame.x_min_km), "y_max_km": float(frame.y_max_km),
+            "width_km": float(frame.w * frame.cell_km), "height_km": float(frame.h * frame.cell_km)}
+
+
+def _plane_of(value: Any) -> Optional[Dict[str, float]]:
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        out = {name: float(value[name]) for name in
+               ("lat0", "lon0", "radius_km", "x_min_km", "y_max_km", "width_km", "height_km")}
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in out.values()) or min(
+            out["radius_km"], out["width_km"], out["height_km"]) <= 0 or abs(out["lat0"]) > 90:
+        return None
+    return out
+
+
+def reproject(painting: List[Dict[str, Any]], old: Mapping[str, float],
+              new: Mapping[str, float]) -> List[Dict[str, Any]]:
+    """Strokes drawn in percentages of the ``old`` plane's sheet, as
+    percentages of the ``new`` one's: each point through its latitude and
+    longitude, each size as the same ground width. Points that land off the
+    new sheet are left out, and strokes left with none."""
+    from .frames import LAEAFrame
+    if all(abs(float(old[name]) - float(new[name])) < 1e-9 for name in old):
+        return painting
+    before = LAEAFrame(old["lat0"], old["lon0"], 1.0, 1, 1, old["radius_km"],
+                       x_min_km=old["x_min_km"], y_max_km=old["y_max_km"])
+    after = LAEAFrame(new["lat0"], new["lon0"], 1.0, 1, 1, new["radius_km"],
+                      x_min_km=new["x_min_km"], y_max_km=new["y_max_km"])
+    same_plane = all(abs(float(old[name]) - float(new[name])) < 1e-9
+                     for name in ("lat0", "lon0", "radius_km"))
+    out = []
+    for stroke in painting:
+        points = np.asarray(stroke["points"], dtype=float).reshape(-1, 3)
+        x = old["x_min_km"] + points[:, 0] / 100.0 * old["width_km"]
+        y = old["y_max_km"] - points[:, 1] / 100.0 * old["height_km"]
+        if not same_plane:
+            lat, lon = before.inverse_km(x, y)
+            x, y = after.forward_km(lat, lon)
+        px = (np.asarray(x, dtype=float) - new["x_min_km"]) / new["width_km"] * 100.0
+        py = (new["y_max_km"] - np.asarray(y, dtype=float)) / new["height_km"] * 100.0
+        on = np.isfinite(px) & np.isfinite(py) & (px >= 0) & (px <= 100) & (py >= 0) & (py <= 100)
+        if not on.any():
+            continue
+        size = float(stroke["size"]) * old["width_km"] / new["width_km"]
+        out.append({**stroke, "size": min(max(size, .05), 25.0),
+                    "points": [[float(a), float(b), float(p)]
+                               for a, b, p in zip(px[on], py[on], points[on, 2])]})
+    return out
+
+
 def load(world_dir: str, subject: Mapping[str, Any]) -> Dict[str, Any]:
-    """The sheet kept for a map; an empty one when none is."""
+    """The sheet kept for a map, its painting on the map's frame as it is
+    now; an empty one when none is."""
     from .manifest import read_json
     kept = read_json(_path(world_dir, subject), None)
     try:
-        return clean(kept)
+        sheet = clean(kept)
     except ValueError:
         # A file edited by hand into something unreadable starts again
         # rather than closing the map's Render Studio.
         return clean(None)
+    drawn_on = _plane_of(kept.get("ground")) if sheet["painting"] else None
+    frame = frame_of(world_dir, subject) if drawn_on else None
+    if frame is not None:
+        sheet["painting"] = reproject(sheet["painting"], drawn_on, plane(frame))
+    return sheet
 
 
 def save(world_dir: str, subject: Mapping[str, Any], value: Any) -> Dict[str, Any]:
+    """Keep a map's sheet, with the ground its painting was drawn on."""
     from .manifest import atomic_write_json
     sheet = clean(value)
     path = _path(world_dir, subject)
@@ -100,7 +185,8 @@ def save(world_dir: str, subject: Mapping[str, Any], value: Any) -> Dict[str, An
     if os.path.islink(folder):
         raise ValueError("Render sheets must be stored inside their world")
     os.makedirs(folder, exist_ok=True)
-    atomic_write_json(path, sheet)
+    frame = frame_of(world_dir, subject)
+    atomic_write_json(path, {**sheet, "ground": plane(frame)} if frame is not None else sheet)
     return sheet
 
 

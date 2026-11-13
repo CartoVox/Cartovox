@@ -106,8 +106,10 @@ since Delta V16.
   inks for the coast, rivers, borders, roads and names. Paint on the preview
   with the brush, the eraser and the stamps (ranges, forests, towns, sea
   creatures and ships), or scatter your own artwork; the strokes are kept
-  with that map and drawn sharp at every size you render. Before, all of
-  these drew the World map only.
+  with that map and drawn sharp at every size you render. They are pinned
+  to the ground they were painted on, so a rebuild that reframes the
+  continent, or a region's other detail level, keeps them over the same
+  hills and coasts. Before, all of these drew the World map only.
 - A finished continent, region or disc sheet can be tilted under the same
   skies as the World map's tilted view, standing on that map's own terrain,
   and View shows the finished picture whole at its full size, fitted to the

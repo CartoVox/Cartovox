@@ -207,3 +207,48 @@ def test_the_routes_keep_a_sheet_and_tilt_a_finished_one(continent):  # noqa: F8
                                         query={"id": [lm.new_export_id()]}, worlds_root=folder)
     assert missing.status == 409
     (Path(continent) / cs.FOLDER / "continent-1.json").unlink()
+
+
+def test_a_sheet_s_painting_stays_on_its_ground_when_the_map_is_reframed(continent):  # noqa: F811
+    """A stroke is a place on the ground: kept with the plane it was drawn
+    on, and read onto the map's frame as it is now, so a rebuild that moves
+    or resizes a continent's frame carries the painting with the land."""
+    from world.frames import LAEAFrame
+    world, subject = str(continent), {"kind": "continent", "number": 1}
+    frame = cs.frame_of(world, subject)
+    assert frame is not None
+    cs.save(world, subject, SHEET)
+    stored = json.loads((Path(world) / cs.FOLDER / "continent-1.json").read_text())
+    assert stored["ground"] == cs.plane(frame)
+    assert cs.load(world, subject)["painting"] == cs.clean(SHEET)["painting"]
+    # The sheet was painted on an older framing: centred 2 degrees away and
+    # a fifth wider.
+    old = LAEAFrame(frame.lat0 + 2.0, frame.lon0 - 2.0, frame.cell_km * 1.2, frame.w, frame.h,
+                    frame.radius_km)
+    stored["ground"] = cs.plane(old)
+    (Path(world) / cs.FOLDER / "continent-1.json").write_text(json.dumps(stored))
+    moved = {stroke["id"]: stroke for stroke in cs.load(world, subject)["painting"]}
+    for stroke in cs.clean(SHEET)["painting"]:
+        here = moved.get(stroke["id"])
+        points = np.asarray(stroke["points"], dtype=float)
+        x = old.x_min_km + points[:, 0] / 100 * old.w * old.cell_km
+        y = old.y_max_km - points[:, 1] / 100 * old.h * old.cell_km
+        lat, lon = old.inverse_km(x, y)
+        nx, ny = frame.forward_km(lat, lon)
+        px = (nx - frame.x_min_km) / (frame.w * frame.cell_km) * 100
+        py = (frame.y_max_km - ny) / (frame.h * frame.cell_km) * 100
+        on = (px >= 0) & (px <= 100) & (py >= 0) & (py <= 100)
+        if not on.any():
+            assert here is None
+            continue
+        assert np.allclose(np.asarray(here["points"])[:, :2], np.c_[px[on], py[on]], atol=1e-6)
+        assert here["size"] == pytest.approx(min(stroke["size"] * 1.2, 25.0))
+    assert moved, "some of the painting lies on the reframed sheet"
+    # Out there and back again is where it started.
+    there = cs.reproject(cs.clean(SHEET)["painting"], cs.plane(old), cs.plane(frame))
+    back = cs.reproject(there, cs.plane(frame), cs.plane(old))
+    first = {stroke["id"]: stroke for stroke in cs.clean(SHEET)["painting"]}
+    for stroke in back:
+        if len(stroke["points"]) == len(first[stroke["id"]]["points"]):
+            assert np.allclose(stroke["points"], first[stroke["id"]]["points"], atol=1e-6)
+    (Path(world) / cs.FOLDER / "continent-1.json").unlink()
