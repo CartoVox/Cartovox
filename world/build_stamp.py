@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 180
+GENERATOR_EPOCH = 181
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -554,6 +554,8 @@ GENERATOR_CHANGES = (
      "Worlds tilted past 24.5° share their warmth by their own sunlight: steep tilts no longer freeze over."),
     (180, "Delta V16",
      "Real orbital numbers build real weather: Earth's 1361 W/m² and 102.9° perihelion, and cyclones follow each climate's own warmth."),
+    (181, "CartoVox 1.0",
+     "Winter fronts reach 400 km past their storms: subtropical seas get more rain, the storm belts a little less."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
