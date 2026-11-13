@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+from urllib.parse import parse_qs
 
 import numpy as np
 from PIL import Image
@@ -103,8 +104,15 @@ def test_look_and_saved_edit_invalidate_tiles_but_projection_does_not(world):
     (world / "presentation.json").unlink()
     (world / "world_summary.json").write_text('{"names": {"lakes": {"1": "New lake"}}}')
     assert map_tiles.revision(str(world)) != stamp
-    response = get_map_tile("test", str(world), {"rev": [stamp]}, {})
-    assert response.status == 409
+    # A tile asked for at the revision the view has left is sent on to the
+    # current one, not refused: a refusal reached the page's console as an
+    # error after every nation recolour (web/map-tiles.js follows it).
+    response = get_map_tile("test", str(world), {"rev": [stamp], "level": ["1"], "x": ["0"]}, {})
+    current = map_tiles.revision(str(world), "relief")
+    assert response.status == 307 and response.cache_control == "no-store"
+    assert parse_qs(response.headers["Location"].removeprefix("?")) == {
+        "rev": [current], "level": ["1"], "x": ["0"]}
+    assert get_map_tile("test", str(world), {"rev": [current], "level": ["1"], "x": ["0"]}, {}).status == 200
 
 
 def test_a_story_pin_keeps_the_tiles_and_a_terrain_edit_does_not(world):

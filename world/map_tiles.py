@@ -122,6 +122,16 @@ _WORKERS = threading.BoundedSemaphore(RENDER_WORKERS)
 _DRAWING: dict = {}
 
 
+class StaleTileRevision(OSError):
+    """A tile asked for at a revision the view has since left (an edit in
+    this window or another: a nation's colour, a canon rename, a look).
+    ``current`` is the revision its tiles are drawn at now."""
+
+    def __init__(self, current: str) -> None:
+        super().__init__("The world changed; reload its map catalogue.")
+        self.current = current
+
+
 def revision(world_dir: str, view: str | None = None) -> str:
     """What a view's tiles are drawn from. A painted view reads its own
     files as well (provinces, lore, the author's realm colours): its
@@ -1094,7 +1104,7 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     with _LOCK:
         stamp = revision(world_dir, view)
         if expected_revision and expected_revision != stamp:
-            raise OSError("The world changed; reload its map catalogue.")
+            raise StaleTileRevision(stamp)
         cache_dir = Path(world_dir) / ".map-tiles"
         if cache_dir.is_symlink():
             raise OSError("The tile cache must be inside the saved world.")

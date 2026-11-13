@@ -1111,7 +1111,7 @@ def _optional_flag(query: Query, name: str) -> bool | None:
 
 def get_map_tile(_world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
-    from world.map_tiles import render_tile
+    from world.map_tiles import StaleTileRevision, render_tile
     try:
         kind = query_value(query, "kind", "terrain")
         if kind not in {"terrain", "geography"}:
@@ -1132,6 +1132,15 @@ def get_map_tile(_world_id: str, world_dir: str, query: Query,
                             cache_control=("private, max-age=31536000, immutable" if query_value(query, "rev")
                                            else "private, no-cache, must-revalidate"),
                             etag=f'"{path.stem}-{kind}"')
+    except StaleTileRevision as exc:
+        # The view moved on since the catalogue named this revision: the
+        # same tile at the current one. Not an error the page reports; the
+        # World map reads the revision it lands on and asks for the rest
+        # of the view there (web/map-tiles.js).
+        moved = {name: list(values) for name, values in query.items()}
+        moved["rev"] = [exc.current]
+        return JsonResponse({**error_body(exc), "revision": exc.current}, 307,
+                            headers={"Location": "?" + urllib.parse.urlencode(moved, doseq=True)})
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:

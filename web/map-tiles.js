@@ -43,10 +43,32 @@
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
       abort = null, groupOffset = 0, disposed = false, failedRevision = '';
     const node = id => doc.getElementById(id);
+    /* A view's tiles that moved to a new revision since the catalogue was
+       read (an edit here or in another window), by view: the server sends
+       a tile asked for at the old one on to the new one, and the rest of
+       the view is asked for there. A catalogue read afresh names the new
+       revision itself. */
+    const moved = new Map();
+
+    function revisionOf(view) {
+      const named = view.resolution.tiles.revision;
+      const step = moved.get(view.id);
+      return step && step.from === named ? step.to : named;
+    }
+
+    /* The revision a tile's answer was drawn at, read from where the
+       request landed. */
+    function landedRevision(response) {
+      try {
+        return new URL(response.url).searchParams.get('rev') || '';
+      } catch (_error) {
+        return '';
+      }
+    }
 
     function eligible(view) {
       return Boolean(view?.resolution?.tiles && context.selection(view) === 'auto'
-        && failedRevision !== `${view.id}:${view.resolution.tiles.revision}`
+        && failedRevision !== `${view.id}:${revisionOf(view)}`
         && view.layout === 'world-map');
     }
 
@@ -73,7 +95,7 @@
       }
     }
 
-    async function drawing(url, signal) {
+    async function drawing(url, signal, revision) {
       if (cache.has(url)) {
         const entry = cache.get(url); cache.delete(url); cache.set(url, entry);
         return entry;
@@ -82,6 +104,10 @@
       const [raster, vectors] = await Promise.all([
         context.fetch(url, { signal }), context.fetch(vectorUrl, { signal }),
       ]);
+      // Sent on to a newer revision: this batch is the old revision's. Its
+      // other requests are stopped and the view is asked for again there.
+      const landed = [raster, vectors].map(landedRevision).find(rev => rev && rev !== revision);
+      if (landed) throw Object.assign(new Error(), { revision: landed });
       if (!raster.ok || !vectors.ok) throw Error('Map detail unavailable');
       const [blob, geography] = await Promise.all([raster.blob(), vectors.json()]);
       if (signal.aborted) throw Error('Map request replaced');
@@ -242,6 +268,7 @@
       // on every request a pan settles into.
       if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
+      const revision = revisionOf(view);
       const sourceUrl = new URL(context.mapViewUrl(view), 'http://atlas.local');
       const params = new URLSearchParams(sourceUrl.search);
       for (const key of Array.from(params.keys())) {
@@ -249,7 +276,7 @@
         // and gradient (world/map_tile_views.py).
         if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette'].includes(key)) params.delete(key);
       }
-      params.set('view', view.id); params.set('rev', cap.revision); params.set('level', batch.level);
+      params.set('view', view.id); params.set('rev', revision); params.set('level', batch.level);
       params.set('projection', projection?.activeId?.() || 'equirectangular');
       const urls = batch.tiles.map(tile => {
         const next = new URLSearchParams(params); next.set('x', tile.x); next.set('y', tile.y);
@@ -277,7 +304,7 @@
       async function worker() {
         while (next < urls.length && mine === token) {
           const index = next++;
-          const entry = await drawing(urls[index], signal);
+          const entry = await drawing(urls[index], signal, revision);
           nodes[index] = await tileNode(batch.tiles[index], entry);
         }
       }
@@ -293,7 +320,7 @@
         layer.dataset.level = batch.level;
         const columns = Number(view.resolution.simulation_dimensions?.width);
         state.mapViewportDrawing = { width: batch.width, height: batch.height,
-          tileSize: 512, tiles: nodes.length, view: view.id, revision: cap.revision,
+          tileSize: 512, tiles: nodes.length, view: view.id, revision,
           // What the honesty line reports: how large a saved cell is on
           // screen, and whether class edges were drawn between cells.
           cellPixels: columns > 0 ? fitted.width / columns : null,
@@ -305,12 +332,17 @@
         context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
           scale: context.originalScale(view) });
         trim(new Set(urls));
-      } catch (_error) {
+      } catch (error) {
         if (mine !== token || signal.aborted) return true;
         abort.abort(); activeKey = ''; state.mapDetailPending = false;
+        if (error?.revision && error.revision !== revision) {
+          // The tiles on screen stay until the new revision's are ready.
+          moved.set(view.id, { from: cap.revision, to: error.revision });
+          return render(view);
+        }
         // A coherent original map is always underneath; never leave partial tiles.
         clear();
-        failedRevision = `${view.id}:${cap.revision}`;
+        failedRevision = `${view.id}:${revision}`;
         context.setStatus(t('Could not sharpen this region; showing the saved map'), 'error');
         context.updateResolutionBadge(view);
       }
