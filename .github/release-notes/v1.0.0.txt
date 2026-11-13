@@ -15,3 +15,17 @@ since Delta V16.
   yourself, and with --normal-graphics to go back.
 - Create diagnostics, in Settings, now includes the local service's log and
   any crash record, not just the window's log.
+
+## Maps and exports
+
+- Zoomed into the World map with Sharpen as I zoom on, a view that has come
+  into focus stays in focus: zooming a little back out no longer swaps the
+  finer ground on screen for coarser the moment the coarser arrives, and the
+  World map's own sharpened pieces stay on screen when a newer set fails to
+  arrive instead of falling back to the blurry saved map.
+- A piece of the map the computer fails to sharpen, on the World map or on a
+  continent, region or disc map, is now tried again a few seconds later
+  rather than left blurry. If it still cannot be drawn, the World map's
+  resolution line, or the closer map's status line, says that part of the
+  view could not be sharpened, instead of the busy bar stopping with nothing
+  said.
