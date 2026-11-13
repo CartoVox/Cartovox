@@ -2010,9 +2010,13 @@ DEFINITIONS: Dict[str, str] = {
     "periapsis_phase_deg": "When in the year the planet passes closest to its "
                            "star, in degrees around the orbit from northern "
                            "midwinter: 0 puts it at northern midwinter, 180 "
-                           "at northern midsummer. It matters only on an "
-                           "eccentric orbit, where it makes one hemisphere's "
-                           "seasons harsher.",
+                           "at northern midsummer; Earth's is about 13, in "
+                           "early January. Reference books count it from "
+                           "elsewhere: take 270 from the sun's longitude at "
+                           "the closest approach (Mars's 251° gives 341), and "
+                           "Earth's 102.9° longitude of perihelion is this "
+                           "same 13. It matters only on an eccentric orbit, "
+                           "where it makes one hemisphere's seasons harsher.",
     "precession_period_years": "How many years the spin axis takes to wobble "
                                "once round its cone, like a spinning top's: "
                                "the star's and moon's pull on the planet's "
@@ -2565,7 +2569,7 @@ HINTS: Dict[str, str] = {
     "year_length_days": "In local days; follows the orbit when kept in step. Longer years swing wider.",
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",
-    "periapsis_phase_deg": "0 puts the closest approach at northern midwinter; Earth's is about 13.",
+    "periapsis_phase_deg": "0 is northern midwinter; Earth's is 13, which tables give as 102.9° perihelion longitude.",
     "precession_period_years": "Years for the spin axis to wobble once round its cone; Earth about 25,772.",
     "precession_year": "Which year of the wobble to build; 0 keeps the sky as set.",
     "apsidal_precession_period_years": "Years for the orbit to turn once against the stars; Earth about 112,000.",
