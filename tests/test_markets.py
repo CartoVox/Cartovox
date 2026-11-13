@@ -381,3 +381,34 @@ def test_potential_goods_list_what_sets_a_market_apart_and_summarise_the_common_
     assert last["sells"] == [{"good": "textiles", "label": "woven cloth", "supply": 3, "markets": 6}]
     assert markets.goods_line({"staples": first["staples"][:2]}) == "common staples: grain and timber"
     assert markets.goods_line({}) == ""
+
+
+def test_catch_notes_for_many_specialties_say_what_each_lookup_says():
+    """``CatchNotes`` looks through the markets once; a town named by two
+    markets takes the first, as the lookups one by one do."""
+    rows = [
+        {"name": "Inland", "settlement": "C1", "landing_paths": {"t1": {"via": "road"}},
+         "carried_inland": {"t2": ["murex"]}, "unlanded_catch": {"t3": ["coral"]}},
+        {"name": "Seagate", "settlement": "C2",
+         "goods_evidence": {"pearl_oyster": [{"settlement": "t1"}], "cod": [{"settlement": "t4"}]},
+         "landing_paths": {"t1": {"via": "lane"}, "t4": {"via": "lane"}},
+         "carried_inland": {"t2": ["pearl_oyster"]}, "unlanded_catch": {"t3": ["murex"]}},
+        "not a market",
+    ]
+    rows[0]["goods_evidence"] = {"pearl_oyster": [{"settlement": "t1"}]}
+    items = [{"settlement": town, "settlement_name": town.upper(), "good": good}
+             for town in ("t1", "t2", "t3", "t4", "t5", "")
+             for good in ("pearl_oyster", "murex", "coral", "cod", None)]
+    notes = markets.CatchNotes({"markets": rows})
+    link = lambda name: f"[[{name}]]"
+    for item in items:
+        one_by_one = (markets.NOT_TRADED if item["good"] in markets.unlanded_catch({"markets": rows}, item["settlement"])
+                      else None)
+        assert notes.note(item, link) == markets.catch_note({"markets": rows}, item, link)
+        if one_by_one:
+            assert notes.note(item, link) == one_by_one
+    assert notes.note({"settlement": "t1", "good": "pearl_oyster"}, link) == "landed at [[Inland]]"
+    # A market whose record is not a mapping is read the slow way, the same.
+    odd = markets.CatchNotes({"markets": rows + [{"name": "Odd", "landing_paths": ["t9"]}]})
+    assert not odd.indexed
+    assert [odd.note(item) for item in items] == [notes.note(item) for item in items]

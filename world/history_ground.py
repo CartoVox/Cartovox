@@ -152,6 +152,31 @@ def _languages(summary: Mapping[str, Any]) -> Dict[str, str]:
     return {str(k): str(v) for k, v in (names.get("languages") or {}).items() if v}
 
 
+#: The last archives' history fields, by path and file stamp: every lore save
+#: read them again (35 ms at Quick) from an archive it does not change.
+_FIELDS: Dict[str, Tuple[tuple, Dict[str, np.ndarray]]] = {}
+
+
+def _saved_fields(path: str) -> Dict[str, np.ndarray]:
+    """The archive's :data:`HISTORY_FIELDS`, each a copy of its own."""
+    stat = os.stat(path)
+    stamp = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    real = os.path.realpath(path)
+    held = _FIELDS.get(real)
+    if held is None or held[0] != stamp:
+        arrays: Dict[str, np.ndarray] = {}
+        with np.load(path, allow_pickle=False) as data:
+            files = set(data.files)
+            for key in HISTORY_FIELDS:
+                if key in files:
+                    arrays[key] = np.asarray(data[key])
+        _FIELDS.pop(real, None)
+        _FIELDS[real] = held = (stamp, arrays)
+        while len(_FIELDS) > 2:
+            _FIELDS.pop(next(iter(_FIELDS)))
+    return {key: value.copy() for key, value in held[1].items()}
+
+
 def read_world(world_dir: str, *, fingerprint_only=False,
                summary: Optional[Dict[str, Any]] = None,
                lore: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -163,13 +188,7 @@ def read_world(world_dir: str, *, fingerprint_only=False,
     summary or lore (a lore save, world/population.saved_reference) passes
     it rather than have 15 MB of JSON read again.
     """
-    path = os.path.join(world_dir, "world_data.npz")
-    arrays: Dict[str, np.ndarray] = {}
-    with np.load(path, allow_pickle=False) as data:
-        files = set(data.files)
-        for key in HISTORY_FIELDS:
-            if key in files:
-                arrays[key] = np.asarray(data[key])
+    arrays = _saved_fields(os.path.join(world_dir, "world_data.npz"))
     if "land" not in arrays or "realm" not in arrays:
         raise ValueError("This world has no saved realms to run history over; rebuild it once first.")
     if summary is None:

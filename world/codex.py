@@ -79,6 +79,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 10. Save JSON database
     _write_lore(os.path.join(out_dir, "world_lore.json"), lore)
+    from .obsidian_kit import document_written
+    document_written(os.path.join(out_dir, "world_lore.json"), lore)
 
     # 11. Worlds built before the vault was packed on request kept a zipped
     #     second copy beside the folder. It is stale from here on.
@@ -1255,7 +1257,8 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
     # Every market's goods (world/markets.py): reckoned from what the land
     # around it makes and how far the rest must come.
     if markets:
-        from .markets import catch_note, goods_line, supplier, price_line, CURRENCY_LIMITS
+        from .markets import CatchNotes, goods_line, supplier, price_line, CURRENCY_LIMITS
+        catch_notes = CatchNotes({"markets": markets})
         lines.extend(["", "## Markets", "",
                       "> Potential goods (what each market is famous for, then what fewest markets hold, "
                       "with the staples most markets share summarised), suggested specialties and possible outside suppliers. "
@@ -1297,7 +1300,7 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
             for item in market.get("specialties") or []:
                 town = str(item.get("settlement_name") or "")
                 where = f"[[{town}]]" if item.get("settlement") == market.get("settlement") else town
-                catch = catch_note({"markets": markets}, item, lambda name: f"[[{name}]]")
+                catch = catch_notes.note(item, lambda name: f"[[{name}]]")
                 where += f"; {catch}" if catch else ""
                 lines.append(f"  - Suggested: **{item.get('name')}** ({where}) — {item.get('description') or ''}".rstrip(" —"))
 

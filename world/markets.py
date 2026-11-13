@@ -2208,16 +2208,54 @@ def catch_note(lore: Mapping[str, Any], item: Mapping[str, Any], link: Callable[
     name, not linked, as the codex names towns), or ``NOT_TRADED``
     (``unlanded_catch``); "" for any other specialty, which its own market
     holds. ``link`` wraps the market's name."""
-    town, good = str(item.get("settlement") or ""), item.get("good")
-    if good in unlanded_catch(lore, town):
-        return NOT_TRADED
-    if good in carried_inland(lore, town):
-        return carried_note(str(item.get("settlement_name") or town))
-    landing = landing_of(lore, town)
-    if landing and any(isinstance(row, Mapping) and row.get("settlement") == town
-                       for row in (landing[0].get("goods_evidence") or {}).get(good) or []):
-        return f"landed at {link(str(landing[0].get('name')))}"
-    return ""
+    return CatchNotes(lore).note(item, link)
+
+
+class CatchNotes:
+    """:func:`catch_note` for many specialties of one lore's markets: each
+    market is looked through once, not once a specialty (the Compendium's
+    trade page asked of every market for each of 470 specialties)."""
+
+    def __init__(self, lore: Mapping[str, Any]):
+        self.lore = lore
+        self.unlanded: Dict[str, Any] = {}
+        self.carried: Dict[str, Any] = {}
+        self.landing: Dict[str, Any] = {}
+        # A town takes the first market that names it, as each lookup does.
+        self.indexed = True
+        for row in lore.get("markets") or []:
+            if not isinstance(row, Mapping):
+                continue
+            for field, index in (("unlanded_catch", self.unlanded), ("carried_inland", self.carried),
+                                 ("landing_paths", self.landing)):
+                held = row.get(field) or {}
+                if not isinstance(held, Mapping):
+                    self.indexed = False
+                    continue
+                for town in held:
+                    index.setdefault(town, row)
+
+    def note(self, item: Mapping[str, Any], link: Callable[[str], str] = str) -> str:
+        lore = self.lore
+        town, good = str(item.get("settlement") or ""), item.get("good")
+        if self.indexed:
+            row = self.unlanded.get(town)
+            unlanded = list(row["unlanded_catch"][town] or []) if row is not None else []
+            row = self.carried.get(town)
+            carried = list(row["carried_inland"][town] or []) if row is not None else []
+            row = self.landing.get(town)
+            landing = (row, row["landing_paths"][town]) if row is not None else None
+        else:
+            unlanded, carried = unlanded_catch(lore, town), carried_inland(lore, town)
+            landing = landing_of(lore, town)
+        if good in unlanded:
+            return NOT_TRADED
+        if good in carried:
+            return carried_note(str(item.get("settlement_name") or town))
+        if landing and any(isinstance(row, Mapping) and row.get("settlement") == town
+                           for row in (landing[0].get("goods_evidence") or {}).get(good) or []):
+            return f"landed at {link(str(landing[0].get('name')))}"
+        return ""
 
 
 def specialty_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[str, Any]]:

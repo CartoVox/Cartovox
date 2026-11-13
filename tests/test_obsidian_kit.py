@@ -164,3 +164,94 @@ def test_the_vault_zip_carries_the_kit(world):
     assert "Compendium/_generated/World map.md" in names
     assert "Compendium/_generated/Bestiary/Fen hound.md" in names
     assert sum(name.startswith("Compendium/_generated/Calendars/") for name in names) == 2
+
+
+def _lore(world):
+    (world / "world_lore.json").write_text(json.dumps({
+        "world_name": "Testmark",
+        "cultures": [{"id": "culture_1", "name": "The Celen"}, {"id": "culture_2", "name": "The Orenen"}],
+        "realms": [{"id": "realm_1", "name": "Celenmark", "culture_name": "The Celen",
+                    "description": "An old hold."}],
+        "religions": [{"id": "faith_1", "name": "The Celenmark Rite", "sacred_site": "Celebion"}]}))
+
+
+def test_the_kit_reads_only_what_its_key_holds(world, monkeypatch):
+    """Every file a drawing reads is a stamp in the kit's key, and every part
+    of the summary and lore it reads is in ``summary_part``/``lore_part``:
+    else a lore save would be handed a stale drawing."""
+    from world import manifest
+    _lore(world)
+    read_files, read_keys = set(), set()
+
+    class Recorded(dict):
+        def __init__(self, data, prefix):
+            super().__init__(data)
+            self.prefix = prefix
+
+        def _note(self, key, value):
+            path = f"{self.prefix}/{key}"
+            read_keys.add(path)
+            return Recorded(value, path) if isinstance(value, dict) and path.count("/") < 2 else value
+
+        def __getitem__(self, key):
+            return self._note(key, dict.__getitem__(self, key))
+
+        def get(self, key, default=None):
+            return self._note(key, dict.__getitem__(self, key)) if key in self else default
+
+    real_load = manifest.load_json
+
+    def load(path):
+        name = os.path.basename(str(path))
+        read_files.add(name)
+        value = real_load(path)
+        return Recorded(value, name) if name in ("world_summary.json", "world_lore.json") else value
+    monkeypatch.setattr(manifest, "load_json", load)
+    real_np_load = np.load
+    monkeypatch.setattr(np, "load", lambda path, *a, **k: read_files.add(os.path.basename(str(path)))
+                        or real_np_load(path, *a, **k))
+    files = kit._draw_kit(str(world), str(world / "codex" / "_generated"))
+    assert any(name.startswith(kit.CALENDAR_DIR) for name in files)
+    assert read_files <= set(kit.KIT_INPUTS) | {"world_summary.json", "world_lore.json"}, read_files
+    # Whole parts, and the summary's names by kind (each kind's rows whole).
+    whole = {f"world_summary.json/{key}" for key in kit.summary_part({}) if key != "names"}
+    whole |= {f"world_lore.json/{key}" for key in kit.lore_part({})}
+    names = {f"world_summary.json/names/{key}" for key in kit.SUMMARY_NAMES}
+    for path in read_keys:
+        assert ("/".join(path.split("/")[:2]) in whole or "/".join(path.split("/")[:3]) in names
+                or path == "world_summary.json/names"), path
+
+
+def test_a_lore_save_that_changes_nothing_the_kit_reads_keeps_its_drawing(world, monkeypatch):
+    _lore(world)
+    generated = str(world / "codex" / "_generated")
+    summary_path, lore_path = world / "world_summary.json", world / "world_lore.json"
+    summary, lore = json.loads(summary_path.read_text()), json.loads(lore_path.read_text())
+    drawn = []
+    real = kit._draw_kit
+    monkeypatch.setattr(kit, "_draw_kit", lambda *a: drawn.append(1) or real(*a))
+    kit._DRAWN.clear()
+
+    def saved(new_summary, new_lore):
+        summary_path.write_text(json.dumps(new_summary))
+        lore_path.write_text(json.dumps(new_lore))
+        kit.document_written(str(summary_path), new_summary)
+        kit.document_written(str(lore_path), new_lore)
+    saved(summary, lore)
+    first = kit.kit_files(str(world), generated)
+    assert kit.kit_files(str(world), generated) == first and len(drawn) == 1
+    # A new description and a summary carrying its lore: the same drawing.
+    lore["realms"][0]["description"] = "A hold rebuilt."
+    saved({**summary, "lore": lore}, lore)
+    assert kit.kit_files(str(world), generated) == first and len(drawn) == 1
+    # A people renamed is drawn again, as is any file the kit reads.
+    saved({**summary, "names": {**summary["names"], "cultures": {"C1": "The Celmen", "C2": "The Orenen"}}}, lore)
+    assert kit.kit_files(str(world), generated) != first and len(drawn) == 2
+    (world / "calendars.json").write_text(json.dumps({"schema_version": 1, "calendars": []}))
+    kit.kit_files(str(world), generated)
+    assert len(drawn) == 3
+    # A summary written by anyone else is not known without reading it.
+    summary_path.write_text(json.dumps(summary))
+    kit.kit_files(str(world), generated)
+    kit.kit_files(str(world), generated)
+    assert len(drawn) == 5

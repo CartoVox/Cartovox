@@ -488,8 +488,14 @@ def atomic_write_json_if_changed(path: str, data: Any) -> bool:
         text = json.dumps(data, **options) + "\n"
     except ValueError:
         text = json.dumps(json_safe(data), **options) + "\n"
+    real = os.path.realpath(path)
+    held = _LAST_WRITTEN.get(real)
+    if held is not None and held[1] == text and held[0] == _text_stamp(real):
+        # What this function last wrote there, and the file is as it left it.
+        return False
     try:
         if read_text(path) == text:
+            _remember_written(real, text)
             return False
     except (OSError, UnicodeDecodeError):
         pass
@@ -509,7 +515,33 @@ def atomic_write_json_if_changed(path: str, data: Any) -> bool:
         except OSError:
             pass
         raise
+    _remember_written(real, text)
     return True
+
+
+#: The text :func:`atomic_write_json_if_changed` last wrote or found in a
+#: large file, by path: (file stamp, text). A lore save writes the world's
+#: summary two or three times, most often as it already stands; comparing
+#: against this spares reading 10 MB back each time.
+_LAST_WRITTEN: Dict[str, tuple] = {}
+LAST_WRITTEN_MIN_CHARS = 1 << 20
+
+
+def _text_stamp(path: str) -> tuple:
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return ("missing",)
+    return stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
+
+
+def _remember_written(real: str, text: str) -> None:
+    _LAST_WRITTEN.pop(real, None)
+    if len(text) < LAST_WRITTEN_MIN_CHARS:
+        return
+    _LAST_WRITTEN[real] = (_text_stamp(real), text)
+    while len(_LAST_WRITTEN) > 2:
+        _LAST_WRITTEN.pop(next(iter(_LAST_WRITTEN)))
 
 
 #: Characters decoded per read by :func:`read_text`. Decoding a file of

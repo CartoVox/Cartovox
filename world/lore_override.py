@@ -1322,8 +1322,11 @@ def _write_summary(world_dir: str, summary: Dict[str, Any]) -> None:
     """Write the world summary if it changed, and tell the ground reading
     what it now holds, so the next save's markets need not parse it."""
     from .goods import summary_written
-    atomic_write_json_if_changed(os.path.join(world_dir, "world_summary.json"), summary)
+    from .obsidian_kit import document_written
+    path = os.path.join(world_dir, "world_summary.json")
+    atomic_write_json_if_changed(path, summary)
     summary_written(world_dir, summary)
+    document_written(path, summary)
 
 
 def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans: bool = False,
@@ -1470,6 +1473,8 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # Written only when they changed: a save that changed nothing leaves the
     # files, and every reader keyed by their stamps, as they were.
     atomic_write_json_if_changed(lore_path, lore)
+    from .obsidian_kit import document_written
+    document_written(lore_path, lore)
     summary["lore"] = lore
     summary["names"] = names
     from . import heraldry
@@ -1488,6 +1493,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             _planet_radius_km(world_dir), world_dir=world_dir)
         apply_markets(lore, ov.get("markets"), names)
         atomic_write_json_if_changed(lore_path, lore)
+        document_written(lore_path, lore)
         _write_summary(world_dir, summary)
 
     # A city plan carries its city's, realm's and people's names in ink. When

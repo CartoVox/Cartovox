@@ -149,3 +149,28 @@ def test_a_rain_change_cannot_resume_an_old_checkpoint_or_accept_its_run(world):
     run = json.loads(Path(world, lh.RUN_FILE).read_text())
     assert run["resumed_from"] is None and run["fingerprint_version"] == FINGERPRINT_VERSION
     assert lh.history_status(world)["stale"] == []
+
+
+def test_the_archive_fields_are_read_once_while_unchanged_and_handed_out_as_copies(world, monkeypatch):
+    """A lore save reads the history fields of an archive it does not change:
+    they are kept by its file stamp, each reader given arrays of its own."""
+    import world.history_ground as ground
+    ground._FIELDS.clear()
+    opened = []
+    real = np.load
+    import sys
+
+    def load(*args, **kwargs):
+        if sys._getframe(1).f_code.co_name == "_saved_fields":
+            opened.append(args[0])
+        return real(*args, **kwargs)
+    monkeypatch.setattr(ground.np, "load", load)
+    first = read_world(str(world))["arrays"]
+    first["land"][...] = False
+    again = read_world(str(world))["arrays"]
+    assert len(opened) == 1 and again["land"].any()
+    archive = Path(world) / "world_data.npz"
+    stamp = os.stat(archive).st_mtime_ns
+    os.utime(archive, ns=(stamp + 10_000_000, stamp + 10_000_000))
+    read_world(str(world))
+    assert len(opened) == 2

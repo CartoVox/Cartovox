@@ -136,3 +136,27 @@ def test_the_lore_map_text_writer_uses_a_name_of_its_own_and_retries(tmp_path, m
     assert len(calls) == 3
     assert (tmp_path / "world_map.svg.tmp").read_text(encoding="utf-8") == "another writer's half"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["world_map.svg", "world_map.svg.tmp"]
+
+
+def test_a_large_document_saved_unchanged_is_not_read_back(tmp_path, monkeypatch):
+    """atomic_write_json_if_changed remembers what it last wrote in a large
+    file; a save of the same text is told apart without reading 10 MB back,
+    and a file another writer changed since is still compared and written."""
+    from world import manifest
+    path = tmp_path / "world_summary.json"
+    data = {"names": {f"t{i}": "x" * 60 for i in range(20000)}}
+    assert manifest.atomic_write_json_if_changed(str(path), data)
+    assert len(path.read_text()) >= manifest.LAST_WRITTEN_MIN_CHARS
+    reads = []
+    real = manifest.read_text
+    monkeypatch.setattr(manifest, "read_text", lambda p, *a: reads.append(p) or real(p, *a))
+    assert not manifest.atomic_write_json_if_changed(str(path), data)
+    assert reads == []
+    # Written by another hand since: the file is read and found changed.
+    other = {"names": {f"t{i}": "y" * 60 for i in range(20000)}}
+    atomic_write_json(str(path), other)
+    assert manifest.atomic_write_json_if_changed(str(path), data)
+    assert len(reads) == 1 and json.loads(path.read_text()) == data
+    # A changed document is written as before.
+    assert manifest.atomic_write_json_if_changed(str(path), other)
+    assert json.loads(path.read_text()) == other

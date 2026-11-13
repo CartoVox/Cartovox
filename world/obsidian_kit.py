@@ -77,27 +77,119 @@ def map_page(world_name: str, radius_km: float) -> str:
     return "\n".join(lines)
 
 
+#: Every file the kit is drawn from beside the world's summary and lore, and
+#: the parts of those two it reads (``summary_part``, ``lore_part``):
+#: ``tests/test_obsidian_kit.py`` records what a drawing reads and holds it
+#: to these.
+KIT_INPUTS = ("world_data.npz", "world_config.json", "world_brief.json", "calendars.json",
+              "historical_map.json", "lexicon.json", "orbital_forcing.json", "bestiary.json")
+SUMMARY_NAMES = ("cities", "cultures", "languages", "realms", "world")
+
+
+def summary_part(summary: Any) -> Dict[str, Any]:
+    """What the kit reads of a world summary."""
+    summary = summary if isinstance(summary, dict) else {}
+    names = summary.get("names") if isinstance(summary.get("names"), dict) else {}
+    return {"names": {key: names.get(key) for key in SUMMARY_NAMES},
+            **{key: summary.get(key) for key in ("cradles", "planet", "tides")}}
+
+
+def lore_part(lore: Any) -> Dict[str, Any]:
+    """What the kit reads of a world's lore: its realms' names and peoples,
+    its faiths and its cultures' names."""
+    lore = lore if isinstance(lore, dict) else {}
+
+    def rows(key, fields):
+        return [[row.get(field) for field in fields] if isinstance(row, dict) else None
+                for row in lore.get(key) or []]
+    return {"realms": rows("realms", ("name", "culture_name")),
+            "religions": rows("religions", ("id", "name", "sacred_site")),
+            "cultures": rows("cultures", ("id", "name"))}
+
+
+def _part_digest(part: Any) -> str:
+    text = json.dumps(part, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.blake2b(text.encode("utf-8"), digest_size=16).hexdigest()
+
+
+#: The part digest of a summary or lore file a writer just wrote, by path:
+#: (file stamp, digest). A lore save writes both again, and the kit reads
+#: little of them; this spares it parsing them (``document_written``).
+_WRITTEN: Dict[str, tuple] = {}
+#: The kit as last drawn, by world: (inputs key, files).
+_DRAWN: Dict[str, tuple] = {}
+
+
+def document_written(path: str, data: Any) -> None:
+    """Say that ``path`` (a world's summary or lore) was just written from
+    ``data``, or holds exactly it, so the kit's next drawing knows what it
+    would read there without parsing it. Call it only straight after."""
+    from .freshness import stat_stamp
+    name = os.path.basename(path)
+    if name not in ("world_summary.json", "world_lore.json"):
+        return
+    part = summary_part(data) if name == "world_summary.json" else lore_part(data)
+    real = os.path.realpath(path)
+    _WRITTEN.pop(real, None)
+    _WRITTEN[real] = (stat_stamp(real), _part_digest(json.loads(json.dumps(part, default=str))))
+    while len(_WRITTEN) > 8:
+        _WRITTEN.pop(next(iter(_WRITTEN)))
+
+
+def _inputs_key(world_dir: str, generated_dir: str):
+    """What the kit is drawn from, or None when a part of the summary or the
+    lore is not known without parsing it."""
+    from .freshness import stat_stamp
+    key = [os.path.isfile(os.path.join(generated_dir, *RELIEF.split("/")))]
+    key += [stat_stamp(os.path.join(world_dir, name)) for name in KIT_INPUTS]
+    for name in ("world_summary.json", "world_lore.json"):
+        real = os.path.realpath(os.path.join(world_dir, name))
+        held = _WRITTEN.get(real)
+        if held is None or held[0] != stat_stamp(real):
+            return None
+        key.append(held[1])
+    return tuple(key)
+
+
 def kit_files(world_dir: str, generated_dir: str) -> Dict[str, bytes]:
     """The kit's files (path inside ``_generated`` to bytes), from what the
-    world holds now. A part the world cannot give is left out."""
-    from .manifest import read_json
+    world holds now. A part the world cannot give is left out.
+
+    Drawn again only when what it is drawn from changed (``_inputs_key``):
+    a lore save that changed none of it is handed the last drawing."""
+    world = os.path.realpath(world_dir)
+    key = _inputs_key(world_dir, generated_dir)
+    held = _DRAWN.get(world)
+    if key is not None and held is not None and held[0] == key:
+        return dict(held[1])
+    files = _draw_kit(world_dir, generated_dir)
+    if key is not None:
+        _DRAWN.pop(world, None)
+        _DRAWN[world] = (key, dict(files))
+        while len(_DRAWN) > 4:
+            _DRAWN.pop(next(iter(_DRAWN)))
+    return files
+
+
+def _draw_kit(world_dir: str, generated_dir: str) -> Dict[str, bytes]:
+    from .manifest import read_json, shared_reads
     files: Dict[str, bytes] = {}
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    world_name = str((summary.get("names") or {}).get("world") or "")
-    if os.path.isfile(os.path.join(generated_dir, *RELIEF.split("/"))):
-        radius = float((summary.get("planet") or {}).get("radius_km") or 6371.0)
-        files[MAP_PAGE] = map_page(world_name, radius).encode("utf-8")
-    try:
-        from .calendar_designer import list_calendars, world_calendar
-        from .calendar_export import fantasy_calendar
-        from .manifest import shared_reads
-        world_cal = world_calendar(world_dir)
-        # Each culture's calendar reads the summary, the lore and the
-        # Chronicle again (a second of a lore save at Quick): parse them once.
-        with shared_reads():
+    # Each culture's calendar reads the summary, the lore and the Chronicle
+    # again (a second of a lore save at Quick): they, and the summary read
+    # here, are parsed once.
+    with shared_reads():
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        world_name = str((summary.get("names") or {}).get("world") or "")
+        if os.path.isfile(os.path.join(generated_dir, *RELIEF.split("/"))):
+            radius = float((summary.get("planet") or {}).get("radius_km") or 6371.0)
+            files[MAP_PAGE] = map_page(world_name, radius).encode("utf-8")
+        try:
+            from .calendar_designer import list_calendars, world_calendar
+            world_cal = world_calendar(world_dir)
             designs = list_calendars(world_dir)["calendars"] if world_cal else []
-    except (OSError, LookupError, ValueError, TypeError):
-        world_cal, designs = None, []
+        except (OSError, LookupError, ValueError, TypeError):
+            world_cal, designs = None, []
+    from .calendar_export import fantasy_calendar
     for design in designs:
         name = _safe(design.get("name"), str(design.get("id") or "Calendar"))
         body = json.dumps(fantasy_calendar(design, world_cal, world_name), ensure_ascii=False, indent=2)
