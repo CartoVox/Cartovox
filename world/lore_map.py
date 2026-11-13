@@ -435,14 +435,19 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                          lore={"canon_status": "author_canon"}))
     # Held passes are saved by their cell, not by latitude and longitude, so
     # read through _point alone the overlay showed none of them.
-    from .held_passes import pass_position
+    # Each named for its range or the town its road leads to
+    # (world/held_passes.pass_names), not numbered.
+    from .held_passes import pass_names, pass_position
     config = _json(os.path.join(world_dir, "world_config.json"), {})
     shape = ((int(config.get("height") or 0), int(config.get("width") or 0))
              if isinstance(config, Mapping) else (0, 0))
-    for index, item in enumerate(_summary_rows(summary, "passes"), 1):
+    named_passes = pass_names(summary, shape)
+    for index, item in enumerate(summary.get("passes") or [], 1):
+        if not isinstance(item, Mapping):
+            continue
         point = _point(item) or (pass_position(item, shape) if all(shape) else None)
         if point:
-            name = str(item.get("name") or f"Pass {index}")
+            name = named_passes[index - 1] or f"Pass {index}"
             add(_feature(item.get("id") or f"pass_{index}", name, "passes",
                          *point, source="world_summary", properties=item,
                          lore=lore_index.get(name.lower())))

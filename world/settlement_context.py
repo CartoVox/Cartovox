@@ -103,10 +103,14 @@ def _places(folder):
     features = _json(folder, 'world_features.geojson', {})
     summary, rows = _records(folder, features)
     forts = []
+    from .held_passes import pass_names
+    config = _json(folder, 'world_config.json', {})
+    named_passes = pass_names(summary, (int(config.get('height') or 0), int(config.get('width') or 0))
+                              if isinstance(config, dict) else (0, 0))
     for index, item in enumerate(summary.get('passes') or [], 1):
         if not isinstance(item, dict) or _number(item.get('row')) is None or _number(item.get('col')) is None:
             continue
-        name = str(item.get('name') or f'Pass {index}')
+        name = named_passes[index - 1] or f'Pass {index}'
         forts.append({**item, 'id': f'f{index}', 'name': name, 'tier': 'Fort', 'source_group': 'passes'})
     town_words = ('capital', 'city', 'town', 'village', 'settlement', 'regional centre')
     for feature in (features.get('features') or []):

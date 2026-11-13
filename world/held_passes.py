@@ -72,6 +72,84 @@ def pass_position(row: Mapping[str, Any], shape: tuple[int, int]
             -180.0 + ((c % width) + 0.5) * 360.0 / width)
 
 
+#: The SETTLEMENT_GROUPS' id letters (world/lore_map.py): a road's ends are
+#: these ids.
+_TOWN_GROUPS = (("cradles", "C"), ("secondary_centres", "s"), ("towns", "t"))
+
+
+def pass_names(summary: Mapping[str, Any], shape: tuple[int, int] = (0, 0)
+               ) -> list[Optional[str]]:
+    """Each saved pass's name, in the summary's order, from the world's own
+    names: a pass is named for the range it crosses (the range's stem, as
+    "Pakihuira Pass"); the other passes over a range already named, and a
+    pass over no named range, for the nearest town at an end of the roads
+    over it ("Wakapara Pass", "Pass of Ururoa's Ford"). None where neither
+    has a name: the reader numbers it then. A pass the summary names keeps
+    its name.
+    ``shape`` is the world's grid (rows, columns), where a pass's cell is.
+
+    Passes were never named, so every map lettered them "Pass 1", "Pass 2"
+    by their place in the list, which read as placeholders on the map."""
+    rows = [row if isinstance(row, Mapping) else {} for row in summary.get("passes") or []]
+    names = summary.get("names") if isinstance(summary.get("names"), Mapping) else {}
+    stems = ((names.get("etymology") or {}).get("ranges") or {}) if isinstance(names, Mapping) else {}
+    ranges = names.get("ranges") or {}
+    cities = names.get("cities") or {}
+    towns = {}
+    for group, prefix in _TOWN_GROUPS:
+        for index, town in enumerate(summary.get(group) or [], 1):
+            if isinstance(town, Mapping) and town.get("lat") is not None and town.get("lon") is not None:
+                towns[f"{prefix}{index}"] = (float(town["lat"]), float(town["lon"]))
+    taken: set = set()
+    out: list[Optional[str]] = []
+    for row in rows:
+        if row.get("name"):
+            out.append(str(row["name"]))
+            taken.add(str(row["name"]))
+            continue
+        name = None
+        rid = row.get("range")
+        stem = (stems.get(rid) or {}).get("stem") if isinstance(stems.get(rid), Mapping) else None
+        stem = stem or (ranges.get(rid) if isinstance(ranges.get(rid), str)
+                        and " " not in str(ranges.get(rid)) else None)
+        if stem and f"{stem} Pass" not in taken:
+            name = f"{stem} Pass"
+        else:
+            name = _town_pass(row, towns, cities, taken, shape)
+        if name:
+            taken.add(name)
+        out.append(name)
+    return out
+
+
+def _town_pass(row: Mapping[str, Any], towns, cities, taken, shape) -> Optional[str]:
+    """A pass named for the nearest named town at an end of its roads."""
+    ends = []
+    for road in row.get("roads") or []:
+        if isinstance(road, Mapping):
+            ends.extend(str(end) for end in road.get("ends") or [])
+    at = pass_position(row, shape) if all(shape) else None
+    best = None
+    for end in dict.fromkeys(ends):
+        name = cities.get(end)
+        if not isinstance(name, str) or not name or {f"{name} Pass", f"Pass of {name}"} & taken:
+            continue
+        place = towns.get(end)
+        if at is not None and place is not None:
+            p0, p1 = math.radians(at[0]), math.radians(place[0])
+            cos_d = (math.sin(p0) * math.sin(p1)
+                     + math.cos(p0) * math.cos(p1) * math.cos(math.radians(place[1] - at[1])))
+            distance = math.acos(min(1.0, max(-1.0, cos_d)))
+        else:
+            distance = float(len(ends))
+        if best is None or distance < best[0]:
+            best = (distance, name)
+    if best is None:
+        return None
+    # "Wakapara Pass", but "Pass of Ururoa's Ford".
+    return f"Pass of {best[1]}" if " " in best[1] else f"{best[1]} Pass"
+
+
 def range_passes(passes: Iterable[Any], range_id: str, shape: tuple[int, int]
                  ) -> list[tuple[Mapping[str, Any], float, float]]:
     """The saved passes attributed to one range: ``(pass, latitude, longitude)``."""

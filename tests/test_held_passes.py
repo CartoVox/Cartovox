@@ -354,3 +354,33 @@ def test_the_lore_overlay_places_held_passes_saved_by_their_cell(tmp_path):
     passes = [row for row in build_lore_overlay(str(tmp_path))["features"]
               if row["category"] == "passes"]
     assert [(row["lat"], row["lon"]) for row in passes] == [(41.25, -101.25)]
+
+
+def test_a_pass_is_named_for_its_range_or_the_town_its_road_leads_to(tmp_path):
+    """The owner's disc lettered "Pass 3" over its own name: passes were never
+    named, so every map numbered them. A pass is named for the range it
+    crosses; another over the same range, or one over no named range, for
+    the nearest named town at an end of its roads; a summary's own name
+    stands. The lore overlay reads the same rule."""
+    import json
+    from world.held_passes import pass_names
+    from world.lore_map import build_lore_overlay
+    summary = {
+        "passes": [{"row": 6, "col": 10, "range": "M1", "roads": [{"ends": ["C1", "C2"]}]},
+                   {"row": 7, "col": 30, "range": "M1", "roads": [{"ends": ["C1", "C2"]}]},
+                   {"row": 7, "col": 31, "range": None, "roads": [{"ends": ["C1", "C2"]}]},
+                   {"row": 9, "col": 4, "range": None, "roads": []},
+                   {"row": 9, "col": 5, "range": "M2", "name": "The Gate"}],
+        "cradles": [{"lat": 41.0, "lon": -100.0}, {"lat": 33.0, "lon": 75.0}],
+        "names": {"ranges": {"M1": "The Teeth of Kalun", "M2": "Arvo"},
+                  "etymology": {"ranges": {"M1": {"stem": "Kalun"}}},
+                  "cities": {"C1": "Wakapara", "C2": "Ururoa's Ford"}}}
+    names = pass_names(summary, (24, 48))
+    assert names == ["Kalun Pass", "Pass of Ururoa's Ford", "Wakapara Pass", None, "The Gate"]
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    (tmp_path / "world_config.json").write_text(json.dumps({"width": 48, "height": 24}))
+    (tmp_path / "world_lore.json").write_text("{}")
+    lettered = [row["name"] for row in build_lore_overlay(str(tmp_path))["features"]
+                if row["category"] == "passes"]
+    assert sorted(lettered) == sorted(["Kalun Pass", "Pass of Ururoa's Ford", "Wakapara Pass", "Pass 4",
+                                      "The Gate"])

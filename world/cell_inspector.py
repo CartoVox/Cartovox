@@ -703,6 +703,8 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
                 "here": inside,
             }))
 
+    from .held_passes import pass_names
+    named_passes = pass_names(summary, shape)
     for index, row in enumerate(summary.get("passes") or [], 1):
         if not isinstance(row, Mapping):
             continue
@@ -713,7 +715,7 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
         height_m = row.get("elev_m")
         found.append((km, {
             "id": f"settlement:pass:{index}", "domain": "settlement", "type": "pass",
-            "name": str(row.get("name")) if row.get("name") else Text("Pass {number}", number=index),
+            "name": named_passes[index - 1] or Text("Pass {number}", number=index),
             "detail": _detail(Text("Held pass"),
                               f"{float(height_m):,.0f} m" if height_m is not None else None,
                               crossing_text(row, brief=True) if crossing(row) else None,
