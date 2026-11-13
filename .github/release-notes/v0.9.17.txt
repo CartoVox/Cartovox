@@ -805,7 +805,7 @@ This note grows as the work lands.
   last line just above the button. Opening the world from that window also
   puts away the build notice at the foot of the screen, so a second "Open
   the map" no longer sits over the map.
-- The welcome's first page shows the example world, Bjornowold, as the World
+- The welcome's first page shows the example world, Mearhoheim, as the World
   map draws it today, with smooth edges between deserts, grassland and
   forest, shaded ground, traced coastlines and rivers, sharp on Retina
   screens, so the places you click there are the ones you get when you build
@@ -4431,9 +4431,9 @@ This note grows as the work lands.
   monsoon swing, population growth).
 - The welcome tour's pictures of Create show the current Describe and Build
   steps, with build times where they used to say "Not measured", its last
-  panel shows Bjornowold, the example world it offers to build, instead of a
+  panel shows Mearhoheim, the example world it offers to build, instead of a
   plate from another world, and the README's screenshots show the current
-  app. The "first hour" walk-through follows Bjornowold as you will see it:
+  app. The "first hour" walk-through follows Mearhoheim as you will see it:
   every place, coordinate and number in its nine steps is the one the app
   shows. The welcome's dry-place example no longer names the biome twice
   ("Cold desert · Cold desert"), and the shortlist page talks about

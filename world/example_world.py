@@ -83,7 +83,7 @@ COST: Dict[str, Any] = {
 #: (epoch 61) and "Beinnorn" until Delta V16, each time long after the
 #: generator had changed what the seed is called; tools/build_tour_why.py
 #: checks it against the world it bakes the welcome's first panel from.
-NAME = "Bjornowold"
+NAME = "Mearhoheim"
 
 
 def _is_example(world_dir: str) -> bool:
