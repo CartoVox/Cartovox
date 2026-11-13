@@ -357,8 +357,11 @@ PRESETS = {
             "craton_max_latitude_deg": 84.0,
             "max_seasonal_swing_c": 62.0,
             "heat_transport_passes": 10,
-            "equator_sst_c": 24.0,
-            "polar_sst_c": 2.0,
+            # The sea temperatures are the default's: a tilt this far reads
+            # its sunlight on the default tilt's scale (world/climate.py
+            # CALIBRATED_TILT_DEG), which already warms the poles and cools
+            # the equator, so narrowing them as well would only tame the
+            # seasons this world is for.
             "target_land_fraction": 0.31,
             "snowmelt_factor_mm_c_day": 4.1,
             "glacial_max_cooling_c": 5.0,

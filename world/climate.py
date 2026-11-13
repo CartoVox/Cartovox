@@ -41,6 +41,12 @@ from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     seasonal_response, stellar_flux_wm2)
 from .sphere import Grid, smoothstep
 
+#: The tilt ``equator_sst_c`` and ``polar_sst_c`` were calibrated at, the
+#: default world's: they are the ends of its year's sunlight, and a world
+#: tilted further reads its warmth on that one scale
+#: (``Climate._precompute_annual``).
+CALIBRATED_TILT_DEG = 24.5
+
 RHO_AIR = 1.22
 RHO_SW = 1027.0
 CD = 1.5e-3
@@ -1028,7 +1034,7 @@ class Climate:
         heat transport that keeps real poles far warmer than radiative
         equilibrium. The exponent sets how flat the mid-latitudes come out.
         """
-        qn = np.clip(q / max(self._insol_ref, 1e-9), 0.0, 2.5)
+        qn = np.clip(q / max(self._shape_sun, 1e-9), 0.0, 2.5)
         return self.g.smooth(qn ** self.cfg.temp_profile_exponent,
                              passes=self.cfg.heat_transport_passes, weight=0.55)
 
@@ -1036,6 +1042,24 @@ class Climate:
         cfg = self.cfg
         f = (shape - self._shape_lo) / max(self._shape_hi - self._shape_lo, 1e-9)
         return cfg.polar_sst_c + (cfg.equator_sst_c - cfg.polar_sst_c) * f
+
+    def _calibrated_annual_sunlight(self, phases, weights, own):
+        """The year's sunlight the temperature scale reads its ends from.
+
+        For a tilt past ``CALIBRATED_TILT_DEG``, the sunlight at that tilt on
+        this planet's own orbit, star and ground. ``own`` itself for a tilt up
+        to it, whose equator and pole temperatures stay its ends as they
+        always were, and for a star that stands still, which has no tilt to
+        read.
+        """
+        tilt = effective_obliquity(self.orbit.obliquity_deg)
+        if self.cfg.illumination_mode == "fixed" or tilt <= CALIBRATED_TILT_DEG:
+            return own
+        from .orbit import solar_declination
+        stack = np.stack([
+            self.insolation(solar_declination(CALIBRATED_TILT_DEG, p), p)
+            for p in phases])
+        return np.tensordot(weights, stack, axes=(0, 0))
 
     def _precompute_annual(self):
         """
@@ -1062,9 +1086,20 @@ class Climate:
         # the surface integrates the energy it receives, so a high-tilt pole
         # collecting more total sunlight than the equator really is the warm end
         # of that planet.
-        shape = self._shape(q_ann)
-        self._shape_lo = float(shape.min())
-        self._shape_hi = float(shape.max())
+        # The equator and pole temperatures are this sunlight's ends at the
+        # tilt they were calibrated at (``CALIBRATED_TILT_DEG``), so a world
+        # tilted further reads its own sunlight on that one scale: its sun
+        # shared out more evenly warms its poles and cools its equator.
+        # Stretched onto each tilt's own ends instead, a 45-degree world's 18%
+        # fall in sunlight from equator to pole was as steep as the default's
+        # 56%, and past 54 degrees the wide equator took the polar temperature
+        # and froze the planet.
+        reference = self._calibrated_annual_sunlight(phases, orbital_weights, q_ann)
+        self._shape_sun = float(reference.max())
+        reference_shape = self._shape(reference)
+        self._shape_lo = float(reference_shape.min())
+        self._shape_hi = float(reference_shape.max())
+        shape = reference_shape if reference is q_ann else self._shape(q_ann)
         base = self._to_temp(shape)
 
         # The profile above intentionally calibrates its *shape* to the
