@@ -77,6 +77,14 @@ since Delta V16.
 - When Overwrite is the only reason an edit rebuilds the whole world rather
   than the area around it, the rebuild review now says so, so you can untick
   it and rebuild only the area around the edit.
+- Move island now picks up a long landmass that stretches across every
+  longitude without closing into a ring round the world, such as a continent
+  whose two ends lie apart across the date line. It moves and turns like any
+  other island; before, it was refused as unable to be moved as one piece.
+- When a continent, region or disc map is brought up to date after an edit,
+  it now updates on screen piece by piece as each part is finished, instead
+  of keeping the old picture until the whole update is done and then
+  changing all at once.
 
 ## Render Studio
 
@@ -101,3 +109,8 @@ since Delta V16.
   disc the edit reaches, instead of in all four quarters every time. The disc
   map comes out the same; the update does a quarter of that work, a few
   seconds sooner on a fast computer and more on one with few cores.
+- Editing the World map a few hundred kilometres from a small region map no
+  longer rebuilds the whole region when the region's own ground does not
+  change: its finer detail is kept, so the update takes a moment rather than
+  rebuilding every piece. An edit right beside the region still rebuilds it,
+  because the region's ground really does change.
