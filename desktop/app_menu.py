@@ -21,6 +21,16 @@ of the dark window is chrome the command palette already covers.
 
 Nothing here may block the UI thread: a menu item runs on it, so anything
 that waits on the window (evaluate_js, a dialog) goes to its own thread.
+
+On Windows the reverse holds too: nothing off the UI thread may touch the
+WebView2 control, not even to read a property. Python.NET keeps the
+interpreter lock through a property read, and WebView2 answers a read
+from another thread by calling into the UI thread first; the UI thread,
+in a page event of its own, waits for that lock. Both waited forever, and
+Delta V16 froze at launch on testers' Windows machines (Windows marked
+the window "Not responding") as the page asked for its remembered zoom.
+Every control access is posted to the UI thread with ``BeginInvoke``,
+which never waits for it.
 """
 
 from __future__ import annotations
@@ -320,18 +330,18 @@ def set_page_zoom(window, zoom: float, platform: Optional[str] = None) -> bool:
                 AppHelper.callAfter(view.webview.setPageZoom_, zoom)
             return True
         if platform == "win32":
-            from System import Func, Type  # type: ignore[import-not-found]
-            from webview.platforms.winforms import BrowserView
-            form = BrowserView.instances.get(window.uid)
-            control = getattr(getattr(form, "browser", None), "webview", None)
-            if control is None or not hasattr(control, "ZoomFactor"):
+            control = _webview2_control(window)
+            if control is None:
                 return False
 
             def _apply():
-                control.ZoomFactor = zoom
+                try:
+                    control.ZoomFactor = zoom
+                except Exception:
+                    logging.getLogger(LOGGER_NAME).exception("Could not zoom the page")
 
-            form.Invoke(Func[Type](_apply))
-            return True
+            # Posted, never waited on, and the control is touched only there.
+            return _on_ui_thread(window, _apply)
         if platform.startswith("linux"):
             from qtpy import QtCore
             from webview.platforms.qt import BrowserView
@@ -346,19 +356,80 @@ def set_page_zoom(window, zoom: float, platform: Optional[str] = None) -> bool:
 
 
 def watch_native_zoom(window, noted: Callable[[float], object],
-                      platform: Optional[str] = None) -> None:
+                      platform: Optional[str] = None) -> bool:
     """Windows zooms the page itself on Ctrl+wheel (and a touchpad's pinch);
-    tell ``noted`` what it became so the zoom is remembered too."""
+    tell ``noted`` what it became so the zoom is remembered too. False when
+    there is no control to follow yet (the window is still being made)."""
     if (platform or sys.platform) != "win32":
-        return
+        return False
+    control = _webview2_control(window)
+    if control is None:
+        return False
+
+    def _attach():
+        # On the UI thread, where the event is raised and its value read too.
+        try:
+            control.ZoomFactorChanged += lambda *_args: noted(float(control.ZoomFactor))
+        except Exception:
+            logging.getLogger(LOGGER_NAME).exception("Could not follow the page's zoom")
+
+    return _on_ui_thread(window, _attach)
+
+
+def raise_window(window) -> bool:
+    """Bring the Windows window above the others (a topmost flick), on its
+    own thread: pywebview sets ``TopMost`` from the calling thread, which
+    waits on the UI thread while holding the interpreter lock."""
     try:
         from webview.platforms.winforms import BrowserView
         form = BrowserView.instances.get(window.uid)
-        control = getattr(getattr(form, "browser", None), "webview", None)
-        if control is not None and hasattr(control, "ZoomFactorChanged"):
-            control.ZoomFactorChanged += lambda *_args: noted(float(control.ZoomFactor))
     except Exception:
-        logging.getLogger(LOGGER_NAME).exception("Could not follow the page's zoom")
+        logging.getLogger(LOGGER_NAME).exception("The Windows window cannot be reached")
+        return False
+    if form is None:
+        return False
+
+    def _raise():
+        try:
+            form.TopMost = True
+            form.TopMost = False
+            form.Activate()
+        except Exception:
+            logging.getLogger(LOGGER_NAME).exception("Could not bring the window forward")
+
+    return _on_ui_thread(window, _raise)
+
+
+def _webview2_control(window):
+    """The window's WebView2 control (Windows), found without touching it:
+    only pywebview's own Python attributes are read here."""
+    try:
+        from webview.platforms.winforms import BrowserView
+    except Exception:
+        logging.getLogger(LOGGER_NAME).exception("The Windows window cannot be reached")
+        return None
+    form = BrowserView.instances.get(window.uid)
+    return getattr(getattr(form, "browser", None), "webview", None)
+
+
+def _on_ui_thread(window, work: Callable[[], object]) -> bool:
+    """Post ``work`` to the Windows window's UI thread and return at once.
+
+    ``BeginInvoke``, not ``Invoke``: a caller that waited would hang with
+    the UI thread whenever the page or the window keeps it busy. False when
+    the window is gone or has no handle yet.
+    """
+    try:
+        from System import Func, Type  # type: ignore[import-not-found]
+        from webview.platforms.winforms import BrowserView
+        form = BrowserView.instances.get(window.uid)
+        if form is None:
+            return False
+        form.BeginInvoke(Func[Type](work))
+        return True
+    except Exception:
+        logging.getLogger(LOGGER_NAME).exception("Could not reach the window's own thread")
+        return False
 
 
 def show_about_panel(name: str, release: str, version: str) -> None:

@@ -13,6 +13,11 @@ since Delta V16.
   going on computers whose graphics driver takes the window down; the turning
   globe is not drawn then. Start CartoVox with --safe-graphics to choose it
   yourself, and with --normal-graphics to go back.
+- On Windows, CartoVox no longer freezes as it opens. Delta V16 could stop
+  responding while the Library or the last world loaded, most often on a
+  computer with saved worlds, and had to be closed from the Task Manager.
+  Opening CartoVox a second time while it is open no longer risks the same
+  freeze either.
 - Create diagnostics, in Settings, now includes the local service's log and
   any crash record, not just the window's log.
 

@@ -1181,6 +1181,7 @@ class DesktopShell:
         self.zoom = app_menu.saved_zoom(zoom)
         self._zoom_noted = zoom_noted
         self.minimized = False
+        self._following_zoom = False
         self.handoff = Handoff(session.app_data_dir)
         # Tokens an earlier run handed out are never imported now.
         api._opened_files.clear()
@@ -1200,8 +1201,15 @@ class DesktopShell:
             self.menu_bar.update({}, [])
         if self.zoom != 1.0:
             app_menu.set_page_zoom(self.window, self.zoom, self.platform)
-        app_menu.watch_native_zoom(self.window, self._note_zoom, self.platform)
+        self._follow_native_zoom()
         self.handoff.watch(self.answer)
+
+    def _follow_native_zoom(self) -> None:
+        # This runs as the GUI loop starts, often before the window exists;
+        # the loaded page's zoom restore tries again.
+        if not self._following_zoom:
+            self._following_zoom = app_menu.watch_native_zoom(
+                self.window, self._note_zoom, self.platform)
 
     def stop(self) -> None:
         self.handoff.stop()
@@ -1222,6 +1230,7 @@ class DesktopShell:
         bar, the palette or Ctrl/Cmd +/-/0; ``restore`` puts the remembered
         zoom back on a freshly loaded page. The zoom it is now, or None."""
         if action == "restore":
+            self._follow_native_zoom()
             zoom = self.zoom
         elif action in app_menu.ZOOM_ACTIONS:
             zoom = app_menu.next_zoom(self.zoom, app_menu.ZOOM_ACTIONS[action])
@@ -1261,8 +1270,10 @@ class DesktopShell:
                 import AppKit
                 AppHelper.callAfter(lambda: AppKit.NSApplication.sharedApplication()
                                     .activateIgnoringOtherApps_(True))
+            elif self.platform == "win32":
+                app_menu.raise_window(self.window)
             else:
-                # Windows and Qt raise a window above others while it is topmost.
+                # Qt raises a window above others while it is topmost.
                 self.window.on_top = True
                 self.window.on_top = False
         except Exception:
