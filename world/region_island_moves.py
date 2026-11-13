@@ -333,7 +333,18 @@ def trace_landmass(grid, field: np.ndarray, lat: float, lon: float) -> Dict[str,
         # moves it by a shift, not a rotation).
         points = _band_outline(grown, OUTLINE_CORNERS)
         if points is None:
-            return {"error": "wraps", "cells": cells, "area_km2": area, "centre": centre}
+            # Every column holds some of it, but it may not close round
+            # the world: then it is laid out flat as its cells join, and
+            # outlined as any island is.
+            strip = _open_strip(grown)
+            if strip is None:
+                return {"error": "wraps", "cells": cells, "area_km2": area, "centre": centre}
+            laid, shift = strip
+            points = _outer_loop(laid)
+            if points is None:
+                return {"error": "sea"}
+            return {"cells": cells, "area_km2": area, "centre": centre,
+                    "outline": _world_outline(_open_strip_loop(points, laid.shape[1], w), shift, h, w)}
         lat_of = np.asarray(grid.lat_deg, dtype=np.float64)[cells // w]
         middle = {"lat": float((areas * lat_of).sum() / max(float(areas.sum()), 1e-12)),
                   "lon": float(np.asarray(grid.lon_deg, dtype=np.float64)[start % w])}
@@ -348,12 +359,86 @@ def trace_landmass(grid, field: np.ndarray, lat: float, lon: float) -> Dict[str,
     points = _outer_loop(strip)
     if points is None:
         return {"error": "sea"}
+    return {"cells": cells, "area_km2": area, "centre": centre,
+            "outline": _world_outline(points, shift, h, w)}
+
+
+def _world_outline(points, shift: int, h: int, w: int) -> List[Dict[str, float]]:
+    """(x, row) corners on a strip whose column 0 is the world's column
+    ``shift``, as latitudes and longitudes."""
     outline = []
     for x, r in points:
         lon_deg = -180.0 + ((x + shift) * 360.0) / w
         outline.append({"lat": _js_round(min(90.0, max(-90.0, 90.0 - (r * 180.0) / h))),
                         "lon": _js_round(lon_deg - 360.0 * math.floor((lon_deg + 180.0) / 360.0))})
-    return {"cells": cells, "area_km2": area, "centre": centre, "outline": outline}
+    return outline
+
+
+def _open_strip(grown: np.ndarray):
+    """Cells that every column holds some of but that do not close round the
+    world, laid out flat as they join (four-connected, columns wrapping)
+    from the first of them: the strip's mask and the world column its
+    column 0 is (mod the world's width); None when they join round the
+    world, or the strip is more than twice the world's width (an outline
+    read across it would overlap). As web/sculpt-engine.js ``openStrip``
+    lays it."""
+    h, w = grown.shape
+    flat = grown.reshape(-1)
+    held = np.flatnonzero(flat)
+    if not held.size:
+        return None
+    first = int(held[0])
+    placed = {first: first % w}
+    queue = deque([first])
+    order = [first]
+    while queue:
+        i = queue.popleft()
+        row = i // w
+        x = placed[i]
+        for dr, dx in ((-1, 0), (1, 0), (0, 1), (0, -1)):
+            r = row + dr
+            if not 0 <= r < h:
+                continue
+            j = r * w + (x + dx) % w
+            if not flat[j]:
+                continue
+            if j not in placed:
+                placed[j] = x + dx
+                queue.append(j)
+                order.append(j)
+            elif placed[j] != x + dx:
+                return None
+    low, high = min(placed.values()), max(placed.values())
+    width = high - low + 1
+    if width > 2 * w:
+        return None
+    laid = np.zeros((h, width), dtype=bool)
+    for i in order:
+        laid[i // w, placed[i] - low] = True
+    return laid, low
+
+
+def _open_strip_loop(points, width: int, w: int):
+    """An open strip's outline (``points``, (x, row) on a strip ``width``
+    wide on a world ``w`` wide) started at the corner nearest its middle and
+    with no two corners a quarter of the world apart, or more: read corner
+    to corner it takes the shorter way round between them, and its parts
+    lie within half the strip of its first corner (moved cells are looked
+    for a turn of the world either way). As web/sculpt-engine.js
+    ``openStripLoop`` gives it."""
+    start = 0
+    for k in range(1, len(points)):
+        if abs(points[k][0] - width / 2) < abs(points[start][0] - width / 2):
+            start = k
+    loop = list(points[start:]) + list(points[:start])
+    out = []
+    for k, (x, r) in enumerate(loop):
+        nx, nr = loop[(k + 1) % len(loop)]
+        out.append((x, r))
+        pieces = max(1, math.ceil(abs(nx - x) * 4 / w))
+        for j in range(1, pieces):
+            out.append((x + (nx - x) * j / pieces, r + (nr - r) * j / pieces))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -534,8 +619,9 @@ def world_pick(world_dir: str, grid, landmass: np.ndarray, where: Mapping[str, A
                            90.0 - (row + 0.5) * 180.0 / grid.h,
                            -180.0 + (col + 0.5) * 360.0 / grid.w)
     if trace.get("error") == "wraps":
-        raise ValueError("This landmass reaches all the way round the world, so it "
-                         "cannot be moved as one piece")
+        raise ValueError("This landmass winds round the world more than twice, so it "
+                         "cannot be moved as one piece: cut it in two with Paint sea and "
+                         "move each part")
     if trace.get("error"):
         raise ValueError("Click on land to pick up an island")
     source = {"lat": _js_round(trace["centre"]["lat"]), "lon": _js_round(trace["centre"]["lon"])}

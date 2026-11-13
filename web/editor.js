@@ -2989,7 +2989,7 @@ class MapEditor {
       return false;
     }
     if (trace.error === 'wraps') {
-      this.flashProblem(editorText('This landmass reaches all the way round the world, so it cannot be moved as one piece'));
+      this.flashProblem(editorText('This landmass winds round the world more than twice, so it cannot be moved as one piece: cut it in two with Paint sea and move each part'));
       return false;
     }
     const record = window.AtlasSculptPreview.islandMoveRecord(trace);

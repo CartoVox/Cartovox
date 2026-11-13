@@ -193,3 +193,59 @@ def test_the_sculptor_carries_points_by_a_turn_or_a_shift():
     assert out["turned"]["lon"] == pytest.approx(30.0)
     assert out["shifted"] == pytest.approx({"lat": 12.0, "lon": -175.0})
     assert out["back"] == pytest.approx({"lat": 10.0, "lon": 175.0})
+
+
+def _open_world(width=96, height=48):
+    """A long landmass that every column holds some of but that does not
+    close round the world: a strip climbing from 5 N at the date line to
+    40 N back at it, its ends apart, with an islet beside it."""
+    grid = Grid(width, height, 6371.0)
+    lat = grid.lat2d * 180.0 / np.pi
+    lon = grid.lon2d * 180.0 / np.pi
+    middle = 5.0 + 35.0 * (lon + 180.0) / 360.0
+    land = np.abs(lat - middle) < 5.0
+    z = np.where(land, 250.0 + 30.0 * np.sin(np.radians(2.0 * lon)), -2500.0)
+    z[(np.abs(lat + 30.0) < 4.0) & (np.abs(lon - 40.0) < 5.0)] = 120.0
+    return grid, z
+
+
+def test_a_landmass_across_every_column_that_does_not_close_is_an_island_in_both_engines():
+    """It held every column, so it read as round the world; it is no band,
+    and was refused as one piece. It is laid out flat as its cells join and
+    outlined as any island: moved and turned as one."""
+    grid, z = _open_world()
+    python = rim.trace_landmass(grid, z, 22.5, 0.0)
+    assert "error" not in python and not python.get("wraps")
+    record = {"mode": island_moves.MODE, "id": "edit_openmove01", "polygon": python["outline"],
+              "source": {"lat": rim._js_round(python["centre"]["lat"]),
+                         "lon": rim._js_round(python["centre"]["lon"])},
+              "rotation_deg": 0}
+    record["target"] = {"lat": record["source"]["lat"] - 6.0,
+                        "lon": rim._js_round(record["source"]["lon"] + 20.0)}
+    corners = island_moves.validate(record)["corners"]
+    assert len(python["outline"]) <= island_moves.MAX_CORNERS
+    from world.terrain_protection import polygon_mask
+    inside = polygon_mask(grid, corners)
+    land = z > 0.0
+    strip = np.zeros(land.size, dtype=bool)
+    strip[python["cells"]] = True
+    strip = strip.reshape(land.shape)
+    assert inside[strip].all()
+    assert not inside[land & ~strip].any()
+    moved = apply_elevation_nudges(grid, z.copy(), [record])
+    assert float(np.abs(moved - z).max()) > 1.0
+    if NODE:
+        browser = _browser_trace(grid, z, 22.5, 0.0)
+        assert browser["trace"]["error"] is None and not browser["trace"]["wraps"]
+        assert browser["record"]["polygon"] == python["outline"]
+        actual = _browser_apply(grid, z, [record])
+        assert float(np.abs(moved - actual).max()) < 1e-6
+
+
+def test_a_landmass_that_closes_round_the_world_is_still_a_band():
+    """Laid out flat, a ring's cells meet themselves a world apart: it is
+    not an open strip (and is traced as a band)."""
+    grid, z = _band_world()
+    inside = np.zeros(z.size, dtype=bool)
+    inside[rim.trace_landmass(grid, z, 27.5, 100.0)["cells"]] = True
+    assert rim._open_strip(island_moves._grow(inside.reshape(z.shape))) is None

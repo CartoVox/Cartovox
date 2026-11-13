@@ -21244,7 +21244,7 @@
     "This keeps running while you work elsewhere; leaving will not stop it.": "This keeps running while you work elsewhere; leaving will not stop it.",
     "This kind of deposit lies on land. Choose a spot on land.": "This kind of deposit lies on land. Choose a spot on land.",
     "This landmass is close to a circle or a box. Real coasts are bays, headlands, peninsulas and islands; Roughen coasts in the Land tools breaks the line without moving the land.": "This landmass is close to a circle or a box. Real coasts are bays, headlands, peninsulas and islands; Roughen coasts in the Land tools breaks the line without moving the land.",
-    "This landmass reaches all the way round the world, so it cannot be moved as one piece": "This landmass reaches all the way round the world, so it cannot be moved as one piece",
+    "This landmass winds round the world more than twice, so it cannot be moved as one piece: cut it in two with Paint sea and move each part": "This landmass winds round the world more than twice, so it cannot be moved as one piece: cut it in two with Paint sea and move each part",
     "This layout would exceed {count} objects.": "This layout would exceed {count} objects.",
     "This legacy network statistic compares reach endpoints; the separate dry-channel check assesses every native edge. Its broad reference band is not permission for uphill dry rivers.": "This legacy network statistic compares reach endpoints; the separate dry-channel check assesses every native edge. Its broad reference band is not permission for uphill dry rivers.",
     "This legacy or import-only world has no saved numerical archive for a high-density drawing.": "This legacy or import-only world has no saved numerical archive for a high-density drawing.",

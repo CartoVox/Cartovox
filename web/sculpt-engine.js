@@ -2703,6 +2703,73 @@
     return dense(one).concat(dense(two));
   }
 
+  /** Cells that every column holds some of but that do not close round the
+      world, laid out flat as they join (four-connected, columns wrapping)
+      from the first of them: { cells, width, offset } on a strip `width`
+      columns wide whose column 0 is the world's column `offset` (mod its
+      width); null when they join round the world, or the strip is more than
+      twice the world's width (an outline read across it would overlap).
+      As region_island_moves._open_strip lays it. */
+  function openStrip(grid, grown) {
+    const { w, h } = grid;
+    const first = grown.indexOf(1);
+    if (first < 0) return null;
+    const placed = new Int32Array(grid.size).fill(-2147483648);
+    placed[first] = first % w;
+    const queue = [first];
+    let low = first % w;
+    let high = low;
+    for (let k = 0; k < queue.length; k += 1) {
+      const i = queue[k];
+      const row = (i / w) | 0;
+      const x = placed[i];
+      for (const [dr, dx] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) {
+        const r = row + dr;
+        if (r < 0 || r >= h) continue;
+        const j = r * w + ((((x + dx) % w) + w) % w);
+        if (grown[j] !== 1) continue;
+        if (placed[j] === -2147483648) {
+          placed[j] = x + dx;
+          low = Math.min(low, x + dx);
+          high = Math.max(high, x + dx);
+          queue.push(j);
+        } else if (placed[j] !== x + dx) {
+          return null;
+        }
+      }
+    }
+    const width = high - low + 1;
+    if (width > 2 * w) return null;
+    const cells = new Uint8Array(width * h);
+    for (const i of queue) cells[((i / w) | 0) * width + placed[i] - low] = 1;
+    return { cells, width, offset: low };
+  }
+
+  /** An open strip's outline (`points`, [x, row] on a strip `width` wide on
+      a world `w` wide) started at the corner nearest its middle and with
+      no two corners a quarter of the world apart, or more: read corner to
+      corner it takes the shorter way round between them, and its parts lie
+      within half the strip of its first corner (moved cells are looked for
+      a turn of the world either way). */
+  function openStripLoop(points, width, w) {
+    let start = 0;
+    for (let k = 1; k < points.length; k += 1) {
+      if (Math.abs(points[k][0] - width / 2) < Math.abs(points[start][0] - width / 2)) start = k;
+    }
+    const loop = points.slice(start).concat(points.slice(0, start));
+    const out = [];
+    for (let k = 0; k < loop.length; k += 1) {
+      const [x, r] = loop[k];
+      const [nx, nr] = loop[(k + 1) % loop.length];
+      out.push([x, r]);
+      const pieces = Math.max(1, Math.ceil((Math.abs(nx - x) * 4) / w));
+      for (let j = 1; j < pieces; j += 1) {
+        out.push([x + ((nx - x) * j) / pieces, r + ((nr - r) * j) / pieces]);
+      }
+    }
+    return out;
+  }
+
   /** The landmass under (lat, lon): its cells (four-connected land, as
       world/analysis.label_components joins them), its area, its centre on
       the sphere and its outline; or { error: 'sea' | 'wraps' }. A landmass
@@ -2747,9 +2814,13 @@
     const used = new Uint8Array(w);
     for (let i = 0; i < grid.size; i += 1) if (grown[i]) used[i % w] = 1;
     const empty = used.indexOf(0);
-    if (empty < 0) {
-      const band = bandOutline(grid, grown, MOVE_OUTLINE_CORNERS);
-      if (!band) return { error: 'wraps', cells, areaKm2: area, centre };
+    const band = empty < 0 ? bandOutline(grid, grown, MOVE_OUTLINE_CORNERS) : null;
+    // Every column holds some of it, but it may not close round the world:
+    // then it is laid out flat as its cells join, and outlined as any
+    // island is.
+    const strip = empty < 0 && !band ? openStrip(grid, grown) : null;
+    if (empty < 0 && !band && !strip) return { error: 'wraps', cells, areaKm2: area, centre };
+    if (band) {
       let latSum = 0;
       for (const i of cells) latSum += grid.cellAreaKm2[(i / w) | 0] * grid.latDeg[(i / w) | 0];
       const middle = { lat: latSum / Math.max(area, 1e-12), lon: grid.lonDeg[start % w] };
@@ -2761,10 +2832,13 @@
     }
     // Columns counted from the one after an empty column: nothing crosses
     // the edge of that strip, so the outline is one plain loop.
-    const shift = empty + 1;
-    const at = (row, x) => row >= 0 && row < h && x >= 0 && x < w
-      && grown[row * w + ((x + shift) % w)] === 1;
-    const stride = w + 1;
+    const shift = strip ? strip.offset : empty + 1;
+    const width = strip ? strip.width : w;
+    const at = strip
+      ? (row, x) => row >= 0 && row < h && x >= 0 && x < width && strip.cells[row * width + x] === 1
+      : (row, x) => row >= 0 && row < h && x >= 0 && x < w
+        && grown[row * w + ((x + shift) % w)] === 1;
+    const stride = width + 1;
     const next = new Map();
     const add = (r0, x0, r1, x1) => {
       const key = r0 * stride + x0;
@@ -2772,7 +2846,7 @@
       next.get(key).push(r1 * stride + x1);
     };
     for (let row = 0; row < h; row += 1) {
-      for (let x = 0; x < w; x += 1) {
+      for (let x = 0; x < width; x += 1) {
         if (!at(row, x)) continue;
         if (!at(row - 1, x)) add(row, x, row, x + 1);
         if (!at(row, x + 1)) add(row, x + 1, row + 1, x + 1);
@@ -2813,6 +2887,7 @@
         !== (point[1] - before[1]) * (after[0] - point[0]);
     });
     if (points.length > MOVE_OUTLINE_CORNERS) points = simplifyLoop(points, MOVE_OUTLINE_CORNERS);
+    if (strip) points = openStripLoop(points, width, w);
     const round = value => Math.round(value * 10000) / 10000;
     const outline = points.map(([x, row]) => {
       const lonDeg = -180 + ((x + shift) * 360) / w;
