@@ -453,58 +453,16 @@ def _neighbour_roads(rows, site, lat, lon, radius, existing, want=3, grid=None):
     return out
 
 
+#: A town grown where the world's roads meet grew in the build
+#: (world/settlement_population.py grow_at_crossroads): its saved population is the
+#: grown one, and its saved ``crossroads`` reading says by how much. A place saved
+#: without one did not grow.
+NO_CROSSROADS = {'roads': 0, 'road_weight': 0.0, 'river_crossing': False, 'growth': 0.0}
+
+
 # The block planner's own plans (web/cartovox-settlement-plan.js ARCHETYPES), weighted
 # by what the world says of the site. The first of each pair is the footprint bias the
 # form offers beside it; the second is the plan itself.
-#: How much a town grows for each trunk road past the two of a through road (a spur road
-#: counts half), for its river crossing, and at most, as a share of its people.
-JUNCTION_GROWTH = 0.08
-CROSSING_GROWTH = 0.10
-CROSSROADS_MAX = 0.30
-
-
-def crossroads_growth(roads, surface, river):
-    """How much larger the city builder plans a town where the world's highways meet.
-
-    A market drew trade, and with it people, where roads crossed and where a road crossed
-    a river. The World map's own sizes (world/settlement_population.py) read the ground
-    that feeds a place and its port or river trade, not the roads, which are routed after
-    the places stand. The town's plan takes the roads in: every trunk road past a through
-    road's two (a spur road half one) adds :data:`JUNCTION_GROWTH`, and a world road on
-    each bank of its river (the town is its bridge) :data:`CROSSING_GROWTH`, up to
-    :data:`CROSSROADS_MAX`. The World map's figure is left as it is.
-    """
-    from .route_kinds import rank_of
-    weights = {'trunk': 1.0, 'spur': .5}
-    seen, weight = [], 0.0
-    for road in roads or []:
-        bearing = _number(road.get('bearing_deg'))
-        if bearing is None:
-            continue
-        # Two roads leaving within 40 degrees of each other are one road out.
-        if any(abs((bearing - other + 180) % 360 - 180) < 40 for other in seen):
-            continue
-        seen.append(bearing)
-        weight += weights.get(rank_of(road.get('kind')), 0.0)
-    junction = max(0.0, weight - 2.0)
-    crossing = False
-    flow = _number((river or {}).get('flow_bearing_deg')) if surface == 'river' else None
-    if flow is not None:
-        # A road leaving across the river's line (not along its valley) on each side of it.
-        sides = {math.copysign(1, math.sin(math.radians(b - flow))) for b in seen
-                 if abs(math.sin(math.radians(b - flow))) > .34}
-        crossing = len(sides) == 2
-    growth = min(CROSSROADS_MAX, JUNCTION_GROWTH * junction + (CROSSING_GROWTH if crossing else 0.0))
-    return {'roads': len(seen), 'road_weight': round(weight, 2), 'river_crossing': crossing, 'growth': round(growth, 3)}
-
-
-def crossroads_basis(crossroads):
-    """The words the population's basis gains for a town grown at its crossroads."""
-    where = ('road junction and river crossing' if crossroads['river_crossing'] and crossroads['road_weight'] > 2
-             else 'river crossing' if crossroads['river_crossing'] else 'road junction')
-    return f"; grown {round(crossroads['growth'] * 100)}% for its {where}"
-
-
 def layout_suggestion(seed, population, evidence, surface=None):
     """Stable design variety, biased by regional evidence rather than city tier alone.
 
@@ -668,7 +626,8 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         site = ({**site, 'population': place['population']} if site is not None else
                 {'id': place['id'], 'name': place['name'], 'tier': REGION_TIERS[place['class']],
                  'lat': place['lat'], 'lon': place['lon'], 'population': place['population'],
-                 'port': place['port'], 'kind': f"{place['class']} on a region map", 'source_group': 'region'})
+                 'port': place['port'], 'kind': f"{place['class']} on a region map", 'source_group': 'region',
+                 'crossroads': place.get('crossroads'), 'ground_population': place.get('ground_population')})
     if site is None:
         raise ValueError('This settlement no longer exists in the selected world')
     manifest = _json(folder, 'world.json', {})
@@ -1008,11 +967,13 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         local_roads.append({'bearing_deg': round((float(only['bearing_deg']) + 180) % 360, 1), 'kind': 'main',
                             'route_id': 'through-road', 'basis': 'through road'})
     evidence['neighbour_approaches'] = local_roads
-    # A town where the world's highways meet, or where one crosses its river, is planned
-    # larger than the World map's figure, and denser at its crossing (crossroads_growth).
-    crossroads = crossroads_growth(street_roads, surface, river)
-    if crossroads['growth'] > 0:
-        population = max(1, min(MAX_POPULATION, int(round(population * (1 + crossroads['growth'])))))
+    # A town where the world's highways meet, or where one crosses its river, grew for it
+    # when the world was built: its saved figure is the grown one, planned as it stands,
+    # and denser at its crossing by the share it grew (grow_at_crossroads).
+    crossroads = site.get('crossroads') if isinstance(site.get('crossroads'), dict) else NO_CROSSROADS
+    if ((_number(crossroads.get('growth')) or 0) > 0 and population_source.startswith('saved settlement population')
+            and (_number(site.get('ground_population')) or math.inf) < population):
+        from .settlement_population import crossroads_basis
         population_source += crossroads_basis(crossroads)
     crops = _json(folder,'domestication.json',{})
     centres = crops.get('centres') or []

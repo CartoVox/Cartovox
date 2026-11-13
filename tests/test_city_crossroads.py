@@ -1,8 +1,8 @@
-"""Highways raising town populations (Delta V16): a town where the world's trunk roads
-meet, or where one crosses its river, is planned larger than the World map's figure and
-built up the more at its crossing; the World map's own figure is left as it is."""
+"""Highways raising town populations: a town where the world's trunk roads meet, or where
+one crosses its river, grows for it when the world is built (CartoVox 1.0; the city
+builder alone grew it in Delta V16), and is built up the more at its crossing."""
 from city_node import run
-from world.settlement_context import crossroads_growth, crossroads_basis
+from world.settlement_population import crossroads_growth, crossroads_basis
 
 
 def roads(*rows):

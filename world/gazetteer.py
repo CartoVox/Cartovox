@@ -3321,9 +3321,17 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
                            Text("built ground you described; drains sized for a design storm over it, "
                                 "set against the season's average flow, so overflow is a flooding risk, not a forecast")))
     if _num(data.get("population")):
+        # Grown where its roads meet or cross its river (settlement_population.grow_at_crossroads).
+        growth = _num((data.get("crossroads") or {}).get("growth")) or 0.0
+        if (_num(data.get("ground_population")) or 0.0) >= (_num(data.get("population")) or 0.0):
+            growth = 0.0  # held at its tier's ceiling, or not grown
+        basis = (Text("sized from the farmland nearer to it than to any other place, its market and its trade, "
+                      "then grown {share} where its roads meet or cross its river; a pre-industrial reference, "
+                      "not a census", share=_pct(growth)) if growth > 0 else
+                 Text("sized from the farmland nearer to it than to any other place, its market "
+                      "and its trade; a pre-industrial reference, not a census"))
         facts.append(_fact(Text("People"), Text("about {count}", count=_fmt(data.get("population"))), SUGGESTION,
-                           Text("sized from the farmland nearer to it than to any other place, its market "
-                                "and its trade; a pre-industrial reference, not a census")))
+                           basis))
     roads_here = sum(1 for row in world.routes_by_endpoint.get(fid, []) if row.get("kind") == "road")
     reasons = why_here(data, roads_here)
     if reasons:

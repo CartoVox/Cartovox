@@ -2715,6 +2715,15 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     from .transport_routing import SEA_LANE_MEMO
     settle.lane_memo_path = os.path.join(cache_dir(out_dir), SEA_LANE_MEMO)
     settle.run()
+    # The roads in, each place grows by its roads and river crossing; the
+    # roads were laid and ranked between the places as the ground peopled
+    # them, and all that follows reads the grown figure
+    # (world/settlement_population.py grow_at_crossroads).
+    from .settlement_population import grow_at_crossroads
+    grown_places = grow_at_crossroads(grid, hyd, elev, land, civ, settle,
+                                      sites=getattr(civ, "_sites", None))
+    if grown_places:
+        step(f"  {grown_places} places grew where their roads meet or cross a river")
     # Kept beside the checkpoints once the world is written (_publish_world),
     # never in them.
     ctx.lane_memo = settle.__dict__.pop("lane_memo_found", None)

@@ -165,3 +165,10 @@ since Delta V16.
   6% more at 25–30°, close to Earth's), and the wettest belts of the
   westerlies at 40–50° a little less. The desert interiors stay as dry as
   before.
+- A town where roads meet, or where a road crosses its river, now grows for
+  it when the world is built, by up to 30%, instead of only in the city
+  builder. The World map, the place's page, the gazetteer, the Compendium,
+  exports and the city builder all give the same figure, and the place's page
+  says how much the roads added. Editing one part of the world leaves the
+  towns elsewhere at the size they were, and a region map's own towns and
+  villages grow by the region's roads the same way.

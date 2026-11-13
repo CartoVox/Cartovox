@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 181
+GENERATOR_EPOCH = 182
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -556,6 +556,8 @@ GENERATOR_CHANGES = (
      "Real orbital numbers build real weather: Earth's 1361 W/m² and 102.9° perihelion, and cyclones follow each climate's own warmth."),
     (181, "CartoVox 1.0",
      "Winter fronts reach 400 km past their storms: subtropical seas get more rain, the storm belts a little less."),
+    (182, "CartoVox 1.0",
+     "Towns grow where roads meet or cross a river, on the World map itself, not only in the city builder."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -586,6 +588,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     169,  # two-line town names on plates
     172,  # Deep Time follows the world's own orbit
     173,  # turned-over planets wobble the other way (orbit only)
+    182,  # towns grow at their crossroads
 })
 
 

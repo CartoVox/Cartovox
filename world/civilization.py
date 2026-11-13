@@ -574,7 +574,10 @@ class Civilization:
     def _size_places(self, keep_saved=False):
         """Each place's people, from the ground that feeds it
         (world/settlement_population.py). ``keep_saved``: a local rebuild,
-        where a place it kept keeps the people it was saved with."""
+        where a place it kept keeps the people it was saved with: the
+        ground's figure, before its roads grew it, which the roads are laid
+        between and the growth after them starts from again
+        (settlement_population.grow_at_crossroads)."""
         from .settlement_population import assign
         tiers = (self.cradles, self.secondary, self.towns)
         if not keep_saved:
@@ -582,6 +585,9 @@ class Civilization:
             return
         saved = [{key: rec[key] for key in ("population", "hinterland_people") if key in rec}
                  for rows in tiers for rec in rows]
+        for before, rec in zip(saved, (rec for rows in tiers for rec in rows)):
+            if "ground_population" in rec and "population" in before:
+                before["population"] = rec["ground_population"]
         assign(self.g, self.suitability, self.land, self._lake(), tiers)
         for rec, before in zip((rec for rows in tiers for rec in rows), saved):
             if "population" in before:

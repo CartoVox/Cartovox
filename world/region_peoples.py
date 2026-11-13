@@ -2235,6 +2235,12 @@ def build(world_dir: str, rid: str, level: str, *,
         p["rank"] = by_class[p["class"]]
     progress(0.35, Text("Laying roads and tracks…"))
     network = route_roads(ground, suit, places)
+    # The region's own places grow by the roads laid to them, as the World
+    # map's grew by theirs; the World map's places are not grown again. Wild
+    # land's herders and hunters keep no market for a road to draw people to.
+    if not wild:
+        from .settlement_population import grow_region_places
+        grow_region_places(places, network["roads"], ground.river)
     lap("roads_seconds")
     progress(0.65, Text("Drawing baronies and shires…"))
     if wild:
@@ -2345,6 +2351,8 @@ def build(world_dir: str, rid: str, level: str, *,
         out = {"id": p["id"], "name": p["name"], "class": p["class"], "rank": p["rank"],
                "from_world": bool(p["from_world"]), "drawn": bool(p.get("drawn")),
                "population": int(p["population"]),
+               **({"ground_population": int(p["ground_population"]), "crossroads": p["crossroads"]}
+                  if "crossroads" in p else {}),
                "port": bool(p.get("port")), "lat": lat, "lon": lon,
                "at": ground.fraction(r, c), "cell": ground.finest_cell(r, c), "work_cell": [r, c],
                "height_m": round(float(ground.elevation[r, c]), 0),

@@ -127,6 +127,30 @@ class Sites:
         step = max(0.0, reach_km - bank) / reach_km if reach_km > 0 else 0.0
         return y * step / south_km, x * step / east_km
 
+    def course_bearing(self, row: int, col: int) -> Optional[float]:
+        """The compass bearing of the drawn course nearest the cell's centre, along
+        its line (either way: a crossing reads only the line), where one runs
+        within two cells; None elsewhere."""
+        if not len(self.points):
+            return None
+        east_km, south_km = self._km(row)
+        cx, cy = col + 0.5, row + 0.5
+        dx = (self.points[:, 0] - cx + self.w / 2) % self.w - self.w / 2
+        dy = self.points[:, 1] - cy
+        near = np.flatnonzero((np.abs(dx) < 2.0) & (np.abs(dy) < 2.0))
+        if not len(near):
+            return None
+        at = int(near[np.argmin(np.hypot(dx[near] * east_km, dy[near] * south_km))])
+        k = int(self.owner[at])
+        first, last = max(self.starts[k], at - 1), min(self.starts[k + 1] - 1, at + 1)
+        if last <= first:
+            return None
+        east = (dx[last] - dx[first]) * east_km
+        north = -(dy[last] - dy[first]) * south_km
+        if abs(east) < 1e-9 and abs(north) < 1e-9:
+            return None
+        return math.degrees(math.atan2(east, north)) % 360
+
     def _shore(self, row: int, col: int) -> Optional[Tuple[str, Tuple[float, float]]]:
         """Just inland of where the cell's ground meets the sea (its height's zero
         crossing toward a sea neighbour) or a lake (the mask's midpoint), as
