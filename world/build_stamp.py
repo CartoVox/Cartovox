@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 178
+GENERATOR_EPOCH = 179
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -550,6 +550,8 @@ GENERATOR_CHANGES = (
      "Soil water settles cell by cell, rock permeability follows continental crust, places of power lose antipodal ghosts."),
     (178, "Delta V16",
      "Ice caps now start where the warmest season stays below 0 °C, Köppen's ice-cap line, on lowlands too."),
+    (179, "Delta V16",
+     "Worlds tilted past 24.5° share their warmth by their own sunlight: steep tilts no longer freeze over."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
