@@ -64,6 +64,13 @@
   .ms-brew-open .ms-brew-desk[data-brew-pane="preview"] #manuscript-editor { display: none; }
   .ms-brew-open .ms-brew-preview { flex: 1; }
   .ms-brew-open .manuscript-main { min-height: 0; }
+  /* Write's foot (words, Lenses, Focus, Full screen, zoom) wrapped to three
+     rows of 40 px controls and left the Brew text 34 px: here it is one row
+     that scrolls sideways, like the strip above. */
+  #app #tab-manuscript .ms-brew-open #write-status { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+  #app #tab-manuscript .ms-brew-open #write-status > * { flex: none; }
+  #app #tab-manuscript .ms-brew-open #write-status .write-status-counts,
+  #app #tab-manuscript .ms-brew-open #write-status .write-status-views { flex-wrap: nowrap; }
 }
 @media print {
   #manuscript-print-content .manuscript-page[data-page-layout="rulebook"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
