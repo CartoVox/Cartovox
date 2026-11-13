@@ -576,6 +576,16 @@ class HistoricalState:
     def place(self, place_id: str):
         return self.places.get(str(place_id).removeprefix("cities:"))
 
+    def kept(self, key, make):
+        """What a reader makes of this state, made once for as long as the
+        state is kept: a book's Checks keep one state a year for the report
+        (world/travel.py RoutingContext), and each of its journeys listed
+        the year's towns again. Readers only read it."""
+        held = self.__dict__.setdefault("_kept", {})
+        if key not in held:
+            held[key] = make()
+        return held[key]
+
     def entries(self) -> list[dict]:
         return [{"id": f"cities:{row['id']}", "kind": "cities", "kind_label": "Historical settlement",
                  "name": row["name"], "lat": row["lat"], "lon": row["lon"], "aliases": []}

@@ -443,10 +443,16 @@ def departure_day_of_year(world_dir: str, departure_day: Any):
 
 
 class RoutingContext:
-    """The ground a run of journeys over one current world shares: each
-    season's fields, each mode's going and router, each objective's costs.
+    """The ground a run of journeys over one world shares: each season's
+    fields, each mode's going and router, each objective's costs, for the
+    current world and for each year of its history a journey is read in.
     It holds them for as long as it is kept (a book's Checks keep one for
-    the report), so the world's seasons are not all held between runs."""
+    the report), so the world's seasons are not all held between runs.
+
+    ``when`` is None for the current world, or a dated journey's (year,
+    branch): one dated state is read for the run, and its ground, going,
+    routers and costs are made once from it, where each dated journey used
+    to read its state and its ground again."""
 
     def __init__(self, world_dir: str):
         self.world_dir = world_dir
@@ -457,29 +463,36 @@ class RoutingContext:
             self.kept[key] = make()
         return self.kept[key]
 
-    def ground(self, season: str) -> SimpleNamespace:
-        return self._keep(("ground", season), lambda: load_ground(self.world_dir, season))
+    def state(self, year, branch):
+        """The world as it stood in ``year`` on ``branch``, read once for
+        the run. Journeys only read it."""
+        from .historical_cache import state_at
+        return self._keep(("state", year, branch), lambda: state_at(self.world_dir, year, branch))
 
-    def surface(self, season: str, mode: str) -> Dict[str, Any]:
-        return self._keep(("surface", season, mode), lambda: mode_surface(self.ground(season), mode))
+    def ground(self, season: str, when=None) -> SimpleNamespace:
+        return self._keep(("ground", season, when), lambda: load_ground(
+            self.world_dir, season, temporal=self.state(*when) if when else None))
 
-    def router(self, season: str, mode: str):
+    def surface(self, season: str, mode: str, when=None) -> Dict[str, Any]:
+        return self._keep(("surface", season, mode, when), lambda: mode_surface(self.ground(season, when), mode))
+
+    def router(self, season: str, mode: str, when=None):
         from .transport_routing import NativeRouter
-        ground = self.ground(season)
-        return self._keep(("router", season, mode), lambda: NativeRouter(
-            self.surface(season, mode)["passable"], ground.radius,
+        ground = self.ground(season, when)
+        return self._keep(("router", season, mode, when), lambda: NativeRouter(
+            self.surface(season, mode, when)["passable"], ground.radius,
             diagonal_links=ground.rails if mode == "rail" else None))
 
-    def boundary(self, season: str) -> np.ndarray:
+    def boundary(self, season: str, when=None) -> np.ndarray:
         # Realms and land are the same in every season.
-        ground = self.ground(season)
-        return self._keep(("boundary",), lambda: _realm_boundary_mask(ground.realm, ground.land))
+        ground = self.ground(season, when)
+        return self._keep(("boundary", when), lambda: _realm_boundary_mask(ground.realm, ground.land))
 
-    def cost(self, season: str, mode: str, profile: str) -> np.ndarray:
-        ground = self.ground(season)
-        return self._keep(("cost", season, mode, profile), lambda: _profile_cost(
-            self.surface(season, mode)["cost"], profile, mode=mode, roads=ground.roads,
-            fantasy=ground.fantasy, temperature=ground.temperature, boundary=self.boundary(season),
+    def cost(self, season: str, mode: str, profile: str, when=None) -> np.ndarray:
+        ground = self.ground(season, when)
+        return self._keep(("cost", season, mode, profile, when), lambda: _profile_cost(
+            self.surface(season, mode, when)["cost"], profile, mode=mode, roads=ground.roads,
+            fantasy=ground.fantasy, temperature=ground.temperature, boundary=self.boundary(season, when),
             suitability=ground.suitability, resources=ground.resources, slope=ground.slope))
 
 
@@ -537,7 +550,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if departure_day is not None and year is not None and not year_turns:
         from .manuscript.journeys import MAX_YEAR_LEGS, year_turns as turns_from
         year_turns = turns_from(departure_day, year, year + MAX_YEAR_LEGS - 1, year_days)
-    temporal = HistoricalState(world_dir, year, history_branch) if year is not None else None
+    # A run of journeys (a book's Checks) reads each year's state once.
+    when = (year, history_branch) if year is not None else None
+    temporal = ((context.state(*when) if context is not None else HistoricalState(world_dir, *when))
+                if when else None)
     if temporal and temporal.metadata["status"] == "unavailable":
         raise ValueError(temporal.metadata["note"])
     # The kept places themselves: only read here, and the two ends are
@@ -560,10 +576,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                                 or mode not in end_place["modes"]):
         raise ValueError("A river boat needs a navigable river or a lake beside both places")
 
-    # A run of journeys over the current world (a book's Checks) shares
-    # one context's ground, going, routers and costs.
-    run = context if context is not None and temporal is None else None
-    ground = run.ground(season) if run else load_ground(world_dir, season, temporal=temporal)
+    # A run of journeys (a book's Checks) shares one context's ground,
+    # going, routers and costs, the current world's and each year's.
+    run = context
+    ground = run.ground(season, when) if run else load_ground(world_dir, season, temporal=temporal)
     config, radius, grid = ground.config, ground.radius, ground.grid
     land, lakes, elevation, biome = ground.land, ground.lakes, ground.elevation, ground.biome
     realm, rivers, resources, fantasy = ground.realm, ground.rivers, ground.resources, ground.fantasy
@@ -577,8 +593,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     land_share = land
     if temporal:
         # Historical-only towns use the saved grid's geometry too.
+        # (Clipped in Python: numpy's clip on one number was most of the
+        # time a run of dated journeys spent here.)
         for place in catalog["places"]:
-            place["row"] = int(np.clip((90 - place["lat"]) / 180 * h0, 0, h0 - 1))
+            place["row"] = int(min(max((90 - place["lat"]) / 180 * h0, 0), h0 - 1))
             place["col"] = int(((place["lon"] + 180) / 360 * w0) % w0)
     # The ends are handed back in the answer; the places are kept.
     start_place, end_place = copy.deepcopy(start_place), copy.deepcopy(end_place)
@@ -589,7 +607,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     def overland_cost(gait):
         return _overland_cost(ground, gait)
 
-    surface = run.surface(season, mode) if run else mode_surface(ground, mode)
+    surface = run.surface(season, mode, when) if run else mode_surface(ground, mode)
     passable, cell_cost = surface["passable"], surface["cost"]
     edge_factor, min_factor = surface["edge_factor"], surface["min_factor"]
 
@@ -602,7 +620,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     start, goal = endpoint(start_place), endpoint(end_place)
     from .transport_routing import NativeRouter
-    router = (run.router(season, mode) if run else
+    router = (run.router(season, mode, when) if run else
               NativeRouter(passable, radius, diagonal_links=rails if mode == "rail" else None))
     endpoint_access = []
     approaches = None
@@ -632,8 +650,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
         # This is a geographic coastal zone, not a visibility/shelter claim.
         land_share = np.isfinite(coast_distance)
-    boundary = run.boundary(season) if run else _realm_boundary_mask(realm, land)
-    selected_cost = (run.cost(season, mode, profile) if run else _profile_cost(
+    boundary = run.boundary(season, when) if run else _realm_boundary_mask(realm, land)
+    selected_cost = (run.cost(season, mode, profile, when) if run else _profile_cost(
         cell_cost, profile, mode=mode, roads=roads, fantasy=fantasy,
         temperature=temperature, boundary=boundary,
         suitability=suitability, resources=resources, slope=slope))
@@ -674,22 +692,26 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             at = int(np.searchsorted(elapsed, turn_day, side="left"))
             if at >= len(leg["path"]) - 1:
                 break               # arrived before the year turned
-            later = HistoricalState(world_dir, turn_year, history_branch)
+            when_k = (turn_year, history_branch)
+            later = run.state(*when_k) if run else HistoricalState(world_dir, *when_k)
             if later.metadata["status"] == "unavailable":
                 raise ValueError(later.metadata["note"])
-            ground_k = load_ground(world_dir, season, temporal=later)
+            # A run keeps each later year's ground, going, costs and router
+            # as it keeps the departure year's.
+            ground_k = run.ground(season, when_k) if run else load_ground(world_dir, season, temporal=later)
             if mode == "rail" and not ground_k.rails.any():
                 raise ValueError(f"No railway is established in year {turn_year}, when this journey is still under way")
-            surface_k = mode_surface(ground_k, mode)
+            surface_k = run.surface(season, mode, when_k) if run else mode_surface(ground_k, mode)
             cell = leg["path"][at]
             if not surface_k["passable"][cell]:
                 break
-            cost_k = _profile_cost(
+            cost_k = (run.cost(season, mode, profile, when_k) if run else _profile_cost(
                 surface_k["cost"], profile, mode=mode, roads=ground_k.roads, fantasy=fantasy,
                 temperature=temperature, boundary=_realm_boundary_mask(ground_k.realm, land),
-                suitability=suitability, resources=resources, slope=slope)
-            router_k = NativeRouter(surface_k["passable"], radius,
-                                    diagonal_links=ground_k.rails if mode == "rail" else None)
+                suitability=suitability, resources=resources, slope=slope))
+            router_k = (run.router(season, mode, when_k) if run else
+                        NativeRouter(surface_k["passable"], radius,
+                                     diagonal_links=ground_k.rails if mode == "rail" else None))
             rest, score_k = _astar(surface_k["passable"], cost_k, grid, cell, goal, router=router_k,
                                    edge_factor=surface_k["edge_factor"],
                                    min_factor=surface_k["min_factor"])

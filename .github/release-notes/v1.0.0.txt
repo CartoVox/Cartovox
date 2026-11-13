@@ -184,3 +184,11 @@ since Delta V16.
   says how much the roads added. Editing one part of the world leaves the
   towns elsewhere at the size they were, and a region map's own towns and
   villages grow by the region's roads the same way.
+
+## Writing, lore and history
+
+- Checks on a long book whose scenes are dated and travel between towns
+  finish many times sooner: a 150-scene book with several hundred journeys
+  took about 25 seconds and now takes about a second. Running Checks again
+  after an edit no longer measures every journey afresh while the world
+  itself has not changed. The findings are exactly the same.

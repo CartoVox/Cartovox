@@ -86,14 +86,53 @@ def year_legs_note(route):
             + '; '.join(f"{leg['year']} for {leg['travel_days']} days" for leg in legs) + '.')
 
 
+#: Solved journeys kept between runs of Checks, by the world files a
+#: journey is solved from: an author re-runs Checks after each edit, and
+#: every claim's route was solved again though nothing it is solved from
+#: had changed. Each report gets its own copy of a kept answer.
+ROUTES = ReadCache(32 * 1024 * 1024, max_entries=2048)
+
+
+def route_inputs(world_dir):
+    """The world as journeys are solved from it: every file the solver, its
+    places, its ground and a dated year's state read, by stamp."""
+    from pathlib import Path
+    from ..freshness import CANONICAL_INPUTS
+    from ..historical_cache import INPUTS as HISTORY_INPUTS
+    from ..historical_state import STATE_DIR
+    from ..transport_facts import FEATURE_INPUTS
+    from ..travel import GROUND_INPUTS
+    from ..travel_inputs import PLACE_INPUTS
+    from .check_coverage import INPUT_FILES
+    root = os.path.realpath(world_dir)
+    snapshots = tuple(sorted(f'{STATE_DIR}/{path.name}' for path in (Path(root) / STATE_DIR).glob('*.json')))
+    names = sorted({*INPUT_FILES, *HISTORY_INPUTS, *GROUND_INPUTS, *PLACE_INPUTS, *FEATURE_INPUTS,
+                    *CANONICAL_INPUTS, "orbital_forcing.json", "world.json"})
+    return root, input_stamp(root, (*names, *snapshots))
+
+
 class RouteReader:
-    """Reuse one solved journey within a report; keep every Travel assumption."""
+    """Reuse one solved journey within a report, and between reports while
+    the world it is solved on stays as it was; keep every Travel assumption."""
     def __init__(self, world_dir, world=None):
         self.world_dir = world_dir
         self.world = world or gz._World(world_dir)
         self.cache = {}
         # One routing context for every journey the report measures.
         self.context = RoutingContext(world_dir)
+        self.inputs = route_inputs(world_dir)
+
+    def _solved(self, key, solve):
+        """A journey's answer: this report's, a kept one, or solved now.
+        Only answers are kept between reports; a failure is tried again."""
+        if key not in self.cache:
+            kept = ROUTES.get((self.inputs, key))
+            if kept is None:
+                kept = solve()
+                if kept['status'] == 'available':
+                    ROUTES.put((self.inputs, key), kept)
+            self.cache[key] = kept
+        return self.cache[key]
 
     def season(self, day):
         from ..calendar import date_for_day
@@ -132,19 +171,20 @@ class RouteReader:
             params['history_branch'] = branch
         key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size', 'year', 'history_branch'))
         key += (tuple(tuple(turn) for turn in params.get('year_turns') or ()),)
-        if key not in self.cache:
+
+        def solve():
             try:
                 result = solve_travel_route(self.world_dir, params['from'], params['to'], mode=mode,
                     season=params['season'], profile=params['profile'], party_size=params['party_size'],
                     brief=True, context=self.context, **({'year': historical_year, 'history_branch': branch,
                         'year_turns': params.get('year_turns')} if historical_year is not None else
                        {'history_branch': branch} if branch != 'canon' else {}))
-                self.cache[key] = {'status': 'available', 'params': params, 'result': result}
+                return {'status': 'available', 'params': params, 'result': result}
             except (OSError, ValueError, KeyError) as error:
-                self.cache[key] = {'status': 'unavailable', 'params': params, 'reason': error_message(error)}
+                return {'status': 'unavailable', 'params': params, 'reason': error_message(error)}
             except Exception as error:  # noqa: BLE001 - isolate a failed journey without losing other findings
-                self.cache[key] = {'status': 'failed', 'params': params, 'reason': error_message(error)}
-        return self.cache[key]
+                return {'status': 'failed', 'params': params, 'reason': error_message(error)}
+        return self._solved(key, solve)
 
 
     def read_region(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season=''):

@@ -356,24 +356,33 @@ class PlaceFacts:
         self.features = [entry for entry in entries if entry.get("kind") in _FEATURE_NOUNS]
         self.place_ids = {str(entry['name']).casefold(): str(entry['id']) for entry in entries if entry.get('kind') == 'cities'}
         self.history_states = {}
+        self._patterns: dict[str, tuple[Any, Any]] = {}
         try:
             self.chronicle = _chronicle_text(world_dir)
         except Exception:  # noqa: BLE001 - a world without a chronicle changed no hands
             self.chronicle = ""
 
+    def patterns(self, kind: str, make, *, over: Any = None):
+        """A claim check's compiled patterns, made once for every chapter of
+        a report: each chapter compiled the alternation of all the world's
+        settlements and three patterns for every feature again. Made again
+        when the places they are made from change (a report adds a dated
+        scene's settlements before its first chapter) or for another
+        ``over`` (the book's vocabulary)."""
+        key = (tuple(self.settlements), tuple(self.realm_names.items()), len(self.features))
+        held = self._patterns.get(kind)
+        if held is None or held[0] != key or held[1] is not over:
+            held = key, over, make()
+            self._patterns[kind] = held
+        return held[2]
 
-def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
-                 labels: Mapping[str, str], facts: PlaceFacts) -> list[dict[str, Any]]:
-    """A settlement the prose puts in a realm the world does not.
 
-    "X belongs to R", "X, a port of R", "R's city of X" say whose a place is:
-    high confidence. "X in R" and "X of R" can be about something else in
-    the sentence, and a place the Chronicle mentions may have changed hands
-    since the scene's year: both low. A realm's vassal is its overlord's."""
+def _realm_patterns(facts: PlaceFacts):
+    """realm_issues' claim patterns and the realm names a claim must hold."""
     places = _alternation(row["name"] for row in facts.settlements.values())
     realms = _alternation([*facts.realm_names.values(), *(_bare_the(n) for n in facts.realm_names.values())])
     if not places or not realms:
-        return []
+        return (), None
     noun = rf"(?i:{_SETTLEMENT_NOUN})"
     strong = (r"\s+(?i:belongs?|belonged)\s+to\s+"
               r"|\s+(?i:is|was|lies|lay)\s+(?i:held\s+by|ruled\s+by|governed\s+by|part\s+of)\s+"
@@ -385,8 +394,22 @@ def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                     rf"(?P<place>{places})(?!\w)"), "high"),
         (re.compile(rf"(?<![\w'’])(?P<place>{places})(?:{weak})(?i:the\s+)?(?P<realm>{realms})(?!\w)"), "low"),
     )
-    text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     named = re.compile(rf"(?<![\w'’])(?:{realms})(?!\w)")
+    return patterns, named
+
+
+def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
+                 labels: Mapping[str, str], facts: PlaceFacts) -> list[dict[str, Any]]:
+    """A settlement the prose puts in a realm the world does not.
+
+    "X belongs to R", "X, a port of R", "R's city of X" say whose a place is:
+    high confidence. "X in R" and "X of R" can be about something else in
+    the sentence, and a place the Chronicle mentions may have changed hands
+    since the scene's year: both low. A realm's vassal is its overlord's."""
+    patterns, named = facts.patterns("realms", lambda: _realm_patterns(facts))
+    if not patterns:
+        return []
+    text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     issues: list[dict[str, Any]] = []
     said: set[tuple[str, str]] = set()
     for scene in scenes:
@@ -536,8 +559,8 @@ def kind_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
     issues: list[dict[str, Any]] = []
     text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     said: set[tuple[str, str]] = set()
-    features = _feature_patterns(facts, vocabulary)
-    settlement_forms = _settlement_forms(facts)
+    features = facts.patterns("features", lambda: _feature_patterns(facts, vocabulary), over=vocabulary)
+    settlement_forms = facts.patterns("settlements", lambda: _settlement_forms(facts))
     for scene in scenes:
         text = text_of.get(scene["id"], "")
         folded_text = text.casefold()

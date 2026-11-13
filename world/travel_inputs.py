@@ -66,14 +66,10 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
             places = []
         else:
             # Dated states are cached. Route-specific modes/cells must never
-            # modify another reader's historical facts.
-            places = [dict(row) for row in history.places.values() if row.get("presence") != "absent"]
-            railed = any(str((row.get("properties") or {}).get("type") or '').lower() == "railway" for row in history.routes)
-            for row in places:
-                row["modes"] = [mode for mode in row.get("modes", LAND_COSTS) if mode != "rail"]
-                if railed:
-                    row["modes"].append("rail")
-                row["realm"] = history.place_facts(row["id"]).get("realm")
+            # modify another reader's historical facts: each caller gets its
+            # own rows and modes, made from the ones the state keeps.
+            kept_places, railed = history.kept("travel_places", lambda: _dated_places(history))
+            places = [{**row, "modes": list(row["modes"])} for row in kept_places]
     note = Text("Routes use the saved physical simulation and are story-scale estimates, "
                 "not turn-by-turn navigation.")
     return {
@@ -87,6 +83,19 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         "note": note,
         "i18n": {"note": note.message()},
     }
+
+
+def _dated_places(history) -> Tuple[list, bool]:
+    """A dated state's standing towns as route endpoints, with the modes each
+    supports and the realm it stood in, and whether the year has a railway."""
+    places = [dict(row) for row in history.places.values() if row.get("presence") != "absent"]
+    railed = any(str((row.get("properties") or {}).get("type") or '').lower() == "railway" for row in history.routes)
+    for row in places:
+        row["modes"] = [mode for mode in row.get("modes", LAND_COSTS) if mode != "rail"]
+        if railed:
+            row["modes"].append("rail")
+        row["realm"] = history.place_facts(row["id"]).get("realm")
+    return places, railed
 
 
 #: The current world's endpoints by the files they are read from: a book's
