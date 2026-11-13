@@ -129,6 +129,12 @@
     rectangle: { label: 'Rectangle', min: 2, max: 2 },
     polygon: { label: 'Freeform polygon', min: 3, max: 64 },
   });
+  /* A built island's shapes (world/built_islands.py): a rectangle from two
+     opposite corners, or the corners clicked one by one. */
+  const BUILT_SHAPES = Object.freeze({
+    rectangle: { label: 'Rectangle', min: 2, max: 2 },
+    polygon: { label: 'Freeform polygon', min: 3, max: 200 },
+  });
   /* Move island (world/continent_island_moves.py, region_island_moves.py):
      click an island to pick it up, drag it, turn it by its handle. */
   const MOVE_TOOL = Object.freeze({ id: 'move_island', label: 'Move island' });
@@ -245,7 +251,16 @@
      `plane: "disc"`): a rectangle's corners are the dragged box's on the
      disc, a polygon's edges straight there, and the record's middle and
      reach are measured there too. Null when the frame cannot place them. */
-  function discIslandRecord(shape, points, settings, frame, summit) {
+  /* Degrees to a millionth (a tenth of a metre on any disc): a corner by
+     the hub stays where it was drawn. */
+  function rounded(value) {
+    return Math.round(value * 1e6) / 1e6;
+  }
+
+  /* A shape drawn on a disc: its corners (a rectangle's from the dragged
+     box on the disc's plane), and its middle and reach measured there.
+     Null when the frame cannot place them. */
+  function discOutline(shape, points, frame) {
     const plane = points.map(p => discPlane(frame, p));
     if (plane.some(p => !p)) return null;
     let corners = plane;
@@ -261,15 +276,20 @@
     const my = (Math.min(...ys) + Math.max(...ys)) / 2;
     const middle = discPlace(frame, mx, my);
     if (!middle) return null;
-    const reach = Math.max(10, ...corners.map(p => Math.hypot(p.x - mx, p.y - my)));
-    // Degrees to a millionth (a tenth of a metre on any disc): a corner by
-    // the hub stays where it was drawn.
-    const rounded = value => Math.round(value * 1e6) / 1e6;
+    return { polygon: places.map(p => ({ lat: rounded(p.lat), lon: rounded(p.lon) })),
+      middle, reachKm: Math.max(...corners.map(p => Math.hypot(p.x - mx, p.y - my))) };
+  }
+
+  function discIslandRecord(shape, points, settings, frame, summit) {
+    const outline = discOutline(shape, points, frame);
+    if (!outline) return null;
+    const { middle } = outline;
+    const reach = Math.max(10, outline.reachKm);
     // The fields of the World map's drawn island (sculpt-preview.js
     // drawnIslandRecord), measured on the disc.
     return {
       mode: 'island', shape: 'polygon',
-      polygon: places.map(p => ({ lat: rounded(p.lat), lon: rounded(p.lon) })),
+      polygon: outline.polygon,
       lat: rounded(middle.lat), lon: rounded(middle.lon), radius_km: Math.round(reach * 10) / 10,
       delta_m: summit,
       ...(settings.crisp ? { crisp: true } : {}),
@@ -321,11 +341,29 @@
       } };
     }
     if (tool === 'built_island') {
-      return { bucket: 'elevation_nudges', record: {
+      const shape = BUILT_SHAPES[settings.builtShape] ? settings.builtShape : 'polygon';
+      const record = {
         mode: 'built_island', polygon: points.map(p => ({ lat: p.lat, lon: p.lon })),
         height_m: clamp(Math.round(Math.abs(settings.height) * 10) / 10, 1, 120),
         lat: middle.lat, lon: middle.lon,
-      } };
+        // Straight edges (world/built_islands.py): the drawn wall on every
+        // finer map, not the steps of the world's cells.
+        ...(settings.builtStraight !== false ? { crisp: true } : {}),
+      };
+      const outline = disc?.frame ? discOutline(shape, points, disc.frame) : null;
+      if (outline) {
+        // Straight on the disc's plane, not on its hidden globe.
+        Object.assign(record, { polygon: outline.polygon, lat: rounded(outline.middle.lat),
+          lon: rounded(outline.middle.lon), plane: 'disc' });
+      } else if (shape === 'rectangle') {
+        // Straight in latitude and longitude, as the world builds it.
+        const [a, b] = points;
+        record.polygon = [{ lat: a.lat, lon: a.lon }, { lat: a.lat, lon: b.lon },
+          { lat: b.lat, lon: b.lon }, { lat: b.lat, lon: a.lon }];
+        record.lat = (a.lat + b.lat) / 2;
+        record.lon = a.lon + (((b.lon - a.lon + 540) % 360) - 180) / 2;
+      }
+      return { bucket: 'elevation_nudges', record };
     }
     const line = points.map(p => [p.lon, p.lat]);
     if (tool === 'wall') {
@@ -361,6 +399,8 @@
       // Exact shape follows the shape until the author ticks it either way:
       // a drawn polygon is built to its outline, a round island is natural.
       islandShape: 'round', crisp: false, crispChosen: false, overwrite: false, planetRadiusKm: 6371,
+      // A built island is a wall: drawn straight unless the author unticks it.
+      builtShape: 'polygon', builtStraight: true,
       // Mirror (the World map's Sculptor's): off, the equator, or the
       // meridian through the middle of the map when it was chosen.
       mirror: 'off', mirrorLon: 0 };
@@ -619,6 +659,12 @@
           <label class="sculpt-inline-check" id="continent-sculpt-crisp-field" hidden
                  title="${escapeHtml(t("The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands"))}">
             <input type="checkbox" id="continent-sculpt-crisp"> <span>${escapeHtml(t('Exact shape'))}</span></label>
+          <label class="continent-field" id="continent-sculpt-built-shape-field" hidden><span>${escapeHtml(t('Shape'))}</span>
+            <select id="continent-sculpt-built-shape">${Object.entries(BUILT_SHAPES).map(([id, shape]) =>
+              `<option value="${id}">${escapeHtml(t(shape.label))}</option>`).join('')}</select></label>
+          <label class="sculpt-inline-check" id="continent-sculpt-straight-field" hidden
+                 title="${escapeHtml(t("The sea wall follows the lines you draw exactly, straight from corner to corner on every map and at every zoom, not the steps of the world's cells"))}">
+            <input type="checkbox" id="continent-sculpt-straight"> <span>${escapeHtml(t('Straight edges'))}</span></label>
           <label class="sculpt-inline-check" id="continent-sculpt-overwrite-field" hidden
                  title="${escapeHtml(t('Replace the ground instead of building on it: inside the outline the island stands alone, and old coast round it goes under the sea. One step, one Undo.'))}">
             <input type="checkbox" id="continent-sculpt-overwrite"> <span>${escapeHtml(t('Overwrite'))}</span></label>
@@ -636,6 +682,8 @@
           <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="cancel">${escapeHtml(t('Cancel'))}</button>
         </div>
         <ol class="continent-sculpt-pending" id="continent-sculpt-pending"></ol>
+        <p class="continent-sculpt-key" id="continent-sculpt-key" hidden
+           title="${escapeHtml(t('What the lines on the map are, until you apply: orange rings ground your edits raise, blue ground they lower, and the dashed line with dots is a shape or line you drew, with its corners'))}">${keyItems()}</p>
         <p class="continent-sculpt-status" id="continent-sculpt-status" role="status" aria-live="polite"></p>
         <div class="continent-sculpt-actions">
           <button type="button" class="btn btn-primary btn-sm" data-sculpt-action="apply" id="continent-sculpt-apply">${escapeHtml(t('Apply'))}</button>
@@ -651,6 +699,17 @@
       return panel;
     }
 
+    /* The pending edits' key: a tester asked what the yellow and blue lines
+       round a drawn island were. The inks are the map's own
+       (sculpt-changes.js INKS). */
+    function keyItems() {
+      const inks = changes()?.INKS || { raised: '#f3a24f', lowered: '#54b7df', path: '#fff4dc' };
+      return [['Raised', inks.raised, 'solid'], ['Lowered', inks.lowered, 'solid'],
+        ['Drawn outline', inks.path, 'dashed']].map(([label, ink, style]) =>
+        `<span class="continent-sculpt-key-item"><i class="continent-sculpt-swatch" aria-hidden="true"
+           style="border-top-color:${ink};border-top-style:${style}"></i>${escapeHtml(t(label))}</span>`).join('');
+    }
+
     function toolSpec(id = tool) {
       return PAINT_TOOLS.find(row => row.id === id) || DRAW_TOOLS.find(row => row.id === id)
         || (id === MOVE_TOOL.id ? MOVE_TOOL : null);
@@ -663,7 +722,8 @@
     /* How many points a drawn tool takes: an island's by its shape. */
     function drawLimits(id = tool) {
       return id === 'island' ? ISLAND_SHAPES[settings.islandShape] || ISLAND_SHAPES.round
-        : toolSpec(id);
+        : id === 'built_island' ? BUILT_SHAPES[settings.builtShape] || BUILT_SHAPES.polygon
+          : toolSpec(id);
     }
 
     function isMove(id = tool) {
@@ -793,6 +853,10 @@
       el('continent-sculpt-island-shape').value = settings.islandShape;
       el('continent-sculpt-crisp').checked = settings.crisp;
       el('continent-sculpt-overwrite').checked = settings.overwrite;
+      el('continent-sculpt-built-shape-field').hidden = tool !== 'built_island';
+      el('continent-sculpt-straight-field').hidden = tool !== 'built_island';
+      el('continent-sculpt-built-shape').value = settings.builtShape;
+      el('continent-sculpt-straight').checked = settings.builtStraight;
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool)
         || (tool === 'island' && ['rectangle', 'polygon'].includes(settings.islandShape));
       el('continent-sculpt-size').min = String(minRadius(open));
@@ -844,6 +908,7 @@
       el('continent-sculpt-shape').hidden = !gesture?.draw;
       const list = el('continent-sculpt-pending');
       list.innerHTML = pending.map((row, index) => `<li data-pending="${index}">${escapeHtml(describe(row))}</li>`).join('');
+      el('continent-sculpt-key').hidden = !pending.length;
       el('continent-sculpt-apply').disabled = busy || !pending.length;
       el('continent-sculpt-discard').disabled = busy || !pending.length;
       el('continent-sculpt-undo').disabled = busy;
@@ -922,6 +987,14 @@
         return;
       }
       if (id === 'continent-sculpt-overwrite') { settings.overwrite = event.target.checked; return; }
+      if (id === 'continent-sculpt-built-shape') {
+        settings.builtShape = BUILT_SHAPES[event.target.value] ? event.target.value : 'polygon';
+        gesture = null;
+        sync();
+        viewer.draw();
+        return;
+      }
+      if (id === 'continent-sculpt-straight') { settings.builtStraight = event.target.checked; return; }
       if (id === 'continent-sculpt-mirror') { setMirror(event.target.value); return; }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
@@ -2037,7 +2110,8 @@
        elsewhere (world/crisp_coasts.py), so there each edge is followed
        in steps. Null for an island without corners. */
     function islandOutline(record) {
-      if (record?.mode !== 'island' || !Array.isArray(record.polygon) || record.polygon.length < 3) return null;
+      if (!['island', 'built_island'].includes(record?.mode) || !Array.isArray(record.polygon)
+        || record.polygon.length < 3) return null;
       const cell = place => {
         const at = cellsOf(place);
         return at ? { x: at[0], y: at[1] } : null;

@@ -1222,6 +1222,7 @@
     "id:editor-blend-slider": "input",
     "id:editor-built-height": "input",
     "id:editor-built-name": "input",
+    "id:editor-built-straight": "input",
     "id:editor-cliff-flip": "input",
     "id:editor-crater-depth": "input",
     "id:editor-crater-history": "select",

@@ -383,6 +383,7 @@
     "editor-blend-slider": "MODE:sculpt",
     "editor-built-height": "MODE:sculpt",
     "editor-built-name": "MODE:sculpt",
+    "editor-built-straight": "MODE:sculpt",
     "editor-cliff-flip": "MODE:sculpt",
     "editor-crater-depth": "MODE:sculpt",
     "editor-crater-history": "MODE:sculpt",

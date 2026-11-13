@@ -887,6 +887,9 @@
     };
     const name = String(options.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (name) record.name = name;
+    // Straight edges: the drawn outline is the wall on every finer map
+    // (world/built_islands.py).
+    if (options.crisp === true) record.crisp = true;
     return record;
   }
 

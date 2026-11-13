@@ -495,6 +495,14 @@ body.disc-world-open #app .export-disc-note { display: block; }
 #app .continent-sculpt-shape[hidden] { display: none; }
 #app .continent-sculpt-pending { display: grid; gap: 2px; margin: 0; padding-left: var(--space-3); color: var(--dock-ink-2); }
 #app .continent-sculpt-pending:empty { display: none; }
+/* What the staged lines on the map are (continent-sculpt.js keyItems). */
+#app .continent-sculpt-key {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0;
+  color: var(--dock-ink-2); font: 400 var(--text-xs)/1.3 var(--sans);
+}
+#app .continent-sculpt-key[hidden] { display: none; }
+#app .continent-sculpt-key-item { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+#app .continent-sculpt-swatch { display: inline-block; width: 14px; border-top-width: 2px; }
 
 /* Export › Atlas plates (continent-maps.js `openPlates`). */
 #app .continent-plates { width: min(24rem, calc(100% - var(--space-4))); }

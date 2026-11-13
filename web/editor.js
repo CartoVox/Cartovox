@@ -2773,6 +2773,7 @@ class MapEditor {
     return {
       heightM: document.getElementById('editor-built-height')?.value,
       name: document.getElementById('editor-built-name')?.value || '',
+      crisp: document.getElementById('editor-built-straight')?.checked !== false,
     };
   }
 
@@ -8180,6 +8181,8 @@ class MapEditor {
             + (operation.shape === 'ring' ? ` · ${editorText('ring')}` : '')
             + (operation.crisp === true ? ` · ${editorText('exact shape')}` : '')
             + (operation.overwrite === true ? ` · ${editorText('overwrites')}` : '')
+          : operation.mode === 'built_island'
+            ? (operation.crisp === true ? ` · ${editorText('straight edges')}` : '')
           : delta ? ` · ${editorDisplayUnit(
             'length-m', delta, 0, { sign: true })}` : '';
         const blend = Number(operation.blend_km || 0);

@@ -29,3 +29,20 @@ since Delta V16.
   resolution line, or the closer map's status line, says that part of the
   view could not be sharpened, instead of the busy bar stopping with nothing
   said.
+
+## Editing a built world
+
+- The Built island tool has a Straight edges box, ticked to begin with, on
+  the World map and on continent, region and disc maps. With it ticked, the
+  sea wall is the line you drew, straight from corner to corner on every
+  closer map and at every zoom, and the paving is flat all the way across,
+  instead of following the steps of the world's cells. On continent, region
+  and disc maps the tool also has a Shape menu: Rectangle (click two
+  opposite corners) or Freeform polygon.
+- On a disc, a built island is the shape you draw on the disc: its edges are
+  straight on the disc rather than curving round the hub, and a rectangle
+  dragged there is that rectangle.
+- Sculpt on continent, region and disc maps now has a key under its list of
+  pending edits: orange rings ground your edits raise, blue ground they
+  lower, and the dashed line with dots is a shape or line you drew but have
+  not applied yet.
