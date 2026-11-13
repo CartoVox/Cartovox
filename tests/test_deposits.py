@@ -365,3 +365,32 @@ def test_text_search_matches_the_start_of_words():
              "reason": "copper shale over old continental crust"}
     assert deposits._matches(row, "tin") and deposits._matches(row, "tinw hana")
     assert not deposits._matches(other, "tin")
+
+
+def test_a_summary_rewritten_only_in_its_lore_keeps_the_deposits(tmp_path, monkeypatch):
+    """The fingerprint reads the summary less its lore: a lore save, or a
+    build's last summary write after its markets, keeps the placed deposits."""
+    world = str(_world(tmp_path))
+    deposits._MEMORY.clear()
+    calls = []
+    real = deposits.build
+    monkeypatch.setattr(deposits, "build", lambda path: calls.append(path) or real(path))
+    first = deposits.world_deposits(world, write_cache=False)
+    summary_path = Path(world) / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["lore"] = {"realms": [{"name": "Aux", "description": "A new description."}]}
+    summary["lore_presentation"] = {"mode": "focused"}
+    summary_path.write_text(json.dumps(summary))
+    assert deposits.world_deposits(world, write_cache=False) is first and len(calls) == 1
+    # Kept beside the world from memory, as a build keeps them last.
+    cache = Path(world) / deposits.CACHE_DIR / deposits.CACHE_FILE
+    assert not cache.exists() and deposits.keep(world) and cache.is_file()
+    assert json.loads(cache.read_text()) == json.loads(json.dumps(first))
+    assert not deposits.keep(world), "already beside the world"
+    # A name the deposits read is another world.
+    summary.setdefault("names", {}).setdefault("cities", {})["C1"] = "Renamed"
+    summary_path.write_text(json.dumps(summary))
+    deposits.world_deposits(world, write_cache=False)
+    assert len(calls) == 2
+    deposits._MEMORY.clear()
+    assert not deposits.keep(world), "nothing held, nothing placed"

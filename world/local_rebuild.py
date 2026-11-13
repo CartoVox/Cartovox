@@ -1181,9 +1181,17 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # The first pass, on the first climate a full rebuild has
         # (:func:`first_climate`), read on the land the repair read.
         first_clim = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
+        settled_last = []
 
         def settle_first(ground):
-            return hydrology(ground, read_land, first_clim, []).settle_lakes()
+            # The outlets' last search and the first outlet pass settle the
+            # same ground (half a second at Quick): the water settled on the
+            # last ground is handed back. Its readers only read it.
+            if settled_last and np.array_equal(settled_last[0], ground):
+                return settled_last[1]
+            settled = hydrology(ground, read_land, first_clim, []).settle_lakes()
+            settled_last[:] = [np.array(ground, copy=True), settled]
+            return settled
 
         # A channel the sea drowned after it was cut stands as the sea left it.
         drowned_cut = incised & (fan_held | still_formed | deposited)

@@ -3667,8 +3667,14 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))
     from . import flags
     stats["flags"] = flags.write(out_dir, lore_data)
-    build_codex_vault(out_dir, lore_data, stats)
-    build_handbooks(out_dir, lore_data, stats)
+    # The markets' goods are reckoned from the finished world below, and the
+    # Compendium and handbooks were always drawn again from that reckoning:
+    # they are drawn once, after it (0.7 s at Quick). A world without its
+    # archive or summary reckons nothing and draws them here.
+    goods_reckoned = bool(cfg.save_json and cfg.save_npz)
+    if not goods_reckoned:
+        build_codex_vault(out_dir, lore_data, stats)
+        build_handbooks(out_dir, lore_data, stats)
 
     plates_meta, deferred_plates, atlas_memory, plate_fingerprints = _render_plates(
         ctx, sim, named, resumed)
@@ -3736,13 +3742,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # roads and features. Only now are all of them written, so the markets
     # are reckoned again here -- the same reading every later lore save makes
     # -- and the Compendium and the summary follow when the goods changed.
-    if cfg.save_json and cfg.save_npz:
+    if goods_reckoned:
         step("reckoning the markets' goods from the finished world")
-        if _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
-                         author_lore, float(cfg.radius_km), _held_market_counts(ctx)):
-            build_codex_vault(out_dir, lore_data, stats)
-            build_handbooks(out_dir, lore_data, stats)
-            atomic_write_json(f"{o}/world_summary.json", stats)
+        _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
+                      author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        build_codex_vault(out_dir, lore_data, stats)
+        build_handbooks(out_dir, lore_data, stats)
+        atomic_write_json(f"{o}/world_summary.json", stats)
     if cfg.save_npz:
         _report_deposit_edits(ctx)
     if places_before is not None and follow_pairs is not None:
@@ -3841,6 +3847,15 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     step("verifying the saved world and recording its completed outputs")
     publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),
                        validated=checks)
+    if cfg.save_npz and cfg.save_json:
+        # The deposits the markets were reckoned from, beside the finished
+        # world for the next session's first reader (the lore map, the cell
+        # inspector, the first lore save), which otherwise placed them again.
+        from .deposits import keep as keep_deposits
+        try:
+            keep_deposits(out_dir)
+        except (OSError, ValueError, TypeError) as exc:
+            step(f"  the deposits were not kept for the next session: {exc}")
     prog.finish()
     # The wall time of this build, sealed with the world it made, for the
     # Library (world/build_history.record_world).

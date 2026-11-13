@@ -1535,11 +1535,51 @@ def fingerprint(world_dir: str) -> str:
     from .override import get_world_overrides
     parts: List[str] = [f"schema={SCHEMA_VERSION}", f"rules={RULES_VERSION}"]
     for name in FINGERPRINT_FILES:
+        if name == "world_summary.json":
+            parts.append(f"{name}:{_summary_key(world_dir)}")
+            continue
         parts.append(f"{name}:{stat_stamp(os.path.join(world_dir, name))}")
     regions = get_world_overrides(world_dir).get("region_briefs") or []
     parts.append("region_briefs:" + hashlib.sha256(
         json.dumps(regions, sort_keys=True).encode("utf-8")).hexdigest())
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
+
+
+#: The parts of a world summary no deposit reads: its lore (rewritten by
+#: every lore save and by the markets a build reckons from these deposits)
+#: and the records of how the world was built and drawn.
+SUMMARY_UNREAD = frozenset({"lore", "lore_presentation", "build_timings", "atlas_render",
+                            "style_render", "acceleration"})
+#: The summary's key by path: (file stamp, digest of what deposits read).
+_SUMMARY_KEYS: Dict[str, tuple] = {}
+
+
+def _summary_key(world_dir: str) -> str:
+    """The world summary as the deposits read it: its content less
+    :data:`SUMMARY_UNREAD`, so a save that rewrote only its lore keeps
+    them. Kept by the file's stamp."""
+    import json
+    from .freshness import stat_stamp
+    from .manifest import read_shared_json
+    path = os.path.realpath(os.path.join(world_dir, "world_summary.json"))
+    stamp = stat_stamp(path)
+    held = _SUMMARY_KEYS.get(path)
+    if held is not None and held[0] == stamp:
+        return held[1]
+    if stamp[0] in ("missing", "unreadable"):
+        return str(stamp)
+    summary = read_shared_json(path, None)
+    if not isinstance(summary, dict):
+        return str(stamp)
+    text = json.dumps({key: value for key, value in summary.items() if key not in SUMMARY_UNREAD},
+                      sort_keys=True, ensure_ascii=False, default=str)
+    key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+    with _LOCK:
+        _SUMMARY_KEYS.pop(path, None)
+        _SUMMARY_KEYS[path] = (stamp, key)
+        while len(_SUMMARY_KEYS) > 8:
+            _SUMMARY_KEYS.pop(next(iter(_SUMMARY_KEYS)))
+    return key
 
 
 def _shore_realm(realm: np.ndarray, land: np.ndarray, r: int, c: int, steps: int) -> int:
@@ -1889,6 +1929,27 @@ def _world_deposits(world_dir: str, write_cache: bool) -> Dict[str, Any]:
         if len(_MEMORY) > 8:
             _MEMORY.pop(next(iter(_MEMORY)))
     return result
+
+
+def keep(world_dir: str) -> bool:
+    """Write the deposits this process holds for the world as it now stands
+    beside it, for the next session's first reader; nothing is placed here.
+    A build calls it last, from the deposits its markets were reckoned
+    from. Returns whether it wrote."""
+    world_dir = os.path.abspath(world_dir)
+    key = fingerprint(world_dir)
+    with _LOCK:
+        held = _MEMORY.get(world_dir)
+    if not held or held[0] != key:
+        return False
+    cache_path = os.path.join(world_dir, CACHE_DIR, CACHE_FILE)
+    cached = _read_json(cache_path)
+    if isinstance(cached, dict) and cached.get("fingerprint") == key:
+        return False
+    from .manifest import atomic_write_json
+    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    atomic_write_json(cache_path, held[1], compact=True)
+    return True
 
 
 def _matches(record: Mapping[str, Any], text: str) -> bool:

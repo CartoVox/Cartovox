@@ -39,8 +39,10 @@ BUILD_WRITTEN_AUTHORED = frozenset({"overrides.json", "lore_overrides.json"})
 BUILD_WRITTEN_EXPORTS = frozenset({"realm_handbooks.zip", "vectors_bundle.zip"})
 BUILD_WRITTEN_EXPORT_DIRS = frozenset({"handbooks", "vectors"})
 #: Caches a build writes and the next build reads: the kept simulation a
-#: story-only rebuild starts from, and the generated Compendium pages.
-BUILD_WRITTEN_CACHES = (".stage-cache/", "codex/_generated/")
+#: story-only rebuild starts from, the generated Compendium pages and the
+#: record of the vault kit's pages drawn among them (world/obsidian_kit.py
+#: ``STATE``), which must be put back with those pages.
+BUILD_WRITTEN_CACHES = (".stage-cache/", "codex/_generated/", ".export-cache/obsidian-kit.json")
 
 
 def _kept(relative: str) -> bool:
