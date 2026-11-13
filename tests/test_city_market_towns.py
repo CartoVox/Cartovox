@@ -172,6 +172,31 @@ out(rows);
         assert row['met'] >= .8, row
 
 
+def test_island_towns_line_their_shore_whatever_the_seed():
+    """The island town of 3,000 on seed 79 once met its shore at 0.51 and fell under its
+    houses' band, and a floor that lifted it sank seed 80; the quay laid round the whole
+    island holds every seed near them, a port of 3,000 and a town of 2,000 alike (seeds 60
+    to 100 measured 0.83 to 0.91)."""
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const rows=[];
+for(let seed=74;seed<=86;seed++)for(const [population,port] of [[3000,true],[2000,false]]){
+ const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30}});
+ Object.assign(recipe.settlement,{port,roadBearings:[210]});
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const ring=view.field.water.find(w=>w.kind==='sea').polygon,near=[];
+ const streets=[];for(let i=0;i<chunk.streets.count;i++)streets.push(doc.ringOf(chunk,'streets',i));
+ for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/5);for(let k=0;k<n;k++){const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];if(Math.hypot(...p)<600)near.push(p);}}
+ const gap=(p,line)=>Math.min(...line.slice(1).map((q,j)=>{const a=line[j],dx=q[0]-a[0],dy=q[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}));
+ rows.push({seed,population,people:g.header.population.placed,met:near.filter(p=>streets.some(line=>gap(p,line)<=25)).length/near.length});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        assert row['people'] >= row['population'] * .85 and row['met'] >= .8, row
+
+
 def test_a_town_on_a_drawn_shore_is_built_down_to_it_where_it_was_drawn():
     """A coastline the author drew stays where it was drawn; the town is moved down to it
     and meets it at its quays (Delta V16). Before, a town of 2,500 stood 236 m back from
