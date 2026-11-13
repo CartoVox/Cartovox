@@ -458,7 +458,7 @@ def readme(facts: Mapping[str, Any]) -> str:
     low, high = facts["low_m"], facts["high_m"]
     span = high - low
     scope = {"world": "the World map", "continent": "a continent map",
-             "region": "a region map"}[facts["scope"]]
+             "region": "a region map", "disc": "a disc world's map"}[facts["scope"]]
     lines = [
         f"# {facts['name'] or 'CartoVox'}: game engine terrain pack ({facts['engine_label']})",
         "",
@@ -749,18 +749,23 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
     simulated = [s for s in steps if s.kind == "simulated"]
     simulated_m = (float(simulated[-1].frame.cell_km) * 1000.0 if simulated else None)
     cell_m = float(frame.cell_km) * 1000.0
+    # A disc world's own map is a region map, but the disc is the world.
+    from .disc_worlds import disc_for_region
+    disc = disc_for_region(world_dir, rid) is not None
     notes = []
     if simulated_m is not None and cell_m < simulated_m * 0.999:
         notes.append(
-            f"Region detail finer than the simulated step is drawn, not simulated: the "
-            f"climate and water are simulated on cells of {_km(simulated_m)}, and this "
-            f"heightmap's {_km(cell_m)} cells are relief drawn to match them, with rivers "
-            "and lakes carried down onto it. Nothing was eroded at that scale.")
+            f"{'Disc' if disc else 'Region'} detail finer than the simulated step is drawn, "
+            f"not simulated: the climate and water are simulated on cells of "
+            f"{_km(simulated_m)}, and this heightmap's {_km(cell_m)} cells are relief drawn "
+            "to match them, with rivers and lakes carried down onto it. Nothing was eroded "
+            "at that scale.")
     elif simulated_m is not None:
-        notes.append(f"The region's ground, climate and water are simulated on cells of "
-                     f"{_km(simulated_m)}, the cells this heightmap is drawn from.")
+        notes.append(f"The {'disc' if disc else 'region'}'s ground, climate and water are "
+                     f"simulated on cells of {_km(simulated_m)}, the cells this heightmap is "
+                     "drawn from.")
     return Ground(
-        name=str(plan["spec"].get("name") or ""), scope="region",
+        name=str(plan["spec"].get("name") or ""), scope="disc" if disc else "region",
         elevation=np.asarray(fields["elevation"], dtype=np.float32),
         land=np.asarray(fields["land"], dtype=bool), cell_m=cell_m,
         biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),

@@ -151,6 +151,21 @@ def test_the_readme_gives_the_scale_and_says_what_is_drawn():
     assert f"Scale Z: {3590.0 / 512.0 * 100.0:,.4g}" in unreal
 
 
+def test_a_discs_pack_and_its_dialog_name_the_disc():
+    """The owner's disc offered "This region's ground" and its pack said it
+    came from a region map: a disc world's own map is a region map, but the
+    disc is the world."""
+    from pathlib import Path
+    from source_helpers import code_between
+    pack = ep.build(_ground(scope="disc"), "godot", 1024)
+    assert "Exported by CartoVox from a disc world's map." in pack["files"]["README.md"].decode()
+    root = Path(__file__).resolve().parents[1]
+    dialog = (root / "web" / "engine-pack.js").read_text(encoding="utf-8")
+    assert "target.disc ? t('This disc’s ground, for Unity, Unreal Engine or Godot.')" in dialog
+    maps = (root / "web" / "continent-maps.js").read_text(encoding="utf-8")
+    assert "disc: Boolean(open.info?.disc)" in code_between(maps, "function openEnginePack", "function onStageClick")
+
+
 def test_world_ground_reads_a_saved_world(tmp_path):
     """The World map's own grid: its towns at their sites, its traced rivers
     cell by cell with their discharge, and the scale at the equator."""

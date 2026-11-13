@@ -21149,6 +21149,7 @@
     "This custom {share}% crust drawing overrides the {target}% generated target. {count} separate landmasses will evolve independently.": "Ce dessin personnalisé à {share} % de croûte remplace la cible générée de {target} %. {count} masses continentales séparées évolueront indépendamment.",
     "This description does not move terrain. Its region, lore, and map effects appear after the full rebuild.": "Cette description ne déplace pas le terrain. Ses effets sur la région, le lore et la carte apparaissent après la reconstruction complète.",
     "This destination is unavailable or changed. Reload hotspots to review it.": "Cette destination est indisponible ou a changé. Rechargez les points actifs pour la revoir.",
+    "This disc’s ground, for Unity, Unreal Engine or Godot.": "Le terrain de ce disque, pour Unity, Unreal Engine ou Godot.",
     "This district is too large to store.": "Ce quartier est trop grand pour être enregistré.",
     "This drawing has reached its anchor limit.": "Ce dessin a atteint sa limite d’ancres.",
     "This dry leg exceeds a practical seven-day reserve; plan caches, wells, guides or a different route.": "Cette étape sèche dépasse une réserve pratique de sept jours ; prévoyez des caches, des puits, des guides ou un autre itinéraire.",

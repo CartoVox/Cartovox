@@ -105,7 +105,8 @@
   }
 
   /* Opens the dialog for a map: {document, worldId, scope ('world',
-     'continent' or 'region'), number, region, level, name}. */
+     'continent' or 'region'), number, region, level, name, disc (a disc
+     world's own map)}. */
   function open(options = {}) {
     const doc = options.document || globalThis.document;
     if (!doc || !options.worldId) return null;
@@ -114,7 +115,8 @@
     target = {...options, scope: options.scope || 'world', opener: doc.activeElement,
       menuButton: options.menuButton || null,
       stem: name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')};
-    node('what').textContent = {
+    // A disc world's own map is a region map, but the disc is the world.
+    node('what').textContent = target.disc ? t('This disc’s ground, for Unity, Unreal Engine or Godot.') : {
       world: t('The World map’s ground, for Unity, Unreal Engine or Godot.'),
       continent: t('This continent’s ground, for Unity, Unreal Engine or Godot.'),
       region: t('This region’s ground, for Unity, Unreal Engine or Godot.'),
