@@ -37,6 +37,12 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V16 large map downloads (owner's disc report): one read-only route is
+# added, GET large-map/latest, the newest finished export of a continent,
+# region or the whole world still kept, so the Large map panel offers its
+# file however it was left. The dock's finished large map is a Download
+# (job card outputs.large_map). Nothing is renamed or removed.
+
 # Delta V16 lore saves: PATCH lore_overrides, PATCH names, PATCH names/batch
 # and the lexicon's respell answer with `lore_changes` ({set, removed}: the
 # lore sections the save changed, world/manager.py lore_changes) in place

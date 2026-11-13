@@ -7,7 +7,8 @@
    the layers; every change asks the server for the plan (the picture's size
    and the export's time, disk and memory on this machine), and a request
    that will not fit is refused before it starts. Export runs as a job in the
-   build dock; when it finishes the panel offers the file to download.
+   build dock; when it finishes the panel and the dock offer the file to
+   download, and the panel offers the map's last file whenever it opens.
 
    Render Studio on a continent, region or disc map opens the same panel as
    that map's sheet (`studio`): a live preview of the picture drawn small
@@ -127,18 +128,32 @@
     return subject?.kind !== 'region' && layers.some(layer => layer.value === 'labels');
   }
 
-  /* The choices as the plan's query string (studio_routes/large_maps.py). */
-  function planQuery(subject, choice) {
+  /* The subject as a query (studio_routes/large_maps.py request_from_query). */
+  function subjectParams(subject, projection = '') {
     const params = new URLSearchParams();
     if (subject.kind === 'world') {
       params.set('scope', 'world');
-      params.set('projection', choice.projection || subject.projection || 'equirectangular');
+      params.set('projection', projection || subject.projection || 'equirectangular');
     } else if (subject.kind === 'region') {
       params.set('region', subject.id);
       params.set('level', subject.level || 'standard');
     } else {
       params.set('number', String(subject.number));
     }
+    return params;
+  }
+
+  /* One map's exports, whichever mode the panel was in (Export or Render
+     Studio): the whole world's in any projection. */
+  function subjectKey(subject) {
+    if (subject?.kind === 'world') return 'world';
+    if (subject?.kind === 'region') return `region:${subject.id}:${subject.level || 'standard'}`;
+    return `continent:${subject?.number}`;
+  }
+
+  /* The choices as the plan's query string (studio_routes/large_maps.py). */
+  function planQuery(subject, choice) {
+    const params = subjectParams(subject, choice.projection);
     params.set('size', choice.size);
     params.set('view', choice.view);
     if (choice.season) params.set('season', choice.season);
@@ -158,8 +173,17 @@
     let previewRequest = 0;
     let previewTimer = 0;
     let previewUrl = '';
+    /* By map (subjectKey): the exports still running and the last file
+       each finished with. A job outlives the panel: closed, reopened,
+       switched to Render Studio or put away for the atlas plates while it
+       ran, the panel still offers the file when it next shows that map. */
+    const running = new Map();
+    const files = new Map();
+    let latestRequest = 0;
 
     function el(selector) { return panel?.querySelector(selector); }
+
+    function showing(key) { return Boolean(current) && subjectKey(current.subject) === key; }
 
     function build() {
       if (panel) return panel;
@@ -422,42 +446,91 @@
       start.disabled = !sum.fits;
     }
 
+    /* The finished file in the panel: its download and, for a PNG, the
+       poster. `fresh` for an export just finished; otherwise the last one
+       kept for this map (GET …/large-map/latest). */
+    function showFile(file, fresh) {
+      const result = el('#large-map-result');
+      if (!result) return;
+      panel.dataset.export = 'completed';
+      const said = fresh ? t('The large map is ready.') : t('Your last large map is kept.');
+      result.innerHTML = `${escapeHtml(said)} <a class="continent-export-download" id="large-map-download" href="${escapeHtml(file.url)}" download="${escapeHtml(file.name)}">${escapeHtml(t('Download {name}', { name: file.name }))}</a>`;
+      if (file.format === 'png') result.append(posterForm(file));
+    }
+
+    /* What the panel says when it opens on a map: its export still
+       running, or the last file it made, from here or the server's
+       export cache (kept after a reload, pruned to the newest few). */
+    async function showLast() {
+      const key = subjectKey(current.subject);
+      if (running.has(key)) {
+        panel.dataset.export = 'running';
+        el('#large-map-result').textContent = t('Exporting the large map; follow it in the build dock.');
+      } else if (files.has(key)) {
+        showFile(files.get(key), false);
+      }
+      const ticket = ++latestRequest;
+      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(current.worldId)}/large-map/latest?${subjectParams(current.subject)}`);
+      if (ticket !== latestRequest || !showing(key) || !ok) return;
+      const latest = body?.latest?.url ? body.latest : null;
+      if (running.has(key)) {
+        // An export whose end this page never heard (another job's
+        // progress took the dock) is over once a newer file is kept.
+        if (!latest || Number(latest.finished_at) < running.get(key)) return;
+        running.delete(key);
+      }
+      if (latest) {
+        files.set(key, latest);
+        showFile(latest, false);
+      } else if (files.has(key)) {
+        // Pruned since: the link would only say it is gone.
+        files.delete(key);
+        el('#large-map-result').textContent = '';
+        delete panel.dataset.export;
+      }
+    }
+
     async function start() {
       if (!current) return;
       const asked = current;
+      const key = subjectKey(asked.subject);
       const picked = choice();
       remember(picked);
-      const result = el('#large-map-result');
-      const button = el('#large-map-start');
-      button.disabled = true;
-      result.textContent = t('Starting the large map…');
+      el('#large-map-start').disabled = true;
+      el('#large-map-result').textContent = t('Starting the large map…');
       const body = exportBody(asked, picked);
       const { ok, body: answer } = await getJson(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/export`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
-      if (current !== asked) return;
       if (!ok) {
-        result.textContent = answer.error || t('The large map could not start.');
-        button.disabled = false;
+        if (showing(key)) {
+          el('#large-map-result').textContent = answer.error || t('The large map could not start.');
+          el('#large-map-start').disabled = panel.dataset.plan !== 'fits';
+        }
         return;
       }
-      panel.dataset.export = 'running';
-      result.textContent = t('Exporting the large map; follow it in the build dock.');
+      // When it began, in the server's seconds (latest's finished_at).
+      running.set(key, Math.floor(Date.now() / 1000));
+      latestRequest += 1;
+      if (showing(key)) {
+        panel.dataset.export = 'running';
+        el('#large-map-result').textContent = t('Exporting the large map; follow it in the build dock.');
+      }
+      // Kept whether or not the panel still shows this map: the build dock
+      // offers the file too (job-presentation.js).
       const finished = (state, data) => {
-        if (current !== asked) return;
-        button.disabled = false;
-        panel.dataset.export = state;
-        if (state !== 'completed') {
-          result.textContent = state === 'cancelled' ? t('The large map was stopped.') : t('The large map failed.');
+        running.delete(key);
+        const file = state === 'completed' && data?.outputs?.large_map?.url ? data.outputs.large_map : null;
+        if (file) files.set(key, file);
+        if (!showing(key)) return;
+        el('#large-map-start').disabled = panel.dataset.plan !== 'fits';
+        if (file) {
+          showFile(file, true);
           return;
         }
-        const file = data?.outputs?.large_map;
-        if (!file?.url) {
-          result.textContent = t('The large map failed.');
-          return;
-        }
-        result.innerHTML = `${escapeHtml(t('The large map is ready.'))} <a class="continent-export-download" id="large-map-download" href="${escapeHtml(file.url)}" download="${escapeHtml(file.name)}">${escapeHtml(t('Download {name}', { name: file.name }))}</a>`;
-        if (file.format === 'png') result.append(posterForm(file));
+        panel.dataset.export = state === 'cancelled' ? 'cancelled' : 'failed';
+        el('#large-map-result').textContent = state === 'cancelled'
+          ? t('The large map was stopped.') : t('The large map failed.');
       };
       poll?.(asked.worldId, {
         kind: 'large_map_export',
@@ -505,6 +578,7 @@
       panel.hidden = false;
       onLayout?.();
       refreshPlan();
+      showLast();
       if (current.studio) refreshPreview();
       el(current.studio ? '#large-map-style' : '#large-map-size')?.focus({ preventScroll: true });
     }
@@ -513,6 +587,7 @@
       current = null;
       planRequest += 1;
       previewRequest += 1;
+      latestRequest += 1;
       win.clearTimeout(planTimer);
       win.clearTimeout(previewTimer);
       if (previewUrl) win.URL?.revokeObjectURL?.(previewUrl);
@@ -529,5 +604,5 @@
       element: () => panel };
   }
 
-  return { createPanel, planQuery, offersPeakHeights, SIZES, FORMATS, LAYERS };
+  return { createPanel, planQuery, subjectKey, offersPeakHeights, SIZES, FORMATS, LAYERS };
 }));

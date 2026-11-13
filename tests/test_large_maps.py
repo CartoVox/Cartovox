@@ -324,6 +324,18 @@ def test_a_large_map_is_planned_exported_as_a_job_and_downloaded(continent, monk
     assert classify_path(relative) == "derived_cache"
     assert get(f"/api/worlds/{world_id}/large-map/download", id="lm_0000000000000000").status == 409
     assert get(f"/api/worlds/{world_id}/large-map/download", id="../world").status == 400
+    # The panel, opened again however it was left, is offered that file;
+    # another map, or the whole world, has none of its own yet.
+    latest = get(f"/api/worlds/{world_id}/large-map/latest", number=1)
+    assert latest.status == 200
+    assert {k: v for k, v in latest.body["latest"].items() if k != "finished_at"} == made
+    assert latest.body["latest"]["finished_at"] > 0
+    assert get(f"/api/worlds/{world_id}/large-map/latest", number=2).body == {"latest": None}
+    assert get(f"/api/worlds/{world_id}/large-map/latest", scope="world").body == {"latest": None}
+    assert get(f"/api/worlds/{world_id}/large-map/latest", region="nope").status == 400
+    # The dock's card carries the file, so a reload still offers it.
+    from world.jobs import job_card
+    assert job_card(world_id, job)["outputs"] == {"large_map": made}
     # Exporting writes only its export cache, never the world's own files.
     after = {k: v for k, v in _hashes(continent).items() if not k.startswith(".export-cache")}
     assert after == before

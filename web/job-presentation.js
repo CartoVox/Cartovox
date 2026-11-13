@@ -99,8 +99,13 @@
        regions, not in the Library (a disc's map is a world of its own). */
     const closer = job.kind === 'continent_map'
       || (job.kind === 'region_map' && job.subject !== 'disc');
+    /* A finished large map is a file to save, not a world to open: the
+       dock and Details offer its download (world/large_maps.file_record),
+       wherever the author has gone since. */
+    const file = job.kind === 'large_map_export' && job.outputs?.large_map?.url
+      ? { url: String(job.outputs.large_map.url), name: String(job.outputs.large_map.name || '') } : null;
     return {
-      title, atlas, sheets, closer,
+      title, atlas, sheets, closer, file,
       completed: atlas
         ? deferred
           ? t(deferred === 1
@@ -113,7 +118,7 @@
           : job.kind === 'living_history'
             ? t('Scrub the Chronicle\'s years to watch the borders move.')
             : job.kind === 'large_map_export'
-              ? t('Download it from the Large map panel of the continent map.')
+              ? t('Download it here, or again from Export › Large map on the same map.')
               : closer
                 ? t('Saved with this world. Open it now, or later from Tools › Continents & regions.')
                 : t('Saved.'),
@@ -121,12 +126,12 @@
          (world/publication_rollback.py), so nothing needs recovering. */
       recovery: t(job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
         : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
-        : job.kind === 'large_map_export' ? 'Nothing was kept. Export again from the continent map.'
+        : job.kind === 'large_map_export' ? 'Nothing was kept. Export it again from the same map.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
           ? 'Completed sheets remain saved.'
           : 'Your recipe is kept.'),
-      openLabel: t(atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open the map'),
-      destination: atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
+      openLabel: t(file ? 'Download' : atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open the map'),
+      destination: file ? 'download' : atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
     };
   }
   /* Why a running job might look stuck, in one place for the build window and

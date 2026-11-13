@@ -1220,6 +1220,14 @@
         listen(elements.btnViewGeneratedWorld, 'click', async () => {
           const worldId = elements.generationModal?.dataset?.jobWorldId;
           const destination = elements.generationModal?.dataset?.jobDestination;
+          // A finished large map is saved, not opened (generation-jobs.js).
+          if (destination === 'download') {
+            globalThis.AtlasGenerationJobs?.downloadFile?.(doc, {
+              url: elements.generationModal.dataset.jobFileUrl,
+              name: elements.generationModal.dataset.jobFileName,
+            });
+            return;
+          }
           if (worldId && state.activeWorldId !== worldId) {
             // Reading the finished world takes a moment; the button says
             // so rather than sitting there as if the click had missed.

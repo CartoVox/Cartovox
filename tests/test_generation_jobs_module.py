@@ -325,6 +325,52 @@ def test_the_dock_says_when_a_run_has_gone_quiet_or_is_short_of_memory():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_finished_large_map_is_downloaded_from_the_dock_not_opened_as_a_world():
+    """Owner, Delta V16, on a disc: the export built the map and showed it
+    in the app, with no way to download it. The dock said "Saved. Open it
+    now, or later from the Library." beside Open the map."""
+    result = _run_module("""
+        function classes() {
+          const values = new Set(['hidden']);
+          return {add: v => values.add(v), remove: v => values.delete(v),
+                  toggle(v, force) { force ? values.add(v) : values.delete(v); },
+                  contains: v => values.has(v)};
+        }
+        const handlers = {};
+        const node = id => ({classList: classes(), dataset: {}, style: {}, textContent: '',
+          addEventListener: (type, fn) => { handlers[id] = fn; }, removeEventListener() {}});
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance']) ids[id] = node(id);
+        const clicked = [];
+        const opened = [];
+        const doc = {getElementById: id => ids[id] || null, body: {appendChild() {}},
+          createElement: () => ({click() { clicked.push({href: this.href, download: this.download}); },
+                                 remove() {}})};
+        const controller = jobs.create({document: doc, body: node('body'), state: {},
+          fetch: async () => ({ok: false}), openWorld: id => opened.push(id),
+          switchTab: tab => opened.push(tab)});
+        controller.init();
+        const file = {url: '/api/worlds/w/large-map/download?id=lm_0123456789abcdef',
+                      name: 'w - Disc - Physical relief 4096 px.png'};
+        controller.render({world_id: 'w', kind: 'large_map_export', status: 'completed',
+                           progress: 100, elapsed: 30, outputs: {large_map: file}});
+        const label = ids['btn-dock-open'].textContent;
+        const says = ids['dock-reassurance'].textContent;
+        handlers['btn-dock-open']();
+        return {label, says, clicked, opened,
+                shown: !ids['generation-dock'].classList.contains('hidden')};
+    """)
+    assert result["label"] == "Download"
+    assert result["says"] == "Download it here, or again from Export › Large map on the same map."
+    assert result["clicked"] == [{"href": "/api/worlds/w/large-map/download?id=lm_0123456789abcdef",
+                                  "download": "w - Disc - Physical relief 4096 px.png"}]
+    # Nothing is opened, and the notice stays to download again.
+    assert result["opened"] == [] and result["shown"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_dock_folds_to_one_line_and_remembers_it_for_the_session():
     """A twenty-minute build held the foot of the World map: the dock folds,
     the fold lasts the session, and the page keeps the dock's real height."""
@@ -432,7 +478,7 @@ def test_a_finished_continent_or_region_map_points_to_continents_and_regions():
         assert "Tools › Continents & regions" in copy["completed"]
     assert disc["closer"] is False
     generation = (WEB / "generation-jobs.js").read_text(encoding="utf-8")
-    assert "copy.sheets || copy.closer ? copy.completed" in generation
+    assert "copy.sheets || copy.closer || copy.file ? copy.completed" in generation
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

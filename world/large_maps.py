@@ -2168,6 +2168,41 @@ def _prune(world_dir: str, keep: str) -> None:
         shutil.rmtree(path, ignore_errors=True)
 
 
+def file_record(world_id: str, meta: Mapping[str, Any]) -> Dict[str, Any]:
+    """A finished export as the job's outputs and the Large map panel name
+    it: its id, the name it downloads under, its address and its size."""
+    from urllib.parse import quote
+    return {"id": meta["id"], "name": meta["download_name"],
+            "url": f"/api/worlds/{quote(world_id)}/large-map/download?id={meta['id']}",
+            **{k: meta["result"][k] for k in ("width", "height", "format", "bytes", "seconds")}}
+
+
+def latest_file(world_dir: str, world_id: str, subject: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The newest finished export of ``subject`` still kept, or None: the
+    Large map panel offers it again when it opens, however long ago the
+    export ran (web/large-map-export.js). The whole world's is its newest
+    in any projection."""
+    from .manifest import read_json
+    wanted = clean_request({"subject": subject})["subject"]
+    root = _export_root(world_dir)
+    if not os.path.isdir(root):
+        return None
+    rows = []
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if re.fullmatch(r"lm_[0-9a-f]{16}", name) and os.path.isdir(path):
+            rows.append((os.path.getmtime(path), path))
+    for mtime, path in sorted(rows, reverse=True):
+        meta = read_json(os.path.join(path, "export.json"), None)
+        if not isinstance(meta, Mapping) or not os.path.isfile(os.path.join(path, str(meta.get("file")))):
+            continue
+        made = (meta.get("request") or {}).get("subject") or {}
+        same = made.get("kind") == "world" if wanted["kind"] == "world" else made == wanted
+        if same:
+            return {**file_record(world_id, meta), "finished_at": round(mtime)}
+    return None
+
+
 def finished_file(world_dir: str, export_id: str) -> Tuple[str, str]:
     """The finished file of an export and the name it downloads under."""
     from .manifest import read_json
@@ -2229,7 +2264,6 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> bytes:
 
 def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], export_id: str) -> None:
     """The background job behind ``POST …/large-map/export``."""
-    from urllib.parse import quote
     from .jobs import GenerationCancelled
     try:
         meta = run_export(world_dir, request, export_id, progress=handle.progress,
@@ -2240,7 +2274,5 @@ def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], e
     except Exception as exc:
         handle.fail(exc, Text("The large map failed: {error}", error=str(exc)))
         return
-    handle.complete(Text("The large map is ready to download"), outputs={
-        "large_map": {"id": export_id, "name": meta["download_name"],
-                      "url": (f"/api/worlds/{quote(world_id)}/large-map/download?id={export_id}"),
-                      **{k: meta["result"][k] for k in ("width", "height", "format", "bytes", "seconds")}}})
+    handle.complete(Text("The large map is ready to download"),
+                    outputs={"large_map": file_record(world_id, meta)})

@@ -547,6 +547,7 @@
     "GET /api/worlds/{world_id}/hotspots": {"service": "world.world_hotspots", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/impact-history": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/large-map/download": {"service": "world.large_maps", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/large-map/latest": {"service": "world.large_maps", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/large-map/plan": {"service": "world.large_maps", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/large-map/poster": {"service": "world.large_maps", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/lexicon": {"service": "world.lexicon", "side_effect": "read-only"},

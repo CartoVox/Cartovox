@@ -9,6 +9,9 @@
   background job; its outputs carry the download address.
 * ``GET …/large-map/download?id=<export id>``: the finished file, under a
   name that ends in its format's extension.
+* ``GET …/large-map/latest?number=N`` (or ``region=…&level=…``, or
+  ``scope=world``): the newest finished export of that map still kept, so
+  the panel offers its file again however it was left.
 * ``POST …/large-map/preview`` (the same choices as JSON): Render Studio's
   live preview of a closer map's sheet, a small PNG drawn on the spot.
 """
@@ -80,6 +83,16 @@ def get_large_map_download(_world_id: str, world_dir: str, query: Query,
                            _params: Mapping[str, str]) -> RouteResponse:
     """A finished large map."""
     return _answer(lambda: _download(world_dir, query_value(query, "id", "") or ""))
+
+
+def get_large_map_latest(world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    """The newest finished large map of a continent, a region or the whole
+    world still kept (``latest`` is null when there is none): the panel
+    offers it again when it opens."""
+    from world.large_maps import latest_file
+    return _answer(lambda: JsonResponse({"latest": latest_file(
+        world_dir, world_id, request_from_query(query)["subject"])}))
 
 
 def get_large_map_poster(_world_id: str, world_dir: str, query: Query,

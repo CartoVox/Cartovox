@@ -24,6 +24,22 @@
     'btn-generate-full', 'btn-quick-preview',
   ]);
 
+  /* A finished job's file ({url, name}, job-presentation.js) saved through
+     a plain link, so the file streams from the server however large it is
+     and the desktop's own save handling decides where it goes. */
+  function downloadFile(doc, file) {
+    if (!doc?.createElement || !file?.url) return false;
+    const link = doc.createElement('a');
+    link.href = file.url;
+    if (file.name) link.download = file.name;
+    link.rel = 'noopener';
+    link.hidden = true;
+    (doc.body || doc.documentElement)?.appendChild?.(link);
+    link.click();
+    link.remove?.();
+    return true;
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const body = context.body || doc?.body;
@@ -177,6 +193,7 @@
       const copy = presentation.describe(job);
       context.presentJob?.(job);
       dock.destination = copy.destination;
+      dock.file = job.status === 'completed' ? copy.file : null;
       el.root.dataset.jobKind = job.kind || ''; // continent-maps.js
       el.root.dataset.interactionState = running ? 'loading'
         : job.status === 'failed' ? 'failed'
@@ -238,7 +255,7 @@
         : running
         ? t('Keeps running while you work elsewhere.')
         : job.status === 'completed'
-          ? copy.sheets || copy.closer ? copy.completed : t('Saved. Open it now, or later from the Library.')
+          ? copy.sheets || copy.closer || copy.file ? copy.completed : t('Saved. Open it now, or later from the Library.')
           : job.status === 'failed'
             ? copy.recovery
             : t('Stopped at a safe point. Details shows any partial project kept.');
@@ -307,6 +324,13 @@
       details: () => context.generationModal?.classList.remove('hidden'),
       open: async () => {
         const destination = dock.destination;
+        // A finished file downloads where it is, as every in-window
+        // download does (the desktop's save dialog or chosen folder); the
+        // notice stays, so a dialog answered "Cancel" can be tried again.
+        if (dock.file) {
+          downloadFile(doc, dock.file);
+          return;
+        }
         if (dock.worldId) {
           // Reading a finished world takes a moment; the button says so
           // rather than sitting there as if the click had missed.
@@ -421,5 +445,5 @@
     return controller;
   }
 
-  return { CONFLICTING_CONTROLS, create };
+  return { CONFLICTING_CONTROLS, create, downloadFile };
 }));

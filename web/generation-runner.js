@@ -60,8 +60,10 @@
       const drawingHolds = new Set();
 
       function changesOpenWorld(kind) {
+        // A large map writes only its file: the open map keeps drawing and
+        // is not opened again when it is done.
         return !presentation.describe({ kind }).sheets
-          && !['atlas_pdf', 'animation_export'].includes(kind);
+          && !['atlas_pdf', 'animation_export', 'large_map_export'].includes(kind);
       }
 
       function holdDrawing(worldId) {
@@ -201,6 +203,9 @@
           elements.generationModal.dataset.jobKind = job.kind || 'generation';
           elements.generationModal.dataset.jobDestination = copy.destination;
           elements.generationModal.dataset.jobWorldId = job.world_id || '';
+          // A finished large map's file: Details' Download saves it.
+          elements.generationModal.dataset.jobFileUrl = copy.file?.url || '';
+          elements.generationModal.dataset.jobFileName = copy.file?.name || '';
         }
         if (elements.btnViewGeneratedWorld) {
           elements.btnViewGeneratedWorld.textContent = copy.openLabel;
@@ -888,7 +893,7 @@
               if (elements.generationStepText) {
                 elements.generationStepText.textContent = resolutionUpgrade
                   ? t(doneText || 'Full-resolution simulation ready.')
-                  : copy.sheets ? copy.completed
+                  : copy.sheets || copy.file ? copy.completed
                   : atlasRender.available_later
                     ? t(PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
                     : deferred
@@ -923,7 +928,7 @@
               // A rebuilt open world resumes drawing only after its fresh
               // catalogue is loaded, including when the progress modal closes.
               try {
-                if (!copy.sheets && finishedId
+                if (!copy.sheets && kind !== 'large_map_export' && finishedId
                     && (!elements.generationModal?.classList?.contains('hidden')
                       || state.activeWorldId === finishedId)) {
                   await context.loadWorldIntoStudio?.(finishedId, {

@@ -136,6 +136,11 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     atlas_render = (job.get("outputs") or {}).get("atlas_render") or {}
     if "deferred" in atlas_render:
         card["atlas_deferred_count"] = len(atlas_render["deferred"] or [])
+    # A finished large map's file, so the dock still offers its download
+    # after a reload (web/job-presentation.js).
+    large_map = (job.get("outputs") or {}).get("large_map")
+    if isinstance(large_map, Mapping):
+        card["outputs"] = {"large_map": dict(large_map)}
     if job.get("queued_behind"):
         card["queued_behind"] = job["queued_behind"]
     if job.get("queued_at"):
