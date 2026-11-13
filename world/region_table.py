@@ -33,6 +33,8 @@ import re
 from fractions import Fraction
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .ui_text import Text
+
 GRIDS = ("hex", "square")
 CELL_MILES = (1, 3, 6, 12)
 UNITS = ("mi", "km")
@@ -57,13 +59,13 @@ def clean_settings(value: Mapping[str, Any]) -> Dict[str, Any]:
     except (TypeError, ValueError):
         cell = 0
     if view not in PLAYER_VIEWS:
-        raise ValueError("Choose natural colour, relief, biomes or vegetation for the table")
+        raise ValueError(Text("Choose natural colour, relief, biomes or vegetation for the table"))
     if grid not in GRIDS:
-        raise ValueError("Choose a hex or square grid")
+        raise ValueError(Text("Choose a hex or square grid"))
     if cell not in CELL_MILES:
-        raise ValueError("Choose a grid of 1, 3, 6 or 12 miles")
+        raise ValueError(Text("Choose a grid of 1, 3, 6 or 12 miles"))
     if unit not in UNITS:
-        raise ValueError("Measure in miles or kilometres")
+        raise ValueError(Text("Measure in miles or kilometres"))
     return {"view": view, "grid": grid, "cell_miles": cell, "unit": unit}
 
 
@@ -102,8 +104,9 @@ def plan(size: Mapping[str, Any], settings: Mapping[str, Any]) -> Dict[str, Any]
     columns = min(columns, max(1, int(math.floor(region_w + 1e-9))))
     from .map_scene import MAX_COLUMNS
     if columns > MAX_COLUMNS:
-        raise ValueError(f"A {settings['cell_miles']}-mile grid is too fine for a region this wide: "
-                         f"it would need {columns} columns, and a table holds {MAX_COLUMNS}")
+        raise ValueError(Text("A {miles}-mile grid is too fine for a region this wide: it would need "
+                              "{columns} columns, and a table holds {limit}",
+                              miles=settings["cell_miles"], columns=columns, limit=MAX_COLUMNS))
     columns = max(MIN_COLUMNS, columns)
     cell = round(region_w / columns, 2)
     sheet_w = columns * cell

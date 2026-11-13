@@ -412,6 +412,21 @@ def test_a_table_grid_is_the_regions_true_scale():
         table.clean_settings({"grid": "triangle"})
 
 
+def test_a_region_tables_refusals_are_said_in_the_readers_language():
+    from world import region_table as table
+    from world.ui_text import error_body
+    kingdom = {"width_km": 300 * 1.609344, "height_km": 300 * 1.609344}
+    with pytest.raises(ValueError) as fine:
+        table.plan(kingdom, {"cell_miles": 1})
+    body = error_body(fine.value)
+    assert body["error"].startswith("A 1-mile grid is too fine for a region this wide")
+    assert body["i18n"]["error"]["values"]["miles"] == 1
+    with pytest.raises(ValueError) as grid:
+        table.clean_settings({"grid": "triangle"})
+    assert error_body(grid.value)["i18n"]["error"]["key"] == "Choose a hex or square grid"
+    assert error_body(rt._unreachable("ship"))["i18n"]["error"]["key"] == "No sea lane joins these harbours"
+
+
 def test_the_region_table_opens_as_a_scene_with_its_tokens(region_world, monkeypatch, tmp_path):
     from world import region_table as table
     from world import scene_links, scene_projects as scenes, tabletop

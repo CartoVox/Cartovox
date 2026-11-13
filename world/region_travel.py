@@ -211,7 +211,7 @@ def ground(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
             return held
     g = rp.Ground(world_dir, rid, level)
     if (g.h, g.w) != (record["work"]["height"], record["work"]["width"]):
-        raise RegionTravelError("This region's peoples were settled on other ground; reopen the region")
+        raise RegionTravelError(Text("This region's peoples were settled on other ground; reopen the region"))
     roads = _rasterise_roads(record, (g.h, g.w))
     river = g.river & g.inside
     navigable = (g.river & (g.river_width_m >= NAVIGABLE_M)) | g.lake
@@ -587,13 +587,16 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
     raise RegionTravelError(_unreachable(mode))
 
 
-def _unreachable(mode: str) -> str:
-    return {"boat": "No river or lake joins these two places by boat",
-            "ship": "No sea lane joins these harbours",
-            "cart": "A cart cannot reach that place: the way is too steep or crosses a broad river "
-                    "with no road over it"}.get(
-        mode, "No way over the ground joins these places: a broad river or the sea lies between "
-              "them with no road across")
+def _unreachable(mode: str) -> Text:
+    if mode == "boat":
+        return Text("No river or lake joins these two places by boat")
+    if mode == "ship":
+        return Text("No sea lane joins these harbours")
+    if mode == "cart":
+        return Text("A cart cannot reach that place: the way is too steep or crosses a broad river "
+                    "with no road over it")
+    return Text("No way over the ground joins these places: a broad river or the sea lies between "
+                "them with no road across")
 
 
 # ---------------------------------------------------------------------------
@@ -741,7 +744,7 @@ def _by_water(held, mode: str, start, end, season: str, profile: str = "balanced
         first = _approach(held, start, held["navigable"], LANDING_KM, season, profile)
         last = _approach(held, end, held["navigable"], LANDING_KM, season, profile)
         if first is None or last is None:
-            raise RegionTravelError("A river boat needs a navigable river or a lake beside both places")
+            raise RegionTravelError(Text("A river boat needs a navigable river or a lake beside both places"))
         parts = held["water_parts"]
         if parts[first[0]] != parts[last[0]]:
             raise RegionTravelError(_unreachable("boat"))
@@ -764,7 +767,7 @@ def _by_water(held, mode: str, start, end, season: str, profile: str = "balanced
                     continue
                 pairs.append((a, b))
         if not pairs:
-            raise RegionTravelError("These places share their nearest harbour; go overland")
+            raise RegionTravelError(Text("These places share their nearest harbour; go overland"))
     best = None
     for a, b in pairs:
         try:
@@ -814,19 +817,19 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
     """A journey between two of a region world's places by a route option
     (:data:`PROFILES`)."""
     if mode not in MODES:
-        raise RegionTravelError("Unknown travel mode for a region")
+        raise RegionTravelError(Text("Unknown travel mode for a region"))
     if season not in SEASONS:
-        raise RegionTravelError("Unknown travel season")
+        raise RegionTravelError(Text("Unknown travel season"))
     if profile not in PROFILES:
-        raise RegionTravelError("Unknown route option")
+        raise RegionTravelError(Text("Unknown route option"))
     if start_id == end_id:
-        raise RegionTravelError("Choose two different places")
+        raise RegionTravelError(Text("Choose two different places"))
     rid, level = home_region(world_dir)
     held = ground(world_dir, rid, level)
     g = held["g"]
     places = held["places"]
     if start_id not in places or end_id not in places:
-        raise RegionTravelError("Unknown route endpoint")
+        raise RegionTravelError(Text("Unknown route endpoint"))
     start, end = places[start_id], places[end_id]
     lat = float(start["lat"])
     if MODES[mode]["kind"] == "land":

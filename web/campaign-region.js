@@ -87,14 +87,15 @@
     });
   }
 
-  /* The region overview while a region world is open: its views, and its
-     plate once the region has been read (null until then), or the reason
-     it could not be. Null on a planet world. */
+  /* The region overview while a region world is open: its views (their
+     English titles, said where they are listed, as a planet's map views
+     are), and its plate once the region has been read (null until then),
+     or the reason it could not be. Null on a planet world. */
   function overview(state) {
     if (!isRegionWorld(state)) return null;
     const shown = state.campaignRegionOverview?.world === state.activeWorldId ? state.campaignRegionOverview : null;
     return {
-      views: VIEWS.map(([id, title]) => ({ id, title: t(title) })),
+      views: VIEWS.map(([id, title]) => ({ id, title })),
       plate: shown?.plate || null,
       error: shown?.error || '',
     };

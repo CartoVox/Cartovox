@@ -475,7 +475,8 @@ def _region_travel(read) -> JsonResponse:
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 400)
+        # Raised with a Text, the error is said in the reader's language.
+        return JsonResponse(error_body(exc, str(exc.args[0] if exc.args else exc)), 400)
 
 
 def post_weather_route(_world_id: str, world_dir: str, body: Body,
