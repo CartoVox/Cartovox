@@ -875,6 +875,21 @@ This note grows as the work lands.
   above the frame, Play and Pause and the foundation button are translated
   too. Help says Find candidates searches 24 to 512 seeds, as the search
   depths do.
+- A world tilted further than the default's 24.5° now takes its warmth from
+  its own year of sunlight: its poles warm and its equator cools as the sun
+  is shared out more evenly, and the planet as a whole stays as warm as an
+  upright one, with fiercer seasons. In Delta V15 every tilt kept the full
+  fall from a hot equator to frozen poles, so a world tilted 45° came out
+  about 7 °C colder with three times the ice, and past about 54° its broad
+  equator took the polar cold and the planet froze over with no tropical
+  storms. The Uranus-like orbit, a tilt swing that carries the tilt high in
+  the year you build, and the Tilted World planet now give warm worlds with
+  savage seasons instead of frozen ones; worlds tilted 24.5° or less are
+  unchanged.
+- The Closest approach setting now says that Earth's is about 13 (early
+  January) and how to turn a reference book's figure into it: take 270 from
+  the sun's longitude at the closest approach (Mars's 251° gives 341).
+  Earth's 102.9° "longitude of perihelion" is this same 13, not 102.9.
 
 ## Imported and drawn worlds
 
