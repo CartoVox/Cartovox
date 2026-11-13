@@ -285,6 +285,10 @@ def test_an_attribute_may_name_its_key_with_a_context():
     assert switched=='Plaques'
     keys=language_tool().marked_keys('<i title="Plates" data-i18n-title="Plates|tectonic" data-i18n-attrs="title"></i>')
     assert keys==[('title','Plates|tectonic')]
+    # A script names the key the same way, and the catalogue check reads it.
+    keys=language_tool().marked_keys("make('i', {'data-i18n-attrs': 'aria-label', 'data-i18n-aria-label': 'Plates|tectonic'});"
+                                     "node.setAttribute('data-i18n-title', 'Seed|world'); node.dataset.i18nAlt = 'Relief';")
+    assert keys==[('aria-label','Plates|tectonic'),('title','Seed|world'),('alt','Relief')]
 
 
 def test_a_label_a_card_was_built_with_follows_a_language_switch():

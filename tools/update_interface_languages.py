@@ -109,6 +109,10 @@ def mark(source,keys):
 CALL=re.compile(r"(?<![\w$])(?:t|uiText|editorText|localRebuildText)(?:\?\.)?\(\s*(?:'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`([^`$\\]*)`)")
 MARKED=re.compile(r"""data-i18n(?:-html)?="([^"$]*)"|\.dataset\.i18n\s*=\s*'([^'\\]*)'""")
 OPENING=re.compile(r'<[a-zA-Z][^<>]*\bdata-i18n-attrs="([^"$]*)"[^<>]*>')
+# A script names an attribute's key as markup does: an options object's
+# 'data-i18n-title': 'Plates|tectonic', setAttribute('data-i18n-title', …)
+# or dataset.i18nTitle = '…' (likewise aria-label, placeholder, alt).
+DECLARED=re.compile(r"""(?:['"]data-i18n-(title|aria-label|placeholder|alt)['"]\s*(?::|,)\s*|\.dataset\.i18n(Title|AriaLabel|Placeholder|Alt)\s*=\s*)'([^'\\\n$]*)'""")
 
 
 def marked_keys(source):
@@ -118,6 +122,8 @@ def marked_keys(source):
         key=next(group for group in match.groups() if group is not None)
         keys.append(('t()',re.sub(r"\\(['\"\\])",r'\1',key)))
     keys+=[('data-i18n',html.unescape(a or b)) for a,b in MARKED.findall(source)]
+    for markup,script,key in DECLARED.findall(source):
+        keys.append((markup or script[0].lower()+script[1:],key))
     for match in OPENING.finditer(source):
         for name in match.group(1).split():
             # data-i18n-title="Plates|tectonic" names the attribute's key.
