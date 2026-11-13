@@ -120,3 +120,57 @@ def test_a_double_clicked_project_is_imported_and_opened(atlas_page, tmp_path, m
                            arg=world_id, timeout=60_000)
     # The token is spent: the same file is not imported twice.
     assert not (tmp_path / "state" / "opened" / f"{entry['token']}.json").exists()
+
+
+def test_usage_and_crash_reports_stay_off_until_ticked(atlas_page):
+    """Settings › Data & privacy: the report is off, nothing is asked at
+    launch, ticking shows the random id it goes under, Reset id makes a new
+    one and unticking hides it again."""
+    page = atlas_page.page
+    page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
+    page.evaluate("""() => {
+      localStorage.setItem('cartovox.desktopWelcomeVersion', '9.9.9');
+      window.reportCalls = [];
+      let state = {ok: true, available: true, enabled: false, install_id: '', last_sent_utc: ''};
+      let next = 1;
+      const id = () => String(next++).repeat(32).slice(0, 32);
+      window.pywebview = {api: {
+        get_app_info: async () => ({ok: true, name: 'CartoVox', version: '9.9.9', packaged: true}),
+        menu_labels: async () => ({ok: true, menu: false, labels: []}),
+        sync_shell: async () => ({ok: true}),
+        take_opened_files: async () => ({ok: true, files: []}),
+        take_recovery: async () => ({ok: true, recovery: null}),
+        usage_report_settings: async () => { reportCalls.push('read'); return state; },
+        set_usage_report: async on => {
+          reportCalls.push(on ? 'on' : 'off');
+          state = {...state, enabled: on, install_id: on ? id() : ''};
+          return state;
+        },
+        reset_usage_report_id: async () => {
+          reportCalls.push('reset');
+          state = {...state, install_id: id()};
+          return state;
+        },
+      }};
+      dispatchEvent(new Event('pywebviewready'));
+    }""")
+    page.wait_for_function("typeof window.CartoVoxDesktopShell === 'object'")
+    page.evaluate("window.atlasAppSettingsSurface.open('data')")
+    box = page.locator("#settings-usage-report")
+    expect(box).to_be_visible()
+    tick = page.locator("#settings-usage-report-on")
+    expect(tick).not_to_be_checked()
+    expect(page.locator("#settings-usage-report-id-row")).to_be_hidden()
+    expect(page.locator("#btn-settings-usage-report-reset")).to_be_hidden()
+    expect(box).to_contain_text("nothing is sent until you do")
+    assert page.evaluate("window.reportCalls") == ["read"], "nothing changes until ticked"
+
+    tick.check()
+    expect(page.locator("#settings-usage-report-id")).to_have_text("1" * 32)
+    expect(page.locator("#settings-usage-report-status")).to_contain_text("are on")
+    page.locator("#btn-settings-usage-report-reset").click()
+    expect(page.locator("#settings-usage-report-id")).to_have_text("2" * 32)
+    tick.uncheck()
+    expect(page.locator("#settings-usage-report-id-row")).to_be_hidden()
+    expect(page.locator("#settings-usage-report-status")).to_contain_text("deleted")
+    assert page.evaluate("window.reportCalls") == ["read", "on", "reset", "off"]

@@ -438,15 +438,14 @@ class SplashSession:
 def test_the_window_opens_at_once_and_the_app_follows_the_splash(tmp_path):
     """The window used to wait for the server worker, so a launch began
     with a second or more of nothing on screen."""
-    from desktop.delta_access import DeltaAccessManager
-    from desktop.launcher import DeltaDesktopApi, _splash_html, _start_behind_splash
+    from desktop.launcher import WindowApi, _splash_html, _start_behind_splash
 
     page = _splash_html()
     assert "CartoVox" in page and "role='progressbar'" in page
     assert "prefers-reduced-motion" in page
 
     window, session = SplashWindow(), SplashSession(tmp_path)
-    api = DeltaDesktopApi(session, DeltaAccessManager(tmp_path))
+    api = WindowApi(session)
     assert _start_behind_splash(window, session, api) is True
     assert window.loaded == [("url", session.window_url)]
     assert api.startup_problem("try_again")["ok"] is False
@@ -454,11 +453,10 @@ def test_the_window_opens_at_once_and_the_app_follows_the_splash(tmp_path):
 
 def test_a_failed_start_shows_its_problem_in_the_same_window_and_tries_again_there(tmp_path):
     import time as clock
-    from desktop.delta_access import DeltaAccessManager
-    from desktop.launcher import DeltaDesktopApi, _start_behind_splash
+    from desktop.launcher import WindowApi, _start_behind_splash
 
     window, session = SplashWindow(), SplashSession(tmp_path, failures=1)
-    api = DeltaDesktopApi(session, DeltaAccessManager(tmp_path))
+    api = WindowApi(session)
     assert _start_behind_splash(window, session, api) is False
     kind, page = window.loaded[-1]
     assert kind == "html" and "port in use" in page and "startup_problem" in page
@@ -474,8 +472,7 @@ def test_a_failed_start_shows_its_problem_in_the_same_window_and_tries_again_the
 
 def test_the_launch_trail_follows_the_splash_to_the_app(tmp_path, monkeypatch):
     """The trail's steps say how far a launch got (desktop/startup_watch.py)."""
-    from desktop.delta_access import DeltaAccessManager
-    from desktop.launcher import DeltaDesktopApi, _note_page_loaded, _start_behind_splash
+    from desktop.launcher import WindowApi, _note_page_loaded, _start_behind_splash
     from desktop.startup_watch import StartupTrail
 
     monkeypatch.setattr("sys.platform", "darwin")
@@ -486,7 +483,7 @@ def test_the_launch_trail_follows_the_splash_to_the_app(tmp_path, monkeypatch):
     watching = {}
     _note_page_loaded(window, trail, watching)   # the splash
     assert trail.outcome == "opening" and watching == {"started": True}
-    api = DeltaDesktopApi(session, DeltaAccessManager(tmp_path))
+    api = WindowApi(session)
     assert _start_behind_splash(window, session, api, None, trail) is True
     assert trail.last_step == "service"
     _note_page_loaded(window, trail, watching)   # the app
@@ -516,14 +513,13 @@ def test_on_windows_only_the_apps_address_counts_as_opened(tmp_path, monkeypatch
 
 
 def test_a_service_that_did_not_start_is_noted_in_the_trail(tmp_path):
-    from desktop.delta_access import DeltaAccessManager
-    from desktop.launcher import DeltaDesktopApi, _start_behind_splash
+    from desktop.launcher import WindowApi, _start_behind_splash
     from desktop.startup_watch import StartupTrail
 
     trail = StartupTrail(tmp_path / "logs")
     trail.begin()
     window, session = SplashWindow(), SplashSession(tmp_path, failures=1)
-    api = DeltaDesktopApi(session, DeltaAccessManager(tmp_path))
+    api = WindowApi(session)
     assert _start_behind_splash(window, session, api, None, trail) is False
     assert trail.last_step == "launched"
     assert "port in use" in StartupTrail(tmp_path / "logs").describe_previous()

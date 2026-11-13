@@ -472,14 +472,11 @@
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
-            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="Worlds, maps, lore and manuscripts never leave it. As part of the Delta programme the installed app sends a usage report tied to your access code: sessions, the tools and exports you use, errors, and how long work takes (section 6 of the licence lists all of it). Apart from that report it makes no network request of its own: nothing else is checked, fetched or sent.">
+            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="Worlds, maps, lore and manuscripts never leave it. CartoVox makes no network request of its own unless you turn on usage and crash reports below: nothing else is checked, fetched or sent.">
               <strong data-i18n="Your work stays on this computer.">Your work stays on this computer.</strong> Worlds, maps,
-              lore and manuscripts never leave it. As part of the Delta programme
-              the installed app sends a usage report tied to your access code:
-              sessions, the tools and exports you use, errors, and how long work
-              takes (section 6 of the licence lists all of it). Apart from that
-              report it makes no network request of its own: nothing else is
-              checked, fetched or sent.
+              lore and manuscripts never leave it. CartoVox makes no network
+              request of its own unless you turn on usage and crash reports
+              below: nothing else is checked, fetched or sent.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
@@ -562,6 +559,50 @@
                  aria-live="polite"></p>
             </details>
 
+            <!-- The anonymous usage and crash report (desktop/usage_report.py):
+                 off until the author ticks it, in the installed app only.
+                 desktop-shell.js shows it once the bridge answers. -->
+            <fieldset class="settings-field" id="settings-usage-report" hidden>
+              <legend data-i18n="Usage and crash reports">Usage and crash reports</legend>
+              <label class="settings-option">
+                <input type="checkbox" id="settings-usage-report-on"
+                       aria-describedby="settings-usage-report-what">
+                <span data-i18n="Send anonymous usage and crash reports">Send anonymous usage and crash reports</span>
+              </label>
+              <p class="settings-hint" id="settings-usage-report-what" data-keep-note data-i18n="Off unless you turn it on, and nothing is sent until you do. When on, CartoVox sends these to cartovox.org: your operating system and its version, processor type and core count, installed memory, screen and window size and graphics processor; how long sessions last and whether CartoVox closed cleanly; which tools, maps and exports you use, by their names in CartoVox; how long builds and renders take and how they ended; and errors and crashes, with no file paths.">
+                Off unless you turn it on, and nothing is sent until you do.
+                When on, CartoVox sends these to cartovox.org: your operating system and
+                its version, processor type and core count, installed memory,
+                screen and window size and graphics processor; how long
+                sessions last and whether CartoVox closed cleanly; which tools,
+                maps and exports you use, by their names in CartoVox; how long
+                builds and renders take and how they ended; and errors and
+                crashes, with no file paths.
+              </p>
+              <p class="settings-hint" data-keep-note data-i18n="Never your worlds, maps, lore, manuscripts, names, file names or anything you type. Reports carry a random id made on this computer when you turn them on, not your name, account or computer. Turning reports off deletes anything not yet sent.">
+                Never your worlds, maps, lore, manuscripts, names, file names or
+                anything you type. Reports carry a random id made on this
+                computer when you turn them on, not your name, account or
+                computer. Turning reports off deletes anything not yet sent.
+              </p>
+              <div class="settings-paths" id="settings-usage-report-id-row" hidden>
+                <div class="settings-path-row">
+                  <span data-i18n="Report id">Report id</span>
+                  <code id="settings-usage-report-id"></code>
+                </div>
+              </div>
+              <div class="settings-options" id="settings-usage-report-actions" hidden>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-settings-usage-report-reset" data-i18n="Reset id">Reset id</button>
+              </div>
+              <p class="settings-hint" id="settings-usage-report-status"
+                 role="status" aria-live="polite"></p>
+            </fieldset>
+            <p class="settings-hint" id="settings-usage-report-browser-note" hidden data-i18n="Usage and crash reports are a choice in the installed app. In a browser, CartoVox sends none.">
+              Usage and crash reports are a choice in the installed app. In a
+              browser, CartoVox sends none.
+            </p>
+
             <fieldset class="settings-field">
               <legend data-i18n="Undo history between sessions">Undo history between sessions</legend>
               <p class="settings-hint" data-i18n="Kept in this browser profile, so Undo survives a restart.">Kept in this browser profile, so Undo
@@ -622,10 +663,6 @@
             <span data-i18n="Your worlds">Your worlds</span>
             <code id="desktop-worlds-path"></code>
           </div>
-          <div id="desktop-beta-row" class="desktop-path-row hidden">
-            <span data-i18n="Delta tester">Delta tester</span>
-            <code id="desktop-beta-id"></code>
-          </div>
           <!-- CartoVox does not poll for updates. New builds are announced and
                shared on the Discord server, which is also where bugs are
                handled, so the app needs no release feed of its own. -->
@@ -664,10 +701,10 @@
               <p class="settings-hint" data-i18n="Version and platform only, for a bug report.">Version and platform only, for a bug report.</p>
             </fieldset>
 
-            <!-- The terms a tester accepted before the app would start. An
-                 agreement nobody can re-read is not much of an agreement, so
-                 both documents stay one click away, served from the build's
-                 own files by GET /api/legal. -->
+            <!-- The terms the app is used under. An agreement nobody can
+                 re-read is not much of an agreement, so both documents stay
+                 one click away, served from the build's own files by
+                 GET /api/legal. -->
             <fieldset class="settings-field">
               <legend data-i18n="Licence">Licence</legend>
               <p class="settings-hint" id="legal-summary" data-i18n="Loading the licence terms for this build…">

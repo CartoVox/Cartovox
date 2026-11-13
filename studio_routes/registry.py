@@ -22,10 +22,10 @@ from studio_routes.parsers import JsonResponse
 
 
 def post_usage(body: Mapping[str, Any]) -> JsonResponse:
-    """The dashboard's usage batch for a Delta build (world/usage.py).
+    """The dashboard's usage batch for the opt-in report (world/usage.py).
 
-    Answers the same whether or not this build reports usage, so the page
-    never has to know; outside a Delta desktop session nothing is kept.
+    Answers the same whether or not the report is on, so the page never has
+    to know; unless the author turned it on in Settings nothing is kept.
     """
     from world import usage
     return JsonResponse({"accepted": usage.client_events(body), "recording": usage.enabled()})

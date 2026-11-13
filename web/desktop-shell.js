@@ -18,7 +18,9 @@
        the app. A drop zone of a tool's own (a guide card, the canvas)
        still takes its drop first;
      * runs Settings' Where downloads go and says where each download
-       was saved. */
+       was saved;
+     * runs Settings' anonymous usage and crash reports switch, off until
+       the author ticks it (desktop/usage_report.py). */
 (function attachDesktopShell(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -350,10 +352,66 @@
       showDownloads(answer);
     }
 
+    /* --- usage and crash reports ------------------------------------------ */
+    /* Settings › Data & privacy › Usage and crash reports: off until the
+       author ticks it. On, it shows the random id reports go under, and
+       Reset id makes a new one. A build with no usage service (a source
+       checkout) offers nothing, and the browser note says why. */
+    function showUsageReport(answer, message = '') {
+      const box = doc.getElementById('settings-usage-report');
+      if (!box || !answer || !('enabled' in answer)) return;
+      box.hidden = !answer.available;
+      const note = doc.getElementById('settings-usage-report-browser-note');
+      if (note) note.hidden = Boolean(answer.available);
+      const tick = doc.getElementById('settings-usage-report-on');
+      if (tick) tick.checked = Boolean(answer.enabled);
+      const idRow = doc.getElementById('settings-usage-report-id-row');
+      if (idRow) idRow.hidden = !answer.install_id;
+      const id = doc.getElementById('settings-usage-report-id');
+      if (id) id.textContent = answer.install_id || '';
+      const actions = doc.getElementById('settings-usage-report-actions');
+      if (actions) actions.hidden = !answer.enabled;
+      const status = doc.getElementById('settings-usage-report-status');
+      if (status) status.textContent = message;
+    }
+    async function onUsageReportInput(event) {
+      const tick = event.target?.closest?.('#settings-usage-report-on');
+      if (!tick) return;
+      const answer = await call('set_usage_report', tick.checked === true);
+      if (!answer?.ok) {
+        tick.checked = !tick.checked;
+        const status = doc.getElementById('settings-usage-report-status');
+        if (status) status.textContent = t(answer?.error || '');
+        return;
+      }
+      showUsageReport(answer, answer.enabled
+        ? t('Usage and crash reports are on. Thank you.')
+        : t('Usage and crash reports are off. Anything not yet sent was deleted.'));
+    }
+    async function onUsageReportClick(event) {
+      if (!event.target?.closest?.('#btn-settings-usage-report-reset')) return;
+      const answer = await call('reset_usage_report_id');
+      showUsageReport(answer, answer?.ok ? t('Reports now go under a new id.') : t(answer?.error || ''));
+    }
+    async function mountUsageReport() {
+      const box = doc.getElementById('settings-usage-report');
+      if (!box || box.dataset.bound) return;
+      const answer = await call('usage_report_settings');
+      if (!answer?.ok) return;
+      box.dataset.bound = 'true';
+      box.addEventListener('change', onUsageReportInput);
+      box.addEventListener('click', onUsageReportClick);
+      showUsageReport(answer);
+    }
+    function mountSettings() {
+      mountDownloads();
+      mountUsageReport();
+    }
+
     async function start() {
       win.addEventListener('cartovox:download-saved', onSaved);
-      win.addEventListener('atlas:settings-mounted', mountDownloads);
-      mountDownloads();
+      win.addEventListener('atlas:settings-mounted', mountSettings);
+      mountSettings();
       const answer = await call('menu_labels');
       english = answer?.ok && answer.menu ? answer.labels || [] : [];
       win.addEventListener('dragover', onDragOver);
@@ -369,7 +427,7 @@
     }
     function dispose() {
       win.removeEventListener('cartovox:download-saved', onSaved);
-      win.removeEventListener('atlas:settings-mounted', mountDownloads);
+      win.removeEventListener('atlas:settings-mounted', mountSettings);
       win.clearInterval(syncTimer);
       win.removeEventListener('dragover', onDragOver);
       win.removeEventListener('drop', onDrop);

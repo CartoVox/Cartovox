@@ -55,10 +55,9 @@ def version_tuple(value: str) -> tuple[int, int, int]:
 # the build if any of them needs a newer macOS than this.
 MACOS_MINIMUM_VERSION = "14.0"
 
-# The licence a tester accepts before the app will start.  Bump this whenever
-# EULA.md changes in a way that materially affects the user: the first-run gate
-# re-prompts when the stored acceptance does not match, and the settings
-# surface reports which version is in force.  Keep it in step with the
-# "Version" and "Effective" lines at the top of EULA.md.
-EULA_VERSION = "2.3"
-EULA_EFFECTIVE_DATE = "5 October 2026"
+# The licence the app is used under.  Bump this whenever EULA.md changes in a
+# way that materially affects the user: the settings surface reports which
+# version is in force and the installers show the same text.  Keep it in step
+# with the "Version" and "Effective" lines at the top of EULA.md.
+EULA_VERSION = "3.0"
+EULA_EFFECTIVE_DATE = "13 November 2026"

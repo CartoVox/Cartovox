@@ -21,18 +21,6 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from desktop.api import DesktopApi, FEEDBACK_URL, _open_folder
-from desktop.delta_access import (
-    AccessCodeError,
-    DeltaAccessManager,
-    Gate,
-    delta_gate_required,
-)
-from desktop.delta_access.service import (
-    DeltaService,
-    UsageUploader,
-    machine_facts,
-    service_url,
-)
 from desktop.lifecycle import (
     AlreadyRunningError,
     DesktopSession,
@@ -46,13 +34,15 @@ from desktop.lifecycle import (
 from desktop.downloads import install as install_save_dialogs
 from desktop import app_menu, startup_watch, window_geometry
 from desktop.shell import Handoff, project_paths
-from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
-from desktop.version import (
-    APP_VERSION,
-    EULA_EFFECTIVE_DATE,
-    EULA_VERSION,
-    RELEASE_NAME,
+from desktop.licence_gate import (
+    eula_text,
+    licence_accepted,
+    licence_gate_required,
+    licence_html,
+    record_acceptance,
 )
+from desktop.usage_report import UsageReport, UsageService, service_url
+from desktop.version import APP_VERSION, RELEASE_NAME
 from world import windows_safe
 
 
@@ -65,23 +55,6 @@ RELEASE_NUMBER = RELEASE_NAME.removeprefix(APP_TITLE).strip() or RELEASE_NAME
 #: problem page. The process relaunches itself only after ``main`` has
 #: stopped its session and released the single-instance lock.
 RELAUNCH_EXIT_CODE = 75
-
-
-def _eula_text() -> str:
-    """Return the bundled agreement as plain text, or the refusal message.
-
-    The text is read through `desktop.legal`, the same reader `GET /api/legal`
-    uses, so the activation gate and the settings surface cannot present
-    different terms. `EULA_UNAVAILABLE` is a refusal rather than an empty box:
-    a licence gate that silently showed no terms would record an acceptance
-    nobody gave.
-    """
-    text = read_document("eula")
-    if text is None:
-        logging.getLogger(LOGGER_NAME).error(
-            "The bundled licence terms could not be read")
-        return EULA_UNAVAILABLE
-    return text
 
 
 def _debug_enabled() -> bool:
@@ -327,8 +300,8 @@ setTimeout(function () {{
 </script></body></html>"""
 
 
-def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi",
-                         telemetry: Optional["DeltaTelemetry"] = None,
+def _start_behind_splash(window, session: DesktopSession, api: "WindowApi",
+                         report: Optional[UsageReport] = None,
                          trail: Optional[startup_watch.StartupTrail] = None) -> bool:
     """Start the local service while the splash shows, then open the app.
 
@@ -340,8 +313,8 @@ def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi"
     try:
         began = time.monotonic()
         session.start()
-        if telemetry is not None:
-            telemetry.startup(time.monotonic() - began, gated=False)
+        if report is not None:
+            report.startup(time.monotonic() - began)
         api._startup_problem = None
         if trail is not None:
             # The next page to load is the app (_note_page_loaded).
@@ -361,7 +334,7 @@ def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi"
         def try_again():
             window.load_html(_splash_html())
             threading.Thread(target=_start_behind_splash,
-                             args=(window, session, api, telemetry, trail),
+                             args=(window, session, api, report, trail),
                              name="cartovox-startup", daemon=True).start()
 
         api._startup_problem = _StartupProblemApi(message, log_path, close=try_again)
@@ -397,501 +370,12 @@ def _relaunch() -> None:
     subprocess.Popen(_relaunch_command(), **kwargs)
 
 
-MAX_CLIPBOARD_CHARS = 64 * 1024
+class WindowApi(DesktopApi):
+    """The allowlisted native bridge, plus the startup problem page's buttons."""
 
-
-def _windows_clipboard_text() -> str:
-    """Read CF_UNICODETEXT straight from user32; no console window flashes."""
-    import ctypes
-
-    CF_UNICODETEXT = 13
-    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-    user32.GetClipboardData.restype = ctypes.c_void_p
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
-    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-    if not user32.OpenClipboard(None):
-        raise OSError("The clipboard is in use by another application.")
-    try:
-        handle = user32.GetClipboardData(CF_UNICODETEXT)
-        if not handle:
-            return ""
-        pointer = kernel32.GlobalLock(handle)
-        if not pointer:
-            return ""
-        try:
-            return ctypes.wstring_at(pointer)
-        finally:
-            kernel32.GlobalUnlock(handle)
-    finally:
-        user32.CloseClipboard()
-
-
-def _clipboard_text() -> str:
-    """Return the system clipboard as text using only what each OS ships.
-
-    The activation page asks for this when the embedded browser refuses
-    ``navigator.clipboard.readText`` (WebView2 does without a permission
-    handler). Nothing is written back; nothing but text is read.
-    """
-    if os.name == "nt":
-        try:
-            return _windows_clipboard_text()
-        except (OSError, AttributeError, ValueError):
-            commands = [[
-                "powershell", "-NoProfile", "-NonInteractive", "-Command",
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw",
-            ]]
-    elif sys.platform == "darwin":
-        commands = [["pbpaste"]]
-    else:
-        commands = [
-            ["wl-paste", "--no-newline"],
-            ["xclip", "-selection", "clipboard", "-o"],
-            ["xsel", "--clipboard", "--output"],
-        ]
-    for command in commands:
-        try:
-            result = subprocess.run(
-                command, capture_output=True, timeout=5, check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if result.returncode == 0:
-            return result.stdout.decode("utf-8", errors="replace")
-    raise OSError("No clipboard reader is available on this computer.")
-
-
-GATE_COPY = {
-    "unlock": ("Enter the Delta access code sent to you by the project owner, "
-               "then read and accept the licence below."),
-    "accept": ("Your access code is already filled in: read and accept the "
-               "updated licence below, then press Unlock."),
-    "connect": ("Delta builds report how they are used. This computer has not "
-                "reached the Delta service recently: connect to the internet "
-                "and press Unlock."),
-    "revoked": ("This computer's access code has been withdrawn. Enter a new "
-                "Delta access code from the project owner."),
-}
-
-
-def _activation_html(eula_text: str, gate: Optional[Gate] = None) -> str:
-    """Return the self-contained gate a Delta build shows before it starts.
-
-    The licence is presented here, before the local server starts, because this
-    is the only screen an installed build shows before it can be used.  The
-    acceptance is affirmative (a checkbox the tester must tick), recorded with
-    the licence version, and re-checked on every launch, so publishing a new
-    agreement re-prompts rather than grandfathering testers in silently.
-
-    ``gate`` says why the screen is up. A tester re-prompted by a new licence,
-    or asked to reconnect, finds their code already filled in.
-    """
-    gate = gate or Gate("unlock")
-    terms_available = eula_text != EULA_UNAVAILABLE
-    key_note = GATE_COPY.get(gate.state, GATE_COPY["unlock"])
-    page = _ACTIVATION_TEMPLATE
-    for token, value in (
-        # Already plain text: `desktop.legal.read_document` strips the markdown
-        # markers, so the gate and the settings surface show the same wording.
-        ("__EULA_TEXT__", html.escape(eula_text)),
-        ("__EULA_VERSION__", html.escape(EULA_VERSION)),
-        ("__EULA_EFFECTIVE__", html.escape(EULA_EFFECTIVE_DATE)),
-        ("__EULA_DISABLED__", "" if terms_available else " disabled"),
-        ("__KEY_NOTE__", html.escape(key_note)),
-        ("__STORED_KEY__", html.escape(gate.code)),
-        ("__RELEASE__", html.escape(RELEASE_NAME)),
-        ("__TERMS_AVAILABLE__", "true" if terms_available else "false"),
-    ):
-        page = page.replace(token, value)
-    return page
-
-
-# Kept as a literal rather than an f-string so every CSS and JavaScript brace
-# stays a brace. The seven __TOKENS__ are substituted once, above.
-_ACTIVATION_TEMPLATE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CartoVox __RELEASE__</title><style>
-:root { color-scheme:dark; --gold:#e9c46a; --ink:#111317; --panel:#191c22;
-  --line:#343943; --copy:#e9e4da; --muted:#aeb5c1; --bad:#ef8f87; }
-* { box-sizing:border-box; }
-body { margin:0; min-height:100vh; display:grid; place-items:center; padding:28px;
-  background:radial-gradient(circle at 50% 5%,#252b35 0,var(--ink) 55%);
-  color:var(--copy); font:16px/1.5 system-ui,-apple-system,sans-serif; }
-main { width:min(720px,100%); padding:42px; border:1px solid var(--line);
-  border-radius:20px; background:rgba(25,28,34,.97); box-shadow:0 24px 80px #0008; }
-.eyebrow { color:var(--gold); font-size:12px; font-weight:750; letter-spacing:.16em;
-  text-transform:uppercase; }
-h1 { margin:.35rem 0 .65rem; font:600 clamp(30px,5vw,44px) Georgia,serif; }
-h2 { margin:0 0 .3rem; font:600 17px system-ui,sans-serif; }
-p { color:var(--muted); }
-label { display:block; margin:26px 0 8px; font-weight:700; color:var(--copy); }
-input#key { width:100%; padding:14px 15px; letter-spacing:.08em; text-transform:uppercase;
-  border:1px solid #464d59; border-radius:11px; background:#0e1014; color:var(--copy);
-  font:18px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace; }
-input#key:focus { outline:2px solid #e9c46a77; border-color:var(--gold); }
-.actions { display:flex; align-items:center; gap:16px; margin-top:16px; }
-button { border:0; border-radius:10px; padding:12px 20px; color:#17140d;
-  background:var(--gold); font:750 15px system-ui,sans-serif; cursor:pointer; }
-button:disabled { opacity:.4; filter:grayscale(.6); cursor:not-allowed; }
-#status { min-height:24px; color:var(--muted); }
-#status.error { color:var(--bad); }
-.privacy { margin-top:26px; padding-top:18px; border-top:1px solid var(--line);
-  font-size:13px; }
-.field-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
-.field-head label { margin-bottom:8px; }
-button.ghost { padding:6px 12px; color:var(--copy); background:transparent;
-  border:1px solid #464d59; font-weight:600; font-size:13px; }
-button.ghost:hover { border-color:var(--gold); color:var(--gold); }
-.licence { margin-top:26px; padding-top:18px; border-top:1px solid var(--line); }
-.licence-head { display:flex; align-items:baseline; justify-content:space-between;
-  gap:12px; margin-bottom:10px; }
-.licence-version { color:var(--muted); font-size:12px; white-space:nowrap; }
-#eula { max-height:230px; overflow-y:auto; margin:0; padding:14px 16px;
-  border:1px solid #464d59; border-radius:11px; background:#0e1014;
-  color:#d8d3c9; font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
-  white-space:pre-wrap; overflow-wrap:break-word; }
-#eula:focus { outline:2px solid #e9c46a77; border-color:var(--gold); }
-.accept { display:flex; align-items:flex-start; gap:10px; margin:14px 0 4px;
-  font-weight:600; color:var(--copy); cursor:pointer; }
-.accept input { margin:4px 0 0; width:16px; height:16px; accent-color:var(--gold);
-  flex:0 0 auto; }
-#menu { position:fixed; z-index:10; min-width:172px; margin:0; padding:6px;
-  list-style:none; border:1px solid #464d59; border-radius:10px;
-  background:#1f232b; box-shadow:0 12px 40px #000a; }
-#menu[hidden] { display:none; }
-#menu button { display:flex; width:100%; justify-content:space-between; gap:18px;
-  padding:8px 10px; border-radius:7px; color:var(--copy); background:transparent;
-  font:500 14px system-ui,sans-serif; text-align:left; }
-#menu button:hover, #menu button:focus-visible { background:#2b3039; color:var(--gold); outline:0; }
-#menu button:disabled { opacity:.4; cursor:default; background:transparent; color:var(--copy); }
-#menu kbd { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); }
-</style></head><body><main>
-<div class="eyebrow">__RELEASE__ &middot; invited testers only</div>
-<h1>Unlock CartoVox</h1>
-<p>This build is limited to invited testers. __KEY_NOTE__</p>
-
-<section class="licence" aria-labelledby="licence-title">
-  <div class="licence-head">
-    <h2 id="licence-title">End User License Agreement</h2>
-    <span class="licence-version">Version __EULA_VERSION__ &middot;
-      effective __EULA_EFFECTIVE__</span>
-  </div>
-  <pre id="eula" tabindex="0" aria-label="End User License Agreement, full text">__EULA_TEXT__</pre>
-  <label class="accept" for="accept-eula">
-    <input type="checkbox" id="accept-eula"__EULA_DISABLED__>
-    <span>I have read and accept the End User License Agreement, including that
-      I may not copy, share, resell, or redistribute CartoVox.</span>
-  </label>
-</section>
-
-<form id="activation-form">
-  <div class="field-head"><label for="key">Delta access code</label>
-    <button id="paste" class="ghost" type="button"
-      title="Paste the code from the clipboard">Paste</button></div>
-  <input id="key" name="key" spellcheck="false" autocomplete="off" maxlength="40"
-    placeholder="CVD-XXXX-XXXX-XXXX" value="__STORED_KEY__" required>
-  <div class="actions"><button id="activate" type="submit" disabled>Unlock CartoVox</button>
-    <span id="status" role="status" aria-live="polite"></span></div>
-</form>
-<p class="privacy">Unlocking registers this computer with the Delta service
-once, over the internet. While you take part, CartoVox sends a usage report:
-sessions, the tools and exports you use, errors, and how long work takes, tied
-to your access code. It never sends your worlds, maps, lore or manuscripts.
-Section 6 of the licence lists exactly what is sent.</p>
-</main>
-<ul id="menu" role="menu" aria-label="Code box" hidden>
-  <li><button type="button" role="menuitem" data-command="paste">Paste <kbd>⌘/Ctrl+V</kbd></button></li>
-  <li><button type="button" role="menuitem" data-command="cut">Cut <kbd>⌘/Ctrl+X</kbd></button></li>
-  <li><button type="button" role="menuitem" data-command="copy">Copy <kbd>⌘/Ctrl+C</kbd></button></li>
-  <li><button type="button" role="menuitem" data-command="select-all">Select all <kbd>⌘/Ctrl+A</kbd></button></li>
-</ul>
-<script>
-const TERMS_AVAILABLE = __TERMS_AVAILABLE__;
-const form = document.getElementById('activation-form');
-const button = document.getElementById('activate');
-const status = document.getElementById('status');
-const accept = document.getElementById('accept-eula');
-function show(message, error=false) {
-  status.textContent = message; status.classList.toggle('error', error);
-}
-// Unlocking is only offered once the tester has affirmatively accepted the
-// terms.  Keeping this in one function means a keyboard submit and a mouse
-// click cannot disagree about whether acceptance happened.
-function syncAcceptance() {
-  button.disabled = !TERMS_AVAILABLE || !accept.checked;
-}
-accept.addEventListener('change', () => {
-  syncAcceptance();
-  if (accept.checked) show('');
-});
-syncAcceptance();
-if (!TERMS_AVAILABLE) {
-  show('The licence terms could not be read from this installation.', true);
-}
-// The embedded browser hides its own right-click menu, so testers who copy
-// the key from an email had no Paste to reach for. This menu, and the Paste
-// button, read the clipboard: the page's own clipboard API first, then the
-// native bridge when the browser refuses (WebView2 does without a prompt).
-const key = document.getElementById('key');
-const menu = document.getElementById('menu');
-async function readClipboard() {
-  try {
-    const text = await navigator.clipboard.readText();
-    if (text) return text;
-  } catch (_error) { /* Fall through to the native bridge. */ }
-  const bridge = window.pywebview?.api?.read_clipboard;
-  if (!bridge) return '';
-  const result = await bridge();
-  if (!result?.ok) throw new Error(result?.error || 'The clipboard could not be read.');
-  return result.text || '';
-}
-async function pasteKey() {
-  let text = '';
-  try { text = await readClipboard(); }
-  catch (error) { show(error?.message || 'The clipboard could not be read.', true); return; }
-  if (!text) { show('The clipboard has no text to paste.', true); key.focus(); return; }
-  const start = key.selectionStart ?? key.value.length;
-  const end = key.selectionEnd ?? start;
-  key.setRangeText(text, start, end, 'end');
-  key.dispatchEvent(new Event('input', { bubbles: true }));
-  key.focus();
-  show('');
-}
-function hideMenu() { menu.hidden = true; }
-function openMenu(x, y) {
-  const hasSelection = key.selectionStart !== key.selectionEnd;
-  menu.querySelector('[data-command="cut"]').disabled = !hasSelection;
-  menu.querySelector('[data-command="copy"]').disabled = !hasSelection;
-  menu.hidden = false;
-  const rect = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - rect.width - 8))}px`;
-  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - rect.height - 8))}px`;
-  menu.querySelector('[data-command="paste"]').focus();
-}
-function runCommand(command) {
-  hideMenu();
-  if (command === 'paste') { pasteKey(); return; }
-  key.focus();
-  if (command === 'select-all') { key.select(); return; }
-  try { document.execCommand(command); } catch (_error) { /* Nothing to undo. */ }
-}
-key.addEventListener('contextmenu', event => {
-  event.preventDefault();
-  openMenu(event.clientX, event.clientY);
-});
-// Shift+F10 and the keyboard's menu key reach the same menu.
-key.addEventListener('keydown', event => {
-  if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-    event.preventDefault();
-    const rect = key.getBoundingClientRect();
-    openMenu(rect.left + 24, rect.top + 24);
-  }
-});
-menu.addEventListener('click', event => {
-  const item = event.target.closest('[data-command]');
-  if (item && !item.disabled) runCommand(item.dataset.command);
-});
-menu.addEventListener('keydown', event => {
-  if (event.key === 'Escape') { hideMenu(); key.focus(); }
-});
-document.addEventListener('pointerdown', event => {
-  if (!menu.hidden && !menu.contains(event.target)) hideMenu();
-});
-window.addEventListener('blur', hideMenu);
-window.addEventListener('resize', hideMenu);
-document.getElementById('paste').addEventListener('click', pasteKey);
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!TERMS_AVAILABLE || !accept.checked) {
-    show('Accept the licence terms before unlocking CartoVox.', true);
-    return;
-  }
-  button.disabled = true; show('Checking the code…');
-  try {
-    if (!window.pywebview?.api) throw new Error('The native bridge is not ready yet.');
-    const activation = await window.pywebview.api.activate_access(
-      document.getElementById('key').value
-    );
-    if (!activation.ok) { show(activation.error || 'That code could not be used.', true); return; }
-    show('Code accepted. Starting CartoVox…');
-    const startup = await window.pywebview.api.start_app();
-    if (!startup.ok) { show(startup.error || 'CartoVox could not start.', true); return; }
-    window.location.replace(startup.url);
-  } catch (error) {
-    show(error?.message || 'CartoVox could not check that code.', true);
-  } finally { syncAcceptance(); }
-});
-</script></body></html>"""
-
-
-#: A running Delta app says it is still open this often, so a run that ends in
-#: a crash, a forced quit or a power cut still counts its time.
-HEARTBEAT_SECONDS = 300.0
-
-#: Why an unlock failed, by the message the tester saw: never the code itself.
-_UNLOCK_FAILURES = (
-    ("typo", ("typing mistake",)), ("format", ("not a delta access code", "as text")),
-    ("old_beta", ("beta keys",)), ("offline", ("internet", "reach the delta", "not answering")),
-    ("limit", ("already unlocked",)), ("revoked", ("withdrawn",)), ("unknown", ("not recognised",)),
-    ("licence", ("licence",)), ("storage", ("could not save",)), ("build", ("access-code list",)),
-)
-
-
-def _unlock_failure_kind(message: str) -> str:
-    text = str(message or "").lower()
-    for kind, phrases in _UNLOCK_FAILURES:
-        if any(phrase in text for phrase in phrases):
-            return kind
-    return "other"
-
-
-class DeltaTelemetry:
-    """Usage reporting for one desktop run: queue, uploader, session events.
-
-    It starts with the window process, gate or not, so the unlock screen is
-    part of the session. Each open run keeps a small marker file in the queue
-    folder, refreshed with every heartbeat and removed by a clean stop; a
-    marker still there, and stale, at the next start is a run that ended
-    without closing, and is reported as one.
-    """
-
-    def __init__(self, session: DesktopSession, access: DeltaAccessManager, *,
-                 heartbeat: float = HEARTBEAT_SECONDS):
-        import uuid
-        self.session = session
-        self.access = access
-        self.queue_dir = session.app_data_dir / "usage"
-        self.session_id = uuid.uuid4().hex
-        self.started = time.monotonic()
-        self.heartbeat = heartbeat
-        self.uploader = UsageUploader(self.queue_dir, access.service,
-                                      access.credentials, access.note_reply)
-        self.running = False
-        self.gate_since: Optional[float] = None
-        self._halt = threading.Event()
-        self._beat: Optional[threading.Thread] = None
-
-    @property
-    def marker(self) -> Path:
-        return self.queue_dir / f"open-{self.session_id}.json"
-
-    def seconds(self) -> float:
-        return round(time.monotonic() - self.started, 1)
-
-    def start(self) -> None:
-        """Switch usage on for this process and the server worker it spawns."""
-        if self.running:
-            return
-        from world import usage
-        os.environ[usage.QUEUE_ENV] = str(self.queue_dir)
-        os.environ[usage.SESSION_ENV] = self.session_id
-        facts = machine_facts(APP_VERSION, RELEASE_NAME)
-        usage.record("session", "start", slot=self.access.record().get("slot", ""), **facts)
-        self._report_unclean_runs()
-        self._touch_marker()
-        self.uploader.start()
-        self._halt.clear()
-        self._beat = threading.Thread(target=self._heartbeat, name="delta-heartbeat", daemon=True)
-        self._beat.start()
-        self.running = True
-
-    def stop(self) -> None:
-        if not self.running:
-            return
-        from world import usage
-        self._halt.set()
-        # A beat already past its wait would otherwise land after the end and
-        # put back the marker just removed, so the next run reports this clean
-        # stop as a crash. The beat is a line in a file: waiting for it is cheap.
-        if self._beat is not None and self._beat is not threading.current_thread():
-            self._beat.join(timeout=5.0)
-        self._beat = None
-        usage.flush_counts()
-        usage.record("session", "end", seconds=self.seconds())
-        try:
-            self.marker.unlink()
-        except OSError:
-            pass
-        self.uploader.stop()
-        self.running = False
-
-    def _heartbeat(self) -> None:
-        from world import usage
-        while not self._halt.wait(self.heartbeat):
-            usage.record("session", "alive", seconds=self.seconds())
-            self._touch_marker()
-
-    def _touch_marker(self) -> None:
-        try:
-            self.queue_dir.mkdir(parents=True, exist_ok=True)
-            self.marker.write_text(json.dumps({"session": self.session_id,
-                                               "seconds": self.seconds(),
-                                               "version": APP_VERSION}), encoding="utf-8")
-        except OSError:
-            pass
-
-    def _report_unclean_runs(self) -> None:
-        """Earlier runs that never stopped: their marker outlived its heartbeat.
-
-        A marker refreshed within two heartbeats may belong to a copy of the
-        app that is still open (a second launch, refused as already running),
-        so it is left alone until it is clearly stale.
-        """
-        from world import usage
-        stale_after = self.heartbeat * 2 + 60
-        for path in sorted(self.queue_dir.glob("open-*.json")):
-            if path == self.marker:
-                continue
-            try:
-                if time.time() - path.stat().st_mtime < stale_after:
-                    continue
-                previous = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                previous = {}
-            previous = previous if isinstance(previous, dict) else {}
-            seconds = previous.get("seconds")
-            usage.record("session", "unclean",
-                         seconds=float(seconds) if isinstance(seconds, (int, float)) else None,
-                         previous=str(previous.get("session") or "")[:40],
-                         version=str(previous.get("version") or "")[:20])
-            try:
-                path.unlink()
-            except OSError:
-                pass
-
-    def gate_shown(self, state: str) -> None:
-        """The unlock screen came up, and why (unlock, accept, connect, revoked)."""
-        from world import usage
-        self.gate_since = time.monotonic()
-        usage.record("session", "gate", state=str(state)[:20])
-
-    def unlock_attempt(self, ok: bool, message: str = "", **facts) -> None:
-        """One press of Unlock: whether it worked, why not, how long it took to get here."""
-        from world import usage
-        waited = round(time.monotonic() - self.gate_since, 1) if self.gate_since is not None else None
-        usage.record("session", "unlock", ok=bool(ok),
-                     reason="" if ok else _unlock_failure_kind(message),
-                     seconds_on_gate=waited, **facts)
-
-    def startup(self, seconds: float, *, gated: bool) -> None:
-        """How long the local service took to come up behind the window."""
-        from world import usage
-        usage.record("perf", "app:startup", seconds=round(float(seconds), 2),
-                     status="completed", after_unlock=bool(gated))
-
-
-class DeltaDesktopApi(DesktopApi):
-    """Expose activation plus the existing allowlisted native bridge."""
-
-    def __init__(self, session: DesktopSession, access: DeltaAccessManager,
-                 telemetry: Optional[DeltaTelemetry] = None):
+    def __init__(self, session: DesktopSession, report: Optional[UsageReport] = None):
         super().__init__(session)
-        self._access = access
-        self._telemetry = telemetry
+        self._usage_report = report
         # Set while the window shows the startup problem page (_start_behind_splash).
         self._startup_problem: Optional[_StartupProblemApi] = None
         # The launch's steps (desktop/startup_watch.py), when main keeps them.
@@ -905,101 +389,42 @@ class DeltaDesktopApi(DesktopApi):
             return {"ok": False, "error": "There is no startup problem to act on."}
         return getattr(problem, action)()
 
-    def _gate_is_up(self) -> bool:
-        """True while the activation page, not the dashboard, should be shown."""
-        return not self._access.gate(EULA_VERSION).open
+    def _licence_is_due(self) -> bool:
+        """True while the licence page, not the dashboard, should be shown."""
+        return licence_gate_required() and not licence_accepted(self._session.app_data_dir)
 
-    def activate_access(self, code: str, eula_version: str = "") -> dict:
-        """Record a verified code against the licence version being shipped.
+    def accept_licence(self) -> dict:
+        """Record acceptance of the licence this build ships (desktop/licence_gate.py).
 
         The version is taken from this build rather than from the page, so a
         modified or replayed request cannot record acceptance of terms that
-        were never displayed. A tester asked to reconnect presses the same
-        button; the service is reached again either way.
+        were never displayed.
         """
-        # Whether a record was already on disk: a computer that unlocks twice
-        # (and so counts twice against its code) should say why.
-        before = self._access.record()
-        facts = {"had_code": bool(before.get("code")), "had_install": bool(before.get("install_id"))}
         try:
-            claims = self._access.activate(
-                code, eula_version=EULA_VERSION,
-                facts=machine_facts(APP_VERSION, RELEASE_NAME))
-            gate = self._access.gate(EULA_VERSION)
-            if not gate.open:
-                self._note_unlock(False, gate.message, **facts)
-                return {"ok": False, "error": gate.message}
-            self._note_unlock(True, **facts)
-            logging.getLogger(LOGGER_NAME).info(
-                "Accepted Delta access code %s under EULA %s", claims["slot"], EULA_VERSION)
-            return {"ok": True, "slot": claims["slot"], "eula_version": EULA_VERSION}
-        except AccessCodeError as exc:
-            self._note_unlock(False, str(exc), **facts)
-            return {"ok": False, "error": str(exc)}
+            record_acceptance(self._session.app_data_dir)
         except OSError:
-            logging.getLogger(LOGGER_NAME).exception("Could not store Delta access")
-            self._note_unlock(False, "could not save", **facts)
-            return {
-                "ok": False,
-                "error": "The code is valid, but CartoVox could not save it on this computer.",
-            }
-
-    def _note_unlock(self, ok: bool, message: str = "", **facts) -> None:
-        if self._telemetry is not None:
-            try:
-                self._telemetry.unlock_attempt(ok, message, **facts)
-            except Exception:  # noqa: BLE001 - reporting never blocks an unlock
-                logging.getLogger(LOGGER_NAME).debug("Unlock report skipped", exc_info=True)
-
-    def read_clipboard(self) -> dict:
-        """Clipboard text for the activation page's Paste, and only for it.
-
-        Offered while the gate is up: once a code is stored and the current
-        licence is accepted, the dashboard has no Paste of its own to serve, so
-        the bridge stops answering.
-        """
-        if not self._gate_is_up():
-            return {"ok": False, "error": "The clipboard is only read while unlocking."}
-        try:
-            text = _clipboard_text()
-        except OSError as exc:
-            return {"ok": False, "error": str(exc)}
-        except BaseException:
-            logging.getLogger(LOGGER_NAME).exception("Clipboard read failed")
-            return {"ok": False, "error": "The clipboard could not be read."}
-        return {"ok": True, "text": text[:MAX_CLIPBOARD_CHARS]}
+            logging.getLogger(LOGGER_NAME).exception("Could not record the licence acceptance")
+            return {"ok": False, "error": "CartoVox could not save your acceptance on this computer."}
+        return {"ok": True}
 
     def start_app(self) -> dict:
-        if self._gate_is_up():
-            return {"ok": False,
-                    "error": "A valid Delta access code and an accepted licence are required."}
+        """The licence page's Open CartoVox: start the local service."""
+        if self._licence_is_due():
+            return {"ok": False, "error": "Accept the licence terms before opening CartoVox."}
         try:
-            if self._telemetry is not None:
-                self._telemetry.start()
             began = time.monotonic()
             self._session.start()
-            if self._telemetry is not None:
-                self._telemetry.startup(time.monotonic() - began, gated=True)
+            if self._usage_report is not None:
+                self._usage_report.startup(time.monotonic() - began)
             if self._trail is not None:
-                # The unlock page goes to the app next (_note_page_loaded).
+                # The licence page goes to the app next (_note_page_loaded).
                 self._trail.reach("service")
             return {"ok": True, "url": self._session.window_url}
         except AlreadyRunningError as exc:
             return {"ok": False, "error": str(exc)}
         except BaseException as exc:
-            logging.getLogger(LOGGER_NAME).exception("Delta startup failed")
+            logging.getLogger(LOGGER_NAME).exception("Startup after the licence page failed")
             return {"ok": False, "error": f"CartoVox could not start: {exc}"}
-
-    def get_app_info(self) -> dict:
-        info = super().get_app_info()
-        info["release"] = RELEASE_NAME
-        current = self._access.current()
-        info["delta_access"] = {
-            "active": current is not None,
-            "slot": current.get("slot") if current else None,
-            "usage_reporting": bool(self._telemetry and self._telemetry.running),
-        }
-        return info
 
 
 def _system_text() -> str:
@@ -1317,10 +742,11 @@ class DesktopShell:
             self.open_paths(chosen if isinstance(chosen, (list, tuple)) else [chosen])
 
 
-def _after_window_opens(shell: DesktopShell, api, telemetry, start_service: bool,
+def _after_window_opens(shell: DesktopShell, api, report: Optional[UsageReport],
+                        start_service: bool,
                         trail: Optional[startup_watch.StartupTrail] = None) -> None:
-    """The GUI loop is running: build the menu bar, then (unless the unlock
-    screen is up) start the local service behind the splash."""
+    """The GUI loop is running: build the menu bar, then (unless the licence
+    page is up) start the local service behind the splash."""
     if trail is not None:
         trail.reach("gui")
     try:
@@ -1328,7 +754,7 @@ def _after_window_opens(shell: DesktopShell, api, telemetry, start_service: bool
     except Exception:
         logging.getLogger(LOGGER_NAME).exception("The desktop shell did not start")
     if start_service:
-        _start_behind_splash(shell.window, shell.session, api, telemetry, trail)
+        _start_behind_splash(shell.window, shell.session, api, report, trail)
 
 
 def _note_page_loaded(window, trail: startup_watch.StartupTrail, watching: dict) -> None:
@@ -1498,24 +924,18 @@ def main() -> int:
     except Exception:  # noqa: BLE001 - diagnostics never stop a launch
         log.exception("Startup diagnostics could not start")
 
-    service = DeltaService(service_url(), user_agent=f"CartoVox/{APP_VERSION}")
-    access = DeltaAccessManager(session.app_data_dir, service=service)
-    gated = delta_gate_required()
-    # The gate comes up for no usable code, a code accepted under an older
-    # licence, a withdrawn code, or a computer that has not reached the Delta
-    # service within the grace period (desktop/delta_access/access.py).
-    gate = access.gate(EULA_VERSION) if gated else Gate("open")
-    activation_required = not gate.open
-    telemetry = DeltaTelemetry(session, access) if gated else None
-    if telemetry is not None:
-        # The session starts with the window, so time spent unlocking counts
-        # and the unlock screen's own events have a session to belong to.
-        telemetry.start()
-        if activation_required:
-            telemetry.gate_shown(gate.state)
+    # The anonymous usage report starts only if the author turned it on in
+    # Settings (desktop/usage_report.py); either way the server worker is
+    # told where it would queue, so turning it on later in this run works.
+    report = UsageReport(session.app_data_dir,
+                         UsageService(service_url(), user_agent=f"CartoVox/{APP_VERSION}"),
+                         app_version=APP_VERSION, release=RELEASE_NAME)
+    try:
+        report.start()
+    except Exception:  # noqa: BLE001 - reporting never stops a launch
+        log.exception("The usage report did not start")
     atexit.register(session.stop)
-    if telemetry is not None:
-        atexit.register(telemetry.stop)
+    atexit.register(report.stop)
     try:
         try:
             import webview
@@ -1533,7 +953,7 @@ def main() -> int:
         webview.settings["ALLOW_DOWNLOADS"] = True
         install_save_dialogs(webview, session.app_data_dir)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
-        desktop_api = DeltaDesktopApi(session, access, telemetry)
+        desktop_api = WindowApi(session, report)
         desktop_api._trail = trail
         # It opens as large and where it was last closed, within the screens
         # there are now (desktop/window_geometry.py). Linux is not asked: the
@@ -1556,12 +976,11 @@ def main() -> int:
             "background_color": "#111317",
             "text_select": True,
         }
-        # The window opens at once: on the unlock screen, or on a splash while
-        # the local service starts behind it (_start_behind_splash).
-        if activation_required:
-            window_options["html"] = _activation_html(_eula_text(), gate)
-        else:
-            window_options["html"] = _splash_html()
+        # The window opens at once: on the licence page the first time (and
+        # when the licence changes), or on a splash while the local service
+        # starts behind it (_start_behind_splash).
+        licence_due = desktop_api._licence_is_due()
+        window_options["html"] = licence_html(eula_text()) if licence_due else _splash_html()
         window = webview.create_window(WINDOW_TITLE, **window_options)
         if trail is not None:
             trail.reach("window")
@@ -1597,7 +1016,7 @@ def main() -> int:
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(
             _after_window_opens,
-            (shell, desktop_api, telemetry, not activation_required, trail),
+            (shell, desktop_api, report, not licence_due, trail),
             # An installed build never opens the web inspector: it would
             # show the interface's code to anyone who pressed a key.
             debug=_debug_enabled() and not getattr(sys, "frozen", False),
@@ -1614,9 +1033,8 @@ def main() -> int:
     finally:
         session.stop()
         atexit.unregister(session.stop)
-        if telemetry is not None:
-            telemetry.stop()
-            atexit.unregister(telemetry.stop)
+        report.stop()
+        atexit.unregister(report.stop)
 
 
 def run() -> int:

@@ -103,8 +103,6 @@
       desktopDataLocationActions: document.getElementById('settings-data-location-actions'),
       desktopDataLocationStatus: document.getElementById('settings-data-location-status'),
       btnDesktopChangeDataFolder: document.getElementById('btn-desktop-change-data-folder'),
-      desktopBetaRow: document.getElementById('desktop-beta-row'),
-      desktopBetaId: document.getElementById('desktop-beta-id'),
       desktopSupportStatus: document.getElementById('desktop-support-status'),
       btnDesktopDiagnostics: document.getElementById('btn-desktop-diagnostics'),
       btnDesktopFeedback: document.getElementById('btn-desktop-feedback'),

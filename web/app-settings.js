@@ -953,19 +953,17 @@
 
     function aboutRows() {
       if (!appInfo) return [];
-      // From Delta V2 on the release name is the version people see; the
+      // The release name ("CartoVox 1.0") is the version people see; the
       // number stays inside the installers, where operating systems need it.
       const rows = [['Version', appInfo.release || appInfo.version], ['Build', appInfo.mode]];
       if (appInfo.platform) {
         rows.push(['Platform',
           [appInfo.platform, appInfo.architecture].filter(Boolean).join(' · ')]);
       }
-      const testerId = appInfo.testerId || appInfo.delta_access?.slot;
-      if (testerId) rows.push(['Tester ID', testerId]);
       return rows;
     }
 
-    /* The licence the tester accepted before the app would start. It stays
+    /* The licence the app is used under. It stays
        readable for as long as the build is installed, from the build's own
        files, so the agreement is not a screen someone saw once. Both documents
        render as plain text: the text is the contract, and nothing here should
@@ -1009,7 +1007,7 @@
           const response = await context.fetch('/api/legal');
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || t('Unavailable'));
-          summary.textContent = t('{title}, version {version}, effective {date}. Recorded when you unlocked this build.', {
+          summary.textContent = t('{title}, version {version}, effective {date}.', {
             title: data.title, version: data.version, date: data.effective_date });
         } catch (_error) {
           summary.textContent = t('The licence terms could not be read from this build. Reinstall the application if this persists.');
@@ -1050,7 +1048,8 @@
       const browser = !appInfo || appInfo.mode === 'Browser';
       const support = doc.getElementById('desktop-support');
       if (support) support.classList.toggle('hidden', browser);
-      ['settings-updates-browser-note', 'settings-data-browser-note', 'settings-downloads-browser-note']
+      ['settings-updates-browser-note', 'settings-data-browser-note', 'settings-downloads-browser-note',
+       'settings-usage-report-browser-note']
         .forEach(id => { const note = doc.getElementById(id);
           if (note) note.hidden = !browser; });
       const paths = doc.getElementById('settings-data-paths');
@@ -1072,11 +1071,14 @@
     }
 
     function copyAppInfo() {
-      // Exactly the allowlist in section 5.7: no paths, no beta key, no
-      // environment, no world names, nothing authored.
-      const lines = [`${appInfo?.name || 'CartoVox'} ${appInfo?.release || appInfo?.version || ''}`.trim()];
+      // Exactly the allowlist in section 5.7: no paths, no report id, no
+      // environment, no world names, nothing authored. The release name
+      // carries the product's own from 1.0 ("CartoVox 1.0").
+      const name = appInfo?.name || 'CartoVox';
+      const release = String(appInfo?.release || appInfo?.version || '');
+      const lines = [(release.startsWith(name) ? release : `${name} ${release}`).trim()];
       aboutRows().forEach(([label, value]) => {
-        if (label === 'Version' || label === 'Tester ID') return;
+        if (label === 'Version') return;
         lines.push(`${label}: ${value}`);
       });
       const text = lines.join('\n');

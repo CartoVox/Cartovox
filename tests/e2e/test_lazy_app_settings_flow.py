@@ -80,9 +80,9 @@ def test_native_info_before_fragment_rehydrates_support_once(atlas_page):
       localStorage.setItem('cartovox.tourSeenVersion.v1', '9.9.9');
       window.nativeTestCalls = [];
       window.pywebview = {api:{
-        get_app_info: async () => ({ok:true,name:'CartoVox',version:'9.9.9',release:'Delta native witness',
+        get_app_info: async () => ({ok:true,name:'CartoVox',version:'9.9.9',release:'CartoVox native witness',
           packaged:true,platform:'macOS',architecture:'arm64',world_count:4,
-          worlds_path:'/native/worlds',delta_access:{slot:'D-XXX'}}),
+          worlds_path:'/native/worlds'}),
         open_folder: async kind => {nativeTestCalls.push('folder:'+kind);return {ok:true};},
         create_diagnostics_bundle: async () => {nativeTestCalls.push('diagnostics');return {ok:true,message:'Witness diagnostics created'};},
         open_feedback_page: async () => {nativeTestCalls.push('feedback');return {ok:true};},
@@ -93,7 +93,6 @@ def test_native_info_before_fragment_rehydrates_support_once(atlas_page):
     assert page.locator('#app-settings').count() == 0
     page.evaluate("window.atlasAppSettingsSurface.open('updates')")
     expect(page.locator('#desktop-support')).to_be_visible()
-    expect(page.locator('#desktop-beta-id')).to_have_text('D-XXX')
     expect(page.locator('#desktop-worlds-path')).to_have_text('/native/worlds')
     expect(page.locator('#desktop-build-summary')).to_contain_text('installed build')
     page.locator('[data-desktop-open=worlds]').click()
@@ -108,7 +107,7 @@ def test_native_info_before_fragment_rehydrates_support_once(atlas_page):
     assert page.evaluate('window.nativeTestCalls') == ['folder:worlds','diagnostics','feedback','folder:worlds']
     page.evaluate("window.atlasAppSettingsSurface.open('updates')")
     expect(page.locator('#settings-about')).to_contain_text('Installed app')
-    expect(page.locator('#settings-about')).to_contain_text('Delta native witness')
+    expect(page.locator('#settings-about')).to_contain_text('CartoVox native witness')
 
 
 def test_eager_settings_reference_measurement(atlas_page):

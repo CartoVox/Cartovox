@@ -118,12 +118,9 @@ analysis = Analysis(
             str(DESKTOP / ".build" / "provenance" / "*.json"),
             "build-provenance",
         ),
-        # Delta access: the digests of the issued codes and this build's
-        # service address (desktop/delta_access).
-        (str(STAGE / "desktop" / "delta_access" / "registry.json"),
-         "desktop/delta_access"),
-        (str(STAGE / "desktop" / "delta_access" / "service.json"),
-         "desktop/delta_access"),
+        # Where the opt-in usage report goes once an author turns it on
+        # (desktop/usage_report.py).
+        (str(STAGE / "desktop" / "usage_service.json"), "desktop"),
     ] + PLATFORM_DATA,
     # The local server imports each route module on its first request
     # (studio_routes/registry.py), so the analysis cannot see them.
@@ -132,7 +129,7 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[str(DESKTOP / "build" / "frozen_startup.py")],
-    excludes=["pytest", "desktop.build", "desktop.delta_access.issuer"],
+    excludes=["pytest", "desktop.build"],
     noarchive=False,
     optimize=1,
 )

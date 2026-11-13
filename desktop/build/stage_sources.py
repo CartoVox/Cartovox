@@ -26,7 +26,7 @@ PACKAGES = ("world", "studio_routes", "desktop")
 SCRIPTS = ("studio.py", "generate.py", "worldbook.py")
 #: Owner tools and build machinery never ship.
 EXCLUDED = ("desktop/build", "desktop/installer", "desktop/.build", "desktop/dist",
-            "desktop/legal", "desktop/delta_access/issuer.py")
+            "desktop/legal")
 
 
 def _docstring_nodes(tree: ast.AST) -> List[ast.Constant]:

@@ -25,12 +25,14 @@ PROVENANCE_BUILD_DIR = BUILD_ROOT / "provenance"
 STAGE_DIR = BUILD_ROOT / "stage"
 WEB_PACK_BUILD_DIR = BUILD_ROOT / "web-pack"
 FACTS_BUILD_DIR = BUILD_ROOT / "source-facts"
-DELTA_SERVICE_ENV = "CARTOVOX_DELTA_SERVICE_URL"
-#: Where the Delta service runs: the cartovox.org Worker (the website
-#: repository's worker/, synced from services/delta-service).
-DEFAULT_DELTA_SERVICE_URL = "https://cartovox.org"
-#: A local test build may leave the service out; a release may not.
-ALLOW_NO_SERVICE_ENV = "CARTOVOX_BUILD_WITHOUT_DELTA_SERVICE"
+USAGE_SERVICE_ENV = "CARTOVOX_USAGE_SERVICE_URL"
+#: Where an author who turns the anonymous usage report on sends it: the
+#: cartovox.org Worker (the website repository's worker/, synced from
+#: services/delta-service). Nothing is sent until they do.
+DEFAULT_USAGE_SERVICE_URL = "https://cartovox.org"
+#: A local test build may leave the service out (Settings then offers no
+#: usage report); a release may not.
+ALLOW_NO_SERVICE_ENV = "CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE"
 APP_DIST = DESKTOP / "dist" / "app"
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("cartovox.spec")
@@ -783,19 +785,19 @@ def prepare_windows_build_output() -> None:
         ) from error
 
 
-def delta_service_url(environ=None) -> str:
-    """The Delta service this build reports to.
+def usage_service_url(environ=None) -> str:
+    """Where this build's opt-in usage report goes, if the author turns it on.
 
-    cartovox.org unless ``CARTOVOX_DELTA_SERVICE_URL`` names another; a local
+    cartovox.org unless ``CARTOVOX_USAGE_SERVICE_URL`` names another; a local
     test build that must never touch the network sets
-    ``CARTOVOX_BUILD_WITHOUT_DELTA_SERVICE=1``.
+    ``CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE=1``.
     """
     environment = os.environ if environ is None else environ
     if str(environment.get(ALLOW_NO_SERVICE_ENV, "")).strip() == "1":
         return ""
-    url = str(environment.get(DELTA_SERVICE_ENV, "") or DEFAULT_DELTA_SERVICE_URL).strip().rstrip("/")
+    url = str(environment.get(USAGE_SERVICE_ENV, "") or DEFAULT_USAGE_SERVICE_URL).strip().rstrip("/")
     if not url.startswith("https://"):
-        raise RuntimeError(f"{DELTA_SERVICE_ENV} must be an https:// address")
+        raise RuntimeError(f"{USAGE_SERVICE_ENV} must be an https:// address")
     return url
 
 
@@ -807,9 +809,9 @@ def prepare_protected_inputs() -> dict:
     from world.source_facts import write_facts
     from world.web_assets import PACK_NAME
 
-    url = delta_service_url()
+    url = usage_service_url()
     staged = stage(ROOT, STAGE_DIR)
-    service = STAGE_DIR / "desktop" / "delta_access" / "service.json"
+    service = STAGE_DIR / "desktop" / "usage_service.json"
     service.write_text(json.dumps({"url": url}) + "\n", encoding="utf-8")
     pack = build_pack(ROOT / "web", WEB_PACK_BUILD_DIR / PACK_NAME)
     facts = write_facts(FACTS_BUILD_DIR)

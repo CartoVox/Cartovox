@@ -136,21 +136,25 @@ def test_the_eula_prohibits_reuse_and_resale_explicitly():
         "sell, resell, rent, lease, lend, license, sublicense",
         "copy, publish, distribute, share, upload, transmit, mirror",
         "reverse engineer, decompile, disassemble",
-        "access code",
         "training data",
     ):
         assert phrase in text, phrase
 
 
-def test_the_eula_says_what_the_delta_usage_report_sends():
-    """Delta builds report usage; the agreement must say exactly what, and
-    promise the author's content is not in it."""
+def test_the_eula_says_the_usage_report_is_optional_and_what_it_sends():
+    """From 1.0 the report is the author's choice, off until they turn it on;
+    the agreement must say so, say exactly what it sends, and promise the
+    author's content is not in it. No access code is left in it."""
     text = collapsed(eula_markdown()).lower()
-    for phrase in ("usage report", "condition of the programme", "sessions",
-                   "feature use", "errors", "performance", "never contains your content",
-                   "cloudflare", "90 days after the delta programme ends"):
+    for phrase in ("usage report", "off unless you turn it on",
+                   "send anonymous usage and crash reports", "sessions",
+                   "feature use", "errors and crashes", "performance",
+                   "never contains your content", "random identifier", "reset id",
+                   "cloudflare", "24 months", "delta has ended"):
         assert phrase in text, phrase
-    assert "no telemetry" not in text
+    for gone in ("no telemetry", "condition of the programme", "access code is personal",
+                 "unlocking the software"):
+        assert gone not in text, gone
 
 
 def test_the_eula_keeps_the_users_output_theirs():

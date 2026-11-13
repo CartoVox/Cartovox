@@ -224,8 +224,9 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "/rainfall-bands" in map_catalog
     assert "seasonal_temperature" in map_catalog
     assert 'id="btn-desktop-feedback"' in settings
-    assert 'id="desktop-beta-id"' in settings
-    assert "info.delta_access?.slot" in js
+    # CartoVox 1.0 has no Delta tester slot to show.
+    assert 'id="desktop-beta-id"' not in settings
+    assert "delta_access" not in js
 
 
 def test_the_bridge_exposes_no_update_or_installer_action(tmp_path):

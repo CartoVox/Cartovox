@@ -104,8 +104,9 @@ window.fetch = (input, init = {}) => {
 // window's) is carried to where the world is now, before anything reads it.
 window.AtlasWorldFolder?.reconcile();
 
-// A Delta build counts which controls are used and reports script errors;
-// the local server keeps them only in a Delta desktop session (world/usage.py).
+// The anonymous usage report counts which controls are used and reports
+// script errors; the local server keeps them only while the author has the
+// report on in Settings (world/usage.py).
 const usageDomain = window.AtlasUsage?.create({
   window,
   document,

@@ -108,6 +108,9 @@ class DesktopApi:
         # The window's page zoom (DesktopShell.zoom_page), if any.
         self._zoom: Optional[Callable[[str], Optional[float]]] = None
         self._recovery_taken = False
+        # The anonymous usage report (desktop/usage_report.py), handed over by
+        # the launcher; None in a session that has none.
+        self._usage_report = None
 
     @property
     def _opened_files(self) -> OpenedFiles:
@@ -339,6 +342,37 @@ class DesktopApi:
         except OSError as exc:
             return {"ok": False, "error": str(exc)}
         return self.download_settings()
+
+    def usage_report_settings(self) -> dict:
+        """Settings › Data & privacy: whether the anonymous usage and crash
+        report is on, and the random id it is sent under."""
+        report = self._usage_report
+        if report is None:
+            return {"ok": True, "available": False, "enabled": False, "install_id": "",
+                    "last_sent_utc": ""}
+        return {"ok": True, **report.settings()}
+
+    def set_usage_report(self, enabled: bool) -> dict:
+        """Turn the report on or off; off deletes whatever was waiting to go."""
+        report = self._usage_report
+        if report is None or not report.available:
+            return {"ok": False, "error": "This build of CartoVox does not send usage reports."}
+        try:
+            return {"ok": True, **report.set_enabled(enabled is True)}
+        except (OSError, RuntimeError) as exc:
+            logging.getLogger(LOGGER_NAME).exception("Could not change the usage report")
+            return {"ok": False, "error": f"The choice could not be saved: {exc}"}
+
+    def reset_usage_report_id(self) -> dict:
+        """A new random id for the report; the old one is forgotten."""
+        report = self._usage_report
+        if report is None or not report.available:
+            return {"ok": False, "error": "This build of CartoVox does not send usage reports."}
+        try:
+            return {"ok": True, **report.reset_id()}
+        except OSError as exc:
+            logging.getLogger(LOGGER_NAME).exception("Could not reset the usage report id")
+            return {"ok": False, "error": f"The new id could not be saved: {exc}"}
 
     def choose_download_folder(self) -> dict:
         """Pick the folder downloads are saved into, in a native dialog;

@@ -74,8 +74,12 @@
         elements.desktopSupport?.classList.remove('hidden');
         const mode = info.packaged ? t('installed build') : t('source launcher');
         if (elements.desktopBuildSummary) {
+          // The release name carries the product's own from 1.0 ("CartoVox 1.0").
+          const name = info.name || 'CartoVox';
+          const release = String(info.release || info.version || '');
+          const title = release.startsWith(name) ? release : `${name} ${release}`;
           elements.desktopBuildSummary.textContent =
-            `${info.name || 'CartoVox'} ${info.release || info.version || ''} · ${info.platform || t('desktop')} ${info.architecture || ''} · ${mode}`;
+            `${title} · ${info.platform || t('desktop')} ${info.architecture || ''} · ${mode}`;
         }
         if (elements.desktopWorldCount) {
           const count = Number(info.world_count || 0);
@@ -89,13 +93,6 @@
         }
         elements.desktopDataLocationActions?.classList.toggle(
           'hidden', !info.packaged);
-        const slot = info.delta_access?.slot;
-        if (elements.desktopBetaRow && elements.desktopBetaId && slot) {
-          elements.desktopBetaId.textContent = slot;
-          elements.desktopBetaId.title =
-            t('Your Delta tester slot. Include it in bug reports.');
-          elements.desktopBetaRow.classList.remove('hidden');
-        }
       }
 
       function setDesktopUpdateSummary(message, isError = false) {

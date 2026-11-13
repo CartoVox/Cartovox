@@ -469,7 +469,6 @@ def smoke_frozen_app(
             {
                 "CARTOVOX_WINDOW_KEY": WINDOW_KEY,
                 "CARTOVOX_DATA_DIR": str(data_root),
-                "CARTOVOX_DELTA_GATE": "0",
                 "CARTOVOX_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
                 "MPLCONFIGDIR": str(state / "matplotlib"),
             }
