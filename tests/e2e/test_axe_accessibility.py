@@ -87,6 +87,11 @@ def _open_world_v16(atlas_page, surface):
         page.locator('#name-forge-list li').first.wait_for(state='visible')
     elif surface == 'measure':
         atlas_page.open_world_tool('#btn-map-measure')
+        # Below 900 px the instruments fold behind Profile and view
+        # (63e71bc3d); unfold them so axe reads them on a phone too.
+        fold = page.locator('#btn-measure-instruments')
+        if fold.is_visible():
+            fold.click()
         page.locator('#map-measure-instruments').wait_for(state='visible')
     elif surface == 'compare-key':
         # Rainfall, so the key carries its histogram strip, compared with
