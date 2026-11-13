@@ -359,6 +359,24 @@ def test_download_names_end_in_the_format_extension(continent):
         assert name_extension(name) == extension and "16384 px" in name and "midwinter" in name
 
 
+def test_a_map_that_is_the_world_is_named_once_and_a_round_sheet_says_so(monkeypatch):
+    """A disc's large map was saved as "leonida - Leonida - Physical relief
+    1024 px.png", the world named twice, and Render Studio's round sheet of
+    it under the same name as the plain map of that size."""
+    from types import SimpleNamespace
+    from world import world_ids
+    monkeypatch.setattr(world_ids, "export_stem", lambda _world_dir: "leonida")
+    views = lambda: [{"id": "relief", "title": "Physical relief"}]  # noqa: E731
+    disc = SimpleNamespace(name="Leonida", views=views)
+    continent = SimpleNamespace(name="Continent 3", views=views)
+    plain = {"view": "relief", "season": None, "long_px": 1024}
+    assert lm.download_title("w", disc, plain) == "Leonida - Physical relief 1024 px"
+    assert lm.download_title("w", disc, {**plain, "round": True}) \
+        == "Leonida - Physical relief round sheet 1024 px"
+    assert lm.download_title("w", continent, plain) \
+        == "leonida - Continent 3 - Physical relief 1024 px"
+
+
 def test_requests_are_checked():
     for bad in ({"size": 512}, {"size": "huge"}, {"format": "tiff"}, {"layers": ["sky"]},
                 {"text_scale": 5}, {"subject": {"kind": "planet"}},

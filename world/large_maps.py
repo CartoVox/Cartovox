@@ -2112,12 +2112,18 @@ def new_export_id() -> str:
 
 
 def download_title(world_dir: str, subject: Subject, request: Mapping[str, Any]) -> str:
-    """The name a finished export is saved under, before its extension."""
-    from .world_ids import export_stem
+    """The name a finished export is saved under, before its extension:
+    the world's, then the map's (once, when the map is the world itself, as
+    a disc's is), its view and size. Render Studio's round sheet of a disc
+    says so, so it is not saved over a plain large map of the same size."""
+    from .world_ids import export_stem, world_slug
     view = next((row["title"] for row in subject.views() if row["id"] == request["view"]),
                 request["view"])
     season = f" {request['season']}" if request.get("season") else ""
-    return f"{export_stem(world_dir)} - {subject.name} - {view}{season} {request['long_px']} px"
+    stem = export_stem(world_dir)
+    named = subject.name if world_slug(subject.name) == stem else f"{stem} - {subject.name}"
+    sheet = " round sheet" if request.get("round") else ""
+    return f"{named} - {view}{season}{sheet} {request['long_px']} px"
 
 
 def export(world_dir: str, request: Mapping[str, Any], target: str, *,
