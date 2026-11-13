@@ -131,8 +131,7 @@
         const name = id.slice('menu:workspace:'.length);
         return doc.querySelector(`.workspace-btn[data-workspace="${CSS.escape(name)}"]`)?.click();
       }
-      const command = win.AtlasCommand?.instance?.catalogue?.().find(row => row.id === id);
-      return command?.run?.();
+      return win.AtlasCommand?.instance?.run?.(id);
     }
 
     /* --- page zoom --------------------------------------------------------- */

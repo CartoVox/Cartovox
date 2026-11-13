@@ -24,7 +24,7 @@ def open_palette(browser, *, width=1280):
     }''')
     for name in ('styles.css', 'survey-sheet.css'):
         page.add_style_tag(content=(WEB / name).read_text())
-    for name in ('shared-helpers.js', 'manuscript-design.js', 'command-features.js', 'atlas-command.js'):
+    for name in ('shared-helpers.js', 'manuscript-design.js', 'command-features.js', 'command-actions.js', 'atlas-command.js'):
         page.add_script_tag(content=(WEB / name).read_text())
     page.locator('#rail-search').click()
     page.locator('.cmdk-input').wait_for(state='visible')

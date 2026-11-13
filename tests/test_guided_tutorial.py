@@ -433,7 +433,7 @@ def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
     assert re.search(r'data-resume-tutorial[^>]*hidden', INDEX)
     welcome = INDEX[INDEX.index('id="tour-modal"'):INDEX.index('id="manual-modal"')]
     assert 'data-start-tutorial="first-world"' in welcome
-    command = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    command = (WEB / "command-actions.js").read_text(encoding="utf-8")
     for action in ("act:tutorial", "act:tutorial-resume", "act:tutorial-gm",
                    "act:tutorial-novelist", "act:tutorial-maps"):
         assert f"id: '{action}'" in command

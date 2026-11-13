@@ -32,7 +32,7 @@ def app_page(playwright_browser):
       window.state = {activeWorldId: 'world', savedWorlds: [], mapCatalog: []};
     }''')
     for name in ('shared-helpers.js', 'manuscript-design.js', 'make-guides.js',
-                 'command-features.js', 'atlas-command.js'):
+                 'command-features.js', 'command-actions.js', 'atlas-command.js'):
         page.add_script_tag(content=(WEB / name).read_text(encoding='utf-8'))
     try:
         yield page

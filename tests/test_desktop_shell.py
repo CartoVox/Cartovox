@@ -173,7 +173,9 @@ def test_the_recovery_offer_is_given_once(tmp_path):
 
 
 def test_every_menu_item_is_wired_to_something_that_exists():
-    command_source = (ROOT / "web" / "atlas-command.js").read_text(encoding="utf-8")
+    # The palette and its long lists (command-actions.js).
+    command_source = "".join((ROOT / "web" / name).read_text(encoding="utf-8")
+                             for name in ("atlas-command.js", "command-actions.js"))
     shell_source = (ROOT / "web" / "desktop-shell.js").read_text(encoding="utf-8")
     launcher_source = (ROOT / "desktop" / "launcher.py").read_text(encoding="utf-8")
     for _title, items in app_menu.MENU:

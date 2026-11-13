@@ -88,7 +88,7 @@ def test_every_door_is_a_host_of_the_one_control():
     # The Lore editor keeps no copy of the request.
     lore = (WEB / "lore-editor.js").read_text(encoding="utf-8")
     assert "/civilisation" not in lore
-    command = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    command = (WEB / "command-actions.js").read_text(encoding="utf-8")
     for label in ("Realms & settlements for this world", "Clear generated realms"):
         assert f"label: '{label}'" in command
     # The hint shows; the synonyms it used to carry in brackets are search

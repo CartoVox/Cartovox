@@ -1,0 +1,300 @@
+/* The command palette's long lists (atlas-command.js): its actions, the
+   app preferences it sets in place, the manual's sections and every
+   labelled control in the workspaces. They load with the palette's first
+   opening, not with the Library; until then, or when they cannot load, the
+   palette still reaches every section, world, map view and tool.
+
+   Each list is made from the palette's own helpers (``context``), so a
+   command dispatches to controls that already exist, as the palette's do. */
+(function (root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCommandActions = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /* App preferences the palette changes in place, each as its settings row
+     reads: [legend, record section, field, value, option]. The words are the
+     dialog's own, so the catalogue already says them in every language. */
+  const PREFERENCE_CHOICES = Object.freeze([
+    ['Theme', 'appearance', 'theme', 'cartovox-dark', 'CartoVox Dark'],
+    ['Theme', 'appearance', 'theme', 'parchment-light', 'Parchment Light'],
+    ['Theme', 'appearance', 'theme', 'abyssal-cartographer', 'Abyssal Cartographer'],
+    ['Theme', 'appearance', 'theme', 'ember-forge', 'Ember Forge'],
+    ['Theme', 'appearance', 'theme', 'sage-observatory', 'Sage Observatory'],
+    ['Theme', 'appearance', 'theme', 'system', 'Follow system'],
+    ['Interface density', 'appearance', 'density', 'comfortable', 'Comfortable'],
+    ['Interface density', 'appearance', 'density', 'compact', 'Compact'],
+    ['Display units', 'appearance', 'units', 'metric', 'Metric · km, m, °C'],
+    ['Display units', 'appearance', 'units', 'imperial', 'Imperial · mi, ft, °F'],
+    ['Explanations', 'appearance', 'explanations', 'folded', 'On hover'],
+    ['Explanations', 'appearance', 'explanations', 'always', 'Always show'],
+    ['Text size', 'appearance', 'textScale', 1, '100%'],
+    ['Text size', 'appearance', 'textScale', 1.1, '110%'],
+    ['Text size', 'appearance', 'textScale', 1.25, '125%'],
+    ['Motion', 'appearance', 'motion', 'system', 'Follow system'],
+    ['Motion', 'appearance', 'motion', 'reduced', 'Reduced'],
+    ['Tools shown', 'workspace', 'surface', 'essentials', 'Essentials'],
+    ['Tools shown', 'workspace', 'surface', 'everything', 'Everything'],
+  ]);
+
+  function actionCommands(context) {
+    const { doc, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
+    const settingsTab = name => () => {
+      click('app-settings-launcher');
+      after(() => {
+        const tab = Array.from(doc.querySelectorAll('.app-settings-tab'))
+          .find(button => button.textContent.trim().toLowerCase().startsWith(name));
+        tab?.click();
+      }, 80);
+    };
+    return [
+      { id: 'act:generate', group: 'Action', label: 'Generate world', hint: 'Full simulation with the current brief and seed',
+        run: () => { go('explorer'); after(() => click('btn-generate-full'), 80); } },
+      { id: 'act:preview', group: 'Action', label: 'Preview this seed', hint: 'Approximate map, nothing saved',
+        run: () => { go('explorer'); after(() => click('btn-quick-preview'), 80); } },
+      { id: 'act:candidates', group: 'Action', label: 'Find 12 strong matches', hint: 'Score seeds against the brief',
+        run: () => { go('explorer'); after(() => click('btn-roll-batch'), 80); } },
+      { id: 'act:variations', group: 'Action', label: 'Find 24 variations',
+        hint: 'Nearby coast and relief choices; needs a chosen world',
+        run: () => { go('explorer'); after(() => click('btn-roll-similar'), 80); } },
+      { id: 'act:compare', group: 'Action', label: 'Compare candidates', hint: 'Two to six side by side',
+        run: () => {
+          go('explorer');
+          after(() => {
+            globalThis.AtlasCreateWorkspaceController?.go?.('candidates');
+            click('btn-open-compare');
+          }, 80);
+        } },
+      { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'The realm roster, under Peoples in the World Brief',
+        keywords: 'realm roster nations kingdoms add a realm',
+        run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); revealBrief(panel); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },
+      { id: 'act:realms', group: 'Action', label: 'Realms & settlements for a new world',
+        hint: 'Which realms and towns the next world invents',
+        keywords: 'create nations kingdoms civilization civilisation',
+        run: () => {
+          go('explorer');
+          after(() => {
+            const panel = doc.getElementById('nation-brief-panel');
+            revealBrief(panel);
+            if (panel) panel.open = true;
+            doc.getElementById('brief-density')?.focus();
+          }, 80);
+        } },
+      /* The open world's realms: the dashboard row (realms-control.js),
+         the same control the Sculptor's Realm tool and the Lore editor
+         answer to. */
+      { id: 'act:world-realms', group: 'Action', label: 'Realms & settlements for this world',
+        hint: 'Generated realms, or only the ones you draw',
+        keywords: 'nations kingdoms borders towns civilization civilisation',
+        needsWorld: true,
+        run: () => win.AtlasEditorBridge?.realms?.reveal() },
+      { id: 'act:clear-realms', group: 'Action', label: 'Clear generated realms',
+        hint: 'Keeps the towns; draw your own borders',
+        keywords: 'nations kingdoms borders civilization civilisation',
+        needsWorld: true,
+        run: () => { win.AtlasEditorBridge?.realms?.reveal(); win.AtlasEditorBridge?.realms?.clear(); } },
+      /* Roads on a saved world: the Sculptor's Road tool draws one, and
+         Realms & settlements switches the generated ones and the sea
+         lanes back on for a world built without them. */
+      { id: 'act:draw-road', group: 'Action', label: 'Draw a road',
+        hint: 'The Sculptor\'s Road tool',
+        keywords: 'route path highway track sea lane',
+        needsWorld: true,
+        run: () => {
+          go('studio');
+          after(() => {
+            if (!doc.getElementById('editor-toolbar')?.open) click('btn-open-sculptor');
+            after(() => doc.querySelector('#editor-toolbar .editor-tool-btn[data-tool="road"]')?.click(), 120);
+          }, 80);
+        } },
+      /* A river laid along a line: a new course, a tributary, or a river
+         kept where it runs (the Sculptor's River line tool). */
+      { id: 'act:draw-river-line', group: 'Action', label: 'Draw a river line',
+        hint: 'The Sculptor\'s River line tool',
+        keywords: 'river course tributary stream water keep move',
+        needsWorld: true,
+        run: () => {
+          go('studio');
+          after(() => {
+            if (!doc.getElementById('editor-toolbar')?.open) click('btn-open-sculptor');
+            after(() => doc.querySelector('#editor-toolbar .editor-tool-btn[data-tool="river-line"]')?.click(), 120);
+          }, 80);
+        } },
+      { id: 'act:world-roads', group: 'Action', label: 'Roads and sea lanes for this world',
+        hint: 'Generated, your own, or none; rebuilds the peoples only',
+        keywords: 'sea lanes routes',
+        needsWorld: true,
+        run: () => win.AtlasEditorBridge?.realms?.reveal() },
+      /* The World export menu's handout (map-exports.js showTreasureSetup):
+         a map to a hoard on the landmarks overlay or to any named place. */
+      { id: 'act:treasure-map', group: 'Action', label: 'Treasure map handout',
+        hint: 'A torn map with a trail to an X and clues from the world, for a hoard or any named place',
+        keywords: 'treasure map hoard x marks the spot clues players handout',
+        needsWorld: true,
+        run: () => { go('studio'); after(() => click('btn-dl-treasure-map'), 80); } },
+      /* The Export menu's pack for Unity, Unreal Engine and Godot (engine-pack.js). */
+      { id: 'act:engine-pack', group: 'Action', label: 'Game engine pack',
+        hint: 'A RAW heightmap at an engine\'s size, splatmaps, water and trees, river splines and settlements, with the scale and import steps',
+        keywords: 'unity unreal engine godot heightmap raw splatmap terrain game',
+        needsWorld: true,
+        run: () => { go('studio'); after(() => click('btn-dl-engine-pack'), 80); } },
+      { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
+        run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
+      { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',
+        run: () => { go('explorer'); after(() => { revealBrief(doc.getElementById('brief-thesis')); doc.getElementById('brief-thesis')?.focus(); }, 80); } },
+      { id: 'act:guide', group: 'Action', label: 'Open the setup guide',
+        run: () => { go('explorer'); after(() => click('btn-open-checklist'), 80); } },
+      { id: 'act:path', group: 'Action', label: 'Change how to begin', hint: 'Generate, import, draw, or deep time',
+        run: () => { go('explorer'); after(() => click('create-route-change'), 80); } },
+      { id: 'act:import', group: 'Action', label: 'Import a map', hint: 'Heightfield or land-and-water image',
+        run: () => doc.querySelector('[data-open-import]')?.click() },
+      { id: 'act:draw', group: 'Action', label: 'Draw a world on the blank canvas',
+        run: () => doc.querySelector('[data-open-draw]')?.click() },
+      { id: 'act:deep-time', group: 'Action', label: 'Simulate a Deep Time cycle',
+        run: () => { go('history'); after(() => click('btn-run-history'), 80); } },
+      { id: 'act:advanced', group: 'Action', label: 'Open Advanced world settings',
+        run: () => advanced() },
+      { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',
+        run: () => { advanced({ group: 'recipes' }); after(() => click('btn-settings-save-recipe'), 80); } },
+      { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Panel arrangement and hidden panels',
+        run: () => click('layout-launcher') },
+      { id: 'act:help', group: 'Action', label: 'Open the manual',
+        run: () => doc.querySelector('[data-open-manual]')?.click() },
+      { id: 'act:tour', group: 'Action', label: 'Take the tool tour',
+        run: () => { doc.querySelector('[data-open-manual]')?.click(); after(() => doc.querySelector('[data-start-capability-tour]')?.click(), 120); } },
+      /* The guided tutorials (guided-tutorial.js): the buttons in the
+         manual start them, and load the module on the first press. */
+      { id: 'act:tutorial', group: 'Action', label: 'Your first world in ten minutes',
+        hint: 'A guided tutorial on the real controls',
+        keywords: 'tutorial guide learn onboarding beginner start walkthrough',
+        run: () => doc.querySelector('[data-start-tutorial="first-world"]')?.click() },
+      { id: 'act:tutorial-resume', group: 'Action', label: 'Resume the tutorial',
+        keywords: 'tutorial guide continue',
+        run: () => doc.querySelector('[data-start-tutorial="resume"]')?.click() },
+      { id: 'act:tutorial-gm', group: 'Action', label: 'Tutorial: for game masters',
+        keywords: 'tutorial campaign calendar session gm',
+        run: () => doc.querySelector('[data-start-tutorial="game-master"]')?.click() },
+      { id: 'act:tutorial-novelist', group: 'Action', label: 'Tutorial: for novelists',
+        keywords: 'tutorial book chapter corkboard writer',
+        run: () => doc.querySelector('[data-start-tutorial="novelist"]')?.click() },
+      { id: 'act:tutorial-maps', group: 'Action', label: 'Tutorial: for map-makers',
+        keywords: 'tutorial render studio print cmyk large map',
+        run: () => doc.querySelector('[data-start-tutorial="map-maker"]')?.click() },
+      { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ?',
+        run: () => showCheat(true) },
+      { id: 'act:messages', group: 'Action', label: 'Messages from this session',
+        hint: 'What CartoVox said, newest first',
+        keywords: 'notifications notices history toasts log errors',
+        run: () => showMessages(true) },
+      { id: 'set:appearance', group: 'Settings', label: 'Appearance', hint: 'Theme, density, units', run: settingsTab('appearance') },
+      { id: 'set:accessibility', group: 'Settings', label: 'Accessibility', run: settingsTab('accessibility') },
+      { id: 'set:workspace', group: 'Settings', label: 'Workspace & layout', run: settingsTab('workspace') },
+      { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
+      { id: 'set:data', group: 'Settings', label: 'Data & privacy', run: settingsTab('data') },
+      { id: 'set:updates', group: 'Settings', label: 'Updates & support', run: settingsTab('updates') },
+      { id: 'go:library', group: 'Go to', label: 'Library · World Library', run: () => go('archive') },
+    ];
+  }
+
+  /* Each app preference as a command that sets it straight away, without
+     the dialog: "compact", "imperial" or "ember" is one Enter from done.
+     The one already in force says so instead of offering itself. */
+  function preferenceCommands(context) {
+    const { doc, win, uiText } = context;
+    const settings = win.atlasAppSettings;
+    if (!settings?.get || !settings?.set) return [];
+    const now = settings.get();
+    return PREFERENCE_CHOICES.map(([legend, section, field, value, option]) => {
+      const label = `${uiText(legend)}: ${uiText(option)}`;
+      const current = now?.[section]?.[field] === value;
+      return {
+        id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
+        hint: current ? uiText('In use') : uiText('App settings'),
+        keywords: `${legend} ${option} preference app settings`,
+        run: () => {
+          if (current) return;
+          settings.set({ [section]: { [field]: value } });
+          win.AtlasInteractionState?.notify?.(doc, { kind: 'completed', title: label });
+        },
+      };
+    });
+  }
+
+  /* The manual's sections, each opened at its heading: "rivers" or
+     "support" finds the page that explains it, not only the tool. */
+  function manualCommands(context) {
+    const { doc, win, after, uiText, plainCaption } = context;
+    return Array.from(doc.querySelectorAll('#manual-modal :is(.manual-section, .manual-limits) > h3'))
+      .map((heading, index) => ({
+        id: `manual:${index}`, group: 'Manual',
+        label: plainCaption(heading),
+        hint: uiText('In the manual'),
+        keywords: plainCaption(heading.parentElement).slice(0, 600),
+        run: () => {
+          doc.querySelector('[data-open-manual]')?.click();
+          after(() => {
+            heading.scrollIntoView({ block: 'start', behavior: 'auto' });
+            heading.classList.add('route-highlight');
+            win.setTimeout(() => heading.classList.remove('route-highlight'), 1600);
+          }, 120);
+        },
+      }))
+      .filter(cmd => cmd.label);
+  }
+
+  /* Every labelled control in the workspaces, reached by revealing it. */
+  function controlCommands(context) {
+    const { doc, go, after, g, plainCaption, WORKSPACES, TAB_LABELS, TAB_OF_SECTION } = context;
+    const out = [];
+    const seen = new Set();
+    doc.querySelectorAll('.tab-view label, .tab-view details > summary').forEach(node => {
+      const section = node.closest('.tab-view');
+      const tab = section ? TAB_OF_SECTION[section.id] : null;
+      if (!tab) return;
+      let control = null;
+      let caption = '';
+      if (node.tagName === 'SUMMARY') {
+        const details = node.parentElement;
+        if (!details.id) return;
+        control = details;
+        caption = plainCaption(node.querySelector('strong, h3, h2') || node);
+      } else {
+        control = node.querySelector('select, input:not([type=hidden]), textarea') || null;
+        if (!control || !control.id) return;
+        const span = node.querySelector(':scope > span, :scope > strong, :scope > .field-label');
+        caption = plainCaption(span || node);
+      }
+      if (!caption || caption.length > 60 || seen.has(control.id)) return;
+      seen.add(control.id);
+      const workspace = WORKSPACES[doc.querySelector(`.tab-btn[data-tab="${tab}"]`)?.dataset.workspace] || '';
+      out.push({
+        id: `ctl:${control.id}`, group: 'Control',
+        label: caption,
+        hint: [workspace, TAB_LABELS[tab] || tab].filter(Boolean).join(' · '),
+        run: () => {
+          go(tab);
+          const target = control;
+          after(() => {
+            /* The start chooser hides the whole sheet; step past it. */
+            const chooser = doc.getElementById('create-start');
+            if (tab === 'explorer' && chooser && !chooser.classList.contains('hidden')
+                && !chooser.contains(target)) {
+              doc.getElementById('create-start-skip')?.click();
+            }
+            /* A collapsed group hides its controls behind a handle. */
+            const collapsed = target.closest('.is-panel-collapsed');
+            collapsed?.querySelector('.panel-collapse-toggle')?.click();
+            g('revealControl')?.(target.id);
+            if (target.tagName === 'DETAILS') target.open = true;
+            after(() => target.focus?.({ preventScroll: true }), 260);
+          }, 60);
+        },
+      });
+    });
+    return out;
+  }
+
+  return { PREFERENCE_CHOICES, actionCommands, preferenceCommands, manualCommands, controlCommands };
+}));

@@ -308,7 +308,7 @@ class DiscoverabilityTests(unittest.TestCase):
         self.assertIn(">Realm roster</strong>", index)
         self.assertIn('id="brief-tongues"', index)
         self.assertIn('id="btn-add-tongue"', index)
-        with open(os.path.join(ROOT, "web", "atlas-command.js"), encoding="utf-8") as handle:
+        with open(os.path.join(ROOT, "web", "command-actions.js"), encoding="utf-8") as handle:
             palette = handle.read()
         for action in ("act:nations", "act:tongue", "act:thesis"):
             self.assertIn(action, palette)
