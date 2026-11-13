@@ -169,6 +169,12 @@ since Delta V16.
   6% more at 25–30°, close to Earth's), and the wettest belts of the
   westerlies at 40–50° a little less. The desert interiors stay as dry as
   before.
+- The sea's seasons now follow Earth's: through the year its temperature
+  moves a couple of degrees in the tropics and about six in the storm belts,
+  instead of two to three times that, so winter seas are milder and summer
+  seas cooler (a sea at 45° now runs from about 10 °C to 17 °C, where it ran
+  from 4 °C to 22 °C). The seas and coasts at 10–20° get a little more rain,
+  closer to Earth's, and the westerlies still blow hardest in winter.
 - A town where roads meet, or where a road crosses its river, now grows for
   it when the world is built, by up to 30%, instead of only in the city
   builder. The World map, the place's page, the gazetteer, the Compendium,
