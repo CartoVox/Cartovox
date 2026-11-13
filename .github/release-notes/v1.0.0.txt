@@ -125,6 +125,17 @@ since Delta V16.
   change: its finer detail is kept, so the update takes a moment rather than
   rebuilding every piece. An edit right beside the region still rebuilds it,
   because the region's ground really does change.
+- Every rebuild, and every edit that rebuilds only the area around it, writes
+  the Compendium and the realm handbooks once instead of twice, and an edit's
+  rebuild settles its lakes one time fewer: about a second sooner at Quick,
+  with the same world.
+- Saving a description, a note or another lore edit takes about a third less
+  time on a Quick world: the vault's calendars are drawn again only when
+  something they show changed, and the world's saved fields are read once.
+- A world's deposits are kept beside it when it is built, so the lore map,
+  the cell inspector and the first lore save after opening the world no longer
+  place every deposit again; the map catalogue also opens the world's data
+  once instead of once for each of its hundred maps.
 
 ## Campaigns and the tabletop
 
