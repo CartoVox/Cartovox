@@ -404,6 +404,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
     elif pattern.endswith(("/render-studio/preview", "/structure-library/preview", "/artwork-library/preview",
                            "/tabletop/render", "/large-map/preview")):
         media_type, shape = "image/png", "binary"
+    elif method == "GET" and pattern.endswith("/large-map/oblique"):
+        media_type, shape = "image/png", "binary"
     elif pattern.endswith("/export/stl"):
         media_type, shape = "model/stl", "binary"
     elif pattern.endswith("/export/obj"):
@@ -547,6 +549,9 @@ def _side_effect(method: str, pattern: str) -> str:
     if pattern.endswith("}/region-world"):
         # The chosen region recorded and its map built by the region map job.
         return "background-job-and-world-write"
+    if pattern.endswith("/large-map/oblique"):
+        # The tilted picture, written beside the finished sheet it tilts.
+        return "derived-artifact-write"
     if pattern.endswith("/large-map/export"):
         # A background job writing one picture into the export cache.
         return "derived-artifact-write"

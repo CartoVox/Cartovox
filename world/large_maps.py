@@ -256,6 +256,16 @@ def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
         out["style"] = str(body["style"])
     if body.get("round"):
         out["round"] = True
+    # The sheet's art direction, painting and artwork (world/closer_sheet.py),
+    # kept with the request so the export draws what the editor showed.
+    if body.get("sheet"):
+        from . import closer_sheet
+        try:
+            sheet = closer_sheet.clean(body["sheet"])
+        except ValueError as exc:
+            raise LargeMapError(str(exc)) from exc
+        if sheet["art_direction"] or sheet["painting"]:
+            out["sheet"] = sheet
     return out
 
 
@@ -1591,11 +1601,14 @@ def _overlaps(a, b, pad: float = 2.0) -> bool:
 
 
 def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
-                     satellite: bool, style: str = "natural"
+                     satellite: bool, style: str = "natural",
+                     lettering: Optional[Mapping[str, str]] = None
                      ) -> Tuple[List[Shape], List[Lettering]]:
+    """Each name's mark and lettering in the look's inks, or in an art
+    direction's (``lettering``: its ink, water ink and halo)."""
     marks: List[Shape] = []
     letters: List[Lettering] = []
-    look = LOOK_LETTERING.get(style, {})
+    look = {**LOOK_LETTERING.get(style, {}), **(lettering or {})}
     halo = rgba(look.get("halo", HALO))
     width = float(look.get("width", 0.28))
     # Lowest priority first, so the most important are drawn on top.
@@ -1858,6 +1871,9 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
     layers = set(request["layers"])
     k = layout.text_scale
     scene = Scene(layout.width, layout.height)
+    # An art direction's inks for the lines and names (world/closer_sheet.py).
+    from .closer_sheet import direction_inks
+    inks = direction_inks((request.get("sheet") or {}).get("art_direction"))
     info: Dict[str, Any] = {}
     satellite = subject.map_style == "satellite"
     keep_out: List[Tuple[float, float, float, float]] = []
@@ -1929,7 +1945,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         scene.add("graticule-labels", letters)
     if "rivers" in layers:
         progress(0.01, Text("Drawing the rivers…"))
-        ink = rgba(RIVER_INK)
+        ink = rgba(inks.get("river", RIVER_INK))
         rivers = []
         # The rivers this picture's scale calls for (world/river_display.py).
         for points, weight in subject.rivers(layout.frame.cell_km / layout.scale):
@@ -1938,10 +1954,10 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         scene.add("rivers", rivers)
     if "coast" in layers:
         progress(0.02, Text("Tracing the coast…"))
-        ink = rgba(COAST_INK)
+        ink = rgba(inks.get("coast", COAST_INK))
         scene.add("coast", [Line(line, ink, 1.1 * k) for line in coast_lines(subject, layout, stop)])
     if "borders" in layers:
-        ink = rgba(BORDER_INK)
+        ink = rgba(inks.get("border", BORDER_INK))
         borders = []
         # Counties under states under realms, each as its viewer draws it.
         for points, level in subject.division_borders():
@@ -1956,7 +1972,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         roads = []
         for points, rank in subject.roads():
             width, dash = ROAD_STYLES.get(rank, ROAD_STYLES["track"])
-            ink = rgba(ROUTE_INKS.get(rank, ROAD_INK))
+            ink = rgba(ROUTE_INKS.get(rank, inks.get("road", ROAD_INK)))
             for part in _split_finite(layout.px(points)):
                 roads.append(Line(part, ink, width * k,
                                   dash=None if dash is None else (dash[0] * k, dash[1] * k)))
@@ -1977,7 +1993,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
                                         geographic=bool(placed.get("geographic")))
             _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"],
                                              layout.labels_long_px(placed["shape"], origin))
-            marks, letters = _lettering_items(names, ratio, satellite, subject.map_style)
+            marks, letters = _lettering_items(names, ratio, satellite, subject.map_style,
+                                              inks.get("lettering"))
             scene.add("place-marks", marks)
             scene.add("names", letters)
             info.update({"label_zoom": zoom, "label_ratio": round(ratio, 4), "names": len(names)})
@@ -2154,11 +2171,19 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
     if request.get("variant") or request.get("choices"):
         from .continent_catalog import choices_from_record
         subject.choose(request.get("variant"), choices_from_record(request.get("choices")))
+    from . import closer_sheet
+    sheet = request.get("sheet") or {}
     if request.get("style"):
         subject.map_style = request["style"]
+    elif closer_sheet.direction_look(sheet.get("art_direction")):
+        subject.map_style = closer_sheet.direction_look(sheet["art_direction"])
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     names = view_fields(subject, request["view"], request["season"])
     scene, info = build_scene(subject, layout, request, stop=stop, progress=progress)
+    # The sheet's painting, over its ground, lines and names, as the editor
+    # lays it over the preview (web/closer-sheet.js).
+    painter = closer_sheet.Painter(sheet, layout.width, layout.height,
+                                   closer_sheet.sheet_ratio(subject.frame), subject.map_style)
     if decorate is not None:
         decorate(scene, layout)
     scene_seconds = time.time() - started
@@ -2186,10 +2211,10 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
                     if band is not None:
                         band[:, x0:x0 + tile.shape[1]] = tile
                     else:
-                        writer.image(x0, y0, tile)
+                        writer.image(x0, y0, painter.paint(tile, x0, y0))
                 if band is not None:
                     draw_band(scene, band, y0)
-                    writer.write(band)
+                    writer.write(painter.paint(band, 0, y0))
                 progress(0.1 + 0.85 * (index + 1) / len(bands),
                          Text("Drawing band {number} of {total}…", number=index + 1, total=len(bands)))
             if fmt == "pdf":

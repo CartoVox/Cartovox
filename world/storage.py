@@ -76,9 +76,10 @@ AUTHORED_FILES = frozenset({
     "map_measurements.json", "world_tour.json", "deposit_edits.json",
 })
 # ``cities`` holds the author's city documents (world/city_document.py), one
-# folder per place; they travel in the world's backup.
+# folder per place; they travel in the world's backup. ``render_sheets`` holds
+# a closer map's art direction, painting and artwork (world/closer_sheet.py).
 AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved",
-                           "cities"})
+                           "cities", "render_sheets"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",

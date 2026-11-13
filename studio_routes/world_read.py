@@ -38,8 +38,8 @@ from studio_routes.continent_reads import (
     get_continent_tile, get_continent_weather,
 )
 from studio_routes.map_symbols import get_map_names, get_map_symbols
-from studio_routes.large_maps import (get_large_map_download, get_large_map_latest, get_large_map_plan,
-                                      get_large_map_poster)
+from studio_routes.large_maps import (get_large_map_download, get_large_map_latest, get_large_map_oblique,
+                                      get_large_map_plan, get_large_map_poster, get_large_map_sheet)
 from studio_routes.observatory import (
     get_eclipse_calendar, get_impact_history, get_observatory, get_planet_comparison,
     get_star_chart)
@@ -387,6 +387,10 @@ WORLD_READ_ROUTES = (
                  get_large_map_latest),
     _world_route("/api/worlds/{world_id}/large-map/poster", "large-map/poster",
                  get_large_map_poster),
+    _world_route("/api/worlds/{world_id}/large-map/sheet", "large-map/sheet",
+                 get_large_map_sheet),
+    _world_route("/api/worlds/{world_id}/large-map/oblique", "large-map/oblique",
+                 get_large_map_oblique),
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", get_region_maps),
     _world_route("/api/worlds/{world_id}/region-maps/{path}",
                  r"region-maps/(?P<path>[^/]+)", get_region_map),

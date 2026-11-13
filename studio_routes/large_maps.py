@@ -14,6 +14,11 @@
   the panel offers its file again however it was left.
 * ``POST …/large-map/preview`` (the same choices as JSON): Render Studio's
   live preview of a closer map's sheet, a small PNG drawn on the spot.
+* ``GET …/large-map/sheet?number=N`` (or ``region=…``) and ``POST
+  …/large-map/sheet`` (``{"subject", "sheet"}``): the art direction, painting
+  and artwork Render Studio keeps for a closer map (world/closer_sheet.py).
+* ``POST …/large-map/oblique`` (``{"id", "pitch", "relief", "shade", "sky"}``):
+  tilt a finished sheet; ``GET …/large-map/oblique?id=…`` serves the picture.
 """
 
 from __future__ import annotations
@@ -166,3 +171,61 @@ def post_large_map_export(world_id: str, world_dir: str, body: Mapping[str, Any]
         started_response={"export_id": export_id, "estimate": estimate,
                           "width": answer["width"], "height": answer["height"]}))
     return JsonResponse(payload, status)
+
+
+def _subject(world_dir: str, raw: Any) -> dict[str, Any]:
+    """A closer map's subject, checked; the whole world has no sheet."""
+    from world.large_maps import clean_request
+    subject = clean_request({"subject": raw})["subject"]
+    if subject["kind"] == "world":
+        raise ValueError("Render Studio keeps the whole world's art in its map document")
+    return subject
+
+
+def get_large_map_sheet(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """The art direction, painting and artwork kept for a closer map's sheet."""
+    from world import closer_sheet
+    return _answer(lambda: JsonResponse({"sheet": closer_sheet.load(
+        world_dir, _subject(world_dir, request_from_query(query)["subject"]))}))
+
+
+def post_large_map_sheet(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                         _context: Mapping[str, Callable[..., Any]]) -> RouteResponse:
+    """Keep a closer map's art direction, painting and artwork."""
+    from world import closer_sheet
+    body = body or {}
+    return _answer(lambda: JsonResponse({"sheet": closer_sheet.save(
+        world_dir, _subject(world_dir, body.get("subject") or {}), body.get("sheet"))}))
+
+
+def post_large_map_oblique(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                           _context: Mapping[str, Callable[..., Any]]) -> RouteResponse:
+    """Tilt a finished closer-map sheet and report what the camera did; the
+    picture comes back through the GET beside it."""
+    from world import closer_sheet, oblique
+
+    def number(key: str, fallback: float) -> float:
+        raw = (body or {}).get(key)
+        if raw in (None, ""):
+            return fallback
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a number") from None
+
+    return _answer(lambda: JsonResponse(closer_sheet.oblique(
+        world_dir, str((body or {}).get("id") or ""),
+        pitch_deg=number("pitch", oblique.DEFAULT_PITCH_DEGREES),
+        relief_share=number("relief", oblique.DEFAULT_RELIEF_SHARE),
+        face_shade=number("shade", oblique.DEFAULT_FACE_SHADE),
+        sky=str((body or {}).get("sky") or "clear"))))
+
+
+def get_large_map_oblique(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> RouteResponse:
+    """The tilted picture of a finished closer-map sheet."""
+    from world import closer_sheet
+    return _answer(lambda: FileResponse(
+        closer_sheet.oblique_file(world_dir, query_value(query, "id", "") or ""),
+        content_type="image/png", cache_control="private, no-cache, must-revalidate"))

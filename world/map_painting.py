@@ -667,7 +667,8 @@ def draw_layer(image: Image.Image, window, layer_id: str, cache: Dict[str, Any])
     if not strokes:
         return image
     width, height = (window.plan["resolution"][k] for k in ("width", "height"))
-    ratio = sheet_ratio(appearance, window.plan.get("layer_ids") or [])
+    # A closer map's sheet (world/closer_sheet.py) is as tall as its frame.
+    ratio = window.plan.get("sheet_ratio") or sheet_ratio(appearance, window.plan.get("layer_ids") or [])
     shapes = cache.setdefault("painting_shapes", {})
     if "painting_art" not in cache:
         cache["painting_art"] = stamp_art(window.plan)
