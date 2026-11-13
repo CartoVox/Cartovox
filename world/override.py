@@ -31,7 +31,7 @@ from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
                                  sculpt_protection_mask)
 from .range_brush import range_delta, validate_range_path
 from .sculpt_stroke import PortableNoise, apply_stroke
-from .built_islands import ground_stroke as built_ground_stroke
+from .built_islands import raise_platform as raise_built_platform
 from .crisp_coasts import (apply as apply_outlined_island, disc_offsets_km,
                            is_outlined as is_outlined_island, overwrite_dome, overwrite_group,
                            overwrites as island_overwrites, plane_of as island_plane)
@@ -485,7 +485,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # A built island's platform, as the filled polygon it compiles to
             # (world/built_islands). The terrain protection holds it at its
             # height from here on, so later edits cannot move it.
-            apply_stroke(grid, out, built_ground_stroke(nudge))
+            raise_built_platform(grid, out, nudge)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:

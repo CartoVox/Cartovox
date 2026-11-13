@@ -30,6 +30,16 @@ pieces the pipeline already has rather than to a pipeline of its own:
   the tongue spoken nearest it, keyed by the record's id so it holds from
   rebuild to rebuild. The summary lists it (``built_islands``) for the
   gazetteer, search and the map's labels.
+- **Straight edges.** ``crisp: true`` (the tool's Straight edges box) makes
+  the drawn outline itself the wall on every map finer than the world's
+  cells -- the continent, region and disc maps, the HD region -- instead of
+  the stair of whole world cells: it joins the crisp edges
+  (world/crisp_coasts.py ``edge_shapes``), with its platform's height on its
+  side of the line. A tester asked for a built island "perfectly straight".
+- **On a disc.** ``plane: "disc"`` is a platform drawn on a disc world's own
+  map: its edges are straight on the disc's plane (crisp_coasts.disc_xy),
+  not in its hidden globe's latitude and longitude, where they curve round
+  the hub.
 
 A world with no built island runs none of this: every helper answers None
 or an empty list and nothing it saves changes.
@@ -85,13 +95,27 @@ def author_name(operation: Mapping[str, Any]) -> str:
 
 
 def validate(operation: Mapping[str, Any]) -> Dict[str, Any]:
-    """Its corners (unwrapped) and height, or ``ValueError``."""
+    """Its corners, height, name, Straight edges and plane, or ``ValueError``.
+    Corners are unwrapped from the first, or on a disc taken as they are
+    (an outline there may go round the hub)."""
+    from .crisp_coasts import DISC, _disc_corners, plane_of
     from .terrain_protection import protection_polygon
     if not is_built_island(operation):
         raise ValueError("Not a built island")
-    corners = protection_polygon(operation, what="A built island")
+    if operation.get("crisp") not in (None, True, False):
+        raise ValueError("A built island's straight edges are on or off")
+    plane = plane_of(operation)
+    corners = (_disc_corners(operation) if plane == DISC
+               else protection_polygon(operation, what="A built island"))
     return {"corners": corners, "height_m": height_m(operation),
-            "name": author_name(operation)}
+            "name": author_name(operation), "crisp": operation.get("crisp") is True,
+            "plane": plane}
+
+
+def is_straight(operation: Any) -> bool:
+    """True when the drawn outline is the wall on every finer map
+    (Straight edges)."""
+    return is_built_island(operation) and operation.get("crisp") is True
 
 
 def ground_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
@@ -111,9 +135,23 @@ def ground_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def island_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
-    """The cells the platform covers: the drawn polygon's cell centres."""
-    from .terrain_protection import polygon_mask
-    return polygon_mask(grid, validate(operation)["corners"])
+    """The cells the platform covers: the drawn polygon's cell centres, its
+    edges straight in latitude and longitude or on a disc's plane."""
+    from .crisp_coasts import shape_mask
+    params = validate(operation)
+    return shape_mask(grid, params["corners"], params["plane"])
+
+
+def raise_platform(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+    """Set the platform's cells to its height, in place: the filled polygon
+    stroke (:func:`ground_stroke`), or on a disc the cells its outline holds
+    there, which a stroke's latitude-and-longitude polygon would not be."""
+    params = validate(operation)
+    if params["plane"] is None:
+        from .sculpt_stroke import apply_stroke
+        apply_stroke(grid, out, ground_stroke(operation))
+        return
+    out[island_mask(grid, operation)] = params["height_m"]
 
 
 def built_islands(operations: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
@@ -413,8 +451,16 @@ def walls(elevation: np.ndarray, land: Optional[np.ndarray],
 
 
 def centre(operation: Mapping[str, Any]) -> Tuple[float, float]:
-    """The middle of the drawn shape's bounding box, longitude wrapped."""
-    corners = validate(operation)["corners"]
+    """The middle of the drawn shape's bounding box, longitude wrapped; on a
+    disc, of its box on the disc's plane."""
+    params = validate(operation)
+    corners = params["corners"]
+    if params["plane"] is not None:
+        from .crisp_coasts import disc_latlon, disc_xy
+        points = np.asarray(corners, dtype=np.float64)
+        x, y = disc_xy(points[:, 0], points[:, 1])
+        middle = disc_latlon([(x.min() + x.max()) / 2.0], [(y.min() + y.max()) / 2.0], 1.0)[0]
+        return float(middle[0]), float(middle[1])
     lats = [lat for lat, _ in corners]
     lons = [lon for _, lon in corners]
     lat = (min(lats) + max(lats)) / 2.0

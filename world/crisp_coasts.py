@@ -607,7 +607,11 @@ def edge_shapes(operations: Iterable[Mapping[str, Any]], radius_km: float
                 ) -> List[Dict[str, Any]]:
     """Every crisp edge as drawn: ``corners`` (n, 2) latitude and longitude,
     ``land`` (True when land is inside it), and ``plane`` when its edges are
-    straight on a disc's plane. A ring gives its lagoon too."""
+    straight on a disc's plane. A ring gives its lagoon too. A built island
+    with Straight edges (world/built_islands.py) is one too, in edit order
+    after the islands, with ``height_m``: its platform's height, which a
+    finer map's ground stands at on its side of the line (:func:`tile_edges`)."""
+    from .built_islands import built_islands, is_straight, validate as validate_built
     shapes = []
     for operation in crisp_islands(operations):
         try:
@@ -619,6 +623,18 @@ def edge_shapes(operations: Iterable[Mapping[str, Any]], radius_km: float
                 shapes.append(shape)
         except (TypeError, ValueError):
             continue
+    for operation in built_islands(operations):
+        if not is_straight(operation):
+            continue
+        try:
+            params = validate_built(operation)
+        except (TypeError, ValueError):
+            continue
+        shape = {"corners": np.asarray(params["corners"], dtype=float), "land": True,
+                 "height_m": params["height_m"]}
+        if params["plane"] is not None:
+            shape["plane"] = params["plane"]
+        shapes.append(shape)
     return shapes
 
 
@@ -814,6 +830,8 @@ def task_edges(world_dir: str, land: np.ndarray) -> Optional[Dict[str, Any]]:
                "off": np.flatnonzero(off).astype(int).tolist()}
         if shape.get("plane"):
             row["plane"] = shape["plane"]
+        if shape.get("height_m") is not None:
+            row["height_m"] = float(shape["height_m"])
         out.append(row)
     return {"shapes": out, "grid": [int(rows), int(columns)], "radius_km": radius_km}
 
@@ -836,13 +854,28 @@ def tile_edges(z: np.ndarray, land: np.ndarray, lat: np.ndarray, lon: np.ndarray
     world = (np.clip(np.floor((90.0 - lat) * rows / 180.0), 0, rows - 1).astype(np.int64) * columns
              + np.floor((lon + 180.0) * columns / 360.0).astype(np.int64) % columns)
     shapes = [{"corners": np.asarray(shape["corners"], dtype=float), "land": shape["land"],
-               "off": shape.get("off") or [], "plane": shape.get("plane")}
+               "off": shape.get("off") or [], "plane": shape.get("plane"),
+               "height_m": shape.get("height_m")}
               for shape in edges["shapes"]]
-    field = edge_field(lat, lon, shapes, radius_km, EDGE_BAND_CELLS * math.pi * radius_km / rows,
-                       off=lambda shape: np.isin(world, shape["off"]) if shape["off"] else None)
+    band_km = EDGE_BAND_CELLS * math.pi * radius_km / rows
+
+    def off(shape):
+        return np.isin(world, shape["off"]) if shape["off"] else None
+
+    field = edge_field(lat, lon, shapes, radius_km, band_km, off=off)
     if field is None:
         return z, land, None
     use = np.isfinite(field)
     z = crisp_heights(z, field, cell_km, sea_level=sea_level, use=use)
-    return z, np.where(use, field > 0.0, land), use
+    land = np.where(use, field > 0.0, land)
+    for shape in shapes:
+        if shape["height_m"] is None:
+            continue
+        # A built island's paving stands at its height right up to the
+        # drawn wall, not on the ramp a natural shore rises on.
+        signed = edge_field(lat, lon, [shape], radius_km, band_km, off=off)
+        if signed is not None:
+            paved = use & land & np.isfinite(signed) & (signed > 0.0)
+            z = np.where(paved, sea_level + float(shape["height_m"]), z)
+    return z, land, use
 

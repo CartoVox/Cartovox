@@ -429,9 +429,11 @@ def _drawn_shapes(world_dir: str, cells: np.ndarray) -> list:
     # A crisp island's outline, and a ring's lagoon (world/crisp_coasts.py).
     from .crisp_coasts import crisp_islands, world_edges
     for edge in (world_edges(world_dir)[0] if crisp_islands(operations) else ()):
-        if edge.get("plane"):
+        if edge.get("plane") or edge.get("height_m") is not None:
             # Drawn on a disc: straight on the disc's plane, not on this
             # map of its hidden globe, which leaves the coast to the cells.
+            # A built island's edge is drawn below, with or without
+            # Straight edges.
             continue
         inside = polygon_mask(grid, [tuple(point) for point in edge["corners"]])
         if inside.any():
@@ -442,7 +444,11 @@ def _drawn_shapes(world_dir: str, cells: np.ndarray) -> list:
     for operation in operations:
         try:
             if is_built_island(operation):
-                corners, land = validate(operation)["corners"], True
+                params = validate(operation)
+                if params["plane"] is not None:
+                    # Straight on a disc's plane, as above.
+                    continue
+                corners, land = params["corners"], True
             elif str(operation.get("mode") or "") == "stroke":
                 params = validate_stroke(operation)
                 if (params["fill"] != "polygon" or params["polygon_falloff"] != "hard"
