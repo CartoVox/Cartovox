@@ -1359,6 +1359,9 @@ need one whole rebuild after updating.
 - A staged Rectangle island now shows all four of its sides, and a staged
   polygon island its closing edge, on continent, region and disc maps,
   instead of just the line between your two clicks or an open outline.
+- Sculpt edits apply again after you build a world in Create and switch back
+  to another: Review & re-simulate no longer refuses them with "The editor
+  was opened on a different seed".
 
 ## Render Studio
 
