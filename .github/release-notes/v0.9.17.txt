@@ -890,6 +890,26 @@ This note grows as the work lands.
   January) and how to turn a reference book's figure into it: take 270 from
   the sun's longitude at the closest approach (Mars's 251° gives 341).
   Earth's 102.9° "longitude of perihelion" is this same 13, not 102.9.
+- Your planet's real numbers now build the weather they should. The solar
+  constant is entered on Earth's scale: Earth's measured 1361 W/m² (now the
+  default) builds Earth-like weather, where in Delta V15 it built a world
+  about 2 °C colder with a third of the tropical storms. The Planet panel
+  and the Mean annual solar flux map read sunlight on that same scale.
+- The closest approach is now the longitude of perihelion that astronomy
+  tables give, counted from the northern spring equinox: Earth's is 102.9°
+  and Mars's 71°. In Delta V15 it counted from northern midwinter, so
+  Earth's was 13 and a copied 102.9 put the closest approach in spring. The
+  Planet panel says the longitude back for the year built.
+- The Highly eccentric orbit preset widens the orbit so the year gets the
+  sunlight a round orbit did, and the year follows the orbit when it is kept
+  in step: it now has the short, fierce summer and long, cold winter its
+  note promises, instead of a 36 °C world with no cold season. The Eccentric
+  Orbit / The Long Winter planet preset is widened the same way.
+- The axis wobble's periods and its year are labelled in the world's own
+  years, and the panel offers the physical wobble in them ("Use … local
+  years"). In Delta V15 it filled in Earth years beside a year of the wobble
+  counted in the world's own; the moon's node and nod are said in the
+  world's years too.
 
 ## Imported and drawn worlds
 
@@ -3849,6 +3869,11 @@ This note grows as the work lands.
 - A lake on terraced ground that used to keep trading water with a hollow
   beside its shore, never quite settling, now fills that hollow first and
   becomes one steady lake.
+- Tropical storms come from sea that is warm for its own world, not from
+  Earth's 26 °C: a world under a slightly fainter star now has its season of
+  cyclones (in Delta V15 a star 6% dimmer than the Sun gave none at all),
+  and a hotter greenhouse no longer doubles them. Worlds with Earth's star,
+  air and greenhouse have exactly the storms they had.
 
 ## Speed and memory
 
@@ -4059,6 +4084,11 @@ This note grows as the work lands.
 - When you come back to the Library on a laptop, its six ways to start
   something new stand in one row, so your other worlds show on the first
   screen without scrolling.
+- A world saved before this version that set its own solar constant or
+  closest approach takes Earth's values for them when it is rebuilt: both
+  settings moved to new scales under new names, so an old value is never
+  read on the wrong one. Worlds that kept the defaults rebuild exactly as
+  before.
 
 ## Settings and the app
 
