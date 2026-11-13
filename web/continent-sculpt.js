@@ -1900,17 +1900,22 @@
       const kind = open.region ? 'region_map' : 'continent_map';
       let built = false;
       if (body.status !== 'ready') {
+        // The map is drawn as it was built while the update runs, each of
+        // its tiles taken in as it lands (followUpdate), not all at the end.
+        viewer.holdTiles?.(false);
+        viewer.followUpdate?.(true);
         await new Promise(resolve => {
           bridge().pollGenerationLogs?.(open.worldId, {
             kind,
             onComplete: () => { built = true; resolve(); }, onFailure: resolve, onCancel: resolve,
           });
         });
+        viewer.followUpdate?.(false);
       }
       // Its tiles are written: the map may ask for them again.
       viewer.holdTiles?.(false);
       if (viewer.current() === open) {
-        await viewer.reload();
+        await viewer.reload({ standing: body.status !== 'ready' });
         // The build dock's "ready · Open the map" would offer the map that
         // is already on screen, updated; a failure stays to be read.
         if (built && el('generation-dock')?.dataset.jobKind === kind) el('btn-dock-dismiss')?.click();

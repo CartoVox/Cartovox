@@ -189,6 +189,43 @@ def build_path(world_dir: str, rid: str, level: str) -> str:
     return os.path.join(level_dir(world_dir, rid, level), BUILD_NAME)
 
 
+#: The level as its map is drawn while an update brings it up to date
+#: (:func:`shown_record`).
+VIEW_NAME = "view.json"
+
+
+def view_path(world_dir: str, rid: str, level: str) -> str:
+    return os.path.join(level_dir(world_dir, rid, level), VIEW_NAME)
+
+
+def shown_record(world_dir: str, rid: str, level: str) -> Optional[Dict[str, Any]]:
+    """The build record a map of the level is drawn from: its own once it
+    is built; while an update brings a built level up to date (an edit
+    applied), the record it was built as with each of its finest tiles
+    taken from the update as that tile lands (:func:`generate`), so the map
+    comes up to date tile by tile rather than all at once at the end. None
+    when the level has neither."""
+    from .manifest import read_json
+    record = read_json(build_path(world_dir, rid, level), None)
+    if isinstance(record, Mapping) and record.get("status") == "generated":
+        return dict(record)
+    shown = read_json(view_path(world_dir, rid, level), None)
+    if isinstance(shown, Mapping) and shown.get("status") == "generated":
+        return dict(shown)
+    return None
+
+
+def _show(world_dir: str, rid: str, level: str, shown: Optional[Mapping[str, Any]]) -> None:
+    """Keep (or, with None, let go) the record the level's map is drawn
+    from while it is updated."""
+    from .manifest import atomic_write_json
+    path = view_path(world_dir, rid, level)
+    if shown is not None:
+        atomic_write_json(path, shown)
+    elif os.path.lexists(path):
+        os.remove(path)
+
+
 def step_dir(world_dir: str, rid: str, level: str, step: int) -> str:
     return os.path.join(level_dir(world_dir, rid, level), f"step-{int(step)}")
 
@@ -1235,6 +1272,12 @@ def generate(world_dir: str, rid: str, level: str, *,
         "estimate": {k: est[k] for k in ("seconds", "disk_bytes", "peak_bytes_per_worker",
                                             "peak_bytes", "workers")},
         "steps": [], "timings": {}}
+    # A built level is drawn as it was built while it is updated, each of
+    # its finest tiles taken in as it lands (shown_record); a build under a
+    # window leaves the rest of the level as it was and is drawn over it.
+    shown = shown_record(world_dir, rid, level) if asked is None else None
+    if shown is not None:
+        _show(world_dir, rid, level, shown)
     weights = [rm.solved_cells(sf) * rm.SECONDS_PER_CELL[rm.cost_kind(sf)] for sf in steps]
     total_weight = max(sum(weights), 1e-9)
     inputs: Optional[Dict[str, Any]] = None
@@ -1268,8 +1311,12 @@ def generate(world_dir: str, rid: str, level: str, *,
                 if tile.get("key") and tile.get("digest"):
                     candidates[tile["id"]] = dict(tile)
         else:
-            # Framed or made by other rules: nothing of it is reused.
+            # Framed or made by other rules: nothing of it is reused, and
+            # the level is no longer drawn as it was.
             shutil.rmtree(step_dir(world_dir, rid, level, sf.step), ignore_errors=True)
+            if shown is not None:
+                shown = None
+                _show(world_dir, rid, level, None)
         routed = sf.kind == "simulated"
         procedural = sf.kind == "procedural"
         finest = k == len(steps) - 1
@@ -1288,6 +1335,21 @@ def generate(world_dir: str, rid: str, level: str, *,
         def publish():
             entry["tiles"] = [tiles_by_id[t["id"]] for t in sf.listed]
             _save(world_dir, rid, level, record)
+            if shown is not None and finest:
+                # Each of the finest step's tiles that has landed whole (its
+                # ground, and a simulated step's water and surface) is drawn
+                # from now on; the others as they were built. The steps above
+                # are all built by now.
+                then = ({t["id"]: t for t in shown["steps"][k].get("tiles") or []}
+                        if k < len(shown.get("steps") or []) else {})
+                tiles = []
+                for t in sf.listed:
+                    now = tiles_by_id[t["id"]]
+                    landed = bool(now.get("digest")) and (not routed
+                                                          or bool(now.get("surface_digest")))
+                    tiles.append(now if landed or t["id"] not in then else then[t["id"]])
+                _show(world_dir, rid, level, {**shown, "steps": [*record["steps"][:k],
+                                                                 {**entry, "tiles": tiles}]})
 
         if inputs is None:
             progress(before + 0.01 * share, Text("Reading the world for the region map…"))
@@ -1713,6 +1775,7 @@ def generate(world_dir: str, rid: str, level: str, *,
             log(f"[region] warning: {line}")
     record["status"] = "generated"
     _save(world_dir, rid, level, record)
+    _show(world_dir, rid, level, None)
     progress(1.0, Text("The region map is ready"))
     return record
 

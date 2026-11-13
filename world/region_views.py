@@ -89,18 +89,19 @@ _PLAN_COUNT = 8
 # ---------------------------------------------------------------------------
 
 def _built(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
-    from .manifest import read_json
-    from .region_generation import build_path
-    record = read_json(build_path(world_dir, rid, level), None)
-    if not isinstance(record, Mapping) or record.get("status") != "generated":
+    from .region_generation import shown_record
+    # While an update is under way, the level as it was built with the
+    # tiles the update has finished (region_generation.shown_record).
+    record = shown_record(world_dir, rid, level)
+    if record is None:
         raise FileNotFoundError("This region map has not been built at that level yet")
-    return dict(record)
+    return record
 
 
 def _plan(world_dir: str, rid: str, level: str) -> tuple:
     """The level's plan (its steps on the plane) and build record, kept until
     the build changes."""
-    from .region_generation import build_path
+    from .region_generation import build_path, view_path
     world_dir = os.path.realpath(world_dir)
     if level not in rm.DETAIL_LEVELS:
         raise ValueError("A detail level is standard, high or ultra")
@@ -108,6 +109,10 @@ def _plan(world_dir: str, rid: str, level: str) -> tuple:
         stamp = os.stat(build_path(world_dir, rid, level)).st_mtime_ns
     except OSError:
         raise FileNotFoundError("This region map has not been built at that level yet") from None
+    try:
+        stamp = (stamp, os.stat(view_path(world_dir, rid, level)).st_mtime_ns)
+    except OSError:
+        pass
     key = (world_dir, rid, level)
     with _LOCK:
         held = _PLANS.get(key)

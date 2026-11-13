@@ -200,6 +200,8 @@
   /* While a finer-detail job runs, how often the map looks for tiles it
      has finished. */
   const DETAIL_WATCH_MS = 2500;
+  // How often a map being brought up to date is read again (followUpdate).
+  const UPDATE_WATCH_MS = 2000;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -754,6 +756,8 @@
     const rebuilding = new Set();
     // No tile asked for while the open map is rebuilt under it (holdTiles).
     let tilesHeld = false;
+    // The open map read again while an update brings it up to date (followUpdate).
+    let updateWatch = 0;
     // Export › Large map… (large-map-export.js), made when first asked for.
     let exporter = null;
     // Sculpting on the continent (continent-sculpt.js), made with the stage.
@@ -1380,6 +1384,7 @@
           draw,
           reload,
           holdTiles,
+          followUpdate,
           kmToScreen: km => (open ? km / open.info.frame.cell_km * open.camera.scale : 0),
           /* The map's own pictures over a rectangle of frame cells, at the
              level the view draws, in frame cells under the caller's
@@ -1432,15 +1437,46 @@
       return true;
     }
 
-    async function reload() {
+    /* While the open map is brought up to date (an edit applied from its
+       Sculpt), it is read again every UPDATE_WATCH_MS: each tile the update
+       has finished moves its revision on (region_generation.shown_record),
+       and the tiles are asked for again, each drawn over the one it
+       replaces until it comes, so the map comes up to date tile by tile.
+       Its names, places and lines wait for the update's end (reload). */
+    function followUpdate(on) {
+      win.clearInterval(updateWatch);
+      updateWatch = 0;
+      if (!on || !open) return;
+      const current = open;
+      updateWatch = win.setInterval(async () => {
+        if (open !== current) {
+          followUpdate(false);
+          return;
+        }
+        const { ok, body } = await getJson(current.region
+          ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
+          : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
+        if (!ok || open !== current || !updateWatch || !body.revision
+          || body.revision === current.info.revision) return;
+        current.info = { ...current.info, revision: body.revision };
+        stage?.setAttribute('data-revision', String(body.revision));
+        draw();
+      }, UPDATE_WATCH_MS);
+    }
+
+    /* The open map read again whole. `standing`: its pictures stand until
+       the new revision's come (the end of an update followed tile by tile,
+       followUpdate), rather than the map going blank first. */
+    async function reload({ standing = false } = {}) {
       if (!open) return false;
       const current = open;
       const { ok, body } = await getJson(current.region
         ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
         : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
       if (!ok || open !== current) return false;
+      const sameFrame = JSON.stringify(body.frame) === JSON.stringify(current.info.frame);
       current.info = body;
-      dropTiles(current);
+      if (!(standing && sameFrame)) dropTiles(current);
       current.sheet = null;
       layer().reset(current.worldId, current.region
         ? { region: current.region, level: current.level } : current.number);
@@ -2664,6 +2700,13 @@
 
     const clock = () => win.performance?.now?.() ?? Date.now();
 
+    /* A picture's place and what it is drawn from: the detail, and the
+       map's revision, which an update under way moves on as each of its
+       tiles lands (followUpdate). */
+    function pictureKey(place) {
+      return `${place}|${detailQuery()}|${open.info.revision}`;
+    }
+
     /* A tile's place (what it shows, and where) and the detail it is drawn
        with; what it shows is read once a paint, not once a tile. */
     function tilePlace(tile, side) {
@@ -2683,7 +2726,7 @@
     function image(tile, side = null, priority = 0) {
       const store = open.tiles;
       const place = tilePlace(tile, side);
-      const key = `${place}|${detailQuery()}`;
+      const key = pictureKey(place);
       let entry = store.entries.get(key);
       if (entry) {
         store.entries.delete(key);
@@ -2706,7 +2749,7 @@
     function heldImage(level, x, y, side = null) {
       const store = open.tiles;
       const place = tilePlace({ level, x, y }, side);
-      const entry = store.entries.get(`${place}|${detailQuery()}`);
+      const entry = store.entries.get(pictureKey(place));
       const found = entry?.ready ? entry : (open.shown.get(place)?.ready ? open.shown.get(place) : null);
       if (found) found.frame = store.frame;
       return found;
@@ -2864,7 +2907,7 @@
        the place's last coast (before the finer detail changed) stands in. */
     function coast(tile) {
       const place = coastPlace(tile);
-      const key = `${place}|${detailQuery()}`;
+      const key = pictureKey(place);
       const coasts = open.coasts;
       let entry = coasts.get(key);
       if (entry) {
@@ -2901,7 +2944,7 @@
     /* The coast held for a tile, without asking for it. */
     function heldCoast(level, x, y) {
       const place = coastPlace({ level, x, y });
-      const entry = open.coasts.get(`${place}|${detailQuery()}`);
+      const entry = open.coasts.get(pictureKey(place));
       if (entry?.paths) {
         entry.frame = open.tiles.frame;
         return entry;
