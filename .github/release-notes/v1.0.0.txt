@@ -6,6 +6,21 @@ since Delta V16.
 
 ## Settings and the app
 
+- CartoVox no longer asks for an access code. The first time it opens it
+  shows the licence to accept, and asks again only when the licence changes.
+  The Delta unlock screen, its access codes and the check-in every 21 days
+  are gone, so CartoVox opens without an internet connection.
+- Usage and crash reports are your choice now, and off to begin with. Delta
+  builds always sent them, tied to your access code; CartoVox 1.0 sends
+  nothing until you tick Send anonymous usage and crash reports in Settings ›
+  Data & privacy, which lists exactly what a report holds. Reports go under a
+  random id made on your computer, shown beside the box, and Reset id makes a
+  new one. Unticking the box deletes anything not yet sent.
+- The licence is version 3.0: it no longer mentions access codes, and its
+  section on privacy describes the optional report.
+- The installers are named for the release, such as
+  CartoVox-1.0-macOS-arm64.dmg and CartoVox-1.0-Windows-Setup.exe, and the
+  window title, About and the Windows list of installed apps say CartoVox 1.0.
 - On Windows, a CartoVox that freezes or closes while it opens now leaves a
   record of how far it got, and of any crash, in its logs folder, ready to
   send on Discord. If the window did not finish opening last time, CartoVox
