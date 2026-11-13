@@ -32,6 +32,9 @@ since Delta V16.
 
 ## Editing a built world
 
+- On continent, region and disc maps the Built island tool keeps its own
+  height, starting at 4 m as on the World map, and its box says it runs from
+  1 to 120 m. It used to show the shared 300 m and quietly build 120 m.
 - The Built island tool has a Straight edges box, ticked to begin with, on
   the World map and on continent, region and disc maps. With it ticked, the
   sea wall is the line you drew, straight from corner to corner on every

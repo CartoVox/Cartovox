@@ -284,7 +284,7 @@ def test_a_built_rectangle_dragged_on_the_disc_is_the_box_in_the_browser_and_on_
       require('./web/map-projection-laea.js');
       require('./web/sculpt-preview.js');
       const sculpt = require('./web/continent-sculpt.js');
-      const settings = { builtShape: 'rectangle', height: 6, builtStraight: true };
+      const settings = { builtShape: 'rectangle', builtHeight: 6, builtStraight: true };
       const disc = sculpt.drawnRecord('built_island', data.clicks, settings, { frame: data.frame }).record;
       const plain = sculpt.drawnRecord('built_island', data.clicks,
         { ...settings, builtStraight: false }).record;

@@ -344,7 +344,7 @@
       const shape = BUILT_SHAPES[settings.builtShape] ? settings.builtShape : 'polygon';
       const record = {
         mode: 'built_island', polygon: points.map(p => ({ lat: p.lat, lon: p.lon })),
-        height_m: clamp(Math.round(Math.abs(settings.height) * 10) / 10, 1, 120),
+        height_m: clamp(Math.round(Math.abs(settings.builtHeight) * 10) / 10, 1, 120),
         lat: middle.lat, lon: middle.lon,
         // Straight edges (world/built_islands.py): the drawn wall on every
         // finer map, not the steps of the world's cells.
@@ -401,6 +401,9 @@
       islandShape: 'round', crisp: false, crispChosen: false, overwrite: false, planetRadiusKm: 6371,
       // A built island is a wall: drawn straight unless the author unticks it.
       builtShape: 'polygon', builtStraight: true,
+      // A built island's own height (world/built_islands.py, 1 to 120 m),
+      // starting low as on the World map, not the shared 300 m it was capped from.
+      builtHeight: 4,
       // Mirror (the World map's Sculptor's): off, the equator, or the
       // meridian through the middle of the map when it was chosen.
       mirror: 'off', mirrorLon: 0 };
@@ -819,7 +822,11 @@
         control.setAttribute('aria-pressed', String(control.dataset.sculptTool === tool));
       }
       el('continent-sculpt-size').value = String(settings.size);
-      el('continent-sculpt-height').value = String(settings.height);
+      const heightInput = el('continent-sculpt-height');
+      const builtHeight = tool === 'built_island';
+      heightInput.max = builtHeight ? '120' : '6000';
+      heightInput.step = builtHeight ? '1' : '10';
+      heightInput.value = String(builtHeight ? settings.builtHeight : settings.height);
       el('continent-sculpt-target').value = String(settings.target);
       el('continent-sculpt-strength').value = String(settings.strength);
       el('continent-sculpt-describe').hidden = !spec?.describe;
@@ -1013,6 +1020,7 @@
         return;
       }
       if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
+      else if (id === 'continent-sculpt-height' && tool === 'built_island') settings.builtHeight = clamp(value, 1, 120);
       else if (id === 'continent-sculpt-height') settings.height = clamp(value, 1, 6000);
       else if (id === 'continent-sculpt-target') settings.target = clamp(value, -6000, 6000);
       else if (id === 'continent-sculpt-strength') settings.strength = clamp(value, 0.05, 1);
