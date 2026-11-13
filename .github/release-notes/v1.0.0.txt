@@ -157,3 +157,11 @@ since Delta V16.
   widen it: letters of a name are no longer read as tree marks. Names whose
   letters run into each other, or two names written over one another, are no
   longer read as an inked river.
+
+## The living world
+
+- The cold fronts trailing behind the winter storms now reach further toward
+  the tropics, so the seas and coasts at 25–35° get a little more rain (about
+  6% more at 25–30°, close to Earth's), and the wettest belts of the
+  westerlies at 40–50° a little less. The desert interiors stay as dry as
+  before.

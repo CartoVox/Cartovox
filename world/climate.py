@@ -509,8 +509,15 @@ STORM_DRIFT_KM = 3000.0
 #: over the storms' passage, all under the subtropical highs' sinking air).
 #: Without it the winter storm rain stopped at the westerlies' edge; with a
 #: reach of 500 km or more the winter fronts rained on the subtropical
-#: deserts (packet docs/scientific-evidence/earth-rain-4-2026-10-16).
-FRONT_TRAIL_KM = 300.0
+#: deserts (packet docs/scientific-evidence/earth-rain-4-2026-10-16). That
+#: was before the summer highs sank on their eastern flanks and the
+#: windward slopes took their rain; since, 300 km left the subtropical seas
+#: short (zonal 25-30° 766 mm, 30-35° 803, Earth 820 and 940) and the
+#: storm tracks too wet (40-45° 1,352, Earth 1,185). At 400 km 25-30° gets
+#: 815, 30-35° 815 and 40-45° 1,333, with the dry land and the deserts'
+#: interiors as they were; at 500 km 20-25° got 918 against Earth's 820
+#: (packet docs/scientific-evidence/v1-climate-2026-11-13).
+FRONT_TRAIL_KM = 400.0
 #: Cool-season storms off the east coasts. A seasonal-mean wind blows off a
 #: subtropical east coast in winter and at the equinoxes, so its storm
 #: lift, read from the mean westerlies, was weak there, and its offshore
