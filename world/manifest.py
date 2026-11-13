@@ -591,9 +591,35 @@ def shared_reads(names: Optional[Iterable[str]] = None, *, frozen: bool = False)
     try:
         yield
     finally:
+        archives = [value for slot, value in _shared.cache.items()
+                    if isinstance(slot, tuple) and slot[:1] == ("archive",)]
         _shared.cache = None
         _shared.names = None
         _shared.frozen = False
+        for opened in archives:
+            opened.close()
+
+
+@contextlib.contextmanager
+def saved_archive(path: str | os.PathLike):
+    """``np.load(path, allow_pickle=False)`` for reading, closed after.
+
+    Inside a :func:`shared_reads` scope the same unchanged archive is opened
+    once for the scope: the map catalogue opened world_data.npz for each of
+    its hundred views, and reading the directory of its 240 members each
+    time came to a tenth of a second. Its arrays are read afresh each time.
+    """
+    import numpy as np
+    cache = getattr(_shared, "cache", None)
+    if cache is None:
+        with np.load(path, allow_pickle=False) as data:
+            yield data
+        return
+    stat = os.stat(path)
+    slot = ("archive", os.path.realpath(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    if slot not in cache:
+        cache[slot] = np.load(path, allow_pickle=False)
+    yield cache[slot]
 
 
 def shared_value(key: Any, build: Any) -> Any:

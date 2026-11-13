@@ -149,3 +149,23 @@ def test_the_saved_world_checks_read_their_documents_shared_and_read_only(tmp_pa
         (manifest._shared.names, manifest._shared.frozen)))
     scientific_validation.validate_saved_world(tmp_path)
     assert seen == [(frozenset(scientific_validation.SHARED_CHECK_DOCUMENTS), True)]
+
+
+def test_an_archive_is_opened_once_inside_the_scope(tmp_path, monkeypatch):
+    import numpy as np
+    path = tmp_path / "world_data.npz"
+    np.savez(path, land=np.ones((4, 8), bool), elevation=np.arange(32.0).reshape(4, 8))
+    opened = []
+    real = np.load
+    monkeypatch.setattr(np, "load", lambda *a, **k: opened.append(a[0]) or real(*a, **k))
+    with manifest.saved_archive(path) as data:
+        assert data["elevation"][1, 1] == 9.0
+    with manifest.shared_reads():
+        with manifest.saved_archive(path) as first:
+            assert set(first.files) == {"land", "elevation"}
+        with manifest.saved_archive(path) as again:
+            assert again is first and again["land"].all()
+        held = first
+    assert len(opened) == 2
+    # Closed with the scope.
+    assert held.zip is None or held.fid is None

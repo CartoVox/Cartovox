@@ -594,8 +594,9 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     auto_bounds = {}
     environment_parameters = None
     maritime_origins = None
+    from .manifest import saved_archive
     try:
-        with np.load(data_path, allow_pickle=False) as data:
+        with saved_archive(data_path) as data:
             if not _REQUIRED_FIELDS[view_id].issubset(data.files):
                 return None
             categories = _view_categories(world_dir, view_id, data)
