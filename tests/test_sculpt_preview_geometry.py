@@ -124,8 +124,9 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert "Click a marker" in result["select"]["instruction"]
     assert result["pin"]["controls"] == []
     assert result["mountain"]["controls"] == ["radius", "intensity"]
+    # 5991d15ce: an island may Overwrite the ground it lands on.
     assert result["land"]["controls"] == [
-        "island-shape", "radius", "intensity", "aspect", "bearing", "irregularity"]
+        "island-shape", "radius", "intensity", "aspect", "bearing", "irregularity", "overwrite"]
     assert "bearing" in result["ridge"]["controls"]
     assert result["roughen"]["intensityLabel"] == "Relief"
     assert "recalculated after Apply" in result["river"]["description"]
