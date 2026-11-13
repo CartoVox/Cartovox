@@ -396,7 +396,7 @@ def test_a_foundry_scene_carries_the_tables_tokens_and_areas(tmp_path, monkeypat
     act(identifier, "token", token=dict(name="Aldra", label="Aldra", kind="party", x=25, y=25, visible=True))
     act(identifier, "template", template=dict(shape="circle", x=50, y=50, to_x=60, to_y=50))
     act(identifier, "template", template=dict(shape="cone", x=25, y=25, to_x=25, to_y=45))
-    result = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "table_drawings": True, "table_notes": True}, {}, {})
     assert result.status == 200
     scene = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
     ogre, aldra = scene["tokens"]
@@ -429,7 +429,7 @@ def test_a_foundry_scene_carries_the_tables_drawings_notes_and_marked_areas(tmp_
     act(identifier, "template", template=dict(shape="circle", x=50, y=50, to_x=60, to_y=50, label="Difficult terrain"))
     act(identifier, "template", template=dict(shape="line", x=20, y=80, to_x=40, to_y=80, label="Fire"))
     act(identifier, "template", template=dict(shape="cone", x=20, y=20, to_x=30, to_y=20))
-    result = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "table_drawings": True, "table_notes": True}, {}, {})
     scene = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
     width, height = scene["width"], scene["height"]
     (stroke,) = scene["drawings"]
@@ -450,7 +450,8 @@ def test_a_foundry_scene_carries_the_tables_drawings_notes_and_marked_areas(tmp_
     picture = io.BytesIO()
     Image.new("RGB", (64, 32), "#806040").save(picture, "PNG")
     image_url = "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode()
-    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "image_data_url": image_url}, {}, {})
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "image_data_url": image_url,
+                              "table_drawings": True, "table_notes": True}, {}, {})
     archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
     content = jsonlib.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
     journals = {row["name"]: row for row in content["journals"]}

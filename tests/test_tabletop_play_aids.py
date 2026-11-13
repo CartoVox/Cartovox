@@ -237,14 +237,15 @@ def test_auras_elevation_and_facing_reach_the_players_and_foundry(library):
     assert not {'aura', 'elevation', 'facing'} & set(rat)
     tokens = table.foundry_pieces(identifier, 1000, 1000, 50, 5)['tokens']
     assert (tokens[0]['elevation'], tokens[0]['rotation']) == (30, 90)
-    assert tokens[0]['flags']['cartovox']['aura'] == {'radius': 10, 'color': '#ffcc00'}
+    assert tokens[0]['flags']['cartovox']['aura'] == {'radius': 10, 'color': '#ffcc00', 'distance': 10}
     assert (tokens[1]['elevation'], tokens[1]['rotation']) == (0, 0) and 'aura' not in tokens[1]['flags']['cartovox']
-    # The aura is the token's own light in Foundry, in the scene's grid units
-    # (a 5 ft square here, Foundry's square 5 units), dim only and tinted.
-    light = tokens[0]['light']
-    assert (light['dim'], light['bright'], light['color']) == (10, 0, '#ffcc00') and 'light' not in tokens[1]
-    metric = table.foundry_pieces(identifier, 1000, 1000, 50, 1.524)['tokens'][0]['light']
-    assert metric['dim'] == round(10 / 5 * 1.524, 2)
+    # The aura is not a light (a light would light the ground in a dark
+    # scene): its flags carry the radius in Foundry's units as well (a 5 ft
+    # square here, Foundry's square 5 units), for the module to draw a ring.
+    assert tokens[0]['flags']['cartovox']['aura']['distance'] == 10
+    assert 'light' not in tokens[0] and 'light' not in tokens[1]
+    metric = table.foundry_pieces(identifier, 1000, 1000, 50, 1.524)['tokens'][0]['flags']['cartovox']['aura']
+    assert metric['distance'] == round(10 / 5 * 1.524, 2)
     for bad in (dict(aura=-1), dict(aura_color='gold'), dict(facing=360), dict(elevation='high')):
         with pytest.raises(ValueError):
             act(identifier, 'token', token=dict(name='Bad', label='Bad', **bad))
@@ -305,3 +306,41 @@ def test_table_drawings_and_notes_reach_universal_vtt_and_atlas(library):
     with zipfile.ZipFile(io.BytesIO(decoded(export('atlas')['data_url']))) as archive:
         scene = json.loads(next(archive.read(name) for name in archive.namelist() if name.endswith('.atlasmap')))['state']
     assert not scene['objects']['drawings'] and not scene['objects']['pins']
+
+
+def test_the_foundry_module_carries_table_drawings_and_notes_only_when_asked(library):
+    import base64
+    import io
+    import zipfile
+    from PIL import Image
+    from studio_routes.actions import post_vtt_export
+    identifier = everything_revealed()
+    act(identifier, 'draw', drawing=dict(points=[[10, 50], [90, 50]], color='#ff0000', width=6))
+    act(identifier, 'pin', pin=dict(title='Trap', text='Pit under the rug', x=50, y=50))
+    act(identifier, 'token', token=dict(name='Brannoc', label='Brannoc', kind='party', visible=True, x=50, y=50,
+                                        aura=10, aura_color='#ffcc00'))
+    picture = io.BytesIO()
+    Image.new('RGB', (200, 200), '#808080').save(picture, 'PNG')
+    image = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
+
+    def scene(**boxes):
+        result = post_vtt_export(dict(format='foundry', scene_id=identifier, image_data_url=image, **boxes), {}, {})
+        assert result.status == 200, result.body
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body['data_url'].split(',', 1)[1]))) as archive:
+            module = archive.namelist()[0].split('/', 1)[0]
+            return (json.loads(archive.read(f'{module}/content.json'))['scenes'][0]['document'],
+                    archive.read(f'{module}/importer.js').decode(), archive.read(f'{module}/README.txt').decode())
+
+    def table_notes(document):
+        return [note for note in document['notes'] if note['key'].startswith('hotspot:table-note-')]
+
+    bare, importer, readme = scene()
+    assert not bare['drawings'] and not table_notes(bare)
+    # The tokens go whatever the boxes say; an aura is a ring the module draws, not a light.
+    [token] = bare['tokens']
+    assert 'light' not in token and token['flags']['cartovox']['aura']['distance'] > 0
+    assert "Hooks.on('refreshToken', drawAura)" in importer and 'lights nothing' in readme
+    drawings_only, _, _ = scene(table_drawings=True)
+    assert len(drawings_only['drawings']) == 1 and not table_notes(drawings_only)
+    both, _, _ = scene(table_drawings=True, table_notes=True)
+    assert len(both['drawings']) == 1 and [note['text'] for note in table_notes(both)] == ['Trap']

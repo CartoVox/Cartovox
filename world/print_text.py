@@ -13,7 +13,7 @@ from __future__ import annotations
 import io
 import os
 import re
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 #: Page sizes in inches, portrait.
 PAPERS = {"a4": (8.27, 11.69), "letter": (8.5, 11.0)}
@@ -157,31 +157,70 @@ def fitted(text: str, paper: str = "a4", pages: int = 1) -> List[List[Tuple[floa
     return laid
 
 
-def markdown_pdf(text: str, *, title: str = "", paper: str = "a4", fit_pages: Optional[int] = None) -> bytes:
+def picture_frame(size: Tuple[int, int], paper: str = "a4") -> Tuple[Tuple[float, float], Tuple[float, float, float, float]]:
+    """Where a picture prints on a page of its own: the page (portrait, or
+    turned landscape for a picture wider than tall) and the picture's box,
+    ``left, top, width, height`` in inches, as large as the margins allow
+    below a heading line, centred across."""
+    page_w, page_h = PAPERS[paper]
+    if size[0] > size[1]:
+        page_w, page_h = page_h, page_w
+    top = MARGIN_IN + STYLES["h1"][0] * LEADING / 72.0 * 1.6
+    room_w, room_h = page_w - 2 * MARGIN_IN, page_h - top - MARGIN_IN - 0.35
+    scale = min(room_w / size[0], room_h / size[1])
+    width, height = size[0] * scale, size[1] * scale
+    return (page_w, page_h), ((page_w - width) / 2, top, width, height)
+
+
+def markdown_pdf(text: str, *, title: str = "", paper: str = "a4", fit_pages: Optional[int] = None,
+                 pictures: Sequence[Tuple[bytes, str]] = ()) -> bytes:
     """The Markdown as a PDF of plain pages, numbered at the foot.
     ``fit_pages`` shrinks the type, a step at a time, to keep the text to
-    that many pages (``fitted``)."""
+    that many pages (``fitted``). ``pictures`` (PNG bytes and a heading)
+    come first, each on a page of its own turned to suit it
+    (``picture_frame``), at the resolution they were drawn."""
     import matplotlib
     matplotlib.use("Agg", force=False)
     import matplotlib.pyplot as plt
+    import numpy as np
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.font_manager import FontProperties
+    from PIL import Image
 
     pages = fitted(text, paper, fit_pages) if fit_pages else layout(text, paper)
     page_w, page_h = PAPERS[paper]
     faces = {bold: FontProperties(fname=_font_path(bold)) for bold in (False, True)}
+    total = len(pictures) + len(pages)
+
+    def foot(figure, number, height):
+        words = f"{title} · {number} / {total}" if title else f"{number} / {total}"
+        figure.text(0.5, MARGIN_IN * 0.6 / height, words, fontsize=7.5, ha="center", va="bottom",
+                    fontproperties=faces[False], color="#6b6256")
+
     stream = io.BytesIO()
     with matplotlib.rc_context({"pdf.fonttype": 42}):
         with PdfPages(stream, metadata={"Title": title or "CartoVox", "Creator": "CartoVox"}) as pdf:
-            for number, rows in enumerate(pages, 1):
+            for number, (data, heading) in enumerate(pictures, 1):
+                image = Image.open(io.BytesIO(data)).convert("RGB")
+                (width, height), (left, top, across, down) = picture_frame(image.size, paper)
+                figure = plt.figure(figsize=(width, height))
+                try:
+                    figure.text(MARGIN_IN / width, 1 - MARGIN_IN / height, heading, fontsize=STYLES["h1"][0],
+                                va="top", ha="left", fontproperties=faces[True], color="#1f1b16")
+                    axes = figure.add_axes((left / width, 1 - (top + down) / height, across / width, down / height))
+                    axes.imshow(np.asarray(image), interpolation="none")
+                    axes.set_axis_off()
+                    foot(figure, number, height)
+                    pdf.savefig(figure)
+                finally:
+                    plt.close(figure)
+            for number, rows in enumerate(pages, len(pictures) + 1):
                 figure = plt.figure(figsize=(page_w, page_h))
                 try:
                     for x, y, value, size, bold in rows:
                         figure.text(x / page_w, 1 - y / page_h, value, fontsize=size, va="top", ha="left",
                                     fontproperties=faces[bold], color="#1f1b16")
-                    foot = f"{title} · {number} / {len(pages)}" if title else f"{number} / {len(pages)}"
-                    figure.text(0.5, MARGIN_IN * 0.6 / page_h, foot, fontsize=7.5, ha="center", va="bottom",
-                                fontproperties=faces[False], color="#6b6256")
+                    foot(figure, number, page_h)
                     pdf.savefig(figure)
                 finally:
                     plt.close(figure)

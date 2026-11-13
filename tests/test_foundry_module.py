@@ -245,12 +245,26 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
               const added=rows.map(make);doc.notes.contents.push(...added);return added;};
             game.scenes.contents.push(doc);return doc;});}},
           RollTable:{createDocuments:async rows=>rows.map(row=>{const doc=make(row);game.tables.contents.push(doc);return doc;})}}};
-      const context={game,foundry,Hooks:{once:(name,callback)=>{assert.equal(name,'init');init=callback;}},
+      // A token's aura is a ring drawn on the token (a light would light a dark scene).
+      let refresh;const drawn=[];
+      class Graphics{constructor(){this.calls=[];this.destroyed=false;}clear(){this.calls=[];}
+        lineStyle(...a){this.calls.push(['line',...a]);}beginFill(...a){this.calls.push(['fill',...a]);}
+        drawCircle(...a){this.calls.push(['circle',...a]);}endFill(){}}
+      const context={game,foundry,PIXI:{Graphics},canvas:{dimensions:{distancePixels:10}},
+        Hooks:{once:(name,callback)=>{assert.equal(name,'init');init=callback;},
+               on:(name,callback)=>{assert.equal(name,'refreshToken');refresh=callback;}},
         fetch:async()=>({ok:true,json:async()=>structuredClone(data)}),
         ui:{notifications:{info:()=>{},error:()=>{}}},console,structuredClone,
         // A Foundry without V13's movement cost: that behaviour is left out.
         CONFIG:{RegionBehavior:{dataModels:{executeMacro:{}}}}};
       vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8'),context);init();
+      const token={w:50,h:50,document:{flags:{cartovox:{aura:{radius:10,color:'#ffcc00',distance:10}}}},
+        addChildAt(child,index){assert.equal(index,0);drawn.push(child);return child;}};
+      refresh(token);assert.equal(drawn.length,1);
+      assert.deepEqual(drawn[0].calls.find(call=>call[0]==='circle'),['circle',25,25,125]);
+      assert.deepEqual(drawn[0].calls.find(call=>call[0]==='fill').slice(0,2),['fill',0xffcc00]);
+      refresh(token);assert.equal(drawn.length,1);
+      token.document.flags={};refresh(token);assert.equal(drawn[0].visible,false);
       const api=game.modules.get(id).api;
       assert.equal(game.scenes.contents.length,0);assert.equal(menu.restricted,true);
       (async()=>{

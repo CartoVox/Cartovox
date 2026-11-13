@@ -114,3 +114,17 @@ since Delta V16.
   change: its finer detail is kept, so the update takes a moment rather than
   rebuilding every piece. An edit right beside the region still rebuilds it,
   because the region's ground really does change.
+
+## Campaigns and the tabletop
+
+- A dungeon scene now prints as a scene sheet: Scene sheet (PDF), beside the
+  room key's downloads, puts the battle map with its grid and room numbers on
+  a page of its own, turned to suit the map, then the room key after it. The
+  players' scene sheet leaves out the secret doors and the game master's
+  lines. The room key's own PDF was text only.
+- The Foundry module of a scene now follows the two Include table boxes: the
+  table's pen drawings and pinned notes go with it only when their box is
+  ticked, as they already did for Universal VTT and Atlas.
+- A token's aura arrives in Foundry as a faint ring of its colour round the
+  token, drawn by the scene's module, rather than as the token's light, which
+  lit the ground round the token in a dark scene.

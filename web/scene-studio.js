@@ -868,7 +868,8 @@ let renderStudioDomain;
       /* With no rooms there is nothing to number, draw or download: the
          buttons rest until the first room (fresh-eyes walk, Delta V16). */
       const empty = !value.rooms.length;
-      for (const id of ['scene-room-key-numbers', 'scene-room-key-reroll', 'scene-room-key-md', 'scene-room-key-pdf', 'scene-room-key-players']) {
+      for (const id of ['scene-room-key-numbers', 'scene-room-key-reroll', 'scene-room-key-md', 'scene-room-key-pdf', 'scene-room-key-players',
+        'scene-room-key-sheet', 'scene-room-key-players-sheet']) {
         node(id).disabled = empty;
       }
       if (empty) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
@@ -903,15 +904,25 @@ let renderStudioDomain;
       if (!Object.keys(entry).length) { roomKeyStatus('Nothing changed in room {number}.', {number: room.number}); return; }
       roomKeyCommand({action: 'save', room: room.id, entry});
     });
-    for (const [id, format, players] of [['scene-room-key-md', 'md', false], ['scene-room-key-pdf', 'pdf', false], ['scene-room-key-players', 'md', true]]) {
+    /* The scene sheet (format "sheet", world/room_key.py sheet) is the
+       battle map drawn on the server with its grid and room numbers, then
+       the key, as one PDF to print. */
+    for (const [id, format, players] of [['scene-room-key-md', 'md', false], ['scene-room-key-pdf', 'pdf', false], ['scene-room-key-players', 'md', true],
+      ['scene-room-key-sheet', 'sheet', false], ['scene-room-key-players-sheet', 'sheet', true]]) {
       node(id).addEventListener('click', async () => {
-        const identifier = state.activeWorldId;
+        const identifier = state.activeWorldId, sheet = format === 'sheet';
         try {
-          const response = await request(`/api/scenes/${identifier}/room-key/export?format=${format}&players=${players ? 1 : 0}`);
-          if (!response.ok) throw Error((await response.json()).error);
+          const response = await trackWork(async () => {
+            if (sheet && !await renderStudioDomain.flush()) throw Error(t('Save the scene to read its rooms.'));
+            const answer = await request(`/api/scenes/${identifier}/room-key/export?format=${format}&players=${players ? 1 : 0}`);
+            if (!answer.ok) throw Error((await answer.json()).error);
+            return answer;
+          }, {control: node(id), working: sheet ? t('Drawing…') : t('Preparing…')});
           const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
-          download(await response.blob(), `${title}${players ? '-players' : '-room-key'}.${format}`);
-          roomKeyStatus(players ? 'Players\' copy downloaded: each room\'s number, title and description, without the game-master lines.' : 'Room key downloaded.');
+          download(await response.blob(), `${title}${players ? '-players' : ''}${sheet ? '-scene-sheet' : players ? '' : '-room-key'}.${sheet ? 'pdf' : format}`);
+          if (sheet) roomKeyStatus(players ? 'Players\' scene sheet downloaded: the battle map without its secret doors, then each room\'s number, title and description.'
+            : 'Scene sheet downloaded: the battle map with its grid and room numbers on a page of its own, then the room key.');
+          else roomKeyStatus(players ? 'Players\' copy downloaded: each room\'s number, title and description, without the game-master lines.' : 'Room key downloaded.');
         } catch (e) { roomKeyStatus(e.message); }
       });
     }

@@ -686,7 +686,8 @@ def table_doors(identifier, appearance, document='composition', floor=None):
     return result
 
 
-def foundry_pieces(identifier, width, height, grid_px, distance, document='composition'):
+def foundry_pieces(identifier, width, height, grid_px, distance, document='composition',
+                   drawings=True, notes=True):
     """The table as Foundry VTT documents, in the scene's pixels.
 
     ``width`` and ``height`` are the Foundry scene's pixels, ``grid_px`` one
@@ -695,13 +696,17 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
     (``foundry_scene`` map notes; a note shown to the players carries
     ``shown`` so its journal opens to them) and ``regions`` for the areas
     the game master marked, difficult terrain where the mark says so.
+    ``drawings`` and ``notes`` false leave the pen strokes and the pinned
+    notes behind, as the export's two "Include table" boxes ask.
 
     A token kept for the game master goes in hidden; the party is friendly,
     other creatures hostile and markers neutral. Tokens carry no actor: the
     game master links them to their own system's actors in Foundry. A
-    token's aura becomes its own light (Foundry has no aura of its own): a
-    faint glow in the aura's colour out to its radius, beyond the token's
-    edge as on the table, with the aura kept in its flags too.
+    token's aura goes in its flags, its radius in Foundry's units too
+    (``distance``), and the scene module draws it as a faint ring of colour
+    round the token (assets/foundry/importer.js). It is not sent as the
+    token's light: Foundry has no aura of its own, and a light would light
+    the ground round the token in a dark scene.
     """
     try:
         view = read(identifier, document)
@@ -709,7 +714,7 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         # a scene never set up for play has no table to carry
         return dict(tokens=[], templates=[], drawings=[], notes=[], regions=[])
     state = view['state']
-    # An aura is in the scene's units; Foundry's light in the units one of
+    # An aura is in the scene's units; Foundry's distance in the units one of
     # its squares stands for.
     per_unit = distance / float(view['grid']['cell_size'])
     tokens = [{
@@ -722,9 +727,9 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         # Foundry's own elevation (in the scene's units) and rotation (degrees
         # clockwise from up, as the facing is).
         "elevation": row["elevation"] or 0, "rotation": row["facing"] or 0, "lockRotation": False,
-        **({"light": _aura_light(row["aura"] * per_unit, row["aura_color"])} if row["aura"] else {}),
         "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"], "group": row["group"],
-                               **({"aura": {"radius": row["aura"], "color": row["aura_color"]}} if row["aura"] else {})}},
+                               **({"aura": {"radius": row["aura"], "color": row["aura_color"],
+                                            "distance": round(row["aura"] * per_unit, 2)}} if row["aura"] else {})}},
     } for row in state['tokens']]
     templates = []
     for row in state['templates']:
@@ -746,9 +751,10 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
             item.update(t='rect', distance=round(side * math.sqrt(2) / grid_px * distance, 2),
                         direction=round(math.degrees(math.atan2(math.copysign(side, dy), math.copysign(side, dx))) % 360, 2))
         templates.append(item)
-    return dict(tokens=tokens, templates=templates, drawings=_foundry_drawings(state, width, height),
+    return dict(tokens=tokens, templates=templates,
+                drawings=_foundry_drawings(state, width, height) if drawings else [],
                 notes=[dict(id='table-note-' + row['id'], label=row['title'], x=row['x'], y=row['y'],
-                            text='', body=row['text'], shown=row['shown']) for row in state['pins']],
+                            text='', body=row['text'], shown=row['shown']) for row in state['pins']] if notes else [],
                 regions=_foundry_marked_regions(state, width, height, grid_px))
 
 
@@ -769,13 +775,6 @@ def uvtt_notes(identifier, map_size, document='composition', floor=None):
         dict(id=row['id'], title=row['title'], text=row['text'], shown=row['shown'],
              position=dict(x=round(row['x'] / 100 * columns, 4), y=round(row['y'] / 100 * rows, 4)))
         for row in pins])
-
-
-def _aura_light(radius, colour):
-    """A token's aura as the token's light in Foundry (V12 and V13 alike):
-    dim light only, tinted and faint, so it reads as a ring of colour."""
-    return {"dim": round(radius, 2), "bright": 0, "color": colour, "alpha": 0.3, "angle": 360,
-            "coloration": 1, "luminosity": 0.5, "attenuation": 0.5, "animation": {"type": None}}
 
 
 def _foundry_drawings(state, width, height):

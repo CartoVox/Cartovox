@@ -366,6 +366,78 @@ def pdf(identifier: str, players: bool = False) -> bytes:
     return markdown_pdf(text, title=text.splitlines()[0].lstrip('# '))
 
 
+#: How wide the scene sheet's battle map is drawn: about 200 dots an inch
+#: across a landscape A4 page's margins.
+SHEET_WIDTH = 2000
+
+
+def sheet_settings(settings: Mapping[str, Any], key: Mapping[str, Any], players: bool = False) -> Dict[str, Any]:
+    """The saved map's settings as the scene sheet draws them: its grid on
+    (a square one when the scene has none, since the sheet is played on),
+    each numbered room's number on the map so the picture and the key agree,
+    and in the players' copy no secret doors."""
+    from copy import deepcopy
+    from .cartography import DEFAULTS
+    from .map_scene import clean as clean_scene
+    drawn = deepcopy(dict(settings))
+    appearance = drawn['appearance'] = {**DEFAULTS, **(drawn.get('appearance') or {})}
+    appearance['scene'] = clean_scene(appearance['scene'])
+    if appearance['scene']['grid'] == 'none':
+        appearance['scene']['grid'] = 'square'
+    labels = [row for row in appearance.get('page_labels') or []
+              if not str(row.get('source') or '').startswith(CAPTION_SOURCE)]
+    # A little larger than on screen, to read on a printed page.
+    labels += [{'text': str(room['number']), 'role': 'caption', 'source': CAPTION_SOURCE + room['id'],
+                'x': room['centre'][0], 'y': room['centre'][1], 'size': 2.0, 'font': 'display'}
+               for room in key['rooms']]
+    appearance['page_labels'] = labels
+    if players:
+        appearance['objects'] = [{**item, 'visible': False} if item.get('kind') == 'door'
+                                 and item.get('door_state') == 'secret' else item
+                                 for item in appearance.get('objects') or []]
+    layers = drawn.get('layers')
+    if isinstance(layers, list):
+        drawn['layers'] = layers + [name for name in ('scene_grid', 'captions') if name not in layers]
+    # A saved map's order is the whole catalogue's, captions below the scene
+    # paper; the numbers go above the paper, the stamps and the grid.
+    order = drawn.get('layer_order')
+    if isinstance(order, list) and 'captions' in order:
+        order = [name for name in order if name != 'captions']
+        last = max((order.index(name) for name in ('scene', 'objects', 'scene_relief', 'lighting', 'scene_grid')
+                    if name in order), default=len(order) - 1)
+        drawn['layer_order'] = order[:last + 1] + ['captions'] + order[last + 1:]
+    return drawn
+
+
+def sheet(identifier: str, players: bool = False, paper: str = 'a4') -> bytes:
+    """The scene sheet: the battle map with its grid and room numbers on a
+    page of its own, turned to suit it, then the room key (the players'
+    copy without the game master's lines or the secret doors)."""
+    import os
+    import tempfile
+    from . import render_studio, scene_projects
+    from .map_documents import read_document
+    folder = scene_projects.resolve(identifier)
+    name = scene_projects.metadata(folder).get('name') or 'Dungeon'
+    key = read(identifier)
+    settings = sheet_settings(read_document(folder, 'composition')['settings'], key, players)
+    options = {field: settings.get(field) for field in ('base', 'layers', 'textures', 'appearance', 'layer_order', 'language')}
+    options['base'] = options['base'] or 'full'
+    options['textures'] = options['textures'] or {}
+    options['detail'] = float(settings.get('detail') or 0.0)
+    with tempfile.TemporaryDirectory(prefix='cartovox-scene-sheet-') as scratch:
+        target = os.path.join(scratch, 'sheet.png')
+        render_studio.preview(str(folder), target, width=SHEET_WIDTH, **options)
+        with open(target, 'rb') as handle:
+            picture = handle.read()
+    from .map_scene import scale_label
+    text = markdown(identifier, players)
+    title = text.splitlines()[0].lstrip('# ')
+    from .print_text import markdown_pdf
+    return markdown_pdf(text, title=title, paper=paper,
+                        pictures=[(picture, f"{name} ({scale_label(settings['appearance']['scene'])})")])
+
+
 def foundry_pins(identifier: str) -> List[Dict[str, Any]]:
     """One map note per room for the Foundry scene, its journal the room's
     entry (Foundry journals are the game master's alone, so the line stays)."""

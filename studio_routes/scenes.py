@@ -183,8 +183,12 @@ def dispatch_scene_route(
             from world import room_key
             if suffix == 'room-key/export' and method == 'GET':
                 players = (query.get('players') or ['0'])[0] == '1'
-                if (query.get('format') or ['md'])[0] == 'pdf':
+                chosen = (query.get('format') or ['md'])[0]
+                if chosen == 'pdf':
                     return BinaryResponse(room_key.pdf(identifier, players), content_type='application/pdf')
+                if chosen == 'sheet':
+                    # The scene sheet: the battle map with its grid, then the key.
+                    return BinaryResponse(room_key.sheet(identifier, players), content_type='application/pdf')
                 return BinaryResponse(room_key.markdown(identifier, players).encode(),
                                       content_type='text/markdown; charset=utf-8')
             if suffix == 'room-key' and method == 'GET': return JsonResponse(room_key.read(identifier))

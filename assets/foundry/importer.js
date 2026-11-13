@@ -189,6 +189,34 @@ async function importWorld() {
   try { return await importing; } finally { importing = null; }
 }
 
+/* A token's CartoVox aura (flags.cartovox.aura, world/tabletop.py
+   foundry_pieces): a faint ring of colour round the token, out to the aura's
+   radius beyond its edge as on the CartoVox table, drawn with the token and
+   moving with it. Foundry has no aura of its own, and a token light would
+   light the ground round the token in a dark scene; this lights nothing.
+   Every CartoVox module carries this script, so the hook goes on once. */
+function drawAura(token) {
+  const aura = token.document?.flags?.cartovox?.aura;
+  let ring = token.cartovoxAura;
+  if (!(aura?.distance > 0)) {
+    if (ring && !ring.destroyed) ring.visible = false;
+    return;
+  }
+  if (!ring || ring.destroyed) ring = token.cartovoxAura = token.addChildAt(new PIXI.Graphics(), 0);
+  const colour = /^#[0-9a-f]{6}$/i.test(aura.color || '') ? Number.parseInt(aura.color.slice(1), 16) : 0xffffff;
+  const radius = aura.distance * canvas.dimensions.distancePixels + Math.max(token.w, token.h) / 2;
+  ring.clear();
+  ring.lineStyle(3, colour, 0.7);
+  ring.beginFill(colour, 0.12);
+  ring.drawCircle(token.w / 2, token.h / 2, radius);
+  ring.endFill();
+  ring.visible = true;
+}
+if (!globalThis.cartovoxAuraHook) {
+  globalThis.cartovoxAuraHook = true;
+  Hooks.on('refreshToken', drawAura);
+}
+
 Hooks.once('init', () => {
   class ImportMenu extends foundry.applications.api.DialogV2 {
     constructor() {

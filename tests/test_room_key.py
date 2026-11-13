@@ -124,3 +124,40 @@ def test_the_scene_route_answers_the_key_and_its_downloads(dungeon):
     assert response.status == 200 and len(response.body["rooms"]) == 3
     download = dispatch_scene_route("GET", f"/api/scenes/{dungeon}/room-key/export", query={"players": ["1"]})
     assert download.content_type.startswith("text/markdown") and b"room key (players)" in download.body
+
+
+def test_the_scene_sheet_prints_the_battle_map_with_its_grid_then_the_key(dungeon):
+    from pypdf import PdfReader
+    from world import map_documents as docs, room_key, scene_projects as scenes
+    from world.print_text import picture_frame
+    folder = scenes.resolve(dungeon)
+    value = docs.read_document(folder, "composition")
+    value["settings"]["appearance"]["scene"]["grid"] = "none"
+    value["settings"]["appearance"]["objects"].append(
+        {**_stamp("hidden", "door", 6, 2), "door_state": "secret"})
+    docs.save_document(folder, value)
+    key = room_key.read(dungeon)
+    settings = docs.read_document(folder, "composition")["settings"]
+    drawn = room_key.sheet_settings(settings, key)
+    # A gridless scene is printed squared, numbered as the key is.
+    assert drawn["appearance"]["scene"]["grid"] == "square"
+    assert [row["text"] for row in drawn["appearance"]["page_labels"]] == ["1", "2", "3"]
+    # Above the scene paper and the grid, though a saved map lists captions under them.
+    order = drawn["layer_order"]
+    assert order.index("captions") > max(order.index("scene"), order.index("scene_grid"))
+    assert next(row for row in drawn["appearance"]["objects"] if row["id"] == "hidden")["visible"]
+    players = room_key.sheet_settings(settings, key, players=True)
+    assert not next(row for row in players["appearance"]["objects"] if row["id"] == "hidden")["visible"]
+    # A wide map turns its page landscape and fills it across.
+    (width, height), (left, top, across, down) = picture_frame((2000, 1000))
+    assert width > height and across == pytest.approx(width - 2 * left) and top + down < height
+    reader = PdfReader(io.BytesIO(room_key.sheet(dungeon)))
+    first, *rest = reader.pages
+    assert float(first.mediabox.width) > float(first.mediabox.height)
+    assert first.images and "Crypt of Ash" in first.extract_text() and "5 ft per cell" in first.extract_text()
+    assert rest and "1. Crypt" in rest[0].extract_text() and "GM:" in rest[0].extract_text()
+    gentle = PdfReader(io.BytesIO(room_key.sheet(dungeon, players=True)))
+    assert "GM:" not in "".join(page.extract_text() for page in gentle.pages)
+    from studio_routes.scenes import dispatch_scene_route
+    download = dispatch_scene_route("GET", f"/api/scenes/{dungeon}/room-key/export", query={"format": ["sheet"]})
+    assert download.content_type == "application/pdf" and download.body.startswith(b"%PDF")

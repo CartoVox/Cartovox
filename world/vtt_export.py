@@ -874,9 +874,10 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         "Foundry V13's difficult terrain (twice the movement on foot); other named areas are plain "
         "Regions. Areas you marked on the tabletop (difficult terrain, deep water, ice, webs) arrive as "
         "Regions too, under their mark. Notes you pinned on the tabletop open their own journals; the "
-        "ones you showed the players are open to them, the rest stay yours. A token's aura arrives as "
-        "the token's own light, a faint glow in the aura's colour out to its radius; turn the token's "
-        "light off in Foundry if it should not light the ground.\n")
+        "ones you showed the players are open to them, the rest stay yours. Pen drawings and pinned "
+        "notes from the tabletop come only when their Include table boxes were ticked. A token's aura "
+        "arrives as a faint ring in the aura's colour out to its radius, drawn by this module while it "
+        "is enabled; it is not a light, so it lights nothing in a dark scene.\n")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         files = {

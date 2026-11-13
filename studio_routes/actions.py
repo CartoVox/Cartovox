@@ -516,8 +516,8 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             name = str(body.get("name") or scene_projects.metadata(folder).get("name") or "scene")
             # The table's pen strokes and marked areas drawn into the picture
             # (Universal VTT has no drawings of its own), its pinned notes in
-            # a .notes.json beside the map; Atlas takes both natively. The
-            # Foundry scene always carries the table.
+            # a .notes.json beside the map; Atlas and Foundry take both
+            # natively. Each goes only when its box is ticked.
             table_drawings, table_notes = bool(body.get("table_drawings")), bool(body.get("table_notes"))
             from world import tabletop
             if kind == "atlas":
@@ -600,7 +600,8 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
                                          extent=extent, lights_m=lights, pins=pins,
                                          regions_m=scene_regions(appearance),
-                                         table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
+                                         table=lambda *size: tabletop.foundry_pieces(
+                                             folder.name, *size, drawings=table_drawings, notes=table_notes))
                 if image:
                     # The scene's picture goes with it, as its background,
                     # in a one-scene module the game master unzips into modules;
