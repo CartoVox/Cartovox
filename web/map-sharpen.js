@@ -109,6 +109,12 @@
   // A tile not drawn by then is given up, so one the server cannot finish
   // never holds the view's others back.
   const GIVE_UP_MS = 90000;
+  // A tile that failed is asked for again this long after, once more: a
+  // busy server or a dropped answer is no reason to leave the view coarse
+  // for the rest of the visit (Delta V16 tester on a disc world: "it almost
+  // puts the high res then defaults back to blurry ... it doesn't tell me").
+  const RETRY_MS = 4000;
+  const TRIES = 2;
   const AHEAD = 6;
   // How long a new tile takes to fade in (web/survey-sheet.css).
   const FADE_MS = 180;
@@ -320,8 +326,9 @@
     const pending = new Map();
     // Tiles waiting for a fetch, the view's first.
     let queue = [];
-    // Tiles that could not be drawn, by key: not asked for again.
-    const failed = new Set();
+    // Tiles that could not be drawn, by key: { count, at }. One is asked
+    // for again RETRY_MS later, up to TRIES in all (failedNow).
+    const failed = new Map();
     let enabled = true;
     let layer = null;
     let timer = null;
@@ -337,7 +344,7 @@
     let lastRest = '';
     // What the map shows and why, for the honesty line, the real-detail
     // card and the browser journeys.
-    const status = { state: 'off', reason: '', key: '', source: '', scale: 0 };
+    const status = { state: 'off', reason: '', key: '', source: '', scale: 0, lost: 0 };
     // `firstMs` and `detailMs`: from the map coming to rest to the first
     // tile and to every tile the view wants, for the last rest.
     const stats = { requests: 0, plates: 0, reused: 0, cancelled: 0, failed: 0, ahead: 0, firstMs: 0, detailMs: 0 };
@@ -399,6 +406,18 @@
       }
     }
 
+    /* Whether a tile is not to be asked for now: it failed and is waiting
+       for its next try, or has had all of them. */
+    function failedNow(key) {
+      const failure = failed.get(key);
+      return Boolean(failure && (failure.count >= TRIES || now() - failure.at < RETRY_MS));
+    }
+
+    /* Whether a tile has failed every try: the view goes without it. */
+    function gaveUp(key) {
+      return (failed.get(key)?.count || 0) >= TRIES;
+    }
+
     function clearCache() {
       for (const key of [...cache.keys()]) dropEntry(key);
       failed.clear();
@@ -434,16 +453,20 @@
     /* `state` is sharp (every tile the view wants is shown), loading (some
        are asked for; coarser ground may show meanwhile), unavailable (with
        the reason) or off. */
-    function setStatus(state, reason = '', entry = null) {
+    function setStatus(state, reason = '', entry = null, lost = 0) {
       const shown = state === 'off' || state === 'unavailable' ? null : entry;
-      const changed = status.state !== state || status.reason !== reason || status.key !== (shown?.key || '');
+      const changed = status.state !== state || status.reason !== reason || status.key !== (shown?.key || '')
+        || status.lost !== lost;
       Object.assign(status, { state, reason, key: shown?.key || '', source: shown?.source || '',
-        scale: shown?.scale || 0 });
+        scale: shown?.scale || 0, lost });
       // What is on screen, for the honesty line.
       host.appState().mapSharpened = shown
         ? { source: shown.source, scale: shown.scale, name: shown.name || '' } : null;
       // Finer tiles asked for: the line says they are coming.
       host.appState().mapSharpening = state === 'loading';
+      // Tiles of the view the server could not draw, after a second try:
+      // the line says so, rather than the view settling coarse in silence.
+      host.appState().mapSharpenLost = lost;
       if (layer) layer.dataset.state = state;
       if (changed) {
         win.updateMapResolutionBadge?.();
@@ -1216,9 +1239,13 @@
       // shown to the coarser ground or the saved sheet under it, and a zoom
       // about a step's edge flickered between sharp and blurry (Delta V16
       // tester). Two steps finer while the view's own tiles are coming; one
-      // once they are all held, and only within the plates' budget, so a
-      // long zoom out does not hold every plate it passed.
-      const keepTo = missing ? p.scale * 4 : cacheBytes <= CACHE_BYTES ? p.scale * 2 : p.scale;
+      // once they are all held, so a long zoom out does not hold every plate
+      // it passed. Not the plates' budget: a Retina view's plates and the
+      // ring fetched round it fill it, and over it the finer ground on
+      // screen was swapped for the coarser the moment that came in, a sharp
+      // view turning blurry at rest (Delta V16 tester). trim() never lets a
+      // plate on screen go, so the budget is over by those plates at most.
+      const keepTo = missing ? p.scale * 4 : p.scale * 2;
       for (const [key, item] of drawn) {
         const entry = item.entry;
         if (wanted.has(key) || !(entry.tileScale > p.scale) || entry.tileScale > keepTo) continue;
@@ -1259,7 +1286,7 @@
         const entry = held(p.base, tile);
         // A part counts once its own plate is shown, unless it cannot come.
         const own = entry && (!tile.part || entry.part
-          || failed.has(want(p.base, tile, p.pixels).key));
+          || gaveUp(want(p.base, tile, p.pixels).key));
         if (own && drawn.has(entry.key)) {
           ready += 1;
           middle ||= entry;
@@ -1276,15 +1303,18 @@
         return;
       }
       if (ready && restedAt && !stats.firstMs) stats.firstMs = Math.round(now() - restedAt);
-      // Every tile still missing could not be drawn and nothing is on its
-      // way: what is on screen is all this view will show.
-      const lost = tiles.filter(tile => failed.has(want(p.base, tile, p.pixels).key)).length;
+      // Every tile still missing could not be drawn after its tries and
+      // nothing is on its way: what is on screen is all this view will
+      // show, and the line says part of it could not be sharpened. A tile
+      // waiting for its second try is still coming.
+      const lost = tiles.filter(tile => gaveUp(want(p.base, tile, p.pixels).key)).length;
       const waiting = [...pending.values()].some(job => job.visible);
       if (lost && ready + lost === tiles.length && !waiting) {
-        if (ready) setStatus('sharp', '', middle); else setStatus('unavailable', 'failed');
+        if (shownAny) setStatus('sharp', 'failed', middle || shownAny, lost);
+        else setStatus('unavailable', 'failed', null, lost);
         return;
       }
-      setStatus('loading', '', shownAny || null);
+      setStatus('loading', '', shownAny || null, lost);
     }
 
     function cancel(key) {
@@ -1331,9 +1361,12 @@
         win.clearTimeout(clock);
         if (controller.signal.aborted && !gaveUp) return;
         if (pending.get(item.key)?.controller === controller) pending.delete(item.key);
-        failed.add(item.key);
+        const count = (failed.get(item.key)?.count || 0) + 1;
+        failed.set(item.key, { count, at: now() });
         stats.failed += 1;
         refresh();
+        // Asked for again once its wait is over, if the view still wants it.
+        if (count < TRIES) win.setTimeout(refresh, RETRY_MS + 20);
       });
     }
 
@@ -1370,7 +1403,7 @@
         const item = want(p.base, tile, p.pixels);
         const entry = held(p.base, tile);
         const enough = heldPixels(entry, tile) * PIXEL_SLACK >= p.pixels;
-        return enough || failed.has(item.key) ? null : { ...item, visible };
+        return enough || failedNow(item.key) ? null : { ...item, visible };
       };
       const placeOf = tile => `${tile.i},${tile.j},${tile.part || ''}`;
       const next = [...quickTiles(p, placeOf), ...tiles.map(tile => asked(tile, true)).filter(Boolean)];
@@ -1431,7 +1464,7 @@
         const parent = tilesFor(middle, p.quick.scale, p.size, { flat })[0];
         if (!parent || asked.has(placeOf(parent))) continue;
         const item = want(p.base, parent, p.quick.pixels);
-        if (held(p.base, parent) || failed.has(item.key)) continue;
+        if (held(p.base, parent) || failedNow(item.key)) continue;
         asked.set(placeOf(parent), { ...item, visible: true });
       }
       return [...asked.values()];

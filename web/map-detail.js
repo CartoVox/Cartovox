@@ -268,8 +268,12 @@
                 : 'One cell = {pixels} px, magnified', values)
               : t('Whole world drawn {width} px wide', { width: deviceNumber(drawn.width) });
           // A town plan on screen is designed, not simulated, and the line
-          // says so in place of the grid's size.
-          summary.textContent = state.mapTownPlansShown > 0
+          // says so in place of the grid's size. Tiles Sharpen as I zoom or
+          // Auto could not draw after their tries are said so in its place:
+          // the view stays as sharp as what came, not silently coarse.
+          summary.textContent = lostDetail()
+            ? `${scale} · ${lostDetail()}`
+            : state.mapTownPlansShown > 0
             ? `${scale} · ${t('town plans generated, not simulated')}`
             : `${scale} · `
               + t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height });
@@ -280,7 +284,10 @@
           const scale = state.mapSharpened?.source === 'style' ? t('Redrawn for your screen')
             : state.mapSharpened
               ? t('Sharpened {scale}×', { scale: state.mapSharpened.scale }) : t('Sharpening…');
-          summary.textContent = `${scale} · ${t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height })}`;
+          summary.textContent = `${scale} · ${lostDetail()
+            || t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height })}`;
+        } else if (view && lostDetail()) {
+          summary.textContent = `${t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height })} · ${lostDetail()}`;
         }
         explanation.textContent = resolution.honesty?.notice
           || t('This product does not claim detail below the saved simulation grid.');
@@ -300,6 +307,14 @@
         } else if (view && state.mapSharpened) {
           explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
         }
+      }
+
+      /* The clause for ground that could not be drawn: part of the view
+         Sharpen as I zoom (map-sharpen.js) or Auto's tiles (map-tiles.js)
+         asked the server for twice and did not get. */
+      function lostDetail() {
+        return state.mapSharpenLost > 0 || state.mapTilesLost
+          ? t('part of the view could not be sharpened') : '';
       }
 
       function unavailableCopy(view) {

@@ -1001,3 +1001,148 @@ def test_a_sheets_rivers_drawn_large_have_their_corners_cut():
     points, widths = _cut_corners([(0, 0), (10, 0), (10, 10)], [1.0, 2.0, 3.0])
     assert points[0] == (0.0, 0.0) and points[-1] == (10.0, 10.0)
     assert len(points) == len(widths) > 3 and (10.0, 0.0) not in points
+
+
+# A World map for map-sharpen.js's create(): a tiny DOM, a host on a 360 x
+# 180 world (one-degree cells) and a server whose answers the test steers.
+# `look(cellPixels)` sets how large a saved cell is on screen and settles the
+# map; `plates()` lists the plates on screen as [scale, row, column].
+_HARNESS = r"""
+const wait = ms => new Promise(done => setTimeout(done, ms));
+class Element {
+  constructor(tag) {
+    this.tag = tag; this.children = []; this.parentNode = null; this.attributes = {};
+    this.dataset = {}; this.style = {}; const names = new Set();
+    this.classList = { add: n => names.add(n), remove: n => names.delete(n), contains: n => names.has(n),
+      reset: text => { names.clear(); for (const n of String(text).split(/\s+/)) if (n) names.add(n); } };
+  }
+  get isConnected() { return Boolean(this.parentNode); }
+  set className(text) { this.setAttribute('class', text); }
+  setAttribute(name, value) { this.attributes[name] = String(value); if (name === 'class') this.classList.reset(value); }
+  getAttribute(name) { return this.attributes[name] ?? null; }
+  appendChild(child) { child.remove(); child.parentNode = this; this.children.push(child); return child; }
+  insertBefore(child, before) {
+    if (!before) return this.appendChild(child);
+    child.remove(); child.parentNode = this; this.children.splice(this.children.indexOf(before), 0, child); return child;
+  }
+  after(node) { const parent = this.parentNode; const next = parent.children[parent.children.indexOf(this) + 1]; parent.insertBefore(node, next || null); }
+  prepend(node) { this.insertBefore(node, this.children[0] || null); }
+  remove() { if (this.parentNode) { const list = this.parentNode.children; list.splice(list.indexOf(this), 1); this.parentNode = null; } }
+  querySelectorAll() { return []; }
+}
+const doc = { createElement: tag => new Element(tag), createElementNS: (_ns, tag) => new Element(tag),
+  getElementById: () => null, dispatchEvent: () => true };
+const stage = new Element('div'); const picture = new Element('img'); stage.appendChild(picture);
+const app = { mapCatalog: [{ id: 'relief', resolution: { tiles: { revision: 'r1' } } }], activeLayer: 'relief',
+  mapZoom: 1, mapPresentation: {} };
+let cellPixels = 0;
+const server = { requests: [], fail: () => false, width: 9000 };
+const win = {
+  devicePixelRatio: 1, localStorage: { getItem: () => null, setItem() {} },
+  setTimeout, clearTimeout, performance, AbortController, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+  URLSearchParams, CustomEvent: class { constructor(type) { this.type = type; } },
+  async fetch(url) {
+    server.requests.push(url);
+    await wait(5);
+    if (server.fail(url)) return { ok: false, status: 500 };
+    if (url.includes('kind=geography')) {
+      // Wide plates, so a few hold the plates' budget over.
+      return { ok: true, json: async () => ({ width: server.width, height: server.width, paths: [], source: 'downscale' }) };
+    }
+    return { ok: true, blob: async () => ({ size: 100 }) };
+  },
+};
+const host = {
+  appState: () => app, worldId: () => 'w', stage: () => stage, image: () => picture,
+  currentPlate: () => ({ left: 0, top: 0, width: 360 * cellPixels, height: 180 * cellPixels }),
+  plateRectOnScreen: () => ({ left: 0, top: 0, width: 360 * cellPixels, height: 180 * cellPixels }),
+  // The view: 40 by 24 screen-sized degrees about (10 E, 20 N) at 30 px a cell.
+  visibleBounds: () => ({ west: 10 - 600 / cellPixels, east: 10 + 600 / cellPixels,
+    north: 20 + 360 / cellPixels, south: 20 - 360 / cellPixels }),
+  cellPixels: () => cellPixels, simulationSize: () => ({ width: 360, height: 180 }),
+  viewportRect: () => ({ left: 0, top: 0, right: 1200, bottom: 720, width: 1200, height: 720 }),
+  flatMap: () => true, fits: () => true, hdBusy: () => false, syncRealDetail() {},
+};
+const instance = sharpen.create(doc, win, host);
+const layer = () => stage.children.find(child => child.classList.contains('map-sharpen-layer'));
+const plates = () => (layer()?.children || []).filter(node => !('leaving' in node.dataset))
+  .map(node => [Number(node.dataset.scale), Number(node.dataset.row), Number(node.dataset.column)]);
+async function look(pixels, ms = 6000) {
+  cellPixels = pixels;
+  app.mapZoom = pixels / 4;
+  instance.sync();
+  const start = Date.now();
+  await wait(400);
+  while (Date.now() - start < ms && !(instance.settled() && instance.status().state !== 'loading')) await wait(20);
+  await wait(300);
+}
+"""
+
+
+def _drive(script: str):
+    return _run(_HARNESS + "(async () => {\n" + script + "\n})().catch(error => { console.error(error); process.exit(1); });")
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_a_view_at_rest_never_trades_its_finer_ground_for_coarser():
+    """Delta V16 tester: "It almost puts the high res then defaults back to
+    blurry." Zoomed a little out from a sharpened view, the finer plates on
+    screen stayed until the view's own coarser ones came, then went at once
+    whenever the plates held were over their budget (a Retina view and its
+    ring fill it): a still view turned blurrier. They stay while in view."""
+    out = _drive("""
+      instance.init();
+      await look(24);                       // 8x: a fine cell 3 px
+      const fine = plates();
+      await look(12);                       // 4x wanted; 8x on screen
+      const after = plates();
+      process.stdout.write(JSON.stringify({ fine, after, stats: instance.stats(),
+        state: instance.status().state }));
+    """)
+    assert out["fine"] and {plate[0] for plate in out["fine"]} == {8}
+    assert out["stats"]["cachedBytes"] > 160 * 1024 * 1024, "the budget is over, as on the tester's Retina Mac"
+    # The 4x tiles came, and every 8x plate still in view is still there.
+    assert any(plate[0] == 4 for plate in out["after"])
+    kept = [plate for plate in out["fine"] if plate in out["after"]]
+    assert kept == out["fine"], (out["fine"], out["after"])
+    assert out["state"] == "sharp"
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_a_failed_tile_is_asked_for_again_and_the_line_hears_when_it_cannot_come():
+    """A tile the server could not draw was never asked for again, and the
+    status said the view was sharp: the busy indicator stopped and the view
+    stayed coarse with nothing said. It is asked for once more after a wait;
+    a tile that fails both tries is reported as lost (the resolution line
+    says part of the view could not be sharpened) and the ground already on
+    screen stays."""
+    out = _drive("""
+      instance.init();
+      server.width = 1024;
+      // The first 8x tile asked for (the view's middle) fails its first try.
+      const tries = new Map();
+      let middle = '';
+      // Every 16x tile fails, from the first fetched ahead.
+      server.fail = url => {
+        if (url.includes('kind=geography')) return false;
+        if (url.includes('scale=16')) return true;
+        if (!url.includes('scale=8')) return false;
+        middle ||= url;
+        if (url !== middle) return false;
+        tries.set('m', (tries.get('m') || 0) + 1);
+        return tries.get('m') === 1;
+      };
+      await look(24, 9000);
+      const once = { state: instance.status(), lost: app.mapSharpenLost, tries: tries.get('m') || 0,
+        failed: instance.stats().failed };
+      await look(48, 12000);
+      const never = { state: instance.status(), lost: app.mapSharpenLost, failed: instance.stats().failed,
+        plates: plates().length };
+      process.stdout.write(JSON.stringify({ once, never }));
+    """)
+    once, never = out["once"], out["never"]
+    assert once["failed"] >= 1 and once["tries"] >= 2, once
+    assert once["state"]["state"] == "sharp" and once["lost"] == 0, once
+    assert never["lost"] > 0 and never["state"]["reason"] == "failed", never
+    # The 8x ground stayed under the tiles that could not come.
+    assert never["plates"] > 0 and never["state"]["state"] == "sharp", never

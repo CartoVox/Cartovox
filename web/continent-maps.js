@@ -164,11 +164,12 @@
   /* The tile pictures a map holds (each a 512-pixel square, about a
      megabyte decoded) and fetches at once; a tile asked for and then off
      the view this long is let go, its fetch stopped; a tile that failed is
-     asked for again after this long. */
+     asked for again after this long, up to TILE_TRIES in all. */
   const TILES_HELD = 192;
   const TILES_AT_ONCE = 4;
   const TILE_LET_GO_MS = 250;
   const TILE_RETRY_MS = 4000;
+  const TILE_TRIES = 2;
   // The coasts' vectors held, tile by tile.
   const COASTS_HELD = 600;
   /* A tile that comes fades in over what stood in for it, over this long. */
@@ -2658,7 +2659,7 @@
        first. `shown` keeps each place's last picture, so a tile whose finer
        detail changed is drawn from the one it replaces until it comes. */
     function tileStore() {
-      return { entries: new Map(), loading: 0, frame: 0 };
+      return { entries: new Map(), loading: 0, frame: 0, failures: new Map() };
     }
 
     const clock = () => win.performance?.now?.() ?? Date.now();
@@ -2750,7 +2751,16 @@
         .catch(() => {
           if (entry.state !== 'loading') return;
           store.loading -= 1;
-          Object.assign(entry, { state: 'failed', seen: clock(), controller: null });
+          Object.assign(entry, { state: 'failed', seen: clock(), failedAt: clock(), controller: null });
+          // A tile in view that failed was asked for again only once the
+          // view had not drawn it for a while: at rest, never, and the
+          // coarser ground stood in for good with nothing said (Delta V16
+          // tester on a disc world). It is asked for again after its wait;
+          // after its last try the map's line says part of it is coarser.
+          const tries = (store.failures.get(entry.key) || 0) + 1;
+          store.failures.set(entry.key, tries);
+          if (tries < TILE_TRIES) win.setTimeout(() => { if (open === current) drawTiles(); }, TILE_RETRY_MS + 20);
+          else if (open === current) note(t('Part of this map could not be drawn at full detail'));
           if (open === current) drawTiles();
         });
     }
@@ -2775,13 +2785,20 @@
     function pumpTiles(current = open) {
       const store = current.tiles;
       const now = clock();
+      let retried = false;
       for (const entry of store.entries.values()) {
         const stale = entry.frame !== store.frame && now - entry.seen > TILE_LET_GO_MS;
-        if ((stale && (entry.state === 'loading' || entry.state === 'queued'))
-            || (entry.state === 'failed' && now - entry.seen > TILE_RETRY_MS)) {
+        // A failed tile in view is asked for again after its wait while it
+        // has tries left; one off the view is let go, and has them all again
+        // when the view comes back to it.
+        const failed = entry.state === 'failed' && now - entry.failedAt > TILE_RETRY_MS;
+        const retry = failed && (store.failures.get(entry.key) || 0) < TILE_TRIES;
+        if (failed && stale) store.failures.delete(entry.key);
+        if ((stale && (entry.state === 'loading' || entry.state === 'queued')) || retry || (failed && stale)) {
           if (entry.state === 'loading') store.loading -= 1;
           letGo(entry);
           store.entries.delete(entry.key);
+          retried ||= retry && !stale;
         }
       }
       if (store.loading < TILES_AT_ONCE && !tilesHeld) {
@@ -2816,6 +2833,8 @@
           coasts.delete(key);
         }
       }
+      // A tile let go for its next try is asked for by the next paint.
+      if (retried && current === open) drawTiles();
       // The places' last pictures and coasts, without those let go.
       if (current.shown.size > TILES_HELD + COASTS_HELD) {
         for (const [place, entry] of current.shown) {

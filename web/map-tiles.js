@@ -9,6 +9,11 @@
   const SVG = 'http://www.w3.org/2000/svg';
   // Holds two Retina fit views, including their decoded pixels.
   const CACHE_BYTES = 96 * 1024 * 1024;
+  // A batch that failed is asked for again after this long times the
+  // failures in a row, on the next move; after TRIES in a row the view gives
+  // up on this revision's tiles for the whole-map drawing.
+  const RETRY_MS = 3000;
+  const TRIES = 3;
 
   function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, maxLevel = 6 }) {
     if (!plate || !viewport || !(plate.width > 0 && plate.height > 0)) return null;
@@ -41,7 +46,8 @@
     const { document: doc, state, elements, mapGeometry: geometry, projection } = context;
     const cache = new Map();
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
-      abort = null, groupOffset = 0, disposed = false, failedRevision = '';
+      abort = null, groupOffset = 0, disposed = false, failedRevision = '',
+      failures = 0, retryAt = 0, failedKey = '';
     const node = id => doc.getElementById(id);
     /* A view's tiles that moved to a new revision since the catalogue was
        read (an edit here or in another window), by view: the server sends
@@ -78,6 +84,7 @@
       activeKey = '';
       layer?.remove(); layer = null; group = null;
       state.mapViewportDrawing = null;
+      state.mapTilesLost = false;
     }
 
     function dispose() {
@@ -283,6 +290,9 @@
         return `${cap.endpoint}?${next}`;
       });
       const key = JSON.stringify([urls, batch.tiles.map(t => t.left), rect.width, rect.height]);
+      // The batch that just failed, still in its wait: the tiles on screen
+      // stay, and it is asked for again once the wait is over.
+      if (key === failedKey && Date.now() < retryAt) return true;
       if (activeKey === key) {
         // Past the finest level a deeper zoom fetches nothing new, but the
         // cells are larger on screen and the honesty line says by how much.
@@ -327,6 +337,7 @@
           zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
           classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
+        failures = 0; failedKey = ''; state.mapTilesLost = false;
         context.setStatus(t('Visible map sharp')); context.hideStatusSoon();
         context.updateResolutionBadge(view);
         context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
@@ -340,10 +351,22 @@
           moved.set(view.id, { from: cap.revision, to: error.revision });
           return render(view);
         }
-        // A coherent original map is always underneath; never leave partial tiles.
-        clear();
-        failedRevision = `${view.id}:${revision}`;
-        context.setStatus(t('Could not sharpen this region; showing the saved map'), 'error');
+        // The tiles already on screen stay: they are whole, laid on the
+        // plate, and sharper than the saved map under them. Clearing them
+        // on one failed batch turned a sharp view blurry at rest, for good
+        // (Delta V16 tester: "it almost puts the high res then defaults back
+        // to blurry"). The batch is asked for again after a wait; after
+        // TRIES in a row this revision is given up for the whole-map
+        // drawing, and either way the resolution line says so.
+        failures += 1;
+        failedKey = key;
+        retryAt = Date.now() + RETRY_MS * failures;
+        if (failures >= TRIES) {
+          clear();
+          failedRevision = `${view.id}:${revision}`;
+          context.setStatus(t('Could not sharpen this region; showing the saved map'), 'error');
+        }
+        state.mapTilesLost = true;
         context.updateResolutionBadge(view);
       }
       return true;
