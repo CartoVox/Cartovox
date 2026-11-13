@@ -1298,6 +1298,9 @@ This note grows as the work lands.
 - The bar under pending Sculpt edits now has a key for the lines it draws on
   the map: orange rings ground the edits raise, blue rings ground they
   lower, and dashed lines are the paths of painted strokes.
+- The World tectonics panel opens shorter: How these plates were made folds
+  under its heading until you open it, so the panel no longer covers half a
+  laptop screen at the largest text.
 
 ## Render Studio
 
@@ -2254,6 +2257,14 @@ This note grows as the work lands.
 - After renaming or recolouring a nation (or any edit in another window),
   the sharp political and culture maps redraw at their new colours straight
   away instead of falling back to the soft map for a moment.
+- On a phone, the map grid's card stands at the left clear of the Planet
+  button, and its Lines options open as a sheet over the map's bottom bars,
+  so the tropics, polar circles and your own lines keep their names on the
+  map.
+- Measure keeps its Profile, Viewshed and Beacon chain buttons, the tower
+  height and Hide sight lines out of the way until there is a measurement or
+  a reading for them; on a phone they fold behind one Profile and view
+  button beside Done, so the map stays free to click.
 
 ## Writing, lore and history
 
@@ -3037,6 +3048,9 @@ This note grows as the work lands.
   be saved over yours. A question answered in another window meanwhile is
   never overwritten: your draft stays and the save tells you to look first.
   An answer box you are typing in stays open when the page redraws.
+- On a short phone screen, a rulebook book's Brew text box keeps room to
+  write: Write's word count, Lenses, Focus and zoom fold into one row that
+  scrolls sideways instead of three rows under it.
 
 ## Campaigns and the tabletop
 
@@ -4012,6 +4026,9 @@ This note grows as the work lands.
 - Use this version, which puts a world's kept previous version back after an
   update, no longer hangs on "Putting back…" while the world is open in the
   app.
+- When you come back to the Library on a laptop, its six ways to start
+  something new stand in one row, so your other worlds show on the first
+  screen without scrolling.
 
 ## Settings and the app
 
