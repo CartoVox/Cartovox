@@ -429,6 +429,10 @@ def _drawn_shapes(world_dir: str, cells: np.ndarray) -> list:
     # A crisp island's outline, and a ring's lagoon (world/crisp_coasts.py).
     from .crisp_coasts import crisp_islands, world_edges
     for edge in (world_edges(world_dir)[0] if crisp_islands(operations) else ()):
+        if edge.get("plane"):
+            # Drawn on a disc: straight on the disc's plane, not on this
+            # map of its hidden globe, which leaves the coast to the cells.
+            continue
         inside = polygon_mask(grid, [tuple(point) for point in edge["corners"]])
         if inside.any():
             land = edge["land"]

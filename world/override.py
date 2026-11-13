@@ -32,8 +32,9 @@ from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
 from .range_brush import range_delta, validate_range_path
 from .sculpt_stroke import PortableNoise, apply_stroke
 from .built_islands import ground_stroke as built_ground_stroke
-from .crisp_coasts import (apply as apply_outlined_island, is_outlined as is_outlined_island,
-                           overwrite_dome, overwrite_group, overwrites as island_overwrites)
+from .crisp_coasts import (apply as apply_outlined_island, disc_offsets_km,
+                           is_outlined as is_outlined_island, overwrite_dome, overwrite_group,
+                           overwrites as island_overwrites, plane_of as island_plane)
 from .flat_land import level_height, level_land
 from .hydrology import Hydrology
 from .tides import Tides
@@ -554,12 +555,18 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         tz = math.sin(math.radians(lat))
         target_v = np.array([tx, ty, tz])
 
-        if aspect > 1.0 or irregularity > 0.0:
+        # An island drawn on a disc's own map is round on the disc
+        # (world/crisp_coasts.py), not on its hidden globe.
+        on_disc = mode == "island" and island_plane(nudge) is not None
+        if on_disc or aspect > 1.0 or irregularity > 0.0:
             # Offsets on the ground around the click let one click describe
             # an elongated ridge or river course with a repeatable bearing,
             # the same shape at a pole as at the equator.
-            east, north = ground_offsets_km(
-                grid, math.radians(lat), math.radians(lon))
+            if on_disc:
+                east, north = disc_offsets_km(grid, lat, lon)
+            else:
+                east, north = ground_offsets_km(
+                    grid, math.radians(lat), math.radians(lon))
             along = north * math.cos(bearing) + east * math.sin(bearing)
             across = -north * math.sin(bearing) + east * math.cos(bearing)
             shaped_along = along / aspect

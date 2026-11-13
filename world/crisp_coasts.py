@@ -31,6 +31,14 @@ centres, rounding a square's corners. A crisp island (``crisp: true`` on a
   the exports, with no generated detail or coast form inside
   :data:`EDGE_BAND_CELLS` world cells of it.
 
+- **On a disc.** ``plane: "disc"`` is an island drawn on a disc world's own
+  map (world/disc_worlds.py). Its corners are still its hidden globe's
+  latitudes and longitudes, but the disc is the globe's cap laid flat on the
+  equal-area plane centred on the pole, so its edges are straight on that
+  plane (:func:`disc_xy`), and a round island or a ring is round there, its
+  size in km on the disc: a rectangle dragged on the disc is that rectangle,
+  not a slice of a ring, and an outline round the hub holds the hub.
+
 - **Overwrite.** ``overwrite: true`` replaces the ground instead of
   building on it (:func:`apply`, :func:`overwrite_dome`): inside the outline
   the ground is the island's own heights, higher ground included, and
@@ -59,6 +67,10 @@ from .edit_schema import enabled_operations
 
 MODE = "island"
 SHAPES = ("round", "ring", "polygon")
+#: The plane an outline is drawn on, when it is not the globe's own
+#: latitude and longitude: a disc world's map.
+DISC = "disc"
+PLANES = (DISC,)
 #: Corners of a round outline: a 96-gon departs from its circle by 0.05% of
 #: the radius, under a pixel on any map that shows the whole island.
 ROUND_CORNERS = 96
@@ -106,6 +118,90 @@ def shape_of(operation: Mapping[str, Any]) -> str:
     if shape not in SHAPES:
         raise ValueError(f"An island's shape is one of {', '.join(SHAPES)}")
     return shape
+
+
+def plane_of(operation: Mapping[str, Any]) -> Optional[str]:
+    """``"disc"`` for an island drawn on a disc's own plane, else None."""
+    plane = operation.get("plane")
+    if plane is None:
+        return None
+    if plane not in PLANES:
+        raise ValueError("An island's plane is the disc's, or none")
+    return str(plane)
+
+
+def disc_xy(lat, lon, radius_km: float = 1.0) -> Tuple[np.ndarray, np.ndarray]:
+    """Places on a disc's plane: km right of the hub and toward the top of
+    the map, the equal-area plane centred on the hidden globe's north pole
+    (world/disc_worlds.plane_km's, without its frame)."""
+    colat = np.radians(90.0 - np.asarray(lat, dtype=np.float64))
+    rho = 2.0 * float(radius_km) * np.sin(colat / 2.0)
+    lam = np.radians(np.asarray(lon, dtype=np.float64))
+    return rho * np.sin(lam), -rho * np.cos(lam)
+
+
+def disc_latlon(x, y, radius_km: float) -> np.ndarray:
+    """The inverse of :func:`disc_xy`: (n, 2) latitude and longitude, degrees."""
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    share = np.clip(np.hypot(x, y) / (2.0 * float(radius_km)), 0.0, 1.0)
+    lat = 90.0 - np.degrees(2.0 * np.arcsin(share))
+    lon = np.degrees(np.arctan2(x, -y))
+    return np.column_stack((lat, lon))
+
+
+def _disc_lat(rho_km: float, radius_km: float) -> float:
+    """The latitude a plane distance from the hub lies at."""
+    share = min(max(float(rho_km) / (2.0 * float(radius_km)), 0.0), 1.0)
+    return 90.0 - math.degrees(2.0 * math.asin(share))
+
+
+def _disc_band(vx: np.ndarray, vy: np.ndarray, radius_km: float, pad_km: float = 0.0
+               ) -> Tuple[float, float]:
+    """The latitudes between which an outline on the disc (``vx``, ``vy``
+    km), grown by ``pad_km``, can hold a place: from its furthest corner from
+    the hub to its nearest point to it (the hub itself when it holds it)."""
+    origin = np.zeros(1)
+    reach = float(np.hypot(vx, vy).max()) + pad_km
+    if _inside(origin, origin, vx, vy)[0]:
+        nearest = 0.0
+    else:
+        nearest = max(0.0, float(_edge_distance(origin, origin, vx, vy)[0]) - pad_km)
+    # A hair either way, so a place on the band's edge is not lost to rounding.
+    return _disc_lat(reach, radius_km) - 1e-9, _disc_lat(nearest, radius_km) + 1e-9
+
+
+def _disc_mask(grid, corners) -> np.ndarray:
+    """The cells whose centres an outline on the disc holds (even-odd)."""
+    corners = np.asarray(corners, dtype=np.float64)
+    vx, vy = disc_xy(corners[:, 0], corners[:, 1])
+    low, high = _disc_band(vx, vy, 1.0)
+    lat_deg = np.asarray(grid.lat_deg, dtype=np.float64)
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    rows = np.nonzero((lat_deg >= low) & (lat_deg <= high))[0]
+    if rows.size:
+        x, y = disc_xy(lat_deg[rows][:, None], np.asarray(grid.lon_deg, dtype=np.float64)[None, :])
+        mask[rows] = _inside(x, y, vx, vy)
+    return mask
+
+
+def shape_mask(grid, corners, plane: Optional[str] = None) -> np.ndarray:
+    """The cells whose centres an outline holds: its edges straight in
+    latitude and longitude (world.terrain_protection.polygon_mask), or on a
+    disc's plane."""
+    if plane == DISC:
+        return _disc_mask(grid, corners)
+    from .terrain_protection import polygon_mask
+    return polygon_mask(grid, [tuple(point) for point in corners])
+
+
+def disc_offsets_km(grid, lat: float, lon: float) -> Tuple[np.ndarray, np.ndarray]:
+    """Every cell's (right, up) offset in km on a disc's plane from a place
+    (degrees): a round dome's distances on the disc (world/override.py)."""
+    x, y = disc_xy(np.asarray(grid.lat_deg, dtype=np.float64)[:, None],
+                   np.asarray(grid.lon_deg, dtype=np.float64)[None, :], grid.radius_km)
+    cx, cy = disc_xy(lat, lon, grid.radius_km)
+    return x - float(cx), y - float(cy)
 
 
 def is_crisp(operation: Any) -> bool:
@@ -193,13 +289,38 @@ def validate(operation: Mapping[str, Any]) -> Dict[str, Any]:
     if operation.get("crisp") not in (None, True, False):
         raise ValueError("An island's crisp edge is true or false")
     shape = shape_of(operation)
+    plane = plane_of(operation)
     out: Dict[str, Any] = {"shape": shape, "crisp": operation.get("crisp") is True}
+    if plane is not None:
+        out["plane"] = plane
     if shape == "ring":
         out["inner_share"] = inner_share(operation)
     if shape == "polygon":
-        from .terrain_protection import protection_polygon
-        out["corners"] = protection_polygon(operation, what="A drawn island")
+        if plane == DISC:
+            out["corners"] = _disc_corners(operation)
+        else:
+            from .terrain_protection import protection_polygon
+            out["corners"] = protection_polygon(operation, what="A drawn island")
     return out
+
+
+def _disc_corners(operation: Mapping[str, Any]) -> List[Tuple[float, float]]:
+    """A disc outline's corners as (lat, lon): on the disc's plane an outline
+    may go round the hub, so its longitudes are taken as they are."""
+    from .terrain_protection import MAX_POLYGON_VERTICES
+    points = operation.get("polygon")
+    if not isinstance(points, list) or not 3 <= len(points) <= MAX_POLYGON_VERTICES:
+        raise ValueError(f"A drawn island needs 3 to {MAX_POLYGON_VERTICES} corners")
+    corners = []
+    for point in points:
+        try:
+            lat, lon = float(point["lat"]), float(point["lon"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Each corner needs a latitude and longitude") from exc
+        if not (math.isfinite(lat) and -90 <= lat <= 90 and math.isfinite(lon) and -180 <= lon <= 180):
+            raise ValueError("Corner latitude must be -90 to 90 and longitude -180 to 180")
+        corners.append((lat, lon))
+    return corners
 
 
 def _irregular_factor(angle: np.ndarray, amount: float, seed: int) -> np.ndarray:
@@ -268,6 +389,15 @@ def loops(operation: Mapping[str, Any], radius_km: float
         return [(np.asarray(params["corners"], dtype=float), True)]
     lat = float(operation.get("lat", 0.0))
     lon = float(operation.get("lon", 0.0))
+    if params.get("plane") == DISC:
+        # Round on the disc: its corners the radius from its middle there.
+        cx, cy = disc_xy(lat, lon, radius_km)
+        east, north = _round_offsets(operation)
+        out = [(disc_latlon(cx + east, cy + north, radius_km), True)]
+        if params["shape"] == "ring":
+            east, north = _round_offsets(operation, params["inner_share"])
+            out.append((disc_latlon(cx + east, cy + north, radius_km), False))
+        return out
     out = [(_unwrapped(_destination(lat, lon, *_round_offsets(operation), radius_km)), True)]
     if params["shape"] == "ring":
         inner = _round_offsets(operation, params["inner_share"])
@@ -277,10 +407,10 @@ def loops(operation: Mapping[str, Any], radius_km: float
 
 def island_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
     """The cells whose centres the outline holds (outside a ring's lagoon)."""
-    from .terrain_protection import polygon_mask
+    plane = plane_of(operation)
     mask = np.zeros((grid.h, grid.w), dtype=bool)
     for corners, land in loops(operation, grid.radius_km):
-        cells = polygon_mask(grid, [tuple(point) for point in corners])
+        cells = shape_mask(grid, corners, plane)
         mask = (mask | cells) if land else (mask & ~cells)
     return mask
 
@@ -315,6 +445,16 @@ def _centre(corners: np.ndarray) -> Tuple[float, float]:
     lat = (float(corners[:, 0].min()) + float(corners[:, 0].max())) / 2.0
     lon = (float(corners[:, 1].min()) + float(corners[:, 1].max())) / 2.0
     return lat, lon
+
+
+def _projector(corners: np.ndarray, plane: Optional[str], radius_km: float):
+    """The plane a shape's distances are measured on, as a function of
+    latitude and longitude: the disc's own (:func:`disc_xy`), or one laid at
+    the shape's centre (:func:`_plane`)."""
+    if plane == DISC:
+        return lambda lat, lon: disc_xy(lat, lon, radius_km)
+    centre_lat, centre_lon = _centre(corners)
+    return lambda lat, lon: _plane(lat, lon, centre_lat, centre_lon, radius_km)
 
 
 def _edge_distance(x: np.ndarray, y: np.ndarray, vx: np.ndarray, vy: np.ndarray) -> np.ndarray:
@@ -352,19 +492,19 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
     Answers the cells the outline holds."""
     summit = max(SUMMIT_MIN_M, abs(float(operation.get("delta_m", 1500.0))))
     shapes = loops(operation, grid.radius_km)
+    plane = plane_of(operation)
     inside = island_mask(grid, operation)
     replace = overwrites(operation)
-    centre_lat, centre_lon = _centre(shapes[0][0])
+    project = _projector(shapes[0][0], plane, grid.radius_km)
     if replace:
         # Read before the island is raised: the margin lies outside it.
-        _clear_margin(grid, out, operation, shapes[0][0], centre_lat, centre_lon, keep)
+        _clear_margin(grid, out, operation, shapes[0][0], project, plane, keep)
     if inside.any():
         rows, cols = np.nonzero(inside)
-        x, y = _plane(grid.lat_deg[rows], grid.lon_deg[cols], centre_lat, centre_lon,
-                      grid.radius_km)
+        x, y = project(grid.lat_deg[rows], grid.lon_deg[cols])
         distance = np.full(rows.shape, np.inf)
         for corners, _land in shapes:
-            vx, vy = _plane(corners[:, 0], corners[:, 1], centre_lat, centre_lon, grid.radius_km)
+            vx, vy = project(corners[:, 0], corners[:, 1])
             distance = np.minimum(distance, _edge_distance(x, y, vx, vy))
         share = np.clip(distance / max(float(distance.max()), 1e-6), 0.0, 1.0)
         height = SHORE_M + (summit - SHORE_M) * (1.0 - (1.0 - share) ** 2)
@@ -372,8 +512,7 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
     shelf = _grown(inside) & ~inside
     if shapes[1:]:
         # The lagoon's floor, within a cell of its shore, too.
-        from .terrain_protection import polygon_mask
-        lagoon = polygon_mask(grid, [tuple(point) for point in shapes[1][0]])
+        lagoon = shape_mask(grid, shapes[1][0], plane)
         if replace:
             # A lagoon drawn over old land is a lagoon: water on the shelf.
             out[lagoon] = np.minimum(out[lagoon], SHELF_M)
@@ -383,30 +522,32 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
 
 
 def _clear_margin(grid, out: np.ndarray, operation: Mapping[str, Any], corners: np.ndarray,
-                  centre_lat: float, centre_lon: float, keep: Optional[np.ndarray]) -> None:
+                  project, plane: Optional[str], keep: Optional[np.ndarray]) -> None:
     """An overwriting island's margin, in place: old ground outside the
     outline and within :func:`overwrite_margin_km` of it that stands above
     the sea round the island comes down to it -- the shelf, or a shallower
     sea's floor -- fading back into the old ground over the margin's outer
-    part. Deeper sea is left as it is: a trench there would ring the island."""
-    from .terrain_protection import polygon_mask
+    part. Deeper sea is left as it is: a trench there would ring the island.
+    ``project`` is the plane its distances are measured on (:func:`_projector`)."""
     radius = max(10.0, float(operation.get("radius_km", 200.0)))
     margin = overwrite_margin_km(grid, radius)
-    k = math.pi * float(grid.radius_km) / 180.0
-    reach_deg = margin / k
     lat_deg = np.asarray(grid.lat_deg, dtype=np.float64)
-    near = np.nonzero((lat_deg >= float(corners[:, 0].min()) - reach_deg)
-                      & (lat_deg <= float(corners[:, 0].max()) + reach_deg))[0]
+    vx, vy = project(corners[:, 0], corners[:, 1])
+    if plane == DISC:
+        low, high = _disc_band(vx, vy, grid.radius_km, margin)
+    else:
+        reach_deg = margin / (math.pi * float(grid.radius_km) / 180.0)
+        low = float(corners[:, 0].min()) - reach_deg
+        high = float(corners[:, 0].max()) + reach_deg
+    near = np.nonzero((lat_deg >= low) & (lat_deg <= high))[0]
     if not near.size:
         return
-    vx, vy = _plane(corners[:, 0], corners[:, 1], centre_lat, centre_lon, grid.radius_km)
     rows = np.repeat(near, grid.w)
     cols = np.tile(np.arange(grid.w), near.size)
-    x, y = _plane(lat_deg[rows], np.asarray(grid.lon_deg, dtype=np.float64)[cols],
-                  centre_lat, centre_lon, grid.radius_km)
+    x, y = project(lat_deg[rows], np.asarray(grid.lon_deg, dtype=np.float64)[cols])
     close = ((x > float(vx.min()) - margin) & (x < float(vx.max()) + margin)
              & (y > float(vy.min()) - margin) & (y < float(vy.max()) + margin))
-    outline = polygon_mask(grid, [tuple(point) for point in corners])
+    outline = shape_mask(grid, corners, plane)
     close &= ~outline[rows, cols]
     if keep is not None:
         close &= ~keep[rows, cols]
@@ -465,12 +606,17 @@ def hold(grid, operations: Sequence[Mapping[str, Any]], elevation: np.ndarray,
 def edge_shapes(operations: Iterable[Mapping[str, Any]], radius_km: float
                 ) -> List[Dict[str, Any]]:
     """Every crisp edge as drawn: ``corners`` (n, 2) latitude and longitude,
-    ``land`` (True when land is inside it). A ring gives its lagoon too."""
+    ``land`` (True when land is inside it), and ``plane`` when its edges are
+    straight on a disc's plane. A ring gives its lagoon too."""
     shapes = []
     for operation in crisp_islands(operations):
         try:
+            plane = plane_of(operation)
             for corners, land in loops(operation, radius_km):
-                shapes.append({"corners": corners, "land": land})
+                shape = {"corners": corners, "land": land}
+                if plane is not None:
+                    shape["plane"] = plane
+                shapes.append(shape)
         except (TypeError, ValueError):
             continue
     return shapes
@@ -496,18 +642,23 @@ def signed_distance_km(lat: np.ndarray, lon: np.ndarray, shape: Mapping[str, Any
     side, NaN further than ``band_km`` from it. ``lat`` and ``lon`` are
     arrays of one shape, degrees."""
     corners = np.asarray(shape["corners"], dtype=float)
-    centre_lat, centre_lon = _centre(corners)
+    plane = shape.get("plane")
+    project = _projector(corners, plane, radius_km)
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
     out = np.full(np.broadcast(lat, lon).shape, np.nan)
     lat, lon = np.broadcast_arrays(lat, lon)
-    k = math.pi * float(radius_km) / 180.0
-    pad = band_km / k
-    near = ((lat >= corners[:, 0].min() - pad) & (lat <= corners[:, 0].max() + pad))
+    vx, vy = project(corners[:, 0], corners[:, 1])
+    if plane == DISC:
+        low, high = _disc_band(vx, vy, radius_km, band_km)
+        near = (lat >= low) & (lat <= high)
+    else:
+        k = math.pi * float(radius_km) / 180.0
+        pad = band_km / k
+        near = ((lat >= corners[:, 0].min() - pad) & (lat <= corners[:, 0].max() + pad))
     if not near.any():
         return out
-    x, y = _plane(lat[near], lon[near], centre_lat, centre_lon, radius_km)
-    vx, vy = _plane(corners[:, 0], corners[:, 1], centre_lat, centre_lon, radius_km)
+    x, y = project(lat[near], lon[near])
     within = ((x >= vx.min() - band_km) & (x <= vx.max() + band_km)
               & (y >= vy.min() - band_km) & (y <= vy.max() + band_km))
     if not within.any():
@@ -554,14 +705,13 @@ def agreement(grid_lat: np.ndarray, grid_lon: np.ndarray, land: np.ndarray,
     raised land across the line, or cut into it, leaves the coast there to
     the cells."""
     from types import SimpleNamespace
-    from .terrain_protection import polygon_mask
     rows, columns = np.asarray(land).shape
     grid = SimpleNamespace(h=rows, w=columns, lat_deg=np.asarray(grid_lat, dtype=float),
                            lon_deg=np.asarray(grid_lon, dtype=float))
     agree = np.ones((rows, columns), dtype=bool)
     land = np.asarray(land, dtype=bool)
     for shape in shapes:
-        inside = polygon_mask(grid, [tuple(point) for point in shape["corners"]])
+        inside = shape_mask(grid, shape["corners"], shape.get("plane"))
         if not inside.any():
             continue
         side = inside if shape["land"] else ~inside
@@ -659,9 +809,12 @@ def task_edges(world_dir: str, land: np.ndarray) -> Optional[Dict[str, Any]]:
     out = []
     for shape in shapes:
         off = _grown(~agreement(lat, lon, land, [shape]))
-        out.append({"corners": np.asarray(shape["corners"], dtype=float).tolist(),
-                    "land": bool(shape["land"]),
-                    "off": np.flatnonzero(off).astype(int).tolist()})
+        row = {"corners": np.asarray(shape["corners"], dtype=float).tolist(),
+               "land": bool(shape["land"]),
+               "off": np.flatnonzero(off).astype(int).tolist()}
+        if shape.get("plane"):
+            row["plane"] = shape["plane"]
+        out.append(row)
     return {"shapes": out, "grid": [int(rows), int(columns)], "radius_km": radius_km}
 
 
@@ -683,7 +836,8 @@ def tile_edges(z: np.ndarray, land: np.ndarray, lat: np.ndarray, lon: np.ndarray
     world = (np.clip(np.floor((90.0 - lat) * rows / 180.0), 0, rows - 1).astype(np.int64) * columns
              + np.floor((lon + 180.0) * columns / 360.0).astype(np.int64) % columns)
     shapes = [{"corners": np.asarray(shape["corners"], dtype=float), "land": shape["land"],
-               "off": shape.get("off") or []} for shape in edges["shapes"]]
+               "off": shape.get("off") or [], "plane": shape.get("plane")}
+              for shape in edges["shapes"]]
     field = edge_field(lat, lon, shapes, radius_km, EDGE_BAND_CELLS * math.pi * radius_km / rows,
                        off=lambda shape: np.isin(world, shape["off"]) if shape["off"] else None)
     if field is None:

@@ -228,8 +228,56 @@
     return values.length === count ? values : new Float32Array(count);
   }
 
-  /* The record a drawn tool's points make, in the world's own shape. */
-  function drawnRecord(tool, points, settings) {
+  /* A place on a disc's map as km on its plane (the frame's own: right of
+     its hub and toward the top), and back. */
+  function discPlane(frame, place) {
+    return globalThis.AtlasLaea?.forward(place.lat, place.lon, frame.lat0, frame.lon0, frame.radius_km) || null;
+  }
+
+  function discPlace(frame, x, y) {
+    return globalThis.AtlasLaea?.inverse(x, y, frame.lat0, frame.lon0, frame.radius_km) || null;
+  }
+
+  /* A disc's island drawn on the disc itself (world/crisp_coasts.py
+     `plane: "disc"`): a rectangle's corners are the dragged box's on the
+     disc, a polygon's edges straight there, and the record's middle and
+     reach are measured there too. Null when the frame cannot place them. */
+  function discIslandRecord(shape, points, settings, frame, summit) {
+    const plane = points.map(p => discPlane(frame, p));
+    if (plane.some(p => !p)) return null;
+    let corners = plane;
+    if (shape === 'rectangle') {
+      const [a, b] = plane;
+      corners = [{ x: a.x, y: a.y }, { x: b.x, y: a.y }, { x: b.x, y: b.y }, { x: a.x, y: b.y }];
+    }
+    const places = corners.map(p => discPlace(frame, p.x, p.y));
+    if (places.some(p => !p)) return null;
+    const xs = corners.map(p => p.x);
+    const ys = corners.map(p => p.y);
+    const mx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const my = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const middle = discPlace(frame, mx, my);
+    if (!middle) return null;
+    const reach = Math.max(10, ...corners.map(p => Math.hypot(p.x - mx, p.y - my)));
+    // Degrees to a millionth (a tenth of a metre on any disc): a corner by
+    // the hub stays where it was drawn.
+    const rounded = value => Math.round(value * 1e6) / 1e6;
+    // The fields of the World map's drawn island (sculpt-preview.js
+    // drawnIslandRecord), measured on the disc.
+    return {
+      mode: 'island', shape: 'polygon',
+      polygon: places.map(p => ({ lat: rounded(p.lat), lon: rounded(p.lon) })),
+      lat: rounded(middle.lat), lon: rounded(middle.lon), radius_km: Math.round(reach * 10) / 10,
+      delta_m: summit,
+      ...(settings.crisp ? { crisp: true } : {}),
+      ...(settings.overwrite ? { overwrite: true } : {}),
+      label: 'island', plane: 'disc',
+    };
+  }
+
+  /* The record a drawn tool's points make, in the world's own shape. On a
+     disc (`disc`, its map's frame) an island is drawn on the disc's plane. */
+  function drawnRecord(tool, points, settings, disc = null) {
     const middle = points[Math.floor((points.length - 1) / 2)];
     const size = clamp(settings.size, MIN_RADIUS_KM, MAX_RADIUS_KM);
     if (tool === 'range') {
@@ -242,7 +290,10 @@
     if (tool === 'island') {
       const shape = ISLAND_SHAPES[settings.islandShape] ? settings.islandShape : 'round';
       const summit = Math.max(50, Math.abs(settings.height));
-      if (shape === 'rectangle' || shape === 'polygon') {
+      if ((shape === 'rectangle' || shape === 'polygon') && disc?.frame) {
+        const record = discIslandRecord(shape, points, settings, disc.frame, summit);
+        if (record) return { bucket: 'elevation_nudges', record };
+      } else if (shape === 'rectangle' || shape === 'polygon') {
         // Its corners: two opposite ones make a rectangle straight in
         // latitude and longitude, as the World map draws it.
         const [a, b] = points;
@@ -262,6 +313,8 @@
         ...(settings.crisp ? { crisp: true } : {}),
         // Overwrite (world/crisp_coasts.overwrites), as on the World map.
         ...(settings.overwrite ? { overwrite: true } : {}),
+        // Round on the disc, not on its hidden globe.
+        ...(disc?.frame ? { plane: 'disc' } : {}),
       } };
     }
     if (tool === 'built_island') {
@@ -1593,11 +1646,13 @@
       if (drawn === 'pin') {
         await savePin(points[0]);
       } else {
-        const { bucket, record } = drawnRecord(drawn, points, settings);
+        // A disc's island is drawn on the disc's own plane.
+        const disc = isDisc(current()) ? { frame: current().info.frame } : null;
+        const { bucket, record } = drawnRecord(drawn, points, settings, disc);
         pending.push({ bucket, record: prepare(bucket, record), points });
         const reflected = MIRRORED_DRAWINGS.includes(drawn) && mirrorPoints(points);
         if (reflected) {
-          const twin = drawnRecord(drawn, reflected, settings);
+          const twin = drawnRecord(drawn, reflected, settings, disc);
           pending.push({ bucket: twin.bucket, record: prepare(twin.bucket, twin.record),
             points: reflected, twin: true });
         }
