@@ -136,6 +136,10 @@ since Delta V16.
   the cell inspector and the first lore save after opening the world no longer
   place every deposit again; the map catalogue also opens the world's data
   once instead of once for each of its hundred maps.
+- The volcanoes, caves and coastal landforms are kept beside the world the
+  first time the lore map or the gazetteer reads them, so opening either again
+  in a later session no longer measures them again: most of a second sooner
+  on a large world. Rebuilding the world measures them afresh.
 
 ## Campaigns and the tabletop
 

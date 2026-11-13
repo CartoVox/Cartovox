@@ -320,6 +320,41 @@ def test_sites_are_cached_by_fingerprint(tmp_path, monkeypatch):
     assert not calls
 
 
+def test_the_gazetteer_and_lore_map_keep_the_sites_they_measure(tmp_path, monkeypatch):
+    """No build measures the geosites; the first lore map or gazetteer read does,
+    keeps them in the world's derived cache, and answers byte for byte as it did
+    before. A rebuild's new fields make the cache stale."""
+    import json
+    import os
+    from world.gazetteer import build_gazetteer_index
+    from world.lore_map import build_lore_overlay
+    world = _world(tmp_path)
+    cache = world / geosite_specs.CACHE_DIR / geosite_specs.CACHE_FILE
+    geosites._MEMORY.clear()
+    real = geosites.world_geosites
+    with monkeypatch.context() as patch:
+        patch.setattr(geosites, "world_geosites", lambda path, write_cache=True: real(path, write_cache=False))
+        before = json.dumps([build_gazetteer_index(str(world)), build_lore_overlay(str(world))], sort_keys=True)
+    assert not cache.exists()
+    geosites._MEMORY.clear()
+    first = json.dumps([build_gazetteer_index(str(world)), build_lore_overlay(str(world))], sort_keys=True)
+    assert cache.is_file() and first == before
+    # Another session reads them back from the folder, not by measuring.
+    geosites._MEMORY.clear()
+    calls = []
+    with monkeypatch.context() as patch:
+        patch.setattr(geosites, "build", lambda path: calls.append(path) or {})
+        again = json.dumps([build_gazetteer_index(str(world)), build_lore_overlay(str(world))], sort_keys=True)
+    assert again == before and not calls
+    # Rebuilt: the saved fields are new, so the sites are measured again.
+    data = world / "world_data.npz"
+    stat = data.stat()
+    os.utime(data, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10 ** 9))
+    geosites._MEMORY.clear()
+    stale = json.loads(cache.read_text())["fingerprint"]
+    assert geosites.world_geosites(str(world))["fingerprint"] != stale
+
+
 def _dispatch(root: Path, query=None):
     return dispatch_world_read_route(
         "/api/worlds/geo_world/geosites", query=query or {}, worlds_root=str(root))

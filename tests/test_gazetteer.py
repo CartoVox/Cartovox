@@ -37,9 +37,13 @@ def _write(path: Path, payload) -> None:
 
 
 def _hashes(root: Path) -> dict[str, str]:
+    """Every saved file but the derived caches (world/storage.py CACHE_DIRS), which a
+    read may fill: the gazetteer keeps the world's measured geosites there."""
+    from world.storage import classify_path
     return {
         path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in root.rglob("*") if path.is_file()
+        for path in root.rglob("*")
+        if path.is_file() and classify_path(path.relative_to(root).as_posix()) != "derived_cache"
     }
 
 

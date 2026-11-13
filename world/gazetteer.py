@@ -4956,9 +4956,10 @@ def _geosite_rows(world_dir: str) -> List[Tuple[str, Dict[str, Any]]]:
     kind; none for a world whose fields cannot be read."""
     try:
         from world.geosites import world_geosites
-        # Read-only: the gazetteer writes nothing into the world folder, so
-        # the sites are kept in memory here rather than cached on disk.
-        sites = world_geosites(world_dir, write_cache=False).get("sites") or []
+        # Measured once per saved world and kept in its derived cache
+        # (.geosites-cache, world/storage.py CACHE_DIRS), which a rebuild's new
+        # fields make stale; the gazetteer writes nothing else.
+        sites = world_geosites(world_dir).get("sites") or []
     except (OSError, ValueError, KeyError, TypeError):
         return []
     return [(_GEOSITE_KIND_OF[site["family"]], site) for site in sites

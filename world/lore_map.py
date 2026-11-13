@@ -808,7 +808,9 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     try:
         from world.geosite_specs import GAZETTEER_KIND
         from world.geosites import world_geosites
-        geosite_rows = world_geosites(world_dir, write_cache=False).get("sites") or []
+        # Measured once per saved world and kept in its derived cache, as
+        # the gazetteer reads them too.
+        geosite_rows = world_geosites(world_dir).get("sites") or []
     except (OSError, ValueError, KeyError, TypeError):
         geosite_rows = []
     overlay_category = {"volcano": "volcanoes", "cave": "caves", "coast": "coastal_landforms",
