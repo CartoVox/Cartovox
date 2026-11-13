@@ -30,6 +30,7 @@ from world.paths import DATA_DIR_ENV, data_root, logs_root, user_data_root
 LOGGER_NAME = "cartovox.desktop"
 LOG_FILENAME = "cartovox.log"
 SERVER_LOG_FILENAME = "cartovox-server.log"
+SERVER_FAULT_LOG_FILENAME = "cartovox-server-crash.log"
 LOCK_FILENAME = "cartovox.lock"
 DESKTOP_PORT = 47138
 # The window process never runs a simulation.  It spawns one worker process
@@ -349,8 +350,12 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
     directory = log_dir
     if directory is None and os.environ.get(WORKER_LOG_DIR_ENV):
         directory = Path(os.environ[WORKER_LOG_DIR_ENV])
-    configure_logging(directory, filename=SERVER_LOG_FILENAME)
+    server_log = configure_logging(directory, filename=SERVER_LOG_FILENAME)
     logger = logging.getLogger(LOGGER_NAME)
+    # A native fault in the worker (a compiled library, NumPy's BLAS) used to
+    # end it with nothing but an exit code.
+    from desktop.startup_watch import enable_fault_log
+    enable_fault_log(server_log.parent, SERVER_FAULT_LOG_FILENAME)
     logger.info("NumPy buffer cache is configured in each simulation/render worker")
     factory = server_factory or _default_server_factory
     server, actual_port = factory(int(port), host)

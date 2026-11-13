@@ -1,0 +1,17 @@
+CartoVox 1.0 — date to be set
+
+CartoVox 1.0 follows Delta V16, the last Delta release, which was shared
+with invited testers on 13 November 2026. Everything below is new or fixed
+since Delta V16.
+
+## Settings and the app
+
+- On Windows, a CartoVox that freezes or closes while it opens now leaves a
+  record of how far it got, and of any crash, in its logs folder, ready to
+  send on Discord. If the window did not finish opening last time, CartoVox
+  asks whether to open without the graphics processor, which gets the app
+  going on computers whose graphics driver takes the window down; the turning
+  globe is not drawn then. Start CartoVox with --safe-graphics to choose it
+  yourself, and with --normal-graphics to go back.
+- Create diagnostics, in Settings, now includes the local service's log and
+  any crash record, not just the window's log.

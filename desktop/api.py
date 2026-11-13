@@ -534,8 +534,8 @@ class DesktopApi:
             readme = (
                 "CartoVox diagnostics\n"
                 "========================\n\n"
-                "This bundle contains application/build information and up to two "
-                "redacted desktop log files. It does not include generated worlds, "
+                "This bundle contains application/build information and the "
+                "redacted desktop, server and crash logs. It does not include generated worlds, "
                 "maps, lore, briefs, shortlist notes, or environment variables. "
                 "Logs can still contain error text supplied by the operating system, "
                 "so you may inspect the text files before sharing the archive.\n"
@@ -548,9 +548,18 @@ class DesktopApi:
                     json.dumps(report, indent=2, sort_keys=True) + "\n",
                 )
                 archive.writestr("README.txt", readme)
+                logs = self._session.log_path.parent
                 for log_path in (
                     self._session.log_path,
                     self._session.log_path.with_name(self._session.log_path.name + ".1"),
+                    # The server worker's log and its stderr, the native fault
+                    # logs, and the trail of the last launch's steps
+                    # (desktop/startup_watch.py): what a crash report needs.
+                    logs / "cartovox-server.log",
+                    logs / "cartovox-server.stderr.log",
+                    logs / "cartovox-crash.log",
+                    logs / "cartovox-server-crash.log",
+                    logs / "startup-trail.json",
                 ):
                     if not log_path.is_file():
                         continue

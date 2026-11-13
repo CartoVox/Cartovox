@@ -39,11 +39,12 @@ from desktop.lifecycle import (
     LOGGER_NAME,
     WORKER_ENV,
     is_worker_process,
+    configure_logging,
     run_server_worker,
     worker_command,
 )
 from desktop.downloads import install as install_save_dialogs
-from desktop import app_menu, window_geometry
+from desktop import app_menu, startup_watch, window_geometry
 from desktop.shell import Handoff, project_paths
 from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
 from desktop.version import (
@@ -324,7 +325,8 @@ setTimeout(function () {{
 
 
 def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi",
-                         telemetry: Optional["DeltaTelemetry"] = None) -> bool:
+                         telemetry: Optional["DeltaTelemetry"] = None,
+                         trail: Optional[startup_watch.StartupTrail] = None) -> bool:
     """Start the local service while the splash shows, then open the app.
 
     Runs on its own thread. A failure turns the same window into the
@@ -338,10 +340,15 @@ def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi"
         if telemetry is not None:
             telemetry.startup(time.monotonic() - began, gated=False)
         api._startup_problem = None
+        if trail is not None:
+            # The next page to load is the app (_note_page_loaded).
+            trail.reach("service")
         window.load_url(session.window_url)
         return True
     except BaseException as exc:
         log.exception("Startup behind the splash failed")
+        if trail is not None:
+            trail.note(f"local service did not start: {exc}")
         if isinstance(exc, AlreadyRunningError):
             message, log_path = str(exc), None
         else:
@@ -351,7 +358,7 @@ def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi"
         def try_again():
             window.load_html(_splash_html())
             threading.Thread(target=_start_behind_splash,
-                             args=(window, session, api, telemetry),
+                             args=(window, session, api, telemetry, trail),
                              name="cartovox-startup", daemon=True).start()
 
         api._startup_problem = _StartupProblemApi(message, log_path, close=try_again)
@@ -884,6 +891,8 @@ class DeltaDesktopApi(DesktopApi):
         self._telemetry = telemetry
         # Set while the window shows the startup problem page (_start_behind_splash).
         self._startup_problem: Optional[_StartupProblemApi] = None
+        # The launch's steps (desktop/startup_watch.py), when main keeps them.
+        self._trail: Optional[startup_watch.StartupTrail] = None
 
     def startup_problem(self, action: str) -> dict:
         """The startup problem page's four buttons, while that page is shown."""
@@ -968,6 +977,9 @@ class DeltaDesktopApi(DesktopApi):
             self._session.start()
             if self._telemetry is not None:
                 self._telemetry.startup(time.monotonic() - began, gated=True)
+            if self._trail is not None:
+                # The unlock page goes to the app next (_note_page_loaded).
+                self._trail.reach("service")
             return {"ok": True, "url": self._session.window_url}
         except AlreadyRunningError as exc:
             return {"ok": False, "error": str(exc)}
@@ -985,6 +997,11 @@ class DeltaDesktopApi(DesktopApi):
             "usage_reporting": bool(self._telemetry and self._telemetry.running),
         }
         return info
+
+
+def _system_text() -> str:
+    import platform
+    return f"{platform.platform()} ({platform.machine() or 'unknown'})"
 
 
 def _show_error(message: str, log_path: Optional[Path] = None) -> int:
@@ -1286,15 +1303,43 @@ class DesktopShell:
             self.open_paths(chosen if isinstance(chosen, (list, tuple)) else [chosen])
 
 
-def _after_window_opens(shell: DesktopShell, api, telemetry, start_service: bool) -> None:
+def _after_window_opens(shell: DesktopShell, api, telemetry, start_service: bool,
+                        trail: Optional[startup_watch.StartupTrail] = None) -> None:
     """The GUI loop is running: build the menu bar, then (unless the unlock
     screen is up) start the local service behind the splash."""
+    if trail is not None:
+        trail.reach("gui")
     try:
         shell.start()
     except Exception:
         logging.getLogger(LOGGER_NAME).exception("The desktop shell did not start")
     if start_service:
-        _start_behind_splash(shell.window, shell.session, api, telemetry)
+        _start_behind_splash(shell.window, shell.session, api, telemetry, trail)
+
+
+def _note_page_loaded(window, trail: startup_watch.StartupTrail, watching: dict) -> None:
+    """Each page the window loads: the first one starts the WebView2 process
+    watch, and the one after the service answered is the app, opened.
+
+    Runs on a pywebview event thread. On Windows the window's address is a
+    plain attribute (None for the splash and other pages given as HTML);
+    elsewhere asking may wait for the UI thread, so the step decides.
+    """
+    log = logging.getLogger(LOGGER_NAME)
+    if not watching.get("started"):
+        watching["started"] = True
+        startup_watch.watch_webview2_processes(window, log, trail=trail)
+    if trail.last_step != "service":
+        return
+    if sys.platform == "win32":
+        try:
+            address = str(window.get_current_url() or "")
+        except Exception:  # noqa: BLE001 - then the step alone decides
+            address = "http://"
+        if not address.startswith("http://"):
+            return
+    trail.opened()
+    log.info("The app page has loaded")
 
 
 def _hand_over(session: DesktopSession, paths, *, wait: float = HANDOFF_WAIT_SECONDS) -> bool:
@@ -1416,6 +1461,29 @@ def main() -> int:
             return 0
         return _show_error(str(exc))
 
+    # This is the one window process for the data folder from here, so its
+    # log starts now rather than when the local service starts: a launch that
+    # froze or crashed before then used to leave nothing behind.
+    log_dir = session.app_data_dir / "logs"
+    log = logging.getLogger(LOGGER_NAME)
+    trail = None
+    try:
+        session.log_path = configure_logging(log_dir)
+        startup_watch.enable_fault_log(log_dir)
+        trail = startup_watch.StartupTrail(log_dir)
+        log.info("%s %s (%s) starting on %s, %s logical processors", APP_TITLE,
+                 RELEASE_NAME, APP_VERSION, _system_text(), os.cpu_count() or "?")
+        if os.environ.get(startup_watch.WEBVIEW2_ARGUMENTS_ENV):
+            log.info("%s is set: '%s'", startup_watch.WEBVIEW2_ARGUMENTS_ENV,
+                     os.environ[startup_watch.WEBVIEW2_ARGUMENTS_ENV])
+        if trail.previous_failed():
+            log.warning("%s", trail.describe_previous())
+        safe_graphics = startup_watch.choose_graphics(trail, session.app_data_dir, log)
+        trail.begin(safe_graphics=safe_graphics)
+        startup_watch.StartupWatchdog(trail, log).start()
+    except Exception:  # noqa: BLE001 - diagnostics never stop a launch
+        log.exception("Startup diagnostics could not start")
+
     service = DeltaService(service_url(), user_agent=f"CartoVox/{APP_VERSION}")
     access = DeltaAccessManager(session.app_data_dir, service=service)
     gated = delta_gate_required()
@@ -1444,12 +1512,15 @@ def main() -> int:
                 session.log_path,
             )
 
+        # pywebview logs to a console a windowed build does not have.
+        startup_watch.route_logger("pywebview", LOGGER_NAME)
         # CartoVox handles downloads itself through explicit API responses,
         # saved through dialogs that keep each file's extension.
         webview.settings["ALLOW_DOWNLOADS"] = True
         install_save_dialogs(webview, session.app_data_dir)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = DeltaDesktopApi(session, access, telemetry)
+        desktop_api._trail = trail
         # It opens as large and where it was last closed, within the screens
         # there are now (desktop/window_geometry.py). Linux is not asked: the
         # question would choose a GUI backend before Qt is chosen, and its
@@ -1478,6 +1549,10 @@ def main() -> int:
         else:
             window_options["html"] = _splash_html()
         window = webview.create_window(WINDOW_TITLE, **window_options)
+        if trail is not None:
+            trail.reach("window")
+            watching: dict = {}
+            window.events.loaded += lambda: _note_page_loaded(window, trail, watching)
         geometry_tracker = window_geometry.GeometryTracker(
             session.app_data_dir, geometry, zoom=saved_zoom)
         geometry_tracker.attach(window)
@@ -1490,6 +1565,8 @@ def main() -> int:
         desktop_api._set_title = lambda text: window.set_title(
             f"{text} — {WINDOW_TITLE}" if text else WINDOW_TITLE)
         def app_closed():
+            if trail is not None:
+                trail.closed()
             try:
                 geometry_tracker.save()
                 _close_tabletop_displays()
@@ -1506,7 +1583,7 @@ def main() -> int:
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(
             _after_window_opens,
-            (shell, desktop_api, telemetry, not activation_required),
+            (shell, desktop_api, telemetry, not activation_required, trail),
             # An installed build never opens the web inspector: it would
             # show the interface's code to anyone who pressed a key.
             debug=_debug_enabled() and not getattr(sys, "frozen", False),

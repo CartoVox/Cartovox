@@ -1,0 +1,426 @@
+"""Where a launch got to, kept where a tester can send it, and safe graphics.
+
+A Windows tester's CartoVox opened, froze and closed, and nothing on disk
+said where. The window process began its log only once the local service had
+started; pywebview's own messages (a WebView2 that failed to initialise among
+them) went to a console a windowed build does not have; a WebView2 browser or
+GPU process that died was never reported; and a native fault in the window
+process left no trace at all. This module keeps what support needs:
+
+* a fault log (``logs/cartovox-crash.log``) that Python's faulthandler writes
+  every thread's stack to when the process takes a fatal native fault;
+* a trail of the launch's steps (``logs/startup-trail.json``) that the next
+  launch reads back, so a launch that never opened is named as one;
+* a watchdog that writes every thread's stack to the log when a launch has
+  not finished opening after a minute and a half;
+* a line in the log for every WebView2 child process that fails, with its
+  kind, reason and exit code.
+
+On Windows the fault log can also hold an access violation that .NET turned
+into an exception and handled (faulthandler sees it first): the block that
+ended a run is the last one before the next "started" line.
+
+Safe graphics is the other half. WebView2 reads extra browser arguments from
+``WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`` and appends them to the ones
+pywebview passes, so setting it before the window starts takes the GPU out of
+the window: for computers whose graphics driver, or a GPU process that cannot
+start in its sandbox, takes the whole window down. It is on only when asked
+for (``--safe-graphics``, ``CARTOVOX_SAFE_GRAPHICS=1``) or after the author
+said yes to it when the previous launch never opened; ``--normal-graphics``
+turns it off again.
+"""
+
+from __future__ import annotations
+
+import faulthandler
+import json
+import logging
+import os
+import sys
+import threading
+import time
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Iterable, Mapping, MutableMapping, Optional
+
+from world import windows_safe
+
+
+TRAIL_FILENAME = "startup-trail.json"
+FAULT_LOG_FILENAME = "cartovox-crash.log"
+#: The fault log is rotated once it is this large, keeping one older file.
+FAULT_LOG_MAX_BYTES = 1024 * 1024
+#: The watchdog writes every thread's stack once a launch has taken this long.
+#: Generous: a first start after installing is checked file by file by the
+#: system, and the service alone may take its whole eight seconds.
+STARTUP_WATCH_SECONDS = 90.0
+
+SAFE_GRAPHICS_ENV = "CARTOVOX_SAFE_GRAPHICS"
+SAFE_GRAPHICS_FLAG = "--safe-graphics"
+NORMAL_GRAPHICS_FLAG = "--normal-graphics"
+GRAPHICS_FILENAME = "graphics.json"
+WEBVIEW2_ARGUMENTS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+#: No GPU in the window, and no sandbox round a GPU process that cannot start
+#: inside one (WebView2 on Windows 11 25H2 with two graphics adapters: its GPU
+#: process crashes in a loop until WebView2 gives up). The window only ever
+#: shows CartoVox's own pages from this computer.
+SAFE_GRAPHICS_ARGUMENTS = ("--disable-gpu", "--disable-gpu-sandbox")
+
+_TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off"}
+_FAULT_FILE = None
+
+
+def _now_text() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def enable_fault_log(log_dir: Path, filename: str = FAULT_LOG_FILENAME) -> Optional[Path]:
+    """Send a fatal native fault's stacks, every thread's, to a file in ``log_dir``.
+
+    Returns the file, or None when it could not be opened (the launch goes
+    on without it). Safe to call more than once.
+    """
+    global _FAULT_FILE
+    path = Path(log_dir) / filename
+    if _FAULT_FILE is not None and faulthandler.is_enabled():
+        return path
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and path.stat().st_size > FAULT_LOG_MAX_BYTES:
+            windows_safe.replace_file(path, path.with_name(path.name + ".1"))
+        handle = open(path, "a", encoding="utf-8")
+        handle.write(f"\n--- CartoVox process {os.getpid()} started {_now_text()} ---\n")
+        handle.flush()
+        faulthandler.enable(file=handle, all_threads=True)
+    except (OSError, RuntimeError, ValueError):
+        logging.getLogger(__name__).debug("No fault log", exc_info=True)
+        return None
+    _FAULT_FILE = handle
+    return path
+
+
+def route_logger(name: str, into: str, level: int = logging.INFO) -> None:
+    """Write logger ``name`` to the files logger ``into`` writes to.
+
+    pywebview logs to a console handler; a windowed build has no console, so
+    what it said (a WebView2 that failed to start, an exception in one of its
+    event handlers) was lost.
+    """
+    source = logging.getLogger(name)
+    for handler in logging.getLogger(into).handlers:
+        if isinstance(handler, logging.FileHandler) and handler not in source.handlers:
+            source.addHandler(handler)
+    if source.level == logging.NOTSET or source.level > level:
+        source.setLevel(level)
+
+
+def thread_stacks() -> str:
+    """Every Python thread's current stack, named, as text."""
+    names = {thread.ident: thread.name for thread in threading.enumerate()}
+    blocks = []
+    for ident, frame in sys._current_frames().items():
+        stack = "".join(traceback.format_stack(frame))
+        blocks.append(f"Thread {names.get(ident, '?')} ({ident}):\n{stack}")
+    return "\n".join(blocks)
+
+
+class StartupTrail:
+    """The steps one launch reached, in ``logs/startup-trail.json``.
+
+    Steps, in order: ``launched`` (this process holds the data folder),
+    ``window`` (the native window exists), ``gui`` (its event loop runs),
+    ``service`` (the local service answered and the app page was asked for).
+    ``opened`` is the app page having loaded; ``closed`` a window closed
+    before that. A record still ``opening`` at the next launch is a launch
+    that froze, crashed or was ended.
+    """
+
+    def __init__(self, log_dir: Path):
+        self.path = Path(log_dir) / TRAIL_FILENAME
+        self.previous = self._read()
+        self.finished = threading.Event()
+        self._record: dict = {}
+        self._began = time.monotonic()
+        self._lock = threading.Lock()
+
+    def _read(self) -> dict:
+        try:
+            record = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return record if isinstance(record, dict) else {}
+
+    def _write(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            windows_safe.atomic_write_text(self.path, json.dumps(self._record, indent=1))
+        except OSError:
+            logging.getLogger(__name__).debug("Startup trail not written", exc_info=True)
+
+    def previous_failed(self) -> bool:
+        """The last launch never opened and was not closed."""
+        return self.previous.get("outcome") == "opening"
+
+    def previous_reached(self, step: str) -> bool:
+        return any(entry[0] == step for entry in self.previous.get("steps") or ()
+                   if isinstance(entry, (list, tuple)) and entry)
+
+    def describe_previous(self) -> str:
+        steps = [entry for entry in self.previous.get("steps") or ()
+                 if isinstance(entry, (list, tuple)) and len(entry) >= 2]
+        last = steps[-1] if steps else ["launched", 0]
+        problems = "; ".join(str(item) for item in self.previous.get("problems") or ())
+        text = (f"The previous launch (process {self.previous.get('pid', '?')}, "
+                f"{self.previous.get('started_utc', 'at an unknown time')}) never opened: "
+                f"its last step was '{last[0]}', {last[1]} s in")
+        if self.previous.get("failed_before"):
+            text += f", after {self.previous['failed_before']} more like it"
+        return text + (f". It reported: {problems}" if problems else ".")
+
+    def begin(self, **facts) -> None:
+        with self._lock:
+            self._began = time.monotonic()
+            self._record = {
+                "pid": os.getpid(), "started_utc": _now_text(), "outcome": "opening",
+                "steps": [["launched", 0.0]], "problems": [],
+                "failed_before": (int(self.previous.get("failed_before") or 0) + 1
+                                  if self.previous_failed() else 0),
+                **facts,
+            }
+            self._write()
+
+    @property
+    def last_step(self) -> str:
+        steps = self._record.get("steps") or [["", 0]]
+        return steps[-1][0]
+
+    @property
+    def outcome(self) -> str:
+        return str(self._record.get("outcome") or "")
+
+    def reach(self, step: str) -> None:
+        with self._lock:
+            if not self._record or self.outcome != "opening":
+                return
+            self._record["steps"].append([step, round(time.monotonic() - self._began, 2)])
+            self._write()
+
+    def note(self, problem: str) -> None:
+        """Something that went wrong on the way, kept for the next launch to read."""
+        with self._lock:
+            if not self._record:
+                return
+            problems = self._record.setdefault("problems", [])
+            if len(problems) < 20:
+                problems.append(str(problem)[:300])
+                self._write()
+
+    def _finish(self, outcome: str) -> None:
+        with self._lock:
+            if not self._record or self.outcome != "opening":
+                return
+            self._record["outcome"] = outcome
+            self._record["seconds"] = round(time.monotonic() - self._began, 2)
+            self._record["failed_before"] = 0
+            self._write()
+        self.finished.set()
+
+    def opened(self) -> None:
+        self._finish("opened")
+
+    def closed(self) -> None:
+        self._finish("closed")
+
+
+class StartupWatchdog:
+    """Write every thread's stack to the log once a launch has not opened in time."""
+
+    def __init__(self, trail: StartupTrail, logger: logging.Logger, *,
+                 seconds: float = STARTUP_WATCH_SECONDS):
+        self.trail = trail
+        self.logger = logger
+        self.seconds = float(seconds)
+        self.reported = threading.Event()
+
+    def start(self) -> threading.Thread:
+        thread = threading.Thread(target=self._watch, name="cartovox-startup-watchdog",
+                                  daemon=True)
+        thread.start()
+        return thread
+
+    def _watch(self) -> None:
+        if self.trail.finished.wait(self.seconds):
+            return
+        try:
+            self.logger.warning(
+                "CartoVox has not finished opening after %.0f s; its last step was "
+                "'%s'. Every thread's stack follows.\n%s",
+                self.seconds, self.trail.last_step, thread_stacks())
+            self.trail.note(f"not open after {self.seconds:.0f} s, at '{self.trail.last_step}'")
+        finally:
+            self.reported.set()
+
+
+def describe_process_failure(args) -> str:
+    """A WebView2 ProcessFailed event's facts, as one line."""
+    parts = []
+    for name in ("ProcessFailedKind", "Reason", "ExitCode", "ProcessDescription",
+                 "FailureSourceModulePath"):
+        try:
+            value = getattr(args, name)
+        except Exception:  # noqa: BLE001 - older runtimes lack the later fields
+            continue
+        if value is not None and str(value) != "":
+            parts.append(f"{name}={value}")
+    return "WebView2 process failed: " + (", ".join(parts) or "no details")
+
+
+def watch_webview2_processes(window, logger: logging.Logger, *,
+                             trail: Optional[StartupTrail] = None,
+                             platform: Optional[str] = None) -> bool:
+    """Log every WebView2 browser, GPU or renderer process that fails (Windows).
+
+    Called once the window's first page has loaded, when the control's
+    CoreWebView2 exists; the handler is attached on the window's own thread,
+    the only one WebView2 lets touch it. Never raises.
+    """
+    if (platform or sys.platform) != "win32":
+        return False
+    try:
+        from System import Func, Type  # type: ignore[import-not-found]
+        from webview.platforms.winforms import BrowserView
+        form = BrowserView.instances.get(window.uid)
+        control = getattr(getattr(form, "browser", None), "webview", None)
+        if form is None or control is None:
+            return False
+
+        def failed(_sender, args):
+            line = describe_process_failure(args)
+            logger.error("%s", line)
+            if trail is not None:
+                trail.note(line)
+
+        def attach():
+            core = control.CoreWebView2
+            if core is not None:
+                core.ProcessFailed += failed
+
+        form.Invoke(Func[Type](attach))
+        return True
+    except Exception:  # noqa: BLE001 - diagnostics never stop a launch
+        logger.exception("Could not watch the WebView2 processes")
+        return False
+
+
+# -- safe graphics ---------------------------------------------------------
+
+def read_graphics(app_data_dir: Path) -> dict:
+    try:
+        record = json.loads((Path(app_data_dir) / GRAPHICS_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def write_graphics(app_data_dir: Path, record: Optional[Mapping]) -> None:
+    path = Path(app_data_dir) / GRAPHICS_FILENAME
+    try:
+        if record is None:
+            path.unlink(missing_ok=True)
+        else:
+            windows_safe.atomic_write_text(path, json.dumps(dict(record), indent=1))
+    except OSError:
+        logging.getLogger(__name__).debug("Graphics choice not saved", exc_info=True)
+
+
+def safe_graphics_choice(argv: Iterable[str], environ: Mapping[str, str],
+                         saved: Mapping) -> tuple[bool, str]:
+    """Whether this launch keeps the GPU out of the window, and why.
+
+    An explicit word (the launch flags, then the environment variable) wins
+    over the saved choice. ``(False, "")`` means nobody has said anything.
+    """
+    argv = list(argv)
+    if NORMAL_GRAPHICS_FLAG in argv:
+        return False, NORMAL_GRAPHICS_FLAG
+    if SAFE_GRAPHICS_FLAG in argv:
+        return True, SAFE_GRAPHICS_FLAG
+    value = str(environ.get(SAFE_GRAPHICS_ENV, "")).strip().lower()
+    if value in _FALSE:
+        return False, f"{SAFE_GRAPHICS_ENV}={value}"
+    if value in _TRUE:
+        return True, f"{SAFE_GRAPHICS_ENV}={value}"
+    if saved.get("safe") is True:
+        return True, "chosen after a launch that did not open"
+    return False, ""
+
+
+def add_webview2_arguments(environ: MutableMapping[str, str],
+                           arguments: Iterable[str] = SAFE_GRAPHICS_ARGUMENTS) -> str:
+    """Append browser arguments for WebView2, keeping any already set."""
+    present = str(environ.get(WEBVIEW2_ARGUMENTS_ENV, "")).split()
+    merged = present + [argument for argument in arguments if argument not in present]
+    environ[WEBVIEW2_ARGUMENTS_ENV] = " ".join(merged)
+    return environ[WEBVIEW2_ARGUMENTS_ENV]
+
+
+SAFE_GRAPHICS_TITLE = "CartoVox did not open last time"
+SAFE_GRAPHICS_QUESTION = (
+    "The last time CartoVox started, its window did not finish opening.\n\n"
+    "On some computers the graphics driver takes the window down. CartoVox can "
+    "open without using the graphics processor: everything still works, but "
+    "the turning globe is not drawn and large maps may scroll less smoothly.\n\n"
+    "Open CartoVox without the graphics processor from now on?\n\n"
+    "(To go back later, start CartoVox with --normal-graphics.)"
+)
+
+
+def _windows_yes_no(title: str, text: str) -> bool:
+    import ctypes
+
+    MB_YESNO, MB_ICONQUESTION, MB_SETFOREGROUND, IDYES = 0x4, 0x20, 0x10000, 6
+    answer = ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
+        None, text, title, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND)
+    return answer == IDYES
+
+
+def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Logger, *,
+                    argv: Optional[Iterable[str]] = None,
+                    environ: Optional[MutableMapping[str, str]] = None,
+                    platform: Optional[str] = None,
+                    ask: Optional[Callable[[str, str], bool]] = None) -> bool:
+    """Decide safe graphics for this launch and set WebView2 up for it.
+
+    Windows only: WebView2 is the window there. The author is asked only
+    when the previous launch made its window and never opened, and nothing
+    has been said either way; a working computer is never asked.
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    environ = os.environ if environ is None else environ
+    platform = platform or sys.platform
+    if platform != "win32":
+        return False
+    if NORMAL_GRAPHICS_FLAG in argv:
+        write_graphics(app_data_dir, None)
+    saved = read_graphics(app_data_dir)
+    safe, reason = safe_graphics_choice(argv, environ, saved)
+    if not safe and not reason and trail.previous_failed() and trail.previous_reached("window"):
+        try:
+            agreed = (ask or _windows_yes_no)(SAFE_GRAPHICS_TITLE, SAFE_GRAPHICS_QUESTION)
+        except Exception:  # noqa: BLE001 - no question box, no change
+            logger.exception("Could not ask about safe graphics")
+            agreed = False
+        logger.info("Asked about safe graphics after a launch that did not open: %s",
+                    "yes" if agreed else "no")
+        if agreed:
+            write_graphics(app_data_dir, {"safe": True, "chosen_utc": _now_text(),
+                                          "after": trail.describe_previous()})
+            safe, reason = True, "chosen after a launch that did not open"
+    if safe:
+        value = add_webview2_arguments(environ)
+        logger.warning("Safe graphics is on (%s): WebView2 starts with '%s'. "
+                       "Start CartoVox with %s to turn it off.", reason, value,
+                       NORMAL_GRAPHICS_FLAG)
+    return safe
