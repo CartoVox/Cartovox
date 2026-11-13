@@ -133,6 +133,9 @@
      click an island to pick it up, drag it, turn it by its handle. */
   const MOVE_TOOL = Object.freeze({ id: 'move_island', label: 'Move island' });
   const HANDLE_PX = 14;
+  /* Steps a staged island's edge is drawn in, where it is straight in
+     latitude and longitude rather than on the map's plane. */
+  const OUTLINE_STEPS = 16;
   const SEA_INK = '#41708f';
   const MAX_NODES = 1500;
   const MIN_RADIUS_KM = 5;
@@ -1978,7 +1981,10 @@
             ctx.stroke(path);
           }
         } else if (row.points) {
-          line(ctx, row.points, toScreen, inks.path, row.record.mode === 'built_island');
+          // A drawn island's whole outline, closed, as its record holds it.
+          const outline = islandOutline(row.record);
+          if (outline) line(ctx, outline.points, toScreen, inks.path, true, outline.corners);
+          else line(ctx, row.points, toScreen, inks.path, row.record.mode === 'built_island');
         }
       }
       if (gesture?.points?.length) {
@@ -2025,7 +2031,35 @@
       ctx.restore();
     }
 
-    function line(ctx, points, toScreen, ink, closed) {
+    /* A staged rectangle or polygon island's outline in the map's cells:
+       its corners (`corners`) and the line through them (`points`). Its
+       edges are straight on a disc's plane, or in latitude and longitude
+       elsewhere (world/crisp_coasts.py), so there each edge is followed
+       in steps. Null for an island without corners. */
+    function islandOutline(record) {
+      if (record?.mode !== 'island' || !Array.isArray(record.polygon) || record.polygon.length < 3) return null;
+      const cell = place => {
+        const at = cellsOf(place);
+        return at ? { x: at[0], y: at[1] } : null;
+      };
+      const corners = record.polygon.map(cell);
+      if (corners.some(p => !p)) return null;
+      if (record.plane === 'disc') return { points: corners, corners };
+      const points = [];
+      record.polygon.forEach((a, index) => {
+        const b = record.polygon[(index + 1) % record.polygon.length];
+        // The shorter way round in longitude, as the record's edges run.
+        const dlon = ((b.lon - a.lon + 540) % 360) - 180;
+        for (let k = 0; k < OUTLINE_STEPS; k += 1) {
+          const share = k / OUTLINE_STEPS;
+          const at = cell({ lat: a.lat + (b.lat - a.lat) * share, lon: a.lon + dlon * share });
+          if (at) points.push(at);
+        }
+      });
+      return { points, corners };
+    }
+
+    function line(ctx, points, toScreen, ink, closed, dots = points) {
       ctx.beginPath();
       points.forEach((p, index) => {
         const [x, y] = toScreen(p.x, p.y);
@@ -2037,7 +2071,7 @@
       ctx.setLineDash([6, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
-      for (const p of points) {
+      for (const p of dots) {
         const [x, y] = toScreen(p.x, p.y);
         ctx.beginPath();
         ctx.arc(x, y, 3.5, 0, Math.PI * 2);

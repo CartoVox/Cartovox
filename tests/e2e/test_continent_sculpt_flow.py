@@ -446,3 +446,119 @@ def test_a_stamp_takes_its_hardness_and_its_mirror_image_is_turned(atlas_page):
     # Said once: the stroke's metres are its pending row, not the status too.
     assert " m on " in page.locator("#continent-sculpt-pending").inner_text()
     assert " m on " not in page.locator("#continent-sculpt-status").inner_text()
+
+
+#: Pixels changed in a strip of the stage's canvas between two snapshots
+#: (device pixels; the strip in CSS pixels from the canvas's corner).
+CHANGED_IN_STRIP = """([before, x0, y0, x1, y1]) => {
+  const canvas = document.getElementById('continent-canvas');
+  const k = canvas.width / canvas.getBoundingClientRect().width;
+  const ctx = canvas.getContext('2d');
+  const left = Math.floor(Math.min(x0, x1) * k) - 3, top = Math.floor(Math.min(y0, y1) * k) - 3;
+  const w = Math.ceil(Math.abs(x1 - x0) * k) + 6, h = Math.ceil(Math.abs(y1 - y0) * k) + 6;
+  const now = ctx.getImageData(left, top, w, h).data;
+  const then = before ? Uint8ClampedArray.from(atob(before[`${left},${top},${w},${h}`] || ''), ch => ch.charCodeAt(0)) : null;
+  if (!then) {
+    let text = '';
+    for (const value of now) text += String.fromCharCode(value);
+    return { key: `${left},${top},${w},${h}`, data: btoa(text) };
+  }
+  let changed = 0;
+  for (let i = 0; i < now.length; i += 4) {
+    if (Math.abs(now[i] - then[i]) + Math.abs(now[i + 1] - then[i + 1]) + Math.abs(now[i + 2] - then[i + 2]) > 60) changed += 1;
+  }
+  return { changed };
+}"""
+
+
+@pytest.mark.viewports('desktop', reason='two staged islands drawn on the stage; nothing applied')
+def test_a_staged_rectangle_and_polygon_island_show_their_whole_closed_outline(atlas_page):
+    """A tester's staged Rectangle island showed only its diagonal (the two
+    clicks) and a polygon island's dashed outline was left open. The staged
+    rectangle is drawn on all four sides and the polygon's closing edge is
+    drawn too; nothing is applied."""
+    from world import continent_generation as gen
+    from world import continents as cn
+    page = atlas_page.page
+    world_dir = _build_world()
+    listing = cn.list_continents(str(world_dir))["continents"]
+    chosen = min((row for row in listing if row["levels"]["standard"]["tile_count"] >= 2),
+                 key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    number = chosen["number"]
+    if cn.continent_record(str(world_dir), number).get("status") != "generated":
+        gen.generate(str(world_dir), number)
+    saved = (world_dir / "overrides.json").read_bytes() if (world_dir / "overrides.json").exists() else None
+
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    atlas_page.open_world_tool("#btn-continents")
+    card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
+    card.locator('[data-continent-action="open"]').click()
+    stage_idle = ("() => { const s = document.getElementById('continent-stage');"
+                  " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }")
+    page.wait_for_function(stage_idle, timeout=120_000)
+    page.locator(SCULPT).click()
+    page.locator("#continent-sculpt").wait_for(state="visible")
+    page.locator('[data-sculpt-tool="island"]').click()
+    page.locator("#continent-sculpt-island-shape").select_option("rectangle")
+    box = page.locator("#continent-canvas").bounding_box()
+    # A box round the stage's middle, in CSS pixels from the canvas's corner.
+    cx, cy = box["width"] / 2, box["height"] / 2
+    x0, y0, x1, y1 = cx - 90, cy - 60, cx + 90, cy + 60
+
+    def strips(points):
+        """The middle of each side of the outline through `points`, closed."""
+        out = []
+        for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+            out.append((ax + 0.3 * (bx - ax), ay + 0.3 * (by - ay),
+                        ax + 0.7 * (bx - ax), ay + 0.7 * (by - ay)))
+        return out
+
+    def snapshot(regions):
+        page.wait_for_function(stage_idle, timeout=60_000)
+        shot = {}
+        for region in regions:
+            taken = page.evaluate(CHANGED_IN_STRIP, [None, *region])
+            shot[taken["key"]] = taken["data"]
+        return shot
+
+    def changed(shot, region):
+        return page.evaluate(CHANGED_IN_STRIP, [shot, *region])["changed"]
+
+    rectangle = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    # Off the diagonal the rectangle used to be drawn as: unchanged by it.
+    control = (x0 + 0.75 * (x1 - x0) - 4, y0 + 0.25 * (y1 - y0) - 4,
+               x0 + 0.75 * (x1 - x0) + 4, y0 + 0.25 * (y1 - y0) + 4)
+    sides = strips(rectangle)
+    page.mouse.click(box["x"] + x0, box["y"] + y0)
+    before = snapshot(sides + [control])
+    page.mouse.click(box["x"] + x1, box["y"] + y1)
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '1'", timeout=30_000)
+    record = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()")[0]
+    assert record["shape"] == "polygon" and len(record["polygon"]) == 4
+    page.wait_for_function(stage_idle, timeout=60_000)
+    assert changed(before, control) == 0
+    assert all(changed(before, side) > 0 for side in sides), "a side of the rectangle is not drawn"
+
+    # A polygon of three corners, finished: its closing edge is drawn too.
+    page.locator("#continent-sculpt-island-shape").select_option("polygon")
+    triangle = [(cx - 150, cy + 100), (cx + 150, cy + 100), (cx, cy + 180)]
+    closing = strips(triangle)[-1]
+    for x, y in triangle[:2]:
+        page.mouse.click(box["x"] + x, box["y"] + y)
+    page.mouse.click(box["x"] + triangle[2][0], box["y"] + triangle[2][1])
+    before = snapshot([closing])
+    page.locator('#continent-sculpt [data-sculpt-action="finish"]').click()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '2'", timeout=30_000)
+    page.wait_for_function(stage_idle, timeout=60_000)
+    assert changed(before, closing) > 0, "the polygon's closing edge is not drawn"
+
+    page.locator("#continent-sculpt-discard").click()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '0'", timeout=30_000)
+    now = (world_dir / "overrides.json").read_bytes() if (world_dir / "overrides.json").exists() else None
+    assert now == saved
