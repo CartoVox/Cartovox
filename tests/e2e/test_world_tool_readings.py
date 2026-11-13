@@ -30,7 +30,11 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
     overview = page.locator("#director-world-tectonics")
     # The saved model's scope reads in plain words, its own terms one
     # click away; no provenance sentence.
-    overview.get_by_text("How these plates were made", exact=True).wait_for()
+    origin = overview.get_by_text("How these plates were made", exact=True)
+    origin.wait_for()
+    # Folded under its heading, so the panel stays short; one click reads it.
+    assert "caught in one moment" not in overview.inner_text()
+    origin.click()
     assert "caught in one moment" in overview.inner_text()
     assert "Recorded when this world was generated." not in overview.inner_text()
     assert "ridge" in overview.inner_text()

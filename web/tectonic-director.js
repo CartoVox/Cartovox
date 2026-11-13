@@ -1732,7 +1732,9 @@
       });
 
       /* How the plates were made, in a sentence an author can read; the
-         model's own terms stay one click away under "Model details". */
+         model's own terms stay one click away under "Model details". Both
+         fold under their heading: open, they made the panel taller than
+         half a laptop window at the largest text (panel contract). */
       function plainScope(scope) {
         if (String(scope.kind || '').includes('deep-time')) {
           return t('These plates come from the Deep Time history you chose: the continents drifted, collided and split over hundreds of millions of years, and the era you picked was refined into this world.');
@@ -1789,13 +1791,15 @@
             'Plate sizes and crust are read inside the rim on the disc’s own map, at {distance} per cell; {count} more plates of the hidden globe lie wholly past the rim.',
             { distance: `${number(saved.disc_map.km_per_cell)} km`,
               count: number(saved.disc_map.plates_past_rim) }))}</p>` : ''}
-          ${scope.kind ? `<h4>${escapeHtml(t('How these plates were made'))}</h4>
+          ${scope.kind ? `<details class="director-plate-origin">
+            <summary>${escapeHtml(t('How these plates were made'))}</summary>
             <p>${escapeHtml(plainScope(scope))}</p>
             <details class="director-model-details"><summary>${escapeHtml(t('Model details'))}</summary>
               <p>${escapeHtml(scope.kind)}</p>
               ${scope.boundary_basis ? `<p>${escapeHtml(scope.boundary_basis)}</p>` : ''}
               ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}
-            </details>` : ''}
+            </details>
+          </details>` : ''}
           <dl class="director-world-facts">
             ${plates.length ? `<div><dt>${escapeHtml(t('Plates|tectonic'))}</dt><dd>${plates.length}</dd></div>` : ''}
             ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],

@@ -9798,6 +9798,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .director-boundary-builds { color: var(--ink-3); }
 .director-boundary-lead { color: var(--ink-3); font-size: var(--text-sm); }
 .director-model-details p { font-size: var(--text-sm); color: var(--ink-3); }
+.director-plate-origin { margin: var(--space-3) 0 var(--space-1); }
+.director-plate-origin > p { margin: var(--space-1) 0; }
 
 /* ---- Erosion Lab ---------------------------------------------------------
    The last section is "What this is not" on purpose: the item asks the lab to
