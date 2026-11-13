@@ -2265,6 +2265,16 @@ This note grows as the work lands.
   height and Hide sight lines out of the way until there is a measurement or
   a reading for them; on a phone they fold behind one Profile and view
   button beside Done, so the map stays free to click.
+- Every finished large map now offers its file. When an export from Export ›
+  Large map or Render Studio's sheet finishes, the progress notice at the
+  foot of the window has a Download button that saves the picture (through
+  the save dialog, or into your chosen downloads folder) instead of an Open
+  the map button that only showed the map again; the map you were on stays
+  as it was. Closing the Large map panel, switching to Render Studio or the
+  atlas plates, or reloading while it runs no longer loses the file: open
+  the panel on that map again and it offers the last large map it made, with
+  its download link and, for a PNG, the poster PDF. This holds for disc,
+  continent and region maps and the whole world.
 
 ## Writing, lore and history
 
