@@ -234,3 +234,23 @@ def test_tooltips_the_catalogue_says_and_attributes_it_marks_pass():
       const box = make('div', 'hud', { 'aria-label': 'Minimap', 'data-i18n-attrs': 'aria-label' });
       chip.dataset.tip = t('Saved {name}', { name });
     """, keys={'Keep this seed', 'Drag to move the divider', 'Grid'}) == []
+
+
+def test_tips_outside_the_assignment_forms_are_read_too():
+    # A tip written into markup, a ${…} inside a markup tip, a dataset
+    # options object and a tip handed over in a variable reach the tooltip
+    # layer as written, so each needs a catalogue message.
+    assert found("""
+      host.innerHTML = `<span data-tip="Wall time of the build">${a}</span>`;
+      host.innerHTML = `<span data-tip="Keep this seed">${a}</span>`;
+      host.innerHTML = `<b data-tip="${escapeHtml('Share of the land')}">${b}</b><i data-tip="Open ${name}">x</i>`;
+      const card = make('div', 'row', { dataset: { tip: 'Drag to sort' } });
+      const reason = 'Build it first';
+      button.dataset.tip = reason;
+      host.innerHTML = `<span data-tip="${escapeHtml(t('Grid'))}">${c}</span>`;
+    """, keys={'Keep this seed', 'Grid'}) == [
+        ('html-attr', 'data-tip=Wall time of the build'), ('html-attr', 'data-tip=Open'),
+        ('data-tip', 'Share of the land'), ('dataset.tip', 'Drag to sort'), ('dataset.tip', 'Build it first')]
+    page = scanner().scan_page('<a data-tip="Print and fold">x</a><a data-tip="Keep this seed">y</a>',
+                               keys={'Keep this seed'})
+    assert [(kind, text) for _path, kind, text, _line in page] == [('html-attr', 'data-tip=Print and fold')]

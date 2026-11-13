@@ -17,9 +17,12 @@ do neither, where they land somewhere a reader sees or hears them:
   alert / confirm / prompt / createTextNode / new Option, appended to a
   node (append / prepend / replaceChildren), or handed to a status helper
   (status(…), setStatus(…), message(…), toast(…) …);
-* tooltips: a node.dataset.tip, setAttribute('data-tip', …) or 'data-tip'
-  option, which the tooltip layer (web/ui-hints.js) says from the
-  catalogue -- so a literal needs a catalogue row and a template needs t();
+* tooltips: a node.dataset.tip (or tipName, and what a variable it is
+  handed was declared as), setAttribute('data-tip', …), a 'data-tip'
+  option, an options object's dataset: {tip: …}, and data-tip /
+  data-tip-name in markup (written, or a ${…} inside one), which the
+  tooltip layer (web/ui-hints.js) says from the catalogue -- so a literal
+  needs a catalogue row and a template needs t();
 * errors: what new Error(…) says, since it reaches the reader wherever the
   error is caught and shown;
 * a script's own helpers: a local function whose argument ends up in any
@@ -92,6 +95,8 @@ OPTION_KEYS = {'textContent', 'innerText', 'title', 'placeholder', 'ariaLabel', 
 # A tooltip handed to the one tooltip layer (web/ui-hints.js), which says it
 # from the catalogue: node.dataset.tip = '…' or setAttribute('data-tip', '…').
 TIP_SINKS = {'dataset.tip', 'data-tip'}
+# The tooltip attributes markup writes (data-tip-name leads an icon's tip).
+TIP_ATTRIBUTES = ('data-tip', 'data-tip-name')
 # A record's words said by looking them up where it is shown (a palette
 # command's label, a row's hint): a template among them is no message.
 TEMPLATE_KEYS = {'label', 'hint'}
@@ -352,9 +357,10 @@ class _Markup(HTMLParser):
     VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param',
             'source', 'track', 'wbr'}
 
-    def __init__(self):
+    def __init__(self, keys=frozenset()):
         super().__init__(convert_charrefs=True)
         self.stack, self.found = [], []
+        self.keys = keys
 
     def _quiet(self):
         return any(tag in self.QUIET or 'data-i18n-ignore' in attrs or attrs.get('contenteditable') == 'true'
@@ -367,6 +373,14 @@ class _Markup(HTMLParser):
             for name in SPOKEN:
                 words = words_of(_HOLE.sub(' ', attrs.get(name, '')))
                 if words and name not in marked:
+                    self.found.append(('attr', f'{name}={words}'))
+            # The tooltip layer (web/ui-hints.js) says a tip from the
+            # catalogue when it shows, so a written tip is a message as it
+            # stands; words around a ${…} are none.
+            for name in TIP_ATTRIBUTES:
+                tip = attrs.get(name, '')
+                words = words_of(_HOLE.sub(' ', tip))
+                if words and (_HOLE.search(tip) or tip.strip() not in self.keys):
                     self.found.append(('attr', f'{name}={words}'))
         if tag not in self.VOID:
             self.stack.append((tag, attrs))
@@ -456,7 +470,7 @@ class Scan:
         if not force and not _is_markup(text):
             return
         self.seen.add(id(token))
-        parser = _Markup()
+        parser = _Markup(self.keys)
         try:
             parser.feed(text)
             parser.close()
@@ -477,6 +491,9 @@ class Scan:
                 marked = re.search(r'data-i18n-attrs="([^"]*)"', tag)
                 if attribute and attribute.group(1) in SPOKEN and not (marked and attribute.group(1) in marked.group(1).split()):
                     self.value(hole, 'html-attr')
+                elif attribute and attribute.group(1) in TIP_ATTRIBUTES:
+                    # data-tip="${escape(tip)}": said by the tooltip layer.
+                    self.value(hole, 'data-tip')
             else:
                 opening = before[before.rfind('<'):] if before.rfind('<') >= 0 else ''
                 # (A marker the tag writes conditionally, ${i18n ? ' data-i18n="…"' : ''}.)
@@ -583,9 +600,22 @@ class Scan:
                     declared = _declaration(tokens, i, expression[0].value)
                     if declared:
                         self.value(declared, name, html_sink=name in HTML_SINKS)
-            elif member and name == 'tip' and i >= 2 and tokens[i - 2].value == 'dataset' \
+            elif member and name in ('tip', 'tipName') and i >= 2 and tokens[i - 2].value == 'dataset' \
                     and after is not None and after.kind == 'p' and after.value == '=':
-                self.value(_expression(tokens, i + 2), 'dataset.tip')
+                expression = _expression(tokens, i + 2)
+                self.value(expression, 'dataset.tip')
+                if len(expression) == 1 and expression[0].kind == 'id':
+                    # button.dataset.tip = reason: the words reason was declared as.
+                    declared = _declaration(tokens, i, expression[0].value)
+                    if declared:
+                        self.value(declared, 'dataset.tip')
+            elif not member and name == 'dataset' and after is not None and after.value == ':' \
+                    and i + 2 < n and tokens[i + 2].value == '{':
+                # An options object's dataset ({dataset: {tip: '…'}}) sets data-tip.
+                start = i + 2
+                for key, expression in _pairs(tokens[start:_close(tokens, start) + 1]):
+                    if key in ('tip', 'tipName'):
+                        self.value(expression, 'dataset.tip')
             elif not member and name in VARIABLE_SINKS and after is not None and after.kind == 'p' \
                     and after.value == '=' and not (before is not None and before.value in ('let', 'const', 'var', ',')):
                 self.value(_expression(tokens, i + 2), name + '=')
@@ -1149,8 +1179,8 @@ def scan_source(source, path='<source>', keys=frozenset()):
 class _LinedMarkup(_Markup):
     """_Markup that notes the line each finding starts on."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, keys=frozenset()):
+        super().__init__(keys)
         self.lines = []
 
     def _note(self):
@@ -1165,9 +1195,9 @@ class _LinedMarkup(_Markup):
         self._note()
 
 
-def scan_page(source, path='<page>'):
+def scan_page(source, path='<page>', keys=frozenset()):
     """Every (path, kind, text, line) of unmarked English in a page's markup."""
-    parser = _LinedMarkup()
+    parser = _LinedMarkup(keys)
     parser.feed(source)
     parser.close()
     return [(path, 'html-' + kind, ' '.join(words.split())[:160], line)
@@ -1182,7 +1212,7 @@ def scan_web(root=ROOT):
         found += scan_source(path.read_text(encoding='utf-8'), str(path.relative_to(root)), keys)
     for path in sorted((root / 'web').glob('*.html')):
         if path.name not in SKIP_PAGES:
-            found += scan_page(path.read_text(encoding='utf-8'), str(path.relative_to(root)))
+            found += scan_page(path.read_text(encoding='utf-8'), str(path.relative_to(root)), keys)
     return [row for row in found if row[:3] not in STAYS_ENGLISH
             and not (row[1] == 'Error' and (row[0], row[2]) in QUIET_ERRORS)]
 
