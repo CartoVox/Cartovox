@@ -47,7 +47,8 @@ def release_assets(asset_dir: Path, version: str = APP_VERSION) -> list[Path]:
     candidates = sorted(
         path
         for path in asset_dir.iterdir()
-        # Numbered releases were "CartoVox-0.9.2-…"; Delta V2 on are "Cartovox-Delta-V2-…".
+        # Numbered releases were "CartoVox-0.9.2-…", Delta V2 to V16.1 "Cartovox-Delta-V2-…",
+        # and from 1.0 they are "CartoVox-1.0-…".
         if path.name.lower().startswith("cartovox-")
     )
     invalid = [path.name for path in candidates if not path.name.startswith(prefix)]

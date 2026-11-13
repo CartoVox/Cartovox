@@ -120,3 +120,11 @@ def test_delta_releases_are_called_by_their_name(tmp_path, monkeypatch):
     shipped = (ROOT / "web" / "release-notes.js").read_text(encoding="utf-8")
     assert "note.label ||" in shipped
 
+
+
+def test_from_one_point_oh_a_release_is_called_by_its_cartovox_name():
+    """1.0 and later are "CartoVox 1.0", not v1.0.0 and not a Delta."""
+    assert notes.release_label("1.0.0", "CartoVox 1.0 — in development") == "CartoVox 1.0"
+    assert notes.release_label("1.2.0", "CartoVox 1.2 — Rivers, after Delta V16") == "CartoVox 1.2"
+    assert notes.release_label("0.9.1", "CartoVox 0.9.1 — The workflows meet") == "v0.9.1"
+    assert notes.release_label("0.9.18", "CartoVox Delta V16.1 — the fix") == "Delta V16.1"

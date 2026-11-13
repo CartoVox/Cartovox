@@ -2,19 +2,21 @@
 
 import re
 
-APP_VERSION = "0.9.18"
+APP_VERSION = "1.0.0"
 APP_DISPLAY_NAME = "CartoVox"
-# The programme a build is released under. Delta builds are gated to invited
-# testers with a Delta access code and report their usage
-# (desktop/delta_access). From Delta V2 on, the release name is the version
-# people see: About, the release notes, the reference pages and the installer
-# file names say "Delta V16.1", never a number. APP_VERSION stays a plain X.Y.Z
-# inside the packages, where operating systems need one (Windows file
+# The programme a build is released under. The Delta programme (invited
+# testers with access codes, a required usage report) ended with Delta V16.1;
+# from 1.0 every build is a stable release anyone may open, and its usage
+# report is the author's choice, off until they turn it on
+# (desktop/usage_report.py). The release name is the version people see:
+# About, the release notes, the reference pages and the installer file names
+# say "CartoVox 1.0", never a three-part number. APP_VERSION stays a plain
+# X.Y.Z inside the packages, where operating systems need one (Windows file
 # version, the .deb, the macOS bundle), and in the provenance a build records.
-# Delta V1 was 0.9.2, Delta V2 0.9.3, Delta V3 0.9.4, Delta V4 0.9.5,
-# Delta V5 0.9.6, Delta V6 0.9.7, Delta V7 0.9.8, Delta V8 0.9.9, Delta V9 0.9.10, Delta V10 0.9.11, Delta V11 0.9.12, Delta V12 0.9.13, Delta V13 0.9.14, Delta V14 0.9.15, Delta V15 0.9.16, Delta V16 0.9.17; Delta V16.1, the Windows fix of Delta V16, is 0.9.18.
-RELEASE_CHANNEL = "delta"
-RELEASE_NAME = "Delta V16.1"
+# Delta V1 was 0.9.2 and Delta V16 0.9.17; Delta V16.1, the Windows fix of
+# Delta V16 and the last Delta, is 0.9.18.
+RELEASE_CHANNEL = "stable"
+RELEASE_NAME = "CartoVox 1.0"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
 
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
@@ -24,13 +26,12 @@ def installer_stem(version: str = APP_VERSION) -> str:
     """The start of every installer file name for a release.
 
     This release's installers carry its name, not its number:
-    ``Cartovox-Delta-V3-macOS-arm64.dmg``. Any other version, such as an
-    older release or a test one, keeps the numbered form releases were
-    published under before Delta V2, so a stray file from another release
-    still reads as one.
+    ``CartoVox-1.0-macOS-arm64.dmg``. Any other version, such as an older
+    release or a test one, keeps the numbered form, so a stray file from
+    another release still reads as one.
     """
     if str(version).strip().lstrip("v") == APP_VERSION:
-        return "Cartovox-" + "-".join(RELEASE_NAME.split())
+        return "-".join(RELEASE_NAME.split())
     return f"CartoVox-{str(version).strip().lstrip('v')}"
 
 

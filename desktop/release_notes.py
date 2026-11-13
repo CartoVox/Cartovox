@@ -14,12 +14,18 @@ from world.paths import resource_root
 
 #: From Delta V1 on a release is known by its Delta name, not its number.
 DELTA_NAME = re.compile(r"\bDelta V\d+(?:\.\d+)?\b")
+#: From 1.0 on, by the name its title opens with: "CartoVox 1.0".
+STABLE_NAME = re.compile(r"^CartoVox \d+\.\d+(?:\.\d+)?\b")
 
 
 def release_label(version: str, title: str) -> str:
-    """What the reader calls a release: its Delta name, else v-number."""
+    """What the reader calls a release: its 1.0-on or Delta name, else v-number."""
     if version == "unreleased":
         return "Upcoming"
+    if version_tuple(version) >= (1, 0, 0):
+        stable = STABLE_NAME.search(title)
+        if stable:
+            return stable.group(0)
     match = DELTA_NAME.search(title)
     return match.group(0) if match else f"v{version}"
 

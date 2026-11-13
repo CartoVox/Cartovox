@@ -57,7 +57,10 @@ from world import windows_safe
 
 
 APP_TITLE = "CartoVox"
-WINDOW_TITLE = f"{APP_TITLE} {RELEASE_NAME}"
+# The release name carries the product's own ("CartoVox 1.0"); the About
+# panel puts the name beside it, so it takes the number alone.
+WINDOW_TITLE = RELEASE_NAME
+RELEASE_NUMBER = RELEASE_NAME.removeprefix(APP_TITLE).strip() or RELEASE_NAME
 #: What ``main`` returns when the author pressed Try again on the startup
 #: problem page. The process relaunches itself only after ``main`` has
 #: stopped its session and released the single-instance lock.
@@ -247,7 +250,7 @@ class _StartupProblemApi:
         self.relaunch = False
         self._log_path = log_path
         self._details = "\n".join(filter(None, (
-            f"{APP_TITLE} {RELEASE_NAME} could not open.",
+            f"{RELEASE_NAME} could not open.",
             message,
             f"Diagnostic log: {log_path}" if log_path is not None else "",
             f"System: {platform.platform()}",
@@ -1293,7 +1296,7 @@ class DesktopShell:
         elif action in app_menu.ZOOM_ACTIONS:
             self.zoom_page(action)
         elif action == "shell:about":
-            app_menu.show_about_panel(APP_TITLE, RELEASE_NAME, APP_VERSION)
+            app_menu.show_about_panel(APP_TITLE, RELEASE_NUMBER, APP_VERSION)
         elif action == "shell:open-project":
             self.choose_project()
         elif action == "shell:worlds-folder":
@@ -1482,7 +1485,7 @@ def main() -> int:
         session.log_path = configure_logging(log_dir)
         startup_watch.enable_fault_log(log_dir)
         trail = startup_watch.StartupTrail(log_dir)
-        log.info("%s %s (%s) starting on %s, %s logical processors", APP_TITLE,
+        log.info("%s (%s) starting on %s, %s logical processors",
                  RELEASE_NAME, APP_VERSION, _system_text(), os.cpu_count() or "?")
         if os.environ.get(startup_watch.WEBVIEW2_ARGUMENTS_ENV):
             log.info("%s is set: '%s'", startup_watch.WEBVIEW2_ARGUMENTS_ENV,
