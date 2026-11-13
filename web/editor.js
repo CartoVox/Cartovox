@@ -11319,8 +11319,12 @@ class MapEditor {
     }
 
     const worldId = appState.activeWorldId;
-    const seed = appState.activeSeed;
-    const preset = appState.activePreset;
+    // The open world's own seed and preset. Create keeps activeSeed and
+    // activePreset on the candidate it has chosen, which after a build in
+    // Create is another world, and the server refuses a seed not its own.
+    const opened = appState.activeWorldData?.id === worldId ? appState.activeWorldData : null;
+    const seed = opened?.seed ?? appState.activeSeed;
+    const preset = opened?.preset ?? appState.activePreset;
 
     const modal = document.getElementById('generation-modal');
     const progressBar = document.getElementById('generation-progress-bar');
