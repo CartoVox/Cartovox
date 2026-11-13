@@ -1,8 +1,19 @@
-CartoVox Delta V16 — in development
+CartoVox Delta V16 — 13 November 2026
 
-Delta V16 is the sixteenth Delta release. Everything below is new or fixed
-since Delta V15, which was shared with invited testers on 7 November 2026.
-This note grows as the work lands.
+Delta V16 is the sixteenth and last Delta release; the next release is
+CartoVox 1.0. Everything below is new or fixed since Delta V15, which was
+shared with invited testers on 7 November 2026. The whole interface is now
+in German, French, Spanish, Portuguese and Polish, with numbers written each
+language's way. Maps stay sharp however far you zoom, rivers run on across
+every join, and continent, region and disc maps share the World map's own
+controls. The city builder grows terrain-shaped towns, villages and great
+cities, and the tabletop, campaigns, the Compendium and Write each gain a
+round of tools. Orbits can wobble, swing their tilt and lock their spin, and
+a planet's real numbers now build its real weather. Deposits and goods can
+be edited by hand, islands can be drawn to an exact shape and overwrite the
+ground beneath them, and downloads go where you choose. Builds are faster:
+Quick about 30 seconds and Full about a minute and a half. Installed worlds
+need one whole rebuild after updating.
 
 ## The city builder
 
