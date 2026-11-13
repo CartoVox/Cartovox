@@ -291,6 +291,15 @@ def compare_screen(atlas_page, name):
     page.add_style_tag(content=(
         ".library-continue-when, #archive-grid .card-activity time"
         " { visibility: hidden !important; }"))
+    # The Compendium home features a different realm each UTC day (the
+    # fixture has two, so it flips at midnight UTC), and its Recent changes
+    # list dates the fixture's save. Both are hidden in place for the same
+    # reason: the macOS recording of 12 Nov showed Eastmark and the next
+    # day's run showed Westreach on every platform.
+    page.add_style_tag(content=(
+        ".compendium-home-featured h3, .compendium-home-featured p:not(.eyebrow),"
+        " .compendium-home-featured-arms, .compendium-home-recent small"
+        " { visibility: hidden !important; }"))
     # The Planet globe is a live WebGL scene whose frame is not repeatable;
     # it is masked so the comparison is about the stylesheet, not the globe.
     # Its readout names the longitude it has turned to, which is as
