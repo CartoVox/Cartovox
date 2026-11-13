@@ -376,6 +376,31 @@ LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
 #: Sea ice spreads from the freezing onset to full cover this much colder.
 SEA_ICE_RAMP_C = 14.0
 
+#: The sea keeps ``ocean_thermal_damping`` of the seasonal swing where its
+#: mixed layer is shallow, in the tropics and subtropics. A slab of depth h
+#: forced at the year's period keeps 1/sqrt(1 + (2 pi tau / P)^2) of its
+#: equilibrium swing, tau = rho c h / L (``orbit.seasonal_response``), and
+#: the winter storms of the westerlies mix the layer two to several times
+#: deeper (de Boyer Montégut et al. 2004, J. Geophys. Res. 109:C12003:
+#: winter mixed layers of 50-100 m in the subtropical gyres, 150-400 m at
+#: 50-60°), so 2 pi tau / P grows by ``OCEAN_MIXED_LAYER_DEEPENING`` times
+#: itself across these latitudes. The sea's annual range then follows
+#: Earth's zonal mean (World Ocean Atlas; Levitus & Boyer 1994): about 2.5 °C
+#: at 15°, 4 at 25°, 6 at 35-45°, 5 at 55°, against 5, 9, 13, 18 and 22 when
+#: the sea kept a quarter of the swing everywhere.
+OCEAN_MIXED_LAYER_DEEPENING = 1.0
+OCEAN_MIXED_LAYER_LAT_DEG = (38.0, 60.0)
+#: The air above the sea swings with the seasons more than the water under
+#: it: the column holds the heat of a couple of metres of water and is
+#: carried off the continents, so its seasonal range at 850 hPa over the
+#: mid-latitude oceans is about twice the sea's. The westerlies follow the
+#: column's temperature gradient (thermal wind), so the subpolar trough's
+#: seasons (``_westerly_season_strength``) read the air over the sea at this
+#: share of the swing, the share the belts were calibrated on. Read on the
+#: water's own swing, the westerlies were as strong in summer as in winter
+#: south of the equator.
+AIR_OVER_SEA_KEPT_SHARE = 0.26
+
 #: Land returns rain to the air as fast as sunlight can evaporate it
 #: (Priestley & Taylor 1972, Mon. Weather Rev. 100:81-92: demand follows
 #: net radiation times s / (s + gamma)), once the ground has thawed. The
@@ -561,7 +586,7 @@ EAST_COAST_STORM_LAT_DEG = (-5.0, 2.0)
 #: docs/scientific-evidence/earth-rain-4-2026-10-16).
 TROPICAL_WAVE_LIFT = 0.02
 TROPICAL_WAVE_EASTERLY_MS = 4.0
-TROPICAL_WAVE_SST_C = (26.0, 29.0)
+TROPICAL_WAVE_SST_C = (26.0, 28.0)
 TROPICAL_WAVE_LAT_DEG = (5.0, 10.0, 16.0, 22.0)
 #: Inside the ITCZ the waves are the convergence zone's own organised
 #: convection, which its convergence lift already rains; their lift fades
@@ -1254,9 +1279,19 @@ class Climate:
         cfg = self.cfg
         return self._kept_swing(np.where(
             self.ocean,
-            cfg.ocean_thermal_damping,
+            self._sea_kept_share(),
             cfg.land_thermal_damping * (1.0 + cfg.continentality_gain * self.continentality),
         )) * (1.0 - 0.45 * self.ice_fraction)
+
+    def _sea_kept_share(self):
+        """The share of the swing the sea keeps, by latitude: the setting
+        where the mixed layer is shallow, less where the westerlies' winter
+        storms mix it deeper (``OCEAN_MIXED_LAYER_DEEPENING``)."""
+        share = float(np.clip(self.cfg.ocean_thermal_damping, 1e-6, 1.0))
+        lag = np.sqrt(1.0 / share ** 2 - 1.0) * (
+            1.0 + OCEAN_MIXED_LAYER_DEEPENING
+            * smoothstep(*OCEAN_MIXED_LAYER_LAT_DEG, np.abs(self.belt_lat_deg)))
+        return 1.0 / np.sqrt(1.0 + lag ** 2)
 
     # ------------------------------------------------------------------
     # Winds
@@ -1387,6 +1422,9 @@ class Climate:
         g, cfg = self.g, self.cfg
         lat = self.belt_lat_deg
         sea_level = temp + self.surface_km * cfg.lapse_rate_c_per_km
+        # The air over the sea, not the water (``AIR_OVER_SEA_KEPT_SHARE``).
+        sea_level = self._annual_mean_raw + (
+            sea_level - self._annual_mean_raw) * self._air_over_sea_gain()
         area = np.broadcast_to(g.cell_area_km2, lat.shape)
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
 
@@ -1407,6 +1445,19 @@ class Climate:
             ratio = np.clip(max(now, 0.0) / year, lo, hi)
             strength = np.where(sign * lat > 0.0, ratio, strength)
         return strength
+
+    def _air_over_sea_gain(self):
+        """How many times the sea's seasonal departure the air above it
+        swings (``AIR_OVER_SEA_KEPT_SHARE``): 1 over land."""
+        gain = getattr(self, "_air_gain", None)
+        if gain is None:
+            gain = np.where(
+                self.ocean,
+                self._kept_swing(AIR_OVER_SEA_KEPT_SHARE)
+                / np.maximum(self._kept_swing(self._sea_kept_share()), 1e-6),
+                1.0)
+            self._air_gain = gain
+        return gain
 
     def _thermal_pressure_weight(self):
         return np.where(self.land, 1.0, 0.28) * smoothstep(

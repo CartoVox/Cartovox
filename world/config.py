@@ -435,7 +435,7 @@ class PlanetConfig:
     # and their height and whiteness keep their own summers cold, so they
     # hold against bare-ground summers this many degrees warmer.
     ice_sheet_hold_c: float = 0.0              # extra summer warmth built ice sheets survive
-    ocean_thermal_damping: float = 0.26        # seasonal swing kept over water
+    ocean_thermal_damping: float = 0.115       # seasonal swing kept over shallow-mixed seas
     land_thermal_damping: float = 0.30         # seasonal swing kept over land
     continentality_gain: float = 0.85          # extra swing far inland
     lapse_rate_c_per_km: float = 6.2

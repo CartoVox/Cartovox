@@ -2290,7 +2290,9 @@ DEFINITIONS: Dict[str, str] = {
                         "keeps ice only where bare ground's summers stay "
                         "near freezing; higher keeps bigger sheets.",
     "ocean_thermal_damping": "How much of the sun's seasonal swing in "
-                             "temperature the sea keeps. Water stores heat, "
+                             "temperature the sea keeps in the tropics and "
+                             "subtropics; the storm belts' deeper-stirred "
+                             "seas keep less. Water stores heat, "
                              "so a low value gives mild, even seasons over "
                              "the ocean. A year longer than the default lets "
                              "more of the swing through.",
