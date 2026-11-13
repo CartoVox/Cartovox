@@ -377,6 +377,22 @@ def test_a_map_that_is_the_world_is_named_once_and_a_round_sheet_says_so(monkeyp
         == "leonida - Continent 3 - Physical relief 1024 px"
 
 
+def test_a_regions_estimate_follows_its_pixels_not_its_frames_cells():
+    """The owner's 3,000 km disc (a 4,008-cell-square region frame) said
+    "about 2 min" for a 1,024 px map that took 4 s: its frame's 16 million
+    cells were charged as a continent's whole frame is read. Measured: 4.0 s
+    at 1K, 9.9 s at 4K, 30.1 s at 8K; the estimate is within twice of each."""
+    from types import SimpleNamespace
+    frame = SimpleNamespace(w=4008, h=4008)
+    for long_px, took in ((1024, 4.0), (2048, 5.4), (4096, 9.9), (8192, 30.1)):
+        layout = lm.Layout(frame, long_px, 1.0)
+        seconds = lm.estimate(layout, "png", {}, kind="region")["seconds"]
+        assert took / 2 <= seconds <= took * 2, (long_px, seconds, took)
+    # A continent's scene still reads its whole frame: the R6 measurement.
+    continent = lm.estimate(lm.Layout(SimpleNamespace(w=1605, h=1462), 4096, 1.0), "png", {})
+    assert 18.6 / 2 <= continent["seconds"] <= 18.6 * 2
+
+
 def test_requests_are_checked():
     for bad in ({"size": 512}, {"size": "huge"}, {"format": "tiff"}, {"layers": ["sky"]},
                 {"text_scale": 5}, {"subject": {"kind": "planet"}},

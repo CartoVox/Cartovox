@@ -85,6 +85,14 @@ MAX_TITLE = 80
 SECONDS_PER_MEGAPIXEL = {"png": 0.26, "pdf": 0.30, "svg": 0.26}
 SECONDS_FIXED = 4.0
 SECONDS_PER_CELL = 6e-6
+#: A region's (and a disc's) scene does not grow with its frame's cells: its
+#: tiles are read a chunk at a time and its rivers and symbols from a step
+#: no larger than its VECTOR_CELLS, so its cost is the fixed one and the
+#: pixels', which its tiles make dearer to draw. Measured on the owner's
+#: 4,008-cell-square 3,000 km disc (high detail) on the reference Mac:
+#: 4.0 s at 1K, 5.4 s at 2K, 9.9 s at 4K (PDF 11.7 s, SVG 10.2 s) and
+#: 30.1 s at 8K, where the frame's cells had said 101 to 118 s.
+REGION_SECONDS_PER_MEGAPIXEL = {"png": 0.38, "pdf": 0.46, "svg": 0.38}
 #: Bytes on disk per pixel: a relief PNG takes 1.5 bytes a pixel at one
 #: pixel a cell and less as the cells grow (smooth between them), falling
 #: with the cell's size in pixels to the power 0.43; each format's share of
@@ -1991,15 +1999,19 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
 # The estimate
 # ---------------------------------------------------------------------------
 
-def estimate(layout: Layout, fmt: str, room: Mapping[str, int], *, fields_bytes: int = 0
-             ) -> Dict[str, Any]:
+def estimate(layout: Layout, fmt: str, room: Mapping[str, int], *, fields_bytes: int = 0,
+             kind: str = "continent") -> Dict[str, Any]:
     """Time, disk and memory of an export on this machine, and whether it
-    fits (``fits``, else ``refusal``)."""
+    fits (``fits``, else ``refusal``). ``kind`` is the subject's: a region's
+    time does not grow with its frame's cells."""
     from .generation_performance import RESERVE_BYTES
     from .region_maps import _gb
     megapixels = layout.pixels / 1e6
-    cells = layout.frame.w * layout.frame.h
-    seconds = SECONDS_FIXED + cells * SECONDS_PER_CELL + megapixels * SECONDS_PER_MEGAPIXEL[fmt]
+    if kind == "region":
+        seconds = SECONDS_FIXED + megapixels * REGION_SECONDS_PER_MEGAPIXEL[fmt]
+    else:
+        cells = layout.frame.w * layout.frame.h
+        seconds = SECONDS_FIXED + cells * SECONDS_PER_CELL + megapixels * SECONDS_PER_MEGAPIXEL[fmt]
     per_pixel = BYTES_PER_PIXEL_AT_ONE * max(layout.scale, 1.0) ** -BYTES_FALL
     disk = int(layout.pixels * per_pixel * FORMAT_BYTES[fmt] * 1.1)
     band = layout.width * TILE_PX * (3 + 4 + 4)
@@ -2086,7 +2098,7 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
             "km_per_px": round(layout.km_per_px(), 6), "tiles": layout.tiles(),
             "bands": len(layout.bands()),
             "estimate": estimate(layout, request["format"], room,
-                                 fields_bytes=_fields_bytes(subject, names))}
+                                 fields_bytes=_fields_bytes(subject, names), kind=subject.kind)}
     if subject.kind == "world":
         from .world_large_map import projections
         out["projections"] = projections()
