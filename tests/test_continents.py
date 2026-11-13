@@ -315,5 +315,7 @@ def test_the_routes_answer_list_record_unknown_and_unlabelled_worlds(tmp_path):
         arrays = {name: saved[name] for name in saved.files if name != cn.LANDMASS_FIELD}
     np.savez_compressed(old / "world_data.npz", **arrays)
     answer = get("/api/worlds/world_old/continents")
-    assert answer.status == 409 and answer.body["needs_update"] is True
+    # Told quietly: the World map reads the listing ahead of every zoom.
+    assert answer.status == 200 and answer.body["needs_update"] is True
+    assert answer.body["continents"] == []
     assert not os.path.exists(old / "continents")

@@ -17,14 +17,6 @@ pytestmark = pytest.mark.e2e
 
 
 def test_a_secret_stays_the_authors_and_a_realm_rolls_its_rumours(atlas_page):
-    # The fixture world was made before continent maps, so a realm's page
-    # asking for them hears the documented "needs update" 409
-    # (studio_routes/world_reference_reads.get_continents); the browser logs
-    # each one as a console error, and those are this journey's.
-    needs_update = []
-    atlas_page.page.on("response", lambda response: needs_update.append(response.url)
-                       if response.status == 409 and response.request.method == "GET"
-                       and response.url.endswith("/continents") else None)
     page, draft = composer(atlas_page)
     draft.get_by_label("Title of the new entry", exact=True).fill("The Salt Guild")
     text = draft.get_by_label("Text of the new entry", exact=True)
@@ -75,10 +67,3 @@ def test_a_secret_stays_the_authors_and_a_realm_rolls_its_rumours(atlas_page):
     expect(tables.get_by_role("button", name="Make a rumours table", exact=True)).to_have_count(0)
     roll.click()
     expect(tables.locator(".ms-roll-result").first).to_have_text(re.compile(r"^Rolled \d+ of \d+: \S"))
-
-    # At most one console line per such reply is this journey's; any other
-    # 409 still fails it at teardown.
-    refused = "Failed to load resource: the server responded with a status of 409 (Conflict)"
-    for _ in needs_update:
-        if refused in atlas_page.failures.console_errors:
-            atlas_page.failures.console_errors.remove(refused)

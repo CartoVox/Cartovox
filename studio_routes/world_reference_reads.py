@@ -384,13 +384,19 @@ def get_regional_projects(_world_id: str, world_dir: str, _query: Query,
 
 def get_continents(_world_id: str, world_dir: str, _query: Query,
                    _params: Mapping[str, str]) -> JsonResponse:
-    """Every continent of the world, framed for a continent map."""
+    """Every continent of the world, framed for a continent map.
+
+    A world made before continent maps answers an empty listing with
+    ``needs_update`` (200, not 409): the World map reads the listing ahead
+    of every zoom hand-off, and a refusal there would be a console error
+    on each world that only needs updating.
+    """
     from world.continents import ContinentsUnavailable, list_continents
 
     try:
         return JsonResponse(list_continents(world_dir))
     except ContinentsUnavailable as exc:
-        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
+        return JsonResponse({**error_body(exc), "needs_update": True, "continents": []})
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:

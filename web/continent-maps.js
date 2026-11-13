@@ -848,10 +848,10 @@
       if (listingWorld !== worldId) listing = null;
       renderList();
       try {
-        const { ok, status, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/continents`);
+        const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/continents`);
         if (appState().activeWorldId !== worldId) return;
         listingWorld = worldId;
-        if (status === 409 && body.needs_update) listing = { needsUpdate: true };
+        if (body.needs_update) listing = { needsUpdate: true };
         else if (!ok) listing = { error: body.error || t('The continents could not be read.') };
         else listing = body;
       } catch (error) {

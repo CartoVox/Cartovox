@@ -550,13 +550,6 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
     atlas_page.viewport = {**atlas_page.viewport, "width": width, "height": height}
     if LANGUAGE != "en":
         _set_theme(atlas_page, None)
-    # The fixture world was made before continent maps, so each time the
-    # sweep opens Continents (its own surface and the Tools pass) the
-    # listing answers 409: the documented "needs update" reply
-    # (studio_routes/world_reference_reads.get_continents, the only 409 it
-    # gives), from which the drawer offers Update to this version. The
-    # harness's collector excuses that answer for every journey since
-    # f39eafe2e (conftest.documented_console_error).
     dark = _sweep(atlas_page, "dark", everything=True)
     _set_theme(atlas_page, "parchment-light")
     light = _sweep(atlas_page, "light", everything=False)
