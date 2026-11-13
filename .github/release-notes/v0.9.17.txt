@@ -2335,6 +2335,8 @@ This note grows as the work lands.
 - Mountain passes have names: each is named for the range it crosses, or for
   the town its road leads to, instead of "Pass 1", "Pass 2" on every map,
   inspector card and fort.
+- On a phone, a continent's or region's grid Lines list opens fully on the
+  screen instead of starting past its left edge.
 
 ## Writing, lore and history
 
@@ -4463,6 +4465,8 @@ This note grows as the work lands.
 - In German, French, Spanish, Portuguese and Polish, the cell inspector's
   drainage row says Raised or Lowered in your language instead of in
   English.
+- The Downloads folder button in Settings reads Choose folder, without a
+  trailing ellipsis that looked like cut-off text.
 
 ## Known limits
 
