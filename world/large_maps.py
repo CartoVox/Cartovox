@@ -1025,7 +1025,39 @@ def _split_finite(points: np.ndarray) -> List[np.ndarray]:
     return out
 
 
+def _past_rim(subject: Subject, layout: Layout) -> Optional[Callable[[np.ndarray], np.ndarray]]:
+    """For a disc, which export pixels ``(n, 2)`` stand past its rim, on the
+    Edge or the dark beyond (world/disc_worlds.py ``outside``); None for any
+    other subject. The disc's frame is square round it, so its corners hold
+    the hidden globe's ground, whose coast and reefs are not the disc's."""
+    disc = getattr(subject, "disc", None)
+    if disc is None:
+        return None
+    from .disc_worlds import outside
+    f = layout.frame
+
+    def past(points: np.ndarray) -> np.ndarray:
+        x = f.x_min_km + points[:, 0] / layout.scale * f.cell_km
+        y = f.y_max_km - points[:, 1] / layout.scale * f.cell_km
+        return outside(x, y, disc)
+    return past
+
+
 def coast_lines(subject: Subject, layout: Layout, stop: Callable[[], bool]) -> List[np.ndarray]:
+    """The coast in export pixels, cut at a disc's rim."""
+    lines = _coast_lines(subject, layout, stop)
+    past = _past_rim(subject, layout)
+    if past is None:
+        return lines
+    out: List[np.ndarray] = []
+    for line in lines:
+        cut = np.array(line, dtype=float)
+        cut[past(cut)] = np.nan
+        out += _split_finite(cut)
+    return out
+
+
+def _coast_lines(subject: Subject, layout: Layout, stop: Callable[[], bool]) -> List[np.ndarray]:
     """The coast in export pixels: the zero of the signed height, traced
     through samples :data:`COAST_STEP_PX` apart, band by band. Bands share
     their edge row of samples, so lines meet across them."""
@@ -1248,8 +1280,13 @@ def _symbols(subject: Subject, layout: Layout, scene: Scene, stop) -> List[Use]:
         xy = np.stack([fx * layout.frame.w * layout.scale, fy * layout.frame.h * layout.scale], axis=1)
     else:
         xy = layout.px(_plane(layout.frame, [p["lat"] for p in placed], [p["lon"] for p in placed]))
+    past = _past_rim(subject, layout)
+    # No reef or crag stands on a disc's Edge.
+    keep = ~past(xy) if past is not None else np.ones(len(xy), dtype=bool)
     out = []
-    for record, (x, y) in zip(placed, xy):
+    for record, (x, y), kept in zip(placed, xy, keep):
+        if not kept:
+            continue
         size = min(float(record["s"]) * plate,
                    map_symbols.drawn_cap(record["id"], sp.CAP) * cell)
         if not (size > 1.0) or not (np.isfinite(x) and np.isfinite(y)):

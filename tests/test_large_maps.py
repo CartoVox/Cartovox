@@ -566,3 +566,31 @@ def test_a_disc_sheet_is_cut_round_past_its_edge():
     assert lm.round_sheet(SimpleNamespace(map_style="natural"), layout, 0, 0, rgb) is rgb
     assert lm.clean_request({"subject": {"kind": "region", "id": "r0123456789"},
                              "round": True})["round"] is True
+
+
+def test_a_disc_export_draws_no_coast_or_symbol_past_its_rim():
+    """A disc's frame is square round it, so its corners hold the hidden globe's
+    ground: its coast is cut at the rim and its reefs are left off (seen on the
+    owner's disc world, Delta V16: island outlines and reefs on the dark past the
+    Edge and on a round sheet's paper). A map that is not a disc keeps all of it."""
+    from types import SimpleNamespace
+    frame = SimpleNamespace(x_min_km=-100.0, y_max_km=100.0, cell_km=1.0, w=200, h=200)
+    layout = SimpleNamespace(frame=frame, scale=2.0, km_per_px=lambda: 0.5)
+    layout.px = lambda points: lm.Layout.px(layout, points)
+    # A coast running out across the rim, and an island wholly past it.
+    across = np.array([[0.0, 0.0], [40.0, 0.0], [70.0, 0.0], [90.0, 0.0], [95.0, 10.0]])
+    island = np.array([[90.0, 90.0], [95.0, 90.0], [95.0, 95.0], [90.0, 90.0]])
+
+    def coast():
+        return [across, island]
+    disc = SimpleNamespace(disc={"rim_km": 80.0}, coast=coast)
+    lines = lm.coast_lines(disc, layout, lambda: False)
+    assert len(lines) == 1 and len(lines[0]) == 3
+    assert np.allclose(lines[0][-1], layout.px(np.array([[70.0, 0.0]]))[0])
+    # Symbols are kept or left off by the same test.
+    past = lm._past_rim(disc, layout)
+    points = layout.px(np.array([[0.0, 79.0], [0.0, 81.0], [-60.0, -60.0]]))
+    assert past(points).tolist() == [False, True, True]
+    globe = SimpleNamespace(coast=coast)
+    assert len(lm.coast_lines(globe, layout, lambda: False)) == 2
+    assert lm._past_rim(globe, layout) is None

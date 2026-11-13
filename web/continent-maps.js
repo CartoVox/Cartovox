@@ -3086,6 +3086,18 @@
       return { left: x(0), top: y(0), right: x(frame.width), bottom: y(frame.height) };
     }
 
+    /* A disc's rim on screen (CSS px): its hub, at the plane's (0, 0), and
+       its radius; null on any other map. */
+    function discRim(view) {
+      const disc = open.info.disc;
+      const frame = open.info.frame;
+      if (!disc?.rim_km || !(frame.cell_km > 0)) return null;
+      const { camera, width, height } = view;
+      return { x: (-frame.x_min_km / frame.cell_km - camera.cx) * camera.scale + width / 2,
+        y: (frame.y_max_km / frame.cell_km - camera.cy) * camera.scale + height / 2,
+        radius: Number(disc.rim_km) / frame.cell_km * camera.scale };
+    }
+
     /* What lies past the frame's edge: the colour the view gives the frame's
        corners, which its sea margin makes open water (the most common of the
        four, read off the whole frame's picture once it is held), so a map
@@ -3345,6 +3357,14 @@
       ctx.beginPath();
       ctx.rect(edge.left, edge.top, edge.right - edge.left, edge.bottom - edge.top);
       ctx.clip();
+      const rim = discRim(view);
+      if (rim) {
+        // A disc's frame is square round it: its corners hold the hidden
+        // globe's ground, whose coast is not the disc's.
+        ctx.beginPath();
+        ctx.arc(rim.x, rim.y, rim.radius, 0, 2 * Math.PI);
+        ctx.clip();
+      }
       for (const tile of tiles) {
         // A tile's coast is asked for once its picture is in: asked for
         // with it, the coasts took the browser's six connections to the app

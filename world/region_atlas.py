@@ -35,7 +35,7 @@ from .ui_text import Text, language as interface_language, messages, say
 from .windows_safe import replace_file
 
 #: Names the plates' rules; a change redraws every plate.
-ALGORITHM = "region-atlas-1"
+ALGORITHM = "region-atlas-2"  # 2: a disc's coast and reefs stop at its rim
 ATLAS_DIR = "atlas"
 #: A plate's long side and its thumbnail's, pixels.
 PLATE_PX = 2400
