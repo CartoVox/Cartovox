@@ -123,7 +123,7 @@ STYLE_DEFAULTS: dict[str, Any] = {
     # and what an EPUB carries. ``ebook_cover`` is "" for the cover design's
     # own picture, else a map, plate or a picture on the research shelf.
     "series": "", "series_number": "", "isbn": "", "description": "", "subjects": "",
-    "ebook_cover": "", "ebook_maps": False, "ebook_footnotes": False, "ebook_fonts": True,
+    "ebook_cover": "", "ebook_maps": False, "ebook_footnotes": True, "ebook_fonts": True,
 }
 #: The matter fields, in the order their pages print, with each page's
 #: heading ("" for the front pages that carry none) and where it goes.

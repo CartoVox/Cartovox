@@ -173,6 +173,8 @@ def test_download_formats_are_named_by_the_apps_table_not_the_platforms(monkeypa
 #: name built in the route ends in a literal extension; the few that are
 #: computed are named for where they come from.
 ROUTE_NAMES = {
+    # A flat world's features in km (world/flat_library.py).
+    ("flat_worlds.py", "_geojson"): ["f'{export_stem(world_dir)}_features.geojson'"],
     ("animation_exports.py", "get_animation"): ["animation_id + path.suffix"],
     # Named with its extension when made (world/large_maps.py run_export).
     ("large_maps.py", "_download"): ["name"],
@@ -334,8 +336,10 @@ COMPUTED_PAGE_NAMES = {
         " a square battle map picture is battleMapName() + '.png' (its columns x rows before it)",
     ("weather-year.js", "'weather-year-' + year.layer + '.' + extension"): "extension is mp4 or webm",
     ("sky-observatory.js",
-     "`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':`${kind}ern-star-chart`}.${format}`"):
+     "`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':kind==='handout'?'star-chart-handout':`${kind}ern-star-chart`}.${format}`"):
         "format is svg, png or pdf (the chart menu's kind:format)",
+    ("sky-constellation-editor.js", "`star-chart-handout.${format}`"):
+        "format is pdf or png (the handout menu)",
 }
 
 

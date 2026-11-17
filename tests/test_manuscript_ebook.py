@@ -101,15 +101,15 @@ def test_the_chapter_text_is_the_text_as_written_without_comments_or_notes(tmp_p
     ET.fromstring(chapter.encode())
     assert "<em>north</em>" in chapter and 'class="scene-break"' in chapter
     assert "atlas:" not in chapter and "a private note" in chapter and "a proposal" not in chapter
-    # Footnotes are left out unless the book keeps them.
-    assert "older than the road" not in chapter and "[^1]" not in chapter
+    # Footnotes are kept as pop-up notes unless the book leaves them out.
+    assert 'epub:type="noteref"' in chapter and 'epub:type="footnote"' in chapter
     # The opening is a floated span, which Kindle draws; the map has its alt text.
     assert '<span class="drop">T</span>' in chapter
     assert '<img src="images/01_relief.png" alt="Relief"/>' in chapter and "OEBPS/images/01_relief.png" in names
-    set_book_style(world, "Book", {"ebook_footnotes": True})
+    set_book_style(world, "Book", {"ebook_footnotes": False})
     with _read(export_book(world, "Book", "epub")["path"]) as book:
         chapter = book.read("OEBPS/chapter-001.xhtml").decode()
-    assert 'epub:type="noteref"' in chapter and 'epub:type="footnote"' in chapter
+    assert "older than the road" not in chapter and "[^1]" not in chapter
     assert check_epub(Path(export_book(world, "Book", "epub")["path"]).read_bytes()) == []
 
 

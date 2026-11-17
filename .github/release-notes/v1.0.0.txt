@@ -507,4 +507,4 @@ since Delta V16.
   checked before it saves, and any problems are listed so you can fix them
   or download anyway. Both are in Export › Presets as Ebook (EPUB) and
   Kindle. Comments and unaccepted suggestions are never included; footnotes
-  are left out unless you keep them as pop-up notes.
+  become pop-up notes unless you choose to leave them out.
