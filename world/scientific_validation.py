@@ -357,7 +357,7 @@ def _archive_report(results: Sequence[InvariantResult], version: int | None = No
     }
 
 
-def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
+def validate_archive_fields(archive: Mapping[str, Any], *, _memo=None) -> dict[str, Any]:
     """Validate one mapping/NPZ without coercing invalid values into valid data.
 
     Dependent checks only run after their arrays pass. Complete generated saves
@@ -427,8 +427,25 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
     valid = set()
     unknown = []
     for name in sorted(names):
-        values = np.asarray(archive[name])
         contract = storage_contract(name, shape)
+        member_key = None
+        if _memo is not None and isinstance(archive, _ArchiveReads):
+            from .publication_cache import archive_member_key, input_digest
+            raw_key = archive_member_key(archive.archive, name)
+            if raw_key is not None:
+                member_key = input_digest((name, raw_key, shape, contract, bounds.get(name),
+                    FIELD_CONTRACTS.get(name), PLAUSIBILITY_BOUNDS.get(name)))
+        held = _memo.get(member_key) if member_key is not None else None
+        if held is not None:
+            results.extend(InvariantResult(**row) for row in held['results'])
+            if held['valid']:
+                valid.add(name)
+            if held['unknown']:
+                unknown.append(name)
+            continue
+        first_result = len(results)
+        values = np.asarray(archive[name])
+        unclassified = contract is None
         if contract is None:
             unknown.append(name)
             contract = {"shape": values.shape, "units": "unknown"}
@@ -464,6 +481,9 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
                         f"{name} lies outside the broad model review band; inspect the world's settings",
                         {**review.evidence, "scope": "plausibility, not archive integrity"},
                         review.location))
+        if member_key is not None and raw_key == archive_member_key(archive.archive, name):
+            _memo.put(member_key, {'results': [row.to_dict() for row in results[first_result:]],
+                                   'valid': name in valid, 'unknown': unclassified})
     if unknown:
         results.append(InvariantResult(
             "archive.unknown_fields", "warning",
@@ -680,8 +700,12 @@ def validate_saved_archive(path: Path | str) -> dict[str, Any]:
         archive = np.load(path, allow_pickle=False)
         if not isinstance(archive, np.lib.npyio.NpzFile):
             raise ValueError("expected an NPZ field archive")
+        from .publication_cache import ResultMemo
+        memo = ResultMemo(Path(path).parent, 'archive-field-checks')
         with archive:
-            return validate_archive_fields(_ArchiveReads(archive))
+            result = validate_archive_fields(_ArchiveReads(archive), _memo=memo)
+        memo.save()
+        return result
     except (OSError, ValueError, EOFError, BadZipFile) as error:
         return _archive_report([InvariantResult(
             "archive.readable", "error", "The saved field archive cannot be read safely",

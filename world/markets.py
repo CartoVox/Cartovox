@@ -1524,15 +1524,33 @@ def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settle
     # What every place makes first: a town's specialty is weighed against how
     # many places in the whole world make the same good.
     made_by: Dict[str, Tuple[List[str], Dict[str, Any]]] = {}
+    # A changed archive does not imply changed goods at every settlement.
+    # Read its current evidence first; retain only the pure local decision.
+    from .publication_cache import ResultMemo, json_digest
+    from .publication_reuse import renderer_identity
+    local_goods = (ResultMemo(world_dir, 'market-local-goods',
+                             identity=(renderer_identity(), own_goods())) if world_dir else None)
     for key in places:
         row = rows.get(key) or {}
         if ground is not None:
-            made_by[key] = goods_at(row, reading.get(key) or {},
-                                    species_known=bool(ground.get("species_known")),
-                                    sea_known=bool(ground.get("sea_known", ground.get("species_known"))),
-                                    deposits_known=bool(ground.get("deposits_known")))
+            evidence = reading.get(key) or {}
+            flags = dict(species_known=bool(ground.get("species_known")),
+                         sea_known=bool(ground.get("sea_known", ground.get("species_known"))),
+                         deposits_known=bool(ground.get("deposits_known")))
+            # These are saved JSON inputs. A fresh JSON read can remove Python
+            # object aliases without changing any of the goods' evidence.
+            stamp = json_digest((row, evidence, flags)) if local_goods else None
+            held = local_goods.get(stamp) if local_goods else None
+            if held is None:
+                made_by[key] = goods_at(row, evidence, **flags)
+                if local_goods:
+                    local_goods.put(stamp, list(made_by[key]))
+            else:
+                made_by[key] = tuple(held)
         else:
             made_by[key] = (made_at(row), {})
+    if local_goods:
+        local_goods.save()
     makers: Dict[str, int] = {}
     for made, _why in made_by.values():
         for good in made:

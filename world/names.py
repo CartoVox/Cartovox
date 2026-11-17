@@ -2715,6 +2715,7 @@ class NameForge:
 
     #: Drafts an earlier build's forge drew (:class:`DraftMemo`), or None.
     draft_memo = None
+    choice_memo = None
 
     def _rng_for(self, key):
         h = _stable_hash((self.seed, key)) % (2 ** 31)
@@ -2765,6 +2766,41 @@ class NameForge:
         return True
 
     def _fresh(self, lang, key, kind, tries=20):
+        memo = self.choice_memo
+        if memo is None or type(lang) is not Language:
+            return self._fresh_uncached(lang, key, kind, tries)
+        # A name is not independent of earlier names: their exact collision
+        # state, including reservations made by continuity, qualifies reuse.
+        # Encode the complete state in one call instead of hashing each word
+        # separately. No draw is skipped merely because its feature stayed put.
+        state = (self.seed, lang.identity, key, kind, tries,
+                 getattr(self.cfg, 'name_max_syllables', 4),
+                 getattr(self.cfg, 'name_apostrophe_policy', 'rare'),
+                 sorted(self._names), sorted(self._skeletons), sorted(self._openings),
+                 self._heads, self._alikes.screen.names, self._major_alikes.screen.names)
+        from .publication_cache import input_digest
+        stamp = input_digest(state)
+        held = memo.get(stamp)
+        if held is not None:
+            self._remember_choice(held, self._is_major(key))
+            return held
+        result = self._fresh_uncached(lang, key, kind, tries)
+        memo.put(stamp, result)
+        return result
+
+    def _remember_choice(self, best, major):
+        spine, opening = self._shape(best)
+        self._names.add(_unaccent(best['name']))
+        self._skeletons.add(spine)
+        self._openings.add(opening)
+        word = best.get('stem') or best.get('name') or ''
+        self._alikes.add(word)
+        if major:
+            self._major_alikes.add(word)
+        head = self._lead_root(best)
+        self._heads[head] = self._heads.get(head, 0) + 1
+
+    def _fresh_uncached(self, lang, key, kind, tries=20):
         """
         Compose a name that does not sound like one this world already used.
 
@@ -2882,16 +2918,7 @@ class NameForge:
                             lang.say(best["stem"]) if hasattr(lang, "say") else pronounce(
                                 best["stem"], getattr(lang, "stress", "penultimate")))
                         break
-            spine, opening = self._shape(best)
-            self._names.add(_unaccent(best["name"]))
-            self._skeletons.add(spine)
-            self._openings.add(opening)
-            word = best.get("stem") or best.get("name") or ""
-            self._alikes.add(word)
-            if major:
-                self._major_alikes.add(word)
-            h = self._lead_root(best)
-            self._heads[h] = self._heads.get(h, 0) + 1
+            self._remember_choice(best, major)
         return best
 
     @staticmethod

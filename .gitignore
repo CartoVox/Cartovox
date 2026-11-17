@@ -480,3 +480,5 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/v1-flat-climate-2026-11-17/*.md
 
 !/docs/scientific-evidence/v1-publication-performance-2026-11-17/README.md
+
+!/docs/scientific-evidence/v1-tiled-publication-2026-11-17/README.md

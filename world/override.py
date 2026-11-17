@@ -3005,6 +3005,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                                       if held_peoples is not None else None),
                       realm_tongues=realm_tongues)
     forge.draft_memo = name_drafts(ctx)
+    from .publication_cache import ResultMemo
+    forge.choice_memo = ResultMemo(out_dir, 'name-results', identity=forge.draft_memo.identity)
     from world.physiography import name_regions, region_anchors
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions). It is
@@ -3831,6 +3833,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         except OSError as exc:
             step(f"  the sea lanes were not kept for the next rebuild: {exc}")
     drafts = getattr(ctx, "draft_memo", None)
+    forge.choice_memo.save()
     if drafts is not None:
         # The names' drafts, for the next rebuild to take back those its
         # edit does not reach (names.DraftMemo).

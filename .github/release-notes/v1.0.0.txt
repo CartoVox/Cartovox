@@ -433,6 +433,11 @@ since Delta V16.
 
 ## Speed and memory
 
+- Biome, soil and resource maps retain unchanged colour blocks during a
+  rebuild, while redrawing current rivers, labels and other overlays.
+- Rebuilds reuse unchanged settlements' goods decisions, saved-field Checks
+  and completed name choices after verifying their current inputs. Changed
+  evidence or name collisions are recomputed; damaged caches are rebuilt.
 - Rebuilds sample market habitat at the cells each town and port uses, while
   keeping the world's water, slope and native-range readings intact.
 - Saved-world Checks reuse decoded fields within a bounded reading; name

@@ -978,6 +978,19 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     return img
 
 
+def _biome_colours(rgb, land, canopy, sh, coast):
+    # Modulate forest colour by how closed the canopy is.
+    dark = rgb * 0.72
+    rgb = np.where(land[..., None], rgb * (1 - 0.35 * canopy[..., None]) + dark * (0.35 * canopy[..., None]), rgb)
+
+    shade = np.where(land, 0.55 + 0.62 * sh, 0.9 + 0.2 * sh)[..., None]
+    rgb = rgb * shade
+
+    rgb = np.where(coast[..., None], rgb * 0.45, rgb)
+
+    return rgb
+
+
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                   title=None, *, pnginfo=None, map_style="natural",
                   ground_surface=None, draw_rivers=True, ice_thickness=None):
@@ -987,17 +1000,16 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     rgb = grade_colors(BIOME_COLORS, map_style)[biome_id]
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.85)
 
-    # Modulate forest colour by how closed the canopy is.
-    dark = rgb * 0.72
-    rgb = np.where(land[..., None], rgb * (1 - 0.35 * canopy[..., None]) + dark * (0.35 * canopy[..., None]), rgb)
-
-    shade = np.where(land, 0.55 + 0.62 * sh, 0.9 + 0.2 * sh)[..., None]
-    rgb = rgb * shade
-
-    nb = grid.neighbors8(land.astype(np.int8))
-    coast = land & (nb.min(axis=0) == 0)
-    rgb = np.where(coast[..., None], rgb * 0.45, rgb)
-
+    from .raster_tiles import pixels
+    fields = dict(rgb=rgb, land=land, canopy=canopy, sh=sh,
+                  coast=land & (grid.neighbors8(land.astype(np.int8)).min(axis=0) == 0))
+    # Subcell detailing consumes the unrounded colours: retain that path.
+    if (int(getattr(cfg, 'data_map_detail_scale', 1) or 1) > 1
+            or float(getattr(cfg, 'data_map_coast_detail', 0.0) or 0.0) > 0):
+        rgb = _biome_colours(**fields)
+    else:
+        rgb = pixels(out_path, fields, lambda block: np.clip(
+            _biome_colours(**block), 0, 255).astype(np.uint8), identity='biomes')
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=0.45)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if draw_rivers:
@@ -1012,16 +1024,11 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     return img
 
 
-def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None,
-                 *, draw_rivers=True):
-    """Render categorical soils while retaining relief and river context."""
-    sh = hillshade(
-        grid, elev, cfg.hillshade_exaggeration * 0.58,
-        cfg.hillshade_azimuth_deg)
-    rgb = SOIL_COLORS[np.asarray(surface.soil_id, dtype=np.int16)].astype(np.float64)
+def _soils_pixels(elev, land, lake, soil_id, soil_depth_m, rockiness, sh, coast):
+    rgb = SOIL_COLORS[np.asarray(soil_id, dtype=np.int16)].astype(np.float64)
 
-    depth = np.clip(np.asarray(surface.soil_depth_m, dtype=float) / 3.5, 0.0, 1.0)
-    rock = np.asarray(surface.rockiness, dtype=float)
+    depth = np.clip(np.asarray(soil_depth_m, dtype=float) / 3.5, 0.0, 1.0)
+    rock = np.asarray(rockiness, dtype=float)
     material = (0.90 + 0.10 * depth - 0.10 * rock)[..., None]
     shade = np.where(land, 0.58 + 0.58 * sh, 0.88 + 0.18 * sh)[..., None]
     rgb = rgb * material * shade
@@ -1034,14 +1041,32 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None,
         SEA_RAMP(np.minimum(elev, 0.0)) * (0.88 + 0.18 * sh[..., None]),
         rgb)
     rgb = np.where(
-        hydro.lake[..., None],
+        lake[..., None],
         np.array([65, 120, 176], dtype=float) * (0.72 + 0.42 * sh[..., None]),
         rgb)
 
-    neighbours = grid.neighbors8(land.astype(np.int8))
-    coast = land & (neighbours.min(axis=0) == 0)
     rgb = np.where(coast[..., None], rgb * 0.46, rgb)
 
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None,
+                 *, draw_rivers=True):
+    """Render categorical soils while retaining relief and river context."""
+    sh = hillshade(
+        grid, elev, cfg.hillshade_exaggeration * 0.58,
+        cfg.hillshade_azimuth_deg)
+    from .raster_tiles import pixels
+    fields = dict(elev=elev,
+        land=land,
+        lake=hydro.lake,
+        soil_id=surface.soil_id,
+        soil_depth_m=surface.soil_depth_m,
+        rockiness=surface.rockiness,
+        sh=sh,
+        coast=land & (grid.neighbors8(land.astype(np.int8)).min(axis=0) == 0))
+    rgb = pixels(out_path, fields, lambda block: _soils_pixels(**block),
+                 identity=('soils', SOIL_COLORS))
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg, land=land)
@@ -1054,15 +1079,10 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None,
     return img
 
 
-def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
-                     title=None, *, draw_rivers=True):
-    """Render dominant geological provinces with confidence as saturation."""
-    sh = hillshade(
-        grid, elev, cfg.hillshade_exaggeration * 0.48,
-        cfg.hillshade_azimuth_deg)
-    primary = np.asarray(resources.primary_id, dtype=np.int16)
+def _resources_pixels(elev, land, lake, primary_id, prospectivity, sh, coast):
+    primary = np.asarray(primary_id, dtype=np.int16)
     colour = RESOURCE_COLORS[primary].astype(np.float64)
-    confidence = np.asarray(resources.prospectivity, dtype=float)
+    confidence = np.asarray(prospectivity, dtype=float)
     neutral = np.array([173, 165, 145], dtype=float)
     strength = np.clip((confidence - 0.18) / 0.72, 0.0, 1.0)[..., None]
     rgb = neutral * (1.0 - strength) + colour * strength
@@ -1075,13 +1095,30 @@ def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
     sea = np.where(offshore[..., None], sea * 0.45 + colour * 0.55, sea)
     rgb = np.where(ocean[..., None], sea, rgb)
     rgb = np.where(
-        hydro.lake[..., None],
+        lake[..., None],
         np.array([65, 120, 176], dtype=float) * (0.72 + 0.42 * sh[..., None]),
         rgb)
-    neighbours = grid.neighbors8(land.astype(np.int8))
-    coast = land & (neighbours.min(axis=0) == 0)
     rgb = np.where(coast[..., None], rgb * 0.48, rgb)
 
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
+                     title=None, *, draw_rivers=True):
+    """Render dominant geological provinces with confidence as saturation."""
+    sh = hillshade(
+        grid, elev, cfg.hillshade_exaggeration * 0.48,
+        cfg.hillshade_azimuth_deg)
+    from .raster_tiles import pixels
+    fields = dict(elev=elev,
+        land=land,
+        lake=hydro.lake,
+        primary_id=resources.primary_id,
+        prospectivity=resources.prospectivity,
+        sh=sh,
+        coast=land & (grid.neighbors8(land.astype(np.int8)).min(axis=0) == 0))
+    rgb = pixels(out_path, fields, lambda block: _resources_pixels(**block),
+                 identity=('resources', RESOURCE_COLORS))
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg, land=land)
