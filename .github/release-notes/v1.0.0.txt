@@ -49,6 +49,10 @@ since Delta V16.
 
 ## Maps and exports
 
+- Where High or Ultra detail meets coarser ground on a region map, relief
+  and coastlines blend smoothly between cells instead of changing in steps
+  along the edge of the finer detail.
+
 - Zoomed into the World map with Sharpen as I zoom on, a view that has come
   into focus stays in focus: zooming a little back out no longer swaps the
   finer ground on screen for coarser the moment the coarser arrives, and the

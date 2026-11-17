@@ -65,7 +65,8 @@ from . import region_maps as rm
 #: its other measures smoothly (region_surface._read_between, level_fields).
 #: 8: a procedural step's classes read by the climate between the simulated
 #: cells as well as their weights (region_surface._climate_cost).
-VERSION = 8
+#: 9: finer-level edges blend continuously between cells.
+VERSION = 9
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -789,8 +790,12 @@ def _draw_level(row: Mapping[str, Any], finest: rm.StepFrame, rows: np.ndarray,
     import cv2
     b = FINER_BLEND_CELLS
     wider = _built_cells(row, sf, (box[0] - b, box[1] + b, box[2] - b, box[3] + b))
-    inward = cv2.distanceTransform(wider.astype(np.uint8), cv2.DIST_L2, 5)[b:-b, b:-b]
-    weight = np.where(mask, np.clip(inward[np.ix_(ir, ic)] / FINER_BLEND_CELLS, 0.0, 1.0), 0.0)
+    inward = cv2.distanceTransform(wider.astype(np.uint8), cv2.DIST_L2, 5)
+    # Read the distance at each pixel, not at its nearest cell. Whole-cell
+    # weights stepped the blended coast and relief at every fine-cell edge.
+    # The first built centre is half a cell inside the built footprint.
+    distance = cv.sample(inward, srows - box[0] + b, scols - box[2] + b)
+    weight = np.where(mask, np.clip((distance - 0.5) / FINER_BLEND_CELLS, 0.0, 1.0), 0.0)
     over = sample(row, frows, fcols, scale)
     for name, value in over.items():
         if name not in sampled:
