@@ -928,7 +928,8 @@
 
       function cardKind(target) {
         const card = target?.closest?.('.create-door');
-        if (!card) return null;
+        // The flat world's door opens its own sheet; it is neither route.
+        if (!card || card.classList.contains('flat-world-entry')) return null;
         return card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
       }
 
@@ -941,8 +942,13 @@
         const stage = doc.querySelector?.('#tab-explorer .candidate-stage');
         if (!stage) return false;
         const source = node('create-doors-source');
-        const upload = source?.querySelector?.('.heightfield-upload:not(.blank-canvas-entry)') || null;
+        const upload = source?.querySelector?.('.heightfield-upload:not(.blank-canvas-entry):not(.flat-world-entry)') || null;
         const canvas = source?.querySelector?.('.blank-canvas-entry') || null;
+        // The flat world's door and its sheet (flat-world-create.js) stood in
+        // the holder too, and went with it when it was removed below: the
+        // sheet could not be opened at all.
+        const flat = source?.querySelector?.('.flat-world-entry') || null;
+        const flatSheet = node('flat-world-dialog');
         const workshop = node('import-workshop');
         if (!upload && !canvas && !workshop) return false;
         doors = element('section', 'create-doors');
@@ -952,17 +958,22 @@
         const cards = element('div', 'create-doors-cards');
         if (upload) { upload.classList.add('create-door'); cards.appendChild(upload); }
         if (canvas) { canvas.classList.add('create-door'); cards.appendChild(canvas); }
+        if (flat) { flat.classList.add('create-door'); cards.appendChild(flat); }
         // Step 1 in the shared frame: its head, the two cards, and the
         // action bar, whose way on is the review of a map already kept.
         const first = element('div', 'create-doors-step');
         const head = element('header', 'create-stage-head create-doors-head');
         const title = element('h2', '', t('Import or draw'));
+        // Composed at start, often before the interface language is in:
+        // marked, so it is said again in it (as the route segments are).
+        title.dataset.i18n = 'Import or draw';
         title.id = 'create-doors-title';
         title.tabIndex = -1;
         head.appendChild(title);
         const foot = element('div', 'create-stage-foot create-doors-foot');
         foot.dataset.createStatusFor = 'map';
         const next = element('button', 'btn btn-ghost create-stage-next', t('Continue →'));
+        next.dataset.i18n = 'Continue →';
         next.type = 'button';
         next.id = 'btn-create-doors-next';
         next.dataset.createGo = 'review';
@@ -971,6 +982,9 @@
         first.append(head, cards, foot);
         doors.appendChild(first);
         if (workshop) doors.appendChild(workshop);
+        // Not inside the doors, which are hidden on other routes: a modal
+        // opened inside a hidden section is open but never drawn.
+        if (flatSheet) (node('tab-explorer') || doc.body)?.appendChild?.(flatSheet);
         stage.insertBefore(doors, stage.firstChild);
         source?.remove?.();
         // A card is the route, and so is acting on one. Clicking a card

@@ -995,7 +995,7 @@ def test_the_merged_segment_opens_both_doors_and_claims_neither(page):
     # The doors were asked for, so the seed search steps aside for them.
     assert not page.locator("#create-candidates-title").is_visible()
     for card in (".create-door.blank-canvas-entry",
-                 ".create-door:not(.blank-canvas-entry)"):
+                 ".create-door:not(.blank-canvas-entry):not(.flat-world-entry)"):
         assert page.locator(card).evaluate(
             "el => getComputedStyle(el).cursor") == "pointer", card
     # Clicking a card anywhere but its own controls is the answer.
