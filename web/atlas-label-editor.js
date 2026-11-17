@@ -19,6 +19,12 @@
  * It owns no part of the plate viewer: it finds the picture by id, watches
  * which plate it shows, and leaves the zoom to atlas-browser.js. Its layer
  * is sized in shares of the picture, so it follows any zoom.
+ *
+ * Zoomed in, the names on screen are a closer look's (atlas-plate-zoom.js),
+ * set afresh for that scale: the editor then works on the names that look
+ * set (GET …/plate-zoom/labels, in the plate's pixels, announced on the
+ * picture as 'atlas-closer-look'), and each saved edit asks the look to be
+ * drawn again with it ('atlas-lettering-saved').
  */
 (function attachAtlasLabelEditor(root, factory) {
   'use strict';
@@ -89,6 +95,9 @@
       // Names edited since this plate was drawn: shown where they will go
       // until the labels are redrawn.
       pending: new Set(), drawn: {},
+      // The closer look on screen (where to read its names) and the names
+      // it set, with those edited since it was drawn.
+      lookSource: null, look: null,
     };
     let layer = null;
     let panel = null;
@@ -141,6 +150,12 @@
           view.data.edits = result.edits;
           view.data.order = result.order || view.data.order;
         }
+        // The closer look on screen is drawn again with the edit.
+        const picture = image();
+        const Event = doc.defaultView?.CustomEvent;
+        if (picture?.dispatchEvent && typeof Event === 'function') {
+          picture.dispatchEvent(new Event('atlas-lettering-saved'));
+        }
         notify('saved', t('Your edits are saved. Redraw labels to put them on the plate, its exports and the bound atlas.'));
       }).catch(error => notify('failed', t('Could not save the lettering edit: {error}', { error: error.message })));
       return view.saving;
@@ -157,6 +172,7 @@
       plates[view.plate.stem] = { labels };
       view.data.edits = { ...edits(), plates };
       view.pending.add(ref);
+      view.look?.pending.add(ref);
       renderLayer();
       renderPanel();
       return save({ plate: view.plate.stem, ref, edit: next });
@@ -187,10 +203,46 @@
       return layer;
     }
 
-    function labelRows() { return view.data?.labels || []; }
+    /* The names on screen: a closer look's while one is shown (none until
+       its names are read), else the plate's. */
+    function labelRows() {
+      if (view.lookSource) return view.look?.labels || [];
+      return view.data?.labels || [];
+    }
+
+    function offRows(name) { return (view.lookSource ? view.look : view.data)?.[name] || []; }
+
+    function pendingNames() { return view.lookSource ? (view.look?.pending || new Set()) : view.pending; }
+
+    /* The closer look's names, in the plate's pixels. */
+    async function loadLook() {
+      const source = view.lookSource;
+      if (!source?.labels || !view.editing) return;
+      try {
+        const response = await request(source.labels);
+        const data = await response.json();
+        if (view.lookSource !== source) return;
+        view.look = response.ok ? { ...data, pending: new Set() } : null;
+      } catch (error) {
+        if (view.lookSource !== source) return;
+        view.look = null;
+      }
+      renderLayer();
+      renderPanel();
+    }
+
+    function showLook(detail) {
+      view.lookSource = detail?.labels ? detail : null;
+      view.look = null;
+      if (view.lookSource && view.editing) loadLook();
+      else if (view.editing) {
+        renderLayer();
+        renderPanel();
+      }
+    }
 
     function ghost(row) {
-      if (!view.pending.has(row.ref)) return null;
+      if (!pendingNames().has(row.ref)) return null;
       const edit = labelEdit(row.ref);
       const frame = view.data.frame;
       const moved = editPixel(frame, edit);
@@ -254,7 +306,7 @@
     /* Where a name's box stands now: where the plate set it, or where the
        author has since moved it. */
     function currentBox(row) {
-      if (!view.pending.has(row.ref)) return row.box;
+      if (!pendingNames().has(row.ref)) return row.box;
       const [x, y] = centreOf(row);
       const dx = x - (row.box[0] + row.box[2]) / 2;
       const dy = y - (row.box[1] + row.box[3]) / 2;
@@ -268,7 +320,9 @@
 
     function nudge(event, row) {
       const frame = view.data.frame;
-      const step = (event.shiftKey ? 0.05 : 0.01) * frame.width;
+      // A closer look moves a name by as much of the screen as the plate does.
+      const closer = 2 ** (view.look?.zoom || 0);
+      const step = (event.shiftKey ? 0.05 : 0.01) * frame.width / closer;
       const [x, y] = centreOf(row);
       const edit = labelEdit(row.ref);
       const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
@@ -368,6 +422,7 @@
       view.editing = Boolean(on);
       if (!view.editing) view.selected = null;
       toggle?.setAttribute('aria-pressed', String(view.editing));
+      if (view.editing && view.lookSource && !view.look) loadLook();
       renderLayer();
       renderPanel();
     }
@@ -522,7 +577,8 @@
       const button = ensureToggle();
       if (!target) return;
       const hasKey = Boolean(view.data?.key?.length);
-      const hasLabels = Boolean(view.data?.frame && labelRows().length) && !view.plate?.unlabelled;
+      const hasLabels = Boolean(view.data?.frame && (view.data?.labels || []).length)
+        && !view.plate?.unlabelled;
       if (button) {
         button.hidden = !hasLabels;
         button.setAttribute('aria-pressed', String(view.editing && hasLabels));
@@ -545,10 +601,10 @@
       head.appendChild(close);
       target.appendChild(head);
       target.appendChild(selectedSection());
-      const hidden = offList(t('Hidden names'), view.data.hidden_labels || [],
+      const hidden = offList(t('Hidden names'), offRows('hidden_labels'),
         row => row.ref && setLabel(row.ref, { hidden: null }), t('Show'));
       if (hidden) target.appendChild(hidden);
-      const unplaced = offList(t('Names with no room'), (view.data.unplaced_labels || []).filter(row => row.ref),
+      const unplaced = offList(t('Names with no room'), offRows('unplaced_labels').filter(row => row.ref),
         row => setLabel(row.ref, { always: true }), t('Always show'));
       if (unplaced) target.appendChild(unplaced);
       target.appendChild(categorySection());
@@ -589,6 +645,8 @@
       view.selected = null;
       view.highlight = null;
       view.pinned = null;
+      view.lookSource = null;
+      view.look = null;
       if (!plate) {
         renderLayer();
         renderPanel();
@@ -615,6 +673,7 @@
       picture.dataset.labelEditor = 'on';
       const observer = new MutationObserver(() => load(picture.getAttribute('src')));
       observer.observe(picture, { attributes: true, attributeFilter: ['src'] });
+      picture.addEventListener('atlas-closer-look', event => showLook(event.detail));
       // A zoom changes the picture's size; the ghosts' type follows it.
       if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => { if (view.editing) renderLayer(); }).observe(picture);

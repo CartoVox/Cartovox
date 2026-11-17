@@ -16,7 +16,12 @@
    lie over the plate, scaled with it as the zoom moves, and a new one is
    asked for only when the view rests and the blocks shown do not hold it.
    Until it comes the last blocks stay, so nothing pops back to the plate.
-   At Fit the plate is shown as it was drawn: no block is laid over it. */
+   At Fit the plate is shown as it was drawn: no block is laid over it.
+
+   The label editor (atlas-label-editor.js) works on the closer look shown:
+   each block shown is announced on the picture ('atlas-closer-look', with
+   where to read the names it set), and an edit saved there
+   ('atlas-lettering-saved') draws the blocks again with it. */
 (function attachAtlasPlateZoom(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -125,7 +130,55 @@
     let timer = null;
     let shown = { zoom: 0, fit: 0 };
     let generation = 0;
+    let announced = false;
+    let listening = null;
     const infos = new Map();
+
+    /* The block now shown, for the label editor; null when none is. */
+    function announce(block) {
+      const picture = image();
+      if (!picture?.dispatchEvent || typeof win.CustomEvent !== 'function') return;
+      if (!block && !announced) return;
+      announced = Boolean(block);
+      const detail = block && plate?.source ? {
+        labels: `/api/worlds/${plate.source.world}/plate-zoom/labels?${block.query}`,
+        level: block.level, x: block.x, y: block.y, w: block.w, h: block.h,
+      } : null;
+      picture.dispatchEvent(new win.CustomEvent('atlas-closer-look', { detail }));
+    }
+
+    function listen() {
+      const picture = image();
+      if (!picture?.addEventListener || listening === picture) return;
+      listening = picture;
+      picture.addEventListener('atlas-lettering-saved', () => { refresh(); });
+    }
+
+    async function describe(source) {
+      try {
+        const response = await request(`/api/worlds/${source.world}/plate-zoom?${source.query}`);
+        return response.ok ? await response.json() : { levels: 0 };
+      } catch (_error) {
+        return { levels: 0 };
+      }
+    }
+
+    /* The plate's lettering or ground changed: its levels are read again
+       and the blocks shown are drawn again, staying until the new ones
+       come. */
+    async function refresh() {
+      if (!plate?.source) return;
+      const mine = plate;
+      const key = `${plate.source.world}?${plate.source.query}`;
+      const info = await describe(plate.source);
+      if (plate !== mine) return;
+      infos.set(key, info);
+      plate.info = info;
+      blocks.forEach(block => { block.stale = true; });
+      pending?.controller?.abort?.();
+      pending = null;
+      settle();
+    }
 
     function layer() {
       let node = doc.getElementById?.('atlas-plate-detail');
@@ -164,6 +217,7 @@
       blocks.forEach(forget);
       blocks = [];
       status('');
+      announce(null);
     }
 
     /* A new plate on the stage: its levels are read once, and nothing of
@@ -173,16 +227,12 @@
       const source = sourceOf(url);
       plate = source ? { url, source, naturalW, naturalH, info: null } : null;
       if (!plate) return null;
+      listen();
       const mine = plate;
       const key = `${source.world}?${source.query}`;
       let info = infos.get(key);
       if (!info) {
-        try {
-          const response = await request(`/api/worlds/${source.world}/plate-zoom?${source.query}`);
-          info = response.ok ? await response.json() : { levels: 0 };
-        } catch (_error) {
-          info = { levels: 0 };
-        }
+        info = await describe(source);
         infos.set(key, info);
       }
       if (plate !== mine) return null;
@@ -224,6 +274,7 @@
       if (!plate?.info?.levels) return;
       const node = layer();
       if (node) node.hidden = !(zoom > fit * 1.01);
+      if (!(zoom > fit * 1.01)) announce(null);
       clip(zoom);
       blocks.forEach(block => place(block, zoom));
       if (timer) win.clearTimeout?.(timer);
@@ -254,7 +305,8 @@
       const ratio = win.devicePixelRatio || 1;
       const wanted = blockFor(info, zoom * fieldScale() * ratio, seen);
       if (!wanted) return;
-      if (blocks.some(block => block.level === wanted.level && holds(block, seen, info))) {
+      if (blocks.some(block => !block.stale && block.level === wanted.level
+        && holds(block, seen, info))) {
         status('');
         return;
       }
@@ -274,6 +326,9 @@
       query.set('zoom', String(wanted.level));
       ['x', 'y', 'w', 'h'].forEach(name => query.set(name, String(wanted[name])));
       query.set('ratio', String(Math.round(ratio * 100) / 100));
+      // What the block is drawn from, so a block drawn again is asked for
+      // anew rather than read from the browser's cache.
+      if (plate.info?.revision) query.set('rev', String(plate.info.revision));
       let url = '';
       try {
         const response = await request(`/api/worlds/${source.world}/plate-zoom/block?${query}`,
@@ -296,14 +351,16 @@
       node.className = 'atlas-plate-block';
       node.alt = '';
       node.decoding = 'async';
-      const block = { ...wanted, node, url };
+      const block = { ...wanted, node, url, query: query.toString() };
       place(block, shown.zoom);
       // Blocks of the level now shown stay under the new one; the rest go
       // once it is on screen, so the view never falls back to the plate.
       node.addEventListener?.('load', () => {
         node.classList.add('is-shown');
-        blocks.filter(old => old.level !== block.level).forEach(forget);
-        blocks = blocks.filter(old => old.level === block.level);
+        const gone = old => old !== block && (old.level !== block.level || old.stale);
+        blocks.filter(gone).forEach(forget);
+        blocks = blocks.filter(old => !gone(old));
+        announce(block);
       }, { once: true });
       node.src = url;
       layer()?.appendChild(node);
@@ -319,7 +376,8 @@
       doc.getElementById?.('atlas-plate-detail')?.remove?.();
     }
 
-    return Object.freeze({ show, layout, clear, dispose, settle, levels: () => plate?.info?.levels || 0 });
+    return Object.freeze({ show, layout, clear, dispose, settle, refresh,
+      levels: () => plate?.info?.levels || 0 });
   }
 
   return { create, levelSize, blockSize, blockOrigin, levelFor, blockFor, holds, sourceOf, UPSCALE };

@@ -71,7 +71,8 @@ from studio_routes.travel_sheets import (
 from studio_routes.mountain_guide_reads import get_mountain_guide
 from studio_routes.plate_motion_reads import get_plate_motions
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
-from studio_routes.plate_zoom_reads import get_plate_zoom, get_plate_zoom_block
+from studio_routes.plate_zoom_reads import (get_plate_zoom, get_plate_zoom_block,
+                                            get_plate_zoom_labels)
 from studio_routes.sync_safety import get_sync_safety
 from studio_routes.parsers import JsonResponse, RouteResponse
 from studio_routes.request import resolve_world_directory
@@ -421,6 +422,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/plate-zoom", "plate-zoom", get_plate_zoom),
     _world_route("/api/worlds/{world_id}/plate-zoom/block", "plate-zoom/block",
                  get_plate_zoom_block),
+    _world_route("/api/worlds/{world_id}/plate-zoom/labels", "plate-zoom/labels",
+                 get_plate_zoom_labels),
     _world_route("/api/worlds/{world_id}/region-world", "region-world", get_region_world),
     _world_route("/api/worlds/{world_id}/region-world/picture", "region-world/picture",
                  get_region_world_picture),

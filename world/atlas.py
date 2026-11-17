@@ -1185,7 +1185,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  memory_report=None, label_mode="full", companion_path=None,
                  progress=None, budget_bytes=None, veil=None, projection=None,
                  subject=None, source_grid_limit=True, label_edits=None,
-                 furniture=True, ground=None):
+                 furniture=True, ground=None, warp=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1248,7 +1248,15 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     ground, knows the land better than the saved cells: the heights, coast,
     biomes, forests, lakes and rivers are drawn from it, the settlements are
     set on its land, and realms, roads, names and the rest keep to the saved
-    world. Omitted, the plate is drawn from the saved cells alone.
+    world. Omitted, the plate is drawn from the saved cells alone. River
+    names are set along its rivers (``FinerGround.snap_course``).
+
+    warp: lays the painted, stamped map onto another sheet before its names
+    are set -- a curved world sheet's closer look (world/plate_zoom.py
+    ``CurvedBlock``): ``warp.image(img)`` returns the picture the names are
+    set on, ``warp.label_frame(r0, r1, c0, c1)`` where a cell lies on it,
+    as world sheets on a curved projection set theirs. Use it with
+    ``furniture`` off and ``projection="equirectangular"``.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1408,6 +1416,12 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             label_xy, cell_lookup, label_ppc = _projected_label_frame(
                 grid, plate_projection, W, H, r0, r1, c0, c1,
                 band_south, band_north)
+    if warp is not None:
+        # Painted and stamped once, then laid onto the curved sheet; the
+        # names are set afterwards at their places on it, unwarped.
+        base_img = warp.image(base_img)
+        label_xy, cell_lookup, label_ppc = warp.label_frame(r0, r1, c0, c1)
+    names_w, names_h = (W, H) if warp is None else base_img.size
 
     def finalize(active_label_mode, target_path):
         img = base_img.copy()
@@ -1416,7 +1430,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # ---- graticule --------------------------------------------------
         # Drawn under the names so type always wins, and on both lettering
         # variants: a coordinate net is geography, not a label.
-        if mode != "world":
+        # Not on a curved sheet's closer look: its net is not straight.
+        if mode != "world" and warp is None:
             _graticule(img, grid, W, H, r0, r1, c0, c1,
                        inset=frame_pad * 1.7)
 
@@ -1426,10 +1441,16 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         if has_names and names is not None:
             from .atlas_label_edits import PlateEdits
             from .atlas_label_edits import load as load_label_edits
-            edits_doc = (label_edits if label_edits is not None
-                         else load_label_edits(getattr(cfg, "out_dir", None)))
+            if isinstance(label_edits, PlateEdits):
+                # A closer look's own view of its plate's edits
+                # (world/plate_zoom.py ``look_edits``).
+                plate_edits = label_edits
+            else:
+                edits_doc = (label_edits if label_edits is not None
+                             else load_label_edits(getattr(cfg, "out_dir", None)))
+                plate_edits = PlateEdits(edits_doc, target_path)
             audit = _draw_labels(
-                img, grid, cfg, names, mode, W, H, ncol, nrow,
+                img, grid, cfg, names, mode, names_w, names_h, ncol, nrow,
                 r0, r1, c0, c1, land, elev, hydro, civ, settle,
                 fantasy, biome_id, km_per_px, title=title,
                 margin=frame_pad * 1.7,
@@ -1437,8 +1458,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 ridge_skeleton=(getattr(tec, "ridge_skeleton_mask", None)
                                 if tec is not None else None),
                 projected_xy=label_xy, cell_lookup=cell_lookup,
-                label_ppc=label_ppc,
-                label_edits=PlateEdits(edits_doc, target_path))
+                label_ppc=label_ppc, label_edits=plate_edits,
+                river_course=None if ground is None else ground.snap_course)
             audit["label_mode"] = "full"
             audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
@@ -1732,19 +1753,16 @@ def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):
     return (best[1] if best else None) or world_name or "the world"
 
 
-def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
-                           lat_south, lat_north):
-    """Point positions and inverse subject lookup matching ``project_band``.
-
-    A bounded lookup keeps label placement independent of publication pixel
-    counts; one sample per original cell, with a 720-column floor, is enough
-    to retain the geographic checks without allocating a full-size field for
-    each named feature.
-    """
+def projected_sheet(projection, W, H, lat_south, lat_north):
+    """Where ``project_band`` lays a whole-world sheet's fractions on a
+    ``W`` by ``H`` plate of the band from ``lat_south`` to ``lat_north``:
+    ``to_sheet(fx, fy)`` gives plate pixels, ``from_sheet(x, y)`` the
+    fractions back. Shared with a curved sheet's closer looks
+    (world/plate_zoom.py), which find their ground through it."""
     import math
-    from .presentation import forward_fraction, inverse_fraction, sheet_aspect
+    from .presentation import forward_fraction, projection_base, sheet_aspect
     projected_h = max(1, int(round(W / sheet_aspect(projection))))
-    if projection in ("gott", "icosahedron"):
+    if projection_base(projection) in ("gott", "icosahedron"):
         # The whole sheet fitted into the plate, as project_band draws it.
         aspect = W / projected_h
         fw = min(W, int(round(aspect * H)))
@@ -1767,6 +1785,21 @@ def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
 
         def from_sheet(x, y):
             return x / W, (top + y * (bottom - top) / H) / projected_h
+
+    return to_sheet, from_sheet
+
+
+def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
+                           lat_south, lat_north):
+    """Point positions and inverse subject lookup matching ``project_band``.
+
+    A bounded lookup keeps label placement independent of publication pixel
+    counts; one sample per original cell, with a 720-column floor, is enough
+    to retain the geographic checks without allocating a full-size field for
+    each named feature.
+    """
+    from .presentation import forward_fraction, inverse_fraction
+    to_sheet, from_sheet = projected_sheet(projection, W, H, lat_south, lat_north)
 
     def xy(row, col):
         lon = -180.0 + (np.asarray(col) + 0.5) * 360.0 / grid.w
@@ -1793,7 +1826,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                  r0, r1, c0, c1, land, elev, hydro, civ, settle, fantasy,
                  biome_id, km_per_px, title=None, margin=0.0, plate="",
                  ridge_skeleton=None, projected_xy=None, cell_lookup=None,
-                 label_ppc=None, label_edits=None):
+                 label_ppc=None, label_edits=None, river_course=None):
     """
     Set every name on the plate, strongest first.
 
@@ -1811,6 +1844,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     order; a name moved, turned, resized, hidden or shown always. Names the
     author placed or marked "always" are set before all the others, so the
     placer works round them.
+
+    ``river_course`` moves a river's run of saved cells onto the river as
+    the plate draws it, when that is finer ground's own course
+    (world/plate_zoom_finer.py ``FinerGround.snap_course``).
 
     Returns the placer's audit, with every name it set (``labels``: id,
     category, text and box), the ones the author hid and the ones it could
@@ -2315,13 +2352,19 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         for f in path:
             y, x = divmod(int(f), grid.w)
             if inside(y, x) and not (culvert is not None and culvert[y, x]):
-                cur.append(xy(y, x))
+                cur.append((y, x))
             elif cur:
                 runs.append(cur)
                 cur = []
         if cur:
             runs.append(cur)
-        return max(runs, key=len) if runs else []
+        if not runs:
+            return []
+        run = max(runs, key=len)
+        if river_course is not None:
+            # On finer ground the name follows the river drawn there.
+            run = river_course(run)
+        return [xy(y, x) for y, x in run]
 
     def legible(run):
         # A channel that crosses less than a fourteenth of the sheet cannot

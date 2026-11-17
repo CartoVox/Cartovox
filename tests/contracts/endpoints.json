@@ -615,6 +615,7 @@
     "GET /api/worlds/{world_id}/plate-preview/{path}": {"service": "world.plates", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/plate-zoom": {"service": "world.plate_zoom", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/plate-zoom/block": {"service": "world.plate_zoom", "side_effect": "read-only-computation"},
+    "GET /api/worlds/{world_id}/plate-zoom/labels": {"service": "world.plate_zoom", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/plates": {"service": "world.plates", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/presentation": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/price-list": {"service": "world.manager", "side_effect": "read-only"},

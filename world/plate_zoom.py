@@ -17,8 +17,17 @@ forests, foothills, villages and small names the plate had no room for.
   built region map, else the World map's sharpened ground, the sources the
   map screen draws as it is zoomed. A world that has none stops where a
   saved cell would be drawn with more than :data:`ATLAS_CELL_PX` pixels:
-  past that the painted ground has nothing finer to show. A world sheet
-  on a curved projection has none (the plate is not a grid of cells).
+  past that the painted ground has nothing finer to show.
+* A world sheet on a curved projection (Equal Earth, Mollweide, …) is not
+  a grid of cells: each of its blocks is drawn from the saved cells (and
+  finer ground) under it, then laid onto the sheet's own curve
+  (:class:`CurvedBlock`), and its names are set at their places on the
+  curve, as the sheet sets its own.
+* The plate's own lettering edits (world/atlas_label_edits.py) letter its
+  closer looks: its moved, turned, resized and hidden names as well as
+  the atlas-wide ones (:func:`look_edits`), and each block keeps where it
+  set its names, in the plate's pixels, for the label editor to work on
+  while the reader is zoomed in (:func:`block_labels`).
 * A region world's plate (world/region_atlas.py) is drawn again by the
   very-large-map renderer over that part of the region's finest frame,
   with the region's own finer cells, symbols and names, without the
@@ -72,8 +81,18 @@ BLOCK_SUPERSAMPLE = 2
 BLOCK_QUALITY = 88
 #: Blocks kept in memory.
 KEPT_BLOCKS = 24
+#: The longest side, in pixels, a curved sheet's block is painted with on
+#: the saved cells before it is laid onto the curve.
+CURVED_PX = 6144
+#: Block pixels between the points a curved block's ground is found at;
+#: the rest lie between them (the projections are smooth), and those on
+#: the edge of the world are found one by one.
+CURVED_STEP = 4
+#: The paper round a curved sheet's world (world/presentation.py
+#: ``project_band``'s background).
+PAPER = (238, 228, 202)
 
-_BLOCKS: "OrderedDict[tuple, bytes]" = OrderedDict()
+_BLOCKS: "OrderedDict[tuple, tuple]" = OrderedDict()
 _INPUTS: Dict[str, Any] = {}
 #: One closer look is drawn at a time: each is a plate's worth of work.
 _DRAWING = threading.Lock()
@@ -81,18 +100,26 @@ _GUARD = threading.Lock()
 
 
 class NoCloserLook(ValueError):
-    """The plate has no closer levels (a city plan, a curved world sheet)."""
+    """The plate has no closer levels (a city plan, a sheet not in the atlas)."""
 
 
 @dataclasses.dataclass(frozen=True)
 class PlateField:
     """A plate's map field: its size in the plate's pixels, the window of
-    source cells it shows ``(r0, r1, c0, c1)``, and its deepest level."""
+    source cells it shows ``(r0, r1, c0, c1)``, and its deepest level. A
+    world sheet on a curved ``projection`` lays that window on its curve;
+    ``grid`` is then the saved grid's rows and columns."""
 
     width: int
     height: int
     window: Tuple[float, float, float, float]
     levels: int
+    projection: str = "equirectangular"
+    grid: Tuple[int, int] = (0, 0)
+
+    @property
+    def curved(self) -> bool:
+        return self.projection != "equirectangular"
 
     @property
     def cell_px(self) -> float:
@@ -102,7 +129,8 @@ class PlateField:
 
     def as_dict(self) -> Dict[str, Any]:
         return {"width": self.width, "height": self.height, "levels": self.levels,
-                "tile": TILE_PX, "min_block": MIN_BLOCK_PX, "max_block": MAX_BLOCK_PX}
+                "tile": TILE_PX, "min_block": MIN_BLOCK_PX, "max_block": MAX_BLOCK_PX,
+                "projection": self.projection}
 
 
 # ---------------------------------------------------------------------------
@@ -227,13 +255,21 @@ def _stamp(*paths: str) -> tuple:
     return tuple(out)
 
 
+#: What the renderer's inputs are read from.
+_INPUT_FILES = ("world_data.npz", "world_summary.json", "atlas_source.json",
+                "world_config.json", "presentation.json", "walls.json")
+
+
+def _inputs_stamp(world_dir: str) -> tuple:
+    return _stamp(*(os.path.join(world_dir, name) for name in _INPUT_FILES))
+
+
 def _world_stamp(world_dir: str) -> tuple:
-    return _stamp(*(os.path.join(world_dir, name) for name in (
-        "world_data.npz", "world_summary.json", "atlas_source.json",
-        "world_config.json", "presentation.json", "walls.json",
-        # The author's atlas-wide lettering choices (world/atlas_label_edits.py)
-        # letter the closer looks too; one plate's own placements stay its own.
-        "atlas_label_edits.json")))
+    # The author's lettering edits (world/atlas_label_edits.py) letter the
+    # closer looks too, so an edit draws them again; it does not read the
+    # world's fields again.
+    return _stamp(*(os.path.join(world_dir, name)
+                    for name in _INPUT_FILES + ("atlas_label_edits.json",)))
 
 
 def atlas_record(world_dir: str, path: str) -> Dict[str, Any]:
@@ -275,8 +311,10 @@ def atlas_field(world_dir: str, record: Mapping[str, Any]) -> PlateField:
     sheet = find_sheet(os.path.join(world_dir, str(record.get("path") or "")))
     if not sheet:
         raise FileNotFoundError("This plate's sheet is missing; draw the atlas again")
-    if str(record.get("kind")) == "world" and _projection(world_dir, record) != "equirectangular":
-        raise NoCloserLook("A world sheet on a curved projection has no closer look")
+    # Only a world sheet is drawn on the presentation's projection
+    # (world/atlas.py ``render_atlas``, world mode).
+    projection = (_projection(world_dir, record) if str(record.get("kind")) == "world"
+                  else "equirectangular")
     height, width = _grid_shape(world_dir)
     grid = Grid(width, height, 1.0)
     region = record.get("region")
@@ -286,7 +324,8 @@ def atlas_field(world_dir: str, record: Mapping[str, Any]) -> PlateField:
     plate_h = plate_height(plate_w, r1 - r0, c1 - c0)
     cell_px = plate_w / float(c1 - c0)
     return PlateField(plate_w, plate_h, (float(r0), float(r1), float(c0), float(c1)),
-                      deepest_level(cell_px, finest_cell_px(world_dir)))
+                      deepest_level(cell_px, finest_cell_px(world_dir)),
+                      projection, (int(height), int(width)))
 
 
 def region_plate(world_dir: str, rid: str, level: str, plate_id: str):
@@ -349,7 +388,7 @@ def plate_source(world_dir: str, query: Mapping[str, Any]) -> Dict[str, Any]:
 def _saved_inputs(world_dir: str) -> Dict[str, Any]:
     """The renderer's inputs, read once while the world stays as it is."""
     from .deferred_atlas import _saved_atlas_inputs
-    key = (os.path.realpath(world_dir), _world_stamp(world_dir))
+    key = (os.path.realpath(world_dir), _inputs_stamp(world_dir))
     with _GUARD:
         if _INPUTS.get("key") == key:
             return _INPUTS["inputs"]
@@ -378,17 +417,314 @@ def _fit(picture, box: Tuple[float, float, float, float], size: Tuple[int, int])
     return picture.resize(size, Image.LANCZOS, box=(left, top, right, bottom))
 
 
-def draw_atlas_block(world_dir: str, record: Mapping[str, Any], field: PlateField,
-                     level: int, x: int, y: int, w: int, h: int):
-    """A World atlas plate's block, as a PIL image of ``w`` by ``h``: its
-    ground from finer ground where the world has it under the block
-    (world/plate_zoom_finer.py ``ground_for``), else from the saved cells."""
+class CurvedSheet:
+    """A curved world sheet's map field: where its plate pixels lie on the
+    saved cells, and back, as world/atlas.py ``projected_sheet`` lays the
+    world on it. Positions are continuous: plate pixel ``x`` spans ``x`` to
+    ``x + 1``, saved cell ``r`` rows ``r`` to ``r + 1``."""
+
+    def __init__(self, field: PlateField):
+        from .atlas import projected_sheet
+        self.field = field
+        self.rows, self.cols = (int(v) for v in field.grid)
+        r0, r1, _c0, _c1 = field.window
+        self.top, self.bottom = float(r0), float(r1)
+        self.to_sheet, self.from_sheet = projected_sheet(
+            field.projection, field.width, field.height,
+            90.0 - r1 * 180.0 / self.rows, 90.0 - r0 * 180.0 / self.rows)
+
+    def ground_at(self, x, y):
+        """The saved-cell positions ``(row, col)`` of plate pixels (``x``,
+        ``y``), and whether each shows the sheet's world."""
+        from .presentation import inverse_fraction
+        x, y = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+        fx, fy = self.from_sheet(x, y)
+        lon, lat, valid = np.broadcast_arrays(*inverse_fraction(self.field.projection, fx, fy))
+        row = (90.0 - np.asarray(lat, dtype=float)) * self.rows / 180.0
+        col = (np.asarray(lon, dtype=float) + 180.0) * self.cols / 360.0
+        valid = (np.asarray(valid, dtype=bool) & np.isfinite(row) & np.isfinite(col)
+                 & (row >= self.top) & (row <= self.bottom))
+        return row, col, valid
+
+    def plate_at(self, row, col):
+        """Plate pixels of saved-cell positions ``(row, col)``."""
+        from .presentation import forward_fraction
+        lat = 90.0 - np.asarray(row, dtype=float) * 180.0 / self.rows
+        lon = np.asarray(col, dtype=float) * 360.0 / self.cols - 180.0
+        return self.to_sheet(*forward_fraction(self.field.projection, lon, lat))
+
+    def at(self, x: float, y: float) -> Optional[Tuple[float, float]]:
+        """The latitude and longitude a plate pixel shows, or None off the world."""
+        row, col, valid = self.ground_at(x, y)
+        if not bool(valid):
+            return None
+        return (90.0 - float(row) * 180.0 / self.rows,
+                ((float(col) * 360.0 / self.cols) % 360.0) - 180.0)
+
+
+def _sample_rgb(picture: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """``picture`` (h, w, 3, uint8) between its pixel centres at ``u``,
+    ``v`` (pixel indices, edges held), as uint8."""
+    height, width = picture.shape[:2]
+    u = np.clip(u, 0.0, width - 1.0)
+    v = np.clip(v, 0.0, height - 1.0)
+    x0 = np.minimum(np.floor(u).astype(np.int64), max(width - 2, 0))
+    y0 = np.minimum(np.floor(v).astype(np.int64), max(height - 2, 0))
+    x1, y1 = np.minimum(x0 + 1, width - 1), np.minimum(y0 + 1, height - 1)
+    fx = (u - x0).astype(np.float32)[..., None]
+    fy = (v - y0).astype(np.float32)[..., None]
+    upper = picture[y0, x0] * (1.0 - fx) + picture[y0, x1] * fx
+    lower = picture[y1, x0] * (1.0 - fx) + picture[y1, x1] * fx
+    return np.clip(upper * (1.0 - fy) + lower * fy + 0.5, 0, 255).astype(np.uint8)
+
+
+def _between(field: np.ndarray, gx: np.ndarray, gy: np.ndarray) -> np.ndarray:
+    """A small ``field`` at fractional indices, between its points."""
+    from .continent_projections import _bilinear
+    return _bilinear(np.asarray(field, dtype=np.float32)[..., None], gx, gy)[..., 0]
+
+
+class CurvedBlock:
+    """A block of a curved world sheet's closer level: the saved cells it
+    shows (:meth:`plan`), and the hand-over world/atlas.py ``render_atlas``
+    takes as ``warp`` -- the block painted on those cells laid onto the
+    curve (:meth:`image`) and where a cell lies on it (:meth:`label_frame`)."""
+
+    def __init__(self, sheet: CurvedSheet, level: int, x: int, y: int, w: int, h: int):
+        self.sheet = sheet
+        self.scale = float(2 ** int(level))
+        self.x, self.y, self.w, self.h = int(x), int(y), int(w), int(h)
+        self.whole: Optional[Tuple[int, int, int, int]] = None
+
+    def ground_at(self, bx, by):
+        """Saved-cell positions of block pixels (continuous), and whether
+        each shows the world."""
+        return self.sheet.ground_at((self.x + np.asarray(bx, dtype=float)) / self.scale,
+                                    (self.y + np.asarray(by, dtype=float)) / self.scale)
+
+    def block_at(self, row, col):
+        """Block pixels of saved-cell positions."""
+        px, py = self.sheet.plate_at(row, col)
+        return (np.asarray(px) * self.scale - self.x, np.asarray(py) * self.scale - self.y)
+
+    def plan(self) -> Optional[Tuple[Tuple[int, int, int, int], float]]:
+        """The whole saved cells under the block and the pixels a cell is
+        painted with so the curve loses nothing of it (no fewer than the
+        block's own pixels across a cell, whichever way it is turned);
+        None where the block shows no world. Within :data:`CURVED_PX`."""
+        step = 16.0
+        bx = np.append(np.arange(0.0, self.w, step), float(self.w))
+        by = np.append(np.arange(0.0, self.h, step), float(self.h))
+        row, col, valid = self.ground_at(bx[None, :], by[:, None])
+        if not valid.any():
+            return None
+        rows, cols = self.sheet.rows, self.sheet.cols
+        r0, r1, _c0, _c1 = (int(v) for v in self.sheet.field.window)
+        cells = (float(row[valid].min()) - 1.0, float(row[valid].max()) + 1.0,
+                 max(0.0, float(col[valid].min()) - 1.0), min(float(cols), float(col[valid].max()) + 1.0))
+        top, bottom, left, right = enclosing(cells, rows, cols)
+        top, bottom = max(top, r0), min(bottom, r1)
+        if bottom - top < 2:
+            top = max(r0, bottom - 2)
+            bottom = top + 2
+        whole = (top, bottom, left, right)
+        # Cells a block pixel crosses each way, from neighbouring points.
+        both = valid[:-1, :-1] & valid[:-1, 1:] & valid[1:, :-1]
+        across = np.hypot(np.diff(row, axis=1)[:-1], np.diff(col, axis=1)[:-1]) / np.diff(bx)[None, :]
+        down = np.hypot(np.diff(row, axis=0)[:, :-1], np.diff(col, axis=0)[:, :-1]) / np.diff(by)[:, None]
+        least = np.minimum(across, down)[both]
+        least = least[np.isfinite(least) & (least > 0)]
+        cell_px = float(np.percentile(1.0 / least, 90)) if least.size else self.scale
+        cell_px = max(1.0, cell_px)
+        long_side = max(bottom - top, right - left) * cell_px
+        if long_side > CURVED_PX:
+            cell_px *= CURVED_PX / long_side
+        return whole, cell_px
+
+    def _source(self, row, col, picture_size):
+        top, bottom, left, right = self.whole
+        width, height = picture_size
+        return ((col - left) * width / float(right - left) - 0.5,
+                (row - top) * height / float(bottom - top) - 0.5)
+
+    def image(self, picture):
+        """The block: ``picture`` (the saved cells :attr:`whole`, painted)
+        laid onto the curve, paper where the block shows no world."""
+        from PIL import Image
+        source = np.asarray(picture.convert("RGB"))
+        gx = np.arange(0.0, self.w, CURVED_STEP) + 0.5
+        gy = np.arange(0.0, self.h, CURVED_STEP) + 0.5
+        if gx[-1] < self.w - 0.5:
+            gx = np.append(gx, self.w - 0.5)
+        if gy[-1] < self.h - 0.5:
+            gy = np.append(gy, self.h - 0.5)
+        row, col, valid = self.ground_at(gx[None, :], gy[:, None])
+        row, col = np.nan_to_num(row), np.nan_to_num(col)
+        held = valid.astype(np.float32)
+        ix = np.interp(np.arange(self.w) + 0.5, gx, np.arange(gx.size))
+        out = np.empty((self.h, self.w, 3), dtype=np.uint8)
+        for y0 in range(0, self.h, 256):
+            y1 = min(self.h, y0 + 256)
+            iy = np.interp(np.arange(y0, y1) + 0.5, gy, np.arange(gy.size))
+            fx, fy = np.meshgrid(ix, iy)
+            rows, cols = _between(row, fx, fy), _between(col, fx, fy)
+            share = _between(held, fx, fy)
+            on = share > 0.5
+            # On the world's edge the points between disagree: found one by one.
+            edge = (share > 0.0) & (share < 1.0)
+            if edge.any():
+                ey, ex = np.nonzero(edge)
+                er, ec, ev = self.ground_at(ex + 0.5, ey + y0 + 0.5)
+                rows[ey, ex], cols[ey, ex] = np.nan_to_num(er), np.nan_to_num(ec)
+                on[ey, ex] = ev
+            u, v = self._source(rows, cols, picture.size)
+            band = _sample_rgb(source, u, v)
+            band[~on] = PAPER
+            out[y0:y1] = band
+        return Image.fromarray(out, "RGB")
+
+    def label_frame(self, r0: int, r1: int, c0: int, c1: int):
+        """Where a cell (row, col, as world/atlas.py letters them) lies on
+        the block, and which cell each point of a lattice over the block
+        shows, as ``_projected_label_frame`` gives a curved world sheet."""
+        def xy(row, col):
+            x, y = self.block_at(np.asarray(row, dtype=float) + 0.5,
+                                 np.asarray(col, dtype=float) + 0.5)
+            return float(x), float(y)
+
+        mw = min(self.w, max(720, c1 - c0))
+        mh = max(1, int(math.ceil(self.h * mw / float(self.w))))
+        ppc = self.w / float(mw)
+        yy, xx = np.mgrid[:mh, :mw]
+        row, col, valid = self.ground_at((xx + 0.5) * ppc, (yy + 0.5) * ppc)
+        rows = np.floor(np.nan_to_num(row)).astype(int) - r0
+        cols = np.floor(np.nan_to_num(col)).astype(int) - c0
+        valid = valid & (rows >= 0) & (rows < r1 - r0) & (cols >= 0) & (cols < c1 - c0)
+        return xy, (np.clip(rows, 0, r1 - r0 - 1), np.clip(cols, 0, c1 - c0 - 1), valid), ppc
+
+
+def look_edits(world_dir: str, record: Mapping[str, Any], field: PlateField):
+    """The plate's lettering edits (world/atlas_label_edits.py) as its
+    closer looks set them: the atlas-wide categories and the plate's own
+    names, a moved name kept where it stands on the ground -- on a curved
+    sheet, the share of the plate it was put at as the latitude and
+    longitude that share shows."""
+    from .atlas_label_edits import PlateEdits, load, plate_stem
+    doc = load(world_dir)
+    stem = plate_stem(record.get("path") or record.get("file"))
+    labels = dict(doc["plates"].get(stem, {}).get("labels", {}))
+    if field.curved:
+        sheet = CurvedSheet(field)
+        for ref, edit in list(labels.items()):
+            if not edit.get("xy"):
+                continue
+            where = sheet.at(edit["xy"][0] * field.width, edit["xy"][1] * field.height)
+            moved = {name: value for name, value in edit.items() if name != "xy"}
+            if where is not None:
+                moved["at"] = [where[0], where[1]]
+            labels[ref] = moved
+    return PlateEdits({"categories": doc["categories"],
+                       "plates": {stem: {"labels": labels}} if labels else {}}, stem)
+
+
+def look_labels(audit: Optional[Mapping[str, Any]], to_plate, block_box) -> Dict[str, Any]:
+    """What a closer look set, hid and found no room for (world/atlas.py
+    ``_draw_labels``'s audit), each name's box and point turned into the
+    plate's pixels by ``to_plate(x, y)``: the names set on the block
+    (``block_box``, left, top, right, bottom in plate pixels) for the label
+    editor."""
+    audit = audit or {}
+    left, top, right, bottom = block_box
+
+    def point(at):
+        if not at:
+            return None
+        x, y = to_plate(float(at[0]), float(at[1]))
+        return [round(float(x), 2), round(float(y), 2)]
+
+    labels = []
+    for row in audit.get("labels") or []:
+        box = row.get("box")
+        if not box:
+            continue
+        x0, y0 = to_plate(float(box[0]), float(box[1]))
+        x1, y1 = to_plate(float(box[2]), float(box[3]))
+        if x1 <= left or x0 >= right or y1 <= top or y0 >= bottom:
+            continue
+        labels.append({**row, "box": [round(float(v), 2) for v in (x0, y0, x1, y1)]})
+    return {"labels": labels,
+            "hidden_labels": [{**row, "at": point(row.get("at"))}
+                              for row in audit.get("hidden_labels") or []],
+            "unplaced_labels": [{**row, "at": point(row.get("at"))}
+                                for row in audit.get("unplaced_labels") or []]}
+
+
+def _render_block(world_dir: str, record: Mapping[str, Any], field: PlateField,
+                  inputs: Mapping[str, Any], whole: Tuple[int, int, int, int],
+                  cell_px: float, target: str, warp=None):
+    """The renderer's picture of the saved cells ``whole`` at ``cell_px``
+    pixels a cell, its ground finer where the world has finer ground, and
+    its label audit."""
     from . import atlas
     from .plate_zoom_finer import ground_for
     from .plates import subject_mask
 
+    grid = inputs["grid"]
+    width_px = max(64, int(round((whole[3] - whole[2]) * cell_px)))
+    slot = str(record.get("path") or record.get("file"))
+    subjects = inputs["subjects"]
+    if slot not in subjects:
+        subjects[slot] = subject_mask(record, grid, inputs["land"], inputs["settlement"],
+                                      world_dir)
+    cfg = dataclasses.replace(inputs["cfg"], atlas_supersample=BLOCK_SUPERSAMPLE,
+                              atlas_margin=False)
+    ground = ground_for(world_dir, inputs, whole, cell_px,
+                        float(grid.dlat_km) / max(cell_px, 1e-9))
+    labelled = str(record.get("label_mode")) != "none"
+    try:
+        picture = atlas.render_atlas(
+            grid, cfg, inputs["elevation"], inputs["land"], inputs["hydrology"],
+            inputs["biome_id"], inputs["canopy"], target,
+            civ=inputs["civilization"], fantasy=inputs["fantasy"],
+            settle=inputs["settlement"], tec=inputs["tectonics"], names=inputs["names"],
+            region=_cells_region(grid, whole), width_px=width_px,
+            seed=inputs["cfg"].seed, label_mode="full" if labelled else "none",
+            source_grid_limit=False, subject=subjects[slot], furniture=False,
+            # A block is drawn flat on its cells; a curved sheet's is laid
+            # onto its curve by ``warp``, never by the world sheet's own pass.
+            projection="equirectangular",
+            label_edits=look_edits(world_dir, record, field) if labelled else None,
+            ground=ground, warp=warp)
+    finally:
+        audit = atlas.PLATE_AUDITS.pop(target, None)
+    return picture, audit
+
+
+def draw_atlas_block(world_dir: str, record: Mapping[str, Any], field: PlateField,
+                     level: int, x: int, y: int, w: int, h: int):
+    """A World atlas plate's block, as a PIL image of ``w`` by ``h``, and
+    where it set its names (:func:`look_labels`): its ground from finer
+    ground where the world has it under the block (world/plate_zoom_finer.py
+    ``ground_for``), else from the saved cells; laid onto the curve of a
+    curved world sheet (:class:`CurvedBlock`)."""
+    from PIL import Image
+
     inputs = _saved_inputs(world_dir)
     grid = inputs["grid"]
+    slot = str(record.get("path") or record.get("file"))
+    target = f"plate-zoom:{slot}:{level}:{x}:{y}"
+    scale = float(2 ** int(level))
+    block_box = (x / scale, y / scale, (x + w) / scale, (y + h) / scale)
+    if field.curved:
+        look = CurvedBlock(CurvedSheet(field), level, x, y, w, h)
+        planned = look.plan()
+        if planned is None:
+            return Image.new("RGB", (w, h), PAPER), look_labels(None, None, block_box)
+        look.whole, cell_px = planned
+        picture, audit = _render_block(world_dir, record, field, inputs, look.whole,
+                                       cell_px, target, warp=look)
+        return picture, look_labels(audit, lambda px, py: ((x + px) / scale, (y + py) / scale),
+                                    block_box)
     cells = block_cells(field, level, x, y, w, h)
     # A plate across the date line counts its columns on past the grid's
     # last; its block's whole cells may then start round the far side.
@@ -401,33 +737,14 @@ def draw_atlas_block(world_dir: str, record: Mapping[str, Any], field: PlateFiel
         whole = (whole[0], whole[1], whole[2], whole[2] + grid.w)
     level_w, _level_h = level_size(field, level)
     cell_px = level_w / float(field.window[3] - field.window[2])
-    width_px = max(64, int(round((whole[3] - whole[2]) * cell_px)))
-    slot = str(record.get("path") or record.get("file"))
-    subjects = inputs["subjects"]
-    if slot not in subjects:
-        subjects[slot] = subject_mask(record, grid, inputs["land"], inputs["settlement"],
-                                      world_dir)
-    cfg = dataclasses.replace(inputs["cfg"], atlas_supersample=BLOCK_SUPERSAMPLE,
-                              atlas_margin=False)
-    ground = ground_for(world_dir, inputs, whole, cell_px,
-                        float(grid.dlat_km) / max(cell_px, 1e-9))
-    target = f"plate-zoom:{slot}:{level}:{x}:{y}"
-    try:
-        picture = atlas.render_atlas(
-            grid, cfg, inputs["elevation"], inputs["land"], inputs["hydrology"],
-            inputs["biome_id"], inputs["canopy"], target,
-            civ=inputs["civilization"], fantasy=inputs["fantasy"],
-            settle=inputs["settlement"], tec=inputs["tectonics"], names=inputs["names"],
-            region=_cells_region(grid, whole), width_px=width_px,
-            seed=inputs["cfg"].seed,
-            label_mode="none" if str(record.get("label_mode")) == "none" else "full",
-            source_grid_limit=False, subject=subjects[slot], furniture=False,
-            ground=ground)
-    finally:
-        atlas.PLATE_AUDITS.pop(target, None)
+    picture, audit = _render_block(world_dir, record, field, inputs, whole, cell_px, target)
     # The memory guard may have drawn it narrower than asked: the cells are
     # measured on what came back.
-    return _fit(picture, crop_box(cells, whole, picture.size), (w, h))
+    box = crop_box(cells, whole, picture.size)
+    across, down = w / max(box[2] - box[0], 1e-9), h / max(box[3] - box[1], 1e-9)
+    return _fit(picture, box, (w, h)), look_labels(
+        audit, lambda px, py: ((x + (px - box[0]) * across) / scale,
+                               (y + (py - box[1]) * down) / scale), block_box)
 
 
 def _region_text_scale(ratio: float) -> float:
@@ -480,6 +797,20 @@ def block_bytes(world_dir: str, query: Mapping[str, Any]) -> bytes:
     """One block as WebP: its closer level ``zoom``, its corner ``x``, ``y``
     and size ``w``, ``h`` in level pixels, and the screen's ``ratio``
     (device pixels per CSS pixel), of the plate :func:`plate_source` names."""
+    return _block(world_dir, query)[0]
+
+
+def block_labels(world_dir: str, query: Mapping[str, Any]) -> Dict[str, Any]:
+    """Where the block :func:`block_bytes` draws for ``query`` set its names,
+    in the plate's pixels (:func:`look_labels`), with its level and place:
+    what the label editor offers while the reader is zoomed in. A region
+    world's plate offers none."""
+    labels = _block(world_dir, query)[1]
+    return {**labels, "zoom": int(query.get("zoom")),
+            **{name: int(query.get(name)) for name in ("x", "y", "w", "h")}}
+
+
+def _block(world_dir: str, query: Mapping[str, Any]) -> Tuple[bytes, Dict[str, Any]]:
     source = plate_source(world_dir, query)
     field = source["field"]
     try:
@@ -501,13 +832,15 @@ def block_bytes(world_dir: str, query: Mapping[str, Any]) -> bytes:
                 return _BLOCKS[key]
         if source["kind"] == "region":
             picture = draw_region_block(world_dir, source, level, x, y, w, h, ratio)
+            labels = look_labels(None, None, (0.0, 0.0, 0.0, 0.0))
         else:
-            picture = draw_atlas_block(world_dir, source["plate"], field, level, x, y, w, h)
+            picture, labels = draw_atlas_block(world_dir, source["plate"], field,
+                                               level, x, y, w, h)
         buffer = io.BytesIO()
         picture.convert("RGB").save(buffer, format="WEBP", quality=BLOCK_QUALITY, method=3)
-        body = buffer.getvalue()
+        kept = (buffer.getvalue(), labels)
     with _GUARD:
-        _BLOCKS[key] = body
+        _BLOCKS[key] = kept
         while len(_BLOCKS) > KEPT_BLOCKS:
             _BLOCKS.popitem(last=False)
-    return body
+    return kept

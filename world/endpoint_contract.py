@@ -516,7 +516,7 @@ def _side_effect(method: str, pattern: str) -> str:
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section",
-                             "/plate-zoom", "/plate-zoom/block")):
+                             "/plate-zoom", "/plate-zoom/block", "/plate-zoom/labels")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):

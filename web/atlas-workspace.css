@@ -89,8 +89,6 @@
 #app .atlas-zoom-wrap { position: relative; }
 #app .atlas-plate-detail { position: absolute; left: 0; top: 0; pointer-events: none; overflow: hidden; }
 #app .atlas-plate-detail[hidden] { display: none; }
-/* While names are edited on the plate, the plate's own lettering shows. */
-#app .atlas-zoom-wrap:has(.atlas-label-hit) .atlas-plate-detail { visibility: hidden; }
 #app .atlas-plate-block { position: absolute; display: block; max-width: none; opacity: 0; transition: opacity 0.2s ease-out; }
 #app .atlas-plate-block.is-shown { opacity: 1; }
 #app .atlas-zoom-status {

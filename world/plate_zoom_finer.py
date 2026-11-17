@@ -20,7 +20,11 @@ relief, biomes, forests, lakes and rivers from it in the plate's own look:
 its stamps, inks and paper. What the world places by its saved cells is
 carried onto the finer ground: the realms, magic and salt pans cell by
 cell, each settlement onto the finer land when the finer coast leaves its
-site at sea, and roads, borders and names where they stood.
+site at sea, each river's name onto the finer river it names, and roads,
+borders and the other names where they stood. A lake the finer ground
+holds is painted once it is large enough to read at the look's scale, or
+where the plate itself paints a lake; a sharpened window's rivers carry the
+saved world's own discharge where they run along its rivers.
 
 Where none of them knows more than the saved cells (a look not yet past
 them, a world too small for its window to be re-simulated), the look is
@@ -54,6 +58,22 @@ PLACE_REACH = 1.0
 DEFAULT_RUNOFF = 0.01
 #: What the ground is read with from a built map's frame.
 FRAME_FIELDS = ("elevation", "land", "biome_id", "canopy", "lake")
+#: The smallest lake a closer look paints, in its delivered pixels (about
+#: six across): smaller, it is a speck of blue the eye cannot read as a
+#: lake. A lake over one the plate paints is painted however small.
+LEGIBLE_LAKE_PX2 = 30.0
+#: How far a river's name is moved onto the finer river, in saved cells.
+SNAP_REACH = 1.5
+#: A name keeps to the largest channel near it: a channel draining less than
+#: this share of the largest within reach (a tributary at its confluence)
+#: is passed over.
+TRUNK_SHARE = 0.25
+#: The spacing a finer river's course is read at, in saved cells.
+COURSE_STEP = 0.25
+#: A sharpened window's river is the saved river it runs along when that one
+#: drains between a quarter and four times as much: the same river, met at
+#: about the same size.
+MATCH_SPAN = 4.0
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +220,8 @@ class FinerGround:
     lake: np.ndarray
     reaches: Optional[List[Dict[str, Any]]] = None
     rivers: Optional[np.ndarray] = None
+    _course: Optional[Tuple[np.ndarray, np.ndarray]] = dataclasses.field(
+        default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.whole = tuple(int(v) for v in self.whole)
@@ -210,9 +232,93 @@ class FinerGround:
         if shape != ((bottom - top) * self.k, (right - left) * self.k):
             raise ValueError("Finer ground must lie over its saved cells")
         if self.rivers is None:
-            lines = [on_lattice(reach["geometry_xy"], self.whole, self.k)
-                     for reach in self.reaches or ()]
-            self.rivers = rasterise(lines, shape) & self.land & ~self.lake
+            self._lay_rivers()
+
+    def _lay_rivers(self) -> None:
+        lines = [on_lattice(reach["geometry_xy"], self.whole, self.k)
+                 for reach in self.reaches or ()]
+        self.rivers = rasterise(lines, self.land.shape) & self.land & ~self.lake
+
+    def keep_legible_lakes(self, cell_px: float, shown: Optional[np.ndarray] = None) -> None:
+        """Keep the lakes a look drawing ``cell_px`` delivered pixels a
+        saved cell can show: each at least :data:`LEGIBLE_LAKE_PX2` of its
+        pixels, and each over a lake of ``shown`` (the window's saved cells
+        whose lakes the plate itself paints). The rest are land again."""
+        if not self.lake.any():
+            return
+        from .coast_metrics import components
+        fine_px = float(cell_px) / self.k
+        least = LEGIBLE_LAKE_PX2 / max(fine_px * fine_px, 1e-9)
+        # A column of dry ground on the east keeps the window from wrapping.
+        labels = components(np.pad(self.lake, ((0, 0), (0, 1))))[:, :-1]
+        sizes = np.bincount(labels[labels >= 0])
+        keep = sizes >= least
+        if shown is not None and np.shape(shown) == (self.land.shape[0] // self.k,
+                                                     self.land.shape[1] // self.k):
+            over = labels[self.expand(np.asarray(shown, dtype=bool)) & (labels >= 0)]
+            keep[np.unique(over)] = True
+        if keep.all():
+            return
+        self.lake = (labels >= 0) & keep[np.maximum(labels, 0)]
+        if self.reaches is not None:
+            self._lay_rivers()
+
+    def course_points(self) -> Tuple[np.ndarray, np.ndarray]:
+        """The rivers the ground draws as points ``(col, row)`` on the saved
+        cells at most :data:`COURSE_STEP` apart, and the drainage of the
+        river each lies on."""
+        if self._course is None:
+            points, drainage = [], []
+            for reach in self.reaches or ():
+                line = np.asarray(reach.get("geometry_xy"), dtype=float)
+                if line.ndim != 2 or len(line) < 2:
+                    continue
+                legs = np.hypot(*np.diff(line, axis=0).T)
+                along = np.concatenate([[0.0], np.cumsum(legs)])
+                if along[-1] <= 0.0:
+                    continue
+                at = np.append(np.arange(0.0, along[-1], COURSE_STEP), along[-1])
+                points.append(np.stack([np.interp(at, along, line[:, 0]),
+                                        np.interp(at, along, line[:, 1])], axis=-1))
+                drainage.append(np.full(len(at), float(reach.get("drainage_km2") or 0.0)))
+            self._course = ((np.concatenate(points), np.concatenate(drainage)) if points
+                            else (np.zeros((0, 2)), np.zeros(0)))
+        return self._course
+
+    def snap_course(self, run: Sequence[Tuple[float, float]]) -> List[Tuple[float, float]]:
+        """A river's run of saved cells ``(row, col)`` (as world/atlas.py
+        letters it) moved onto the river this ground draws: each cell onto
+        the nearest point of the largest channel within :data:`SNAP_REACH`
+        saved cells. Returned as the same ``(row, col)`` positions, cell
+        centres at whole numbers; the run as it was where fewer than half
+        its cells lie near a finer river."""
+        points, drainage = self.course_points()
+        if not len(points) or not len(run):
+            return list(run)
+        left = self.whole[2]
+        cells = np.array([[(col + self.grid_w if col < left else col) + 0.5, row + 0.5]
+                          for row, col in run], dtype=float)
+        near = np.all((points >= cells.min(axis=0) - SNAP_REACH)
+                      & (points <= cells.max(axis=0) + SNAP_REACH), axis=1)
+        points, drainage = points[near], drainage[near]
+        if not len(points):
+            return list(run)
+        matched = []
+        for start in range(0, len(cells), 64):
+            part = cells[start:start + 64]
+            d2 = ((part[:, None, :] - points[None, :, :]) ** 2).sum(axis=-1)
+            within = d2 <= SNAP_REACH * SNAP_REACH
+            largest = np.where(within, drainage[None, :], -1.0).max(axis=1)
+            trunk = within & (drainage[None, :] >= TRUNK_SHARE * largest[:, None])
+            best = np.where(trunk, d2, np.inf).argmin(axis=1)
+            matched.extend(points[index] for index, ok in zip(best, trunk.any(axis=1)) if ok)
+        if len(matched) * 2 < len(run):
+            return list(run)
+        kept = [matched[0]]
+        for point in matched[1:]:
+            if float(np.hypot(*(point - kept[-1]))) >= 0.05:
+                kept.append(point)
+        return [(float(point[1]) - 0.5, float(point[0]) - 0.5) for point in kept]
 
     def expand(self, field: np.ndarray) -> np.ndarray:
         """A saved field over the window, on the lattice."""
@@ -275,11 +381,96 @@ def _runoff(hydro: Any) -> float:
     return float(np.median(ratios)) if ratios else DEFAULT_RUNOFF
 
 
+def saved_runoff(hydro: Any, shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """The saved world's runoff per square kilometre of drainage on each
+    cell of its rivers: each reach's discharge where it ends over the
+    drainage there, laid along its cells; NaN off them. None for a world
+    whose reaches say nothing."""
+    drainage = getattr(hydro, "drainage_km2", None)
+    if drainage is None or np.shape(drainage) != tuple(shape):
+        return None
+    drainage = np.asarray(drainage, dtype=float).reshape(-1)
+    out = np.full(drainage.size, np.nan, dtype=np.float32)
+    for reach in getattr(hydro, "river_reaches", None) or ():
+        path = reach.get("path")
+        flow = float(reach.get("end_mean_discharge_m3s")
+                     or reach.get("mean_discharge_m3s") or 0.0)
+        if path is None or flow <= 0.0:
+            continue
+        cells = np.asarray(path, dtype=np.int64).reshape(-1)
+        cells = cells[(cells >= 0) & (cells < out.size)]
+        if not cells.size or drainage[cells[-1]] <= 0.0:
+            continue
+        out[cells] = np.fmax(out[cells], flow / drainage[cells[-1]])
+    if not np.isfinite(out).any():
+        return None
+    return out.reshape(shape)
+
+
+def matched_runoff(cells: np.ndarray, flow_km2: float, runoff: np.ndarray,
+                   drainage: np.ndarray) -> Optional[float]:
+    """The saved world's runoff along a finer river's course (``cells``,
+    ``(col, row)`` on the saved cells): the median over the points of it
+    that lie within a cell of a saved river draining within
+    :data:`MATCH_SPAN` of ``flow_km2``; None where it meets none."""
+    height, width = runoff.shape
+    cells = np.asarray(cells, dtype=float)
+    cells = cells[np.isfinite(cells).all(axis=1)]
+    if not len(cells) or flow_km2 <= 0.0:
+        return None
+    rows = np.floor(cells[:, 1]).astype(np.int64)
+    cols = np.floor(cells[:, 0]).astype(np.int64)
+    found = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            r = np.clip(rows + dy, 0, height - 1)
+            c = (cols + dx) % width
+            ratio, area = runoff[r, c], drainage[r, c]
+            same = (np.isfinite(ratio) & (area >= flow_km2 / MATCH_SPAN)
+                    & (area <= flow_km2 * MATCH_SPAN))
+            found.append(np.where(same, ratio, np.nan))
+    found = np.stack(found, axis=1)
+    held = np.isfinite(found).any(axis=1)
+    if not held.any():
+        return None
+    per_point = np.nanmean(found[held], axis=1)
+    return float(np.median(per_point))
+
+
 def _river_record(points: np.ndarray, discharge: float, drainage: float,
                   order: int = 1) -> Dict[str, Any]:
     return {"geometry_xy": np.asarray(points, dtype=float),
             "mean_discharge_m3s": float(max(discharge, 0.0)),
             "drainage_km2": float(max(drainage, 0.0)), "stream_order": int(order)}
+
+
+def _kept(inputs: Mapping[str, Any], name: str, make):
+    """A whole-world reading of the saved inputs, made once and kept with
+    them (world/plate_zoom.py keeps the inputs while the world stays)."""
+    if name not in inputs:
+        value = make()
+        if isinstance(inputs, dict):
+            inputs[name] = value
+        return value
+    return inputs[name]
+
+
+def _shown_lakes(inputs: Mapping[str, Any], whole: Sequence[int]) -> Optional[np.ndarray]:
+    """The window's saved cells whose lakes the plate paints
+    (world/lake_display.py), or None when the inputs cannot say."""
+    if "cfg" not in inputs or "names" not in inputs:
+        return None
+
+    def make():
+        from .lake_display import select_lakes_for_display
+        chosen = select_lakes_for_display(
+            inputs["grid"], inputs["hydrology"], names=inputs["names"],
+            profile=getattr(inputs["cfg"], "lake_display_profile", "balanced"))
+        return np.asarray(chosen.lake, dtype=bool)
+
+    from .atlas_stages import PlateWindow
+    shown = _kept(inputs, "shown_lakes", make)
+    return PlateWindow(*(int(v) for v in whole), int(inputs["grid"].w)).crop(shown)
 
 
 def _world_fill(inputs: Mapping[str, Any], whole: Sequence[int], k: int) -> Dict[str, np.ndarray]:
@@ -468,11 +659,13 @@ def built_ground(world_dir: str, inputs: Mapping[str, Any], whole: Sequence[int]
     fill = _world_fill(inputs, whole, k)
     for name, value in fill.items():
         fill[name] = np.where(held, sampled[name], value) if name in sampled else value
-    return FinerGround(whole, k, subject.kind, int(grid.w),
-                       fill["elevation"].astype(np.float32),
-                       fill["land"], fill["biome_id"],
-                       np.clip(fill["canopy"], 0.0, 1.0).astype(np.float32), fill["lake"],
-                       built_reaches(subject, whole, grid.h, grid.w, km_per_px))
+    ground = FinerGround(whole, k, subject.kind, int(grid.w),
+                         fill["elevation"].astype(np.float32),
+                         fill["land"], fill["biome_id"],
+                         np.clip(fill["canopy"], 0.0, 1.0).astype(np.float32), fill["lake"],
+                         built_reaches(subject, whole, grid.h, grid.w, km_per_px))
+    ground.keep_legible_lakes(cell_px, _shown_lakes(inputs, whole))
+    return ground
 
 
 # ---------------------------------------------------------------------------
@@ -540,15 +733,33 @@ def sharpened_ground(world_dir: str, inputs: Mapping[str, Any], whole: Sequence[
         fill["canopy"].astype(np.float32),
         fill["lake"] if lake is None else np.asarray(lake, dtype=bool)[cut],
         sharpened_reaches(result, whole, grid.h, grid.w, km_per_px,
-                          _runoff(inputs["hydrology"])))
+                          _kept(inputs, "median_runoff", lambda: _runoff(inputs["hydrology"])),
+                          _saved_discharge(inputs)))
+    ground.keep_legible_lakes(cell_px, _shown_lakes(inputs, whole))
     return ground
 
 
+def _saved_discharge(inputs: Mapping[str, Any]) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """The saved world's runoff on its river cells and its drainage, for
+    a sharpened window's rivers to take their flow from; None without."""
+    hydro = inputs["hydrology"]
+    shape = (int(inputs["grid"].h), int(inputs["grid"].w))
+    runoff = _kept(inputs, "saved_runoff", lambda: saved_runoff(hydro, shape))
+    if runoff is None:
+        return None
+    return runoff, np.asarray(hydro.drainage_km2, dtype=float)
+
+
 def sharpened_reaches(result: Mapping[str, Any], whole: Sequence[int], height: int,
-                      width: int, km_per_px: float, runoff: float) -> List[Dict[str, Any]]:
+                      width: int, km_per_px: float, runoff: float,
+                      saved: Optional[Tuple[np.ndarray, np.ndarray]] = None
+                      ) -> List[Dict[str, Any]]:
     """A re-simulated window's rivers (world/downscale.py ``river_lines``),
     those its own drawing at ``km_per_px`` draws, as reach records on the
-    saved cells; each carries ``runoff`` per square kilometre it drains."""
+    saved cells. Each carries the saved world's runoff along the saved
+    river it runs with (``saved``: the runoff on the saved river cells and
+    the saved drainage, :func:`matched_runoff`) per square kilometre it
+    drains, or ``runoff`` where it runs with none."""
     from . import downscale as ds
     from .river_display import WINDOW_SPACING_PX, drawn_threshold_km2
 
@@ -568,7 +779,8 @@ def sharpened_reaches(result: Mapping[str, Any], whole: Sequence[int], height: i
                 & (cells[:, 0] >= left - 1) & (cells[:, 0] <= right + 1)).any():
             continue
         flow = float(line["flow_km2"])
-        out.append(_river_record(cells, flow * runoff, flow))
+        ratio = matched_runoff(cells, flow, *saved) if saved is not None else None
+        out.append(_river_record(cells, flow * (runoff if ratio is None else ratio), flow))
     return out
 
 

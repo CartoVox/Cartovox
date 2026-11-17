@@ -4,7 +4,9 @@
   ``?region=R&level=L&id=P`` (a region world's plate): the plate's map
   field, its closer levels and the tile its blocks keep to, as JSON;
 * ``GET …/plate-zoom/block?…&zoom=K&x=&y=&w=&h=&ratio=``: one block of
-  closer level ``K`` as WebP.
+  closer level ``K`` as WebP;
+* ``GET …/plate-zoom/labels?…`` (the same block): where that block set its
+  names, in the plate's pixels, for the label editor while zoomed in.
 
 Nothing is written into the world; blocks are kept in memory.
 """
@@ -70,3 +72,11 @@ def get_plate_zoom_block(world_dir: str, asked: dict) -> RouteResponse:
     from world.plate_zoom import block_bytes
     body = block_bytes(world_dir, asked)
     return BinaryResponse(body, "image/webp", cache_control="private, max-age=3600")
+
+
+@_guarded
+def get_plate_zoom_labels(world_dir: str, asked: dict) -> RouteResponse:
+    """Where one block of a plate's closer level set its names, in the
+    plate's pixels, as JSON."""
+    from world.plate_zoom import block_labels
+    return JsonResponse(block_labels(world_dir, asked))

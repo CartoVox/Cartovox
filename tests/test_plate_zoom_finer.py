@@ -269,3 +269,98 @@ def test_the_sharpened_ground_lies_on_the_saved_cells_it_refines(tmp_path):
     assert (share[window] > 0.5).all() and (share[~window] < 0.5).all()
     # A window wider than Sharpen as I zoom re-simulates has none.
     assert pf.sharpened_ground(str(world), inputs, (0, 24, 0, 48), 64.0, 1.0) is None
+
+
+def test_a_river_name_moves_onto_the_finer_river_it_names():
+    # The saved course runs along row 11's centres; the finer river a little
+    # south of them, with a small tributary just north.
+    trunk = {"geometry_xy": np.array([[20.0, 12.2], [24.0, 12.2]]), "drainage_km2": 9000.0}
+    creek = {"geometry_xy": np.array([[20.0, 11.1], [24.0, 11.1]]), "drainage_km2": 400.0}
+    ground = _ground(reaches=[trunk, creek])
+    run = [(11, col) for col in range(20, 24)]
+    snapped = ground.snap_course(run)
+    # On the trunk, not the nearer creek: row 12.2 is index 11.7.
+    assert len(snapped) == 4
+    assert all(row == pytest.approx(11.7) for row, _col in snapped)
+    assert [col for _row, col in snapped] == pytest.approx([20.0, 21.0, 22.0, 23.0], abs=0.13)
+    # Far from any finer river the saved course stands.
+    far = [(2, col) for col in range(20, 24)]
+    assert ground.snap_course(far) == far
+    assert _ground().snap_course(run) == run
+
+
+def test_a_river_name_across_the_date_line_snaps_on_the_counted_on_columns():
+    reach = {"geometry_xy": np.array([[358.0, 11.0], [362.0, 11.0]]), "drainage_km2": 500.0}
+    ground = _ground(whole=(10, 13, 358, 362), reaches=[reach])
+    snapped = ground.snap_course([(10, 359), (10, 0), (10, 1)])
+    # Column 0 is column 360 on a window that starts at 358.
+    assert [col for _row, col in snapped] == pytest.approx([359.0, 360.0, 361.0], abs=0.13)
+    assert all(row == pytest.approx(10.5) for row, _col in snapped)
+
+
+def test_lakes_too_small_to_read_at_the_looks_scale_are_left_out():
+    lake = np.zeros((12, 16), bool)
+    lake[1:7, 1:7] = True          # 36 fine cells
+    lake[9, 12] = True             # one fine cell
+    lake[10, 2] = True             # one fine cell, over a lake the plate shows
+    lake[4, 12:14] = True          # two fine cells
+    shown = np.zeros((3, 4), bool)
+    shown[2, 0] = True
+    whole, k = (10, 13, 20, 24), 4
+    ground = pf.FinerGround(whole, k, "sharpened", 360, np.full((12, 16), 200.0),
+                            np.ones((12, 16), bool), np.zeros((12, 16), np.int16),
+                            np.zeros((12, 16), np.float32), lake,
+                            [{"geometry_xy": np.array([[20.1, 12.6], [23.9, 12.6]])}])
+    # 16 px a saved cell: a fine cell is 4 px, 16 square pixels; a lake
+    # needs 30, so two fine cells.
+    ground.keep_legible_lakes(16.0, shown)
+    assert ground.lake[1:7, 1:7].all() and ground.lake[4, 12:14].all()
+    assert not ground.lake[9, 12]
+    assert ground.lake[10, 2]
+    # Without the plate's own lakes the small one goes too.
+    ground.keep_legible_lakes(16.0)
+    assert not ground.lake[10, 2] and ground.lake[1:7, 1:7].all()
+    # Closer in, the single cell would have stayed.
+    small = pf.FinerGround(whole, k, "sharpened", 360, np.full((12, 16), 200.0),
+                           np.ones((12, 16), bool), np.zeros((12, 16), np.int16),
+                           np.zeros((12, 16), np.float32), lake)
+    small.keep_legible_lakes(64.0)
+    assert small.lake[9, 12]
+
+
+def _saved_rivers():
+    drainage = np.zeros((24, 48))
+    drainage[10, 5:15] = np.linspace(1000.0, 10000.0, 10)
+    path = np.ravel_multi_index((np.full(10, 10), np.arange(5, 15)), (24, 48))
+    hydro = SimpleNamespace(drainage_km2=drainage, river_reaches=[
+        {"path": path, "end_mean_discharge_m3s": 200.0, "mean_discharge_m3s": 210.0}])
+    return hydro, drainage
+
+
+def test_a_sharpened_river_takes_the_flow_of_the_saved_river_it_follows():
+    hydro, drainage = _saved_rivers()
+    runoff = pf.saved_runoff(hydro, (24, 48))
+    assert runoff[10, 7] == pytest.approx(0.02) and np.isnan(runoff[0, 0])
+    # A finer course a little off the saved one, draining about as much.
+    course = np.array([[8.2, 11.4], [10.5, 11.3], [12.8, 11.2]])
+    assert pf.matched_runoff(course, 6000.0, runoff, drainage) == pytest.approx(0.02)
+    # A creek beside it draining far less is not that river.
+    assert pf.matched_runoff(course, 100.0, runoff, drainage) is None
+    # Nor is a course nowhere near a saved river.
+    assert pf.matched_runoff(np.array([[30.0, 3.0], [31.0, 3.0]]), 6000.0,
+                             runoff, drainage) is None
+    assert pf.saved_runoff(SimpleNamespace(river_reaches=[]), (24, 48)) is None
+
+
+def test_sharpened_rivers_carry_the_matched_flow_or_the_median_runoff(monkeypatch):
+    from world import downscale as ds
+    hydro, drainage = _saved_rivers()
+    runoff = pf.saved_runoff(hydro, (24, 48))
+    # A window from saved cell (8, 4) at four fine cells to a saved cell.
+    lines = [{"points": np.array([[16.0, 13.0], [26.0, 13.0], [36.0, 13.0]]), "flow_km2": 5000.0},
+             {"points": np.array([[40.0, 24.0], [44.0, 26.0]]), "flow_km2": 300.0}]
+    monkeypatch.setattr(ds, "river_lines", lambda result, threshold: lines)
+    result = {"scale": 4, "extent": (30.0, -30.0, -150.0, -105.0)}
+    reaches = pf.sharpened_reaches(result, (8, 16, 4, 16), 24, 48, 5.0, 0.005,
+                                   (runoff, drainage))
+    assert [round(row["mean_discharge_m3s"], 3) for row in reaches] == [100.0, 1.5]

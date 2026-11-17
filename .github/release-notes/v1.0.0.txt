@@ -96,10 +96,15 @@ since Delta V16.
   a World atlas plate's closer look is drawn from that finer ground in the
   atlas's own inks and stamps, so coasts, rivers, hills, forests and lakes
   gain real detail instead of growing blocky, and towns stand on the finer
-  coast. A region world's plates zoom the same way, with the region's own
-  finer ground, symbols and names. World sheets in a curved projection such
-  as Equal Earth are magnified only. At Fit a plate shows exactly as it was
-  drawn.
+  coast, river names run along the finer rivers, lakes too small to read at
+  that zoom are left out, and rivers on the sharpened ground are as wide as
+  the world's own rivers they follow. World sheets in a curved projection
+  such as Equal Earth get the same finer closer looks, drawn onto their
+  curve. Names you moved, turned, resized or hid on a plate stay that way
+  in its closer looks, and Edit labels works while zoomed in, on the names
+  you see there. A region world's plates zoom the same way, with the
+  region's own finer ground, symbols and names. At Fit a plate shows
+  exactly as it was drawn.
 - Large mountains, volcanoes, cities, ports and forts on atlas plates are
   now sharp. They were scaled up from small drawings and looked soft beside
   the coasts and rivers; they are now drawn from finer artwork, on the
