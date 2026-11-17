@@ -3461,8 +3461,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # comes from the sculpted world rather than from the run before it.
     step("rendering maps and visualizations", phase="maps")
     o = out_dir
-    # The world's own biomes in the biome table again before its maps are
-    # drawn: another world's route may have put its own there meanwhile.
+    # The world's own biomes are the table its maps are drawn with (this
+    # build's context only; world/custom_biomes.py), whatever was read last.
     from .custom_biomes import install_config as _install_custom_biomes
     _install_custom_biomes(cfg)
     from .publication_reuse import PublicationReuse, ground_inputs
@@ -4099,6 +4099,9 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     import threading
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     from . import performance, stage_checkpoint
+    # Plates drawn side by side read the world's own biomes, as this thread
+    # does (world/custom_biomes.py).
+    from .custom_biomes import carried
     cfg, grid, step, prog = ctx.cfg, ctx.grid, ctx.step, ctx.prog
     tec, hyd, civ, fant, settle = sim.tec, sim.hyd, sim.civ, sim.fant, sim.settle
     elev, land, biome_id, canopy = sim.elev, sim.land, sim.biome_id, sim.canopy
@@ -4230,7 +4233,7 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                 row = queue.pop(0)
                 report(row[0], 0.0, Text("plate {number} of {total}, {plate}", number=row[0] + 1,
                                          total=total, plate=plate_progress_label(row[1])))
-                running[pool.submit(draw, row[0], row[1], row[2])] = row
+                running[pool.submit(carried(draw), row[0], row[1], row[2])] = row
             if not running:
                 break
             done, _ = wait(list(running), return_when=FIRST_COMPLETED)

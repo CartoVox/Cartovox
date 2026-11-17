@@ -20,7 +20,7 @@ Resilience additions (Phase 6.4) are additive to the existing job record:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import errno
 import json
 import os
@@ -1185,6 +1185,10 @@ class JobRegistry:
     def launch(self, spec: JobLaunch) -> tuple[dict[str, Any], int]:
         """Register and start (or queue) one job atomically."""
 
+        # The job reads the biome table of the request that launched it,
+        # even when it starts later from another thread (world/custom_biomes.py).
+        from .custom_biomes import carried
+        spec = replace(spec, runner=carried(spec.runner))
         with self.lock:
             if spec.exclusive:
                 busy = self.generation_in_progress()
@@ -1264,10 +1268,13 @@ class JobRegistry:
             try:
                 if spec.memory_class == HIGH_MEMORY:
                     _release_read_caches()
-                # The author's own market goods are the world's for its job,
-                # as for its requests (world/markets.py world_goods).
+                # The author's own market goods and biomes are the world's
+                # for its job, as for its requests (world/markets.py
+                # world_goods, world/custom_biomes.py world_biomes).
+                from .custom_biomes import world_biomes
                 from .markets import world_goods
-                with world_goods(spec.world_dir if spec.world_dir and os.path.isdir(spec.world_dir) else None):
+                held = spec.world_dir if spec.world_dir and os.path.isdir(spec.world_dir) else None
+                with world_goods(held), world_biomes(held):
                     spec.runner(handle)
             except BaseException as error:  # a runner must never die silently
                 # Not only Exception: anything that ends this thread (a
@@ -1339,6 +1346,10 @@ class RenderJobRegistry:
     def launch(self, world_id: str, name: str, statement: str,
                runner: Callable[[Callable[[int, int, str], None]], dict[str, Any]],
                *, memory_estimate_bytes: int | None = None) -> tuple[dict[str, Any], int]:
+        # Rendered with the launching request's world's biomes, even when it
+        # starts later from another thread (world/custom_biomes.py).
+        from .custom_biomes import carried
+        runner = carried(runner)
         with self.lock:
             running = self.jobs.get(world_id)
             if running and running.get("status") in ("running", "queued"):

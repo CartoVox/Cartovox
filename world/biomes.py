@@ -59,13 +59,21 @@ BIOMES = [
 # each holds; an empty slot keeps its placeholder and is never classified.
 from .custom_biomes import PLACEHOLDER_COLOUR as _SLOT_COLOUR, PLACEHOLDER_NAMES as _SLOT_NAMES, SLOT_KEYS as _SLOT_KEYS
 BIOMES += [(key, name, _SLOT_COLOUR) for key, name in zip(_SLOT_KEYS, _SLOT_NAMES)]
+#: The table of a world with no biomes of its own, every slot a placeholder.
+GENERATED_BIOMES = tuple(BIOMES)
 
-BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}
-BIOME_COLORS = np.array([b[2] for b in BIOMES], dtype=np.uint8)
-BIOME_NAMES = [b[1] for b in BIOMES]
+BIOME_INDEX = {b[0]: i for i, b in enumerate(GENERATED_BIOMES)}
+# The rows, names, colours and hosts are those of the world at work: each
+# world's own biomes fill the slots of its own table (world/custom_biomes.py
+# BiomeTable), so two worlds read at once never see each other's. They read
+# as the tuple and arrays they stand for; the keys and numbers never change.
+from .custom_biomes import table_array as _table_array, table_rows as _table_rows  # noqa: E402
+BIOMES = _table_rows("biomes")
+BIOME_NAMES = _table_rows("names")
+BIOME_COLORS = _table_array(lambda table: table.colors)
 #: The generated biome each biome behaves like: itself, except an author's,
 #: which reads as its kind's host wherever ground is asked what it is like.
-BIOME_HOSTS = np.arange(len(BIOMES), dtype=np.int16)
+BIOME_HOSTS = _table_array(lambda table: table.hosts)
 
 # Open vegetation interpretations, not a fire, grazing or plant-height solve.
 GRASSLAND_CLASSES = ("cold_steppe", "temperate_grass", "savanna",
@@ -1025,7 +1033,8 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
 
     # An author's own biomes, where their climate says (world/custom_biomes.py):
     # after every generated refinement, so an envelope can take any of them,
-    # and before standing water, which no biome takes.
+    # and before standing water, which no biome takes. Their table becomes
+    # this build's (its context's only), so what it draws next reads them.
     from .custom_biomes import assign as _assign_custom, from_config as _custom_specs, install as _install_custom
     custom = _custom_specs(cfg)
     _install_custom(custom)

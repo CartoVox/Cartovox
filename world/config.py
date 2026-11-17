@@ -1764,10 +1764,11 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
         overrides[key] = value
 
     cfg = apply_dict_overrides(base, overrides)
-    # The world's own biomes go into the biome table's slots before anything
-    # reads its maps (world/custom_biomes.py).
-    from .custom_biomes import install_config
-    install_config(cfg)
+    # The world's own biomes become the table of the work reading it
+    # (world/custom_biomes.py), unless that work already has its world: a
+    # route or job reading another world's settings never relabels its own.
+    from .custom_biomes import adopt_config
+    adopt_config(cfg)
     report["is_current"] = not (report["filled_defaults"]
                                 or report["unknown_fields"]
                                 or report["clamped"] or report["rejected"])

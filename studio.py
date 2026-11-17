@@ -11,6 +11,7 @@ Usage:
 """
 
 import argparse
+import contextvars
 import hashlib
 import hmac
 import html
@@ -382,7 +383,11 @@ class StudioHandler(BaseHTTPRequestHandler):
     def handle_one_request(self):
         self._request_started = None
         try:
-            super().handle_one_request()
+            # Each request in a context of its own: what it installs for the
+            # world it reads (that world's own biomes, world/custom_biomes.py)
+            # ends with it, so the next request on this connection, or one
+            # on another thread, never reads it.
+            contextvars.copy_context().run(super().handle_one_request)
         finally:
             started = self._request_started
             if started is not None and IDLE_RELEASE is not None:
@@ -847,12 +852,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 world_dir = self._resolve_world_dir(world_id, must_exist=False)
                 if world_dir is None:
                     return
+                from world.custom_biomes import world_biomes
                 from world.folder_access import reading
                 from world.markets import world_goods
                 # Keep the lease through rendering AND sending a file;
                 # Use this version can move both folders immediately. The
-                # author's own market goods are the world's for every read.
-                with reading(world_dir), world_goods(world_dir):
+                # author's own market goods and biomes are the world's for
+                # every read.
+                with reading(world_dir), world_goods(world_dir), world_biomes(world_dir):
                     return self._dispatch_get()
         return self._dispatch_get()
 
@@ -1069,13 +1076,14 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not os.path.isdir(directory): return callback()
         from world.document_lock import document_lock
         from world.edit_session import claim
+        from world.custom_biomes import world_biomes
         from world.markets import world_goods
         from studio_routes.jobs import labels_changed_stamp, refresh_labels_after_edit
         try:
             labels_before = labels_changed_stamp(directory)
         except (OSError, ValueError):
             labels_before = None
-        with document_lock(directory), world_goods(directory):
+        with document_lock(directory), world_goods(directory), world_biomes(directory):
             claim(directory)
             result = callback()
         try:

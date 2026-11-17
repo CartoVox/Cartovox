@@ -13,6 +13,7 @@ docs/online-tabletop.md the design and the security review.
 import base64
 from collections import Counter
 from collections.abc import Callable, Mapping
+import contextvars
 from http.cookies import CookieError, SimpleCookie
 from functools import wraps
 import hashlib
@@ -370,6 +371,11 @@ class TableHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: object) -> None:
         pass
+
+    def handle_one_request(self) -> None:
+        # Each request in a context of its own, as on the studio's server:
+        # the shared world's biomes (world/custom_biomes.py) end with it.
+        contextvars.copy_context().run(super().handle_one_request)
 
     def parse_request(self) -> bool:
         # An idle socket gets the short wait; a request that has arrived

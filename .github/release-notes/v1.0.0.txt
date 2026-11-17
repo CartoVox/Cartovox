@@ -56,7 +56,9 @@ since Delta V16.
   how wet the soil stays). The world draws each one wherever its climate
   holds, and it appears on every biome map and key, in the cell inspector,
   its dossier and Compendium entry, atlas plates, exports and Render Studio.
-  Travel, towns and city plans treat it as the ground it is like.
+  Travel, towns and city plans treat it as the ground it is like. Each world
+  keeps its own: two worlds open at once, the Library's previews, or a world
+  you browse while another builds never show each other's biomes.
 - Eight more Rules of the world say where the biomes draw their lines: the
   tundra, ice, boreal forest and tropical lines, the desert line and the line
   between forest and grassland, the hot desert line and how warm a dry summer

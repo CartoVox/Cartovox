@@ -1084,8 +1084,10 @@ def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[M
 
     if not rows:
         return []
+    # Each preview's ground in the host world's own biomes (world/custom_biomes.py).
+    from .custom_biomes import carried
     with ThreadPoolExecutor(max_workers=max(1, min(len(rows), os.cpu_count() or 4))) as pool:
-        return list(pool.map(one, rows))
+        return list(pool.map(carried(one), rows))
 
 
 def search(world_dir: str, size: Mapping[str, Any], text: Any,

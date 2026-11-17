@@ -191,10 +191,11 @@ class Vocabulary:
 
 
 def terran_vocabulary() -> Vocabulary:
-    """The vocabulary CartoVox has always used."""
-    from .biomes import BIOME_NAMES, BIOMES
-    return Vocabulary(TERRAN_VOCABULARY, [row[0] for row in BIOMES],
-                      BIOME_NAMES, TERRAN_TRAITS, TERRAN_TRADE_GOODS)
+    """The vocabulary CartoVox has always used (an author's biomes' slots
+    as placeholders: `get_vocabulary` fills them for the world at work)."""
+    from .biomes import GENERATED_BIOMES
+    return Vocabulary(TERRAN_VOCABULARY, [row[0] for row in GENERATED_BIOMES],
+                      [row[1] for row in GENERATED_BIOMES], TERRAN_TRAITS, TERRAN_TRADE_GOODS)
 
 
 _REGISTRY: Dict[str, Vocabulary] = {}
@@ -221,10 +222,38 @@ def get_vocabulary(name: str = TERRAN_VOCABULARY) -> Vocabulary:
     if name == TERRAN_VOCABULARY:
         if TERRAN_VOCABULARY not in _REGISTRY:
             register(terran_vocabulary())
-            from .custom_biomes import _refresh_vocabulary
-            _refresh_vocabulary()
-        return _REGISTRY[TERRAN_VOCABULARY]
+        base = _REGISTRY[TERRAN_VOCABULARY]
+        # The world at work reads its own biomes' slots (world/custom_biomes.py).
+        from .custom_biomes import current
+        table = current()
+        if not table.specs:
+            return base
+        return table.derived(f"terran_vocabulary:{id(base)}",
+                             lambda held: _with_own_biomes(base, held))
     return _REGISTRY.get(name) or get_vocabulary(TERRAN_VOCABULARY)
+
+
+def _with_own_biomes(base: Vocabulary, table) -> Vocabulary:
+    """The Terran vocabulary for a world with biomes of its own: each slot
+    has its biome's name and its host's traits and trade goods, so travel
+    and settlements read an author's forest as forest."""
+    from .custom_biomes import SLOT_KEYS
+    from .biomes import BIOME_INDEX
+    vocabulary = Vocabulary(base.name, base.keys, base.labels, base.traits, base.trade_goods)
+    for key in SLOT_KEYS:
+        index = BIOME_INDEX[key]
+        if index >= len(vocabulary.keys):
+            continue
+        host = table.biomes[int(table.hosts[index])][0]
+        vocabulary.labels[index] = table.names[index]
+        vocabulary.traits[key] = dict(vocabulary.traits.get(host) or {
+            trait: 0.0 for trait in TRAITS})
+        goods = TERRAN_TRADE_GOODS.get(host)
+        if host != key and goods:
+            vocabulary.trade_goods[key] = goods
+        else:
+            vocabulary.trade_goods.pop(key, None)
+    return vocabulary
 
 
 def available() -> List[str]:

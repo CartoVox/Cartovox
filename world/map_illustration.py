@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from .biomes import BIOME_INDEX, BIOMES
+from .biomes import BIOME_INDEX, BIOMES, GENERATED_BIOMES
 
 # ---------------------------------------------------------------------------
 # Tunables
@@ -106,7 +106,7 @@ _PAINT = {
     "flooded_grassland": (114, 160, 128), "montane_grassland": (144, 166, 118),
     "built_ground": (160, 152, 140),
 }
-PAINT_COLORS = np.array([_PAINT.get(key, rgb) for key, _, rgb in BIOMES], dtype=np.float64)
+PAINT_COLORS = np.array([_PAINT.get(key, rgb) for key, _, rgb in GENERATED_BIOMES], dtype=np.float64)
 
 #: Height, in metres, above which a biome's peaks carry permanent snow. The
 #: painted snow and the stamps' snow caps read this so they agree.
@@ -120,7 +120,7 @@ _SNOWLINE = {
     "tall_grass_prairie": 2500.0, "short_grass_prairie": 2500.0,
     "flooded_grassland": 2600.0, "montane_grassland": 2600.0,
 }
-SNOWLINE_M = np.array([_SNOWLINE.get(key, 2600.0) for key, _, _ in BIOMES], dtype=np.float64)
+SNOWLINE_M = np.array([_SNOWLINE.get(key, 2600.0) for key, _, _ in GENERATED_BIOMES], dtype=np.float64)
 
 _TREE_KIND = {
     "taiga": 0, "alpine": 0, "tundra": 0, "polar_desert": 0, "cold_desert": 0, "cold_steppe": 0,
@@ -131,7 +131,7 @@ _TREE_KIND = {
     "temperate_rain": 1, "lake": 1, "salt_pan": 1,
     "tropical_rain": 2, "monsoon_forest": 2, "mangrove": 2, "savanna": 2, "hot_desert": 2,
 }
-TREE_KIND_BY_BIOME = np.array([_TREE_KIND.get(key, 1) for key, _, _ in BIOMES], dtype=np.int64)
+TREE_KIND_BY_BIOME = np.array([_TREE_KIND.get(key, 1) for key, _, _ in GENERATED_BIOMES], dtype=np.int64)
 #: Biomes whose forests mix conifers into the broadleaf canopy.
 _MIXED = np.zeros(len(BIOMES), dtype=bool)
 for _key in ("temperate_forest", "temperate_rain", "marsh", "swamp", "mediterranean"):
@@ -168,34 +168,58 @@ _SYMBOL_TEXTURE = {"grass": "_GRASS", "reed": "_MARSH", "dune": "_DUNES", "shrub
 _TEXTURE_TABLES = ("_DRY", "_DUNES", "_SCRUB", "_GRASS", "_MARSH", "_SWAMPY", "_MIXED")
 
 
-def _follow_custom_biomes():
-    """An author's biome paints in its own colour and otherwise draws as the
-    biome it behaves like, unless its map symbol asks for its own trees or
-    texture (world/custom_biomes.py)."""
-    from .biomes import BIOME_COLORS, BIOME_HOSTS
-    from .custom_biomes import slot_ids, spec_for
-    tables = globals()
+#: The per-biome tables an author's biome fills its slot of. Each name is a
+#: view of the table for the world at work (world/custom_biomes.py), the
+#: generated table's being these very arrays.
+_FOLLOWED = ("PAINT_COLORS", "SNOWLINE_M", "TREE_KIND_BY_BIOME", "_TREELESS") + _TEXTURE_TABLES
+_GENERATED_TABLES = {name: globals()[name] for name in _FOLLOWED}
+for _array in _GENERATED_TABLES.values():
+    _array.flags.writeable = False
+
+
+def _follow_custom_biomes(table) -> Dict[str, np.ndarray]:
+    """A world's per-biome tables: an author's biome paints in its own
+    colour and otherwise draws as the biome it behaves like, unless its map
+    symbol asks for its own trees or texture (world/custom_biomes.py)."""
+    if not table.specs:
+        return _GENERATED_TABLES
+    from .custom_biomes import slot_ids
+    tables = {name: array.copy() for name, array in _GENERATED_TABLES.items()}
     for index in slot_ids():
-        host = int(BIOME_HOSTS[index])
-        spec = spec_for(index)
-        PAINT_COLORS[index] = BIOME_COLORS[index] if spec else PAINT_COLORS[host]
-        SNOWLINE_M[index] = SNOWLINE_M[host]
-        TREE_KIND_BY_BIOME[index] = TREE_KIND_BY_BIOME[host]
-        _TREELESS[index] = _TREELESS[host]
-        for name in _TEXTURE_TABLES:
+        host = int(table.hosts[index])
+        spec = table.spec_for(index)
+        tables["PAINT_COLORS"][index] = table.colors[index] if spec else tables["PAINT_COLORS"][host]
+        for name in _FOLLOWED[1:]:
             tables[name][index] = tables[name][host]
         symbol = (spec or {}).get("symbol", "none")
         if symbol in _SYMBOL_TREE:
-            TREE_KIND_BY_BIOME[index] = _SYMBOL_TREE[symbol]
-            _TREELESS[index] = False
+            tables["TREE_KIND_BY_BIOME"][index] = _SYMBOL_TREE[symbol]
+            tables["_TREELESS"][index] = False
         elif symbol in ("rock", "snow"):
-            _TREELESS[index] = True
+            tables["_TREELESS"][index] = True
         if symbol in _SYMBOL_TEXTURE:
             tables[_SYMBOL_TEXTURE[symbol]][index] = True
+    for array in tables.values():
+        array.flags.writeable = False
+    return tables
 
 
-from .custom_biomes import on_install as _on_custom_biomes  # noqa: E402
-_on_custom_biomes(_follow_custom_biomes)
+def _followed(name):
+    from .custom_biomes import table_array
+    return table_array(lambda table: table.derived("map_illustration", _follow_custom_biomes)[name])
+
+
+PAINT_COLORS = _followed("PAINT_COLORS")
+SNOWLINE_M = _followed("SNOWLINE_M")
+TREE_KIND_BY_BIOME = _followed("TREE_KIND_BY_BIOME")
+_TREELESS = _followed("_TREELESS")
+_DRY = _followed("_DRY")
+_DUNES = _followed("_DUNES")
+_SCRUB = _followed("_SCRUB")
+_GRASS = _followed("_GRASS")
+_MARSH = _followed("_MARSH")
+_SWAMPY = _followed("_SWAMPY")
+_MIXED = _followed("_MIXED")
 
 #: Fantasy region codes from fantasy.py: 0 is none, then the FANTASY_TYPES order.
 FANTASY_FIRELANDS = 6
@@ -274,7 +298,7 @@ def look_colours(plan) -> Dict[str, Any]:
         return DEFAULT_COLOURS
     colours = {name.lower(): move(globals()[name], "land") for name in _LAND_COLOURS}
     colours.update({name.lower(): move(globals()[name], "sea") for name in _SEA_COLOURS})
-    colours["paint"] = move(PAINT_COLORS, "land")
+    colours["paint"] = move(np.asarray(PAINT_COLORS), "land")
     colours["trees"] = {kind: tuple(move(color, "land") for color in palette)
                         for kind, palette in TREE_PALETTES.items()}
     return colours

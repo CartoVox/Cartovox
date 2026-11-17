@@ -6,8 +6,8 @@ layer beside it. ``BIOMES`` reserves ``MAX_CUSTOM_BIOMES`` slots at its end,
 by its saved number -- every biome map and key, the cell inspector, dossiers,
 the Compendium, atlas legends and exports -- reads an author's biome the way
 it reads tundra. A world's config (``custom_biomes``) says what each slot
-holds; `install` writes those names and colours into the table's slot rows
-and points each slot at the generated biome it behaves like (its *host*:
+holds; `install` makes the table with those names and colours in its slot
+rows and points each slot at the generated biome it behaves like (its *host*:
 broadleaf forest, grassland, desert and so on), so the readers that ask what
 ground is like -- travel, settlements, the illustrated map's trees, city
 ground -- treat it as that.
@@ -20,18 +20,23 @@ orders an author's biomes among themselves (the higher wins where two
 envelopes overlap); ``replaces`` limits which generated biomes it may take
 (empty takes any land). Open water, lakes and salt pans are never taken.
 
-The table is the process's, so it holds one world's biomes at a time: the
-world a route opens (studio_routes/request.py), the config a build runs
-with, or the saved config a job loads. A world with no biomes of its own
-leaves every slot at its placeholder, and nothing is classified into one.
+Each world reads a table of its own (`BiomeTable`), held in a context
+variable rather than the module, so two worlds read at the same moment
+never show each other's biomes: the world a route opens
+(studio_routes/request.py), a background job's world (world/jobs.py), the
+config a build classifies and draws with. A world with no biomes of its own
+reads every slot as its placeholder, and nothing is classified into one.
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import os
 import re
 import threading
+from collections.abc import Sequence
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 import numpy as np
@@ -195,87 +200,170 @@ def from_config(cfg: Any) -> List[Dict[str, Any]]:
     return normalise(getattr(cfg, "custom_biomes", ()) or ())
 
 
-# ---- the biome table's slot rows ---------------------------------------
-
-_LOCK = threading.RLock()
-_ACTIVE: Tuple[Dict[str, Any], ...] = ()
-_FINGERPRINT = ""
-_LISTENERS: List[Callable[[], None]] = []
-
-
-def on_install(listener: Callable[[], None]) -> None:
-    """Call ``listener`` now and whenever the slots change: a module that
-    keeps its own per-biome table (world/map_illustration.py) copies each
-    slot's row from its host there."""
-    with _LOCK:
-        _LISTENERS.append(listener)
-        listener()
+# ---- the biome table, one per world being read ---------------------------
+#
+# Each world reads its own table: the generated biomes, then its own in the
+# reserved slots. The table at work is a context variable, not a module
+# global, so two worlds read at once -- a Library preview beside an open
+# world, two windows, a build while another world is browsed -- never see
+# each other's names, colours or stand-ins. A request (studio.py) and a
+# background job (world/jobs.py) each run in a context of their own; the
+# world a route opens, a job's world, and the config a build classifies and
+# draws with each put that world's table in it. ``biomes.BIOMES``,
+# ``BIOME_NAMES``, ``BIOME_COLORS`` and ``BIOME_HOSTS`` are views that read
+# the table at work, so every reader that indexes them by saved number reads
+# the world it is working for without being handed it.
 
 
-def active() -> Tuple[Dict[str, Any], ...]:
-    """The biomes the table holds now."""
-    return _ACTIVE
+class BiomeTable:
+    """The biome table as one world reads it.
 
-
-def install(specs: Iterable[Mapping[str, Any]]) -> bool:
-    """Write an author's biomes into the table's slot rows; True if it changed.
-
-    Empty slots go back to their placeholders, so a world without biomes of
-    its own never shows another world's names.
+    Immutable once made: rows, names and the colour and host arrays are
+    shared by every reader of the world at once, and the arrays refuse
+    writes. ``derived`` keeps what a module computes from a table (the
+    illustrated map's per-biome tables, the Terran vocabulary) beside it.
     """
-    global _ACTIVE, _FINGERPRINT
-    rows = normalise(list(specs or ()))
-    fingerprint = json.dumps(rows, sort_keys=True)
-    with _LOCK:
-        if fingerprint == _FINGERPRINT:
-            return False
-        from . import biomes as table
+
+    __slots__ = ("specs", "fingerprint", "biomes", "names", "colors", "hosts",
+                 "_derived", "_lock")
+
+    def __init__(self, rows: Tuple[Dict[str, Any], ...], fingerprint: str):
+        from . import biomes as generated
+        self.specs = rows
+        self.fingerprint = fingerprint
         by_slot = {row["id"]: row for row in rows}
-        for number, key in enumerate(SLOT_KEYS):
-            index = table.BIOME_INDEX[key]
+        table = list(generated.GENERATED_BIOMES)
+        hosts = np.arange(len(table), dtype=np.int16)
+        for key in SLOT_KEYS:
             row = by_slot.get(key)
             if row is None:
-                name, colour, host = PLACEHOLDER_NAMES[number], PLACEHOLDER_COLOUR, key
-            else:
-                name, colour, host = row["name"], rgb(row["colour"]), KINDS[row["kind"]][0]
-            table.BIOMES[index] = (key, name, tuple(colour))
-            table.BIOME_NAMES[index] = name
-            table.BIOME_COLORS[index] = colour
-            table.BIOME_HOSTS[index] = table.BIOME_INDEX[host]
-        _ACTIVE = tuple(rows)
-        _FINGERPRINT = fingerprint
-        for listener in list(_LISTENERS):
-            listener()
-    _refresh_vocabulary()
-    return True
+                continue
+            index = generated.BIOME_INDEX[key]
+            table[index] = (key, row["name"], rgb(row["colour"]))
+            hosts[index] = generated.BIOME_INDEX[KINDS[row["kind"]][0]]
+        colors = np.array([row[2] for row in table], dtype=np.uint8)
+        colors.flags.writeable = False
+        hosts.flags.writeable = False
+        self.biomes = tuple(table)
+        self.names = tuple(row[1] for row in table)
+        self.colors = colors
+        self.hosts = hosts
+        self._derived: Dict[str, Any] = {}
+        self._lock = threading.Lock()
+
+    def spec_for(self, index: int) -> Optional[Dict[str, Any]]:
+        if not 0 <= int(index) < len(self.biomes):
+            return None
+        key = self.biomes[int(index)][0]
+        return next((row for row in self.specs if row["id"] == key), None)
+
+    def derived(self, key: str, build: Callable[["BiomeTable"], Any]) -> Any:
+        """``build(self)``, made once per table and kept with it."""
+        held = self._derived.get(key)
+        if held is None:
+            with self._lock:
+                held = self._derived.get(key)
+                if held is None:
+                    held = self._derived[key] = build(self)
+        return held
 
 
-def _refresh_vocabulary() -> None:
-    """The Terran vocabulary's traits and trade goods for each slot are its
-    host's (world/biome_traits.py), so travel and settlements read an
-    author's forest as forest."""
-    from . import biome_traits
-    from . import biomes as table
-    vocabulary = biome_traits._REGISTRY.get(biome_traits.TERRAN_VOCABULARY)
-    if vocabulary is None:
-        return
-    for key in SLOT_KEYS:
-        index = table.BIOME_INDEX[key]
-        if index >= len(vocabulary.keys):
-            continue
-        host = table.BIOMES[int(table.BIOME_HOSTS[index])][0]
-        vocabulary.labels[index] = table.BIOME_NAMES[index]
-        vocabulary.traits[key] = dict(vocabulary.traits.get(host) or {
-            trait: 0.0 for trait in biome_traits.TRAITS})
-        goods = biome_traits.TERRAN_TRADE_GOODS.get(host)
-        if host != key and goods:
-            vocabulary.trade_goods[key] = goods
-        else:
-            vocabulary.trade_goods.pop(key, None)
+_LOCK = threading.Lock()
+#: Tables already made, by their rows' fingerprint: every request for one
+#: world shares one table (and what was derived from it).
+_TABLES: Dict[str, BiomeTable] = {}
+_TABLES_HELD = 64
+
+#: The table at work and whether a world was chosen for this context (a
+#: route's or a job's world), which a config read in passing leaves alone.
+_STATE: "contextvars.ContextVar[Optional[Tuple[BiomeTable, bool]]]" = \
+    contextvars.ContextVar("cartovox_biome_table", default=None)
+
+
+def table_for(specs: Iterable[Mapping[str, Any]]) -> BiomeTable:
+    """The table a world holding these biomes reads."""
+    rows = tuple(normalise(list(specs or ())))
+    fingerprint = json.dumps(rows, sort_keys=True)
+    held = _TABLES.get(fingerprint)
+    if held is not None:
+        return held
+    with _LOCK:
+        held = _TABLES.get(fingerprint)
+        if held is None:
+            if len(_TABLES) >= _TABLES_HELD:
+                _TABLES.pop(next(iter(_TABLES)))
+            held = _TABLES[fingerprint] = BiomeTable(rows, fingerprint)
+    return held
+
+
+def generated_table() -> BiomeTable:
+    """The table of a world with no biomes of its own: every slot a
+    placeholder that nothing is classified into."""
+    return table_for(())
+
+
+def current() -> BiomeTable:
+    """The table of the world at work in this context."""
+    state = _STATE.get()
+    return state[0] if state is not None else generated_table()
+
+
+def install(specs: Iterable[Mapping[str, Any]], *, chosen: Optional[bool] = None) -> bool:
+    """Make these biomes the table of the work in this context; True if it
+    changed. Nothing outside this context (another request, job or thread)
+    sees it. ``chosen`` marks the context's world as chosen (or not); by
+    default it keeps whatever it was."""
+    table = table_for(specs)
+    state = _STATE.get()
+    before = state[0] if state is not None else generated_table()
+    keep = state[1] if state is not None else False
+    _STATE.set((table, keep if chosen is None else bool(chosen)))
+    return table is not before
 
 
 def install_config(cfg: Any) -> bool:
+    """The table of the config at work: a build classifies and draws with it."""
     return install(from_config(cfg))
+
+
+def adopt_config(cfg: Any) -> bool:
+    """A saved config just read takes the table, unless the work in this
+    context already has its world (a route's or a job's): reading another
+    world's settings in passing never relabels the world being read."""
+    state = _STATE.get()
+    if state is not None and state[1]:
+        return False
+    return install_config(cfg)
+
+
+@contextlib.contextmanager
+def installed(specs: Iterable[Mapping[str, Any]], *, chosen: bool = True):
+    """These biomes are the table for the work inside, then the one before."""
+    token = _STATE.set((table_for(specs), bool(chosen)))
+    try:
+        yield current()
+    finally:
+        _STATE.reset(token)
+
+
+def carried(function: Callable[..., Any]) -> Callable[..., Any]:
+    """``function`` reading the table it reads here, wherever it is called.
+
+    A thread starts with a context of its own, so work handed to a pool or
+    a job thread would read the generated table; carried, it reads the
+    world it was handed over for. Each call sets and restores its own
+    thread's context, so one carried function may run on many at once.
+    """
+    state = _STATE.get()
+
+    def run(*args, **kwargs):
+        token = _STATE.set(state)
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _STATE.reset(token)
+
+    return run
 
 
 _WORLD_CACHE: Dict[str, Tuple[int, Tuple[Dict[str, Any], ...]]] = {}
@@ -302,10 +390,117 @@ def world_specs(world_dir: str) -> Tuple[Dict[str, Any], ...]:
 
 
 def use_world(world_dir: Optional[str]) -> bool:
-    """Put a saved world's biomes in the table before anything reads it."""
+    """A saved world's table for the rest of the work in this context (a
+    request opening the world): its world from now on."""
     if not world_dir:
         return False
-    return install(world_specs(world_dir))
+    return install(world_specs(world_dir), chosen=True)
+
+
+def world_biomes(world_dir: Optional[str]):
+    """:func:`installed` for a saved world's folder; for no folder, the
+    work inside keeps the table it has."""
+    if not world_dir:
+        return contextlib.nullcontext(current())
+    return installed(world_specs(world_dir))
+
+
+class _TableRows(Sequence):
+    """A row list of the table at work (``biomes.BIOMES``, ``BIOME_NAMES``)."""
+
+    __slots__ = ("_field",)
+
+    def __init__(self, field: str):
+        self._field = field
+
+    def _now(self) -> tuple:
+        return getattr(current(), self._field)
+
+    def __getitem__(self, index):
+        return self._now()[index]
+
+    def __len__(self) -> int:
+        return len(self._now())
+
+    def __iter__(self):
+        return iter(self._now())
+
+    def __contains__(self, value) -> bool:
+        return value in self._now()
+
+    def index(self, value, *args) -> int:
+        return self._now().index(value, *args)
+
+    def __eq__(self, other) -> bool:
+        if isinstance(other, (list, tuple, _TableRows)):
+            return list(self._now()) == list(other)
+        return NotImplemented
+
+    __hash__ = None
+
+    def __reduce__(self):
+        return (tuple, (self._now(),))
+
+    def __repr__(self) -> str:
+        return repr(list(self._now()))
+
+
+class _TableArray(np.lib.mixins.NDArrayOperatorsMixin):
+    """An array of the table at work (``biomes.BIOME_COLORS``, the
+    illustrated map's per-biome tables): indexes, converts and computes as
+    the array it stands for."""
+
+    __slots__ = ("_pick",)
+
+    def __init__(self, pick: Callable[[BiomeTable], np.ndarray]):
+        self._pick = pick
+
+    def _now(self) -> np.ndarray:
+        return self._pick(current())
+
+    def __array__(self, dtype=None, copy=None):
+        now = self._now()
+        if dtype is not None and now.dtype != np.dtype(dtype):
+            return now.astype(dtype)
+        return now.copy() if copy else now
+
+    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        inputs = tuple(value._now() if isinstance(value, _TableArray) else value
+                       for value in inputs)
+        return getattr(ufunc, method)(*inputs, **kwargs)
+
+    def __getitem__(self, key):
+        return self._now()[key]
+
+    def __len__(self) -> int:
+        return len(self._now())
+
+    def __iter__(self):
+        return iter(self._now())
+
+    def __getattr__(self, name: str):
+        return getattr(self._now(), name)
+
+    def __reduce__(self):
+        return (np.array, (self._now(),))
+
+    def __repr__(self) -> str:
+        return repr(self._now())
+
+
+def table_rows(field: str) -> Sequence:
+    """A view of one of the table's row lists (``"biomes"`` or ``"names"``)."""
+    return _TableRows(field)
+
+
+def table_array(pick: Callable[[BiomeTable], np.ndarray]) -> Any:
+    """A view of an array ``pick`` reads from the table at work."""
+    return _TableArray(pick)
+
+
+def active() -> Tuple[Dict[str, Any], ...]:
+    """The biomes the table at work holds."""
+    return current().specs
 
 
 # ---- reading the table --------------------------------------------------
@@ -319,7 +514,7 @@ def unused_ids() -> frozenset:
     """Saved numbers of the slots no biome of the world's holds: readers that
     list every biome (keys, choices, roll tables) leave these out."""
     from .biomes import BIOME_INDEX
-    used = {row["id"] for row in _ACTIVE}
+    used = {row["id"] for row in current().specs}
     return frozenset(BIOME_INDEX[key] for key in SLOT_KEYS if key not in used)
 
 
@@ -330,28 +525,25 @@ def listed(index: int) -> bool:
 
 def spec_for(index: int) -> Optional[Dict[str, Any]]:
     """The author's record for a biome number, or None for a generated one."""
-    from .biomes import BIOMES
-    if not 0 <= int(index) < len(BIOMES):
-        return None
-    key = BIOMES[int(index)][0]
-    return next((row for row in _ACTIVE if row["id"] == key), None)
+    return current().spec_for(index)
 
 
 def host_ids(biome_id: Any) -> np.ndarray:
     """Each cell's biome number with an author's biome read as its host."""
-    from .biomes import BIOME_HOSTS
+    hosts = current().hosts
     ids = np.asarray(biome_id)
-    clipped = np.clip(ids.astype(np.int64), 0, len(BIOME_HOSTS) - 1)
-    return np.where((ids >= 0) & (ids < len(BIOME_HOSTS)), BIOME_HOSTS[clipped], ids).astype(ids.dtype)
+    clipped = np.clip(ids.astype(np.int64), 0, len(hosts) - 1)
+    return np.where((ids >= 0) & (ids < len(hosts)), hosts[clipped], ids).astype(ids.dtype)
 
 
 def host_key(key: str) -> str:
     """A biome key with an author's biome read as its host's key."""
-    from .biomes import BIOME_HOSTS, BIOME_INDEX, BIOMES
+    from .biomes import BIOME_INDEX
     index = BIOME_INDEX.get(key)
     if index is None:
         return key
-    return BIOMES[int(BIOME_HOSTS[index])][0]
+    table = current()
+    return table.biomes[int(table.hosts[index])][0]
 
 
 #: How each kind reads in a sentence.
@@ -425,10 +617,11 @@ def reading(index: int) -> Optional[Dict[str, Any]]:
 def host_name(name: str) -> str:
     """A biome's name with an author's biome read as its host's name, for
     readers that go by the words (a city plan's arid or cold ground)."""
-    from .biomes import BIOME_HOSTS, BIOME_INDEX, BIOME_NAMES
-    for row in _ACTIVE:
+    from .biomes import BIOME_INDEX
+    table = current()
+    for row in table.specs:
         if row["name"] == name:
-            return BIOME_NAMES[int(BIOME_HOSTS[BIOME_INDEX[row["id"]]])]
+            return table.names[int(table.hosts[BIOME_INDEX[row["id"]]])]
     return name
 
 
@@ -494,7 +687,7 @@ def coverage(biome_id: np.ndarray, land: Optional[np.ndarray] = None,
         np.asarray(area, dtype=float), ids.shape)
     total = float(weights[held].sum()) or 1.0
     out = []
-    for row in _ACTIVE:
+    for row in current().specs:
         cells = held & (ids == BIOME_INDEX[row["id"]])
         out.append({"id": row["id"], "name": row["name"],
                     "cells": int(cells.sum()),
@@ -520,14 +713,16 @@ def rules_reading(world_dir: str) -> Dict[str, Any]:
     cfg, _report = load_saved_config(saved)
     covered: List[Dict[str, Any]] = []
     path = os.path.join(world_dir, "world_data.npz")
-    if os.path.exists(path) and active():
-        try:
-            with np.load(path, allow_pickle=False) as data:
-                if "biome_id" in data.files:
-                    land = data["land"] if "land" in data.files else None
-                    covered = coverage(data["biome_id"], land)
-        except (OSError, ValueError, KeyError):
-            covered = []
+    # The ground each took, counted against this world's own table.
+    with world_biomes(world_dir):
+        if os.path.exists(path) and active():
+            try:
+                with np.load(path, allow_pickle=False) as data:
+                    if "biome_id" in data.files:
+                        land = data["land"] if "land" in data.files else None
+                        covered = coverage(data["biome_id"], land)
+            except (OSError, ValueError, KeyError):
+                covered = []
     return {
         "rules": {name: getattr(cfg, name) for name in RULE_FIELDS},
         "earth": {name: getattr(CONFIG, name) for name in RULE_FIELDS},

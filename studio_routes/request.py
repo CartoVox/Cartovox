@@ -162,8 +162,9 @@ def resolve_world_directory(root: str, world_id: str, *,
         if os.path.dirname(candidate) != worlds_root:
             return None, RequestPolicyError("Invalid world", 400)
     if must_exist:
-        # Its own biomes in the biome table's slots before a route reads
-        # any of its maps, names or keys (world/custom_biomes.py).
+        # Its own biomes are the table of this request's work before the
+        # route reads any of its maps, names or keys (world/custom_biomes.py;
+        # each request runs in a context of its own, studio.py).
         from world.custom_biomes import use_world
         try:
             use_world(candidate)

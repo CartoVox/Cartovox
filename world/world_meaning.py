@@ -868,8 +868,10 @@ def measure_world(fields: Mapping[str, np.ndarray],
 
     # The finders only read the prepared fields, and their array work
     # releases the interpreter lock, so they measure side by side.
+    # Each finder reads the world's own biomes (world/custom_biomes.py).
+    from .custom_biomes import carried
     with ThreadPoolExecutor(max_workers=len(FINDERS)) as pool:
-        results = dict(zip(FINDERS, pool.map(run, FINDERS)))
+        results = dict(zip(FINDERS, pool.map(carried(run), FINDERS)))
     for kind, result in results.items():
         if result.get("skip"):
             considered.append({"id": kind, "shown": False,
