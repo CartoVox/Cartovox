@@ -91,9 +91,12 @@
 #app .atlas-plate-detail[hidden] { display: none; }
 #app .atlas-plate-block { position: absolute; display: block; max-width: none; opacity: 0; transition: opacity 0.2s ease-out; }
 #app .atlas-plate-block.is-shown { opacity: 1; }
+/* Bottom left: the key and label panel take the top right and the plate
+   editor the top left, and the zoom bar sits bottom right. At the top right
+   it lay over the key's head. */
 #app .atlas-zoom-status {
-  position: absolute; top: var(--space-2); right: var(--space-2); z-index: 3; margin: 0;
-  max-width: calc(100% - var(--space-4)); padding: var(--space-1) var(--space-2);
+  position: absolute; bottom: var(--space-2); left: var(--space-2); z-index: 3; margin: 0;
+  max-width: calc(50% - var(--space-2)); padding: var(--space-1) var(--space-2);
   border: 1px solid var(--dock-line-strong); border-radius: var(--r); background: var(--bg-panel);
   color: var(--ink-2); font-size: var(--text-xs); box-shadow: var(--shadow-2);
 }
