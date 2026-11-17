@@ -425,6 +425,19 @@
         }
       }
 
+      /* A refused clipboard leaves the code selected in its field; the
+         browser's own English error is not the author's business. */
+      async function copyCode(code) {
+        try {
+          const clipboard = globalThis.navigator?.clipboard;
+          if (!clipboard?.writeText) return false;
+          await clipboard.writeText(code);
+          return true;
+        } catch (_error) {
+          return false;
+        }
+      }
+
       /* The world's rules and biomes as a code another copy can paste into
          Create's Rules of the world. */
       async function share() {
@@ -435,8 +448,7 @@
             rules: body.rules, biomes: body.custom_biomes });
           const field = el('world-rules-code');
           if (field) { field.value = code; field.select?.(); }
-          await globalThis.navigator?.clipboard?.writeText?.(code);
-          setStatus(t('The rules code is copied.'));
+          setStatus(await copyCode(code) ? t('The rules code is copied.') : t('Select the code and copy it.'));
         } catch (error) {
           setStatus(error.message || t('Select the code and copy it.'));
         }

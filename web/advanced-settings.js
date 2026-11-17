@@ -910,6 +910,20 @@
 
       /* The sheet's rules and biomes as a code to paste into another copy
          of CartoVox (web/custom-biomes.js). */
+      /* The clipboard may be refused (a browser's permission, a desktop
+         web view): the code is already selected in its field, so say so
+         rather than showing the browser's own English error. */
+      async function copyCode(code) {
+        try {
+          const clipboard = globalThis.navigator?.clipboard;
+          if (!clipboard?.writeText) return false;
+          await clipboard.writeText(code);
+          return true;
+        } catch (_error) {
+          return false;
+        }
+      }
+
       async function makeRulesCode() {
         const Biomes = globalThis.AtlasCustomBiomes;
         if (!Biomes || !rulesFields().length) return null;
@@ -922,8 +936,8 @@
             field.value = code;
             field.select?.();
           }
-          await globalThis.navigator?.clipboard?.writeText?.(code);
-          setRulesStatus(t('The rules code is copied.'));
+          setRulesStatus(await copyCode(code)
+            ? t('The rules code is copied.') : t('Select the code and copy it.'));
           return code;
         } catch (error) {
           setRulesStatus(error.message || t('Select the code and copy it.'));

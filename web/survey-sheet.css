@@ -860,7 +860,10 @@ body {
 #app .settings-group-count { font-size: var(--text-xs); }
 #app .settings-fields { padding: 0 0 var(--space-3); }
 #app .setting-row { grid-template-columns: minmax(0, 1fr) 168px; padding: var(--space-2) 10px; border-radius: var(--r); }
-#app .setting-name { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 550; }
+/* A long German name, its unit and its range wrap as whole pieces rather
+   than "0.4 / – / 2.5" stacking out of a narrow row. */
+#app .setting-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-weight: 550; }
+#app .setting-range { white-space: nowrap; }
 #app .setting-row input[type=number],
 #app .setting-row input[type=text],
 #app .setting-row select { height: var(--control-h-sm); min-height: 0; border-radius: var(--r); }
