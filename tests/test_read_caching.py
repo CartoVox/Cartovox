@@ -98,6 +98,9 @@ def test_fingerprint_reads_only_required_arrays_and_reuses_unchanged_inputs(worl
     # The proof reads every field a history run consumes, food beyond the fields included, once.
     required = [key for key in history_ground.HISTORY_FIELDS if key in present]
     assert {'land', 'realm', 'suitability'} <= set(required)
+    # An unchanged archive's history fields are kept in memory once read
+    # (history_ground._FIELDS, keyed by its stamp); clear them to measure.
+    history_ground._FIELDS.clear()
     history_ground._saved_fingerprint.cache_clear()
     assert history_ground.saved_fingerprint(str(world)) == expected
     # Route ownership re-reads the realm map; nothing outside the list but
@@ -108,6 +111,7 @@ def test_fingerprint_reads_only_required_arrays_and_reuses_unchanged_inputs(worl
     assert history_ground.saved_fingerprint(str(world)) == expected
     rewrite(world / 'world_summary.json', lambda row: row.update(atlas_render={'deferred': []}))
     assert history_ground.saved_fingerprint(str(world)) == expected and not accessed
+    history_ground._FIELDS.clear()
     rewrite(world / 'world_summary.json', lambda row: row['names']['cities'].update(C1='Another name'))
     assert history_ground.saved_fingerprint(str(world)) != expected
     # This fixture predates transport_source.json, so its routes come from the
