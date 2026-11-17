@@ -42,11 +42,13 @@ def test_a_short_reach_leaves_the_far_ground_in_night(tmp_path):
     assert light.monthly[0, 0, 0] == 0.0
 
 
-def test_twin_suns_shorten_the_nights(tmp_path):
+def test_twin_suns_shorten_the_nights_and_soften_the_seasons(tmp_path):
     grid = PlanarGrid(60, 40, 100.0)
     one = sunlight(grid, _cfg(tmp_path, flat_sun="circling", flat_sun_reach=0.6))
     two = sunlight(grid, _cfg(tmp_path, flat_sun="twin", flat_sun_reach=0.6))
     assert two.daylight.mean() > one.daylight.mean()
+    # The second sun's path swings against the first's.
+    assert two.swing[20, 30] < 0.7 * one.swing[20, 30]
 
 
 def test_a_sea_edge_is_sea_and_the_void_is_never_land(tmp_path):

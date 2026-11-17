@@ -1,73 +1,159 @@
-"""A flat world's first climate, water and biomes (docs/design/flat-worlds.md, P1).
+"""A flat world's climate, water and biomes (docs/design/flat-worlds.md, P3).
 
 The globe's climate (world/climate.py) is written in latitude bands and the
-Coriolis force; a flat world has neither. This is P1's deliberately simple
-climate on the plane, read from the sun's insolation field alone:
+Coriolis force of a sphere; a flat world has neither. This is the flat
+world's own climate, read from its sun's insolation field month by month
+(world/flat_sun.py). The large-scale parts are solved on a *climate grid*,
+the sheet in blocks of a few cells (:class:`ClimateGrid`, about
+:data:`CLIMATE_CELLS` along the long side); what the ground's detail decides
+(height, coasts, slopes) is put back at the sheet's own cells.
 
-* **Temperature**: the radiative balance of the sunlight
-  (:data:`ALBEDO`, :data:`EMISSIVITY`), part of it carried
-  away by heat transport (a smoothing over :data:`HEAT_REACH_KM`, more over
-  the sea), the months' swing damped over the sea, cooled by
-  :data:`LAPSE_C_PER_KM` with height.
-* **Winds**: warm ground holds low pressure and cold ground high; the wind
-  blows down the pressure gradient, turned by the author's rotation
-  (``flat_wind_turn_deg``; 0 is a world that does not spin).
-* **Rain**: vapour is evaporated from the sea by its warmth, carried along
-  the wind step by step, and rained out steadily, faster where the wind
-  climbs a slope and where cold air cannot hold it. Part of the rain on land
-  is evaporated again and carried on. The total is scaled so the world's
-  rain equals its evaporation.
-* **Rivers and lakes**: the ground is filled from the sea inward (a
-  priority flood), each cell drains to the cell it was reached from, and
-  runoff (rain less what the warmth takes back) is gathered downstream.
-  Filled hollows on land are lakes.
-* **Biomes**: from the year's mean, warmest and coldest months, the rain
-  and the dryness, in the generated biome table's own classes.
+1. **Energy balance.** Budyko-North's balance on the plane, month by month:
+   ``C dT/dt = S (1 - albedo) - (A + B T) + div(K grad T) - c_p rho H u.grad T``
+   with ``S`` the sun's flux, snow and ice brightening the albedo, ``A + B T``
+   the heat the air loses to space (``A`` lowered by the planet's
+   greenhouse), ``K`` the air's heat transport (a diffusion over
+   :data:`HEAT_REACH_KM`, stronger where warm air carries more vapour: the
+   diffusion of moist static energy), ``C`` the heat capacity (a shallow
+   land, a :data:`SEA_LAYER_M` sea mixed layer, by each climate cell's land
+   share) and the last term the heat the currents carry in the sea. The
+   year is periodic, so it is solved exactly harmonic by harmonic: the sea's
+   lag and damped swing come out of ``i omega C``, not a spin-up. A land and
+   a sea surface in each climate cell then answer the same forcing with their
+   own capacities, coupled to the cell's air (:data:`TILE_COUPLING`), and
+   the ground is cooled :data:`LAPSE_C_PER_KM` with height.
+2. **Pressure and winds.** Warm air holds low pressure and cold air high
+   (:data:`PRESSURE_HPA_PER_K` about a smoothed field). The surface wind is
+   the balance of that gradient, friction (:data:`AIR_FRICTION`) and the
+   Coriolis force of the author's spin, ``f0 = r tan(turn)`` from
+   ``flat_wind_turn_deg`` (none on a still world), strengthening gently
+   northward (world/flat_currents.py). Ranges block the wind that would
+   climb them (:data:`BLOCK_HEIGHT_M`) and turn it along them; by day the
+   land draws a sea breeze (:data:`BREEZE_MS`).
+3. **Currents** in each basin: world/flat_currents.py.
+4. **Moisture and rain.** Each month's column vapour ``W`` is the steady
+   state of ``div(U W) + lambda W = E``: carried by the wind in the
+   conservative donor-cell flux form the globe's transport uses, evaporated
+   from open sea by its warmth, wind and the air's dryness, and from land as
+   part of its last rain, rained out at ``lambda``: steadily, faster where
+   air converges or nears saturation, much faster where the wind climbs a
+   slope, slower under sinking air. Rain on the sheet's cells is the climate
+   cell's rain shared out by the cells' own rain-out rates, so the windward
+   slope of a range gets more than its lee.
+5. **Months to classes.** Monthly temperature and rain give snow, the
+   growing season, sea ice, the Köppen-Geiger class (Kottek et al. 2006,
+   from twelve real months) and the biome.
+6. **Rivers and lakes**: the ground is filled from the sea inward (a
+   priority flood), each cell drains to the cell it was reached from, and
+   the months' runoff (rain less what the warmth takes back) is gathered
+   downstream. Filled hollows on land are lakes.
+
+Nothing here reads a latitude, and nothing here is read by a globe or a disc.
 """
 
 from __future__ import annotations
 
 import heapq
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+from typing import Any, Dict, Optional
 
 import numpy as np
 
+from .flat_solve import EAST, NORTH, SOUTH, WEST, bicgstab, stencil
+
+MONTHS = 12
+#: The climate grid's long side, in cells, at most; and the energy
+#: balance's, whose heat transport reaches thousands of km.
+CLIMATE_CELLS = 120
+ENERGY_CELLS = 80
+#: Planetary albedo with clouds, and of snow and sea ice; the freezing ramp, °C.
 ALBEDO = 0.30
-#: The effective emissivity: 342 W/m2 is 18 °C before the loss of warmth
-#: to the uneven sunlight (a world's mean of its temperatures sits below
-#: the temperature of its mean sunlight), about 15 °C after.
-EMISSIVITY = 0.585
-STEFAN_BOLTZMANN = 5.670e-8
-HEAT_REACH_KM = 1200.0
-#: The share of the radiative temperature a cell keeps against heat transport,
-#: on land and at sea.
-KEEP_LAND, KEEP_SEA = 0.4, 0.25
-#: The share of a month's radiative swing the ground and the sea feel.
-SWING_LAND, SWING_SEA = 0.75, 0.3
+ICE_ALBEDO = 0.55
+FREEZE_RAMP_C = (0.0, -15.0)
+#: Outgoing longwave A + B T, W/m2 and W/m2/K (Budyko 1969; North 1975).
+OLR_A = 203.3
+OLR_B = 2.09
+#: Heat capacities, J/m2/K: the land's (its air and top soil) and the sea's
+#: mixed layer.
+LAND_CAPACITY = 1.0e7
+SEA_LAYER_M = 50.0
+WATER_HEAT = 4.18e6          # J/m3/K
+#: The air's heat transport, as a diffusion over this reach (dry air).
+HEAT_REACH_KM = 1000.0
+#: Latent heat over the air's heat capacity, K, and the air's humidity.
+LATENT_OVER_CP = 2490.0
+RELATIVE_HUMIDITY = 0.8
+#: A surface's coupling to its climate cell's air, W/m2/K.
+TILE_COUPLING = 8.0
+#: The layer the currents carry heat in, m.
+CURRENT_HEAT_LAYER_M = 50.0
 LAPSE_C_PER_KM = 6.5
-#: The world's mean wind, m/s, and the fastest.
-MEAN_WIND_MS = 6.0
-MAX_WIND_MS = 16.0
-#: Evaporation from a 20 °C sea, mm a year.
-SEA_EVAPORATION_MM = 1500.0
-#: The share of the land's rain evaporated again and carried on, and how
-#: many times it is.
-RECYCLED_SHARE = 0.45
-RECYCLE_ROUNDS = 2
-#: Moisture steps, how far each carries the air at the fastest wind
-#: (cells), and the share rained out each step: steadily, more where the
-#: wind climbs a slope, more where the air is cold.
-RAIN_STEPS = 140
-STEP_CELLS = 3.0
-BASE_RAIN = 0.03
-OROGRAPHIC_RAIN = 0.16
-COLD_RAIN = 0.03
-#: The last steps, averaged, are the steady year's rain.
-SETTLED_STEPS = 12
+#: Sea water freezes, °C.
+SEA_FREEZE_C = -1.8
+#: Passes of the energy balance, each with the albedo of the one before.
+ALBEDO_PASSES = 3
+
+#: Thermal pressure: hPa per °C of warmth about the field smoothed over
+#: :data:`PRESSURE_SMOOTH_KM`.
+PRESSURE_HPA_PER_K = 2.0
+PRESSURE_SMOOTH_KM = 300.0
+RHO_AIR = 1.2
+#: Boundary-layer friction, s^-1: winds cross the isobars at
+#: ``atan(f / r)`` from the gradient.
+AIR_FRICTION = 1.2e-4
+#: The steepest turn a spin is held to, degrees.
+MAX_TURN_DEG = 85.0
+MAX_WIND_MS = 25.0
+#: Inside the world's edge, the wind across it fades out over this, km.
+EDGE_LAYER_KM = 300.0
+#: A range this high blocks almost all the wind that would climb it (the
+#: share :data:`BLOCK_MAX`).
+BLOCK_HEIGHT_M = 3000.0
+BLOCK_MAX = 0.85
+#: The sea breeze at the coast at full sun, m/s, its reach inland, km, and the
+#: share of the day's onshore wind the night's offshore one does not undo.
+BREEZE_MS = 3.0
+BREEZE_REACH_KM = 40.0
+BREEZE_NET_SHARE = 0.5
+
+#: Column vapour the air holds at 15 °C, kg/m2.
+COLUMN_CAPACITY_15 = 30.0
+#: The steady rain-out time, days, and how sinking or rising air moves it
+#: (divergence per s that halves or doubles it).
+RAIN_DAYS = 9.0
+DIVERGENCE_REF = 5.0e-6
+#: The vapour's scale height, m: air lifted this far has lifted its vapour
+#: past condensing, and the share of what condenses on a slope that falls
+#: there (the rest is carried on or evaporates again).
+VAPOUR_HEIGHT_M = 2500.0
+OROGRAPHIC_EFFICIENCY = 0.4
+#: Air past this share of its capacity rains the excess out within a day.
+RAIN_HUMIDITY = 0.8
+SATURATED_DAYS = 1.0
+#: Evaporation from a 20 °C sea under a 6 m/s wind and 60 % humid air, mm a
+#: year.
+SEA_EVAPORATION_MM = 1000.0
+#: The share of the land's rain that evaporates again into the air.
+RECYCLED_SHARE = 0.3
+#: The eddies' mixing of the vapour, m2/s: it spreads what the mean wind
+#: piles up over a few hundred km.
+VAPOUR_DIFFUSIVITY = 8.0e5
+MOISTURE_PASSES = 2
+#: The most (and, inverted, the least) of its climate cell's rain a sheet
+#: cell takes for its own slope and breeze.
+FINE_SHARE = 3.0
+#: The share of the surface wind's convergence the column's vapour follows.
+CONVERGING_VAPOUR = 0.3
 #: Water the warmth takes back, mm a year per °C (Holdridge's 58.93).
 PET_MM_PER_C = 58.93
-SECONDS_PER_YEAR = 365.25 * 86400.0
+SECONDS_PER_DAY = 86400.0
+SECONDS_PER_YEAR = 365.25 * SECONDS_PER_DAY
+#: Snow: all of a month's precipitation below the first, none above the second.
+SNOW_C = (-2.0, 2.0)
+#: A month of growth is one at or above this mean temperature, °C.
+GROWING_C = 5.0
 #: A cell carries a river when this much water passes it, m3/s.
 RIVER_M3S = 30.0
 #: A filled hollow this deep or deeper holds a lake, m, if what flows
@@ -78,23 +164,29 @@ ABYSS_M = -200.0
 
 @dataclass
 class FlatClimate:
-    temperature_c: np.ndarray       # the year's mean
+    temperature_c: np.ndarray       # the year's mean near the ground, °C
     monthly_c: np.ndarray           # (12, h, w)
-    wind_e: np.ndarray              # m/s
+    wind_e: np.ndarray              # the year's mean surface wind, m/s
     wind_n: np.ndarray
-    pressure_hpa: np.ndarray        # anomaly about the world's mean
-    precipitation_mm: np.ndarray
+    pressure_hpa: np.ndarray        # the year's mean anomaly about the world's mean
+    precipitation_mm: np.ndarray    # the year's
     discharge_m3s: np.ndarray
     river: np.ndarray
     lake: np.ndarray
     downstream: np.ndarray          # flat index of the cell each drains to, -1 at an outlet
     biome: np.ndarray               # generated biome table index, -1 in the void
-
-
-def radiative_c(insolation):
-    kelvin = (np.maximum(insolation, 0.0) * (1.0 - ALBEDO)
-              / (EMISSIVITY * STEFAN_BOLTZMANN)) ** 0.25
-    return kelvin - 273.15
+    wind_monthly_e: Optional[np.ndarray] = None      # (12, h, w)
+    wind_monthly_n: Optional[np.ndarray] = None
+    pressure_monthly_hpa: Optional[np.ndarray] = None
+    rain_monthly_mm: Optional[np.ndarray] = None     # (12, h, w): each month's
+    snow_share: Optional[np.ndarray] = None          # of the year's precipitation
+    growing_months: Optional[np.ndarray] = None
+    sea_ice_months: Optional[np.ndarray] = None
+    current_e: Optional[np.ndarray] = None           # surface current, m/s
+    current_n: Optional[np.ndarray] = None
+    koppen: Optional[np.ndarray] = None              # world/koppen.py classes, -1 off land
+    aridity: Optional[np.ndarray] = None             # rain over Köppen's dry line
+    measures: Dict[str, Any] = field(default_factory=dict)
 
 
 def saturation(t_c):
@@ -103,120 +195,548 @@ def saturation(t_c):
     return 6.112 * np.exp(17.67 * t / (t + 243.5))
 
 
-def temperature(grid, cfg, sun, elevation, land):
-    """The year's mean and each month's temperature, °C."""
-    greenhouse = float(getattr(cfg, "atmospheric_greenhouse_c", 0.0))
-    annual_rad = radiative_c(sun.annual) + greenhouse
-    carried = grid.smooth_km(annual_rad, HEAT_REACH_KM)
-    keep = np.where(land, KEEP_LAND, KEEP_SEA)
-    annual = keep * annual_rad + (1.0 - keep) * carried
-    # How far from the sea a place is decides how much of the swing it feels.
-    inland = grid.smooth_km(land.astype(float), 400.0)
-    swing = SWING_SEA + (SWING_LAND - SWING_SEA) * np.clip(inland, 0.0, 1.0)
-    height = np.maximum(elevation, 0.0) / 1000.0 * LAPSE_C_PER_KM
-    monthly = np.empty(sun.monthly.shape)
-    for month in range(sun.monthly.shape[0]):
-        anomaly = radiative_c(sun.monthly[month]) + greenhouse - annual_rad
-        monthly[month] = annual + swing * anomaly - height
-    return annual - height, monthly
+def year_seconds(cfg) -> float:
+    """The world's year, s: its days of its own length."""
+    days = float(getattr(cfg, "year_length_days", 365.25) or 365.25)
+    hours = float(getattr(cfg, "day_length_hours", 24.0) or 24.0)
+    return max(days * hours * 3600.0, 1.0)
 
 
-def winds(grid, cfg, sea_level_c):
-    """Surface winds down the thermal pressure gradient, turned by the
-    author's rotation; and the pressure, hPa about the world's mean."""
-    inside = grid.inside
-    warmth = grid.smooth_km(sea_level_c, 600.0)
-    pressure = -0.9 * (warmth - float(warmth[inside].mean()))
-    de, dn = grid.gradient(pressure)
-    u, v = -de, -dn
-    turn = math.radians(float(getattr(cfg, "flat_wind_turn_deg", 0.0)))
-    if turn:
-        # Clockwise by the turn: east toward south for a positive one.
-        u, v = (u * math.cos(turn) + v * math.sin(turn),
-                -u * math.sin(turn) + v * math.cos(turn))
-    speed = np.hypot(u, v)
-    mean = float(speed[inside].mean())
-    scale = MEAN_WIND_MS / mean if mean > 0.0 else 0.0
-    u, v = u * scale, v * scale
-    speed = np.hypot(u, v)
-    over = speed > MAX_WIND_MS
-    if over.any():
-        u = np.where(over, u * MAX_WIND_MS / np.maximum(speed, 1e-9), u)
-        v = np.where(over, v * MAX_WIND_MS / np.maximum(speed, 1e-9), v)
-    if grid.edge == "walled":
-        # No air crosses the wall.
-        u[:, 0] = np.maximum(u[:, 0], 0.0)
-        u[:, -1] = np.minimum(u[:, -1], 0.0)
-        v[0] = np.minimum(v[0], 0.0)
-        v[-1] = np.maximum(v[-1], 0.0)
-    return u, v, pressure
+# ---------------------------------------------------------------------------
+# The climate grid
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ClimateGrid:
+    """The sheet in ``k x k`` blocks: where the large-scale climate is solved."""
+
+    fine: Any
+    k: int
+    grid: Any
+    stencil: Any
+
+    def _padding(self, lead):
+        h, w = self.fine.h, self.fine.w
+        return [(0, 0)] * lead + [(0, self.grid.h * self.k - h), (0, self.grid.w * self.k - w)]
+
+    def down(self, values, weight=None):
+        """Block means of a sheet field (``(..., h, w)``), weighted by
+        ``weight`` where a block has any."""
+        values = np.asarray(values, dtype=float)
+        lead = values.ndim - 2
+        mode = "wrap" if self.fine.wraps else "edge"
+        padded = np.pad(values, self._padding(lead), mode=mode)
+        shape = values.shape[:lead] + (self.grid.h, self.k, self.grid.w, self.k)
+        blocks = padded.reshape(shape)
+        plain = blocks.mean(axis=(-3, -1))
+        if weight is None:
+            return plain
+        weights = np.pad(np.asarray(weight, dtype=float), self._padding(0), mode=mode)
+        weights = weights.reshape(self.grid.h, self.k, self.grid.w, self.k)
+        total = weights.sum(axis=(1, 3))
+        weighted = (blocks * weights).sum(axis=(-3, -1)) / np.maximum(total, 1e-12)
+        return np.where(total > 0.0, weighted, plain)
+
+    def up(self, values):
+        """A climate-grid field read at the sheet's cells, bilinearly."""
+        values = np.asarray(values, dtype=float)
+        if self.k == 1:
+            return values.copy()
+        hc, wc = self.grid.h, self.grid.w
+        y = (np.arange(self.fine.h) + 0.5) / self.k - 0.5
+        x = (np.arange(self.fine.w) + 0.5) / self.k - 0.5
+        if self.fine.wraps:
+            r0 = np.floor(y).astype(np.int64)
+            c0 = np.floor(x).astype(np.int64)
+            fy, fx = y - r0, x - c0
+            r0, c0 = r0 % hc, c0 % wc
+            r1, c1 = (r0 + 1) % hc, (c0 + 1) % wc
+        else:
+            y = np.clip(y, 0.0, hc - 1.0)
+            x = np.clip(x, 0.0, wc - 1.0)
+            r0 = np.floor(y).astype(np.int64)
+            c0 = np.floor(x).astype(np.int64)
+            fy, fx = y - r0, x - c0
+            r1, c1 = np.minimum(r0 + 1, hc - 1), np.minimum(c0 + 1, wc - 1)
+        fy = fy[:, None]
+        fx = fx[None, :]
+        top = values[..., r0, :]
+        bottom = values[..., r1, :]
+        top = top[..., c0] * (1.0 - fx) + top[..., c1] * fx
+        bottom = bottom[..., c0] * (1.0 - fx) + bottom[..., c1] * fx
+        return top * (1.0 - fy) + bottom * fy
 
 
-def _sampler(grid, u, v):
-    """Back-traced bilinear reading of a field one moisture step upwind."""
+def climate_grid(grid, cells: Optional[int] = None) -> ClimateGrid:
+    """The climate grid of a sheet: blocks of ``k`` cells, ``k`` the least
+    that brings the long side to ``cells`` (:data:`CLIMATE_CELLS`) or fewer."""
+    from .planar_grid import PlanarGrid
+    cells = int(cells or CLIMATE_CELLS)
+    k = max(1, int(math.ceil(max(grid.w, grid.h) / cells)))
+    hc, wc = -(-grid.h // k), -(-grid.w // k)
+    probe = ClimateGrid(fine=grid, k=k, grid=None, stencil=None)
+    probe.grid = type("Size", (), {"h": hc, "w": wc})()
+    inside = probe.down(grid.inside.astype(float)) > 0.0
+    coarse = PlanarGrid(wc, hc, grid.cell_km * k, edge=grid.edge, inside=inside)
+    return ClimateGrid(fine=grid, k=k, grid=coarse, stencil=stencil(hc, wc, grid.wraps))
+
+
+def label_four(mask, wraps: bool) -> np.ndarray:
+    """Four-connected parts of ``mask`` numbered from 1 by size (largest
+    first), 0 outside it; joined across the edges on a torus."""
+    mask = np.asarray(mask, dtype=bool)
+    h, w = mask.shape
+    st = stencil(h, w, wraps)
+    n = h * w
+    flat = mask.reshape(-1)
+    labels = np.where(flat, np.arange(n), n)
+    while True:
+        padded = np.append(labels, n)
+        lowest = labels.copy()
+        for d in range(4):
+            other = padded[st.neighbour[d]]
+            lowest = np.where(flat & (other < lowest), other, lowest)
+        # Pointer jumping: a label points at the label of the cell it names.
+        lowest = np.where(flat, np.append(lowest, n)[np.minimum(lowest, n)], n)
+        if np.array_equal(lowest, labels):
+            break
+        labels = lowest
+    out = np.zeros(n, dtype=np.int32)
+    roots, counts = np.unique(labels[flat], return_counts=True)
+    order = roots[np.argsort(-counts, kind="stable")]
+    number = np.zeros(n + 1, dtype=np.int32)
+    number[order] = np.arange(1, len(order) + 1, dtype=np.int32)
+    out[flat] = number[labels[flat]]
+    return out.reshape(h, w)
+
+
+# ---------------------------------------------------------------------------
+# Energy balance
+# ---------------------------------------------------------------------------
+
+def _albedo(t_c):
+    warm, cold = FREEZE_RAMP_C
+    frozen = np.clip((warm - np.asarray(t_c, dtype=float)) / (warm - cold), 0.0, 1.0)
+    return ALBEDO + (ICE_ALBEDO - ALBEDO) * frozen
+
+
+def moist_factor(t_c):
+    """How much more heat warm, moist air carries than dry air for the same
+    temperature difference: ``1 + (L/c_p) RH dq_s/dT``."""
+    t = np.clip(np.asarray(t_c, dtype=float), -60.0, 60.0)
+    qs = 0.622 * saturation(t) / 1000.0
+    return 1.0 + LATENT_OVER_CP * RELATIVE_HUMIDITY * qs * 17.67 * 243.5 / (t + 243.5) ** 2
+
+
+def _at(values, st, d):
+    """Each cell's neighbour's value in direction ``d``; 0 past the edge."""
+    padded = np.concatenate([values, np.zeros(values.shape[:-1] + (1,))], axis=-1)
+    return padded[..., st.neighbour[d]]
+
+
+@dataclass
+class EnergyBalance:
+    air: np.ndarray        # (12, n) the climate cells' air, °C at sea level
+    land: np.ndarray       # (12, n) a land surface in each cell
+    sea: np.ndarray        # (12, n) a sea surface in each cell
+    residual: float
+    iterations: int
+
+
+def _carried_heat(grid, psi, land_share):
+    """The heat the gyres carry, as each cell's face coefficients (4, n),
+    W/m2/K: positive where the sea's water leaves the cell through the face,
+    negative where it comes in (from that neighbour).
+
+    The transport through a face is the difference of the streamfunction
+    ``psi`` (m3/s) at its two corners, so whatever leaves one cell enters the
+    next and the sum round every cell is exactly zero: the currents move heat
+    and never make or lose it. A corner touching land or the void is held at
+    0, so no water crosses a coast. Only the top :data:`CURRENT_HEAT_LAYER_M`
+    of the gyre's wind-driven layer carries the surface's warmth.
+    """
+    from .flat_currents import LAYER_M, SEA_SHARE
     h, w = grid.h, grid.w
-    peak = max(float(np.hypot(u, v).max()), 1e-9)
-    step = STEP_CELLS / peak
-    rows = np.arange(h)[:, None] + v * step     # north is up the rows
-    cols = np.arange(w)[None, :] - u * step
+    psi = np.asarray(psi, dtype=float).reshape(h, w)
+    sea = (np.asarray(land_share).reshape(h, w) <= 1.0 - SEA_SHARE) & grid.inside
+    psi = np.where(sea, psi, 0.0)
     if grid.wraps:
-        rows = np.mod(rows, h)
-        cols = np.mod(cols, w)
+        cells = np.pad(psi, ((1, 0), (1, 0)), mode="wrap")
+        wet = np.pad(sea, ((1, 0), (1, 0)), mode="wrap")
+        cells = np.concatenate([cells, cells[:1]], axis=0)
+        cells = np.concatenate([cells, cells[:, :1]], axis=1)
+        wet = np.concatenate([wet, wet[:1]], axis=0)
+        wet = np.concatenate([wet, wet[:, :1]], axis=1)
     else:
-        rows = np.clip(rows, 0.0, h - 1.0)
-        cols = np.clip(cols, 0.0, w - 1.0)
-    r0 = np.floor(rows).astype(np.int64)
-    c0 = np.floor(cols).astype(np.int64)
-    fr = rows - r0
-    fc = cols - c0
-    r1 = (r0 + 1) % h if grid.wraps else np.minimum(r0 + 1, h - 1)
-    c1 = (c0 + 1) % w if grid.wraps else np.minimum(c0 + 1, w - 1)
-
-    def sample(field):
-        top = field[r0, c0] * (1 - fc) + field[r0, c1] * fc
-        bottom = field[r1, c0] * (1 - fc) + field[r1, c1] * fc
-        return top * (1 - fr) + bottom * fr
-
-    return sample
-
-
-def _carry(grid, source, rain_share, sample):
-    """Steady transport: each step the air arrives from upwind, takes on
-    the source (mm a year) and rains out its share. Once the air has
-    settled, what falls in a step is the year's rain: over open sea it is
-    the sea's own evaporation."""
-    q = np.zeros(source.shape)
-    rain = np.zeros(source.shape)
-    for step in range(RAIN_STEPS):
-        arriving = sample(q) + source
-        fall = arriving * rain_share
-        if step >= RAIN_STEPS - SETTLED_STEPS:
-            rain += fall
-        q = arriving - fall
-    return rain / SETTLED_STEPS
+        cells = np.pad(psi, 1)
+        wet = np.pad(sea, 1)
+    # Corner (i, j) is the north-west corner of cell (i, j).
+    corner = 0.25 * (cells[:-1, :-1] + cells[:-1, 1:] + cells[1:, :-1] + cells[1:, 1:])
+    open_water = wet[:-1, :-1] & wet[:-1, 1:] & wet[1:, :-1] & wet[1:, 1:]
+    corner = np.where(open_water, corner, 0.0)
+    nw, ne = corner[:-1, :-1], corner[:-1, 1:]
+    sw, se = corner[1:, :-1], corner[1:, 1:]
+    outward = np.empty((4, h, w))
+    outward[EAST] = se - ne
+    outward[WEST] = nw - sw
+    outward[NORTH] = ne - nw
+    outward[SOUTH] = sw - se
+    dx = grid.cell_km * 1000.0
+    scale = WATER_HEAT * (CURRENT_HEAT_LAYER_M / LAYER_M) / (dx * dx)
+    return (scale * outward).reshape(4, h * w)
 
 
-def precipitation(grid, temp_c, elevation, land, u, v):
-    """The year's rain, mm."""
+def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
+    """The periodic year of the energy balance on the climate grid
+    ``cg``; ``currents`` is the gyres' streamfunction on it (m3/s), whose
+    heat the sea carries."""
+    grid, st = cg.grid, cg.stencil
+    n = st.n
+    inside = grid.inside.reshape(-1)
+    inside_pad = np.append(inside, False)
+    share = np.asarray(land_share, dtype=float).reshape(-1)
+    sea_capacity = WATER_HEAT * SEA_LAYER_M
+    capacity = share * LAND_CAPACITY + (1.0 - share) * sea_capacity
+    flux = np.asarray(sun_c, dtype=float).reshape(MONTHS, n)
+    greenhouse = float(getattr(cfg, "atmospheric_greenhouse_c", 0.0) or 0.0)
+    a = OLR_A - OLR_B * greenhouse
+    omega = 2.0 * math.pi * np.arange(MONTHS // 2 + 1) / year_seconds(cfg)
+    dx = grid.cell_km * 1000.0
+    face = np.stack([(st.neighbour[d] < n) & inside & inside_pad[st.neighbour[d]]
+                     for d in range(4)])
+    advection = np.zeros((4, n))
+    if currents is not None:
+        advection = _carried_heat(grid, currents, share)
+    months = np.clip((flux * (1.0 - ALBEDO) - a) / OLR_B, -80.0, 60.0)
+    solution = None
+    residual = 0.0
+    iterations = 0
+    spectrum = None
+    for _pass in range(ALBEDO_PASSES):
+        moist = moist_factor(months.mean(axis=0))
+        moist_pad = np.append(moist, 1.0)
+        reach = (HEAT_REACH_KM * 1000.0) ** 2 / (dx * dx)
+        coefficient = np.stack([
+            np.where(face[d], OLR_B * reach * 0.5 * (moist + moist_pad[st.neighbour[d]]), 0.0)
+            for d in range(4)])
+        base = OLR_B + coefficient.sum(axis=0) + np.maximum(advection, 0.0).sum(axis=0)
+        off = (np.minimum(advection, 0.0) - coefficient)[:, None, :]
+        forcing = flux * (1.0 - _albedo(months)) - a
+        spectrum = np.fft.rfft(forcing, axis=0)
+        diag = base[None, :] + 1j * omega[:, None] * capacity[None, :]
+        diag = np.where(inside[None, :], diag, 1.0)
+        rhs = np.where(inside[None, :], spectrum, 0.0)
+        solution, rows, iterations = bicgstab(st, diag, off.astype(complex), rhs,
+                                              x0=solution, tol=2e-6, maxiter=2000)
+        residual = float(rows.max())
+        months = np.fft.irfft(solution, n=MONTHS, axis=0)
+    # Each cell's land and sea surfaces: the year's mean is the air's, the
+    # swing each one's own for its capacity, coupled to the air.
+    land_hat = solution.copy()
+    sea_hat = solution.copy()
+    for k in range(1, solution.shape[0]):
+        drive = spectrum[k] + TILE_COUPLING * solution[k]
+        land_hat[k] = drive / (1j * omega[k] * LAND_CAPACITY + OLR_B + TILE_COUPLING)
+        sea_hat[k] = drive / (1j * omega[k] * sea_capacity + OLR_B + TILE_COUPLING)
+    land_months = np.fft.irfft(land_hat, n=MONTHS, axis=0)
+    sea_months = np.fft.irfft(sea_hat, n=MONTHS, axis=0)
+    fill = float(months[:, inside].mean()) if inside.any() else 0.0
+    out = [np.where(inside[None, :], values, fill) for values in (months, land_months, sea_months)]
+    return EnergyBalance(air=out[0], land=out[1], sea=out[2], residual=residual,
+                         iterations=iterations)
+
+
+# ---------------------------------------------------------------------------
+# Pressure and winds
+# ---------------------------------------------------------------------------
+
+def coriolis(grid, cfg):
+    """The author's spin: the Coriolis parameter at the middle (s^-1), its
+    strengthening northward (s^-1 per m) and the field ``f`` on ``grid``."""
+    from .flat_currents import BETA_SHARE
+    turn = float(np.clip(float(getattr(cfg, "flat_wind_turn_deg", 0.0) or 0.0),
+                         -MAX_TURN_DEG, MAX_TURN_DEG))
+    f0 = AIR_FRICTION * math.tan(math.radians(turn))
+    beta = 0.0
+    if f0 and not grid.wraps:
+        beta = abs(f0) * BETA_SHARE / (grid.height_km * 500.0)
+    return f0, beta, f0 + beta * grid.y2d_km * 1000.0
+
+
+#: Twice Earth's spin, s^-1: the Coriolis parameter at its poles.
+EARTH_SPIN = 1.458e-4
+
+
+def spin_latitude(config, rows: int):
+    """Each of ``rows`` rows' *spin latitude* on a saved flat world
+    (``world_config.json``'s mapping), degrees, and the km a degree of the
+    sheet's height spans times 180 / pi: the latitude on a globe spinning as
+    Earth does whose Coriolis parameter is the row's (``asin(f / 2 Omega)``).
+    Readers built for a globe's latitude (where a cyclone can spin, which way
+    a storm turns, where fronts run) read it on a flat world; a still world
+    is all 0."""
+    from .planar_grid import _sheet_settings
+    width_km, height_km, _outline, edge = _sheet_settings(
+        lambda name, default: config.get(name, default) if config.get(name) is not None
+        else default)
+    rows = max(int(rows), 1)
+    y_km = height_km / 2.0 - (np.arange(rows) + 0.5) * height_km / rows
+    sheet = SimpleNamespace(wraps=edge == "wrap", height_km=height_km,
+                            y2d_km=y_km[:, None])
+    spin = SimpleNamespace(flat_wind_turn_deg=float(config.get("flat_wind_turn_deg") or 0.0))
+    _f0, _beta, f = coriolis(sheet, spin)
+    latitude = np.degrees(np.arcsin(np.clip(f[:, 0] / EARTH_SPIN, -1.0, 1.0)))
+    return latitude, height_km / math.pi
+
+
+def blocked(grid, u, v, elevation):
+    """Winds with the part that would climb a range taken away by the range's
+    height (:data:`BLOCK_HEIGHT_M`): the air is turned along the range and
+    the lee lies in its shelter."""
+    ground = np.maximum(np.asarray(elevation, dtype=float), 0.0)
+    de, dn = grid.gradient(grid.smooth(ground, 1))
+    slope = np.hypot(de, dn)
+    steep = slope > 1.0                                  # 1 m per km
+    ne = np.where(steep, de / np.maximum(slope, 1e-9), 0.0)
+    nn = np.where(steep, dn / np.maximum(slope, 1e-9), 0.0)
+    share = BLOCK_MAX * np.clip(ground / BLOCK_HEIGHT_M, 0.0, 1.0) * steep
+    across = u * ne + v * nn
+    return u - share * across * ne, v - share * across * nn
+
+
+def edge_held(grid, u, v):
+    """Winds that do not cross the world's edge: the part running across
+    it fades out over :data:`EDGE_LAYER_KM` inside the sheet's edge (or the
+    void's), so the air the edge stops turns along it instead of piling
+    into its last row of cells. A torus has no edge."""
+    from .flat_tectonics import edge_distance_km
+    if grid.wraps:
+        return u, v
+    if grid.inside.all():
+        # A rectangle: the wind into each side fades toward it, so the
+        # corners, where two sides meet, take no wind into them either.
+        across_e = np.clip((grid.width_km / 2.0 - np.abs(grid.x2d_km)) / EDGE_LAYER_KM, 0.0, 1.0)
+        across_n = np.clip((grid.height_km / 2.0 - np.abs(grid.y2d_km)) / EDGE_LAYER_KM, 0.0, 1.0)
+        return u * across_e, v * across_n
+    distance = edge_distance_km(grid)
+    de, dn = grid.gradient(distance)
+    length = np.maximum(np.hypot(de, dn), 1e-9)
+    ne, nn = de / length, dn / length
+    fade = 1.0 - np.clip(distance / EDGE_LAYER_KM, 0.0, 1.0)
+    across = u * ne + v * nn
+    return u - fade * across * ne, v - fade * across * nn
+
+
+def _held(grid, u, v):
+    """Winds held under :data:`MAX_WIND_MS`, with none through a wall."""
+    speed = np.hypot(u, v)
+    scale = np.where(speed > MAX_WIND_MS, MAX_WIND_MS / np.maximum(speed, 1e-9), 1.0)
+    u, v = u * scale, v * scale
+    if grid.edge == "walled":
+        u[..., :, 0] = np.maximum(u[..., :, 0], 0.0)
+        u[..., :, -1] = np.minimum(u[..., :, -1], 0.0)
+        v[..., 0, :] = np.minimum(v[..., 0, :], 0.0)
+        v[..., -1, :] = np.maximum(v[..., -1, :], 0.0)
+    return u, v
+
+
+def pressure_winds(grid, air, f, elevation):
+    """Each month's thermal pressure (hPa about the world's mean) and the
+    surface wind that balances its gradient against friction and the
+    Coriolis force ``f``: ``f k x U + r U = -grad(p) / rho``."""
     inside = grid.inside
-    sea = inside & ~land
-    sea_temp = np.clip(temp_c, -2.0, 32.0)
-    evaporation = np.where(sea, SEA_EVAPORATION_MM * saturation(sea_temp) / saturation(20.0), 0.0)
-    de, dn = grid.gradient(np.maximum(elevation, 0.0))
-    climb = np.maximum(u * de + v * dn, 0.0)      # m/km x m/s
-    climb = climb / max(float(np.percentile(climb[land], 95)) if land.any() else 1.0, 1e-9)
-    cold = np.clip((5.0 - temp_c) / 25.0, 0.0, 1.0)
-    share = np.clip(BASE_RAIN + OROGRAPHIC_RAIN * np.clip(climb, 0.0, 1.5)
-                    + COLD_RAIN * cold, 0.0, 0.9)
-    share = np.where(inside, share, 1.0)           # the void takes what reaches it
-    sample = _sampler(grid, u, v)
-    from_sea = _carry(grid, evaporation, share, sample)
-    rain = from_sea
-    for _ in range(RECYCLE_ROUNDS):
-        recycled = np.where(land, RECYCLED_SHARE * rain, 0.0)
-        rain = from_sea + _carry(grid, recycled, share, sample)
-    return np.where(inside, rain, 0.0)
+    pressure = np.empty(air.shape)
+    for month in range(air.shape[0]):
+        filled = np.where(inside, air[month], float(air[month][inside].mean()))
+        warmth = grid.smooth_km(filled, PRESSURE_SMOOTH_KM)
+        pressure[month] = -PRESSURE_HPA_PER_K * (warmth - float(warmth[inside].mean()))
+    de, dn = grid.gradient(pressure)
+    # hPa per km to m/s2.
+    gx = -de * 100.0 / 1000.0 / RHO_AIR
+    gy = -dn * 100.0 / 1000.0 / RHO_AIR
+    r = AIR_FRICTION
+    denominator = r * r + f * f
+    u = (r * gx + f * gy) / denominator
+    v = (r * gy - f * gx) / denominator
+    u, v = blocked(grid, u, v, elevation)
+    u, v = edge_held(grid, u, v)
+    u, v = _held(grid, u, v)
+    return pressure, u, v
 
+
+def sea_breeze(grid, land, sun_monthly):
+    """Each month's net onshore sea breeze, m/s: by day the land draws air
+    in from the sea, the more the brighter the sun, and the night's land
+    breeze undoes part of it (:data:`BREEZE_NET_SHARE` is left)."""
+    share = grid.smooth_km(np.asarray(land, dtype=float), BREEZE_REACH_KM)
+    de, dn = grid.gradient(share)
+    toward_e = np.clip(de * BREEZE_REACH_KM, -1.0, 1.0)
+    toward_n = np.clip(dn * BREEZE_REACH_KM, -1.0, 1.0)
+    inside = grid.inside
+    mean = max(float(np.asarray(sun_monthly).mean(axis=0)[inside].mean()), 1.0)
+    strength = BREEZE_MS * BREEZE_NET_SHARE * np.clip(np.asarray(sun_monthly) / mean, 0.0, 2.0)
+    return strength * toward_e, strength * toward_n
+
+
+# ---------------------------------------------------------------------------
+# Moisture and rain
+# ---------------------------------------------------------------------------
+
+def column_capacity(t_c):
+    """The column vapour the air holds at ``t_c``, kg/m2."""
+    return COLUMN_CAPACITY_15 * saturation(t_c) / saturation(15.0)
+
+
+def _rain_rates(grid, u, v, elevation):
+    """The steady rain-out rate (s^-1) and the orographic one from the wind
+    climbing the ground, per month."""
+    divergence = grid.divergence(u, v) / 1000.0
+    stability = np.clip(1.0 - divergence / DIVERGENCE_REF, 0.25, 4.0)
+    base = stability / (RAIN_DAYS * SECONDS_PER_DAY)
+    de, dn = grid.gradient(np.maximum(np.asarray(elevation, dtype=float), 0.0))
+    climb = np.maximum(u * de + v * dn, 0.0) / 1000.0     # m/s
+    return base, OROGRAPHIC_EFFICIENCY * climb / VAPOUR_HEIGHT_M
+
+
+def carrier_flow(st, inside, U, V):
+    """The months' winds as the flows that carry the column's vapour through
+    the climate cells' faces (m/s, outward from each cell), in the
+    conservative donor-cell form the globe's transport uses
+    (world/moisture_transport.py): what leaves one cell through a face
+    enters the next.
+
+    A column's air hardly converges as a whole: what the surface wind brings
+    together low down leaves aloft. The vapour sits low (its scale height is
+    :data:`VAPOUR_HEIGHT_M`), so the column's vapour converges with the
+    boundary layer by a share of the surface wind's convergence. The face
+    flow is the mean of the two cells' winds split as the globe's carrier
+    splits it (``_project_face_flow``), into its non-divergent part, a
+    Poisson solve per month, and the rest; the vapour rides all of the first
+    and :data:`CONVERGING_VAPOUR` of the second. No vapour crosses the sheet's
+    edge or into the void, so the world's rain is its evaporation; on a torus
+    nothing is lost. Returns the open faces (4, n), the flows (4, months, n)
+    and the share of the wind's face flow that was divergent (root mean
+    square)."""
+    inside_pad = np.append(inside, False)
+    faces = np.stack([(~st.missing[d]) & inside & inside_pad[st.neighbour[d]]
+                      for d in range(4)])
+    raw = []
+    for d, (own, sign) in enumerate(((U, 1.0), (U, -1.0), (V, 1.0), (V, -1.0))):
+        raw.append(np.where(faces[d][None, :], sign * 0.5 * (own + _at(own, st, d)), 0.0))
+    divergence = sum(raw)
+    count = faces.sum(axis=0).astype(float)
+    open_cell = inside & (count > 0)
+    # sum over open faces of (phi_neighbour - phi) = divergence, closed at
+    # every other face; a touch of damping fixes the free constant.
+    diag = np.where(open_cell, count + 1e-6, 1.0)[None, :]
+    off = np.stack([np.where(faces[d], -1.0, 0.0) for d in range(4)])[:, None, :]
+    rhs = np.where(open_cell[None, :], -divergence, 0.0)
+    phi, _rows, _iterations = bicgstab(st, diag, off, rhs, tol=1e-8, maxiter=3000)
+    flows = []
+    norm = removed = 0.0
+    for d in range(4):
+        gradient = np.where(faces[d][None, :], _at(phi, st, d) - phi, 0.0)
+        flows.append(raw[d] - (1.0 - CONVERGING_VAPOUR) * gradient)
+        norm += float((raw[d] * raw[d]).sum())
+        removed += float((gradient * gradient).sum())
+    return faces, flows, round(math.sqrt(removed / max(norm, 1e-30)), 4)
+
+
+@dataclass
+class Moisture:
+    rain: np.ndarray            # (12, h, w) mm/s on the climate grid
+    base_rate: np.ndarray       # (12, h, w) s^-1
+    vapour: np.ndarray          # (12, h, w) kg/m2
+    evaporation: np.ndarray     # (12, h, w) mm/s
+    residual: float
+    budget: Dict[str, float]
+
+
+def moisture(cg, air, u, v, land_share, elevation, sea_ice) -> Moisture:
+    """Each month's steady column vapour and rain on the climate grid."""
+    grid, st = cg.grid, cg.stencil
+    n = st.n
+    months = air.shape[0]
+    inside = grid.inside.reshape(-1)
+    dx = grid.cell_km * 1000.0
+
+    def flat(values):
+        return np.asarray(values, dtype=float).reshape(months, n)
+
+    U, V = flat(u), flat(v)
+    faces, flows, divergent = carrier_flow(st, inside, U, V)
+    outflow = sum(np.maximum(flow, 0.0) for flow in flows) / dx
+    off = np.stack([-np.maximum(-flows[d], 0.0) / dx for d in range(4)])
+    # The eddies' mixing between neighbours inside the world.
+    mixed = np.where(faces, VAPOUR_DIFFUSIVITY / (dx * dx), 0.0)
+    outflow = outflow + mixed.sum(axis=0)[None, :]
+    off = off - mixed[:, None, :]
+    capacity = column_capacity(flat(air))
+    base, orographic = _rain_rates(grid, u, v, elevation)
+    base, orographic = flat(base), flat(orographic)
+    share = np.asarray(land_share, dtype=float).reshape(1, n)
+    speed = np.hypot(U, V)
+    ice = flat(sea_ice)
+    sea_warmth = saturation(np.clip(flat(air), -2.0, 32.0)) / saturation(20.0)
+    pet = PET_MM_PER_C * np.maximum(flat(air), 0.0) / SECONDS_PER_YEAR
+    off = np.where(inside[None, None, :], off, 0.0)
+    vapour = 0.6 * capacity
+    rain = (base + orographic) * vapour
+    residual = 0.0
+    evaporation = np.zeros_like(vapour)
+    for _pass in range(MOISTURE_PASSES):
+        humidity = np.clip(vapour / capacity, 0.0, 1.5)
+        saturated = np.maximum(humidity - RAIN_HUMIDITY, 0.0) / (
+            (1.0 - RAIN_HUMIDITY) * SATURATED_DAYS * SECONDS_PER_DAY)
+        rate = base + orographic + saturated
+        from_sea = (SEA_EVAPORATION_MM / SECONDS_PER_YEAR * sea_warmth
+                    * (0.4 + 0.1 * np.minimum(speed, 10.0)) * np.clip((1.0 - humidity) / 0.4, 0.1, 1.5)
+                    * (1.0 - ice) * (1.0 - share))
+        from_land = np.minimum(RECYCLED_SHARE * rain, pet) * share
+        evaporation = from_sea + from_land
+        diag = np.where(inside[None, :], outflow + rate, 1.0)
+        rhs = np.where(inside[None, :], evaporation, 0.0)
+        vapour, rows, _iterations = bicgstab(st, diag, off, rhs, x0=vapour, tol=1e-5,
+                                            maxiter=2500)
+        vapour = np.maximum(vapour, 0.0)
+        residual = float(rows.max())
+        rain = rate * vapour
+    area = np.where(inside, 1.0, 0.0)[None, :]
+    # Means over the world's cells and months, as mm in a 365-day year.
+    budget = {
+        "divergent_share": divergent,
+        "evaporation_mm_year": round(float((evaporation * area).sum() / area.sum() / months)
+                                     * SECONDS_PER_YEAR, 1),
+        "rain_mm_year": round(float((rain * area).sum() / area.sum() / months)
+                              * SECONDS_PER_YEAR, 1),
+    }
+    shape = (months, grid.h, grid.w)
+    return Moisture(rain=rain.reshape(shape), base_rate=(base + 0.0).reshape(shape),
+                    vapour=vapour.reshape(shape), evaporation=evaporation.reshape(shape),
+                    residual=residual, budget=budget)
+
+
+def fine_rain(cg, moist: Moisture, u, v, breeze, elevation):
+    """Each month's rain at the sheet's cells (mm/s): the climate cell's rain
+    shared out by the cells' own rain-out rates, so a range's windward slope
+    and a sea breeze's coast take more of it and the lee less."""
+    grid = cg.fine
+    base = cg.up(moist.base_rate)
+    # The ground as the air feels it: a cell's own bumps lift no rain.
+    ground = grid.smooth(np.maximum(np.asarray(elevation, dtype=float), 0.0), 2)
+    de, dn = grid.gradient(ground)
+    climb = np.maximum(u * de + v * dn, 0.0) / 1000.0
+    converging = np.maximum(-grid.divergence(breeze[0], breeze[1]) / 1000.0, 0.0)
+    rate = base + OROGRAPHIC_EFFICIENCY * climb / VAPOUR_HEIGHT_M + converging
+    # A slope takes at most :data:`FINE_SHARE` times its block's rain: the
+    # block's air cannot all rain on one cell of it.
+    share = np.clip(rate / np.maximum(cg.up(cg.down(rate)), 1e-15), 1.0 / FINE_SHARE, FINE_SHARE)
+    return np.maximum(cg.up(moist.rain), 0.0) * share
+
+
+# ---------------------------------------------------------------------------
+# Rivers and lakes
+# ---------------------------------------------------------------------------
 
 def _neighbour_table(grid):
     """Each cell's eight neighbours' flat indices, -1 off a sheet that
@@ -315,51 +835,302 @@ def standing_water(grid, hollow, discharge, loss_mm):
     return keep.reshape(hollow.shape)
 
 
-def classify(temp_c, monthly_c, rain_mm, elevation, land, lake, inside):
-    """Biomes in the generated table's classes, -1 in the void."""
-    from .biomes import BIOME_INDEX as B
+
+# ---------------------------------------------------------------------------
+# Months to classes
+# ---------------------------------------------------------------------------
+
+def koppen(monthly_c, monthly_mm, land, cfg=None):
+    """Köppen-Geiger classes from twelve months (Kottek et al. 2006), in
+    world/koppen.py's numbering; -1 off land. Also Köppen's dryness: the
+    year's precipitation over its dry line (under 1 is dry, under 0.5 a
+    desert). Summer is each place's warmer six months; temperate and
+    continental part at 0 °C, as the globe's classes do."""
+    from .koppen import KOPPEN_INDEX as K
+    t = np.asarray(monthly_c, dtype=float)
+    p = np.maximum(np.asarray(monthly_mm, dtype=float), 0.0)
+    land = np.asarray(land, dtype=bool)
+    t_ann = t.mean(axis=0)
+    t_hot = t.max(axis=0)
+    t_cold = t.min(axis=0)
+    p_ann = p.sum(axis=0)
+    order = np.argsort(t, axis=0, kind="stable")
+    by_warmth = np.take_along_axis(p, order, axis=0)
+    winter, summer = by_warmth[:6], by_warmth[6:]
+    p_min = p.min(axis=0)
+    ps_min, ps_max = summer.min(axis=0), summer.max(axis=0)
+    pw_min, pw_max = winter.min(axis=0), winter.max(axis=0)
+    winter_share = winter.sum(axis=0) / np.maximum(p_ann, 1e-9)
+    offset = np.where(winter_share >= 2.0 / 3.0, 0.0,
+                      np.where(winter_share <= 1.0 / 3.0, 28.0, 14.0))
+    scale = float(getattr(cfg, "dry_line_scale", 1.0) or 1.0) if cfg is not None else 1.0
+    dry_line = np.maximum(10.0 * (2.0 * t_ann + offset), 60.0) * scale
+    aridity = p_ann / dry_line
+    out = np.full(t_ann.shape, -1, dtype=np.int16)
+    polar = land & (t_hot < 10.0)
+    out[polar & (t_hot < 0.0)] = K["EF"]
+    out[polar & (t_hot >= 0.0)] = K["ET"]
+    rest = land & ~polar
+    dry = rest & (aridity < 1.0)
+    desert = dry & (aridity < 0.5)
+    hot = t_ann >= 18.0
+    out[desert & hot] = K["BWh"]
+    out[desert & ~hot] = K["BWk"]
+    out[dry & ~desert & hot] = K["BSh"]
+    out[dry & ~desert & ~hot] = K["BSk"]
+    humid = rest & ~dry
+    tropical = humid & (t_cold >= 18.0)
+    out[tropical & (p_min >= 60.0)] = K["Af"]
+    monsoon = tropical & (p_min < 60.0) & (p_ann >= 25.0 * (100.0 - p_min))
+    out[monsoon] = K["Am"]
+    savanna = tropical & (p_min < 60.0) & ~monsoon
+    out[savanna & (ps_min < 60.0) & (ps_min <= pw_min)] = K["As"]
+    out[savanna & ~((ps_min < 60.0) & (ps_min <= pw_min))] = K["Aw"]
+    temperate = humid & ~tropical & (t_cold > 0.0)
+    continental = humid & ~tropical & ~temperate
+    summer_dry = (ps_min < pw_min) & (pw_max > 3.0 * ps_min) & (ps_min < 40.0)
+    winter_dry = (pw_min < ps_min) & (ps_max > 10.0 * pw_min)
+    moisture_letter = np.where(summer_dry, "s", np.where(winter_dry, "w", "f"))
+    months_10 = (t >= 10.0).sum(axis=0)
+    thermal = np.where(t_hot >= 22.0, "a", np.where(months_10 >= 4, "b", "c"))
+    thermal = np.where(continental & (thermal == "c") & (t_cold <= -38.0), "d", thermal)
+    for prefix, mask in (("C", temperate), ("D", continental)):
+        for m in "swf":
+            for letter in "abcd":
+                code = prefix + m + letter
+                if code in K:
+                    out[mask & (moisture_letter == m) & (thermal == letter)] = K[code]
+    return out, aridity
+
+
+def classify(cfg, temp_c, monthly_c, rain_mm, koppen_class, elevation, land, lake, inside):
+    """Biomes in the generated table's classes from the Köppen class and the
+    months, at the author's biome lines (Advanced, Rules of the world);
+    -1 in the void."""
+    from .biomes import BIOME_INDEX as B, biome_lines
+    from .koppen import KOPPEN_CLASSES
+    lines = biome_lines(cfg)
+    codes = np.array([row[0] for row in KOPPEN_CLASSES] + [""])
+    code = codes[np.where(koppen_class >= 0, koppen_class, len(KOPPEN_CLASSES))]
+    group = np.array([value[:1] for value in code.ravel()]).reshape(code.shape)
     warm = monthly_c.max(axis=0)
     cold = monthly_c.min(axis=0)
-    pet = PET_MM_PER_C * np.maximum(temp_c, 0.0) + 1.0
-    dryness = rain_mm / pet
     out = np.full(temp_c.shape, B["ocean"], dtype=np.int16)
-    out[elevation > ABYSS_M] = B["shelf"]
-    tropical = cold >= 18.0
-    land_biome = np.full(temp_c.shape, B["temperate_forest"], dtype=np.int16)
-    land_biome[(rain_mm > 1800.0) & (temp_c < 16.0)] = B["temperate_rain"]
-    land_biome[rain_mm < 750.0] = B["temperate_grass"]
-    land_biome[cold < -8.0] = B["taiga"]
-    land_biome[tropical & (rain_mm > 2000.0)] = B["tropical_rain"]
-    land_biome[tropical & (rain_mm <= 2000.0) & (rain_mm > 1200.0)] = B["monsoon_forest"]
-    land_biome[tropical & (rain_mm <= 1200.0)] = B["savanna"]
-    hot = temp_c >= 12.0
-    land_biome[(dryness < 0.5) & hot] = B["semi_arid"]
-    land_biome[(dryness < 0.5) & ~hot] = B["cold_steppe"]
-    land_biome[(dryness < 0.25) & hot] = B["hot_desert"]
-    land_biome[(dryness < 0.25) & ~hot] = B["cold_desert"]
-    land_biome[warm < 10.0] = B["tundra"]
-    land_biome[(warm < 10.0) & (rain_mm < 200.0)] = B["polar_desert"]
-    land_biome[(elevation > 2800.0) & (warm < 14.0) & (warm >= 0.0)] = B["alpine"]
-    land_biome[warm < 0.0] = B["ice_cap"]
-    out = np.where(land, land_biome, out)
+    shelf = elevation > -float(getattr(cfg, "shelf_sea_depth_m", -ABYSS_M))
+    out[shelf] = B["shelf"]
+    reef = shelf & (elevation > -float(getattr(cfg, "reef_max_depth_m", 70.0))) & (
+        temp_c > float(getattr(cfg, "reef_min_temp_c", 21.0)))
+    out[reef] = B["reef"]
+    biome = np.full(temp_c.shape, B["temperate_forest"], dtype=np.int16)
+    wet = rain_mm > float(getattr(cfg, "temperate_rain_mm", 1700.0))
+    biome[(group == "C") & wet & (temp_c < 16.0)] = B["temperate_rain"]
+    biome[np.char.startswith(code, "Cs") & (warm > lines["mediterranean"])] = B["mediterranean"]
+    boreal = cold < lines["boreal"]
+    biome[(group == "D") & boreal] = B["taiga"]
+    biome[code == "Af"] = B["tropical_rain"]
+    biome[code == "Am"] = B["monsoon_forest"]
+    savanna = (code == "Aw") | (code == "As")
+    biome[savanna] = np.where(rain_mm[savanna] > 1500.0, B["monsoon_forest"], B["savanna"])
+    biome[code == "BWh"] = B["hot_desert"]
+    biome[code == "BWk"] = B["cold_desert"]
+    biome[code == "BSh"] = B["semi_arid"]
+    biome[code == "BSk"] = np.where(cold[code == "BSk"] < lines["boreal"], B["cold_steppe"],
+                                    B["temperate_grass"])
+    biome[code == "ET"] = np.where(rain_mm[code == "ET"] < 150.0, B["polar_desert"], B["tundra"])
+    # Cold for its height, not for where it lies: a mountain's tundra is alpine.
+    biome[(code == "ET") & (elevation > 1500.0)] = B["alpine"]
+    biome[code == "EF"] = B["ice_cap"]
+    biome[warm < lines["ice"]] = B["ice_cap"]
+    coast = land & ~(np.roll(land, 1, 0) & np.roll(land, -1, 0) & np.roll(land, 1, 1)
+                     & np.roll(land, -1, 1))
+    biome[coast & (elevation < 12.0) & (cold > 16.0) & (rain_mm > 900.0)] = B["mangrove"]
+    out = np.where(land, biome, out)
     out[lake] = B["lake"]
     out[~inside] = -1
     return out
 
 
-def simulate(grid, cfg, sun, elevation, land) -> FlatClimate:
+def snow_share(monthly_c, monthly_mm):
+    """The share of the year's precipitation that falls as snow."""
+    cold, warm = SNOW_C
+    snowy = np.clip((warm - monthly_c) / (warm - cold), 0.0, 1.0)
+    total = monthly_mm.sum(axis=0)
+    return (snowy * monthly_mm).sum(axis=0) / np.maximum(total, 1e-9)
+
+
+# ---------------------------------------------------------------------------
+# The whole climate
+# ---------------------------------------------------------------------------
+
+def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     """The flat world's climate, water and biomes."""
-    annual, monthly = temperature(grid, cfg, sun, elevation, land)
-    sea_level_c = annual + np.maximum(elevation, 0.0) / 1000.0 * LAPSE_C_PER_KM
-    u, v, pressure = winds(grid, cfg, sea_level_c)
-    rain = precipitation(grid, annual, elevation, land, u, v)
-    runoff = np.maximum(rain - PET_MM_PER_C * np.maximum(annual, 0.0), 0.05 * rain)
+    import time
+    from . import flat_currents
+
+    clock = time.time()
+
+    def lap(name):
+        nonlocal clock
+        if timings is not None:
+            now = time.time()
+            timings[name] = round(now - clock, 3)
+            clock = now
+
+    inside = grid.inside
+    land = np.asarray(land, dtype=bool) & inside
+    elevation = np.asarray(elevation, dtype=float)
+    cg = climate_grid(grid)
+    eg = climate_grid(grid, ENERGY_CELLS)
+    coarse = cg.grid
+    shape_c = (MONTHS, coarse.h, coarse.w)
+    shape_e = (MONTHS, eg.grid.h, eg.grid.w)
+    land_share = cg.down(land.astype(float), weight=inside)
+    ground_c = cg.down(np.where(land, np.maximum(elevation, 0.0), 0.0), weight=inside)
+    f0, beta, f_c = coriolis(coarse, cfg)
+    energy_land = eg.down(land.astype(float), weight=inside)
+    sun_e = eg.down(sun.monthly, weight=inside)
+
+    def air_on_climate_grid(balance):
+        return cg.down(eg.up(balance.air.reshape(shape_e)))
+
+    # The energy balance without the currents, the winds and currents it
+    # makes, then the balance again with the heat those currents carry.
+    balance = energy_balance(eg, cfg, sun_e, energy_land)
+    _p, u_c, v_c = pressure_winds(coarse, air_on_climate_grid(balance), f_c, ground_c)
+    currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta)
+    carried = eg.down(cg.up(currents.psi))
+    balance = energy_balance(eg, cfg, sun_e, energy_land, currents=carried)
+    air = air_on_climate_grid(balance)
+    pressure_c, u_c, v_c = pressure_winds(coarse, air, f_c, ground_c)
+    currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta)
+    lap("energy_winds_currents")
+
+    land_t = eg.up(balance.land.reshape(shape_e))
+    sea_t = eg.up(balance.sea.reshape(shape_e))
+    sea_ice_c = cg.down((sea_t < SEA_FREEZE_C).astype(float))
+    moist = moisture(cg, air, u_c, v_c, land_share, ground_c, sea_ice_c)
+    lap("moisture")
+
+    # Back on the sheet's own cells.
+    height = np.where(land, np.maximum(elevation, 0.0), 0.0) / 1000.0 * LAPSE_C_PER_KM
+    monthly = np.where(land[None], land_t, sea_t) - height[None]
+    annual = monthly.mean(axis=0)
+    u = cg.up(u_c)
+    v = cg.up(v_c)
+    u, v = blocked(grid, u, v, elevation)
+    breeze = sea_breeze(grid, land, sun.monthly)
+    u, v = _held(grid, u + breeze[0], v + breeze[1])
+    pressure = cg.up(pressure_c)
+    month_s = year_seconds(cfg) / MONTHS
+    rain_monthly = fine_rain(cg, moist, u, v, breeze, elevation) * month_s
+    rain_monthly = np.where(inside[None], rain_monthly, 0.0)
+    rain = rain_monthly.sum(axis=0)
+    sea = inside & ~land
+    current_e = np.where(sea, cg.up(currents.u), 0.0)
+    current_n = np.where(sea, cg.up(currents.v), 0.0)
+    sea_ice_months = np.where(sea, (sea_t < SEA_FREEZE_C).sum(axis=0), 0).astype(np.int8)
+    growing = np.where(land, (monthly >= GROWING_C).sum(axis=0), 0).astype(np.int8)
+    snow = np.where(land, snow_share(monthly, rain_monthly), 0.0)
+    koppen_class, aridity = koppen(monthly, rain_monthly, land, cfg)
+    lap("sheet")
+
+    # The months' runoff: what the rain leaves past the warmth's taking.
+    pet_month = PET_MM_PER_C * np.maximum(monthly, 0.0) / MONTHS
+    runoff = np.maximum(rain_monthly - pet_month, 0.05 * rain_monthly).sum(axis=0)
     downstream, discharge, depth = drainage(grid, elevation, land, runoff)
-    loss = np.maximum(PET_MM_PER_C * np.maximum(annual, 0.0) - rain, 0.0)
+    loss = np.maximum(pet_month.sum(axis=0) - rain, 0.0)
     lake = standing_water(grid, depth >= LAKE_DEPTH_M, discharge, loss)
     river = land & ~lake & (discharge >= RIVER_M3S)
-    biome = classify(annual, monthly, rain, elevation, land, lake, grid.inside)
-    return FlatClimate(temperature_c=annual, monthly_c=monthly, wind_e=u, wind_n=v,
-                       pressure_hpa=pressure, precipitation_mm=rain,
-                       discharge_m3s=discharge, river=river, lake=lake,
-                       downstream=downstream, biome=biome)
+    biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)
+    lap("water_biomes")
+    clim = FlatClimate(
+        temperature_c=annual, monthly_c=monthly, wind_e=u.mean(axis=0), wind_n=v.mean(axis=0),
+        pressure_hpa=pressure.mean(axis=0), precipitation_mm=rain,
+        discharge_m3s=discharge, river=river, lake=lake, downstream=downstream, biome=biome,
+        wind_monthly_e=u, wind_monthly_n=v, pressure_monthly_hpa=pressure,
+        rain_monthly_mm=rain_monthly, snow_share=snow, growing_months=growing,
+        sea_ice_months=sea_ice_months, current_e=current_e, current_n=current_n,
+        koppen=koppen_class, aridity=aridity)
+    clim.measures = measures(grid, cfg, clim, elevation, land, sun, currents, cg, eg,
+                             balance, moist, f0, beta)
+    return clim
+
+
+def rain_shadow(grid, wind_e, wind_n, elevation, land, rain):
+    """Rain on the windward slopes of high ground over rain on its lee:
+    land above 500 m whose ground rises (or falls) into the year's mean wind
+    by at least 2 m per km."""
+    ground = grid.smooth(np.maximum(elevation, 0.0), 1)
+    de, dn = grid.gradient(ground)
+    speed = np.maximum(np.hypot(wind_e, wind_n), 1e-9)
+    into = (wind_e * de + wind_n * dn) / speed            # m per km along the wind
+    high = land & (elevation > 500.0)
+    windward = high & (into > 2.0)
+    lee = high & (into < -2.0)
+    if windward.sum() < 10 or lee.sum() < 10:
+        return None
+    return {"windward_mm": round(float(rain[windward].mean()), 1),
+            "lee_mm": round(float(rain[lee].mean()), 1),
+            "ratio": round(float(rain[windward].mean() / max(rain[lee].mean(), 1e-9)), 3),
+            "cells": [int(windward.sum()), int(lee.sum())]}
+
+
+def measures(grid, cfg, clim, elevation, land, sun, currents, cg, eg, balance, moist,
+             f0, beta) -> Dict[str, Any]:
+    """What the flat climate made, measured: kept in flat_world.json and
+    read by the evidence write-up."""
+    from . import flat_currents
+    from .koppen import KOPPEN_CLASSES
+    inside = grid.inside
+    sea = inside & ~land
+
+    def stat(values, digits=1):
+        values = np.asarray(values, dtype=float)
+        if not values.size:
+            return None
+        return {"min": round(float(values.min()), digits),
+                "p10": round(float(np.percentile(values, 10)), digits),
+                "mean": round(float(values.mean()), digits),
+                "p90": round(float(np.percentile(values, 90)), digits),
+                "max": round(float(values.max()), digits)}
+
+    swing = clim.monthly_c.max(axis=0) - clim.monthly_c.min(axis=0)
+    rain = clim.precipitation_mm
+    groups = {}
+    count = max(int(land.sum()), 1)
+    for letter in "ABCDE":
+        codes = [index for index, row in enumerate(KOPPEN_CLASSES) if row[0].startswith(letter)]
+        groups[letter] = round(float(np.isin(clim.koppen[land], codes).sum()) / count, 4)
+    speed = np.hypot(clim.current_e, clim.current_n)[sea]
+    wind = np.hypot(clim.wind_e, clim.wind_n)[inside]
+    hours = float(getattr(cfg, "day_length_hours", 24.0) or 24.0)
+    day = sun.daylight[:, inside] * hours
+    return {
+        "climate_grid": {"width": cg.grid.w, "height": cg.grid.h, "block": cg.k,
+                         "cell_km": round(cg.grid.cell_km, 2)},
+        "energy_grid": {"width": eg.grid.w, "height": eg.grid.h, "block": eg.k,
+                        "cell_km": round(eg.grid.cell_km, 2)},
+        "spin": {"f0_per_s": f0, "beta_per_m_s": beta,
+                 "stommel_width_km": None if not math.isfinite(currents.boundary_km)
+                 else round(currents.boundary_km, 1)},
+        "solver": {"energy_residual": balance.residual, "energy_iterations": balance.iterations,
+                   "moisture_residual": moist.residual, "gyre_residual": currents.residual},
+        "temperature_land_c": stat(clim.temperature_c[land]),
+        "temperature_sea_c": stat(clim.temperature_c[sea]),
+        "seasonal_range_land_c": stat(swing[land]),
+        "seasonal_range_sea_c": stat(swing[sea]),
+        "rain_land_mm": stat(rain[land], 0),
+        "rain_sea_mm": stat(rain[sea], 0),
+        "dry_land_share": round(float((rain[land] < 250.0).mean()) if land.any() else 0.0, 4),
+        "wet_land_share": round(float((rain[land] > 2000.0).mean()) if land.any() else 0.0, 4),
+        "koppen_groups": groups,
+        "rain_shadow": rain_shadow(grid, clim.wind_e, clim.wind_n, elevation, land, rain),
+        "wind_ms": stat(wind, 2),
+        "current_ms": stat(speed, 3) if speed.size else None,
+        "boundary_currents": flat_currents.boundary_speeds(currents, cg.grid),
+        "sea_ice_share": round(float((clim.sea_ice_months[sea] > 0).mean()) if sea.any() else 0.0, 4),
+        "growing_months_land": stat(clim.growing_months[land]) if land.any() else None,
+        "snow_share_land": round(float(clim.snow_share[land].mean()) if land.any() else 0.0, 4),
+        "day_length_h": {"min": round(float(day.min()), 2), "max": round(float(day.max()), 2)},
+        "moisture_budget": moist.budget,
+    }

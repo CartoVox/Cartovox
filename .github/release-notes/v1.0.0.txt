@@ -114,8 +114,17 @@ since Delta V16.
   rivers and lakes, and the map on screen, its heightmap and its features as
   GeoJSON in km can be downloaded. Sculpt on its card raises or lowers the
   ground or paints land or sea, then rebuilds the whole world with your
-  marks. Nothing past biomes, such as peoples and names, is made yet, and the
-  planet's other tools are not on a flat world yet.
+  marks. A flat world's climate runs month by month from its own sun: the
+  sea warms and cools more slowly than the land and lags behind it, snow
+  and sea ice brighten the cold, winds blow from cold highs to warm lows and
+  swing round them as far as the world spins, ranges turn the wind and cast
+  rain shadows, coasts draw sea breezes, and each sea turns in its own
+  current, crowding against its western shore when the world spins and
+  carrying warmth with it. Its new Ocean currents and Köppen climates maps
+  sit beside the others, and the climate chart, the Climate Lab's seasons
+  and checks, and the Weather year now open on a flat world. Nothing past
+  biomes, such as peoples and names, is made yet, and the planet's other
+  tools are not on a flat world yet.
 
 ## Maps and exports
 

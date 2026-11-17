@@ -106,9 +106,48 @@ def _season_value(series: List[float], phase: float) -> float:
     return (1.0 - weight) * series[low] + weight * series[high]
 
 
+def _month_value(series: List[float], phase: float) -> float:
+    """A flat world's twelve months read at a phase of the year: month ``m``
+    is the middle of ``(m + 0.5) / 12``, and the year joins round."""
+    count = len(series)
+    position = (float(phase) % 1.0) * count - 0.5
+    low = int(math.floor(position))
+    weight = position - low
+    return (1.0 - weight) * series[low % count] + weight * series[(low + 1) % count]
+
+
+def _flat_months(world_dir: str, lat: float, lon: float) -> Optional[Dict[str, Any]]:
+    """A flat world's twelve months at a place (world/flat_climate.py), or
+    None for a globe or a disc: temperature (°C) and rain as a yearly rate
+    (mm a year), and the place on the sheet."""
+    import os
+    from .flat_library import FLAT_FILE
+    if not os.path.isfile(os.path.join(world_dir, FLAT_FILE)):
+        return None
+    import numpy as np
+    from .flat_library import frame_cell
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        if "flat_temp_monthly" not in data.files or "flat_precip_monthly" not in data.files:
+            return None
+        temperature = np.asarray(data["flat_temp_monthly"])
+        rain = np.asarray(data["flat_precip_monthly"])
+    row, col = frame_cell(lat, lon, temperature.shape[2], temperature.shape[1])
+    months = temperature.shape[0]
+    return {"temperature_c": [float(v) for v in temperature[:, row, col]],
+            "rain_rate": [max(0.0, float(v)) * months for v in rain[:, row, col]]}
+
+
 def _place_name(world_dir: str, lat: float, lon: float, name: Optional[str]) -> str:
     if name:
         return " ".join(str(name).split())[:80]
+    # A place on a flat world is where it lies on the sheet.
+    import os
+    from .flat_library import FLAT_FILE
+    if os.path.isfile(os.path.join(world_dir, FLAT_FILE)):
+        from .flat_library import saved_grid
+        x_km, y_km = saved_grid(world_dir).frame_point(lat, lon)
+        return (f"{abs(float(x_km)):,.0f} km {'E' if x_km >= 0 else 'W'}, "
+                f"{abs(float(y_km)):,.0f} km {'N' if y_km >= 0 else 'S'} of the middle")
     # A place on a disc is where it lies from the hub, not its hidden
     # globe's degrees.
     from .disc_worlds import disc_of, hub_of
@@ -174,6 +213,10 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     by_season = {row["season"]: row["value"] for row in rain["at_point"]}
     rain_rate = [max(0.0, float(by_season[season])) for season in order]
     point = _disc_point(world_dir, lat, lon, read_point(world_dir, lat, lon))
+    # A flat world keeps its twelve months: they are read directly.
+    flat = _flat_months(world_dir, lat, lon)
+    if flat is not None:
+        frame_t, rain_rate = flat["temperature_c"], flat["rain_rate"]
     annual_t = point.get("temperature_c")
     offset = (float(annual_t) - sum(frame_t) / len(frame_t)) if annual_t is not None else 0.0
 
@@ -192,8 +235,9 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
         t_sum = rain_sum = spread_sum = 0.0
         for k in range(SAMPLES_PER_MONTH):
             phase = clock.phase_for_day(start + (k + 0.5) * spans["days"] / SAMPLES_PER_MONTH)
-            t_sum += _season_value(frame_t, phase)
-            rain_sum += _season_value(rain_rate, phase)
+            value = _month_value if flat is not None else _season_value
+            t_sum += value(frame_t, phase)
+            rain_sum += value(rain_rate, phase)
             spread_sum += _season_value(spread, phase)
         mean_t = t_sum / SAMPLES_PER_MONTH + offset
         sigma = spread_sum / SAMPLES_PER_MONTH
@@ -240,7 +284,10 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
         spans["note"],
         Text("Months between the four solved seasons blend two real solved moments; "
              "the daily range, the warmest day and the coldest night are estimates from the "
-             "seasons' spread, plausible and never records."),
+             "seasons' spread, plausible and never records.") if flat is None else
+        Text("The flat world's own twelve months, as its sun makes them; the daily range, "
+             "the warmest day and the coldest night are estimates from the seasons' "
+             "spread, plausible and never records."),
     ], " ")
     out = {
         "schema_version": SCHEMA_VERSION, "available": True,

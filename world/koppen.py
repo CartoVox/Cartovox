@@ -240,8 +240,14 @@ def classify_arrays(*, land: np.ndarray, temp_annual: np.ndarray,
 
 
 def classify_source(source) -> np.ndarray:
-    """Köppen codes for every cell of a field source's frame."""
-    data = source.fields(REQUIRED_FIELDS)
+    """Köppen codes for every cell of a field source's frame.
+
+    A flat world (world/flat_climate.py) saves its classes from its twelve
+    real months as ``flat_koppen``; they are its codes. No globe or disc
+    saves that field."""
+    data = source.fields(REQUIRED_FIELDS | {"flat_koppen"})
+    if "flat_koppen" in data.files:
+        return np.asarray(data["flat_koppen"], dtype=np.int16)
     if not REQUIRED_FIELDS.issubset(data.files):
         missing = sorted(REQUIRED_FIELDS - set(data.files))
         raise ValueError("saved Köppen fields missing: " + ", ".join(missing))

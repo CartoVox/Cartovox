@@ -165,6 +165,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "flat_tectonics": "tectonics",
     "flat_sun": "orbit",
     "flat_climate": "climate",
+    "flat_currents": "climate",
     "flat_world": "climate",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
@@ -1362,7 +1363,10 @@ DEFINITIONS: Dict[str, str] = {
     "flat_wind_turn_deg": "How far a flat world's winds are turned from blowing "
                           "straight from high pressure to low, in degrees: the "
                           "rotation the author gives a world that has no "
-                          "spinning globe. 0 is a world that does not spin; "
+                          "spinning globe. It sets the world's Coriolis force, "
+                          "so it also swings its seas' currents round and "
+                          "crowds them against the western shores, and lets "
+                          "storms spin. 0 is a world that does not spin; "
                           "positive turns them clockwise.",
     "disc_rim_deg": "How far the disc reaches from its hub, in degrees of arc "
                     "of its hidden globe: how much of a globe's climate it "

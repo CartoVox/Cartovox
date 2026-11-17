@@ -244,6 +244,9 @@ class YearData:
     #: Heatwave, gust and polar-vortex climatology, read once on first use
     #: (world/weather_extremes.py).
     extremes: Optional[dict] = field(default=None, repr=False)
+    #: A flat world (world/flat_climate.py): ``latitude_deg`` is each
+    #: row's spin latitude, and the globe's belts are not drawn.
+    flat_world: bool = False
     #: The year's sea ice and ocean blooms, grown once on first use
     #: (world/sea_ice_year.py, world/ocean_blooms.py).
     sea_ice: Optional[dict] = field(default=None, repr=False)
@@ -404,6 +407,19 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     height, width = shape
     latitude = np.linspace(90.0, -90.0, height, endpoint=False)
     latitude = latitude - 90.0 / height  # cell centres
+    radius_km = float(cfg.radius_km)
+    from .flat_library import FLAT_FILE
+    flat_world = os.path.isfile(os.path.join(world_dir, FLAT_FILE))
+    if flat_world:
+        # A flat world has no latitude: where a storm can spin is where the
+        # world spins hard enough, so each row reads the latitude whose
+        # Coriolis force on a globe like Earth's matches its own
+        # (world/flat_climate.py ``spin_latitude``), and a degree is the
+        # sheet's own km.
+        from .flat_climate import spin_latitude
+        from .manifest import read_json
+        saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        latitude, radius_km = spin_latitude(saved, height)
 
     coast = _coast_mask(land)
     land_elevation = np.where(land, np.maximum(elevation, 0.0), 0.0)
@@ -482,7 +498,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         source_world=world_dir, source_stamp=source_stamp,
         source_revision=_revision(source_stamp),
         world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg),
-        radius_km=float(cfg.radius_km),
+        radius_km=radius_km, flat_world=flat_world,
         diagnostics=diagnostic_inputs,
         land_native=land_full,
         rain_mm_day=_rain_calibration(frames, annual_rain,
@@ -1358,6 +1374,8 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     for key, spec in LAYERS.items():
         if key == 'circulation' and year.orbit.get('illumination_mode') == 'fixed':
             continue  # terrestrial zonal belts are inapplicable to fixed-star illumination
+        if key in ('circulation', 'itcz') and year.flat_world:
+            continue  # a flat world's sun makes no latitude belts
         if key == "itcz" and year.orbit.get("illumination_mode") == "fixed":
             spec = {**spec, "label": Text("Stationary heating footprint"), "moves": False,
                     "note": Text("Projected stellar illumination proxy; stationary in longitude, "

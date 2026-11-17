@@ -9,8 +9,8 @@ world's folder, which is a Library world (P2):
 
 * ``world_config.json``: every setting, as any world's;
 * ``flat_world.npz``: the fields (elevation, land, the outline, plates,
-  sunlight by month, temperature by month, winds, rain, discharge, rivers,
-  lakes, biomes);
+  sunlight by month, temperature, winds, rain, currents, Köppen classes,
+  discharge, rivers, lakes, biomes);
 * ``world_data.npz``: the same fields under the names the globe's saved
   archive gives them (``elevation``, ``land``, ``temp_annual``,
   ``precip_annual``, ``biome_id``, ``is_river``, ``lake`` ...), so a
@@ -42,9 +42,16 @@ import numpy as np
 from .planar_grid import planar_grid_for
 
 #: 2: the folder is a Library world (world_data.npz, world_summary.json,
-#: the Sculpt marks).
-SCHEMA_VERSION = 2
-MAPS = ("relief", "biomes", "sunlight", "temperature", "rain", "winds", "plates")
+#: the Sculpt marks). 3: the flat climate proper (P3): monthly fields, the
+#: seasons under the globe's names, currents, Köppen classes.
+SCHEMA_VERSION = 3
+MAPS = ("relief", "biomes", "sunlight", "temperature", "rain", "winds", "currents", "koppen",
+        "plates")
+#: The globe archive's four seasons and the flat sun's months each is the
+#: mean of: the year turns from the sun's widest path (month 0 begins just
+#: after it), so midwinter, for the middle of the sheet, straddles the turn.
+SEASON_MONTHS = {"midwinter": (11, 0), "spring": (2, 3), "midsummer": (5, 6),
+                 "autumn": (8, 9)}
 #: The Library's card pictures, copies of two of the maps.
 CARD_SHEETS = {"relief": "01_relief.png", "biomes": "02_biomes.png"}
 #: Sculpt marks: raise or lower the ground, or paint land or sea.
@@ -113,8 +120,13 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     sun = flat_sun.sunlight(grid, cfg)
     t = lap("sunlight", t)
     progress(0.45, "climate")
-    clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land)
+    climate_timings: Dict[str, float] = {}
+    clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
+                                 timings=climate_timings)
     t = lap("climate", t)
+    say(f"  climate: land {clim.measures['temperature_land_c']['mean']:.1f} °C, "
+        f"rain on land {clim.measures['rain_land_mm']['mean']:.0f} mm, "
+        f"winds {clim.measures['wind_ms']['mean']:.1f} m/s")
     progress(0.8, "maps")
     write_world_config(out_dir, cfg)
     np.savez_compressed(
@@ -122,12 +134,14 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
         elevation=tec.elevation.astype(np.float32), land=tec.land, inside=grid.inside,
         plate_id=tec.plate_id.astype(np.int16), boundary=tec.btype,
         continental=tec.continental,
-        insolation_monthly=sun.monthly.astype(np.float32),
-        daylight_monthly=sun.daylight.astype(np.float32),
+        insolation_monthly=np.round(sun.monthly, 1).astype(np.float16),
         temperature_c=clim.temperature_c.astype(np.float32),
-        temperature_monthly_c=clim.monthly_c.astype(np.float32),
         wind_e=clim.wind_e.astype(np.float32), wind_n=clim.wind_n.astype(np.float32),
         precipitation_mm=clim.precipitation_mm.astype(np.float32),
+        current_e=clim.current_e.astype(np.float32), current_n=clim.current_n.astype(np.float32),
+        koppen=clim.koppen, aridity=clim.aridity.astype(np.float32),
+        snow_share=clim.snow_share.astype(np.float32), growing_months=clim.growing_months,
+        sea_ice_months=clim.sea_ice_months,
         discharge_m3s=clim.discharge_m3s.astype(np.float32), river=clim.river,
         lake=clim.lake, downstream=clim.downstream.astype(np.int32),
         biome=clim.biome)
@@ -141,7 +155,8 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     t = lap("maps", t)
     summary = _summary(cfg, grid, tec, sun, clim)
     summary["sculpt_marks"] = len(marks)
-    summary["timings_s"] = dict(timings, total=round(time.time() - started, 3))
+    summary["timings_s"] = dict(timings, total=round(time.time() - started, 3),
+                                climate_parts=climate_timings)
     atomic_write_json(os.path.join(out_dir, "flat_world.json"), summary)
     world_summary = library_summary(summary, grid, tec, landmasses)
     atomic_write_json(os.path.join(out_dir, "world_summary.json"), world_summary)
@@ -190,8 +205,24 @@ def _summary(cfg, grid, tec, sun, clim) -> Dict[str, Any]:
         "lake_cells": int(clim.lake.sum()),
         "largest_discharge_m3s": round(float(clim.discharge_m3s.max()), 1),
         "biome_shares": biomes,
+        "koppen_shares": _koppen_shares(clim.koppen, land),
+        "climate": clim.measures,
         "maps": [f"maps/{name}.png" for name in MAPS],
     }
+
+
+def _koppen_shares(koppen, land) -> Dict[str, float]:
+    """Each Köppen class's share of the land, largest first."""
+    from .koppen import KOPPEN_CLASSES
+    values = np.asarray(koppen)[np.asarray(land, dtype=bool)]
+    values = values[values >= 0]
+    if not values.size:
+        return {}
+    shares = {}
+    for index, count in sorted(zip(*np.unique(values, return_counts=True)),
+                               key=lambda pair: -pair[1]):
+        shares[KOPPEN_CLASSES[int(index)][0]] = round(float(count) / values.size, 4)
+    return shares
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +374,19 @@ def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
     buffer = io.BytesIO()
     np.savez_compressed(
         buffer,
+        **seasonal_fields(grid, clim),
+        current_u=clim.current_e.astype(np.float32),
+        current_v=clim.current_n.astype(np.float32),
+        aridity=np.where(land, clim.aridity, 0.0).astype(np.float32),
+        flat_koppen=clim.koppen.astype(np.int16),
+        # The twelve months, to a tenth (°C, mm), and each month's share of
+        # the day some sun is up, in 250ths.
+        flat_temp_monthly=np.round(clim.monthly_c, 1).astype(np.float16),
+        flat_precip_monthly=np.round(clim.rain_monthly_mm, 1).astype(np.float16),
+        flat_daylight_monthly=np.round(sun.daylight * 250.0).astype(np.uint8),
+        flat_snow_share=clim.snow_share.astype(np.float32),
+        flat_growing_months=clim.growing_months.astype(np.int8),
+        flat_sea_ice_months=clim.sea_ice_months.astype(np.int8),
         elevation=tec.elevation.astype(np.float32), land=land,
         landmass_id=landmass_id,
         plate_id=tec.plate_id.astype(np.int16),
@@ -362,6 +406,37 @@ def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
         flat_x_km=grid.x_km.astype(np.float32), flat_y_km=grid.y_km.astype(np.float32))
     # Whole or not at all: a reader never meets half an archive.
     atomic_write_bytes(os.path.join(out_dir, "world_data.npz"), buffer.getvalue())
+
+
+def seasonal_fields(grid, clim) -> Dict[str, np.ndarray]:
+    """The four seasons under the globe archive's names
+    (world/field_schema.py ``SEASONAL_FIELDS``), each the mean of its two
+    months (:data:`SEASON_MONTHS`), at the archive's compact frame size, so
+    the climograph, the Climate Lab and the Weather year read a flat world as
+    they read a globe. ``precip_raw`` is the season's rain as a yearly rate
+    (mm a year), which the readers scale to the year's own total. The void
+    takes the world's mean, so every frame is finite."""
+    from .grid_sampling import box_grid, compact_shape
+    inside = grid.inside
+    frame = compact_shape(inside.shape)
+    fields: Dict[str, np.ndarray] = {"seasonal_frame_version": np.asarray(2, dtype=np.int64)}
+    monthly = {
+        "temperature": clim.monthly_c,
+        "pressure": clim.pressure_monthly_hpa,
+        "wind_u": clim.wind_monthly_e,
+        "wind_v": clim.wind_monthly_n,
+        "precip_raw": clim.rain_monthly_mm * 12.0,
+    }
+    for season, months in SEASON_MONTHS.items():
+        for name, values in monthly.items():
+            mean = np.asarray(values)[list(months)].mean(axis=0)
+            fill = float(mean[inside].mean()) if inside.any() else 0.0
+            mean = np.where(inside, mean, fill)
+            if name == "precip_raw":
+                # Every cell with a year's rain keeps a pattern to scale.
+                mean = np.maximum(mean, 1e-3)
+            fields[f"season_{season}_{name}"] = box_grid(mean, frame).astype(np.float32)
+    return fields
 
 
 def library_summary(flat: Dict[str, Any], grid, tec, landmasses) -> Dict[str, Any]:
@@ -477,7 +552,19 @@ def draw_maps(grid, tec, sun, clim) -> Dict[str, Any]:
     maps["temperature"] = _finish(grid, with_coast(_ramp(clim.temperature_c, TEMP_RAMP)))
     maps["rain"] = _finish(grid, with_coast(_ramp(clim.precipitation_mm, RAIN_RAMP)))
     maps["winds"] = _draw_winds(grid, with_coast(_ramp(clim.temperature_c, TEMP_RAMP) * 0.55
-                                                 + 0.45 * 200.0), clim)
+                                                 + 0.45 * 200.0), clim.wind_e, clim.wind_n)
+    if clim.current_e is not None:
+        # The sea's surface currents over its warmth; the land greyed.
+        sea_rgb = _ramp(clim.temperature_c, TEMP_RAMP) * 0.6 + 0.4 * 200.0
+        sea_rgb[land] = (168, 164, 156)
+        maps["currents"] = _draw_winds(grid, with_coast(sea_rgb), clim.current_e,
+                                       clim.current_n, where=~land)
+    if clim.koppen is not None:
+        from .koppen import KOPPEN_CLASSES
+        palette = np.array([row[2] for row in KOPPEN_CLASSES] + [(70, 96, 140)], dtype=float)
+        koppen_rgb = palette[np.where(clim.koppen >= 0, clim.koppen, len(KOPPEN_CLASSES))]
+        maps["koppen"] = _finish(grid, with_coast(koppen_rgb), shade=np.where(land, shade, 0.5),
+                                 smooth=False)
     plates = _plate_colours(tec.plate_id)
     plates[tec.btype == 1] = (214, 64, 52)
     plates[tec.btype == 2] = (64, 120, 214)
@@ -492,21 +579,24 @@ def _plate_colours(plate_id):
     return palette[plate_id]
 
 
-def _draw_winds(grid, rgb, clim):
-    """Arrows down the wind over a faded temperature map."""
+def _draw_winds(grid, rgb, east, north, where=None):
+    """Arrows along a flow (a wind or a current) over a faded map, as long
+    as the flow is fast against its fastest; ``where`` limits them."""
     from PIL import ImageDraw
     image = _finish(grid, rgb)
     draw = ImageDraw.Draw(image)
     scale = image.width / grid.w
     step = max(4, int(round(max(grid.w, grid.h) / 36)))
-    peak = max(float(np.hypot(clim.wind_e, clim.wind_n).max()), 1e-9)
+    shown = grid.inside if where is None else grid.inside & where
+    speed = np.hypot(east, north)
+    peak = max(float(np.percentile(speed[shown], 99)) if shown.any() else 0.0, 1e-9)
     for row in range(step // 2, grid.h, step):
         for col in range(step // 2, grid.w, step):
-            if not grid.inside[row, col]:
+            if not shown[row, col]:
                 continue
-            u = float(clim.wind_e[row, col])
-            v = float(clim.wind_n[row, col])
-            length = step * scale * 0.45 * math.hypot(u, v) / peak
+            u = float(east[row, col])
+            v = float(north[row, col])
+            length = step * scale * 0.45 * min(math.hypot(u, v) / peak, 1.0)
             if length < 2.0:
                 continue
             angle = math.atan2(-v, u)

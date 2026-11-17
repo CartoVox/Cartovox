@@ -17,8 +17,10 @@ The sun models (``flat_sun``):
   the edges. Seasons, day and night, a warm ring under its mean path.
 * ``fixed``: the sun stands still over the middle: permanent day beneath it,
   a twilight band where its reach ends, permanent night beyond, no seasons.
-* ``twin``: two suns on the circling path half a day apart, the second
-  :data:`TWIN_SECOND` as bright: shorter nights, a gentler swing.
+* ``twin``: two suns circling half a day apart, the second
+  :data:`TWIN_SECOND` as bright and its path swinging against the first's
+  (out toward the edges while the first rides in): shorter nights, a
+  gentler swing.
 
 The light is scaled so the world's mean over the year is the planet's
 ``stellar_irradiance_wm2 / 4`` (342 W/m2 for Earth's 1361), so the
@@ -51,7 +53,7 @@ class FlatSunlight:
     monthly: np.ndarray        # (12, h, w)
     daylight: np.ndarray       # (12, h, w): share of the day some sun is up
     model: str
-    path_km: tuple             # each month's path radius (0 for a fixed sun)
+    path_km: tuple             # each month's path radius, the first sun's (0 for a fixed sun)
 
     @property
     def annual(self) -> np.ndarray:
@@ -102,9 +104,11 @@ def sunlight(grid, cfg) -> FlatSunlight:
         daylight[:] = lit >= 0.5
         paths = [0.0] * MONTHS
     else:
-        suns = [(0.0, 1.0)]
+        # Each sun: its place on the path half a day apart, its brightness,
+        # and which way its path swings over the year.
+        suns = [(0.0, 1.0, 1.0)]
         if model == "twin":
-            suns.append((math.pi, TWIN_SECOND))
+            suns.append((math.pi, TWIN_SECOND, -1.0))
         mean_radius = PATH_SHARE * half_diagonal
         for month in range(MONTHS):
             phase = 2.0 * math.pi * (month + 0.5) / MONTHS
@@ -117,9 +121,10 @@ def sunlight(grid, cfg) -> FlatSunlight:
             for step in range(DAY_STEPS):
                 angle = 2.0 * math.pi * step / DAY_STEPS
                 any_up = np.zeros(shape, dtype=bool)
-                for offset, brightness in suns:
-                    flux, lit = _flux(grid, radius * math.cos(angle + offset),
-                                      radius * math.sin(angle + offset), height_km, reach_km)
+                for offset, brightness, sense in suns:
+                    path = mean_radius * (1.0 + sense * swing * math.cos(phase))
+                    flux, lit = _flux(grid, path * math.cos(angle + offset),
+                                      path * math.sin(angle + offset), height_km, reach_km)
                     total += brightness * flux
                     any_up |= lit >= 0.5
                 up += any_up

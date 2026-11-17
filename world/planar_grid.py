@@ -186,12 +186,14 @@ class PlanarGrid:
         return np.take(a, index, axis=axis)
 
     def roll_x(self, a, n):
-        """Shift east/west (``n`` > 0 brings the western neighbour)."""
-        return self._shift(a, n, 1)
+        """Shift east/west (``n`` > 0 brings the western neighbour). The
+        sheet is the last two axes, so a stack of fields (months) shifts
+        as one."""
+        return self._shift(a, n, -1)
 
     def roll_y(self, a, n):
         """Shift north/south (``n`` > 0 brings the northern neighbour)."""
-        return self._shift(a, n, 0)
+        return self._shift(a, n, -2)
 
     def roll_x_into(self, a, n, out):
         np.copyto(out, self.roll_x(a, n))

@@ -45,6 +45,11 @@ VIEWS = (
      "The year's rain, carried from the sea by the winds."),
     ("flat_winds", "winds", "water_air", "Winds",
      "The surface winds, down the pressure gradient and turned as the world turns them."),
+    ("flat_currents", "currents", "water_air", "Ocean currents",
+     "The sea's surface currents: the wind's gyre in each sea, crowding against the "
+     "western shores on a spinning world."),
+    ("flat_koppen", "koppen", "climate", "Köppen climates",
+     "The Köppen-Geiger climate classes, from the flat world's twelve months."),
     ("flat_plates", "plates", "terrain", "Tectonic plates",
      "The plates of the plane and their boundaries: closing red, opening blue, sliding white."),
 )
@@ -189,7 +194,16 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
 CELL_FIELDS = ("elevation", "land", "lake", "is_river", "temp_annual", "temp_warmest",
                "temp_coldest", "precip_annual", "discharge_mean_m3s", "biome_id",
                "plate_id", "boundary_type", "continental_crust", "landmass_id",
-               "wind_u", "wind_v", "flat_inside", "flat_insolation_wm2", "flat_daylight")
+               "wind_u", "wind_v", "flat_inside", "flat_insolation_wm2", "flat_daylight",
+               "flat_koppen", "flat_growing_months", "flat_snow_share", "flat_sea_ice_months",
+               "current_u", "current_v")
+
+
+def _koppen(index):
+    """A Köppen class as the cell inspector reads one, or None off land."""
+    from .koppen import class_row
+    row = class_row(int(index)) if index is not None and int(index) >= 0 else None
+    return {"code": row[0], "name": Text(row[1])} if row else None
 
 
 def frame_cell(latitude: float, longitude: float, width: int, height: int) -> tuple:
@@ -269,6 +283,12 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
             "insolation_wm2": _value(fields, "flat_insolation_wm2", row, col, 1),
             "daylight_share": _value(fields, "flat_daylight", row, col, 3),
             "wind_ms": round(math.hypot(wind_u, wind_v), 2),
+            "koppen": _koppen(_value(fields, "flat_koppen", row, col)),
+            "growing_months": _value(fields, "flat_growing_months", row, col),
+            "snow_share": _value(fields, "flat_snow_share", row, col, 3),
+            "sea_ice_months": _value(fields, "flat_sea_ice_months", row, col),
+            "current_ms": round(math.hypot(_value(fields, "current_u", row, col) or 0.0,
+                                           _value(fields, "current_v", row, col) or 0.0), 3),
         },
         "hydrology": {
             "river": bool(_value(fields, "is_river", row, col)),

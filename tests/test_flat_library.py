@@ -171,3 +171,49 @@ def test_the_route_guard_answers_a_flat_world_and_passes_a_globe(flat_world, tmp
     # A path the family does not own is left to the family that does.
     assert intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/export/geojson",
                      None, root) is None
+
+
+def test_the_climate_readers_open_on_a_flat_world(flat_world):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_actions import WORLD_ACTION_ROUTES
+    from studio_routes.world_read import WORLD_READ_ROUTES
+    from world.climate_lab import plausibility, seasonal_frames
+    from world.climograph import climograph
+    from world.field_schema import SEASONAL_FIELDS
+    from world.grid_sampling import compact_shape
+    from world.koppen import classify_saved_world
+    from world.weather_year import load_year, vectors, year_index
+    archive = np.load(os.path.join(flat_world, "world_data.npz"))
+    frame = compact_shape(archive["land"].shape)
+    for name in SEASONAL_FIELDS:
+        assert archive[name].shape == frame and np.isfinite(archive[name]).all(), name
+    assert archive["flat_temp_monthly"].shape[0] == 12
+    assert np.array_equal(classify_saved_world(flat_world), archive["flat_koppen"])
+    # The climograph reads the flat world's own twelve months at a land cell.
+    row, col = np.argwhere(archive["land"])[0]
+    h, w = archive["land"].shape
+    lat = 90.0 - (row + 0.5) * 180.0 / h
+    lon = -180.0 + (col + 0.5) * 360.0 / w
+    chart = climograph(flat_world, lat, lon)
+    assert chart["available"] and len(chart["months"]) >= 6
+    assert "of the middle" in chart["place"]["name"]
+    assert chart["koppen"]["code"]
+    rain = sum(month["rain_mm"] for month in chart["months"])
+    assert rain == pytest.approx(float(archive["precip_annual"][row, col]), rel=0.02)
+    assert seasonal_frames(flat_world, "temperature")["available"]
+    assert plausibility(flat_world)["checks"]
+    # The Weather year: no latitude belts, a still sheet's storms cannot spin.
+    year = load_year(flat_world)
+    assert year.flat_world and np.allclose(year.latitude_deg, 0.0)
+    layers = {layer["id"] for layer in year_index(flat_world, 12)["layers"]}
+    assert {"rain", "temperature", "wind"} <= layers and "itcz" not in layers
+    assert vectors(flat_world, "current", 0, 12, 72)["u"]
+    # Through the route guard: the climate reads pass, the Lab's re-simulation
+    # does not.
+    root = os.path.dirname(flat_world)
+    for tail in ("climograph", "climate-seasons", "weather-year", "weather-year/frame"):
+        assert intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/flat-one/{tail}",
+                         None, root) is None, tail
+    refused = intercept("world_actions", WORLD_ACTION_ROUTES,
+                        "/api/worlds/flat-one/climate-compare", "POST", root)
+    assert refused.status == 409

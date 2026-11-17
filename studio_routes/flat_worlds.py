@@ -167,20 +167,34 @@ FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_exports", "export/geojson"): _geojson,
 }
 
+#: The climate's readers a flat world opens (P3): it saves the four seasons
+#: under the globe archive's names, its twelve months, currents and Köppen
+#: classes (world/flat_world.py ``seasonal_fields``), so the climograph, the
+#: Climate Lab's seasons and checks, and the Weather year read it as they
+#: read a globe; their few latitude readings take the flat world's spin
+#: latitude (world/flat_climate.py ``spin_latitude``). The Lab's "change one
+#: thing" (compare, apply, review) re-simulates a globe and stays refused.
+CLIMATE_READS = frozenset({
+    "climograph", "climograph/file", "climate-seasons", "climate-profiles",
+    "climate-moisture-path", "climate-plausibility", "weather-year", "weather-year/frame",
+    "weather-year/vectors", "weather-year/events", "weather-year/sheet",
+})
+
 #: Let through: these routes read the author's own files (writing,
-#: measurements, pins, presentation) or the saved archive's plain fields,
-#: nothing a flat world lacks. Every other route is refused on a flat world.
+#: measurements, pins, presentation), the saved archive's plain fields, or
+#: the climate a flat world saves (:data:`CLIMATE_READS`). Every other route
+#: is refused on a flat world.
 PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
-    }),
+    }) | CLIMATE_READS,
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe"}),
     "world_mutations": frozenset({
         "", "map-measurements", "presentation", "manuscript", "lore_overrides",
-        "lore_overrides/merge",
+        "lore_overrides/merge", "weather-year/sheet",
     }),
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import"}),
     "world_tools": frozenset(),
