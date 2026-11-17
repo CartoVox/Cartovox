@@ -66,7 +66,8 @@ from . import region_maps as rm
 #: 8: a procedural step's classes read by the climate between the simulated
 #: cells as well as their weights (region_surface._climate_cost).
 #: 9: finer-level edges blend continuously between cells.
-VERSION = 9
+#: 10: planar traced shores, independent of the height used for shading.
+VERSION = 10
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -75,8 +76,9 @@ MAX_PIXELS_PER_CELL = 4.0
 #: (continent_views.SCREEN_LEVELS).
 SCREEN_LEVELS = cv.SCREEN_LEVELS
 #: Step cells read round a tile's window, for the bilinear samples and the
-#: hill shading at its edge.
-HALO_CELLS = 3
+#: hill shading at its edge. The shore's three-cell Gaussian reach plus
+#: interpolation and subcell wandering must fit inside every read window.
+HALO_CELLS = 5
 
 _LOCK = threading.RLock()
 _PLANS: "OrderedDict[tuple, tuple]" = OrderedDict()
@@ -210,9 +212,10 @@ def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np
 def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float,
              world_dir: str, radius_km: float) -> None:
     if "_signed" in names or "_shade" in names:
-        fields["_signed"] = cv.signed_height(fields["elevation"], fields["land"])
+        fields["_relief_height"] = cv.signed_height(fields["elevation"], fields["land"])
+        fields["_signed"] = cv.traced_coast_height(fields["elevation"], fields["land"])
     if "_shade" in names:
-        fields["_shade"] = cv.hill_shade(fields["_signed"], cell_km)
+        fields["_shade"] = cv.hill_shade(fields["_relief_height"], cell_km)
     if "_lake_sign" in names:
         # The lakes traced from their water's level (continent_views.lake_sign).
         if "lake" in fields:
@@ -615,13 +618,15 @@ def _sampled(world_dir: str, rid: str, level: str, plan, rows: np.ndarray, cols:
     # and the coast and the lakes' shores drawn from the same ground
     # (continent_views.refined_relief).
     if ("_shade" in out or "_signed" in out) and "_signed" in fields:
-        fine = cv.refined_relief(fields["_signed"], wr, wc, scale, sf.frame.cell_km,
+        fine = cv.refined_relief(fields["_relief_height"], wr, wc, scale, sf.frame.cell_km,
                                  at=(srows, scols))
         if fine is not None:
             if "_shade" in out:
                 out["_shade"] = fine[0].astype(np.float32)
             if "_signed" in out:
-                out["_signed"] = fine[2]
+                # The same positions as the shading and lake shore, but
+                # trace the bounded coast field rather than raw bank heights.
+                out["_signed"] = cv._sample_at(fields["_signed"], *fine[3])
             if "_lake_sign" in out and "_lake_sign" in fields:
                 out["_lake_sign"] = cv.refined_lake(fields["_lake_sign"], fine[3])
             if "elevation" in out and "_signed" in out:

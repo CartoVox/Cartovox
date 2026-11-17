@@ -67,6 +67,12 @@ GYRE_DEPTH_M = 500.0
 WIND_DRIFT_MS = 0.10
 GYRE_SMOOTHING_KM = 150.0
 GYRE_CLOSURE_KM = 1500.0
+#: Separation parameterisation: start moving the subtropical return flow
+#: offshore five degrees before its simulated poleward transport zero.
+#: The offshore turn spans 500 km by that zero, subject to the basin's width.
+#: These are model choices, not newly calibrated Earth measurements.
+WBC_SEPARATION_ADVANCE_DEG = 5.0
+WBC_SEPARATION_OFFSHORE_KM = 500.0
 #: The sea's warmth carried by its currents travels at their own speed and
 #: is given back to the air over the time a 75 m mixed layer takes to lose
 #: it at 20 W m-2 K-1 (Frankignoul, Czaja & L'Heveder 1998, J. Climate
@@ -1730,6 +1736,9 @@ class Climate:
             "method": "Sverdrup interior with a coast-following Stommel boundary layer",
             "western_layer_km_at_30deg": float(STOMMEL_WIDTH_KM),
             "gyre_depth_m": float(GYRE_DEPTH_M),
+            "separation_advance_deg": WBC_SEPARATION_ADVANCE_DEG,
+            "separation_offshore_km": WBC_SEPARATION_OFFSHORE_KM,
+            "heat_transport": "conservative limited gyre face fluxes and mixed-layer wind drift",
         }
 
         self.stream_function = psi
@@ -1776,6 +1785,12 @@ class Climate:
         dot = cu * ne + cv * nn
         cu -= ne * dot * near_coast
         cv -= nn * dot * near_coast
+        # Keep the wind-driven component separate for heat transport. The
+        # gyre uses shared face fluxes from psi; advecting it again through
+        # the interpolated surface vector would count that travel twice.
+        drift_normal = drift_u * ne + drift_v * nn
+        self._current_drift_ms = (np.where(wet, drift_u - ne * drift_normal * near_coast, 0.0),
+                                  np.where(wet, drift_v - nn * drift_normal * near_coast, 0.0))
 
         return cu * wet, cv * wet
 
@@ -1830,7 +1845,13 @@ class Climate:
         # the former row-wise distance restarted the jet at every coast step.
         from .sphere import jump_flood_distance
         distance_km, _ = jump_flood_distance(self.g, np.asarray(bound, dtype=bool))
-        psi *= 1.0 - np.exp(-distance_km * 1000.0 / np.maximum(width, 1.0))
+        previous = np.maximum.accumulate(
+            np.where(walls, columns[None, :], -1), axis=1)[:, w:] - w
+        from_west = (np.arange(w)[None, :] - previous) * dx / 1000.0
+        from_east = (following - np.arange(w)[None, :]) * dx / 1000.0
+        offset = self._boundary_separation(psi, basin, from_west, from_east)
+        psi *= 1.0 - np.exp(-np.maximum(distance_km - offset, 0.0)
+                            * 1000.0 / np.maximum(width, 1.0))
         # Near a latitude that runs round the planet unbroken the water goes
         # round the shore's tip with the circumpolar current instead of
         # closing a gyre (the Southern Ocean's Drake Passage band): the gyre
@@ -1841,6 +1862,43 @@ class Climate:
             gap = np.min(np.abs(row_km[:, None] - row_km[unbroken][None, :]), axis=1)
             psi = psi * smoothstep(0.0, GYRE_CLOSURE_KM, gap)[:, None]
         return psi if self.spin > 0 else psi[:, ::-1]
+
+    def _boundary_separation(self, interior, basin, from_west, from_east):
+        """Offshore displacement before the subtropical transport changes sign.
+
+        Read the same basin five degrees poleward, never across an intervening
+        basin wall. A sign crossing marks the gyre's poleward end. Between its
+        advanced zero and its original zero the western closure moves out to
+        sea; differentiating the changed streamfunction supplies the zonal
+        extension, instead of rotating vectors after the solve. Eastern and
+        subpolar boundary currents keep their original closure. Coordinates
+        here have already been mirrored on a retrograde world.
+        """
+        h, w = interior.shape
+        latitude = np.asarray(self.g.lat_deg)[:, None]
+        hemisphere = np.sign(latitude).astype(int)
+        shift = WBC_SEPARATION_ADVANCE_DEG / (180.0 / h)
+        rows = np.arange(h)[:, None]
+        target = np.clip(rows - hemisphere * shift, 0.0, h - 1.0)
+        low = np.floor(target).astype(int)
+        high = np.minimum(low + 1, h - 1)
+        fraction = target - low
+        cols = np.arange(w)[None, :]
+        ahead = interior[low, cols] * (1.0 - fraction) + interior[high, cols] * fraction
+        clear = basin.copy()
+        for step in range(1, int(np.ceil(shift)) + 1):
+            other = np.clip(rows - hemisphere * step, 0, h - 1)
+            clear &= basin[other, cols]
+        sign = hemisphere * self.spin
+        here, there = interior * sign, ahead * sign
+        crossing = clear & (here > 0.0) & (there < 0.0)
+        # Suppress the western strip only. Across a wide basin the taper is
+        # already one, so this side weight cannot draw a seam in its middle.
+        west = smoothstep(0.0, WBC_SEPARATION_OFFSHORE_KM, from_east - from_west)
+        broad = smoothstep(2.0 * WBC_SEPARATION_OFFSHORE_KM,
+                           4.0 * WBC_SEPARATION_OFFSHORE_KM, from_west + from_east)
+        phase = np.where(crossing, -there / np.maximum(here - there, 1e-12), 0.0)
+        return WBC_SEPARATION_OFFSHORE_KM * smoothstep(0.0, 1.0, phase) * west * broad
 
     def _basin_barrier(self):
         """Cells where land holds most of ``UPWELLING_BARRIER_KM`` either
@@ -1883,15 +1941,24 @@ class Climate:
         depth = SST_MIXED_LAYER_M + (GYRE_DEPTH_M - SST_MIXED_LAYER_M) * share
         restore = SST_STEP_DAYS / (SST_RESTORE_DAYS * depth / SST_MIXED_LAYER_M)
         wet_f = wet.astype(float)
-        # Fixed wet-cell weights keep both transport and mixing from importing
-        # temperatures on land into coastal water.
-        mix_weight = np.maximum(g.smooth(wet_f, passes=1, weight=0.30), 1e-12)
+        gyre = None
         if cfg.sst_advect_iterations > 0:
-            # Currents and the coast mask are fixed throughout this pass.
-            advect = self._advection_sampler(cu * reference_ms, cv * reference_ms, dt)
+            # The solved gyre has a nondivergent streamfunction. Shared face
+            # fluxes preserve its thin jet; only the separate wind drift uses
+            # the surface sampler. A supplied current without a solved gyre
+            # (e.g. an analytic flow) is all surface drift.
+            drift_u, drift_v = cu * reference_ms, cv * reference_ms
+            if hasattr(self, "stream_function") and hasattr(self, "_current_drift_ms"):
+                from .ocean_heat import GyreHeatTransport
+                gyre = GyreHeatTransport(g, self.stream_function, wet)
+                drift_u, drift_v = self._current_drift_ms
+            advect = self._advection_sampler(drift_u, drift_v, dt)
             sea_weight = advect(wet_f)
             from_sea = wet & (sea_weight > 0.6)
         for _ in range(cfg.sst_advect_iterations):
+            active_check()
+            if gyre is not None:
+                t = gyre.advance(t, dt)
             adv = advect(np.where(wet, t, 0.0)) / np.maximum(sea_weight, 1e-12)
             # Land is a no-flux boundary. Letting a coastal cell trace back onto
             # land imports a land temperature into the sea and pins a spurious
@@ -1902,19 +1969,14 @@ class Climate:
             # restoring term lets a fast zonal jet smear one latitude's water
             # right around the planet and leaves hard banded streaks.
             t += (t_ref - t) * restore
-            # Mix the transported departure, not the reference climate. With
-            # no current there must be no current-induced warming or cooling.
-            departure = np.where(wet, t - t_ref, 0.0)
-            for _mix in range(2):
-                # Reapply the wet boundary on each pass, so heat cannot pass
-                # through a one-cell land barrier during the second sweep.
-                mixed = g.smooth(departure, passes=1, weight=0.30)
-                departure = np.where(wet, mixed / mix_weight, 0.0)
-            t = t_ref + departure
+            # No isotropic grid smoothing: it dispersed a narrow current's
+            # heat across its banks twice per step. Limited face transport
+            # bounds its own reconstruction without that extra mixing.
 
         # Isolate the current's contribution, then remove its ocean-only zonal
-        # mean AFTER all mixing. Land/ice structure in the reference is not an
-        # advective signal, and smoothing after centring reintroduces row bias.
+        # mean after transport. Land/ice structure in the reference is not an
+        # advective signal. This presentation of the anomaly, its cap below,
+        # restoring and wind drift are separate from conservative gyre heat.
         t = np.where(wet, t - t_ref, 0.0)
         wsum = wet_f.sum(axis=1, keepdims=True)
         zonal = t.sum(axis=1, keepdims=True) / np.maximum(wsum, 1.0)

@@ -49,6 +49,11 @@ since Delta V16.
 
 ## Maps and exports
 
+- Region coasts use a bounded, smoothed shore field instead of tracing raw
+  bank heights beside deep sea. Relief keeps its original heights for
+  shading, while the map colours and coastline vectors follow the same
+  shore through finer detail and neighboring tiles.
+
 - Where High or Ultra detail meets coarser ground on a region map, relief
   and coastlines blend smoothly between cells instead of changing in steps
   along the edge of the finer detail.
@@ -254,6 +259,11 @@ since Delta V16.
   longer read as an inked river.
 
 ## The living world
+
+- Ocean gyres carry heat through shared water-cell faces, with wind drift
+  handled separately. Narrow currents no longer have two extra smoothing
+  passes applied to their warmth every step. Subtropical return currents
+  begin turning offshore before their simulated poleward transport ends.
 
 - Ocean gyres close against the shape of the coast, including its connected
   fringe, and smooth their interior over water before forming the boundary

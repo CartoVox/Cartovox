@@ -337,6 +337,34 @@ def signed_height(elevation: np.ndarray, land: np.ndarray) -> np.ndarray:
     return np.where(land, np.maximum(elevation, 0.5), np.minimum(elevation, -0.5)).astype(np.float32)
 
 
+def traced_coast_height(elevation: np.ndarray, land: np.ndarray) -> np.ndarray:
+    """A planar drawing's shore, bounded in the cells beside the coast.
+
+    Raw heights put a shore beside metre-high land and deep water almost
+    on cell centres, outlining the cells even at four pixels per cell.
+    Use the height-relative, smoothed shore sign shared with traced water,
+    with replicated frame edges, and retain a half-unit anchor of each kind.
+    Only the drawing's coast changes; shade the original signed heights.
+    All zero-crossing cell pairs have bounded values on both sides. Away
+    from them the original magnitudes remain available to map styles.
+    """
+    from .upsample import SHORE_LEVEL_FLOOR, SHORE_LEVEL_SPAN_M, shore_sign
+    land = np.asarray(land, dtype=bool)
+    signed = signed_height(elevation, land)
+    if land.all() or not land.any():
+        return signed
+    padded = np.pad(land, 1, mode="edge")
+    h, w = land.shape
+    coast = np.zeros(land.shape, dtype=bool)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            coast |= padded[dy:dy + h, dx:dx + w] != land
+    shape = -shore_sign(signed, ~land, wrap=False)
+    shape = np.where(land, np.maximum(shape, SHORE_LEVEL_FLOOR),
+                     np.minimum(shape, -SHORE_LEVEL_FLOOR))
+    return np.where(coast, shape * SHORE_LEVEL_SPAN_M, signed).astype(np.float32)
+
+
 def hill_shade(height: np.ndarray, cell_km: float, *, exaggeration: float = 4.0) -> np.ndarray:
     """Light from the north-west on square ``cell_km`` cells, 0..1; the sea
     floor is shaded more softly than the land."""

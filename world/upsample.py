@@ -2082,25 +2082,27 @@ def level_sign(height: np.ndarray, wet: np.ndarray) -> np.ndarray:
                     np.clip(share, -1.0, -SHORE_LEVEL_FLOOR))
 
 
-def _gaussian(field: np.ndarray, sigma: float) -> np.ndarray:
+def _gaussian(field: np.ndarray, sigma: float, *, wrap: bool = True) -> np.ndarray:
     """``field`` smoothed by a Gaussian of ``sigma`` cells, longitude
-    wrapping and the polar rows repeated."""
+    wrapping and the polar rows repeated, or all edges repeated when planar."""
     reach = max(1, int(np.ceil(3.0 * sigma)))
     offsets = np.arange(-reach, reach + 1)
     weights = np.exp(-0.5 * (offsets / sigma) ** 2)
     weights /= weights.sum()
-    padded = _wrap_pad(np.asarray(field, dtype=float), reach)
+    values = np.asarray(field, dtype=float)
+    padded = _wrap_pad(values, reach) if wrap else np.pad(values, reach, mode="edge")
     rows, columns = np.shape(field)
     across = sum(w * padded[:, reach + k:reach + k + columns] for k, w in zip(offsets, weights))
     return sum(w * across[reach + k:reach + k + rows] for k, w in zip(offsets, weights))
 
 
-def shore_sign(height: np.ndarray, wet: np.ndarray) -> np.ndarray:
+def shore_sign(height: np.ndarray, wet: np.ndarray, *, wrap: bool = True) -> np.ndarray:
     """:func:`level_sign` smoothed over :data:`SHORE_SMOOTHING_CELLS`, every
     cell kept at least :data:`SHORE_SIGN_MARGIN` on its own side, for
-    resampling: its zero is a shore drawn as a curve."""
+    resampling: its zero is a shore drawn as a curve. ``wrap=False`` is a
+    projected map window: its opposite sides never become neighbours."""
     wet = np.asarray(wet, dtype=bool)
-    smooth = _gaussian(level_sign(height, wet), SHORE_SMOOTHING_CELLS)
+    smooth = _gaussian(level_sign(height, wet), SHORE_SMOOTHING_CELLS, wrap=wrap)
     return np.where(wet, np.maximum(smooth, SHORE_SIGN_MARGIN),
                     np.minimum(smooth, -SHORE_SIGN_MARGIN))
 
