@@ -322,8 +322,9 @@ def test_undo_puts_everything_back(tmp_path):
         stamp = lambda text: {k: v for k, v in json.loads(text).items() if k != "updated_at"}
         assert stamp(manifest_before) == stamp((world / "world.json").read_text())
         changed.discard("world.json")
-    # Only the sync's own bookkeeping differs.
-    assert {path for path in changed if not path.startswith("codex/.cartovox/")} <= {
+    # Only the sync's own bookkeeping differs. The geosites the vault's pages
+    # measured are kept in a derived cache (.geosites-cache), not undone.
+    assert {path for path in changed if not path.startswith(("codex/.cartovox/", ".geosites-cache/"))} <= {
         "world_summary.json", "world_lore.json"}
     assert "codex/_generated/realms/Westreach.md" not in changed
     with pytest.raises(ValueError):
