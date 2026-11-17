@@ -705,6 +705,7 @@ window.CartoVoxTitleScreen.create({
   document, window, localStorage, sessionStorage, switchTab,
   activeTab: () => document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'archive',
   continueWorld: () => libraryDomain.continueSummary(),
+  activeWorldId: () => state.activeWorldId || null,
   openWorld: (worldId, control) => loadWorldIntoStudio(worldId, { control, fresh: true }),
   startCreate: () => window.AtlasCreateWorkspaceController?.startAtFirstStep?.(),
   loadBackdrop: () => workspaceAssets.ensure('title'),

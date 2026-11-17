@@ -170,6 +170,12 @@
         hint: 'A guided tutorial on the real controls',
         keywords: 'tutorial guide learn onboarding beginner start walkthrough',
         run: () => doc.querySelector('[data-start-tutorial="first-world"]')?.click() },
+      /* The start screen (title-screen.js), as the rail's logo opens it:
+         nothing beneath it closes, and Continue goes back. */
+      { id: 'act:start-screen', group: 'Action', label: 'Go to the start screen',
+        hint: 'The title screen, with Continue back to this world',
+        keywords: 'title screen start menu home main menu splash',
+        run: () => doc.querySelector('[data-open-start-screen]')?.click() },
       /* What came in 1.0 (whats-new.js); Help's button opens it. */
       { id: 'act:whats-new', group: 'Action', label: 'What’s new in 1.0',
         hint: 'The features this release brings, each with Show me',

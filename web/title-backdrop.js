@@ -73,6 +73,7 @@
     const fetchJson = url => (context.fetch ? context.fetch(url) : win.fetch(url))
       .then(response => (response.ok ? response.json() : null));
     let globe = null;
+    let disposing = 0;
     let audio = null;
 
     /* --- the world behind the menu --------------------------------------- */
@@ -260,10 +261,15 @@
     });
     tip?.addEventListener('pointerenter', () => { paused = true; });
     tip?.addEventListener('pointerleave', () => { paused = false; });
-    const timer = win.setInterval(() => {
-      if (!title.isShown()) win.clearInterval(timer);
-      else if (tipsOpen && !paused && !reduced() && !tip.contains(doc.activeElement)) nextTip();
-    }, TIP_MS);
+    let timer = 0;
+    function turnTips() {
+      win.clearInterval(timer);
+      timer = win.setInterval(() => {
+        if (!title.isShown()) win.clearInterval(timer);
+        else if (tipsOpen && !paused && !reduced() && !tip.contains(doc.activeElement)) nextTip();
+      }, TIP_MS);
+    }
+    turnTips();
 
     fetchJson('/api/release-notes').then(notes => {
       if (!notes) return;
@@ -297,10 +303,17 @@
       else if (type === 'leave') {
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
-        win.setTimeout(() => {
+        win.clearTimeout(disposing);
+        disposing = win.setTimeout(() => {
           globe?.dispose();
           globe = null;
+          screen.classList.remove('has-globe');
         }, 400);
+      } else if (type === 'show') {
+        // Opened again over the running app (the rail's logo): the tips
+        // turn again; the planet came back with the 'world' just before.
+        win.clearTimeout(disposing);
+        turnTips();
       }
     });
     showWorld(title.world());

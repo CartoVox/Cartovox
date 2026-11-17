@@ -851,6 +851,20 @@ a { color: inherit; text-decoration: none; }
 }
 
 .brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+/* The logo (back to the start screen) and Search share the header's first
+   cell: side by side across the top, stacked in the rail. */
+.brand-group { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.brand-start {
+  display: flex;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.brand-start:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 .brand-mark {
   width: 30px; height: 30px;

@@ -1889,6 +1889,7 @@
     "id:print-stl-width": "input",
     "id:project-backup-file": "input",
     "id:rail-search": "button",
+    "id:rail-start": "button",
     "id:realm-animation-export-download": "a",
     "id:realm-animation-export-format": "select",
     "id:realm-animation-export-fps": "input",

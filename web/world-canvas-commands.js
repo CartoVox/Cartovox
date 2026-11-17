@@ -170,7 +170,7 @@
           actions.setZoom(1 / 1.25);
         } else if (event.key === '0') {
           actions.fit();
-        } else if (event.key === 'h' || event.key === 'H') {
+        } else if ((event.key === 'h' || event.key === 'H') && !meta) {
           event.preventDefault?.();
           actions.toggleHd();
         } else if (event.key === 'p' || event.key === 'P') {

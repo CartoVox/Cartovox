@@ -930,6 +930,15 @@
           return;
         }
       }
+      // Ctrl/⌘ Shift H: the start screen, as the rail's logo opens it.
+      if (meta && event.shiftKey && !event.altKey && event.code === 'KeyH' && !dialogOpen()) {
+        const start = doc.querySelector('[data-open-start-screen]');
+        if (start) {
+          event.preventDefault();
+          start.click();
+          return;
+        }
+      }
       if (event.key === 'Escape') {
         if (cheat?.isOpen()) { showCheat(false); return; }
         if (messages?.isOpen()) { showMessages(false); return; }
@@ -994,6 +1003,7 @@
           [mod('1–5'), workspaceButtons().map(button => uiText(WORKSPACES[button.dataset.workspace]
             || button.textContent.trim())).join(' · ') || 'Workspaces'],
           [mod(','), 'App settings'],
+          [MAC ? '⌘⇧H' : 'Ctrl+Shift+H', 'Start screen'],
           ['?', 'Keyboard shortcuts'],
           ['Esc', 'Close panels and tips'],
         ]],

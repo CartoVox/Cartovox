@@ -127,3 +127,120 @@ def test_every_tip_is_said_in_the_readers_language():
     messages = json.loads((WEB / "locales" / "de.json").read_text(encoding="utf-8"))["messages"]
     for key in [*tips, "Tip", "New in {release}"]:
         assert key in messages, key
+
+
+# A start screen opened again over the running app, driven through
+# title-screen.js with just enough of a page to bind it.
+_RETURN_HARNESS = r"""
+const api = require('./web/title-screen.js');
+const listeners = {};
+const on = (bag, type, fn) => { (bag[type] = bag[type] || []).push(fn); };
+const element = (props = {}) => ({
+  hidden: false, dataset: {}, textContent: '', listeners: {},
+  classList: { set: new Set(), add(n) { this.set.add(n); }, remove(n) { this.set.delete(n); },
+    contains(n) { return this.set.has(n); } },
+  addEventListener(type, fn) { on(this.listeners, type, fn); },
+  removeAttribute() {}, focus() { doc.activeElement = this; }, blur() { doc.activeElement = doc.body; },
+  getClientRects: () => [1], closest() { return null; }, ...props,
+});
+const items = ['continue', 'new', 'library'].map(action => element({ dataset: { titleAction: action } }));
+items[0].hidden = true;
+items.forEach(item => { item.closest = selector => (selector === '.title-item' ? item : null); });
+const attributes = { 'data-title-screen': 'left' };
+const screen = element({
+  querySelectorAll: () => items,
+  querySelector: selector => (selector.includes('continue') ? items[0] : element()),
+  contains: node => items.includes(node),
+});
+const ids = { 'title-screen': screen, 'title-continue-when': element(), 'title-continue-world': element(),
+  'tab-archive': element({ dataset: { libraryState: 'ready' } }), 'main-content': element() };
+const doc = {
+  readyState: 'complete', body: element(),
+  documentElement: { getAttribute: name => attributes[name] ?? null,
+    setAttribute: (name, value) => { attributes[name] = value; } },
+  getElementById: id => ids[id] || null,
+  addEventListener: (type, fn) => on(listeners, type, fn),
+};
+doc.activeElement = doc.body;
+const calls = [];
+const win = {
+  setTimeout: fn => { fn(); return 1; }, clearTimeout() {}, addEventListener() {},
+  requestAnimationFrame: fn => fn(), requestIdleCallback: fn => fn(), performance: {},
+  MutationObserver: class { observe() {} disconnect() {} },
+};
+let tab = 'atlas';
+let open = process.argv[1] === 'open' ? 'w1' : null;
+const controller = api.create({
+  document: doc, window: win, localStorage: null, sessionStorage: null,
+  switchTab: name => { calls.push(['switchTab', name]); tab = name; },
+  activeTab: () => tab,
+  activeWorldId: () => open,
+  continueWorld: () => ({ id: 'w1', name: 'Skirfell', saved: 'Last saved today' }),
+  openWorld: async id => { calls.push(['openWorld', id]); tab = 'studio'; },
+  loadBackdrop: () => Promise.reject(new Error('no backdrop here')),
+  preferences: () => null,
+}).init();
+const before = attributes['data-title-screen'];
+// The rail's logo: any [data-open-start-screen] control.
+const logo = element();
+logo.closest = selector => (selector === '[data-open-start-screen]' ? logo : null);
+listeners.click.forEach(fn => fn({ target: logo, preventDefault() {} }));
+const shown = attributes['data-title-screen'];
+const continueShown = !items[0].hidden;
+const currentIsContinue = items[0].classList.contains('is-current');
+const settled = screen.classList.contains('is-settled');
+screen.listeners.click.forEach(fn => fn({ target: items[0], preventDefault() {} }));
+setTimeout(() => process.stdout.write(JSON.stringify({
+  before, shown, continueShown, currentIsContinue, settled, calls,
+  after: attributes['data-title-screen'], hasShow: typeof controller.show,
+})), 20);
+"""
+
+
+def _return_to_start(world_open):
+    result = subprocess.run([NODE, "-e", _RETURN_HARNESS, "open" if world_open else "closed"],
+                            cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="Node drives title-screen.js")
+def test_the_logo_brings_the_start_screen_back_and_continue_returns_to_the_workspace():
+    # Launched without it (turned off, or a reload): the way back still works.
+    seen = _return_to_start(world_open=True)
+    assert seen["before"] == "left" and seen["shown"] == "shown"
+    assert seen["hasShow"] == "function"
+    # Already settled (no second entrance), on Continue for the open world.
+    assert seen["settled"] and seen["continueShown"] and seen["currentIsContinue"]
+    # Continue goes back to the workspace beneath, without reopening the
+    # world (which would reset its map), and the screen leaves.
+    assert seen["calls"] == [["switchTab", "atlas"]]
+    assert seen["after"] == "left"
+    # Nothing open any more: Continue opens the world as at launch.
+    closed = _return_to_start(world_open=False)
+    assert closed["calls"] == [["openWorld", "w1"]]
+
+
+def test_every_way_back_to_the_start_screen_is_wired():
+    rail = re.search(r'<button[^>]*id="rail-start"[^>]*>', INDEX, re.S).group(0)
+    assert "data-open-start-screen" in rail
+    assert 'aria-label="Start screen"' in rail and 'title="Back to the start screen' in rail
+    # The logo is its own control above Search, in the header's first cell.
+    group = INDEX[INDEX.index('<div class="brand-group">'):INDEX.index('<nav class="workspace-nav"')]
+    assert group.index('id="rail-start"') < group.index('id="rail-search"')
+    actions = (WEB / "command-actions.js").read_text(encoding="utf-8")
+    assert re.search(r"id: 'act:start-screen'.*?querySelector\('\[data-open-start-screen\]'\)\?\.click\(\)",
+                     actions, re.S)
+    command = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    assert "event.code === 'KeyH'" in command and "'Start screen']" in command
+    from desktop import app_menu
+    view = dict(app_menu.MENU)["View"]
+    entry = next(item for item in view if item and item["action"] == "page:act:start-screen")
+    assert (entry["label"], entry["key"], entry["modifiers"]) == ("Start Screen", "h", "cmd+shift")
+    # No other menu item takes the same key.
+    keys = [(item["key"], item["modifiers"]) for _, items in app_menu.MENU for item in items if item and item["key"]]
+    assert keys.count(("h", "cmd+shift")) == 1
+    messages = json.loads((WEB / "locales" / "de.json").read_text(encoding="utf-8"))["messages"]
+    for key in ["Start screen", "Start Screen", "Back to the start screen · ⌘⇧H",
+                "Go to the start screen", "The title screen, with Continue back to this world"]:
+        assert key in messages, key

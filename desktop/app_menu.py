@@ -92,6 +92,7 @@ MENU = (
     )),
     ("View", (
         item("Command Palette…", "page:menu:palette", "k"),
+        item("Start Screen", "page:act:start-screen", "h", "cmd+shift"),
         SEPARATOR,
         item("Create", "page:menu:workspace:create", "1"),
         item("World", "page:menu:workspace:world", "2"),

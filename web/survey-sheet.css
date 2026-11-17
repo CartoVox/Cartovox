@@ -194,8 +194,10 @@ body {
   /* The mark carries its own disc and four star points that reach the edge of
      the square, so it is lit by a glow that follows its silhouette rather
      than clipped into a circle and ringed. */
+  .brand-group { flex-direction: column; align-items: stretch; gap: 0; }
+  .brand-start { padding-top: var(--space-1); }
   .brand-mark { transition: transform .25s ease, filter .25s ease; }
-  .brand:hover .brand-mark, .brand:focus-visible .brand-mark {
+  .brand-start:hover .brand-mark, .brand-start:focus-visible .brand-mark {
     transform: scale(1.06);
     filter: drop-shadow(0 0 7px rgba(214, 176, 96, .55));
   }

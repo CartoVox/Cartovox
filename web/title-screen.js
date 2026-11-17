@@ -6,7 +6,13 @@
    is title-backdrop.js, loaded once the menu can be used, so the menu never
    waits for it. Nothing here holds an author: a key or click skips the
    entrance, Esc and Library go straight to the Library, which is ready
-   underneath the whole time, and every other door leaves as it opens. */
+   underneath the whole time, and every other door leaves as it opens.
+
+   The rail's logo, the palette, the View menu and Cmd/Ctrl+Shift+H bring it
+   back over whatever is open ([data-open-start-screen]). Nothing beneath is
+   closed or stopped -- a build keeps running, a world stays open, as when
+   the author switches workspaces -- and Continue goes back to the world and
+   the workspace it was opened from. */
 (function attach(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -32,6 +38,11 @@
     /* Whether the author has used the menu yet; until then it may move to
        Continue when the Library's list says there is a world to resume. */
     let touched = false;
+    /* Where the start screen was opened from, once the app is running: the
+       workspace beneath it and the world open in it. Null at launch. */
+    let returnTo = null;
+    let leaving = 0;
+    let backdropLoading = false;
     let answered = null;
     const libraryRead = new Promise(resolve => { answered = resolve; });
 
@@ -72,7 +83,30 @@
       emit('leave');
       if (screen.contains(doc.activeElement)) doc.activeElement.blur();
       root.setAttribute('data-title-screen', 'leaving');
-      win.setTimeout(() => root.setAttribute('data-title-screen', 'left'), reduced() ? 0 : LEAVE_MS);
+      leaving = win.setTimeout(() => {
+        leaving = 0;
+        root.setAttribute('data-title-screen', 'left');
+      }, reduced() ? 0 : LEAVE_MS);
+    }
+
+    /* Back over the running app. Its menu is already settled (no second
+       entrance), Continue names the world open now, and What's new is not
+       offered again: that stays once per release (app-shell.js). */
+    function show() {
+      if (!screen || shown()) return;
+      win.clearTimeout(leaving);
+      leaving = 0;
+      returnTo = { tab: context.activeTab(), world: context.activeWorldId?.() || null };
+      if (summary !== undefined) summary = context.continueWorld();
+      touched = false;
+      screen.classList.add('is-settled');
+      root.setAttribute('data-title-screen', 'shown');
+      renderContinue();
+      if (!current || current.hidden) select(items()[0]);
+      else select(current);
+      watchNavigation();
+      emit('show', summary);
+      loadBackdrop();
     }
 
     function library() {
@@ -103,6 +137,13 @@
     async function resume() {
       if (summary === undefined) await libraryRead;
       if (!summary) { library(); return; }
+      // Opened from a world still open: back to it as it was left, in the
+      // workspace it was left in (from the Library, its map).
+      if (returnTo?.world && returnTo.world === summary.id && returnTo.world === context.activeWorldId?.()) {
+        context.switchTab(returnTo.tab === 'archive' ? 'studio' : returnTo.tab);
+        leave();
+        return;
+      }
       await context.openWorld(summary.id, doc.getElementById('title-continue-when'));
       // Opened: the World is showing. Refused: the notice says why, and the
       // menu is still here to choose again.
@@ -179,7 +220,8 @@
         const outcome = tab?.dataset.libraryState;
         if (!['ready', 'error'].includes(outcome)) return false;
         summary = outcome === 'ready' ? context.continueWorld() : null;
-        renderContinue();
+        // Read whether or not the menu is up: show() names it from here.
+        if (shown()) renderContinue();
         answered();
         return true;
       };
@@ -190,18 +232,24 @@
 
     /* Once the app has settled, any way out the menu did not take (the
        command palette, a link in a notice) leaves it too. Startup's own
-       destination, applied before that, opens beneath it. */
+       destination, applied before that, opens beneath it. Opened again
+       over the running app, it watches from the workspace beneath. */
+    let navigation = null;
     function watchNavigation() {
+      navigation?.disconnect();
       let settled = null;
       const observer = new win.MutationObserver(() => {
         if (!shown()) observer.disconnect();
         else if (context.activeTab() !== settled) leave();
       });
-      win.addEventListener('atlas:ready', () => {
+      navigation = observer;
+      const watch = () => {
         settled = context.activeTab();
         if (shown()) observer.observe(doc.getElementById('main-content') || doc.body,
           { subtree: true, attributes: true, attributeFilter: ['class'] });
-      }, { once: true });
+      };
+      if (returnTo) watch();
+      else win.addEventListener('atlas:ready', watch, { once: true });
     }
 
     function syncQuit() {
@@ -218,21 +266,33 @@
        and the page is idle: an author who goes straight there must not wait
        for a planet they never saw. Not at all for one who has already left. */
     function loadBackdrop() {
+      // Attached once; opened again, it hears 'show' and starts again.
+      if (backdropLoading) return;
       const later = win.requestIdleCallback || (callback => win.setTimeout(callback, 200));
       const frame = callback => win.requestAnimationFrame(() => win.requestAnimationFrame(callback));
       libraryRead.then(() => frame(() => later(() => {
-        if (!shown()) return;
+        if (!shown() || backdropLoading) return;
+        backdropLoading = true;
         context.loadBackdrop()
-          .then(() => { if (shown()) win.CartoVoxTitleBackdrop?.attach(controller); })
-          .catch(() => { /* the still backdrop is already a whole title screen */ });
+          .then(() => { if (shown()) win.CartoVoxTitleBackdrop?.attach(controller); else backdropLoading = false; })
+          .catch(() => { backdropLoading = false; /* the still backdrop is already a whole title screen */ });
       }, { timeout: 1500 })));
     }
 
     function init() {
-      if (!screen || !shown()) return controller;
-      renderContinue();
+      if (!screen) return controller;
+      // The way back is there however the app opened: with the title
+      // screen, or straight to the Library (turned off, or a reload).
+      doc.addEventListener('click', event => {
+        if (!event.target.closest?.('[data-open-start-screen]')) return;
+        event.preventDefault();
+        show();
+      });
       watchLibrary();
-      watchNavigation();
+      if (shown()) {
+        renderContinue();
+        watchNavigation();
+      }
       syncQuit();
       win.addEventListener('pywebviewready', syncQuit);
       screen.addEventListener('pointerdown', settle);
@@ -262,9 +322,10 @@
       doc.getElementById('title-screen-start')?.addEventListener('change', event => {
         context.preferences()?.set?.({ workspace: { titleScreen: event.target.checked } });
       });
-      select(items()[0]);
+      if (shown()) select(items()[0]);
       const ready = () => {
         syncStartOption();
+        if (!shown()) return;
         win.performance?.mark?.('cartovox.title.interactive');
         loadBackdrop();
       };
@@ -274,7 +335,7 @@
     }
 
     const controller = Object.freeze({
-      init, leave, library, select, isShown: shown,
+      init, leave, library, select, show, isShown: shown,
       move: step => { settle(); move(step); },
       activate: () => { settle(); current?.click(); },
       world: () => summary,
