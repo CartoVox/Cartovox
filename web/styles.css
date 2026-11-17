@@ -13199,14 +13199,19 @@ body.flat-world-open .finder-map { display: none; }
   right: var(--space-3);
   top: 62px;
   width: min(300px, calc(100% - 2 * var(--space-3)));
-  max-height: calc(100% - 80px);
+  /* Clear of the dock and the zoom bar, which it ran under once Day & night
+     and Sculpt were open. */
+  max-height: calc(100% - 62px - var(--world-readout-clearance, var(--world-bar-clearance, 112px)));
   overflow: auto;
   display: grid;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--dock-surface);
-  border: 1px solid var(--dock-line);
-  color: var(--dock-ink);
+  /* The page's surface and inks, as its buttons, folds and notes already
+     use: on the dock's always-dark surface the light theme drew them grey
+     on grey. */
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  color: var(--ink);
   box-shadow: var(--shadow-3);
 }
 #tab-studio #flat-world-card .panel-head {
@@ -13214,7 +13219,7 @@ body.flat-world-open .finder-map { display: none; }
   padding: 0; border: 0;
 }
 #tab-studio #flat-world-card .panel-head h2 { margin: 0; font-size: var(--text-base); }
-.flat-world-badge { font-size: var(--text-xs); color: var(--dock-ink-3); }
+.flat-world-badge { font-size: var(--text-xs); color: var(--ink-3); }
 .flat-world-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
