@@ -122,6 +122,9 @@ since Delta V16.
 
 ## Speed and memory
 
+- Create's route chooser loads when Create opens, so the Library has less
+  code to load at startup. Help keeps its task catalogue, and Library start
+  cards carry their choice through while Create opens.
 - Checks reuse festival dates for scenes at the same place and day, read
   each Chronicle branch once for its place changes, and compare similar
   names only with names that share their opening sound.

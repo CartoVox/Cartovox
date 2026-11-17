@@ -30,7 +30,7 @@
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
       const EventClass = context.Event;
-      const route = workflow.initialRouteState?.() || {
+      const route = context.route || workflow.initialRouteState?.() || {
         stage: 'path', path: null, purpose: null, catalog: null,
         resolved: null, surfaceMode: 'loading',
       };
@@ -175,37 +175,45 @@
         const version = ++loadVersion;
         setCreateRouteSurface('loading');
         let abandoned = false;
-        loadTimer = defer(() => {
-          if (version !== loadVersion) return;
-          abandoned = true;
+        const current = () => !abandoned && version === loadVersion;
+        const manual = () => {
+          if (!current()) return;
           elements.start.classList.add('hidden');
           setCreateRouteSurface('manual');
-        }, ROUTE_TIMEOUT_MS);
-        try {
-          const response = await fetch('/api/workflows');
-          route.catalog = await response.json();
-          context.renderCapabilityTour?.();
-        } catch (_error) {
-          cancelTimer(loadTimer);
-          loadTimer = null;
-          if (abandoned || version !== loadVersion) return;
-          elements.start.classList.add('hidden');
-          setCreateRouteSurface('manual');
-          return;
-        }
-        cancelTimer(loadTimer);
-        loadTimer = null;
-        if (abandoned || version !== loadVersion) return;
-        const saved = readSavedRoute();
-        const restoration = workflow.restoreRoute(saved);
-        Object.assign(route, restoration.state);
-        if (restoration.action === 'skip') {
-          renderSkippedRoute();
-        } else if (restoration.action === 'resolve') {
-          await applyCreateRoute({ silent: true });
-        } else {
-          renderCreateRoute();
-        }
+        };
+        // Workspace loading must settle even if the catalogue or saved
+        // route request never answers. Late replies cannot replace a choice.
+        let timer;
+        const timeout = new Promise(resolve => {
+          timer = defer(() => {
+            manual();
+            abandoned = true;
+            resolve();
+          }, ROUTE_TIMEOUT_MS);
+          loadTimer = timer;
+        });
+        const restore = async () => {
+          try {
+            const catalog = route.catalog || await (await fetch('/api/workflows')).json();
+            if (!current()) return;
+            route.catalog = catalog;
+            context.renderCapabilityTour?.();
+            const restoration = workflow.restoreRoute(readSavedRoute());
+            Object.assign(route, restoration.state);
+            if (restoration.action === 'skip') {
+              renderSkippedRoute();
+            } else if (restoration.action === 'resolve') {
+              await applyCreateRoute({ silent: true, isCurrent: current });
+            } else {
+              renderCreateRoute();
+            }
+          } catch (_error) {
+            manual();
+          }
+        };
+        await Promise.race([restore(), timeout]);
+        cancelTimer(timer);
+        if (loadTimer === timer) loadTimer = null;
       }
 
       function renderCreateRoute() {
@@ -250,6 +258,7 @@
         } catch (_error) {
           resolved = null;
         }
+        if (options.isCurrent && !options.isCurrent()) return null;
         if (!resolved) {
           if (options.silent) {
             elements.start?.classList.add('hidden');
@@ -285,6 +294,7 @@
           await context.loadSettingsSchema?.({ values: resolved.overrides });
         }
 
+        if (options.isCurrent && !options.isCurrent()) return null;
         elements.start?.classList.add('hidden');
         elements.route?.classList.remove('hidden');
         setCreateRouteSurface('resolved', resolved);

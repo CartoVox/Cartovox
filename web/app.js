@@ -534,7 +534,25 @@ const tracingDraftsDomain = workspaceAssets.defer('create', () => appActions.com
 workspaceAssets.register('create', () => { importViewerDomain.setDraftStore(tracingDraftsDomain); });
 tracingDraftsDomain.init();
 
-const createRoutingDomain = appActions.composeCreateRoutingDomain();
+// The brief reads this state before Create is opened. Keep its identity
+// when the route controller arrives so checklist and Help readers agree.
+const createRoute = window.AtlasCreateWorkflow.initialRouteState();
+const SKIPPED = window.AtlasCreateWorkflow.SKIPPED;
+const createRoutingDomain = workspaceAssets.defer('create', () => appActions.composeCreateRoutingDomain(), {
+  route: createRoute,
+  skipped: SKIPPED,
+  clearDomesticationIntent: () => {
+    const control = document.getElementById('brief-domestication-hearths');
+    if (!control?.checked) return;
+    control.checked = false;
+    if (state.activeBrief) appActions.collectBrief();
+    appActions.updateOverrideCount();
+  },
+});
+workspaceAssets.register('create', async () => {
+  appActions.setupCreateRoute();
+  await appActions.loadCreateRoute();
+});
 
 /* The run details belong to the sheet. A route that resolves before the
    sheet has loaded asks for them; the sheet fetches them once it is set up. */
@@ -840,9 +858,6 @@ appActions.installAdvancedSettingsActions();
 // bypassing it, so every value it sets is visible where it always lived and
 // can still be changed.
 // ---------------------------------------------------------------------------
-
-const SKIPPED = createRoutingDomain.skipped;
-const createRoute = createRoutingDomain.route;
 
 // A small task tour, not a second manual. Each step sends the author to the
 // existing control and leaves focus there; the card only supplies the missing

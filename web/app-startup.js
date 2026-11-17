@@ -290,9 +290,9 @@
 
     function installCreateBoot() {
       document.addEventListener('DOMContentLoaded', () => {
-        actions.setupCreateRoute();
+        actions.installCreateChoices();
         actions.setupCapabilityTour();
-        actions.loadCreateRoute();
+        actions.loadCreateCatalogue();
         actions.setupGenerationDock();
         actions.setupMapResolutionBadge();
       });

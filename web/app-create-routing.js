@@ -6,6 +6,8 @@
   if (root) root.AtlasAppCreateRouting = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+
     function create(environment) {
       const { actions, services, state } = environment;
 
@@ -13,6 +15,7 @@
         return window.AtlasCreateRouting.create({
           document,
           state,
+          route: services.createRoute,
           storage: localStorage,
           workflow: window.AtlasCreateWorkflow,
           fetch: (...args) => window.fetch(...args),
@@ -74,8 +77,9 @@
         return services.createRoutingDomain.applyCreateRoute(options);
       }
 
-      function answerCreateRoute(path, purpose, options = {}) {
+      async function answerCreateRoute(path, purpose, options = {}) {
         if (!path) return null;
+        await services.createRoutingDomain.ensure();
         services.createRoute.path = String(path);
         services.createRoute.purpose = purpose == null ? null : String(purpose);
         services.createRoute.stage = 'path';
@@ -119,11 +123,29 @@
       }
 
       function setupCreateRoute() {
-        const ready = services.createRoutingDomain.setupCreateRoute();
+        return services.createRoutingDomain.setupCreateRoute();
+      }
+
+      function installCreateChoices() {
+        // Start cards dispatch before the workspace's scripts have arrived.
         document.addEventListener('atlas:create-choice', event => {
-          window.setTimeout(() => carryCreateChoice(event.detail?.choice), 0);
+          const choice = event.detail?.choice;
+          services.createRoutingDomain.ensure().then(() => carryCreateChoice(choice))
+            .catch(error => actions.announceInteraction('failed',
+              t('Workspace could not open'), error.message, t('Open it again to retry.')));
         });
-        return ready;
+      }
+
+      async function loadCreateCatalogue() {
+        // Help uses the task catalogue even when Create has never opened.
+        // Reading that data does not need Create's controller or controls.
+        try {
+          const response = await window.fetch('/api/workflows');
+          services.createRoute.catalog = await response.json();
+          actions.renderCapabilityTour?.();
+        } catch (_error) {
+          // Opening Create retries the catalogue through its loading state.
+        }
       }
 
       return {
@@ -144,6 +166,8 @@
         skipCreateRoute,
         carryCreateChoice,
         setupCreateRoute,
+        installCreateChoices,
+        loadCreateCatalogue,
       };
     }
     return { create };
