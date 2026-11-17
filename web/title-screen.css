@@ -82,15 +82,30 @@
   transform: translate3d(calc(var(--title-px, 0) * -10px), calc(var(--title-py, 0) * -8px), 0);
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
 }
-/* The world's own map, wider than the window, drifting slowly across it. */
+/* One sky behind every world (tools/build_title_art.py --backdrop): never a
+   world's own map, so the screen looks the same whatever was opened last and
+   only the planet changes. A blurred copy a few hundred bytes long paints
+   first; the full picture comes after first paint (title-screen.js adds
+   has-art once it has loaded), so it never holds the menu up. Wider than
+   the window, it drifts slowly across it. */
 .title-map {
   position: absolute;
   inset: 0 -18%;
-  background-image: var(--title-world, none), url("title/starter-world.webp");
+  background-image: url("title/backdrop-placeholder.webp");
   background-size: cover;
   background-position: center;
-  opacity: .34;
+  opacity: .9;
   animation: title-drift 90s ease-in-out infinite alternate, title-fade 1200ms ease-out both;
+}
+#title-screen.has-art .title-map {
+  background-image: url("title/backdrop.webp"), url("title/backdrop-placeholder.webp");
+}
+/* On paper the night sky turns into an engraved star chart: the same
+   picture inverted, its colours kept, laid on the page. */
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .title-map {
+  filter: invert(1) hue-rotate(180deg) saturate(.7);
+  mix-blend-mode: multiply;
+  opacity: .55;
 }
 .title-planet {
   position: absolute;
@@ -167,6 +182,80 @@
 }
 #title-screen.has-globe #title-globe-canvas { opacity: 1; }
 #title-screen.has-globe .title-planet-still { opacity: 0; }
+
+/* --- a world that is not a globe ----------------------------------------- */
+/* Only the planet changes with the last world (title-screen.js sets
+   data-title-shape). A disc world is a disc: its own map on a tilted disc
+   with a rim, turning slowly. A region world, or an experimental flat
+   world, is its sheet on a tilted plate. Neither is wrapped round a ball:
+   they are small and flat, and a sphere stretched them. Drawn with CSS, so
+   no WebGL, safe graphics and Reduced motion (still) all show the same. */
+.title-sheet {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  perspective: 1600px;
+}
+#title-screen:is([data-title-shape="disc"], [data-title-shape="plate"]) .title-sheet { display: grid; }
+#title-screen:is([data-title-shape="disc"], [data-title-shape="plate"]) :is(.title-planet-still, #title-globe-canvas) { display: none; }
+#title-screen[data-title-shape="plate"] .title-planet::before { display: none; }
+.title-sheet-body {
+  position: relative;
+  width: min(92%, calc(92% * var(--title-sheet-aspect, 1)));
+  aspect-ratio: var(--title-sheet-aspect, 1);
+  transform-style: preserve-3d;
+  transform: rotateX(54deg) rotateZ(-16deg);
+  animation: title-sway 48s ease-in-out infinite alternate;
+}
+/* The rim: the same outline a little below the face, in the night's dark. */
+.title-sheet-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--map-scrim) 70%, var(--accent)), var(--map-scrim));
+  transform: translateZ(calc(-1 * var(--space-3)));
+  box-shadow: 0 0 calc(2 * var(--space-5)) color-mix(in srgb, var(--map-scrim) 80%, transparent);
+}
+.title-sheet-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background-image: var(--title-sheet, none);
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+/* Lit from the upper left, as the planet is. */
+.title-sheet-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ink) 16%, transparent),
+    transparent 45%, color-mix(in srgb, var(--map-scrim) 45%, transparent));
+}
+/* The disc: round, its map framed a little past the rim (world/disc_worlds.py
+   FRAME_PAST_RIM), so the rim is the map's own edge. It turns; it does not
+   sway. */
+#title-screen[data-title-shape="disc"] .title-sheet-body {
+  --title-sheet-aspect: 1;
+  border-radius: 50%;
+  transform: rotateX(58deg);
+  animation: none;
+}
+#title-screen[data-title-shape="disc"] .title-sheet-face {
+  background-size: 106%;
+  animation: title-disc-turn 240s linear infinite;
+}
+#title-screen[data-title-shape="disc"] .title-sheet-face::after {
+  background: radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--ink) 16%, transparent), transparent 55%,
+    color-mix(in srgb, var(--map-scrim) 40%, transparent));
+}
+#title-screen[data-title-shape="disc"] .title-sheet-body::before {
+  box-shadow: 0 0 calc(2 * var(--space-5)) color-mix(in srgb, var(--accent) 30%, transparent);
+}
 /* The menu side sits on the theme's own paper; the planet side shows the
    world. Text never sits on the map itself. */
 .title-veil {
@@ -485,6 +574,8 @@
 @keyframes title-glow { from { opacity: 0; scale: .9; } }
 @keyframes title-twinkle { from { opacity: .2; } }
 @keyframes title-tip-in { from { opacity: 0; translate: 0 var(--space-1); } }
+@keyframes title-sway { to { transform: rotateX(50deg) rotateZ(-4deg); } }
+@keyframes title-disc-turn { to { rotate: 360deg; } }
 /* A key or click during the entrance finishes it at once. */
 #title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close, .title-stars) { animation: none; }
 #title-screen.is-settled .title-planet::before { animation: none; }
@@ -496,6 +587,7 @@
 :root[data-motion="reduced"] #title-screen .title-stars::after { animation: none; }
 :root[data-motion="reduced"] #title-screen .title-stars { transition: none; }
 :root[data-motion="reduced"] #title-screen .title-planet-still::before { animation: none; }
+:root[data-motion="reduced"] #title-screen :is(.title-sheet-body, .title-sheet-face) { animation: none; }
 :root[data-motion="reduced"] #title-screen :is(.title-pan, .title-planet) { transition: none; }
 
 /* --- smaller windows ---------------------------------------------------- */

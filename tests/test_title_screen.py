@@ -54,7 +54,7 @@ def test_the_head_decides_the_title_screen_before_first_paint():
     assert shown["attributes"] == {"data-title-screen": "shown"}
     # The last world's map starts loading under the menu straight away.
     assert shown["style"]["--title-world"] == \
-        'url("/api/worlds/skirfell-1f12a1b1/file/01_relief.png?caption=0")'
+        'url("/api/worlds/skirfell-1f12a1b1/file/01_relief.png?globe=1")'
     # A first launch has no world: the starter world stands in (title-screen.css).
     assert _decide()["style"]["--title-world"] == "none"
     # Off in Settings, already shown in this window, or a return from Scenes:
@@ -147,7 +147,10 @@ const items = ['continue', 'new', 'library'].map(action => element({ dataset: { 
 items[0].hidden = true;
 items.forEach(item => { item.closest = selector => (selector === '.title-item' ? item : null); });
 const attributes = { 'data-title-screen': 'left' };
+const styles = {};
+const style = { setProperty: (name, value) => { styles[name] = value; } };
 const screen = element({
+  style,
   querySelectorAll: () => items,
   querySelector: selector => (selector.includes('continue') ? items[0] : element()),
   contains: node => items.includes(node),
@@ -156,7 +159,7 @@ const ids = { 'title-screen': screen, 'title-continue-when': element(), 'title-c
   'tab-archive': element({ dataset: { libraryState: 'ready' } }), 'main-content': element() };
 const doc = {
   readyState: 'complete', body: element(),
-  documentElement: { getAttribute: name => attributes[name] ?? null,
+  documentElement: { style, getAttribute: name => attributes[name] ?? null,
     setAttribute: (name, value) => { attributes[name] = value; } },
   getElementById: id => ids[id] || null,
   addEventListener: (type, fn) => on(listeners, type, fn),
@@ -170,12 +173,13 @@ const win = {
 };
 let tab = 'atlas';
 let open = process.argv[1] === 'open' ? 'w1' : null;
+const world = { id: 'w1', name: 'Skirfell', saved: 'Last saved today', ...JSON.parse(process.argv[2] || '{}') };
 const controller = api.create({
   document: doc, window: win, localStorage: null, sessionStorage: null,
   switchTab: name => { calls.push(['switchTab', name]); tab = name; },
   activeTab: () => tab,
   activeWorldId: () => open,
-  continueWorld: () => ({ id: 'w1', name: 'Skirfell', saved: 'Last saved today' }),
+  continueWorld: () => world,
   openWorld: async id => { calls.push(['openWorld', id]); tab = 'studio'; },
   loadBackdrop: () => Promise.reject(new Error('no backdrop here')),
   preferences: () => null,
@@ -189,16 +193,18 @@ const shown = attributes['data-title-screen'];
 const continueShown = !items[0].hidden;
 const currentIsContinue = items[0].classList.contains('is-current');
 const settled = screen.classList.contains('is-settled');
+const shape = screen.dataset.titleShape;
 screen.listeners.click.forEach(fn => fn({ target: items[0], preventDefault() {} }));
 setTimeout(() => process.stdout.write(JSON.stringify({
-  before, shown, continueShown, currentIsContinue, settled, calls,
+  before, shown, continueShown, currentIsContinue, settled, calls, shape, styles,
   after: attributes['data-title-screen'], hasShow: typeof controller.show,
 })), 20);
 """
 
 
-def _return_to_start(world_open):
-    result = subprocess.run([NODE, "-e", _RETURN_HARNESS, "open" if world_open else "closed"],
+def _return_to_start(world_open, world=None):
+    result = subprocess.run([NODE, "-e", _RETURN_HARNESS, "open" if world_open else "closed",
+                             json.dumps(world or {})],
                             cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
@@ -244,3 +250,35 @@ def test_every_way_back_to_the_start_screen_is_wired():
     for key in ["Start screen", "Start Screen", "Back to the start screen · ⌘⇧H",
                 "Go to the start screen", "The title screen, with Continue back to this world"]:
         assert key in messages, key
+
+
+@pytest.mark.skipif(not NODE, reason="Node drives title-screen.js")
+def test_only_the_planet_follows_the_world_and_never_wraps_a_flat_sheet():
+    base = "/api/worlds/w1/file/"
+    globe = _return_to_start(True, {"shape": "globe", "map": base + "01_relief.png?globe=1"})
+    assert globe["shape"] == "globe"
+    assert globe["styles"]["--title-world"] == f'url("{base}01_relief.png?globe=1")'
+    disc = _return_to_start(True, {"shape": "disc", "sheet": "/api/worlds/w1/region-world/picture"})
+    assert disc["shape"] == "disc"
+    assert disc["styles"]["--title-sheet"] == 'url("/api/worlds/w1/region-world/picture")'
+    assert "--title-world" not in disc["styles"]
+    for shape in ("region", "flat"):
+        plate = _return_to_start(True, {"shape": shape, "sheet": base + "maps/relief.png"})
+        assert plate["shape"] == "plate"
+    # No world to resume: the example world's globe.
+    nothing = _return_to_start(True, {"shape": "region", "sheet": ""})
+    assert nothing["shape"] == "globe" and nothing["styles"]["--title-world"] == "none"
+
+
+def test_the_sky_is_one_picture_loaded_after_first_paint():
+    css = (WEB / "title-screen.css").read_text(encoding="utf-8")
+    # Never a world's own map behind the menu.
+    background = css[css.index(".title-map {"):css.index("}", css.index(".title-map {"))]
+    assert "--title-world" not in background and "title/backdrop-placeholder.webp" in background
+    assert '#title-screen.has-art .title-map {\n  background-image: url("title/backdrop.webp")' in css
+    assert (WEB / "title" / "backdrop.webp").stat().st_size < 200_000
+    assert (WEB / "title" / "backdrop-placeholder.webp").stat().st_size < 2_000
+    library = (WEB / "library.js").read_text(encoding="utf-8")
+    summary = library[library.index("function continueSummary()"):library.index("function libraryActions()")]
+    assert "region.disc ? 'disc' : 'region'" in summary and "(flat ? 'flat' : 'globe')" in summary
+    assert "01_relief.png?globe=1" in summary and "maps/relief.png" in summary

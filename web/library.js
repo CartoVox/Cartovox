@@ -549,20 +549,28 @@
     }
 
     /* Continue as the title screen says it: the same world, its name, its
-       last-saved line and its map. Null when there is nothing to resume. */
+       last-saved line, its shape and its picture. Null when there is
+       nothing to resume. A globe's map is the planet's own texture (the
+       World map's globe asks for the same, frame removed and seams
+       closed); a disc, a region or a flat world is its own sheet, never
+       wrapped round a ball. */
     function continueSummary() {
       const world = continueWorld(state.savedWorlds);
       if (!world) return null;
       const saved = when(lastActivity(world));
-      const sheet = file => `/api/worlds/${encodeURIComponent(world.id)}/file/${file}?caption=0`;
-      // A region world's title screen shows its region, never its planet.
+      const file = name => `/api/worlds/${encodeURIComponent(world.id)}/file/${name}`;
       const region = world.region_world;
+      const flat = world.flat_world;
+      const shape = region ? (region.disc ? 'disc' : 'region') : (flat ? 'flat' : 'globe');
       return {
         id: world.id,
         name: world.name || world.id,
         saved: saved ? t('Last saved {when}', { when: saved }) : statusLabelFor(world),
-        map: region ? region.picture || '' : sheet('01_relief.png'),
-        fallback: region ? '' : sheet('02_biomes.png'),
+        shape,
+        map: shape === 'globe' ? file('01_relief.png?globe=1') : '',
+        fallback: shape === 'globe' ? file('02_biomes.png?globe=1') : '',
+        sheet: region ? region.picture || '' : (flat ? file('maps/relief.png') : ''),
+        sheetFallback: flat ? file('01_relief.png') : '',
         region: Boolean(region),
       };
     }

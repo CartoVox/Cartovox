@@ -23,6 +23,8 @@
   /* Once per launch: a reload in the same window does not show it again. */
   const SEEN_KEY = 'cartovox.titleScreenSeen';
   const LEAVE_MS = 240;
+  /* The sky behind every world (tools/build_title_art.py --backdrop). */
+  const ART = 'title/backdrop.webp';
 
   function create(context) {
     const doc = context.document;
@@ -106,12 +108,60 @@
       else select(current);
       watchNavigation();
       emit('show', summary);
+      loadArt();
       loadBackdrop();
     }
 
     function library() {
       context.switchTab('archive');
       leave();
+    }
+
+    /* Only the planet follows the last world. A globe wears its own map
+       (the still planet here, the turning one in title-backdrop.js); a
+       disc, region or flat world shows its own sheet tilted, never wrapped
+       round a ball (title-screen.css); no world, or a sheet that will not
+       load, is the example world's globe. */
+    let sheetShown = '';
+    function paintWorld(world) {
+      const sheet = world && world.shape !== 'globe' ? world.sheet : '';
+      sheetShown = sheet || '';
+      if (!sheet) {
+        screen.dataset.titleShape = 'globe';
+        root.style.setProperty('--title-world', world?.map ? `url("${world.map}")` : 'none');
+        return;
+      }
+      screen.dataset.titleShape = world.shape === 'disc' ? 'disc' : 'plate';
+      screen.style.setProperty('--title-sheet', `url("${sheet}")`);
+      if (!win.Image) return;
+      // Measured, so a plate keeps the sheet's own proportions.
+      const image = new win.Image();
+      image.onload = () => {
+        if (sheetShown !== sheet) return;
+        screen.style.setProperty('--title-sheet-aspect', String(image.naturalWidth / image.naturalHeight || 1));
+      };
+      image.onerror = () => {
+        if (sheetShown !== sheet) return;
+        if (world.sheetFallback && image.getAttribute('src') !== world.sheetFallback) {
+          screen.style.setProperty('--title-sheet', `url("${world.sheetFallback}")`);
+          image.src = world.sheetFallback;
+          return;
+        }
+        // Unreadable: the example world's globe.
+        paintWorld(null);
+        emit('world', null);
+      };
+      image.src = sheet;
+    }
+
+    /* The full sky after first paint; its blurred copy stands in till then. */
+    let art = null;
+    function loadArt() {
+      if (art || !win.Image) return;
+      art = new win.Image();
+      art.onload = () => screen.classList.add('has-art');
+      art.decoding = 'async';
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => { art.src = ART; }));
     }
 
     function renderContinue() {
@@ -122,6 +172,7 @@
         item.hidden = !context.localStorage?.getItem('fantasymap.activeWorldId');
         return;
       }
+      paintWorld(summary);
       item.hidden = !summary;
       if (summary) {
         doc.getElementById('title-continue-world').textContent = summary.name;
@@ -327,6 +378,7 @@
         syncStartOption();
         if (!shown()) return;
         win.performance?.mark?.('cartovox.title.interactive');
+        loadArt();
         loadBackdrop();
       };
       if (doc.readyState === 'complete') ready();

@@ -205,7 +205,7 @@
             || new URLSearchParams(location.search).get('scene_world')) return;
         var world = window.localStorage.getItem('fantasymap.activeWorldId');
         root.style.setProperty('--title-world', world
-          ? 'url("/api/worlds/' + encodeURIComponent(world) + '/file/01_relief.png?caption=0")' : 'none');
+          ? 'url("/api/worlds/' + encodeURIComponent(world) + '/file/01_relief.png?globe=1")' : 'none');
         root.setAttribute('data-title-screen', 'shown');
       } catch (_error) { /* no storage: no title screen, the Library as before */ }
     }());
@@ -455,6 +455,8 @@
       <div class="title-planet" id="title-planet">
         <div class="title-planet-still"></div>
         <canvas id="title-globe-canvas"></canvas>
+        <!-- A disc, region or flat world's own sheet, tilted (title-screen.css). -->
+        <div class="title-sheet"><div class="title-sheet-body"><div class="title-sheet-face"></div></div></div>
       </div>
       <div class="title-veil"></div>
     </div>

@@ -76,19 +76,29 @@
     let disposing = 0;
     let audio = null;
 
-    /* --- the world behind the menu --------------------------------------- */
-    /* A region world's picture is its region, not a planet to wrap round
-       the globe: the globe keeps the starter world. */
+    /* --- the planet: the last world ---------------------------------------- */
+    /* Only a globe world is wrapped round the planet, in its own texture;
+       with no world the example world turns there. A disc, region or flat
+       world is its sheet, tilted (title-screen.js paints it), and the
+       planet is not made at all. */
+    const globeShown = () => screen.dataset.titleShape !== 'disc' && screen.dataset.titleShape !== 'plate';
     function texture(world) {
-      return world && !world.region ? [world.map, world.fallback] : [];
+      return world && world.shape === 'globe' ? [world.map, world.fallback] : [];
+    }
+
+    function dispose() {
+      globe?.dispose();
+      globe = null;
+      screen.classList.remove('has-globe');
+      const postcard = doc.getElementById?.('title-postcard');
+      if (postcard) postcard.hidden = true;
     }
 
     function showWorld(world) {
       if (world === undefined) return;
-      // The flat map is the relief alone; the starter world lies under it
-      // (title-screen.css) for a world without one.
-      html.style.setProperty('--title-world', world?.map ? `url("${world.map}")` : 'none');
-      if (globe) wrap(texture(world));
+      if (!globeShown()) dispose();
+      else if (globe) wrap(texture(world));
+      else planet().catch(() => {});
     }
 
     /* The first of the world's sheets that loads, or the starter world. */
@@ -103,7 +113,7 @@
 
     function wrap(urls) {
       firstImage(urls).then(image => {
-        if (!globe || !title.isShown()) return;
+        if (!globe || !title.isShown() || !globeShown()) return;
         globe.updateTexture(image.getAttribute('src'), image);
         screen.classList.add('has-globe');
         const postcard = doc.getElementById?.('title-postcard');
@@ -112,12 +122,12 @@
     }
 
     async function planet() {
-      if (reduced() || typeof win.WebGL2RenderingContext !== 'function') return;
+      if (reduced() || !globeShown() || typeof win.WebGL2RenderingContext !== 'function') return;
       await title.ensurePlanet();
       // globe.js declares the class at the top of a classic script: a global
       // binding, not a property of window.
       const Globe = typeof PlanetGlobe === 'function' ? PlanetGlobe : null;
-      if (!title.isShown() || !Globe || globe) return;
+      if (!title.isShown() || !globeShown() || !Globe || globe) return;
       try {
         globe = new Globe('title-globe-canvas', 'title-planet', {
           ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null,
@@ -296,19 +306,12 @@
 
     /* --- the menu's own events -------------------------------------------- */
     title.on((type, detail) => {
-      if (type === 'world') {
-        showWorld(detail);
-        if (!globe) planet().catch(() => {});
-      } else if (type === 'move' || type === 'activate') sound(type);
+      if (type === 'world') showWorld(detail); else if (type === 'move' || type === 'activate') sound(type);
       else if (type === 'leave') {
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
         win.clearTimeout(disposing);
-        disposing = win.setTimeout(() => {
-          globe?.dispose();
-          globe = null;
-          screen.classList.remove('has-globe');
-        }, 400);
+        disposing = win.setTimeout(dispose, 400);
       } else if (type === 'show') {
         // Opened again over the running app (the rail's logo): the tips
         // turn again; the planet came back with the 'world' just before.
@@ -317,7 +320,6 @@
       }
     });
     showWorld(title.world());
-    if (title.world() !== undefined) planet().catch(() => {});
   }
 
   return { attach, releaseLines, TIPS, TIPS_KEY };

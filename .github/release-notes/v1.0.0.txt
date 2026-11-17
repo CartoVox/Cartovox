@@ -80,6 +80,14 @@ since Delta V16.
   window is hidden. Reduced motion keeps the whole screen still, and a
   computer that cannot draw the planet, or one started with
   --safe-graphics, shows a still planet with the same rim and night side.
+- Behind the title screen is now always the same night sky, a band of stars
+  and coloured nebula (an engraved star chart on the light themes), instead
+  of the last world's map. Only the planet changes with the world you
+  opened last: a globe world wears its own map at full detail, a disc world
+  shows as a tilted disc turning slowly, and a region or flat world shows
+  its own map on a tilted plate, where they used to be stretched round a
+  ball or replaced by the example world. With no world yet, the example
+  world turns there.
 
 ## Create
 
