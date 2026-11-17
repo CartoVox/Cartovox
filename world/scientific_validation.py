@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from contextlib import nullcontext
+from contextvars import ContextVar
 import hashlib
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -20,6 +22,7 @@ from .field_schema import (
 
 
 VALIDATION_SCHEMA_VERSION = 2
+_PUBLISHING_CHECKS = ContextVar('publishing_field_checks', default=False)
 SIMULATION_STATE_FILES = (
     "world_data.npz", "world_config.json", "hydrology_graph.json",
     "tectonic_provenance.json", "orbital_provenance.json",
@@ -694,7 +697,7 @@ class _ArchiveReads(Mapping):
         return value
 
 
-def validate_saved_archive(path: Path | str) -> dict[str, Any]:
+def validate_saved_archive(path: Path | str, *, cache_results: bool = False) -> dict[str, Any]:
     """Report corrupt/unreadable archives as failures, without loading pickle."""
     try:
         archive = np.load(path, allow_pickle=False)
@@ -704,7 +707,8 @@ def validate_saved_archive(path: Path | str) -> dict[str, Any]:
         memo = ResultMemo(Path(path).parent, 'archive-field-checks')
         with archive:
             result = validate_archive_fields(_ArchiveReads(archive), _memo=memo)
-        memo.save()
+        if cache_results:
+            memo.save()
         return result
     except (OSError, ValueError, EOFError, BadZipFile) as error:
         return _archive_report([InvariantResult(
@@ -1455,11 +1459,29 @@ def _json_check(path: Path, checker) -> InvariantResult:
 SHARED_CHECK_DOCUMENTS = ("world_summary.json", "hydrology_graph.json")
 
 
+def publication_checks(world_dir: Path | str) -> dict[str, Any]:
+    """Validate during publication, which may refresh disposable field results.
+
+    Ordinary inspection remains read-only, even if no cache exists. Keep the
+    public validator as the shared boundary for diagnostics and failure hooks.
+    Context-local permission cannot leak into concurrent inspection requests.
+    """
+    token = _PUBLISHING_CHECKS.set(True)
+    try:
+        return validate_saved_world(world_dir)
+    finally:
+        _PUBLISHING_CHECKS.reset(token)
+
+
 def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     """Validate a saved world directory: archive, moisture, hydrology, routes."""
 
     from .manifest import shared_reads
-    with shared_reads(SHARED_CHECK_DOCUMENTS, frozen=True):
+    from .publication_cache import read_only_results
+    # Economic validation may regenerate market decisions too. Its nested
+    # cache readers must respect the same read-only inspection boundary.
+    writes = nullcontext() if _PUBLISHING_CHECKS.get() else read_only_results()
+    with shared_reads(SHARED_CHECK_DOCUMENTS, frozen=True), writes:
         return _validate_saved_world(world_dir)
 
 
@@ -1470,7 +1492,7 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     archive_path = root / "world_data.npz"
     if not archive_path.is_file():
         raise FileNotFoundError(f"{archive_path} is missing")
-    report = validate_saved_archive(archive_path)
+    report = validate_saved_archive(archive_path, cache_results=_PUBLISHING_CHECKS.get())
     report.update(kind="atlas-saved-world-invariants", world_dir=str(root))
     # Do not feed rejected shapes, dtypes, or unreadable members into dependent
     # diagnostics. Their failures would obscure the actionable archive error.

@@ -7,6 +7,8 @@ No file stamp, edit radius or earlier publication verdict grants reuse.
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import pickle
@@ -20,6 +22,19 @@ import numpy as np
 
 from .publication_reuse import fingerprint, renderer_identity
 from .manifest import atomic_write_json
+
+
+_READ_ONLY = ContextVar('read_only_publication_results', default=False)
+
+
+@contextmanager
+def read_only_results():
+    """Inspection may use these caches, but none of its nested readers writes."""
+    token = _READ_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _READ_ONLY.reset(token)
 
 
 def input_digest(value):
@@ -140,6 +155,8 @@ class ResultMemo:
             self.bytes += size
 
     def save(self):
+        if _READ_ONLY.get():
+            return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_json(str(self.path), {'identity': self.identity, 'entries': self.next}, compact=True)

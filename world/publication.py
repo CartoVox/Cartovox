@@ -306,7 +306,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
     ``validate_saved_world`` report, begun by a caller once every file it
     reads was final."""
     from .folder_access import moving
-    from .scientific_validation import validate_saved_world
+    from .scientific_validation import publication_checks
 
     root = Path(world_dir)
     # HTTP renders can update generated maps. Drain those requests before the
@@ -332,7 +332,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 value = load_json(root / name)
                 if not isinstance(value, dict) or not value:
                     raise ValueError(f"World publication has an empty or invalid {name}")
-        validation = ((validated() if validated is not None else validate_saved_world(root))
+        validation = ((validated() if validated is not None else publication_checks(root))
                       if numerical else None)
         if not numerical:
             from .datum_migration_validation import saved_check

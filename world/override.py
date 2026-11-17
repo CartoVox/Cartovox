@@ -3805,11 +3805,11 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # (publication.finish takes their report).
     checks = None
     if cfg.save_npz:
-        from .scientific_validation import validate_saved_world
+        from .scientific_validation import publication_checks
         # The checks read the archive back and the deposits and markets from
         # it: 402 MiB at their height on a Quick world (seed 20260914), about
         # 1,600 bytes a cell.
-        checks = _drawn_beside(ctx, validate_saved_world, out_dir,
+        checks = _drawn_beside(ctx, publication_checks, out_dir,
                                room=int(cfg.width) * int(cfg.height) * 1600)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
     why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)

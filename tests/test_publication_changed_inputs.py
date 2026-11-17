@@ -101,23 +101,41 @@ def test_saved_checks_reuse_only_equal_fields_and_contracts(tmp_path, monkeypatc
     monkeypatch.setattr(checks, 'array_contract', counted)
     expected = checks.validate_archive_fields(fields)
     assert checks.validate_saved_archive(path) == expected
+    assert not (tmp_path / '.stage-cache').exists(), 'inspection must not create cache state'
+    assert checks.validate_saved_archive(path, cache_results=True) == expected
     calls.clear()
-    assert checks.validate_saved_archive(path) == expected
+    assert checks.validate_saved_archive(path, cache_results=True) == expected
     assert calls == []
     with monkeypatch.context() as changed_contract:
         changed_contract.setitem(checks.PLAUSIBILITY_BOUNDS, 'temp_annual', {'minimum': 50})
-        report = checks.validate_saved_archive(path)
+        report = checks.validate_saved_archive(path, cache_results=True)
         assert set(calls) == {'temp_annual'}
         assert report == checks.validate_archive_fields(fields) and report != expected
     calls.clear()
     fields['temp_annual'][0, 0] = np.nan
     np.savez(path, **fields)
-    report = checks.validate_saved_archive(path)
+    report = checks.validate_saved_archive(path, cache_results=True)
     assert not report['passed'] and set(calls) == {'temp_annual'}
     assert report == checks.validate_archive_fields(fields)
     fields['unknown_added'] = np.full((4, 8), np.inf)
     np.savez(path, **fields)
-    assert checks.validate_saved_archive(path) == checks.validate_archive_fields(fields)
+    assert checks.validate_saved_archive(path, cache_results=True) == checks.validate_archive_fields(fields)
+
+
+def test_publication_failure_does_not_make_later_inspection_writable(tmp_path):
+    from tests.test_channel_validation import save
+    from world import scientific_validation as checks
+    with pytest.raises(FileNotFoundError):
+        checks.publication_checks(tmp_path)
+    save(tmp_path)
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    inspected = checks.validate_saved_world(tmp_path)
+    assert before == {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    assert checks.publication_checks(tmp_path) == inspected
+    cache = tmp_path / '.stage-cache/archive-field-checks.json'
+    saved = cache.read_bytes()
+    assert checks.validate_saved_world(tmp_path) == inspected
+    assert cache.read_bytes() == saved, 'inspection must not refresh an existing cache'
 
 
 def test_saved_checks_hash_member_bytes_and_refuse_corrupt_zip_data(tmp_path, monkeypatch):
@@ -129,13 +147,13 @@ def test_saved_checks_hash_member_bytes_and_refuse_corrupt_zip_data(tmp_path, mo
     fields['unused_extension'] = np.full((4, 8), 7.0)
     path = tmp_path / 'world_data.npz'
     np.savez(path, **fields)
-    expected = checks.validate_saved_archive(path)
+    expected = checks.validate_saved_archive(path, cache_results=True)
     original, reads = checks._ArchiveReads.__getitem__, []
     def read(self, key):
         reads.append(key)
         return original(self, key)
     monkeypatch.setattr(checks._ArchiveReads, '__getitem__', read)
-    assert checks.validate_saved_archive(path) == expected
+    assert checks.validate_saved_archive(path, cache_results=True) == expected
     assert 'unused_extension' not in reads, 'unchanged validated bytes need no inflation'
     with zipfile.ZipFile(path) as archive:
         entry = archive.getinfo('unused_extension.npy')
@@ -148,7 +166,7 @@ def test_saved_checks_hash_member_bytes_and_refuse_corrupt_zip_data(tmp_path, mo
         handle.seek(offset)
         handle.write(bytes([value[0] ^ 1]))
     # The ZIP directory and its CRC claim are unchanged; actual bytes are not.
-    result = checks.validate_saved_archive(path)
+    result = checks.validate_saved_archive(path, cache_results=True)
     assert not result['passed'] and result['checks'][0]['id'] == 'archive.readable'
 
 
@@ -199,6 +217,11 @@ def test_market_local_results_read_each_places_current_evidence(tmp_path, monkey
             world_dir=root, ground=ground, transport=[], strict_ground=True)
         return rows, text.get('market_counts')
     expected = run(None)
+    from world import scientific_validation as checks
+    with monkeypatch.context() as validation:
+        validation.setattr(checks, '_validate_saved_world', lambda root: run(str(root)))
+        assert checks.validate_saved_world(tmp_path) == expected
+        assert not (tmp_path / '.stage-cache').exists(), 'nested market checks must also be read-only'
     assert run(str(tmp_path)) == expected
     # A save/reload removes incidental aliases in strings and dictionaries.
     ground = json.loads(json.dumps(ground))
