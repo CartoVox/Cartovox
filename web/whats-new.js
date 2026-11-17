@@ -267,8 +267,22 @@
       }
 
       function show(position) {
+        const list = node('whats-new-list');
+        const inList = Boolean(list?.contains?.(doc.activeElement));
         index = Math.max(0, Math.min(Number(position) || 0, FEATURES.length - 1));
         render();
+        /* Redrawing the list, disabling Back on the first card or hiding
+           Next on the last dropped the focus to the page, where Esc then
+           closed the title screen beneath the card too. Keep it on the
+           card: the current title, or the step button that replaced it. */
+        const active = doc.activeElement;
+        const lost = !active || active === doc.body || active.disabled
+          || active.classList?.contains?.('hidden');
+        if (inList) list.querySelector?.('.is-current')?.focus?.({ preventScroll: true });
+        else if (lost) {
+          const last = index === FEATURES.length - 1;
+          node(last ? 'whats-new-own' : 'whats-new-next')?.focus?.({ preventScroll: true });
+        }
       }
 
       /* --- Show me ----------------------------------------------------- */
@@ -392,7 +406,7 @@
           if (!wasOpen) returnFocus = doc.activeElement || null;
           markSeen();
           render();
-          node('whats-new-show')?.focus?.();
+          node('whats-new-show')?.focus?.({ preventScroll: true });
           return;
         }
         if (!wasOpen) return;
