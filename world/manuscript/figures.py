@@ -13,11 +13,7 @@ def list_figures(world_dir: str) -> dict[str, Any]:
     """Maps and city plans an author can place in a chapter as ``![[path]]``."""
     root = os.path.realpath(world_dir)
     rows: list[dict[str, Any]] = []
-
-    def label_for(path: str) -> str:
-        stem = os.path.splitext(os.path.basename(path))[0]
-        stem = re.sub(r"^[0-9]{2}_", "", stem)
-        return stem.replace("_", " ").replace("-", " ").strip().capitalize()
+    label_for = figure_label
 
     for name in sorted(os.listdir(root)):
         if re.fullmatch(r"[0-9]{2}_[a-z0-9_]+\.png", name):
@@ -42,6 +38,14 @@ def list_figures(world_dir: str) -> dict[str, Any]:
             rows.append({"path": path, "label": f"Arms of {realm.get('name') or realm.get('id')}", "kind": "arms"})
     rows = [row for row in rows if FIGURE_RE.match(row["path"])]
     return {"schema_version": SCHEMA_VERSION, "figures": rows}
+
+
+def figure_label(path: str) -> str:
+    """A picture's name from its file: "01_relief.png" is "Relief"; also an
+    e-book's text for a reader who cannot see the picture."""
+    stem = os.path.splitext(os.path.basename(str(path or "")))[0]
+    stem = re.sub(r"^[0-9]{2}_", "", stem)
+    return stem.replace("_", " ").replace("-", " ").strip().capitalize()
 
 
 def is_figure_path(path: Any) -> bool:

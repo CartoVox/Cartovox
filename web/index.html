@@ -7784,6 +7784,7 @@
                 <option value="scrivener" data-i18n="Scrivener package (.zip)">Scrivener package (.zip)</option>
                 <option value="html" data-i18n="Web page (.html)">Web page (.html)</option>
                 <option value="epub" data-i18n="E-book (.epub)">E-book (.epub)</option>
+                <option value="kindle" data-i18n="Kindle e-book (.epub)">Kindle e-book (.epub)</option>
                 <option value="omnibus-docx" data-i18n="Omnibus Word (.docx)">Omnibus Word (.docx)</option>
                 <option value="omnibus-markdown" data-i18n="Omnibus Markdown (.md)">Omnibus Markdown (.md)</option>
                 <option value="omnibus-html" data-i18n="Omnibus HTML (.html)">Omnibus HTML (.html)</option>
@@ -8353,13 +8354,14 @@
                     </fieldset>
                     <fieldset class="manuscript-style-group" id="manuscript-export-presets">
                       <legend data-i18n="Export presets">Export presets</legend>
-                      <p class="manuscript-side-lead" data-i18n="Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an e-book. Keep the style above as a preset of your own.">Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an e-book. Keep the style above as a preset of your own.</p>
+                      <p class="manuscript-side-lead" data-i18n="Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an EPUB or a Kindle e-book. Keep the style above as a preset of your own.">Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an EPUB or a Kindle e-book. Keep the style above as a preset of your own.</p>
                       <label><span data-i18n="Preset name">Preset name</span><input type="text" id="manuscript-preset-name" maxlength="60" placeholder="Large print, Review copy…" data-i18n-attrs="placeholder"></label>
                       <label><span data-i18n="Exports to">Exports to</span>
                         <select id="manuscript-preset-format">
                           <option value="docx" data-i18n="Word">Word</option>
                           <option value="pdf" data-i18n="Print / PDF">Print / PDF</option>
                           <option value="epub" data-i18n="EPUB">EPUB</option>
+                          <option value="kindle" data-i18n="Kindle">Kindle</option>
                           <option value="html" data-i18n="Web page">Web page</option>
                           <option value="markdown" data-i18n="Markdown">Markdown</option>
                         </select></label>
@@ -8434,6 +8436,20 @@
                       <label><span data-i18n="Text color">Text color</span><input type="color" data-style-key="cover_color"></label>
                       <label><span data-i18n="Darken image for text contrast">Darken image for text contrast</span><input type="range" data-style-key="cover_shade" min="0" max="85"></label>
                       <label><span data-i18n="World card in Library">World card in Library</span><select id="manuscript-showcase"><option value="none" data-i18n="Default physical relief">Default physical relief</option><option value="book" data-i18n="This book cover">This book cover</option><option value="map" data-i18n="This cover map only">This cover map only</option></select></label>
+                    </fieldset>
+                    <fieldset class="manuscript-style-group" id="manuscript-ebook-settings">
+                      <legend data-i18n="E-book">E-book</legend>
+                      <p class="manuscript-side-lead" data-i18n="What a store and a reading app list the book under, and what its EPUB and Kindle files carry. Each download is checked first and any problems are shown before it saves.">What a store and a reading app list the book under, and what its EPUB and Kindle files carry. Each download is checked first and any problems are shown before it saves.</p>
+                      <label><span data-i18n="E-book cover">E-book cover</span><select id="manuscript-ebook-cover" data-style-key="ebook_cover"><option value="" data-i18n="The cover design above">The cover design above</option></select></label>
+                      <label class="btn btn-ghost btn-sm manuscript-ebook-cover-upload" title="Put finished cover art of your own on the research shelf and use it as the e-book's cover, as drawn" data-i18n-attrs="title"><span data-i18n="Upload cover art">Upload cover art</span><input type="file" id="manuscript-ebook-cover-file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                      <label><span data-i18n="Series">Series</span><input data-style-key="series" maxlength="200" placeholder="The Salt Road" data-i18n-attrs="placeholder"></label>
+                      <label><span data-i18n="Number in the series">Number in the series</span><input data-style-key="series_number" maxlength="7" inputmode="decimal" placeholder="2"></label>
+                      <label title="An ISBN-10 or ISBN-13; leave empty for none. The e-book's identifier becomes this ISBN" data-i18n-attrs="title"><span data-i18n="ISBN (optional)">ISBN (optional)</span><input data-style-key="isbn" maxlength="17" placeholder="978-…"></label>
+                      <label><span data-i18n="Description">Description</span><textarea data-style-key="description" rows="3" maxlength="4000" placeholder="What the book is about, as a store shows it" data-i18n-attrs="placeholder"></textarea></label>
+                      <label><span data-i18n="Subjects">Subjects</span><input data-style-key="subjects" maxlength="400" placeholder="Fantasy, Epic fantasy, Maps" data-i18n-attrs="placeholder"></label>
+                      <label class="manuscript-side-check" title="The book maps you saved for the manuscript, on a Maps page after the contents" data-i18n-attrs="title"><input type="checkbox" data-style-key="ebook_maps"> <span data-i18n="Book maps at the front">Book maps at the front</span></label>
+                      <label class="manuscript-side-check" title="Footnotes are left out of e-books unless kept; kept, they open as pop-up notes" data-i18n-attrs="title"><input type="checkbox" data-style-key="ebook_footnotes"> <span data-i18n="Keep footnotes as pop-up notes">Keep footnotes as pop-up notes</span></label>
+                      <label class="manuscript-side-check" title="Atkinson Hyperlegible, OpenDyslexic, Archivo and Cinzel ship with CartoVox under the SIL Open Font License, which allows them in a book; Georgia and the other system faces are the reader's own" data-i18n-attrs="title"><input type="checkbox" data-style-key="ebook_fonts"> <span data-i18n="Embed the book's fonts">Embed the book's fonts</span></label>
                     </fieldset>
                   </form>
                   <div id="manuscript-side-insights" class="manuscript-side-insights hidden">

@@ -498,7 +498,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/downscale/image", "/downscale/sharpen", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
                 "/export/vector-map/svg", "/export/vector-map/pdf",
-                "/manuscript/export",
+                "/manuscript/export", "/manuscript/ebook-check",
                 "/render-studio/download",
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"

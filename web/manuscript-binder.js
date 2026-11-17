@@ -641,6 +641,7 @@
       }
       if (format.startsWith('preset:')) return exportWithPreset(format.slice(7));
       if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
+      if ((format === 'epub' || format === 'kindle') && !await ebookChecked(worldId, { book: book.id, format })) return null;
       const url = manuscriptUrl(worldId, '/export', { book: book.id, format, lang: uiLanguage() });
       // Fetched like every other export, so the wait shows a held notice
       // and ends with "Saved …" rather than a silent navigation.
@@ -657,13 +658,47 @@
       const preset = (book?.export_presets || []).find(row => row.id === id);
       if (!book || !preset || !await flush() || view.worldId !== worldId) return null;
       if (preset.format === 'pdf') return hub.printWithStyle?.(preset.style);
+      if ((preset.format === 'epub' || preset.format === 'kindle')
+          && !await ebookChecked(worldId, { book: book.id, preset: preset.id })) return null;
       const url = manuscriptUrl(worldId, '/export', { book: book.id, preset: preset.id, lang: uiLanguage() });
       openExternal(url, '_blank');
       return url;
     }
 
+    /* An e-book is built and checked (world/manuscript/ebook_check.py)
+       before it downloads: a clean one goes straight on with a note of
+       what was checked, and one with problems lists them and asks. */
+    async function ebookChecked(worldId, query) {
+      let result;
+      try {
+        result = await api(manuscriptUrl(worldId, '/ebook-check', { ...query, lang: uiLanguage() }));
+      } catch (error) {
+        result = { ok: false, body: { error: error.message } };
+      }
+      if (!result.ok) {
+        announceInteraction('failed', t('E-book not checked'), result.body?.error || t('The e-book could not be built.'));
+        return false;
+      }
+      const report = result.body || {};
+      const problems = report.problems || [];
+      if (!problems.length) {
+        announceInteraction('completed', t('E-book checked'), `${t('No problems found.')} ${report.epubcheck_note || ''}`.trim());
+        return true;
+      }
+      const counts = t('{errors} errors, {warnings} warnings', { errors: report.errors || 0, warnings: report.warnings || 0 });
+      const listed = problems.slice(0, 12).map(row => `${row.level === 'error' ? t('Error') : t('Warning')}: ${row.message}`);
+      if (problems.length > listed.length) listed.push(t('and {count} more', { count: problems.length - listed.length }));
+      return Boolean(await requestConfirmation({
+        eyebrow: t('E-book check'),
+        title: t('The e-book has problems: {counts}', { counts }),
+        description: `${listed.join('\n')}\n\n${report.epubcheck_note || ''}`.trim(),
+        confirmLabel: t('Download anyway'),
+        wide: true,
+      }));
+    }
+
     const PRESET_FORMAT_LABELS = Object.freeze({
-      docx: 'Word', pdf: 'Print / PDF', epub: 'EPUB', html: 'Web page', markdown: 'Markdown',
+      docx: 'Word', pdf: 'Print / PDF', epub: 'EPUB', kindle: 'Kindle', html: 'Web page', markdown: 'Markdown',
     });
 
     /* Style › Export presets: the author's own presets, each deletable. */

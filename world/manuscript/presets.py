@@ -2,9 +2,9 @@
 
 A preset is a format and the typesetting it is exported with, the way
 Vellum's and Atticus's themes or Scrivener's compile formats are: a
-submission manuscript in Word, a paperback PDF, an e-book. The book's own
-style is never changed by one; the export reads the book's style with the
-preset laid over it. Three come built in, and an author can keep the book's
+submission manuscript in Word, a paperback PDF, an EPUB, a Kindle e-book.
+The book's own style is never changed by one; the export reads the book's
+style with the preset laid over it. Four come built in, and an author can keep the book's
 current setting as a preset of their own (``export_presets`` in the
 manifest, ids ``p1``, ``p2``...).
 """
@@ -16,8 +16,9 @@ from typing import Any, Mapping
 
 from .base import ManuscriptError
 
-#: What a preset may export to; "pdf" is the Read view's Print / PDF.
-PRESET_FORMATS = ("docx", "pdf", "epub", "html", "markdown")
+#: What a preset may export to; "pdf" is the Read view's Print / PDF and
+#: "kindle" the EPUB held to Amazon KDP's rules (ebook.py).
+PRESET_FORMATS = ("docx", "pdf", "epub", "kindle", "html", "markdown")
 #: The style fields a saved preset keeps: how the book is set, never its
 #: words (author, matter pages, cover text and picture stay the book's).
 PRESET_STYLE_KEYS = (
@@ -57,8 +58,16 @@ BUILT_IN_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "ebook": {
-        "name": "E-book", "format": "epub",
+        "name": "Ebook (EPUB)", "format": "epub",
         "style": {"opening": "drop-cap", "contents_page": True, "paragraphs": "indent", "page_layout": "prose"},
+    },
+    # Kindle sets its own type, so the preset asks only for what survives it:
+    # indented paragraphs, a contents page (KDP wants one in the book) and a
+    # drop cap, which Kindle draws from a floated letter.
+    "kindle": {
+        "name": "Kindle", "format": "kindle",
+        "style": {"opening": "drop-cap", "contents_page": True, "paragraphs": "indent", "page_layout": "prose",
+                  "text_align": "justify"},
     },
 }
 

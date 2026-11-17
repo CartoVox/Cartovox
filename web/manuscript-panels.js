@@ -554,11 +554,33 @@
       }
     }
 
+    /* Style › E-book cover: the cover design's own picture, a picture on
+       the research shelf (finished art, used as drawn) or a map or plate. */
+    function fillEbookCover() {
+      const select = el('manuscript-ebook-cover');
+      if (!select || document?.activeElement === select) return;
+      const chosen = currentStyle().ebook_cover || '';
+      const options = artOptions(chosen).replace(`<option value="">${escapeHtml(t('No picture'))}</option>`,
+        `<option value="">${escapeHtml(t('The cover design above'))}</option>`);
+      if (select.dataset.filled !== options) {
+        select.innerHTML = options;
+        select.dataset.filled = options;
+      }
+      if (currentBook() && !view.figures) hub.loadFigures?.().then(() => { if (view.figures) fillEbookCover(); });
+    }
+
+    async function uploadEbookCover(file) {
+      const row = await hub.addResearchPicture?.(file);
+      if (!row) return null;
+      return setBookStyle({ ebook_cover: `research/${row.file}` });
+    }
+
     function renderStyleForm() {
       const section = el(ids.sideStyle);
       if (!section || typeof section.querySelectorAll !== 'function') return;
       void fillBookMapContinents();
       fillCampaigns();
+      fillEbookCover();
       const style = currentStyle();
       const book = currentBook();
       section.querySelectorAll('[data-style-key]').forEach(control => {
@@ -1053,6 +1075,11 @@
         if (sizeValue) sizeValue.textContent = `${control.value}px`;
       });
       listen(el(ids.alsoByFill), 'click', () => { fillAlsoBy(); });
+      listen(el('manuscript-ebook-cover-file'), 'change', event => {
+        const file = event?.target?.files?.[0];
+        event.target.value = '';
+        if (file) uploadEbookCover(file);
+      });
       listen(el('manuscript-book-map'), 'click', event => {
         const button = event?.target?.closest?.('[data-book-map]');
         if (button && !button.disabled) bookMap(button.dataset.bookMap, button);

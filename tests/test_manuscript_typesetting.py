@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import io
 import zipfile
 from pathlib import Path
 
@@ -197,7 +198,7 @@ def test_matter_pages_wrap_the_chapters_in_every_export(tmp_path):
         opf = bundle.read("OEBPS/content.opf").decode("utf-8")
         assert 'epub:type="dedication"' in bundle.read("OEBPS/dedication.xhtml").decode("utf-8")
     assert {"OEBPS/title.xhtml", "OEBPS/copyright.xhtml", "OEBPS/about-author.xhtml"} <= names
-    spine = opf[opf.index("<spine>"):]
+    spine = opf[opf.index("<spine"):]
     assert _in_order(spine, [f'idref="{ident}"' for ident in (
         "title", "copyright", "dedication", "nav", "c1", "acknowledgements")])
 
@@ -212,9 +213,13 @@ def test_an_epub_carries_the_cover_picture_as_its_cover(tmp_path):
     set_book_style(world, "Book", {"cover_image": "01_relief.png"})
     with zipfile.ZipFile(export_book(world, "Book", "epub")["path"]) as bundle:
         opf = bundle.read("OEBPS/content.opf").decode("utf-8")
-        assert bundle.read("OEBPS/images/cover.png").startswith(b"\x89PNG")
+        cover = bundle.read("OEBPS/images/cover.jpg")
+    # The picture is drawn into a cover at the shops' 1:1.6, the title over it.
+    assert cover.startswith(b"\xff\xd8")
+    with Image.open(io.BytesIO(cover)) as image:
+        assert image.size == (1600, 2560)
     assert 'properties="cover-image"' in opf
-    spine = opf[opf.index("<spine>"):]
+    spine = opf[opf.index("<spine"):]
     assert _in_order(spine, ['idref="cover"', 'idref="title"', 'idref="c1"'])
 
 

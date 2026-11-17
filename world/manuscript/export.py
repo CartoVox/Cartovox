@@ -1,4 +1,4 @@
-"""Ordered exports: Word, Markdown and a Scrivener bundle."""
+"""Ordered exports: Word, Markdown, a web page, EPUB and a Scrivener bundle."""
 
 from __future__ import annotations
 
@@ -28,9 +28,8 @@ from .base import (
     SCHEMA_VERSION,
     W_NS,
 )
-from ..sheet_files import png_bytes, png_name
 from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
-from .figures import figure_file, figure_options, is_figure_path
+from .figures import figure_file, figure_label, figure_options, is_figure_path
 from .book_language import book_language, book_parts, chapter_heading, copyright_text, words
 from . import storage
 from .scenes import split_scenes
@@ -840,9 +839,14 @@ _INLINE_HTML = (
 _LINK_HTML = re.compile(r"\[([^\]]+)\]\(((?:https?://|mailto:)[^)\s]+)\)")
 
 
+#: Any of CartoVox's own markers left in a line (a comment's anchors, a
+#: suggestion's hint): private to the editor, never printed.
+_MARKER_RE = re.compile(r"<!-- /?atlas:[^>]*-->")
+
+
 def _inline_html(text: str) -> str:
     """Emphasis, code, web links and wiki links as XHTML, everything else escaped."""
-    text = _NOTE_RE.sub("", text)
+    text = _MARKER_RE.sub("", _NOTE_RE.sub("", text))
     text = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: (m.group(2) or m.group(1).rsplit("/", 1)[-1]).strip(), text)
     out = html.escape(text, quote=False)
     for pattern, repl in _INLINE_HTML:
@@ -851,15 +855,43 @@ def _inline_html(text: str) -> str:
     return out
 
 
+def _opening_html(text: str, opening: str) -> str:
+    """A chapter's first paragraph with its opening as spans: the drop
+    capital floated in ``span.drop`` and the first words in ``span.lead``.
+
+    The e-books set the opening this way because Kindle, and several other
+    reading apps, ignore ``::first-letter`` and ``::first-line``. A
+    paragraph that opens with markup is left as it is, as in Word.
+    """
+    match = _OPENING_RE.match(text)
+    if not match or opening == "plain":
+        return _inline_html(text)
+    quotes, letter, rest = match[1], match[2], match[3]
+    lead = ""
+    if opening in ("drop-cap", "both"):
+        lead = f'<span class="drop">{html.escape(quotes + letter, quote=False)}</span>'
+    else:
+        rest = quotes + letter + rest
+    if rest:
+        lead += f'<span class="lead">{html.escape(rest, quote=False)}</span>'
+    return lead + _inline_html(text[match.end(3):])
+
+
 def _chapter_html(markdown: str, image_prefix: str,
-                  key: str = "c1", scene_break: str = "* * *") -> tuple[str, list[str]]:
+                  key: str = "c1", scene_break: str = "* * *", *, notes_as: str = "end",
+                  opening: str = "", alt=None) -> tuple[str, list[str]]:
     """One chapter's Markdown as XHTML blocks; returns the figure paths used.
 
     Footnotes become what a reader expects of them: a superscript link where
     the reference stood, and the notes themselves under a rule at the end of
     the chapter, each linking back. `key` keeps the anchors unique across a
-    book, since every chapter numbers its own notes from one.
+    book, since every chapter numbers its own notes from one. ``notes_as``
+    "epub" marks them as EPUB 3 pop-up notes instead, and "omit" leaves
+    them out with their references. ``opening`` (the book's opening, for the
+    e-books) sets the first paragraph's opening as spans; ``alt`` names a
+    figure for a reader who cannot see it, from its path.
     """
+    alt = alt or (lambda path: figure_label(path))
     notes: dict[str, str] = {}
     for line in markdown.splitlines():
         definition = _FOOTNOTE_DEF_RE.match(line)
@@ -870,10 +902,16 @@ def _chapter_html(markdown: str, image_prefix: str,
         name = match[1]
         if name not in notes:
             return match[0]
+        if notes_as == "omit":
+            return ""
         anchor = html.escape(f"{key}-{name}", quote=True)
         number = list(notes).index(name) + 1
-        return (f'<sup class="fn"><a id="fnref-{anchor}" href="#fn-{anchor}">'
+        kind = ' epub:type="noteref" role="doc-noteref"' if notes_as == "epub" else ""
+        return (f'<sup class="fn"><a id="fnref-{anchor}" href="#fn-{anchor}"{kind}>'
                 f"{number}</a></sup>")
+
+    def inline(text: str) -> str:
+        return _FOOTNOTE_REF_RE.sub(reference, _inline_html(text))
 
     figures: list[str] = []
     parts: list[str] = []
@@ -912,11 +950,14 @@ def _chapter_html(markdown: str, image_prefix: str,
                 classes.append(f"ms-style-{layout[2]}")
         if first:
             classes.append("first")
+        content = None
         if not opened and not any(name.startswith("ms-style-") for name in classes):
             classes.append("opening")
+            if opening:
+                content = _FOOTNOTE_REF_RE.sub(reference, _opening_html(text, opening))
         opened = True
         attrs = (f' class="{" ".join(classes)}"' if classes else "") + (f' style="{style}"' if style else "")
-        parts.append(f"<p{attrs}>{_FOOTNOTE_REF_RE.sub(reference, _inline_html(text))}</p>")
+        parts.append(f"<p{attrs}>{content if content is not None else inline(text)}</p>")
         layout = None
         first = False
 
@@ -953,13 +994,13 @@ def _chapter_html(markdown: str, image_prefix: str,
             figures.append(figure[1])
             name = html.escape(image_prefix + figure[1], quote=True)
             caption = f"<figcaption>{_inline_html(opts['caption'])}</figcaption>" if opts["caption"] else ""
-            parts.append(f'<figure class="align-{opts["align"]}" style="width:{opts["width"]}%"><img src="{name}" alt="{html.escape(opts["caption"] or figure[1], quote=True)}"/>{caption}</figure>')
+            parts.append(f'<figure class="align-{opts["align"]}" style="width:{opts["width"]}%"><img src="{name}" alt="{html.escape(opts["caption"] or alt(figure[1]), quote=True)}"/>{caption}</figure>')
             continue
         heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", stripped)
         if heading:
             flush_paragraph(); close_list()
             level = min(len(heading[1]) + 1, 6)
-            parts.append(f"<h{level}>{_inline_html(heading[2])}</h{level}>"); first = True
+            parts.append(f"<h{level}>{inline(heading[2])}</h{level}>"); first = True
             continue
         if re.fullmatch(r"(?:---+|\*\*\*+|\* \* \*)", stripped):
             flush_paragraph(); close_list()
@@ -967,7 +1008,7 @@ def _chapter_html(markdown: str, image_prefix: str,
             continue
         if stripped.startswith(">"):
             flush_paragraph(); close_list()
-            parts.append(f"<blockquote><p>{_inline_html(stripped.lstrip('> '))}</p></blockquote>")
+            parts.append(f"<blockquote><p>{inline(stripped.lstrip('> '))}</p></blockquote>")
             continue
         item = re.match(r"^(?:([-*+])|(\d+)[.)])\s+(.*)$", stripped)
         if item:
@@ -976,13 +1017,22 @@ def _chapter_html(markdown: str, image_prefix: str,
             if in_list != kind:
                 close_list()
                 parts.append(f"<{kind}>"); in_list = kind
-            parts.append(f"<li>{_inline_html(item[3])}</li>")
+            parts.append(f"<li>{inline(item[3])}</li>")
             continue
         if in_list:
             close_list()
         paragraph.append(stripped)
     flush_paragraph(); close_list()
-    if notes:
+    if notes and notes_as == "epub":
+        # One aside per note: a reading app shows it as a pop-up from its
+        # reference and leaves it out of the running text.
+        rows = []
+        for name, text in notes.items():
+            anchor = html.escape(f"{key}-{name}", quote=True)
+            rows.append(f'<aside epub:type="footnote" role="doc-footnote" id="fn-{anchor}"><p>{_inline_html(text)} '
+                        f'<a class="fn-back" href="#fnref-{anchor}" role="doc-backlink">\u21a9</a></p></aside>')
+        parts.append('<section class="footnotes" epub:type="footnotes"><hr/>' + "".join(rows) + "</section>")
+    elif notes and notes_as != "omit":
         rows = []
         for number, (name, text) in enumerate(notes.items(), 1):
             anchor = html.escape(f"{key}-{name}", quote=True)
@@ -1024,16 +1074,17 @@ section.opening-small-caps p.opening::first-line, section.opening-both p.opening
 """
 
 
-def _art_html(src: str) -> str:
+def _art_html(src: str, alt: str = "") -> str:
     """A heading picture above a chapter's or a Part's title."""
-    return f'<figure class="heading-art"><img src="{html.escape(src, quote=True)}" alt=""/></figure>' if src else ""
+    return (f'<figure class="heading-art"><img src="{html.escape(src, quote=True)}" '
+            f'alt="{html.escape(alt, quote=True)}"/></figure>' if src else "")
 
 
-def _part_html(part: dict[str, str], epub: bool = False, art: str = "") -> str:
+def _part_html(part: dict[str, str], epub: bool = False, art: str = "", alt: str = "") -> str:
     """A Part's title page as XHTML, under its heading picture's ``art`` src."""
     kind = ' epub:type="part"' if epub else ""
     title = f'<p class="part-title">{html.escape(part["title"], quote=False)}</p>' if part.get("title") else ""
-    return f'<section class="part"{kind}>{_art_html(art)}<h1>{html.escape(part["label"], quote=False)}</h1>{title}</section>'
+    return f'<section class="part"{kind}>{_art_html(art, alt)}<h1>{html.escape(part["label"], quote=False)}</h1>{title}</section>'
 
 
 def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_prefix: str = "../../") -> tuple[str, list[str]]:
@@ -1063,8 +1114,9 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
         chapter_title = html.escape(chapter_title, quote=False)
         if page.get("part"):
             part_art = page["part"].get("image")
-            sections.append(_part_html(page["part"], art=image_prefix + part_art if part_art else ""))
-        art = _art_html(image_prefix + page["image"]) if page.get("image") else ""
+            sections.append(_part_html(page["part"], art=image_prefix + part_art if part_art else "",
+                                       alt=figure_label(part_art or "")))
+        art = _art_html(image_prefix + page["image"], figure_label(page["image"])) if page.get("image") else ""
         sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}">{art}<h2>{chapter_title}</h2>\n{body}\n</section>')
     document = (f'<!DOCTYPE html>\n<html lang="{code}"><head><meta charset="utf-8"/>'
                 f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
@@ -1074,131 +1126,11 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
     return document, figures
 
 
-def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir: str) -> bytes:
-    """A minimal EPUB 3: one XHTML file per chapter, figures bundled."""
-    import uuid
-    style = manifest["style"]
-    title = html.escape(manifest["title"], quote=False)
-    author = html.escape(style.get("author") or "", quote=False)
-    book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "atlas:" + manifest["title"]))
-    code = book_language(style)
-    opens = (f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" '
-             f'lang="{code}" xml:lang="{code}"><head>')
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
-        archive.writestr("META-INF/container.xml", (
-            '<?xml version="1.0" encoding="utf-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
-            '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'),
-            compress_type=zipfile.ZIP_DEFLATED)
-        archive.writestr("OEBPS/style.css", BOOK_CSS, compress_type=zipfile.ZIP_DEFLATED)
-        items, spine, nav, figures_used = [], [], [], []
-
-        def heading_art(path, stem):
-            """A heading picture put in the book as PNG; its src, or "" when gone."""
-            source = os.path.realpath(os.path.join(world_dir, path)) if path else ""
-            if not source or not _inside(world_dir, source) or not os.path.isfile(source):
-                return ""
-            archive.writestr(f"OEBPS/images/art-{stem}.png", png_bytes(source), compress_type=zipfile.ZIP_DEFLATED)
-            items.append(f'<item id="art-{stem}" href="images/art-{stem}.png" media-type="image/png"/>')
-            return f"images/art-{stem}.png"
-
-        def xhtml(name, page_title, body):
-            archive.writestr(f"OEBPS/{name}", (
-                '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-                + opens +
-                f'<title>{page_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
-                f'<body>{body}</body></html>\n'), compress_type=zipfile.ZIP_DEFLATED)
-            ident = name.rsplit(".", 1)[0]
-            items.append(f'<item id="{ident}" href="{name}" media-type="application/xhtml+xml"/>')
-            spine.append(f'<itemref idref="{ident}"/>')
-
-        epub_types = {"copyright": "copyright-page", "dedication": "dedication",
-                      "acknowledgements": "acknowledgments", "about_author": "appendix", "also_by": "appendix",
-                      "dramatis": "appendix", "glossary": "glossary"}
-        # The cover's picture is the book's cover image, the one an e-reader
-        # and a store show on the shelf, and the first page of the book.
-        cover_path = str(style.get("cover_image") or "") if style.get("cover_enabled", True) else ""
-        cover_source = figure_file(world_dir, cover_path) if cover_path else ""
-        if cover_source and os.path.isfile(cover_source):
-            archive.writestr("OEBPS/images/cover.png", png_bytes(cover_source), compress_type=zipfile.ZIP_DEFLATED)
-            items.append('<item id="cover-image" href="images/cover.png" media-type="image/png" properties="cover-image"/>')
-            xhtml("cover.xhtml", title, '<section epub:type="cover" class="cover">'
-                  f'<img src="images/cover.png" alt="{html.escape(manifest["title"], quote=True)}"/></section>')
-        title_page = [f'<h1 class="book">{title}</h1>']
-        if style.get("subtitle"):
-            title_page.append(f'<p class="author">{html.escape(style["subtitle"], quote=False)}</p>')
-        if author:
-            title_page.append(f'<p class="author">{author}</p>')
-        xhtml("title.xhtml", title, '<section epub:type="titlepage">' + "".join(title_page) + "</section>")
-        for key, heading, text in _matter(style, "front"):
-            xhtml(f"{key.replace('_', '-')}.xhtml", html.escape(heading or key.capitalize(), quote=False),
-                  _matter_html(key, heading, text).replace("<section ", f'<section epub:type="{epub_types[key]}" ', 1))
-        if style.get("contents_page") and pages:
-            spine.append('<itemref idref="nav"/>')
-        mark = SCENE_BREAK_MARKS.get(style.get("scene_break"), "* * *")
-        opening = html.escape(style.get("opening", "plain"), quote=True)
-        for index, page in enumerate(pages, 1):
-            body, used = _chapter_html(page["markdown"], "images/", f"c{index}", mark)
-            figures_used.extend(used)
-            # Every figure goes into the book as PNG, whatever the world keeps.
-            for path in set(used):
-                body = body.replace(f'"images/{path}"', f'"images/{png_name(path)}"')
-            chapter_title = page["title"]
-            if style.get("chapter_numbers", True):
-                chapter_title = chapter_heading(chapter_title, index, code)
-            chapter_title = html.escape(chapter_title, quote=False)
-            name = f"chapter-{index:03d}.xhtml"
-            if page.get("part"):
-                part_name = f"part-{index:03d}.xhtml"
-                part_line = html.escape(_part_line(page["part"]), quote=False)
-                xhtml(part_name, part_line, _part_html(page["part"], epub=True,
-                                                       art=heading_art(page["part"].get("image"), f"part-{index:03d}")))
-                nav.append(f'<li><a href="{part_name}">{part_line}</a></li>')
-            archive.writestr(f"OEBPS/{name}", (
-                '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-                + opens +
-                f'<title>{chapter_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
-                f'<body><section class="chapter opening-{opening}" epub:type="chapter">'
-                f'{_art_html(heading_art(page.get("image"), f"chapter-{index:03d}"))}<h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
-                compress_type=zipfile.ZIP_DEFLATED)
-            items.append(f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>')
-            spine.append(f'<itemref idref="c{index}"/>')
-            nav.append(f'<li><a href="{name}">{chapter_title}</a></li>')
-        for key, heading, text in _matter(style, "back"):
-            name = f"{key.replace('_', '-')}.xhtml"
-            xhtml(name, html.escape(heading, quote=False),
-                  _matter_html(key, heading, text).replace("<section ", f'<section epub:type="{epub_types[key]}" ', 1))
-            nav.append(f'<li><a href="{name}">{html.escape(heading, quote=False)}</a></li>')
-        seen = set()
-        for path in figures_used:
-            if path in seen:
-                continue
-            seen.add(path)
-            source = figure_file(world_dir, path)
-            if not os.path.isfile(source):
-                continue
-            archive.writestr(f"OEBPS/images/{png_name(path)}", png_bytes(source),
-                             compress_type=zipfile.ZIP_DEFLATED)
-            items.append(f'<item id="img{len(seen)}" href="images/{png_name(path)}" media-type="image/png"/>')
-        archive.writestr("OEBPS/nav.xhtml", (
-            '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-            + opens + f'<title>{html.escape(words("Contents", code), quote=False)}</title></head>'
-            f'<body><nav epub:type="toc" id="toc"><h1>{title}</h1><ol>' + "".join(nav) + '</ol></nav></body></html>\n'),
-            compress_type=zipfile.ZIP_DEFLATED)
-        archive.writestr("OEBPS/content.opf", (
-            '<?xml version="1.0" encoding="utf-8"?>\n'
-            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">'
-            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
-            f'<dc:identifier id="bookid">{book_id}</dc:identifier><dc:title>{title}</dc:title>'
-            + (f'<dc:creator>{author}</dc:creator>' if author else "") +
-            f'<dc:language>{code}</dc:language>'
-            f'<meta property="dcterms:modified">{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}</meta></metadata>'
-            '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
-            '<item id="css" href="style.css" media-type="text/css"/>' + "".join(items) + '</manifest>'
-            '<spine>' + "".join(spine) + '</spine></package>\n'),
-            compress_type=zipfile.ZIP_DEFLATED)
-    return buffer.getvalue()
+def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir: str,
+               kindle: bool = False) -> bytes:
+    """The book as an EPUB 3 (ebook.py); with ``kindle``, held to KDP's rules."""
+    from .ebook import book_epub
+    return book_epub(manifest, pages, world_dir, kindle)
 
 
 def dramatis(book_dir: str, manifest: dict[str, Any], inherited: Any = None) -> str:
@@ -1241,7 +1173,10 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
     code = book_language(manifest["style"], lang)
     manifest["style"] = {**manifest["style"], "language": code,
                          "_dramatis": dramatis(book_dir, manifest),
-                         "_glossary": book_glossary(world_dir, book_dir, manifest, code)}
+                         "_glossary": book_glossary(world_dir, book_dir, manifest, code),
+                         # The e-book's own cover, world-relative (a shelf
+                         # picture lives in the book's folder).
+                         "_ebook_cover": storage.heading_image_path(book_dir, manifest["style"].get("ebook_cover"))}
     form = str(fmt or "").strip().lower()
     if form not in EXPORT_FORMATS:
         raise ManuscriptError("Export format must be one of " + ", ".join(EXPORT_FORMATS))
@@ -1270,9 +1205,12 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
         path = os.path.join(out_dir, stem + ".html")
         data = _book_html(manifest, pages)[0].encode("utf-8")
         content_type = "text/html; charset=utf-8"
-    elif form == "epub":
+    elif form in ("epub", "kindle"):
+        # A Kindle file says so in its name (the Kindle preset's already does).
+        if form == "kindle" and not stem.endswith("-kindle"):
+            stem += "-kindle"
         path = os.path.join(out_dir, stem + ".epub")
-        data = _book_epub(manifest, pages, world_dir)
+        data = _book_epub(manifest, pages, world_dir, kindle=form == "kindle")
         content_type = "application/epub+zip"
     else:
         path = os.path.join(out_dir, stem + "_scrivener.zip")
@@ -1306,7 +1244,7 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
         content_type = "application/zip"
     with open(path, "wb") as handle:
         handle.write(data)
-    return {"path": path, "download_name": os.path.basename(path),
+    return {"path": path, "download_name": os.path.basename(path), "format": form,
             "content_type": content_type, "chapters": len(pages)}
 
 

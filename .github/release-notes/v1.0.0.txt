@@ -496,3 +496,15 @@ since Delta V16.
   took about 25 seconds and now takes about a second. Running Checks again
   after an edit no longer measures every journey afresh while the world
   itself has not changed. The findings are exactly the same.
+
+- Books export as store-ready e-books. Export › E-book (.epub) makes an EPUB
+  that every reading app opens, with a cover drawn from your map or plate
+  (or your own uploaded cover art), title and copyright pages, a contents
+  list with Parts holding their chapters, chapter-opening pictures, your
+  book maps with descriptions for readers who cannot see them, and the
+  series, ISBN, description and subjects a store lists the book under.
+  Kindle e-book (.epub) makes one that follows Amazon KDP's rules. Each is
+  checked before it saves, and any problems are listed so you can fix them
+  or download anyway. Both are in Export › Presets as Ebook (EPUB) and
+  Kindle. Comments and unaccepted suggestions are never included; footnotes
+  are left out unless you keep them as pop-up notes.

@@ -175,7 +175,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
-        "manuscript/text", "manuscript/export", "manuscript/links", "manuscript/glossary",
+        "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }),
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe"}),
     "world_mutations": frozenset({

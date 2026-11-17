@@ -576,6 +576,7 @@
     "GET /api/worlds/{world_id}/manuscript/chapter": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/chapter-figure": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/continuity": {"service": "world.manuscript", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/manuscript/ebook-check": {"service": "world.manuscript", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/manuscript/export": {"service": "world.manuscript", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/manuscript/figures": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/glossary": {"service": "world.manuscript", "side_effect": "read-only"},

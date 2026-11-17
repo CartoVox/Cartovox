@@ -484,13 +484,56 @@ def normalise_ideas(value: Any) -> list[dict[str, Any]]:
     return rows[:MAX_IDEAS]
 
 
+def clean_isbn(value: Any) -> str:
+    """An ISBN-10 or ISBN-13 as its digits (an ISBN-10 may end in X), or ""
+    for none; hyphens and spaces are dropped and the check digit must hold."""
+    text = re.sub(r"[\s-]+", "", str(value or "")).upper()
+    if not text:
+        return ""
+    if re.fullmatch(r"[0-9]{13}", text):
+        total = sum(int(digit) * (3 if index % 2 else 1) for index, digit in enumerate(text[:12]))
+        if (10 - total % 10) % 10 == int(text[12]):
+            return text
+    elif re.fullmatch(r"[0-9]{9}[0-9X]", text):
+        total = sum((10 - index) * (10 if digit == "X" else int(digit)) for index, digit in enumerate(text))
+        if total % 11 == 0:
+            return text
+    raise ManuscriptError("ISBN must be a valid ISBN-10 or ISBN-13")
+
+
+def _ebook_metadata(incoming: Mapping[str, Any], style: dict[str, Any]) -> None:
+    """The e-book's listing: series number, ISBN, description, subjects and
+    its own cover, each held to what a store accepts."""
+    if "series_number" in incoming:
+        number = str(incoming.get("series_number") or "").strip()
+        if number and not re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,2})?", number):
+            raise ManuscriptError("Number in the series must be a number like 2 or 2.5")
+        style["series_number"] = number
+    if "isbn" in incoming:
+        style["isbn"] = clean_isbn(incoming.get("isbn"))
+    if "description" in incoming:
+        text = str(incoming.get("description") or "").replace("\r\n", "\n").replace("\r", "\n")
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        if len(text) > MAX_MATTER_CHARS:
+            raise ManuscriptError(f"The description holds at most {MAX_MATTER_CHARS:,} characters")
+        style["description"] = text
+    if "subjects" in incoming:
+        rows = [re.sub(r"\s+", " ", part).strip() for part in str(incoming.get("subjects") or "").split(",")]
+        style["subjects"] = ", ".join(row[:80] for row in rows if row)[:400]
+    if "ebook_cover" in incoming:
+        path = str(incoming.get("ebook_cover") or "").strip()
+        if path and clean_heading_image(path) != path:
+            raise ManuscriptError("Choose a map, plate or a picture on the research shelf for the e-book cover")
+        style["ebook_cover"] = path
+
+
 def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The author's typesetting choices, each held to its allowed values."""
     style = dict(STYLE_DEFAULTS)
     if base:
         style.update({key: base[key] for key in STYLE_DEFAULTS if key in base})
     incoming = value if isinstance(value, Mapping) else {}
-    for key in ("author", "subtitle", "cover_title", "header_text", "footer_text"):
+    for key in ("author", "subtitle", "cover_title", "header_text", "footer_text", "series"):
         if key in incoming:
             text = re.sub(r"\s+", " ", str(incoming.get(key) or "")).strip()
             style[key] = text[:200]
@@ -516,7 +559,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
             raise ManuscriptError("Choose one of the world’s campaigns")
         style["campaign"] = chosen
     for key in ("chapter_numbers", "cover_enabled", "contents_page", "copyright_notice", "dramatis_personae", "glossary",
-                "crop_marks"):
+                "crop_marks", "ebook_maps", "ebook_footnotes", "ebook_fonts"):
         if key in incoming:
             style[key] = bool(incoming.get(key))
     # Matter pages keep their line breaks: a copyright page is several short
@@ -545,6 +588,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
             except ValueError as exc:
                 raise ManuscriptError("Publication date must be a date like 2026-11-11") from exc
         style["publication_date"] = when
+    _ebook_metadata(incoming, style)
     if "cover_image" in incoming:
         path = str(incoming["cover_image"] or "").strip()
         if path and not is_figure_path(path):

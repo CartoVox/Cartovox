@@ -356,3 +356,18 @@ def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
     return FileResponse(result["path"], download_name=result["download_name"],
                         content_type=result["content_type"],
                         remove_after=bool(result.get("temporary")))
+
+
+def get_manuscript_ebook_check(_world_id: str, world_dir: str, query: Query,
+                               _params: Mapping[str, str]) -> JsonResponse:
+    """The book's EPUB or Kindle e-book built as the download would be, and
+    the problems its structural check (and epubcheck, when installed) finds."""
+    from world.manuscript.ebook_check import ebook_report
+
+    try:
+        preset = query_value(query, "preset", "")
+        return JsonResponse(ebook_report(world_dir, query_value(query, "book", ""),
+                                         query_value(query, "format", "" if preset else "epub"),
+                                         preset or None, query_value(query, "lang", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)

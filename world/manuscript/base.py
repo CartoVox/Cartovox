@@ -119,6 +119,11 @@ STYLE_DEFAULTS: dict[str, Any] = {
     # The campaign whose years the scenes' weather follows (scene_context.py
     # ``book_storms``); "" for the Weather Year panel's year.
     "campaign": "",
+    # E-book (ebook.py): what a store and a reading app list the book under,
+    # and what an EPUB carries. ``ebook_cover`` is "" for the cover design's
+    # own picture, else a map, plate or a picture on the research shelf.
+    "series": "", "series_number": "", "isbn": "", "description": "", "subjects": "",
+    "ebook_cover": "", "ebook_maps": False, "ebook_footnotes": False, "ebook_fonts": True,
 }
 #: The matter fields, in the order their pages print, with each page's
 #: heading ("" for the front pages that carry none) and where it goes.
@@ -151,7 +156,8 @@ DOCX_FONTS = {
     "charter": "Charter", "inter": "Archivo", "mono": "Courier Prime",
     "atkinson": "Atkinson Hyperlegible", "opendyslexic": "OpenDyslexic",
 }
-EXPORT_FORMATS = ("docx", "docx-insights", "markdown", "scrivener", "html", "epub")
+#: "kindle" is an EPUB held to Amazon KDP's ingestion rules (ebook.py).
+EXPORT_FORMATS = ("docx", "docx-insights", "markdown", "scrivener", "html", "epub", "kindle")
 EXPORT_DIR = os.path.join("renders", "manuscript")
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 # A realm's arms are a figure as their PNG (world/heraldry_png.py), never their SVG.
