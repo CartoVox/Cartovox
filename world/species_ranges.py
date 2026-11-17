@@ -685,6 +685,16 @@ class Habitat:
                        and np.shape(realm) == self.shape else None)
         self.bio_realm = np.asarray(realm, dtype=np.int64) if self.realms else None
 
+    def at_cells(self, rows: np.ndarray, cols: np.ndarray) -> "Habitat":
+        """Read envelopes only at these cells, with the world's derived ground.
+
+        Slopes, water reach, sea productivity and native-realm mass still use
+        the whole world. Cropping raw fields would change those readings at
+        the crop boundary; this view samples their finished values instead.
+        It is short lived and shares the source habitat's lifetime.
+        """
+        return _SampledHabitat(self, rows, cols)
+
     def irrigation(self) -> np.ndarray:
         """The calendar's irrigation credit (decision_maps.irrigation_credit):
         1 within reach of a reliable river, fresh lake, oasis or spring, half
@@ -893,6 +903,35 @@ class Habitat:
             "thrives": float(self.area[home & (suitability >= THRIVES)].sum()) / total,
             "lives": float(self.area[home & (suitability >= LIVES)].sum()) / total,
         }
+
+
+class _SampledHabitat(Habitat):
+    """Pointwise suitability over a selection, without changing global rules."""
+
+    def __init__(self, source: Habitat, rows: np.ndarray, cols: np.ndarray):
+        self.__dict__.update(source.__dict__)
+        self._source = source
+        self._indices = (rows, cols)
+        for name, value in source.__dict__.items():
+            if isinstance(value, np.ndarray) and value.shape == source.shape:
+                setattr(self, name, value[self._indices])
+        self.shape = self.land.shape
+        self._world = source
+        self._memo = {}
+        self._sea = None
+        self._irrigation = None
+
+    def irrigation(self):
+        if self._irrigation is None:
+            self._irrigation = self._source.irrigation()[self._indices]
+        return self._irrigation
+
+    def sea(self):
+        if self._sea is None:
+            sea = self._source.sea()
+            if sea is not None:
+                self._sea = {key: value[self._indices] for key, value in sea.items()}
+        return self._sea
 
 
 def _ruggedness_limit(slope: float) -> float:

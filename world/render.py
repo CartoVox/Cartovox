@@ -1838,6 +1838,59 @@ def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
             out_path)
 
 
+def _save_season_panel(fig, out_path, layout):
+    """Keep this fixed panel's tight bounds, not its data or its rendered map.
+
+    ``bbox_inches='tight'`` draws the whole figure to measure it, then draws
+    it again to save. Field values only affect clipped artists inside these
+    axes; the grid, titles, scale and rendering settings determine the bounds.
+    An unchanged layout therefore needs only the final draw on later builds.
+    """
+    from pathlib import Path
+    from matplotlib.transforms import Bbox
+    from matplotlib import font_manager
+    from matplotlib.text import Text
+    from .manifest import atomic_write_json, read_json
+    from .publication_reuse import fingerprint, renderer_identity
+    # Layout engines and an overridden export DPI can measure at a different
+    # geometry from this canvas. Keep matplotlib's own path in those modes.
+    if fig.get_layout_engine() is not None or matplotlib.rcParams['savefig.dpi'] != 'figure':
+        fig.savefig(out_path, facecolor="white", bbox_inches="tight")
+        return
+    font_paths = sorted({font_manager.findfont(text.get_fontproperties())
+                         for text in fig.findobj(Text)})
+    fonts = []
+    for font_path in font_paths:
+        stamp = os.stat(font_path)
+        fonts.append((font_path, stamp.st_size, stamp.st_mtime_ns, stamp.st_ctime_ns))
+    path = Path(out_path).parent / '.stage-cache' / 'season-panel-layouts.json'
+    key = fingerprint((renderer_identity(), layout, fonts,
+                       {name: str(value) for name, value in matplotlib.rcParams.items()}))
+    stored = read_json(str(path), {})
+    stored = stored if isinstance(stored, dict) else {}
+    record = stored.get(key)
+    bounds = None
+    if isinstance(record, dict):
+        candidate = record.get('bounds')
+        if (isinstance(candidate, list) and len(candidate) == 4
+                and all(type(v) in (int, float) and np.isfinite(v) for v in candidate)
+                and candidate[2] > 0 and candidate[3] > 0
+                and record.get('digest') == fingerprint((key, candidate))):
+            bounds = candidate
+    if bounds is None:
+        fig.canvas.draw()
+        bounds = list(fig.get_tightbbox(fig.canvas.get_renderer()).padded(
+            matplotlib.rcParams['savefig.pad_inches']).bounds)
+    fig.savefig(out_path, facecolor="white", bbox_inches=Bbox.from_bounds(*bounds))
+    try:
+        stored[key] = {'bounds': bounds, 'digest': fingerprint((key, bounds))}
+        # Temperature and rain use two entries. Bound retained layouts after
+        # renamed seasons, changed fonts or a new renderer as well.
+        atomic_write_json(str(path), dict(list(stored.items())[-8:]))
+    except OSError:
+        pass  # a disposable layout must never prevent saving the map
+
+
 def render_season_panel(grid, land, climate, out_path, key, title, cmap, label,
                         vmin, vmax, mask_ocean=False):
     fig, axes = plt.subplots(2, 2, figsize=(17, 9.6), dpi=105)
@@ -1855,5 +1908,7 @@ def render_season_panel(grid, land, climate, out_path, key, title, cmap, label,
     fig.suptitle(title, fontsize=14)
     cb = fig.colorbar(im, ax=axes, fraction=0.02, pad=0.012)
     cb.set_label(label, fontsize=9)
-    fig.savefig(out_path, facecolor="white", bbox_inches="tight")
+    _save_season_panel(fig, out_path, (
+        grid.lon_deg, grid.lat_deg, title, cmap, label, vmin, vmax,
+        [(name, data['declination_deg']) for name, data in climate.seasons.items()]))
     plt.close(fig)

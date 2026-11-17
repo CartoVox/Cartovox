@@ -389,6 +389,13 @@ since Delta V16.
 
 ## Speed and memory
 
+- Rebuilds sample market habitat at the cells each town and port uses, while
+  keeping the world's water, slope and native-range readings intact.
+- Saved-world Checks reuse decoded fields within a bounded reading; name
+  collision searches use the same exact comparisons with less work.
+- Seasonal maps reuse unchanged layout measurements while drawing their
+  current data, preserving the saved map bytes.
+
 - Repeated lore saves reuse the last content reading of unchanged generated
   vault pages. A changed or replaced file is read again before it is updated.
 - Settlement vault pages share the drawing's authored-settlement, province

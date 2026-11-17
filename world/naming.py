@@ -80,30 +80,49 @@ def phonetic_key(value: str) -> str:
     return text
 
 
+@functools.lru_cache(maxsize=4096)
+def _letter_bits(text: str):
+    """Positions of each letter for the exact bit-vector distance scan."""
+    bits = {}
+    for index, char in enumerate(text):
+        bits[char] = bits.get(char, 0) | (1 << index)
+    return bits
+
+
 def _levenshtein(a: str, b: str, cutoff: Optional[int] = None) -> int:
-    """Plain edit distance; with a cutoff, any answer above it is reported
-    as ``cutoff + 1`` and the scan stops as soon as that is certain."""
+    """Exact unit-cost edit distance, with a bounded answer when requested.
+
+    The dynamic-programming row's adjacent differences are -1, 0 or 1.
+    Two integer bit sets carry those differences through each letter, so
+    Python need not visit every cell of the row for every name candidate.
+    No spelling, phonetic key, candidate order or similarity threshold changes.
+    """
     if len(a) < len(b):
         a, b = b, a
     if cutoff is not None and len(a) - len(b) > cutoff:
         return cutoff + 1
-    row = list(range(len(b) + 1))
-    for i, char_a in enumerate(a, 1):
-        previous = row
-        row = [i]
-        append = row.append
-        best = i
-        for j, char_b in enumerate(b, 1):
-            cost = previous[j - 1] + (char_a != char_b)
-            up = previous[j] + 1
-            left = row[-1] + 1
-            value = cost if cost <= up and cost <= left else (up if up <= left else left)
-            append(value)
-            if value < best:
-                best = value
-        if cutoff is not None and best > cutoff:
+    if not b:
+        return len(a)
+    bits = _letter_bits(b)
+    score = len(b)
+    top = 1 << (score - 1)
+    mask = (top << 1) - 1
+    positive, negative = mask, 0
+    for index, char in enumerate(a, 1):
+        equal = bits.get(char, 0)
+        vertical = equal | negative
+        horizontal = (((equal & positive) + positive) ^ positive) | equal
+        plus = negative | ~(horizontal | positive)
+        minus = positive & horizontal
+        score += bool(plus & top) - bool(minus & top)
+        plus = ((plus << 1) | 1) & mask
+        minus = (minus << 1) & mask
+        positive = (minus | ~(vertical | plus)) & mask
+        negative = plus & vertical
+        # Even a perfect remaining suffix cannot get back inside the budget.
+        if cutoff is not None and score - (len(a) - index) > cutoff:
             return cutoff + 1
-    return row[-1]
+    return min(score, cutoff + 1) if cutoff is not None else score
 
 
 def edit_distance(a: str, b: str) -> int:

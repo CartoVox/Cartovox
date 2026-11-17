@@ -116,14 +116,17 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
             joined[marine] = (kept, starts, np.repeat(np.arange(len(kept)), sizes),
                               np.concatenate([window[0] for _cell, window in kept]),
                               np.concatenate([window[1] for _cell, window in kept]))
+    samples = {marine: habitat.at_cells(values[-2], values[-1])
+               for marine, values in joined.items()}
     for species in SPECIES:
-        suit = habitat.native(species)
         marine = is_sea_species(species)
         key, domain = ("sea", habitat.ocean) if marine else ("species", land)
         if marine not in joined:
             continue
         kept, starts, owner, rr_all, cc_all = joined[marine]
-        values_all = np.where(domain[rr_all, cc_all], suit[rr_all, cc_all], 0.0)
+        sampled = samples[marine]
+        suit = sampled.native(species)
+        values_all = np.where(domain[rr_all, cc_all], suit, 0.0)
         bests = None
         if not np.isnan(values_all).any():
             top = np.maximum.reduceat(values_all, starts)
@@ -139,6 +142,7 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
                 out[cell][key][species["id"]] = value
                 out[cell][key + "_evidence"][species["id"]] = {
                     "row": int(rr[best]), "col": int(cc[best]), "distance_km": round(float(distance[best]), 3)}
+        sampled._memo.clear()
         habitat._memo.clear()
     bedrock_names = [row[0] for row in BEDROCKS]
     soil_names = [row[0] for row in SOILS]

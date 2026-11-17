@@ -3581,12 +3581,12 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         reuse.record('civilisation map', civ_key, ['12_civilisation.png'])
 
     data_map('seasonal temperature map', ['13_seasonal_temperature.png'],
-             lambda: [(name, season["temperature"]) for name, season in clim.seasons.items()],
+             lambda: [(name, season["declination_deg"], season["temperature"]) for name, season in clim.seasons.items()],
              lambda: render.render_season_panel(
                  grid, land, clim, f"{o}/13_seasonal_temperature.png",
                  "temperature", "Seasonal surface temperature", "RdYlBu_r", "°C", -50, 40))
     data_map('seasonal precipitation map', ['14_seasonal_precipitation.png'],
-             lambda: [(name, season["precip_mm"]) for name, season in clim.seasons.items()],
+             lambda: [(name, season["declination_deg"], season["precip_mm"]) for name, season in clim.seasons.items()],
              lambda: render.render_season_panel(
                  grid, land, clim, f"{o}/14_seasonal_precipitation.png",
                  "precip_mm", "Seasonal precipitation", "YlGnBu", "mm / year rate", 0, 4000))

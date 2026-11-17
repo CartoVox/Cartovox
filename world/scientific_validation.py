@@ -633,6 +633,47 @@ def require_valid_generated_archive(archive: Mapping[str, Any]) -> None:
         raise ValueError(f"World archive validation failed: {failures}")
 
 
+class _ArchiveReads(Mapping):
+    """A bounded read-only window of decoded members for one validation pass.
+
+    NpzFile inflates a member on every access. Dependent checks repeatedly
+    read the same elevation, water and flow fields. Keep at most 32 MiB,
+    and discard everything when this archive's validation ends. This never
+    skips reading a new save or reuses an earlier check's verdict.
+    """
+
+    def __init__(self, archive, max_bytes=32 * 1024 ** 2):
+        from collections import OrderedDict
+        self.archive = archive
+        self.files = archive.files
+        self.max_bytes = max_bytes
+        self.bytes = 0
+        self.held = OrderedDict()
+
+    def __iter__(self):
+        return iter(self.files)
+
+    def __len__(self):
+        return len(self.files)
+
+    def __contains__(self, key):
+        return key in self.archive
+
+    def __getitem__(self, key):
+        if key in self.held:
+            self.held.move_to_end(key)
+            return self.held[key]
+        value = self.archive[key]
+        if isinstance(value, np.ndarray):
+            value.setflags(write=False)
+            if value.nbytes <= self.max_bytes:
+                while self.held and self.bytes + value.nbytes > self.max_bytes:
+                    self.bytes -= self.held.popitem(last=False)[1].nbytes
+                self.held[key] = value
+                self.bytes += value.nbytes
+        return value
+
+
 def validate_saved_archive(path: Path | str) -> dict[str, Any]:
     """Report corrupt/unreadable archives as failures, without loading pickle."""
     try:
@@ -640,7 +681,7 @@ def validate_saved_archive(path: Path | str) -> dict[str, Any]:
         if not isinstance(archive, np.lib.npyio.NpzFile):
             raise ValueError("expected an NPZ field archive")
         with archive:
-            return validate_archive_fields(archive)
+            return validate_archive_fields(_ArchiveReads(archive))
     except (OSError, ValueError, EOFError, BadZipFile) as error:
         return _archive_report([InvariantResult(
             "archive.readable", "error", "The saved field archive cannot be read safely",
@@ -1431,7 +1472,8 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                     f"companion.{path.stem}", "error",
                     f"Required simulation evidence is missing or unreadable: {filename}",
                     {"file": filename, "reason": str(error)}))
-    with np.load(archive_path, allow_pickle=False) as archive:
+    with np.load(archive_path, allow_pickle=False) as archive_file:
+        archive = _ArchiveReads(archive_file)
         names = set(archive.files)
         if report["archive_schema_version"] is None and "moisture_provenance_schema" in names:
             if not (root / "moisture_provenance.json").is_file():
