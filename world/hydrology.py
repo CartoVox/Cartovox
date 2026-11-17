@@ -767,7 +767,8 @@ class Hydrology:
         self.soil_water = water = solve_soil_water(
             self.g, cfg, seasons_climate, self.land, infiltrability=infiltrability,
             interception=self.vegetation_interception, glacier_melt_mm=glacier,
-            sealed=self.sealed)
+            sealed=self.sealed,
+            bucket_readings=getattr(self, "local_soil_readings", None))
         recharge_share = float(cfg.groundwater_baseflow_fraction) * np.clip(
             infiltrability / RECHARGE_INFILTRABILITY, 0.0, 1.0)
         for index in range(len(weights)):

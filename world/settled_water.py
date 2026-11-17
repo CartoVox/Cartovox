@@ -119,11 +119,13 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                    spill_targets=spill_targets, memo=memo, prefer=prefer,
                                    level_targets=level_targets, exits=exits, fills=fills,
-                                   fill_beside=fill_beside)
+                                   fill_beside=fill_beside,
+                                   group_readings=getattr(hydrology, "local_lake_readings", None))
         if level_targets and _spills_round(result):
             result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                        spill_targets=spill_targets, memo=memo, prefer=prefer,
-                                       exits=exits, fills=fills, fill_beside=fill_beside)
+                                       exits=exits, fills=fills, fill_beside=fill_beside,
+                                       group_readings=getattr(hydrology, "local_lake_readings", None))
         hits = set()
         for pool in result.pools:
             if pool.pass_through:

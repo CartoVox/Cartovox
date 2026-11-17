@@ -170,10 +170,12 @@ def _check_forcing(geometry, forcing):
     return arrays
 
 
-def _own_groups(hierarchy, z, demand):
+def _own_groups(hierarchy, z, demand, readings=None):
     """Per node: own-cell height groups (ascending) with summed demand."""
     owner = hierarchy.owner.ravel()
     cells = np.flatnonzero(owner > 0)
+    if readings is not None:
+        return _local_own_groups(owner, cells, z, demand, readings)
     order = cells[np.lexsort((z[cells], owner[cells]))]
     groups = {}
     if not order.size:
@@ -187,6 +189,41 @@ def _own_groups(hierarchy, z, demand):
         groups.setdefault(int(keys[start]), []).append(
             (float(heights[start]), math.fsum(demand[order[start:stop]].tolist()),
              order[start:stop]))
+    return groups
+
+
+def _local_own_groups(owner, cells, z, demand, readings):
+    """Height/demand readings of unchanged hollows across outlet passes.
+
+    Node numbers can change after a cut. A reading is identified by its
+    native cells and their exact heights/demands, never by a numbered lake.
+    Parent capacity, routing, transfers and merged bodies are solved anew.
+    """
+    import hashlib
+    order = cells[np.argsort(owner[cells], kind="stable")]
+    groups = {}
+    if not order.size:
+        return groups
+    breaks = np.flatnonzero(np.diff(owner[order])) + 1
+    for start, stop in zip(np.r_[0, breaks], np.r_[breaks, order.size]):
+        own = order[start:stop]
+        heights = z[own]
+        rates = demand[own]
+        digest = hashlib.sha256(own.astype(np.int64, copy=False).tobytes())
+        digest.update(np.asarray(heights, dtype=float).tobytes())
+        digest.update(np.asarray(rates, dtype=float).tobytes())
+        key = (own.size, digest.digest())
+        held = readings.get(key)
+        if held is None:
+            # Stable height ordering keeps equal-height cells in native
+            # order, including the summation order of the original lexsort.
+            ranked = np.argsort(heights, kind="stable")
+            ids, levels = own[ranked], heights[ranked]
+            cuts = np.flatnonzero(np.diff(levels) != 0) + 1
+            held = [(float(levels[a]), math.fsum(demand[ids[a:b]].tolist()), ids[a:b])
+                    for a, b in zip(np.r_[0, cuts], np.r_[cuts, ids.size])]
+            readings.put(key, held)
+        groups[int(owner[own[0]])] = held
     return groups
 
 
@@ -306,7 +343,7 @@ def _level_bodies(pools, ground):
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
                       memo=None, prefer=(), level_targets=False, exits=None,
-                      fills=(), fill_beside=False) -> LakeEquilibrium:
+                      fills=(), fill_beside=False, group_readings=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -329,6 +366,11 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     ``memo`` is a dict a caller keeps while it re-solves one geometry and one
     forcing on other routings: the height groups and node demands depend on
     neither routing nor spill targets, so they are worked out once.
+
+    ``group_readings`` may span successive geometries/forcings within a
+    local rebuild. It retains only each hollow's own-cell height/demand
+    groups by exact native cells and values; all hierarchy capacities and
+    spill decisions are computed for the current solve.
 
     ``prefer`` holds (source, receiving) pools of an earlier solve that
     brimmed at one saddle; where both ways are possible, overflow between
@@ -391,7 +433,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     known = memo.get(key) if memo is not None else None
     if known is None:
         demand = np.where(dry, 0., loss_rate + runoff)
-        groups = _own_groups(hierarchy, z, demand)
+        groups = _own_groups(hierarchy, z, demand, group_readings)
         capacity = np.zeros(count + 1)  # demand with the whole subtree wet
         need = np.zeros(count + 1)      # largest demand met while rising from dry
         for node in nodes:              # children precede their parent

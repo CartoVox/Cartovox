@@ -233,6 +233,11 @@ since Delta V16.
 - Local rebuilds prepare drawn river, lake and delta constraints once for
   their successive water solves. Publication reuses a file's last byte hash
   while its file identity, size and modification stamps remain unchanged.
+- A local climate rebuild prepares soil evaporation inside its moisture
+  window and margin, and derives seasonal statistics only where they changed.
+  Successive lake passes reuse unchanged soil-year blocks and hollow demand
+  readings. Dune wind readings are reused in blocks when their sampled winds,
+  land weights and seasonal temperatures are unchanged.
 
 - Create's route chooser loads when Create opens, so the Library has less
   code to load at startup. Help keeps its task catalogue, and Library start

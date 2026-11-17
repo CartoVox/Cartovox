@@ -1145,6 +1145,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # each water solve independent arrays so it cannot alter the next one.
     removal_masks = hydrology_feature_masks(grid, feature_removals)
     requested_deltas = delta_requests(grid, region_briefs)
+    from .read_cache import ReadCache
+    # Only this rebuild owns these readings. Changed inputs miss by their
+    # exact values; no lake ids, prior budgets or old spill decisions stand
+    # in for the current solve. Bound retention on larger worlds.
+    soil_readings = ReadCache(32 * 1024 * 1024, max_entries=4096)
+    lake_readings = ReadCache(16 * 1024 * 1024, max_entries=4096)
 
     def hydrology(height, ground_land, climate, built):
         # The water a full rebuild settles and routes (override.make_hydrology).
@@ -1161,6 +1167,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         water.built_deltas = built
         water.estuary_mouths = estuaries
         water.course_memo = course_memo(ctx)
+        water.local_soil_readings = soil_readings
+        water.local_lake_readings = lake_readings
         configure_hydrology_feature_removals(grid, water, feature_removals,
                                             prepared=removal_masks)
         return water
@@ -1560,6 +1568,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     else:
         hyd = hydrology(elev, land, clim, built_deltas).run(erosion_passes=0)
     final_water = final_water_ground = None
+    # Reuse belongs to the outlet passes, not the published hydrology or
+    # its checkpoint. Release it before the remaining ground stages peak.
+    del hyd.local_soil_readings, hyd.local_lake_readings
+    soil_readings.clear()
+    lake_readings.clear()
     if getattr(hyd_saved, "erosion_flow_model_version", None) is not None:
         hyd.erosion_flow_model_version = hyd_saved.erosion_flow_model_version
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION

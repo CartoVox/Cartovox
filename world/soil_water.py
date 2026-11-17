@@ -439,7 +439,8 @@ def _saturated_steps(water, demand, capacity):
 
 
 def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
-           steps=STEPS_PER_SEASON, settle_mm=SETTLE_MM, max_years=MAX_YEARS):
+           steps=STEPS_PER_SEASON, settle_mm=SETTLE_MM, max_years=MAX_YEARS,
+           cell_years=None):
     """Run the Thornthwaite-Mather bucket through the year until it repeats.
 
     ``liquid_mm`` and ``pet_mm`` are ``(season, cells...)`` depths over each
@@ -449,7 +450,9 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
     ``saturated`` is False (the plain bucket, which only overflows), the
     share ``(S / C)**2`` of the water reaching the soil runs off as saturated
     ground: the HBV model's soil routine (Bergström 1976) at its usual
-    exponent, 2.
+    exponent, 2. Optional ``cell_years`` receives each cell's first settled
+    year, so a caller retaining blocks can retain their own convergence
+    counts rather than another block's slowest year.
     """
     liquid = np.maximum(np.asarray(liquid_mm, dtype=float), 0.0) / steps
     pet = np.maximum(np.asarray(pet_mm, dtype=float), 0.0) / steps
@@ -457,6 +460,10 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
     capacity = np.maximum(capacity, 1e-6)
     seasons = liquid.shape[0]
     store = _periodic_start(liquid - pet, capacity, steps)
+    if cell_years is not None:
+        if cell_years.shape != store.shape:
+            raise ValueError("Soil year counts must match the selected cells")
+        cell_years.fill(0)
     aet = np.zeros_like(liquid)
     surplus = np.zeros_like(liquid)
     mean_store = np.zeros_like(liquid)
@@ -503,6 +510,8 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
             surplus[index] = spilled
             mean_store[index] = held / steps
         now = ~settled & ((np.abs(store - start) <= settle_mm) | (years >= max_years))
+        if cell_years is not None:
+            cell_years[now] = years
         kept_aet[:, now] = aet[:, now]
         kept_surplus[:, now] = surplus[:, now]
         kept_store[:, now] = mean_store[:, now]
@@ -666,8 +675,57 @@ def quick_share(temperature, weights, water_mm, infiltrability=None):
     return 1.0 - (1.0 - frozen) * (1.0 - TIGHT_GROUND_FAST * tight * heavy)
 
 
+def _bucket_on_cells(liquid, demand, land, readings):
+    """Reuse independent soil years in fixed blocks of native cell ids.
+
+    A changed coast must not shift every following land cell's block. Keys
+    include the exact seasonal inputs; no edit-footprint assumption is made.
+    The bucket already keeps each cell's first settled year independently.
+    """
+    import hashlib
+    cells = np.flatnonzero(land)
+    if not cells.size:
+        return bucket(liquid, demand)
+    blocks = cells // 512
+    breaks = np.flatnonzero(np.diff(blocks)) + 1
+    outputs = [np.empty_like(liquid) for _ in range(4)]
+    years = 0
+    missing = np.zeros(cells.size, dtype=bool)
+    pending = []
+    for start, stop in zip(np.r_[0, breaks], np.r_[breaks, cells.size]):
+        water = np.ascontiguousarray(liquid[:, start:stop], dtype=float)
+        need = np.ascontiguousarray(demand[:, start:stop], dtype=float)
+        digest = hashlib.sha256(water.tobytes())
+        digest.update(need.tobytes())
+        key = (water.shape, digest.digest())
+        held = readings.get(key)
+        if held is None:
+            pending.append((start, stop, key))
+            missing[start:stop] = True
+            continue
+        for output, values in zip(outputs, held[:4]):
+            output[:, start:stop] = values
+        years = max(years, held[4])
+    if pending:
+        # One vectorised solve for all misses, including a cold cache.
+        # Calling the iterative bucket separately for every small block
+        # would turn saved array work into repeated Python-loop overhead.
+        settled_in = np.zeros(np.count_nonzero(missing), dtype=np.int32)
+        solved = bucket(liquid[:, missing], demand[:, missing], cell_years=settled_in)
+        for output, values in zip(outputs, solved[:4]):
+            output[:, missing] = values
+        offset = 0
+        for start, stop, key in pending:
+            end = offset + stop - start
+            block_years = int(settled_in[offset:end].max())
+            readings.put(key, (*(value[:, offset:end] for value in solved[:4]), block_years))
+            offset = end
+        years = max(years, solved[4])
+    return (*outputs, years)
+
+
 def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
-          glacier_melt_mm=None, sealed=None, forest=None) -> SoilWater:
+          glacier_melt_mm=None, sealed=None, forest=None, bucket_readings=None) -> SoilWater:
     """The settled soil-water year on ``land``.
 
     The hydrology (world/hydrology.py) passes its ground, on the grid: the
@@ -679,7 +737,9 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
     sets the cover's demand (:func:`cover_alpha`); :func:`forest_share` of
     ``climate`` unless given. The canopy's interception is part of that
     demand, as a tower's whole flux holds it: it evaporates first and the
-    soil meets what demand it leaves.
+    soil meets what demand it leaves. ``bucket_readings`` is a bounded
+    caller-owned cache for repeated solves; only exact seasonal bucket
+    inputs are reusable, never an assumed unchanged geographical footprint.
     """
     from .allocator import release_freed_blocks
     land = np.asarray(land, dtype=bool)
@@ -701,7 +761,9 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
     del rain, melt, temperature, water, share
     if glacier_melt_mm is not None:
         quick = quick + np.asarray(glacier_melt_mm, dtype=float)[:, land]
-    aet, deficit, surplus, fraction, years = bucket(soaked, pet - caught)
+    aet, deficit, surplus, fraction, years = (
+        bucket(soaked, pet - caught) if bucket_readings is None else
+        _bucket_on_cells(soaked, pet - caught, land, bucket_readings))
     # The bucket's years are freed: handed back before the stores are packed
     # (world/allocator.py), so a tile's soil year peaks once, not twice.
     del soaked
@@ -807,14 +869,25 @@ def _rained_on(climate, factor):
         orbital_state=getattr(climate, "orbital_state", None))
 
 
-def climate_evaporation(grid, cfg, climate, land, precip_scale=None) -> Dict[str, Any]:
+def climate_evaporation(grid, cfg, climate, land, precip_scale=None, *,
+                        within=None) -> Dict[str, Any]:
     """The soil year on ``climate`` and what it evaporates each season
     (:func:`land_evaporation`).
 
     The canopy's interception is read from the climate as the hydrology
     reads it; the ground's tightness, glaciers and built cover are the
     hydrology's and are left out (they change what runs off far more than
-    what evaporates)."""
+    what evaporates). ``within`` restricts the independent soil years to a
+    moisture window including its solver margin. The returned rain fields
+    remain global for pressure/monsoon readings; evaporation outside the
+    selected land is unspecified (NaN share, zero flux).
+    """
+    land = np.asarray(land, dtype=bool)
+    if within is not None:
+        within = np.asarray(within, dtype=bool)
+        if within.shape != land.shape:
+            raise ValueError("Soil evaporation window must match the land grid")
+        land = land & within
     interception = canopy_interception(cfg, climate.precip_annual, climate.temp_annual)
     # The wetter year grows the same forest: its response is the soil's to
     # the rain, not the cover's.

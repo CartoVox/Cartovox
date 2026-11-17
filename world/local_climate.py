@@ -171,15 +171,27 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     cell_km = math.pi * grid.radius_km / grid.h
     window, inside = window_around(grid, footprint, int(math.ceil(WINDOW_MARGIN_KM / cell_km)))
     boundary = saved_boundary(clim, land.shape)
+    # Evaporation is consumed only after the moisture solver crops its
+    # source fields. Include its entire margin and any full-width polar
+    # carrier rows, not merely the edit footprint or the visible window.
+    from .climate_window import MoistureCrop, moisture_margin
+    from .moisture_transport import eddy_offsets
+    crop = MoistureCrop(grid, window, moisture_margin(
+        grid, eddy_offsets(grid, cfg.eddy_length_km)))
+    soil_reach = np.zeros(land.shape, dtype=bool)
+    soil_reach[np.ix_(np.arange(crop.rows.start, crop.rows.stop), crop.cols)] = True
     # The land evaporates what the saved world's soil did, season by season,
     # as the full rebuild's final solve evaporates its first solve's soil.
     from .soil_water import climate_evaporation
     lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
              "new": land}
-    evaporation = {key: climate_evaporation(grid, cfg, clim, value,
-                                            precip_scale=boundary.precip_scale)
-                   for key, value in lands.items() if key == "new" or value is not land}
-    evaporation.setdefault("old", evaporation["new"])
+    evaporation = {"new": climate_evaporation(
+        grid, cfg, clim, lands["new"], precip_scale=boundary.precip_scale,
+        within=soil_reach)}
+    evaporation["old"] = (evaporation["new"] if np.array_equal(
+        lands["old"][soil_reach], lands["new"][soil_reach]) else climate_evaporation(
+            grid, cfg, clim, lands["old"], precip_scale=boundary.precip_scale,
+            within=soil_reach))
 
     def run(key, elev):
         return Climate(grid, cfg, elev, lands[key], orbital_state=clim.orbital_state).run(
@@ -210,8 +222,11 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     weights = np.asarray(clim.season_weights, dtype=float)
 
     def change(before, after, floor):
-        delta = (np.asarray(after, dtype=float) - np.asarray(before, dtype=float)) * taper
-        return np.where(reach & (np.abs(delta) > floor), delta, 0.0)
+        delta = (np.asarray(after, dtype=float)[reach]
+                 - np.asarray(before, dtype=float)[reach]) * taper[reach]
+        out = np.zeros(land.shape, dtype=float)
+        out[reach] = np.where(np.abs(delta) > floor, delta, 0.0)
+        return out
 
     raw_ratio, deltas = {}, {}
     for name in names:
@@ -311,6 +326,8 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
                    "columns": [int(window.cols[0]), int(window.cols[1])],
                    "cells": int(inside.sum()),
                    "share_of_planet": round(float(inside.sum()) / inside.size, 6)},
+        "soil_evaporation_cells": {key: int(np.count_nonzero(value & soil_reach))
+                                    for key, value in lands.items()},
         "changed_cells": int((changed | wind_mask).sum()),
         "rain_changed_cells": int(rain_mask.sum()),
         "temperature_changed_cells": int(temp_mask.sum()),
@@ -341,20 +358,24 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
 
 def _season_statistics(out, mask: np.ndarray, weights: np.ndarray, names) -> None:
     """Wettest, driest, warm and cold seasons and halves, as Climate.run derives them."""
-    precs = np.stack([np.asarray(out.seasons[name]["precip_mm"], dtype=float) for name in names])
-    temps = np.stack([np.asarray(out.seasons[name]["temperature"], dtype=float) for name in names])
-    jj, ii = np.indices(mask.shape)
+    # Statistics are cellwise. Stack only affected cells, retaining the
+    # season order and tie-breaking used by the full-grid reading.
+    precs = np.stack([np.asarray(out.seasons[name]["precip_mm"], dtype=float)[mask] for name in names])
+    temps = np.stack([np.asarray(out.seasons[name]["temperature"], dtype=float)[mask] for name in names])
+    cells = np.arange(np.count_nonzero(mask))
     warm_idx, cold_idx = temps.argmax(axis=0), temps.argmin(axis=0)
-    weighted = precs * np.asarray(weights, dtype=float)[:, None, None]
+    weighted = precs * np.asarray(weights, dtype=float)[:, None]
     order = np.argsort(temps, axis=0)
-    cold = weighted[order[0], jj, ii] + weighted[order[1], jj, ii]
-    warm = weighted[order[2], jj, ii] + weighted[order[3], jj, ii]
+    cold = weighted[order[0], cells] + weighted[order[1], cells]
+    warm = weighted[order[2], cells] + weighted[order[3], cells]
     values = {
         "precip_wettest": precs.max(axis=0), "precip_driest": precs.min(axis=0),
-        "precip_warm_season": precs[warm_idx, jj, ii],
-        "precip_cold_season": precs[cold_idx, jj, ii],
+        "precip_warm_season": precs[warm_idx, cells],
+        "precip_cold_season": precs[cold_idx, cells],
         "precip_cold_half": cold, "precip_warm_half": warm,
         "precip_warm_half_share": warm / np.maximum(cold + warm, 1e-9),
     }
     for name, value in values.items():
-        setattr(out, name, np.where(mask, value, np.asarray(getattr(out, name), dtype=float)))
+        field = np.array(getattr(out, name), dtype=float, copy=True)
+        field[mask] = value
+        setattr(out, name, field)
