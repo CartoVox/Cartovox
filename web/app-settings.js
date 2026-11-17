@@ -645,6 +645,7 @@
       'cartovox.mapMinimap',
       'cartovox.mapNames',
       'cartovox.mapNames.heights',
+      'cartovox.mapNames.regions',
       'cartovox.mapSharpen',
       'cartovox.mapGrid',
       'cartovox.sceneEditor.v1',

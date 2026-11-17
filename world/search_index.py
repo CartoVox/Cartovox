@@ -264,7 +264,20 @@ def build_world_records(world_dir: str, world_id: str,
                 reference=key)
 
     physiography = _json(os.path.join(world_dir, "physiography.json"), {}) or {}
-    for region in _rows(physiography.get("regions")):
+    regions = _rows(physiography.get("regions"))
+    if os.path.isfile(os.path.join(world_dir, "own_regions.json")):
+        # The natural regions as the author edited them, and their own
+        # regions beside them (world/own_regions.py).
+        from .own_regions import KIND_LABELS, effective_natural_regions, own_regions
+        regions = effective_natural_regions(world_dir)
+        for region in own_regions(world_dir):
+            anchor = region.get("anchor") or region.get("centroid") or {}
+            add("region", region.get("name"),
+                " ".join(filter(None, [KIND_LABELS.get(region.get("kind"), "Region"),
+                                       _text(region.get("notes"), 400)])),
+                lat=anchor.get("latitude_deg"), lon=anchor.get("longitude_deg"),
+                reference=f"own_regions:{region['id']}")
+    for region in regions:
         centroid = region.get("centroid") or {}
         region_id = _text(region.get("id"), 100)
         add("region", region.get("name") or region.get("label"),

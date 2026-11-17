@@ -44,7 +44,7 @@
       { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels'] },
       { title: 'Closer maps', ids: ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
         'btn-saved-child-maps'] },
-      { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
+      { title: 'Geography', ids: ['btn-regions', 'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor'] },
@@ -91,6 +91,7 @@
       'coast-lab-panel': 'tools',
       'planet-advisor-panel': 'tools',
       'nations-panel': 'tools',
+      'regions-panel': 'tools',
       'world-facts-panel': 'tools',
       'continents-panel': 'tools',
     });
@@ -126,6 +127,8 @@
       'planet-advisor-panel': Object.freeze({ kind: 'view' }),
       // Its waiting edits are the Sculptor's pending list.
       'nations-panel': Object.freeze({ kind: 'world' }),
+      // Saved at once, and changes what the world's regions are.
+      'regions-panel': Object.freeze({ kind: 'world' }),
       'world-facts-panel': Object.freeze({ kind: 'view' }),
       'continents-panel': Object.freeze({ kind: 'view' }),
       'map-measure-panel': Object.freeze({ kind: 'view' }),

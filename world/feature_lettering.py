@@ -309,8 +309,30 @@ def catalog(world_dir: str | Path) -> dict[str, Any]:
         realm = np.asarray(archive["realm"]) if "realm" in archive.files else np.full(shape, -1)
         physiographic = (np.asarray(archive["physiographic_region"])
                          if "physiographic_region" in archive.files else np.full(shape, -1))
+    own = []
+    if (root / "own_regions.json").is_file():
+        # The natural regions as the author edited them, and the author's
+        # own regions beside the realms (world/own_regions.py).
+        from .own_regions import natural_map, own_masks, own_regions
+        try:
+            edited = natural_map(str(root))
+            if edited.shape == physiographic.shape:
+                physiographic = edited
+            masks = own_masks(str(root))
+            for region in own_regions(str(root)):
+                mask = masks.get(region["id"])
+                if mask is None or mask.shape != shape:
+                    continue
+                row = _mask_candidate(
+                    f"own:{region['id']}", "regions", "region", region["name"], mask,
+                    f"your region · {float(region.get('area_km2') or 0):,.0f} km²", 1.3, .14)
+                if row:
+                    own.append(row)
+        except (OSError, ValueError, KeyError):
+            own = []
     candidates = [
         *_regions(summary, realm),
+        *own[:MAX_REGIONS],
         *_terrain(root, physiographic),
         *_river_candidates(summary, graph, features),
         *_route_candidates(features),

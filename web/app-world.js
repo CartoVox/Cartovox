@@ -94,6 +94,25 @@
         }).init();
       }
 
+      /* The Regions panel (regions-panel.js): what it saves is read again
+         by the map's names and the gazetteer. */
+      function composeRegionsPanel() {
+        return window.AtlasRegionsPanel.create({
+          document, window, state,
+          fetch: (...args) => window.fetch(...args),
+          announce: actions.announceInteraction,
+          claimPanel: panelId => actions.claimWorldPanel(panelId),
+          currentGeoFrame: () => actions.currentGeoFrame(),
+          renameRegion: (regionId, name, current) => services.loreEditorDomain.rename('regions', regionId, name, current),
+          openDossier: id => services.gazetteerDomain.show(id),
+          focusMap: (latitude, longitude, label) => actions.focusWorldMapCoordinate(
+            latitude, longitude, state.activeLayer || 'relief', false, { label, glyph: '◆' }),
+          regionsChanged: () => {
+            document.dispatchEvent(new CustomEvent('cartovox:regions-changed'));
+          },
+        });
+      }
+
       function composeNationsPanel() {
         return window.AtlasNations.create({
           document, window, state,
@@ -405,6 +424,7 @@
         composeRealmsControl,
         composeRealmsApi,
         composeNationsPanel,
+        composeRegionsPanel,
         openNationsPanel,
         revealRealmsControl,
         setWorldUIState,

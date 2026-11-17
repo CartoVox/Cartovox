@@ -39,6 +39,10 @@
   const STORE_KEY = 'cartovox.mapNames';
   /* Whether each summit's height is written after its name. */
   const HEIGHTS_KEY = 'cartovox.mapNames.heights';
+  /* Whether the regions are named: the natural ones and the author's own
+     (world/own_regions.py). */
+  const REGIONS_KEY = 'cartovox.mapNames.regions';
+  const REGION_KINDS = new Set(['region', 'author_region']);
   const LAYOUT_LIMIT = 16e6;
   const SETTLE_MS = 160;
   /* Maps that letter their own names: the political maps (the lore overlay
@@ -151,6 +155,7 @@
     let initialized = false;
     let enabled = true;
     let heights = false;
+    let regions = true;
     let worldOf = null;
     let revision = null;
     let zooms = null;
@@ -179,6 +184,9 @@
       let shown = null;
       try { shown = storage?.getItem?.(HEIGHTS_KEY); } catch (_) { shown = null; }
       heights = shown === 'on';
+      let named = null;
+      try { named = storage?.getItem?.(REGIONS_KEY); } catch (_) { named = null; }
+      regions = named !== 'off';
     }
 
     /* The unit system summit heights are asked in, or '' for none. */
@@ -197,6 +205,11 @@
       if (heightInput) {
         heightInput.checked = heights;
         heightInput.disabled = !state.activeWorldId || !enabled;
+      }
+      const regionInput = node('map-names-regions');
+      if (regionInput) {
+        regionInput.checked = regions;
+        regionInput.disabled = !state.activeWorldId || !enabled;
       }
     }
 
@@ -322,7 +335,8 @@
       let drawnCount = 0;
       const kept = [];
       // Lowest priority first, so the most important names are drawn on top.
-      const labels = [...(body.labels || [])].sort((a, b) => (a.priority - b.priority)
+      const labels = [...(body.labels || [])].filter(label => regions || !REGION_KINDS.has(label.kind))
+        .sort((a, b) => (a.priority - b.priority)
         || String(b.id).localeCompare(String(a.id)));
       for (const raw of labels) {
         const label = { ...raw, set_zoom: zoom,
@@ -478,11 +492,27 @@
       if (enabled) render();
     }
 
+    function setRegions(value) {
+      regions = Boolean(value);
+      try { storage?.setItem?.(REGIONS_KEY, regions ? 'on' : 'off'); } catch (_) { /* local only */ }
+      updateControl();
+      if (enabled) render();
+    }
+
+    /* A region drawn, renamed or hidden: the names are placed again. */
+    function regionsChanged() {
+      zoomsHeld.clear();
+      revision = null;
+      if (enabled) render();
+    }
+
     function init() {
       if (initialized) return controller;
       initialized = true;
       listen(node('map-names-toggle'), 'change', event => setEnabled(event.target.checked));
       listen(node('map-names-heights'), 'change', event => setHeights(event.target.checked));
+      listen(node('map-names-regions'), 'change', event => setRegions(event.target.checked));
+      listen(doc, 'cartovox:regions-changed', regionsChanged);
       // The lettering switches (Text, Text size) govern these names too.
       listen(node('map-lettering-text'), 'change', () => setTimer(sync, 0));
       listen(node('map-lettering-textSize'), 'change', () => setTimer(sync, 0));
@@ -517,9 +547,10 @@
     }
 
     const controller = {
-      init, dispose, reset, sync, render, setEnabled, setHeights,
+      init, dispose, reset, sync, render, setEnabled, setHeights, setRegions,
       isEnabled: () => enabled,
       showsHeights: () => heights,
+      namesRegions: () => regions,
       drawn: () => drawn,
     };
     return controller;
@@ -550,5 +581,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY };
+  return { create, start, labelZoom, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
 }));

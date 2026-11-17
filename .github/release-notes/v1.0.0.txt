@@ -81,6 +81,21 @@ since Delta V16.
 
 ## Editing a built world
 
+- Regions of your own. Tools › Regions draws a region on the World map with
+  a lasso, a polygon or a brush, names it, and says what kind it is
+  (cultural, political, historical, informal or other) and what colour. A
+  West Coast or an old kingdom's bounds need not follow the ground: a region
+  may cross the natural regions, the realms, the coast and your other
+  regions. Paint ground onto it or off it, split it, merge two, write notes
+  and give it an atlas plate. Its name is set along it on the map, sized by
+  its area, and it has its own page in the gazetteer with the realms, towns
+  and rivers inside it, its area and its climate; Find places, [[links]] in
+  Write and the lore, the Obsidian vault and the GeoJSON and GeoPackage
+  exports all carry it. The same panel renames the natural regions, paints
+  ground onto or off one, merges two, splits one or hides one. Everything is
+  saved at once, nothing is simulated, and a rebuild or a finer resolution
+  keeps every region where you drew it. Regions, beside Geographic names
+  under Text and symbols, turns their names on the map on and off.
 - On continent, region and disc maps the Built island tool keeps its own
   height, starting at 4 m as on the World map, and its box says it runs from
   1 to 120 m. It used to show the shared 300 m and quietly build 120 m.

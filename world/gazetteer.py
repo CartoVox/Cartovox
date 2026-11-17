@@ -591,8 +591,23 @@ class _World:
 
     @cached_property
     def regions(self) -> List[dict]:
-        return [row for row in (self.physiography.get("regions") or [])
+        rows = [row for row in (self.physiography.get("regions") or [])
                 if isinstance(row, Mapping) and row.get("id") is not None]
+        if not os.path.isfile(os.path.join(self.dir, "own_regions.json")):
+            return rows
+        # As the author edited them (world/own_regions.py): a hidden or
+        # merged region is gone, a repainted one carries its new extent.
+        from .own_regions import effective_natural_regions
+        edited = {str(row["id"]): row for row in effective_natural_regions(self.dir)}
+        return [edited[str(row["id"])] for row in rows if str(row["id"]) in edited]
+
+    @cached_property
+    def own_regions(self) -> List[dict]:
+        """The author's own regions (world/own_regions.py), with their extent."""
+        if not os.path.isfile(os.path.join(self.dir, "own_regions.json")):
+            return []
+        from .own_regions import own_regions
+        return [row for row in own_regions(self.dir) if row.get("area_km2")]
 
     @cached_property
     def regions_by_id(self) -> Dict[str, dict]:
@@ -859,7 +874,7 @@ class _World:
                 stem = name[:-3]
                 rel = "/".join(part for part in ("codex/_generated", kind, name) if part)
                 bucket[stem.casefold()] = rel
-                match = re.search(r"\((phys_[0-9]+)\)$", stem)
+                match = re.search(r"\(((?:phys|own)_[0-9]+)\)$", stem)
                 if match:
                     bucket[match.group(1)] = rel
         return out
@@ -1018,7 +1033,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
                                "codex/_generated", "city_plans/city_plans.json",
                                "codex/characters", "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
-                               "walls.json", *([_region_peoples_file(*home)] if home else [])))
+                               "walls.json", "own_regions.json",
+                               *([_region_peoples_file(*home)] if home else [])))
     from .city_world import index_stamp as _city_stamp
     stamp = (stamp, _city_stamp(root))
     cached = _INDEX_CACHE.get(root)
@@ -1135,6 +1151,22 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             f"{region.get('label') or 'natural region'} · {_km2(region.get('area_km2'))}",
             centroid.get("latitude_deg"), centroid.get("longitude_deg"),
             world.page_for("lands", str(region["id"]), str(name))))
+
+    # The author's own regions, beside the natural ones: a West Coast is
+    # looked for where a writer looks for the land's regions.
+    from .own_regions import KIND_LABELS as OWN_KIND_LABELS
+    for region in world.own_regions:
+        centroid = region.get("anchor") or region.get("centroid") or {}
+        label = OWN_KIND_LABELS.get(region.get("kind"), "Region")
+        entry = _entry(
+            "lands", str(region["id"]), str(region["name"]),
+            f"{label.lower()} · {_km2(region.get('area_km2'))}",
+            centroid.get("latitude_deg"), centroid.get("longitude_deg"),
+            world.page_for("lands", str(region["id"]), str(region["name"])))
+        entry["kind_label"] = label
+        entry["i18n"] = {"subtitle": Text("{label} · {area}", label=Text(label),
+                                          area=_km2(region.get("area_km2"))).message()}
+        entries.append(entry)
 
     for index, row in enumerate(summary.get("mountain_ranges") or [], 1):
         name = (names.get("ranges") or {}).get(f"M{index}")
@@ -5116,7 +5148,156 @@ SHAPED_COAST_KINDS = frozenset({"ria", "estuary", "headland", "sea_cliffs", "ist
                                 "spit", "barrier_reef", "fringing_reef"})
 
 
+def _own_region_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A region the author drew: what it takes in, measured over its cells
+    (world/own_regions.py), and the climate at its heart."""
+    import numpy as np
+    from .own_regions import KIND_LABELS as OWN_KIND_LABELS, cell_areas_km2, state
+    region = next((row for row in world.own_regions if row["id"] == fid), None)
+    if region is None:
+        raise KeyError(f"No region {fid!r} in this world")
+    held = state(world.dir)
+    mask = held["masks"].get(fid)
+    ground = held["ground"]
+    record = next((row for row in held["document"]["regions"] if row["id"] == fid), {})
+    name = str(region["name"])
+    label = OWN_KIND_LABELS.get(region.get("kind"), "Region")
+    centre = region.get("anchor") or region.get("centroid") or {}
+    lat, lon = centre.get("latitude_deg"), centre.get("longitude_deg")
+    dossier = _base("lands", fid, name, Text("{label} · {area}", label=Text(label),
+                                             area=_km2(region.get("area_km2"))), lat, lon)
+    dossier["kind_label"] = _said(label)
+    share = float(region.get("land_share") or 0.0)
+    facts = [
+        _fact(Text("Kind"), Text(label), AUTHORED),
+        _fact(Text("Area"), Text("{area}; {land} of it land, {sea} sea", area=_km2(region.get("area_km2")),
+                                 land=_pct(share), sea=_pct(1.0 - share)), MEASURED),
+    ]
+    if record.get("notes"):
+        facts.append(_fact(Text("Your notes"), record["notes"], AUTHORED))
+    land_cells = mask & ground.land if mask is not None else None
+    realm_rows: List[dict] = []
+    natural_rows: List[dict] = []
+    settlement_rows: List[dict] = []
+    river_rows: List[dict] = []
+    path = os.path.join(world.dir, "world_data.npz")
+    if land_cells is not None and land_cells.any() and os.path.isfile(path):
+        areas = np.broadcast_to(cell_areas_km2(ground.height, ground.width, ground.radius_km), mask.shape)
+        weights = areas[land_cells]
+        with np.load(path, allow_pickle=False) as data:
+            def field(key):
+                return np.asarray(data[key])[land_cells] if key in data.files and data[key].shape == mask.shape else None
+            elevation = field("elevation")
+            temperature = field("temp_annual")
+            rain = field("precip_annual")
+            biome = field("biome_id")
+            realm = field("realm")
+        if elevation is not None:
+            facts.append(_fact(Text("Height"), Text("{typical} typical, from {low} to {high}",
+                                                    typical=_m(float(np.median(elevation))),
+                                                    low=_m(float(elevation.min())), high=_m(float(elevation.max())))))
+        if temperature is not None and rain is not None:
+            facts.append(_fact(Text("Mean climate"), Text("{temperature}, {rain} of rain a year",
+                                                          temperature=_c(float(np.average(temperature, weights=weights))),
+                                                          rain=_mm(float(np.average(rain, weights=weights))))))
+        if biome is not None:
+            try:
+                from .biomes import BIOME_NAMES
+                values, inverse = np.unique(biome, return_inverse=True)
+                totals = np.bincount(inverse, weights=weights)
+                ranked = sorted(zip(totals, values), reverse=True)[:3]
+                words = [f"{_word(BIOME_NAMES[int(value)])} ({_pct(total / weights.sum())})"
+                         for total, value in ranked if 0 <= int(value) < len(BIOME_NAMES)]
+                if words:
+                    facts.append(_fact(Text("Biomes"), ", ".join(str(word) for word in words), DERIVED))
+            except ImportError:  # pragma: no cover
+                pass
+        realm_names = world.names.get("realms") or {}
+        if realm is not None:
+            values, inverse = np.unique(realm, return_inverse=True)
+            totals = np.bincount(inverse, weights=weights)
+            for total, value in sorted(zip(totals, values), reverse=True):
+                rfid = f"C{int(value) + 1}"
+                if int(value) >= 0 and realm_names.get(rfid):
+                    realm_rows.append({"id": f"realms:{rfid}", "name": realm_names[rfid], "kind": "realms",
+                                       "relation": Text("holds {area}", area=_km2(total))})
+        natural = held["natural"][land_cells]
+        values, inverse = np.unique(natural, return_inverse=True)
+        totals = np.bincount(inverse, weights=weights)
+        for total, value in sorted(zip(totals, values), reverse=True):
+            other = world.regions_by_id.get(f"phys_{int(value):04d}")
+            if int(value) >= 0 and other and other.get("name"):
+                natural_rows.append({"id": f"lands:{other['id']}", "name": other["name"], "kind": "lands",
+                                     "relation": Text("{share} of its land", share=_pct(total / weights.sum()))})
+    if mask is not None:
+        for row in world.settlements:
+            try:
+                inside = bool(mask[int(row["row"]), int(row["col"])])
+            except (TypeError, ValueError, IndexError, KeyError):
+                continue
+            if inside:
+                settlement_rows.append({"id": f"cities:{row['id']}", "name": row["name"], "kind": "cities",
+                                        "relation": _said(row["tier"])})
+        settlement_rows.sort(key=lambda row: (0 if row["relation"] == _said("Capital") else 1, row["name"]))
+        river_rows = _rivers_through(world, mask)
+    if realm_rows:
+        facts.append(_fact(Text("Realms"), ", ".join(row["name"] for row in realm_rows[:8]), DERIVED))
+    if natural_rows:
+        facts.append(_fact(Text("Natural regions"), ", ".join(row["name"] for row in natural_rows[:8]), DERIVED))
+    if river_rows:
+        facts.append(_fact(Text("Rivers"), ", ".join(row["name"] for row in river_rows[:8]), DERIVED))
+    if settlement_rows:
+        facts.append(_fact(Text("Settlements"), Text("{count} inside it", count=len(settlement_rows)), MEASURED))
+    dossier["sections"].append(_section("region", Text("The region"), facts))
+    dossier["related"].extend(realm_rows[:MAX_LIST])
+    dossier["related"].extend(natural_rows[:MAX_LIST])
+    dossier["related"].extend(river_rows[:MAX_LIST])
+    dossier["related"].extend(settlement_rows[:MAX_LIST])
+    if _landmark_common(world, dossier, lat, lon, name=name):
+        dossier["caveats"].append(Text("Climate and ground are read at one cell at the region's centre; the figures above describe the whole region."))
+    page = world.page_for("lands", fid, name)
+    if page:
+        dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def _rivers_through(world: _World, mask) -> List[dict]:
+    """The named rivers whose course runs through a set of cells, the
+    longest stretch inside it first."""
+    from types import SimpleNamespace
+    import numpy as np
+    try:
+        from .hydrology_export import saved_main_rivers
+        from .river_courses import course_stretches, numbered_courses
+        names = world.names.get("rivers") or {}
+        rivers = saved_main_rivers(world.dir) if names else []
+    except (ImportError, OSError, ValueError, KeyError):
+        return []
+    if not rivers:
+        return []
+    hydro = SimpleNamespace(rivers=rivers, land=mask)
+    flat = np.asarray(mask).reshape(-1)
+    found = []
+    try:
+        for number, course in numbered_courses(hydro, (world.names.get("feature_order") or {}).get("rivers"), 60):
+            name = names.get(f"R{number}")
+            if not name:
+                continue
+            cells = [np.asarray(stretch, dtype=np.int64).reshape(-1) for stretch in course_stretches(hydro, course)]
+            cells = np.concatenate(cells) if cells else np.zeros(0, dtype=np.int64)
+            cells = cells[(cells >= 0) & (cells < flat.size)]
+            inside = int(flat[cells].sum()) if cells.size else 0
+            if inside:
+                found.append((inside, number, name))
+    except (IndexError, KeyError, TypeError, ValueError):
+        return []
+    return [{"id": f"rivers:R{number}", "name": name, "kind": "rivers", "relation": Text("runs through it")}
+            for _inside, number, name in sorted(found, key=lambda row: (-row[0], row[1]))]
+
+
 def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    if fid.startswith("own_"):
+        return _own_region_dossier(world, fid)
     region = world.regions_by_id.get(fid)
     if not region:
         raise KeyError(f"No natural region {fid!r} in this world")
@@ -6126,14 +6307,14 @@ def find_gazetteer_id(world_dir: str, name: str) -> Optional[str]:
     wanted = str(name or "").strip().casefold()
     if not wanted:
         return None
-    wanted = re.sub(r"\s*\((phys_[0-9]+)\)$", "", wanted)
+    wanted = re.sub(r"\s*\(((?:phys|own)_[0-9]+)\)$", "", wanted)
     index = build_gazetteer_index(world_dir)
     ranked = sorted(index["entries"], key=lambda row: (
         0 if row["kind"] == "cities" else 1 if row["kind"] == "realms" else 2))
     for row in ranked:
         if row["name"].casefold() == wanted:
             return row["id"]
-    match = re.search(r"\((phys_[0-9]+)\)", str(name or ""))
+    match = re.search(r"\(((?:phys|own)_[0-9]+)\)", str(name or ""))
     if match:
         return f"lands:{match.group(1)}"
     return None

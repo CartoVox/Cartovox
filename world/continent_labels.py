@@ -62,6 +62,9 @@ STYLES = {
     "sea":          ("water", 16, False, 0.30, False, True, 92, 0),
     "realm":        ("area", 15, True, 0.35, True, False, 90, 0),
     "region":       ("area", 12, True, 0.28, False, False, 80, 1),
+    # A region the author drew (world/own_regions.py): over land and sea
+    # alike, along its long axis, italic so it reads as the author's.
+    "author_region": ("line", 13, True, 0.26, False, True, 81, 0),
     "range":        ("line", 12, True, 0.18, False, False, 78, 1),
     "river":        ("line", 11, False, 0.05, False, True, 72, 1),
     "lake":         ("area", 10, False, 0.05, False, True, 68, 1),

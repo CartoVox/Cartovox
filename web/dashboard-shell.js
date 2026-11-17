@@ -84,6 +84,7 @@
     'btn-coast-lab': 'coast-lab-panel',
     'btn-planet-advisor': 'planet-advisor-panel',
     'btn-nations': 'nations-panel',
+    'btn-regions': 'regions-panel',
     'btn-world-facts': 'world-facts-panel',
   });
   let fallbackSurface = null;

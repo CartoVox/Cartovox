@@ -442,6 +442,9 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     # whose drawing changed are drawn again as the vault leaves.
     from .obsidian_kit import write_kit
     write_kit(world_dir)
+    # The author's own regions, each a Lands page (world/own_regions.py).
+    from .own_regions import write_vault_pages
+    write_vault_pages(world_dir)
     target = target or os.path.join(world_dir, VAULT_CACHE)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with replacing(target) as temporary:

@@ -283,6 +283,7 @@
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/nations.css">
+  <link rel="stylesheet" href="/regions-panel.css">
   <link rel="stylesheet" href="/world-facts.css">
   <link rel="stylesheet" href="/continent-maps.css">
   <link rel="stylesheet" href="/region-worlds.css">
@@ -2962,7 +2963,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-adjust-panel climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel world-facts-panel continents-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-adjust-panel climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel regions-panel world-facts-panel continents-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state" data-i18n="Fullscreen" data-i18n-attrs="title">
                   Fullscreen
                 </button>
@@ -5040,6 +5041,16 @@
                 <svg id="nations-brush-cursor" class="nations-brush-cursor hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      aria-hidden="true"></svg>
+                <!-- The Regions panel's tint, the shape being drawn and the
+                     brush (regions-panel.js). -->
+                <canvas id="regions-map-overlay" class="regions-map-overlay hidden"
+                        aria-hidden="true"></canvas>
+                <svg id="regions-draw-overlay" class="regions-draw-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     aria-hidden="true"></svg>
+                <svg id="regions-brush-cursor" class="regions-brush-cursor hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     aria-hidden="true"></svg>
                 <svg id="sculpt-map-overlay" class="sculpt-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="img" aria-label="Pending terrain sculpt footprints" data-i18n-attrs="aria-label"></svg>
@@ -5596,6 +5607,19 @@
                 <p id="nations-status" class="side-note nations-status" role="status"
                    aria-live="polite" data-panel-status></p>
               </aside>
+              <!-- The author's own regions and their edits to the natural
+                   ones (regions-panel.js), saved at once. -->
+              <aside id="regions-panel" data-panel="floating" class="regions-panel hidden world-tool-drawer"
+                     aria-label="Regions" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Your own and the natural ones">Your own and the natural ones</span><strong id="regions-title" data-i18n="Regions">Regions</strong></div>
+                  <button id="btn-close-regions" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close Regions" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div id="regions-body" class="regions-body world-drawer-body"></div>
+                <p id="regions-status" class="side-note regions-status" role="status"
+                   aria-live="polite" data-panel-status></p>
+              </aside>
               <section id="map-measure-panel" class="map-measure-panel hidden"
                        aria-label="Map measurement" aria-live="polite" data-i18n-attrs="aria-label">
                 <div class="map-measure-copy">
@@ -5973,6 +5997,7 @@
                       <label><input id="map-lettering-icons" type="checkbox" checked><span data-i18n="Symbols">Symbols</span></label>
                       <label class="map-lettering-names" title="Oceans, seas, lands, mountain ranges and their peaks, rivers, lakes and deserts, lettered on every map that has no names of its own" data-i18n-attrs="title"><input id="map-names-toggle" type="checkbox" checked disabled><span data-i18n="Geographic names">Geographic names</span></label>
                       <label class="map-lettering-names" title="Each named summit's height after its name, in your units" data-i18n-attrs="title"><input id="map-names-heights" type="checkbox" disabled><span data-i18n="Peak heights">Peak heights</span></label>
+                      <label class="map-lettering-names" title="The natural regions and the regions you drew, their names sized by area" data-i18n-attrs="title"><input id="map-names-regions" type="checkbox" checked disabled><span data-i18n="Regions">Regions</span></label>
                       <label class="map-lettering-zoom"><input id="map-lettering-fixedSize" type="checkbox" checked><span data-i18n="Keep size while zooming">Keep size while zooming</span></label>
                       <label class="map-lettering-size"><span data-i18n="Text size">Text size</span><input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                       <label class="map-lettering-size"><span data-i18n="Symbol size">Symbol size</span><input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
@@ -6133,6 +6158,9 @@
                   <button id="btn-world-facts" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="world-facts-panel"
                           title="Records and statistics: peaks, rivers, climates, realms, trade" data-i18n="World facts" data-i18n-attrs="title">World facts</button>
+                  <button id="btn-regions" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="regions-panel"
+                          title="Draw regions of your own, like a West Coast, and edit the natural ones" data-i18n="Regions" data-i18n-attrs="title">Regions</button>
                   <button id="btn-nations" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="nations-panel"
                           title="Every nation on this world: rename, recolour, add, paint its ground" data-i18n="Nations" data-i18n-attrs="title">Nations</button>
@@ -11110,6 +11138,7 @@
   <script src="object-panel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="nations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="regions-panel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-location-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-map-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-continuity.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

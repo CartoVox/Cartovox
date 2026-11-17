@@ -323,6 +323,7 @@ SERVICE_OWNER_RULES = (
     ("/nation-powers", "world.nations"),
     ("/nation-tongues", "world.names"),
     ("/nation-tongue", "world.nations"),
+    ("/own-regions", "world.own_regions"),
     ("/names", "world.names"),
     ("/lore-import", "world.lore_import"),
     ("/sync-safety", "world.sync_conflicts"),
@@ -397,6 +398,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "negotiated file type", "binary"
     elif pattern.endswith(("/nations/field", "/nations/preview")):
         media_type, shape = "application/x-cartovox-nations-field", "binary"
+    elif pattern.endswith("/own-regions/field"):
+        media_type, shape = "application/x-cartovox-regions-field", "binary"
     elif pattern.endswith((
             "/export/mercator", "/export/projection",
             "/render-studio/view")):

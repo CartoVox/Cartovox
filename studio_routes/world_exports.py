@@ -356,6 +356,9 @@ def _features_document(world_dir: str) -> dict:
     # (world/geosites.py), likewise one layer per type.
     from world.geosites import geojson_features as geosite_features
     document["features"].extend(geosite_features(world_dir))
+    # The author's own regions (world/own_regions.py): one more layer.
+    from world.own_regions import geojson_features as region_features
+    document["features"].extend(region_features(world_dir))
     return document
 
 

@@ -37,6 +37,7 @@
           syncEditorOverlay: () => {
             const synced = window.mapEditor?.syncPreviewOverlay();
             services.nationsPanel?.sync?.();
+            services.regionsPanel?.sync?.();
             return synced;
           },
           // In Sculpt the landmarks stay on the map as the Sculptor's targets.

@@ -75,7 +75,7 @@ from studio_routes.place_finder import post_place_shortlists
 from studio_routes.sync_safety import post_sync_safety
 from studio_routes.cave_scenes import post_cave_scene
 from studio_routes.large_maps import post_large_map_oblique, post_large_map_preview, post_large_map_sheet
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 
 
 def post_lore_import(_world_id: str, world_dir: str, body: Body,
@@ -1043,6 +1043,26 @@ def post_nation_operation(_world_id: str, world_dir: str, body: Body,
     return _feature_operation(lambda: stage_operation(world_dir, body or {}))
 
 
+def post_own_regions(_world_id: str, world_dir: str, body: Body,
+                     _context: Context) -> JsonResponse:
+    """One change from the Regions panel -- a region drawn, painted, merged,
+    split, renamed or deleted, or a natural region edited -- saved at once
+    (world/own_regions.change). Nothing is simulated. A stale ``revision``
+    answers 409 with the regions as they now stand."""
+    from world.own_regions import RegionConflict, change, listing_for
+    try:
+        return JsonResponse(sidecars(change(world_dir, body or {})))
+    except RegionConflict as exc:
+        return JsonResponse({**error_body(exc), "conflict": sidecars(listing_for(world_dir))}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args and isinstance(exc.args[0], Text)
+                                       else exc), 404)
+    except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def post_nations_preview(_world_id: str, world_dir: str, body: Body,
                          _context: Context) -> RouteResponse:
     """The ground the Nations panel's strength, naval reach and natural
@@ -1637,6 +1657,8 @@ WORLD_ACTION_ROUTES = (
                  "nation-operation", post_nation_operation),
     _world_route("/api/worlds/{world_id}/nations/preview",
                  "nations/preview", post_nations_preview),
+    _world_route("/api/worlds/{world_id}/own-regions",
+                 "own-regions", post_own_regions),
     _world_route("/api/worlds/{world_id}/feature-fantasy-operation",
                  "feature-fantasy-operation", post_feature_fantasy_operation),
     _world_route("/api/worlds/{world_id}/feature-route-operation",

@@ -81,6 +81,8 @@ STATUS = {
     "erosion-lab-panel": "erosion-status",
     # What a rename, a colour or a staged nation edit did (nations.js).
     "nations-panel": "nations-status",
+    # What a drawn, painted, merged or hidden region did (regions-panel.js).
+    "regions-panel": "regions-status",
     # Measuring, or why the facts could not be read (world-facts.js).
     "world-facts-panel": "world-facts-status",
     # Reading the coasts, a try, or a rebuild started (coast-lab.js).
@@ -96,7 +98,7 @@ FLOATING = {
     "climate-lab-panel", "weather-year-panel", "lore-overlay-panel",
     "lore-feature-card", "deposits-panel", "region-explorer",
     "planet-advisor-panel", "nations-panel", "world-facts-panel",
-    "coast-lab-panel", "continents-panel",
+    "coast-lab-panel", "continents-panel", "regions-panel",
 }
 
 #: Dialogs outside the contract, and why.

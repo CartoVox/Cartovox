@@ -13,7 +13,10 @@ With "Plates follow my regions" chosen, the regional plates are the author's:
   imported map, or read from a GeoJSON or Azgaar file -- framed on the ground
   inside that border;
 * one per regional child map (a regional lens kept as a project), framed on
-  the child map's own window.
+  the child map's own window;
+* one per region of the author's own (world/own_regions.py) they marked
+  for a plate, framed on its ground and outlined. A region marked for a
+  plate has its sheet whichever way the regional plates are chosen.
 
 The world and continent plates are unchanged, and a world with no regions of
 its own keeps its hearth plates and says why. The choice is recorded in the
@@ -70,7 +73,18 @@ def author_regions(world_dir: str) -> List[Dict[str, Any]]:
         regions.append({"kind": "child_map", "title": project["title"],
                         "centre": project["center"],
                         "radius_km": float(project["radius_km"])})
-    return regions[:MAX_AUTHOR_PLATES]
+    return (regions + own_plate_regions(world_dir))[:MAX_AUTHOR_PLATES]
+
+
+def own_plate_regions(world_dir: str) -> List[Dict[str, Any]]:
+    """The author's own regions marked for an atlas plate."""
+    from .own_regions import load
+    try:
+        rows = load(world_dir)["regions"]
+    except (OSError, ValueError):
+        return []
+    return [{"kind": "own", "id": row["id"], "title": row["name"], "rings": row["rings"]}
+            for row in rows if row.get("plate")][:MAX_AUTHOR_PLATES]
 
 
 def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
@@ -85,8 +99,18 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
     from .plates import _bbox_window, _slugify, _window_from_km
 
     plates: List[Dict[str, Any]] = []
+    from .own_regions import rings_mask
     for region in regions:
-        if region["kind"] == "realm":
+        if region["kind"] == "own":
+            mask = rings_mask(region["rings"], grid.w, grid.h)
+            cells = np.argwhere(mask)
+            if not len(cells):
+                continue
+            window = _bbox_window(grid, cells, margin=0.12,
+                                  min_height_km=float(cfg.plate_region_km) * 0.6,
+                                  aspect=1.35)
+            why = f"your region {region['title']}, framed on the ground you drew"
+        elif region["kind"] == "realm":
             mask = polygon_mask(region["points"], grid.w, grid.h)
             # Framed on the ground the border holds, so a border drawn a little
             # out to sea does not pad the sheet with open water; a border with
@@ -120,6 +144,8 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
         }
         if outline and region["kind"] == "realm":
             plate["subject"] = {"border": region["title"]}
+        if outline and region["kind"] == "own":
+            plate["subject"] = {"own_region": region["id"]}
         plates.append(plate)
     return plates
 
@@ -134,7 +160,15 @@ def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
     """
     plates = [dict(plate) for plate in plates]
     if normalise_choice(choice) != FOLLOW:
-        return plates, None
+        # A region of the author's own marked for a plate has one anyway.
+        marked = region_plates(grid, cfg, land, own_plate_regions(world_dir), outline=outline)
+        if not marked:
+            return plates, None
+        count = sum(1 for plate in plates if plate.get("kind") == "region")
+        for offset, plate in enumerate(marked, 1):
+            plate["file"] = f"{10 + count + offset:02d}-" + plate["file"].split("-", 1)[1]
+        return plates + marked, (f"{len(marked)} regional plate{'' if len(marked) == 1 else 's'} "
+                                 "for your own regions marked for the atlas")
     regions = author_regions(world_dir)
     mine = region_plates(grid, cfg, land, regions, outline=outline)
     if not mine:
@@ -143,8 +177,10 @@ def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
                         "its hearths")
     kept = [plate for plate in plates if plate.get("kind") != "region"]
     realms = sum(1 for plate in mine if plate["author_region"] == "realm")
-    maps = len(mine) - realms
+    owned = sum(1 for plate in mine if plate["author_region"] == "own")
+    maps = len(mine) - realms - owned
     parts = [f"{realms} realm{'' if realms == 1 else 's'}" if realms else "",
+             f"{owned} region{'' if owned == 1 else 's'} of your own" if owned else "",
              f"{maps} working map{'' if maps == 1 else 's'}" if maps else ""]
     return kept + mine, ("regional plates follow your regions: "
                          + " and ".join(part for part in parts if part))

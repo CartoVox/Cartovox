@@ -132,6 +132,7 @@ STATE_OWNERSHIP = {
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapNames": ("map-names.js", CLEAR, "whether the World map letters its seas, lands, ranges and rivers"),
     "cartovox.mapNames.heights": ("map-names.js", CLEAR, "whether the World map writes each summit's height after its name"),
+    "cartovox.mapNames.regions": ("map-names.js", CLEAR, "whether the World map names its natural regions and the author's own"),
     "cartovox.mapSharpen": (
         "map-sharpen.js", CLEAR,
         "whether zooming in past the saved cells lays finer ground over the "

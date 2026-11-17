@@ -1021,6 +1021,34 @@ def get_nations_field(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": error_text(exc)}, 422)
 
 
+def get_own_regions(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """The Regions panel's list: the author's own regions and the natural
+    ones with what was done to each (world/own_regions.py)."""
+    from world.own_regions import listing_for
+    try:
+        return JsonResponse(sidecars(listing_for(world_dir)))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse(error_body(exc), 422)
+
+
+def get_own_regions_field(_world_id: str, world_dir: str, _query: Query,
+                          _params: Mapping[str, str]) -> RouteResponse:
+    """The natural regions as edited, the land and each own region's cells,
+    packed for the Regions panel's map tint."""
+    from world.own_regions import FIELD_CONTENT_TYPE, field_payload
+    try:
+        return BinaryResponse(field_payload(world_dir), FIELD_CONTENT_TYPE,
+                              body_etag=True,
+                              cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse(error_body(exc), 422)
+
+
 def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.names import family_catalog, installed_tongues

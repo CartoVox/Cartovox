@@ -1093,6 +1093,18 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 }
         natural_region_id = int(_cell(
             data, "physiographic_region", row, col, shape, -1))
+        # The author's own regions here, and the natural region as they
+        # edited it (world/own_regions.py).
+        own_regions_here = []
+        if os.path.isfile(os.path.join(world_dir, "own_regions.json")):
+            from .own_regions import natural_map, regions_at
+            try:
+                edited = natural_map(world_dir)
+                if edited.shape == tuple(shape):
+                    natural_region_id = int(edited[row, col])
+                own_regions_here = regions_at(world_dir, row, col)
+            except (OSError, ValueError, KeyError):
+                pass
         natural_region = None
         if 0 <= natural_region_id < len(natural_regions):
             source_region = natural_regions[natural_region_id]
@@ -1486,6 +1498,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "geologic_crust_thickness_km", row, col, shape), 1),
             },
             "natural_region": natural_region,
+            "own_regions": own_regions_here,
             "domestication": domestication,
             "climate": {
                 "koppen": koppen,

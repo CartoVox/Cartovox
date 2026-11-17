@@ -200,8 +200,8 @@
     if (!group || group === 'pages') {
       for (const target of targets || []) {
         const title = String(target.title || '').toLowerCase();
-        const phys = /\((phys_[0-9]+)\)$/.exec(title);
-        if (seen.has(fold(title.replace(/\s*\(phys_[0-9]+\)$/, ''))) || (phys && seen.has(phys[1]))) continue;
+        const phys = /\(((?:phys|own)_[0-9]+)\)$/.exec(title);
+        if (seen.has(fold(title.replace(/\s*\((?:phys|own)_[0-9]+\)$/, ''))) || (phys && seen.has(phys[1]))) continue;
         const score = scoreOf(title, '');
         if (score < 0) continue;
         rows.push({ score, rank: 60 + pageKindRank(target.kind), row: {
@@ -220,8 +220,8 @@
     const wanted = String(title || '').split('|')[0].split('#')[0].trim().toLowerCase()
       .replace(/\.md$/, '').replace(/^.*\//, '');
     if (!wanted) return null;
-    const phys = /\((phys_[0-9]+)\)$/.exec(wanted);
-    const bare = wanted.replace(/\s*\(phys_[0-9]+\)$/, '');
+    const phys = /\(((?:phys|own)_[0-9]+)\)$/.exec(wanted);
+    const bare = wanted.replace(/\s*\((?:phys|own)_[0-9]+\)$/, '');
     let best = null;
     let named = null;
     for (const entry of gazetteer?.entries || []) {

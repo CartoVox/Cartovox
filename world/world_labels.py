@@ -18,7 +18,12 @@ saved world already holds:
 * the summits of the high ranges (``peak_sites``), beside a mark on the
   peak, each with its height when the author asks for heights;
 * the largest natural regions of the lowlands and uplands (physiography),
-  in spaced capitals, where the room the other names leave allows.
+  in spaced capitals, where the room the other names leave allows, as the
+  author edited them (world/own_regions.py: a hidden or merged region is
+  not named, a repainted one is named over its new ground);
+* the author's own regions -- a West Coast, an old kingdom's bounds -- set
+  along the region's long axis over land and sea alike, their type sized
+  by area.
 
 Places are left to the lore overlay (Landmarks), which draws their marks.
 The names are the world's current ones: the summary's, with the name
@@ -46,7 +51,9 @@ from . import continent_labels
 #: 3: the high ranges' summits, by name and, if asked, height.
 #: 4: type sized by rank within each kind (``_rank_sizes``).
 #: 5: the largest natural regions, in spaced capitals.
-VERSION = 5
+#: 6: the author's own regions, and natural regions as edited; region type
+#:    sized by area.
+VERSION = 6
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large. A mountain or desert region is its range's or its
 #: desert's, named as those are.
@@ -59,13 +66,17 @@ REGION_PRIORITY = 58.0
 #: Kinds whose type is sized by rank, and the largest's and the least's
 #: share of their kind's size (continent_labels.STYLES).
 RANKED_SIZE_KINDS = frozenset(("ocean", "sea", "bay", "continent", "range", "river", "lake",
-                               "desert", "peak"))
+                               "desert", "peak", "region", "author_region"))
+#: The author's own regions: above the rivers and lakes, below the ranges,
+#: since an author drew each one to be read.
+AUTHOR_REGION_PRIORITY = 74.0
+AUTHOR_REGION_LIMIT = 120
 RANK_SIZE_RANGE = (1.2, 0.9)
 #: How a summit's height is written after its name, by unit system.
 HEIGHT_UNITS = {"metric": (1.0, "m"), "imperial": (3.28083989501312, "ft")}
 #: Every saved file the names are read from.
 DEPENDENCIES = ("world_data.npz", "world_summary.json", "hydrology_graph.json",
-                "name_registry.json", "physiography.json")
+                "name_registry.json", "physiography.json", "own_regions.json")
 #: Rivers named on the World map, largest first (the atlas plates' limit).
 RIVER_LIMIT = 60
 #: Ranges: the high ground the atlas plates name (world/atlas._draw_labels).
@@ -288,7 +299,8 @@ def world_features(world_dir: str, heights: Optional[str] = None
 
     # The largest natural regions, over their own ground (an author's
     # rename shows: the registry's canonical name, or the region's own).
-    regions = (read_json(os.path.join(world_dir, "physiography.json"), {}) or {}).get("regions") or []
+    from .own_regions import effective_natural_regions
+    regions = effective_natural_regions(world_dir)
     renamed = {str(record.get("feature_id")): str(record.get("canonical"))
                for record in ((read_json(os.path.join(world_dir, "name_registry.json"), {}) or {})
                               .get("records") or [])
@@ -302,11 +314,16 @@ def world_features(world_dir: str, heights: Optional[str] = None
     for rank, row in enumerate(chosen, 1):
         centre = row["centroid"]
         anchor = _cell_of(centre.get("latitude_deg", 0.0), centre.get("longitude_deg", 0.0), shape)
+        if isinstance(row.get("anchor"), dict):
+            # A region the author repainted is named on its own ground.
+            anchor = (float(row["anchor"]["row"]), float(row["anchor"]["col"]))
         if not land[int(round(anchor[0])), int(round(anchor[1]))]:
             continue
         out.append(_feature(str(row["id"]), "region", renamed.get(str(row["id"]), row["name"]),
                             anchor, rank=rank,
                             extent=math.sqrt(float(row["area_km2"])) / cell_km))
+
+    out.extend(_author_region_features(world_dir, shape))
 
     # Rivers, on their lower course.
     river_names = names.get("rivers") or {}
@@ -340,6 +357,36 @@ def world_features(world_dir: str, heights: Optional[str] = None
         out.append(_feature(ident, "desert", name, _cell_of(site[0], site[1], shape),
                             rank=number, extent=math.sqrt(area) / cell_km))
     return out, land
+
+
+def _author_region_features(world_dir: str, shape: Tuple[int, int]) -> List[Dict[str, Any]]:
+    """The author's own regions, largest first, each along its long axis.
+
+    A region across the map's seam is named over its ground, not along a
+    line that would run the long way round the world."""
+    from .continent_features import spine_path
+    from .own_regions import own_masks, own_regions
+    try:
+        masks = own_masks(world_dir)
+    except (OSError, ValueError, KeyError):
+        return []
+    rows = sorted((row for row in own_regions(world_dir) if row.get("area_km2") and row.get("anchor")),
+                  key=lambda row: (-float(row["area_km2"]), row["id"]))[:AUTHOR_REGION_LIMIT]
+    height, width = shape
+    out = []
+    for rank, row in enumerate(rows, 1):
+        mask = masks.get(row["id"])
+        if mask is None or mask.shape != tuple(shape):
+            continue
+        rows_, cols = np.nonzero(mask)
+        flat = _flat(rows_, cols, width)
+        seam = cols.min() == 0 and cols.max() == width - 1
+        line = spine_path(flat, shape) if len(flat) >= 8 and not seam else []
+        anchor = (float(row["anchor"]["row"]), float(row["anchor"]["col"]))
+        out.append(_feature(row["id"], "author_region", row["name"], anchor, rank=rank,
+                            cells=flat, path=line if len(line) >= 2 else None,
+                            size_cells=len(flat)))
+    return out
 
 
 def _rank_sizes(candidates: List[Dict[str, Any]]) -> None:
@@ -386,6 +433,8 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
             # The continent maps' region is a top-level name; on the whole
             # world it is the last of the land's, below its rivers and lakes.
             candidate["priority"] = round(REGION_PRIORITY + candidate["priority"] / 100.0, 3)
+        elif candidate["kind"] == "author_region":
+            candidate["priority"] = round(AUTHOR_REGION_PRIORITY + candidate["priority"] / 100.0, 3)
     _rank_sizes(candidates)
     candidates.sort(key=lambda c: (-c["priority"], c["id"]))
     # The world is round: names either side of the date line are placed

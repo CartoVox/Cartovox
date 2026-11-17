@@ -109,6 +109,9 @@ def subject_mask(plate, grid, land, settle=None, world_dir=None):
         realm = getattr(settle, "realm", None) if settle is not None else None
         if realm is not None and np.shape(realm) == land.shape:
             mask = np.asarray(realm) == int(subject["realm"])
+    elif "own_region" in subject and world_dir:
+        from .own_regions import subject_mask as own_subject
+        mask = own_subject(world_dir, str(subject["own_region"]), land.shape)
     elif "border" in subject and world_dir:
         from .author_plates import author_regions
         from .drawn_rivers import polygon_mask

@@ -90,6 +90,8 @@ AUTHORITATIVE_FILES = (
     "bestiary.json",
     "world_hotspots.json",
     "map_measurements.json",
+    # The author's own regions and edits to the natural ones (world/own_regions.py).
+    "own_regions.json",
     # The author's tour of saved views (world/world_tour.py).
     "world_tour.json",
     "regional_projects.json",

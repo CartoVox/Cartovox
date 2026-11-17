@@ -315,6 +315,10 @@ WORLD = {
         # Every nation of the world (nations.js); its list and forms are
         # drawn by script, its close is markup.
         "#nations-panel": "NESTED:btn-nations",
+        # The author's own regions and their edits to the natural ones
+        # (regions-panel.js); its list and forms are drawn by script, its
+        # close is markup.
+        "#regions-panel": "NESTED:btn-regions",
         # A world's records and statistics (world-facts.js); its tabs,
         # tables and downloads are drawn by script, its close is markup.
         "#world-facts-panel": "NESTED:btn-world-facts",

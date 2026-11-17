@@ -231,6 +231,7 @@ Object.defineProperties(appServices, {
   depositsDomain: { get: () => depositsDomain },
   politicalLayersDomain: { get: () => politicalLayersDomain },
   nationsPanel: { get: () => nationsPanel },
+  regionsPanel: { get: () => regionsPanel },
   worldHotspotsDomain: { get: () => worldHotspotsDomain },
   atlasPlateBrowserDomain: { get: () => atlasPlateBrowserDomain },
   activeDisplayUnitSystem: { get: () => activeDisplayUnitSystem, set: value => { activeDisplayUnitSystem = value; } },
@@ -732,6 +733,12 @@ const politicalLayersDomain = workspaceAssets.defer('world', () => appActions.co
 const nationsPanel = workspaceAssets.defer('world', () => appActions.composeNationsPanel(),
   {sync: () => {}, isOpen: () => false});
 workspaceAssets.register('world', () => { nationsPanel.init(); });
+
+// The author's own regions and their edits to the natural ones
+// (regions-panel.js), saved at once.
+const regionsPanel = workspaceAssets.defer('world', () => appActions.composeRegionsPanel(),
+  {sync: () => {}, isOpen: () => false});
+workspaceAssets.register('world', () => { regionsPanel.init(); });
 
 // Places on the World map that open a scene, an article or a chapter.
 const worldHotspotsDomain = workspaceAssets.defer('world', () => appActions.composeWorldHotspotsDomain(), {isArmed: () => false, armedFor: () => null});

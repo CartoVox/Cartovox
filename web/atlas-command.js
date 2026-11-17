@@ -90,6 +90,8 @@
     // R is the Close-up; U was the free letter nearest at hand.
     ['btn-map-rivers', 'Rivers shown or hidden', 'u', 'hide rivers show rivers streams'],
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
+    ['btn-regions', 'Regions: draw your own and edit the natural ones', null,
+      'regions region west coast cultural political historical informal lasso polygon brush paint natural regions physiography rename merge split hide'],
     ['btn-nations', 'Nations: rename, recolour, add or reshape', null,
       'realms kingdoms countries states empires borders territory paint colour color add a nation merge'],
     ['btn-political-hierarchy', 'Political hierarchy: states, counties and their names', null,

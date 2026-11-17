@@ -37,6 +37,7 @@
     { id: 'coast-lab-panel', label: 'Coast Lab', control: 'btn-coast-lab' },
     { id: 'planet-advisor-panel', label: 'Advisor', control: 'btn-planet-advisor' },
     { id: 'nations-panel', label: 'Nations', control: 'btn-nations' },
+    { id: 'regions-panel', label: 'Regions', control: 'btn-regions' },
     { id: 'world-facts-panel', label: 'World facts', control: 'btn-world-facts' },
   ]);
 

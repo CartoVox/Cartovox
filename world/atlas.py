@@ -2056,6 +2056,42 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           at=cands[0], spec=S_REALM,
                           colours=((94, 70, 48), (248, 242, 224), 2))
 
+    # --- the author's own regions (world/own_regions.py) ---------------
+    # Named in italic capitals over their ground, land or sea; they share
+    # the regions' place in the order and the realm budget.
+    S_OWN = ((1.12, "italic", 2, None), (0.96, "italic", 1, None))
+
+    def letter_own_regions():
+        own_dir = getattr(cfg, "out_dir", None)
+        if not own_dir or not os.path.isfile(os.path.join(own_dir, "own_regions.json")):
+            return
+        if not (budget["limits"]["realm"] or phase[0] == "pinned"):
+            return
+        from .own_regions import load as load_own_regions, rings_mask
+        try:
+            own_rows = load_own_regions(own_dir)["regions"]
+        except (OSError, ValueError):
+            return
+        for own in own_rows:
+            m = crop(rings_mask(own["rings"], grid.w, grid.h))
+            if m.sum() < 60:
+                continue
+            cands = [xy(y + r0, x + c0) for y, x, _ in interior_points(m, n=3)]
+            if not cands:
+                continue
+            nm = own["name"].upper()
+            key = "own region " + own["name"]
+            subject = dilate(m, 1)
+            set_label("realm", key,
+                      lambda k, cands=cands, nm=nm, key=key,
+                      subject=subject: lp.area(
+                          cands, nm, ladder(S_OWN, k), fill=(88, 52, 70),
+                          halo=(248, 242, 224), halo_w=2, pad=9,
+                          wet_max=1.0, on=subject, on_min=0.75, key=key),
+                      ref=f"own_regions:{own.get('id', own['name'])}",
+                      category="region", text=own["name"], at=cands[0],
+                      spec=S_OWN, colours=((88, 52, 70), (248, 242, 224), 2))
+
     # --- regions: ranges, walls, places of power, built islands ---------
     def letter_ranges():
         # Small caps along the crest.
@@ -2188,6 +2224,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                       at=at, spec=S_POWER, colours=(INK, (246, 240, 228), 2))
 
     def letter_regions():
+        letter_own_regions()
         letter_ranges()
         letter_walls()
         letter_powers()

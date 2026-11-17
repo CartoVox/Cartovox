@@ -41,6 +41,7 @@
         'coast-lab-panel',
         'planet-advisor-panel',
         'nations-panel',
+        'regions-panel',
         'world-facts-panel',
         'continents-panel',
       ]),
@@ -57,6 +58,7 @@
       'coast-lab-panel': 'btn-coast-lab',
       'planet-advisor-panel': 'btn-planet-advisor',
       'nations-panel': 'btn-nations',
+      'regions-panel': 'btn-regions',
       'world-facts-panel': 'btn-world-facts',
       'continents-panel': 'btn-continents',
     });
