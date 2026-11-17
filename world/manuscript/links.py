@@ -404,7 +404,12 @@ def _festival_issues(world_dir: str, scene: dict[str, Any], label: str, entry: d
             readings["festival_calendars"] = []
     if not readings["festival_calendars"]:
         return []
-    named = local_date(world_dir, entry["lat"], entry.get("lon"), day - 1, readings["festival_calendars"])
+    dates = readings.setdefault("festival_dates", {})
+    key = (entry["lat"], entry.get("lon"), day)
+    if key not in dates:
+        dates[key] = local_date(world_dir, entry["lat"], entry.get("lon"), day - 1,
+                                readings["festival_calendars"])
+    named = dates[key]
     if not named or not named["festivals"]:
         return []
     feasts = ", ".join(named["festivals"])
@@ -477,7 +482,8 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         renamings = readings["renamings"] if "renamings" in readings else _renamings(world_dir)
     except Exception:  # noqa: BLE001 - nor renames anything
         renamings = []
-    histories = {'canon': (endings, renamings), 'generated-history': ({}, [])}
+    histories = readings.setdefault('histories', {
+        'canon': (endings, renamings), 'generated-history': ({}, [])})
     if family in {None, "chronology", "travel"}:
         from .journeys import RouteReader, evaluate, predecessors
         previous = readings.get("journey_previous")
@@ -495,7 +501,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         if family in {None, "history"} and scene.get('year') is not None:
             branch = scene.get('history_branch', 'canon')
             if branch not in histories:
-                histories[branch] = _endings(world_dir, branch=branch), _renamings(world_dir, branch=branch)
+                histories[branch] = _history_changes(world_dir, branch=branch)
             endings, renamings = histories[branch]
             temporal = readings.get('history_states', {}).get((scene['year'], branch))
             if temporal and temporal.metadata['status'] != 'unavailable':
@@ -621,13 +627,21 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     return issues
 
 
-def _renamings(world_dir: str, *, branch='canon') -> list[dict[str, Any]]:
+def _history_changes(world_dir: str, *, branch='canon'):
+    """Read a branch once for both kinds of dated place changes."""
+    from ..historical_maps import chronicle_eras
+    chronicle = chronicle_eras(world_dir, branch=branch)
+    return (_endings(world_dir, branch=branch, chronicle=chronicle),
+            _renamings(world_dir, branch=branch, chronicle=chronicle))
+
+
+def _renamings(world_dir: str, *, branch='canon', chronicle=None) -> list[dict[str, Any]]:
     """Names the canon Chronicle changes (an event's ``renames``), each with its year.
 
     A name given more than once counts from the first year it was given."""
     from ..historical_maps import chronicle_eras
     first: dict[str, dict[str, Any]] = {}
-    line, eras = chronicle_eras(world_dir, branch=branch)
+    line, eras = chronicle if chronicle is not None else chronicle_eras(world_dir, branch=branch)
     if line != branch:
         raise ValueError('This scene history branch no longer exists')
     for era in eras:
@@ -672,11 +686,11 @@ def _dated_names(world_dir: str) -> list[dict[str, Any]]:
     return rows
 
 
-def _endings(world_dir: str, *, branch='canon') -> dict[str, dict[str, Any]]:
+def _endings(world_dir: str, *, branch='canon', chronicle=None) -> dict[str, dict[str, Any]]:
     """Places the canon Chronicle ends (an event's ``ends``), by folded name, with the year."""
     from ..historical_maps import chronicle_eras
     out: dict[str, dict[str, Any]] = {}
-    line, eras = chronicle_eras(world_dir, branch=branch)
+    line, eras = chronicle if chronicle is not None else chronicle_eras(world_dir, branch=branch)
     if line != branch:
         raise ValueError('This scene history branch no longer exists')
     for era in eras:

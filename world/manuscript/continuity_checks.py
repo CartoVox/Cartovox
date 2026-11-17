@@ -498,6 +498,27 @@ def names_look_alike(a: str, b: str, reader: NameReader | None = None) -> bool:
     return edit_distance(left, right, limit) <= limit
 
 
+def _lookalike_candidates(names: Iterable[str], reader: NameReader):
+    """Only names with the same first sound can pass names_look_alike.
+
+    Keep the original sorted pair order, including across phonetic groups,
+    so the order of findings does not depend on the grouping.
+    """
+    groups: dict[str, list[str]] = {}
+    for name in sorted(names):
+        if len(romanised(name)) < MIN_LOOKALIKE_LETTERS:
+            continue
+        letters = reader.letters(name)
+        if letters:
+            groups.setdefault(letters[0], []).append(name)
+    positions = {name: (group, index) for group in groups.values()
+                 for index, name in enumerate(group)}
+    for a in sorted(positions):
+        group, index = positions[a]
+        for b in group[index + 1:]:
+            yield a, b
+
+
 def cast_lookalikes(people: Mapping[str, Mapping[str, Any]], others: Iterable[str],
                     reader: NameReader | None = None,
                     tongue_of: Any = None) -> list[tuple[str, str]]:
@@ -526,15 +547,13 @@ def cast_lookalikes(people: Mapping[str, Mapping[str, Any]], others: Iterable[st
             owners[given.casefold()] = {("scene", given.casefold())}
             shown[given.casefold()] = given
     reader = reader or _PLAIN_READER
-    folded = sorted(owners)
     pairs = []
-    for index, a in enumerate(folded):
-        for b in folded[index + 1:]:
-            if owners[a] & owners[b] or not names_look_alike(a, b, reader):
-                continue
-            if reader.inflected(a, b, tongues.get(a, set()) | tongues.get(b, set())):
-                continue
-            pairs.append((shown[a], shown[b]))
+    for a, b in _lookalike_candidates(owners, reader):
+        if owners[a] & owners[b] or not names_look_alike(a, b, reader):
+            continue
+        if reader.inflected(a, b, tongues.get(a, set()) | tongues.get(b, set())):
+            continue
+        pairs.append((shown[a], shown[b]))
     return pairs
 
 
@@ -578,12 +597,11 @@ def place_lookalikes(places: Iterable[tuple[Any, Iterable[str]]], texts: Iterabl
         if len(core) >= MIN_LOOKALIKE_LETTERS and core.casefold() not in owners:
             owners[core.casefold()] = {("scene", core.casefold())}
             shown[core.casefold()] = core
-    folded = sorted(owners)
+    reader = reader or _PLAIN_READER
     pairs = []
-    for index, a in enumerate(folded):
-        for b in folded[index + 1:]:
-            if not owners[a] & owners[b] and names_look_alike(a, b, reader):
-                pairs.append((shown[a], shown[b]))
+    for a, b in _lookalike_candidates(owners, reader):
+        if not owners[a] & owners[b] and names_look_alike(a, b, reader):
+            pairs.append((shown[a], shown[b]))
     return pairs
 
 

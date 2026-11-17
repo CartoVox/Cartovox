@@ -135,7 +135,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
 
     def history_input():
         read_json_input(world_dir, "historical_map.json", optional=True)
-        return links._endings(world_dir), links._renamings(world_dir)
+        return links._history_changes(world_dir)
 
     (endings, renamings), history_error = _read(history_input, ({}, []))
     readings = {"index": index, "world": world, "people": people,

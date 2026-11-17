@@ -122,6 +122,10 @@ since Delta V16.
 
 ## Speed and memory
 
+- Checks reuse festival dates for scenes at the same place and day, read
+  each Chronicle branch once for its place changes, and compare similar
+  names only with names that share their opening sound.
+
 - Bringing a disc map up to date after an edit that rebuilds only the area
   around it now builds its coarsest detail again only in the quarter of the
   disc the edit reaches, instead of in all four quarters every time. The disc
