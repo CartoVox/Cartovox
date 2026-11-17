@@ -49,6 +49,28 @@ def exact(a, b):
         assert a == b
 
 
+def anchored_reference(result, elevation):
+    """Translate only the frozen reference's pre-187 public ID representation.
+
+    Use each reference basin's own cells and ground, independently of the
+    current solver. All physical arrays, basin geometry and hierarchy must
+    still match byte for byte after this public-ID translation.
+    """
+    anchors = {}
+    ids = np.full_like(result.depression_id, -1)
+    for basin in result.basins:
+        rows, cols = basin.cells.T
+        heights = elevation[rows, cols]
+        cells = rows * elevation.shape[1] + cols
+        anchor = int(cells[heights == heights.min()].min())
+        anchors[basin.id] = anchor
+        ids[result.depression_id == basin.id] = anchor
+    return dataclasses.replace(result, depression_id=ids, basins=tuple(
+        dataclasses.replace(basin, id=anchors[basin.id],
+                            parent_id=anchors[basin.parent_id] if basin.parent_id >= 0 else -1)
+        for basin in result.basins))
+
+
 @pytest.mark.parametrize('shape', [(9, 17), (16, 32), (21, 24)])
 @pytest.mark.parametrize('kind', ['noise', 'flat', 'ocean', 'land', 'seam'])
 def test_conditioning_matches_reference_for_every_field_and_basin(shape, kind):
@@ -70,7 +92,7 @@ def test_conditioning_matches_reference_for_every_field_and_basin(shape, kind):
         z[3:6, :2] = z[3:6, -2:] = 10
     old = reference(hydrography, '_priority_flood_core', '_spill_edge', 'condition_terrain')
     saved = z.copy()
-    expected = old(g, CONFIG, z, z > 0)
+    expected = anchored_reference(old(g, CONFIG, z, z > 0), z)
     with patch.object(hydrography, '_neighbour_indices', wraps=hydrography._neighbour_indices) as build:
         result = hydrography.condition_terrain(g, CONFIG, z, z > 0)
     exact(result, expected)
@@ -78,7 +100,8 @@ def test_conditioning_matches_reference_for_every_field_and_basin(shape, kind):
     assert build.call_count == 1
     # A second call must read changed terrain, not the previous basin result.
     z = np.roll(z, 2, axis=1) + rng.normal(0, 20, shape)
-    exact(hydrography.condition_terrain(g, CONFIG, z, z > 0), old(g, CONFIG, z, z > 0))
+    exact(hydrography.condition_terrain(g, CONFIG, z, z > 0),
+          anchored_reference(old(g, CONFIG, z, z > 0), z))
 
 
 class UnsharedRain(climate.Climate):
