@@ -52,12 +52,83 @@ const WALL_M=8,TOWER_M=12,GATE_M=11;
 /** Sky above the highest point, as a share of the picture (world/oblique.py). */
 const SKY_SHARE=.05;
 
+/** A tower's battlements above its top floor; a hall's or a barn's lofty floor. */
+const BATTLEMENT_M=1.6,HALL_STOREY_M=4.4,BARN_STOREY_M=4.8;
+
 /** How tall a building stands, in metres, from its kind, storeys and footprint. */
 export function buildingHeight(kind,storeys,areaM2){
+ const floors=Math.max(1,storeys||1),floor=Math.sqrt(Math.max(0,areaM2));
  if(kind==='stall')return 2.6;
  // A church's one storey is a nave: its height grows with its floor, to a cathedral's.
- if(kind==='church'||kind==='abbey')return Math.min(38,9+Math.sqrt(Math.max(0,areaM2))*.85);
- return Math.max(1,storeys||1)*STOREY_M+ROOF_M;
+ if(kind==='church'||kind==='abbey'||kind==='temple'||kind==='cathedral')return Math.min(38,9+floor*.85);
+ if(kind==='chapel')return Math.min(16,7+floor*.45);
+ // A keep and a castle's towers stand to their battlements, above every roof round them.
+ if(kind==='keep'||kind==='tower')return floors*STOREY_M+BATTLEMENT_M;
+ if(kind==='gatehouse')return Math.max(GATE_M,floors*STOREY_M+BATTLEMENT_M);
+ // A hall, a market hall or a barracks: lofty floors under a steep roof.
+ if(kind==='hall'||kind==='market'||kind==='barracks'||kind==='inn')return floors*(kind==='inn'?STOREY_M:HALL_STOREY_M)+ROOF_M*1.5;
+ // A barn, a granary, a warehouse or a stable: one tall floor under a big roof.
+ if(kind==='barn'||kind==='granary'||kind==='warehouse'||kind==='stable')return floors*BARN_STOREY_M+ROOF_M*1.6;
+ // A mill stands above its yard to turn its sails or hold its wheel's gear.
+ if(kind==='mill')return Math.max(2,floors)*STOREY_M+ROOF_M*2;
+ return floors*STOREY_M+ROOF_M;
+}
+
+/**
+ * The tilted view's sky and light, as a share of the day: the colours of the sky from
+ * its top to the horizon (null: no sky, the picture's ground stands on nothing), the
+ * light's colour laid over the picture and how much of it (`tint`, `mix`), how bright the
+ * picture is (`light`), how much of its colour it keeps (`colour`), and the sun's height
+ * in degrees, which sets how much a front turned to it is lit over one turned away
+ * (null: an overcast sky lights every side alike).
+ */
+export const SKIES=Object.freeze({
+ none:{label:'No sky',sky:null,tint:[255,255,255],mix:0,light:1,colour:1,sun:50},
+ day:{label:'Clear day',sky:[[104,152,212],[214,228,240]],tint:[255,252,244],mix:.04,light:1.02,colour:1,sun:55},
+ morning:{label:'Morning',sky:[[132,160,206],[250,214,172]],tint:[255,214,168],mix:.14,light:1.02,colour:1,sun:16},
+ evening:{label:'Evening',sky:[[64,72,132],[246,158,104]],tint:[255,166,112],mix:.22,light:.9,colour:.95,sun:7},
+ overcast:{label:'Overcast',sky:[[146,152,162],[206,210,214]],tint:[204,210,218],mix:.16,light:.94,colour:.75,sun:null},
+ night:{label:'Moonlit night',sky:[[8,12,30],[38,46,84]],tint:[96,116,176],mix:.5,light:.5,colour:.6,sun:30},
+});
+export const SKY_IDS=Object.keys(SKIES);
+/** How much more a front turned to a low sun is lit than one turned away. */
+const SUN_SIDE=.24;
+
+/* How a front facing the camera is lit, as a multiplier: `turn` the plan's turn, `sun`
+   the sun's compass bearing (null: no side lit more), `height` the sun's height. The
+   front faces the camera, which looks up the turned plan; the plan's y runs south. */
+export function frontLight(turn,sun,height){
+ if(!Number.isFinite(sun)||!Number.isFinite(height))return 1;
+ const a=turn*Math.PI/180,b=sun*Math.PI/180;
+ // The front's outward normal, x east and y south, and the way to the sun.
+ const nx=Math.sin(a),ny=Math.cos(a),toward=nx*Math.sin(b)-ny*Math.cos(b);
+ return 1+SUN_SIDE*toward*Math.cos(height*Math.PI/180);
+}
+
+/* The picture under a sky: the light's colour and brightness over what was painted,
+   and the sky's gradient behind it. In place; `rgba` is the trimmed picture. */
+export function underSky(rgba,width,height,skyId){
+ const sky=SKIES[skyId]||SKIES.none;
+ if(skyId==='none'||!SKIES[skyId])return rgba;
+ const [r0,g0,b0]=sky.tint,mix=sky.mix,light=sky.light,keep=sky.colour;
+ for(let y=0;y<height;y++){
+  const f=height>1?y/(height-1):1,top=sky.sky?.[0],low=sky.sky?.[1];
+  const sr=top?top[0]+(low[0]-top[0])*f:0,sg=top?top[1]+(low[1]-top[1])*f:0,sb=top?top[2]+(low[2]-top[2])*f:0;
+  for(let x=0;x<width;x++){
+   const i=4*(y*width+x),a=rgba[i+3]/255;
+   let r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+   if(a>0){
+    const grey=.3*r+.59*g+.11*b;
+    r=(grey+(r-grey)*keep)*(1-mix+mix*r0/255)*light;
+    g=(grey+(g-grey)*keep)*(1-mix+mix*g0/255)*light;
+    b=(grey+(b-grey)*keep)*(1-mix+mix*b0/255)*light;
+   }
+   if(top){
+    rgba[i]=r*a+sr*(1-a);rgba[i+1]=g*a+sg*(1-a);rgba[i+2]=b*a+sb*(1-a);rgba[i+3]=255;
+   }else{rgba[i]=r;rgba[i+1]=g;rgba[i+2]=b;}
+  }
+ }
+ return rgba;
 }
 
 function ringArea(t,i){
@@ -244,9 +315,11 @@ export function faceColours(style){
  * faces: {facade, wall}}. options: {pitch (degrees from straight down), turn (degrees,
  * the plan turned clockwise), relief (the ground's height times life size), raise (what
  * stands on it, times its height), over (supersample), plinth (true: the cut ground
- * stands on its own depth)}. Returns {rgba, width, height, ms}.
+ * stands on its own depth), sky (a SKIES id: the sky behind and the light over the
+ * picture), sun (the sun's compass bearing, lighting the fronts turned to it; null: every
+ * front alike)}. Returns {rgba, width, height, ms}.
  */
-export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,over=SUPERSAMPLE,plinth=true}={}){
+export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,over=SUPERSAMPLE,plinth=true,sky:skyId='none',sun=null}={}){
  const started=performance.now();
  const {width:w,height:h,mpp,pixels,ground,lift,kind,faces}=sheet;
  const tilt=Math.min(MAX_PITCH,Math.max(0,pitch))*Math.PI/180,cos=Math.cos(tilt);
@@ -267,6 +340,8 @@ export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,o
  const out=new Uint8ClampedArray(W*outRows*4);
  const column=new Uint8ClampedArray(tallRows*4),written=new Uint8Array(tallRows);
  const facade=faces?.facade||[200,190,170],wallFace=faces?.wall||[170,160,140],earth=faces?.earth||[110,90,66];
+ // The fronts turned to the sun lit more, those turned away less (an overcast sky alike).
+ const lit=frontLight(((turn%360)+360)%360,Number.isFinite(sun)?sun:NaN,(SKIES[skyId]||SKIES.none).sun??NaN);
  const cx=w/2,cy=h/2,ux=W/2,uy=H/2;
  for(let u=0;u<W;u++){
   column.fill(0);written.fill(0);
@@ -298,10 +373,10 @@ export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,o
      let cr,cg,cb;
      if(what===1&&q<=standing){
       // A front lit from above: lighter at the eaves than at the foot.
-      const s=FACADE_SHADE-(FACADE_SHADE-FACADE_FOOT)*Math.min(1,(q-y)/run);
+      const s=(FACADE_SHADE-(FACADE_SHADE-FACADE_FOOT)*Math.min(1,(q-y)/run))*lit;
       cr=facade[0]*s;cg=facade[1]*s;cb=facade[2]*s;
-     }else if(what===2&&q<=standing){cr=wallFace[0]*FACE_SHADE;cg=wallFace[1]*FACE_SHADE;cb=wallFace[2]*FACE_SHADE;}
-     else if(what===0&&q<=lowest){cr=pixels[p]*FACE_SHADE;cg=pixels[p+1]*FACE_SHADE;cb=pixels[p+2]*FACE_SHADE;}
+     }else if(what===2&&q<=standing){const s=FACE_SHADE*lit;cr=wallFace[0]*s;cg=wallFace[1]*s;cb=wallFace[2]*s;}
+     else if(what===0&&q<=lowest){const s=FACE_SHADE*lit;cr=pixels[p]*s;cg=pixels[p+1]*s;cb=pixels[p+2]*s;}
      else{
       // The cut ground, darker with depth.
       const s=1-.35*Math.min(1,(q-Math.min(standing,lowest))/Math.max(1,depth));
@@ -326,7 +401,9 @@ export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,o
    out[at]=sr/sw;out[at+1]=sg/sw;out[at+2]=sb/sw;out[at+3]=sw/over;
   }
  }
- return {...trim(out,W,outRows),ms:performance.now()-started};
+ const picture=trim(out,W,outRows);
+ underSky(picture.rgba,picture.width,picture.height,skyId);
+ return {...picture,ms:performance.now()-started};
 }
 
 /* The picture cut to what was painted, with a pixel of sky round it. */

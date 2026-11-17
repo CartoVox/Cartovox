@@ -124,6 +124,19 @@ since Delta V16.
   now sharp. They were scaled up from small drawings and looked soft beside
   the coasts and rivers; they are now drawn from finer artwork, on the
   plates, on exported plates and in the bound atlas PDF alike.
+- The city builder's tilted view has a Sky and light choice: no sky (as
+  before), a clear day, morning, evening, overcast or a moonlit night,
+  each with its sky behind the city and its light over it. The fronts of
+  houses, walls and hillsides turned to the sun (the city's Sun setting)
+  are lit and those turned away are shaded, most of all under a low sun.
+  It has its own Season choice too, so a winter or autumn picture can be
+  made without changing the map. Saved pictures keep the sky and season.
+- In the tilted view and the 3D model, buildings stand at heights that
+  suit what they are: keeps and castle towers rise to their battlements
+  above the town, halls, market halls and barracks have lofty floors,
+  barns, granaries and warehouses one tall floor under a big roof, and
+  chapels stand lower than churches. In Delta V16 every building but a
+  church or a stall stood at its storeys alone.
 
 ## Editing a built world
 

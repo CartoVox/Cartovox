@@ -67,3 +67,38 @@ out({house:oblique.buildingHeight('house',1,80),tall:oblique.buildingHeight('hou
     assert got['stall'] < got['house'] < got['tall']
     assert got['chapel'] < got['church'] <= 38
     assert abs(got['tall'] - (4 * 3.2 + 1.8)) < 1e-6
+
+
+def test_heights_follow_the_kind_of_building():
+    got = run("""
+const oblique=await import('./web/cartovox-city-oblique.js');
+const h=(kind,storeys=1,area=120)=>oblique.buildingHeight(kind,storeys,area);
+out({house:h('house',2),keep:h('keep',6),tower:h('tower',4),barn:h('barn'),hall:h('hall'),mill:h('mill'),
+     chapel:h('chapel',1,100),church:h('church',1,100),gatehouse:h('gatehouse',1)});
+""")
+    # A keep of six floors stands over every two-storey house, a barn's one floor over a cottage's.
+    assert got['keep'] > got['tower'] > got['house']
+    assert got['barn'] > 3.2 + 1.8 and got['hall'] > got['barn'] - 2
+    assert got['chapel'] < got['church'] and got['gatehouse'] >= 11
+
+
+def test_a_sky_stands_behind_the_city_and_the_sun_lights_the_fronts_turned_to_it():
+    got = run(SHEET + """
+const sheet=()=>sheetOf(60,60,{building:[20,20,40,40,12]});
+const none=oblique.projectCity(sheet(),{pitch:50,plinth:false});
+const day=oblique.projectCity(sheet(),{pitch:50,plinth:false,sky:'day'});
+const night=oblique.projectCity(sheet(),{pitch:50,plinth:false,sky:'night'});
+const corner=p=>[...p.rgba.subarray(0,4)];
+const mean=p=>{let s=0,n=0;for(let i=0;i<p.rgba.length;i+=4)if(p.rgba[i+3]){s+=p.rgba[i]+p.rgba[i+1]+p.rgba[i+2];n++;}return s/n;};
+out({none:corner(none),day:corner(day),bright:mean(day),dark:mean(night),
+     south:oblique.frontLight(0,180,10),north:oblique.frontLight(0,0,10),turned:oblique.frontLight(180,0,10),
+     high:oblique.frontLight(0,180,80),flat:oblique.frontLight(0,180,null)});
+""")
+    # No sky: the picture stands on nothing, as before. A clear day: blue above.
+    assert got['none'][3] == 0
+    assert got['day'][3] == 255 and got['day'][2] > got['day'][0]
+    assert got['dark'] < got['bright'] * 0.7
+    # The camera faces north up the plan, so it sees the south fronts: lit by a southern sun.
+    assert got['south'] > 1 > got['north'] and abs(got['turned'] - got['south']) < 1e-9
+    # A high sun lights every side nearly alike; an overcast sky exactly alike.
+    assert got['south'] > got['high'] > 1 and got['flat'] == 1

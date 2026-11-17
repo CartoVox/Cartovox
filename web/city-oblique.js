@@ -11,7 +11,8 @@
  * once the hand rests it paints the finished picture.
  */
 import {WorkerPool} from './cartovox-city-pool.js';
-import {faceColours,DEFAULT_PITCH,MAX_PITCH,SUPERSAMPLE} from './cartovox-city-oblique.js';
+import {faceColours,DEFAULT_PITCH,MAX_PITCH,SUPERSAMPLE,SKIES,SKY_IDS} from './cartovox-city-oblique.js';
+import {SEASONS,seasonOf,withSeason} from './cartovox-city-art-styles.js';
 import {exportArea,saveBlob} from './city-export.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
@@ -29,6 +30,7 @@ const PREVIEW_MAX=1600;
 /** Picture sizes the dialog saves, pixels across the plan's diagonal. */
 export const PICTURE_SIDES=[2048,4096];
 const SETTLE_MS=150;
+const SEASON_NAMES={spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter'};
 
 let camera=null;
 function cameraWorker(){
@@ -41,12 +43,12 @@ function cameraWorker(){
  * diagonal (so the plan fits the picture however it is turned), drawn by the view's tile
  * workers. Returns the sheet the camera worker holds.
  */
-export async function drawSheet(view,{area,side,labels=false,signal=null}){
+export async function drawSheet(view,{area,side,labels=false,signal=null,style=view.style}){
  const aw=area[2]-area[0],ah=area[3]-area[1],mpp=Math.hypot(aw,ah)/side;
  const width=Math.max(2,Math.round(aw/mpp)),height=Math.max(2,Math.round(ah/mpp));
  const pixels=new Uint8ClampedArray(width*height*4),ground=new Float32Array(width*height);
  const lift=new Uint8Array(width*height),kind=new Uint8Array(width*height);
- const job={area:[area[0],area[1],area[0]+width*mpp,area[1]+height*mpp],width,height,style:view.style,labels};
+ const job={area:[area[0],area[1],area[0]+width*mpp,area[1]+height*mpp],width,height,style,labels};
  const parts=[];
  for(let y=0;y<height;y+=PART)for(let x=0;x<width;x+=PART)parts.push([x,y,Math.min(PART,width-x),Math.min(PART,height-y)]);
  await Promise.all(parts.map(part=>{
@@ -63,7 +65,7 @@ export async function drawSheet(view,{area,side,labels=false,signal=null}){
    }
   }).finally(()=>signal?.cancels.delete(request.cancel));
  }));
- return {width,height,mpp,pixels,ground,lift,kind,faces:faceColours(view.style)};
+ return {width,height,mpp,pixels,ground,lift,kind,faces:faceColours(style)};
 }
 
 /** Hand a sheet to the camera worker under `key`, in its 'preview' or 'save' slot. */
@@ -101,6 +103,15 @@ export function openObliqueDialog(view,{opener=null}={}){
  const relief=slider('city-oblique-relief','Ground relief',1,10,.5,2);
  const raise=slider('city-oblique-raise','Building height',1,3,.25,1);
  const names=el('input',{type:'checkbox',id:'city-oblique-names'});
+ // The sky behind the city and the light on it; the season it is drawn in (the city
+ // view's own to begin with). A style with no seasons keeps its one look.
+ const sky=el('select',{id:'city-oblique-sky',title:t('The sky behind the city and the light on it: the fronts turned to a low sun are lit, those turned away shaded'),'data-i18n-attrs':'title'});
+ for(const id of SKY_IDS)sky.append(option(id,SKIES[id].label));
+ const [base,shownSeason]=seasonOf(view.style);
+ const season=el('select',{id:'city-oblique-season'});
+ for(const id of SEASONS)season.append(option(id,SEASON_NAMES[id]));
+ season.value=shownSeason;
+ season.disabled=withSeason(base,'winter')===base;
  const size=el('select',{id:'city-oblique-size'});
  for(const side of PICTURE_SIDES)size.append(option(String(side),'{pixels} pixels across',{pixels:number(side)}));
  const canvas=el('canvas',{id:'city-oblique-canvas',class:'city-oblique-canvas',tabindex:'0',role:'img',
@@ -115,6 +126,8 @@ export function openObliqueDialog(view,{opener=null}={}){
   stage,
   el('div',{class:'city-oblique-controls'},
    el('label',{},el('span',{text:'Area'}),area),
+   el('label',{},el('span',{text:'Sky and light'}),sky),
+   el('label',{},el('span',{text:'Season'}),season),
    pitch.row,turn.row,relief.row,raise.row,
    el('label',{class:'city-export-check'},names,el('span',{text:'Names on the ground'}))),
   statement,note,
@@ -124,7 +137,11 @@ export function openObliqueDialog(view,{opener=null}={}){
 
  const state={key:null,sheet:null,drawing:null,projecting:false,wanted:null,settle:null,bitmap:null,closed:false,signal:{cancels:new Set()}};
  view.lastOblique=null;
- const values=()=>({pitch:Number(pitch.input.value),turn:Number(turn.input.value),relief:Number(relief.input.value),raise:Number(raise.input.value)});
+ // The sun the city view lights the city from (its Sun setting): its fronts are lit by it too.
+ const sun=()=>view.light?.shadows===false?null:Number(view.light?.sun??315);
+ const styleShown=()=>withSeason(base,season.value);
+ const values=()=>({pitch:Number(pitch.input.value),turn:Number(turn.input.value),relief:Number(relief.input.value),raise:Number(raise.input.value),
+  sky:sky.value,sun:sun()});
  const describe=()=>{
   const v=values();
   pitch.shown.textContent=`${v.pitch}°`;turn.shown.textContent=`${v.turn}°`;
@@ -183,13 +200,14 @@ export function openObliqueDialog(view,{opener=null}={}){
   const box=stage.getBoundingClientRect(),dpr=Math.max(1,Math.min(3,globalThis.devicePixelRatio||1));
   const side=Math.min(PREVIEW_MAX,Math.max(512,Math.round(Math.max(box.width,box.height)*dpr)));
   const target=exportArea(view,area.value),labels=names.checked;
-  const key=JSON.stringify([target,side,view.style,labels,view.header.revision,(view.header.plan?.districts||[]).map(d=>`${d.id}@${d.revision}`)]);
+  const style=styleShown();
+  const key=JSON.stringify([target,side,style,labels,view.header.revision,(view.header.plan?.districts||[]).map(d=>`${d.id}@${d.revision}`)]);
   stage.setAttribute('aria-busy','true');
   note.textContent=t('Drawing the plan and its heights…');
   const drawing=state.drawing=key;
   const started=performance.now();
   try{
-   const drawn=await drawSheet(view,{area:target,side,labels,signal:state.signal});
+   const drawn=await drawSheet(view,{area:target,side,labels,signal:state.signal,style});
    if(state.closed||state.drawing!==drawing)return;
    const sheetMs=performance.now()-started;
    await holdSheet(key,drawn);
@@ -205,6 +223,8 @@ export function openObliqueDialog(view,{opener=null}={}){
  for(const s of [pitch,turn,relief,raise])s.input.addEventListener('input',moved);
  area.addEventListener('change',sheet);
  names.addEventListener('change',sheet);
+ season.addEventListener('change',sheet);
+ sky.addEventListener('change',moved);
 
  // Drag across to turn, up and down to tilt.
  let drag=null;
@@ -235,7 +255,7 @@ export function openObliqueDialog(view,{opener=null}={}){
   note.textContent=t('Drawing the picture…');
   try{
    const target=exportArea(view,area.value),key=`${state.key}|save|${side}`;
-   const drawn=await drawSheet(view,{area:target,side,labels:names.checked,signal:state.signal});
+   const drawn=await drawSheet(view,{area:target,side,labels:names.checked,signal:state.signal,style:styleShown()});
    await holdSheet(key,drawn,'save');
    const {bytes,width,height}=await cameraWorker().run('png',{key,...values(),over:SUPERSAMPLE});
    if(state.closed)return;
