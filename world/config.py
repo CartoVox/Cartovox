@@ -131,6 +131,24 @@ class PlanetConfig:
     # A cold ring between the hub and the rim, degrees of arc from the hub:
     # the disc is coldest on it and warms toward both hub and rim. 0: none.
     disc_cold_ring_deg: float = 0.0
+    # A flat world (docs/design/flat-worlds.md, experimental): with
+    # world_shape "flat" the world is simulated on a plane, with no globe
+    # behind it (world/flat_world.py). Its outline, size and what lies past
+    # its edge; its sun or suns, how high they ride, how far their light
+    # reaches and how far their path swings over the year; and how far its
+    # winds are turned from straight down the pressure gradient (the
+    # author's rotation; 0 is a world that does not spin). Read by nothing
+    # else: globe and disc worlds are built as before.
+    flat_outline: str = "rectangle"    # rectangle, ellipse, or mask (a picture)
+    flat_width_km: float = 6000.0      # the sheet, east to west
+    flat_height_km: float = 4000.0     # the sheet, north to south
+    flat_edge: str = "sea"             # sea, walled, or wrap (a torus)
+    flat_mask_path: str = ""           # the outline picture: light is the world
+    flat_sun: str = "circling"         # circling, fixed, or twin
+    flat_sun_height_km: float = 3000.0  # how high the sun rides over the plane
+    flat_sun_reach: float = 1.2        # how far its light falls, x the sheet's half-diagonal
+    flat_season_swing: float = 0.35    # how far its path moves in and out over the year
+    flat_wind_turn_deg: float = 0.0    # winds turned this far from the gradient
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     # Water locked in ice sheets: the sea then stands this far below the
@@ -887,6 +905,22 @@ SETTING_CHOICES = {
     "world_shape": (
         ("globe", "A globe"),
         ("disc", "A disc with an Edge"),
+        ("flat", "A flat world (experimental)"),
+    ),
+    "flat_outline": (
+        ("rectangle", "A rectangle"),
+        ("ellipse", "An ellipse"),
+        ("mask", "A shape from a picture"),
+    ),
+    "flat_edge": (
+        ("sea", "Open sea all round"),
+        ("walled", "A wall at the world's end"),
+        ("wrap", "Wraps round, east to west and north to south"),
+    ),
+    "flat_sun": (
+        ("circling", "A sun that circles above"),
+        ("fixed", "A sun that stands still"),
+        ("twin", "Two suns circling"),
     ),
     "rotation_direction": (
         ("prograde", "Prograde: with its orbit, as Earth"),
@@ -1066,6 +1100,12 @@ LIMITS = {
     "disc_warm_ring_deg": (0.0, 90.0),
     "disc_climate_scale": (0.4, 6.0),
     "disc_cold_ring_deg": (0.0, 70.0),
+    "flat_width_km": (500.0, 40000.0),
+    "flat_height_km": (500.0, 40000.0),
+    "flat_sun_height_km": (100.0, 40000.0),
+    "flat_sun_reach": (0.3, 4.0),
+    "flat_season_swing": (0.0, 0.9),
+    "flat_wind_turn_deg": (-90.0, 90.0),
     "substellar_lon_deg": (-180.0, 180.0),
     # A 3:2 world's year is one and a half of its spins, a locked world's
     # one (world/orbit.py spin_orbit_fields).
@@ -1337,6 +1377,10 @@ _HIDDEN_IN_STUDIO = {
     # into one cap (docs/design/disc-worlds.md).
     "world_shape", "disc_rim_deg", "disc_warm_ring_deg", "disc_climate_scale",
     "disc_cold_ring_deg",
+    # A flat world's sheet sets these (docs/design/flat-worlds.md).
+    "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
+    "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
+    "flat_wind_turn_deg",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
     "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
     "n_feywoods", "feywood_radius_km", "n_frostbound", "frost_radius_km",
@@ -1661,7 +1705,12 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    mediterranean_summer_c, desert_line_share, grassland_line_share; each
 #:    default is the line every world was classified with) and
 #:    custom_biomes, an author's own biomes (empty keeps the generated ones).
-CONFIG_SCHEMA_VERSION = 48
+#: 49 adds world_shape "flat", a true flat world (experimental), and its
+#:    settings: flat_outline, flat_width_km, flat_height_km, flat_edge,
+#:    flat_mask_path, flat_sun, flat_sun_height_km, flat_sun_reach,
+#:    flat_season_swing and flat_wind_turn_deg (read only by a flat world:
+#:    every globe and disc as before).
+CONFIG_SCHEMA_VERSION = 49
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

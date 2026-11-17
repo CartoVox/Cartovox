@@ -157,6 +157,14 @@ MODULE_SYSTEM: Dict[str, str] = {
     "flat_land": "tectonics",
     # Where a disc world's land may stand on its hidden globe.
     "disc_shape": "tectonics",
+    # A flat world (docs/design/flat-worlds.md): its grid, plates and relief
+    # are its tectonics; its sun is its orbit; the rest of its simulation is
+    # its climate.
+    "planar_grid": "tectonics",
+    "flat_tectonics": "tectonics",
+    "flat_sun": "orbit",
+    "flat_climate": "climate",
+    "flat_world": "climate",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
     # A crisp island's outline, laid on the ground the tectonics raised and
@@ -1320,6 +1328,41 @@ DEFINITIONS: Dict[str, str] = {
                    "cap round the globe's pole, which is laid flat as the "
                    "disc, so the globe's bands of climate become rings "
                    "round the hub.",
+    "flat_outline": "The outline of a flat world (experimental): a rectangle, "
+                    "an ellipse inside the sheet, or a shape from a picture, "
+                    "where light is the world. Outside the outline is the "
+                    "void.",
+    "flat_width_km": "How wide a flat world's sheet is, east to west, in km.",
+    "flat_height_km": "How tall a flat world's sheet is, north to south, in km.",
+    "flat_edge": "What lies past a flat world's edge: open sea all round (the "
+                 "ground sinks to a ring of sea), a wall where the world ends "
+                 "(land may reach it), or nothing at all: the world wraps "
+                 "round, east to west and north to south, as a torus.",
+    "flat_mask_path": "The picture a flat world's custom outline is read from: "
+                      "light, opaque pixels are the world.",
+    "flat_sun": "A flat world's sun: one that circles above once a day, "
+                "nearer the middle in one half of the year and nearer the "
+                "edges in the other (seasons, day and night); one that stands "
+                "still over the middle (permanent day beneath it, night past "
+                "its reach, no seasons); or two suns circling half a day "
+                "apart.",
+    "flat_sun_height_km": "How high a flat world's sun rides over the plane, in "
+                          "km. A low sun lights the ground beneath it much "
+                          "more strongly than the ground further off; a high "
+                          "one lights the world more evenly.",
+    "flat_sun_reach": "How far a flat world's sunlight falls, as a share of "
+                      "half the sheet's diagonal. Ground past the reach of the "
+                      "sun is in night; a short reach makes long nights and "
+                      "cold edges.",
+    "flat_season_swing": "How far a flat world's circling sun moves in and out "
+                         "over the year, as a share of its path's radius: "
+                         "0 has no seasons, 0.9 sweeps from the middle almost "
+                         "to the edges.",
+    "flat_wind_turn_deg": "How far a flat world's winds are turned from blowing "
+                          "straight from high pressure to low, in degrees: the "
+                          "rotation the author gives a world that has no "
+                          "spinning globe. 0 is a world that does not spin; "
+                          "positive turns them clockwise.",
     "disc_rim_deg": "How far the disc reaches from its hub, in degrees of arc "
                     "of its hidden globe: how much of a globe's climate it "
                     "spans from hub to rim. 70 runs from polar ice to the "
@@ -2614,6 +2657,16 @@ HINTS: Dict[str, str] = {
     "tidal_amplification": "How much shelves and funnelled bays amplify the tide.",
     "world_shape": "A disc puts the land on a flat round world with an Edge.",
     "disc_rim_deg": "A wider disc spans more climates from hub to rim.",
+    "flat_outline": "The flat world's shape inside its sheet.",
+    "flat_width_km": "The flat world's width, east to west.",
+    "flat_height_km": "The flat world's height, north to south.",
+    "flat_edge": "Sea all round, a wall, or a world that wraps round.",
+    "flat_mask_path": "Light pixels of this picture are the world.",
+    "flat_sun": "Where the flat world's light comes from.",
+    "flat_sun_height_km": "Lower makes the ground under the sun much warmer than the rest.",
+    "flat_sun_reach": "Shorter brings longer nights and colder edges.",
+    "flat_season_swing": "Higher makes stronger seasons.",
+    "flat_wind_turn_deg": "Turns the winds from straight down the pressure gradient.",
     "disc_warm_ring_deg": "Lower brings the warmest ring in from the rim toward the hub.",
     "disc_climate_scale": "Higher makes the warm band narrower and the rings closer.",
     "disc_cold_ring_deg": "Above 0 a cold band lies on this ring, warmer toward the hub and rim.",
@@ -3346,6 +3399,16 @@ LABEL_OVERRIDES = {
     "chaotic_obliquity": "Chaotic tilt in Deep Time, as Mars",
     "world_shape": "World shape",
     "disc_rim_deg": "Disc's climate span",
+    "flat_outline": "Flat world's outline",
+    "flat_width_km": "Flat world's width",
+    "flat_height_km": "Flat world's height",
+    "flat_edge": "Flat world's edge",
+    "flat_mask_path": "Flat world's outline picture",
+    "flat_sun": "Flat world's sun",
+    "flat_sun_height_km": "Flat world's sun height",
+    "flat_sun_reach": "Flat world's sunlight reach",
+    "flat_season_swing": "Flat world's season swing",
+    "flat_wind_turn_deg": "Flat world's wind turn",
     "disc_warm_ring_deg": "Disc's warmest ring",
     "disc_climate_scale": "Disc's climate ring spacing",
     "disc_cold_ring_deg": "Disc's cold ring",
@@ -3509,6 +3572,16 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "disc_warm_ring_deg": 41,
     "disc_climate_scale": 41,
     "disc_cold_ring_deg": 47,
+    "flat_outline": 49,
+    "flat_width_km": 49,
+    "flat_height_km": 49,
+    "flat_edge": 49,
+    "flat_mask_path": 49,
+    "flat_sun": 49,
+    "flat_sun_height_km": 49,
+    "flat_sun_reach": 49,
+    "flat_season_swing": 49,
+    "flat_wind_turn_deg": 49,
     "terrain_height_range": 42,
     "terrain_height_low_m": 42,
     "terrain_height_high_m": 42,

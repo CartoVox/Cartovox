@@ -1,0 +1,440 @@
+"""A flat world's grid: square cells on a plane (docs/design/flat-worlds.md).
+
+``sphere.Grid`` samples a sphere; this samples a flat sheet that is the whole
+world. It answers the surface the pipeline reads from a grid -- cells and
+their sizes, stencils (``roll_x``/``roll_y``, ``neighbors8``, ``gradient``,
+``divergence``, ``smooth``, ``smooth_km``), distances and noise coordinates
+-- so a stage written against that surface runs on either.
+
+What lies past the sheet's edge is the world's **edge mode**:
+
+* ``sea``: open sea. Stencils repeat the edge cell (no flux across it);
+  the ground is sunk toward the edge so a ring of sea runs round the world
+  (world/flat_tectonics.py);
+* ``walled``: the world ends at a wall. Stencils repeat the edge cell; land
+  may reach the wall;
+* ``wrap``: a torus. East joins west and north joins south: stencils wrap,
+  distances take the nearest image, and noise tiles.
+
+The world's **outline** (``inside``) says which cells are the world: all of
+them for a rectangle, the inscribed ellipse for an ellipse, an author's
+picture for a mask. Outside the outline is the void.
+
+There is no latitude here. ``lat*``/``lon*`` are the sheet's own
+coordinates in map degrees (:data:`KM_PER_MAP_DEGREE` each), kept so that a
+reader that only needs a coordinate per cell keeps working; nothing on a
+flat world reads its climate from them. ``radius_km`` is set so the globe
+grid's habit of reading ``pi * radius_km / h`` as the cell size gives this
+grid's cell size; it is not the radius of anything.
+"""
+
+from __future__ import annotations
+
+import math
+from functools import cached_property
+
+import numpy as np
+
+EDGES = ("sea", "walled", "wrap")
+OUTLINES = ("rectangle", "ellipse", "mask")
+#: The length of one map degree on a flat world's sheet: Earth's mean
+#: degree, so a coordinate read as degrees is at least the right size.
+KM_PER_MAP_DEGREE = 111.195
+#: A flat world's sheet, km on a side.
+SIDE_KM_RANGE = (500.0, 40000.0)
+#: The world's middle sits on a fraction of a noise lattice cell off the
+#: lattice plane, so a sample is never taken on the plane where every
+#: gradient's height component is wasted.
+NOISE_PLANE_Z = 0.318
+
+
+def clean_edge(edge, outline: str = "rectangle") -> str:
+    """A known edge mode; a torus only joins a rectangle's edges."""
+    value = str(edge or "sea")
+    if value not in EDGES:
+        value = "sea"
+    if value == "wrap" and outline != "rectangle":
+        return "sea"
+    return value
+
+
+def clean_outline(outline) -> str:
+    value = str(outline or "rectangle")
+    return value if value in OUTLINES else "rectangle"
+
+
+class PlanarGrid:
+    """``w`` x ``h`` square cells of ``cell_km`` on a flat sheet.
+
+    Row 0 is the sheet's north edge (the top of the map) and column 0 its
+    west edge. ``x_km``/``y_km`` are cell centres measured from the sheet's
+    middle, east and north positive.
+    """
+
+    plane = True
+
+    def __init__(self, width: int, height: int, cell_km: float, *, edge: str = "sea",
+                 inside: np.ndarray | None = None):
+        self.w = int(width)
+        self.h = int(height)
+        if self.w < 2 or self.h < 2:
+            raise ValueError("a flat world needs at least 2 x 2 cells")
+        self.cell_km = float(cell_km)
+        if not self.cell_km > 0.0:
+            raise ValueError("a flat world's cells need a size")
+        self.edge = clean_edge(edge)
+        self.width_km = self.w * self.cell_km
+        self.height_km = self.h * self.cell_km
+        self.wraps = self.edge == "wrap"
+        self.gpu_backend = None
+        # Read by the globe grid's readers as the cell size, pi * r / h.
+        self.radius_km = self.cell_km * self.h / math.pi
+        self.dlat_km = self.cell_km
+        x = (np.arange(self.w) + 0.5) * self.cell_km - self.width_km / 2.0
+        y = self.height_km / 2.0 - (np.arange(self.h) + 0.5) * self.cell_km
+        self.x_km = x
+        self.y_km = y
+        # Map degrees, not latitude (see the module's note).
+        self.lat_deg = y / KM_PER_MAP_DEGREE
+        self.lon_deg = x / KM_PER_MAP_DEGREE
+        self.lat = np.deg2rad(self.lat_deg)
+        self.lon = np.deg2rad(self.lon_deg)
+        if inside is None:
+            inside = np.ones((self.h, self.w), dtype=bool)
+        inside = np.asarray(inside, dtype=bool)
+        if inside.shape != (self.h, self.w):
+            raise ValueError("the outline must have one value per cell")
+        if not inside.any():
+            raise ValueError("the outline holds no cells")
+        self.inside = inside
+        #: The radius of a globe with this sheet's area: noise read at
+        #: ``xyz`` makes features as many km across as on that globe.
+        self.noise_scale_km = math.sqrt(self.width_km * self.height_km / (4.0 * math.pi))
+
+    # -- cells -----------------------------------------------------------
+
+    @cached_property
+    def x2d_km(self):
+        return np.repeat(self.x_km[None, :], self.h, axis=0)
+
+    @cached_property
+    def y2d_km(self):
+        return np.repeat(self.y_km[:, None], self.w, axis=1)
+
+    @cached_property
+    def lat2d(self):
+        return np.repeat(self.lat[:, None], self.w, axis=1)
+
+    @cached_property
+    def lon2d(self):
+        return np.repeat(self.lon[None, :], self.h, axis=0)
+
+    @cached_property
+    def lat2d_deg(self):
+        return np.rad2deg(self.lat2d)
+
+    @cached_property
+    def lon2d_deg(self):
+        return np.rad2deg(self.lon2d)
+
+    @cached_property
+    def xyz(self):
+        """Noise coordinates: the plane at a fixed height, in units of
+        :attr:`noise_scale_km`. Not unit vectors."""
+        return self.points(self.x2d_km, self.y2d_km)
+
+    def points(self, x_km, y_km):
+        """Noise coordinates of sheet points, ``(..., 3)``."""
+        x = np.asarray(x_km, dtype=np.float64) / self.noise_scale_km
+        y = np.asarray(y_km, dtype=np.float64) / self.noise_scale_km
+        return np.stack([x, y, np.full(np.shape(x), NOISE_PLANE_Z)], axis=-1)
+
+    @cached_property
+    def dlon_km(self):
+        return np.full((self.h, self.w), self.cell_km)
+
+    @cached_property
+    def cell_area_km2(self):
+        return np.full((self.h, self.w), self.cell_km ** 2)
+
+    @cached_property
+    def total_area_km2(self):
+        """The whole sheet's area."""
+        return float(self.w * self.h * self.cell_km ** 2)
+
+    @cached_property
+    def world_area_km2(self):
+        """The area inside the world's outline."""
+        return float(self.inside.sum() * self.cell_km ** 2)
+
+    # -- neighbourhood helpers -------------------------------------------
+
+    def _shift(self, a, n, axis):
+        """out[j] = a[j - n] along ``axis``: wrapped on a torus, else the
+        edge cell repeated."""
+        a = np.asarray(a)
+        n = int(n)
+        if self.wraps:
+            return np.roll(a, n, axis=axis)
+        size = a.shape[axis]
+        if n == 0 or size == 0:
+            return a.copy()
+        index = np.clip(np.arange(size) - n, 0, size - 1)
+        return np.take(a, index, axis=axis)
+
+    def roll_x(self, a, n):
+        """Shift east/west (``n`` > 0 brings the western neighbour)."""
+        return self._shift(a, n, 1)
+
+    def roll_y(self, a, n):
+        """Shift north/south (``n`` > 0 brings the northern neighbour)."""
+        return self._shift(a, n, 0)
+
+    def roll_x_into(self, a, n, out):
+        np.copyto(out, self.roll_x(a, n))
+        return out
+
+    def roll_y_into(self, a, n, out):
+        np.copyto(out, self.roll_y(a, n))
+        return out
+
+    def neighbors8(self, a):
+        """Stack of the 8 neighbours in ``Grid``'s order (N,NE,E,SE,S,SW,W,NW)."""
+        n = self.roll_y(a, 1)
+        s = self.roll_y(a, -1)
+        return np.stack(
+            [
+                n,
+                self.roll_x(n, -1),
+                self.roll_x(a, -1),
+                self.roll_x(s, -1),
+                s,
+                self.roll_x(s, 1),
+                self.roll_x(a, 1),
+                self.roll_x(n, 1),
+            ]
+        )
+
+    def gradient(self, field):
+        """Spatial gradient in units-per-km. Returns (d/deast, d/dnorth)."""
+        step = 2.0 * self.cell_km
+        de = (self.roll_x(field, -1) - self.roll_x(field, 1)) / step
+        dn = (self.roll_y(field, 1) - self.roll_y(field, -1)) / step
+        return de, dn
+
+    def divergence(self, ue, un):
+        """Divergence of a vector field on the plane, per km."""
+        step = 2.0 * self.cell_km
+        return ((self.roll_x(ue, -1) - self.roll_x(ue, 1))
+                + (self.roll_y(un, 1) - self.roll_y(un, -1))) / step
+
+    def smooth(self, field, passes=1, weight=0.5):
+        """``Grid.smooth``'s diffusion with the same weights, on the sheet."""
+        out = np.asarray(field, dtype=np.float64).copy()
+        for _ in range(int(passes)):
+            north, south = self.roll_y(out, 1), self.roll_y(out, -1)
+            card = (north + self.roll_x(out, -1) + south + self.roll_x(out, 1)) * 0.175
+            diag = (self.roll_x(north, -1) + self.roll_x(south, -1)
+                    + self.roll_x(south, 1) + self.roll_x(north, 1)) * 0.075
+            out = out * (1.0 - weight) + (card + diag) * weight
+        return out
+
+    def smooth_km(self, field, length_km):
+        """``Grid.smooth_km``'s cascade of halving offsets, in the sheet's cells."""
+        o = max(1, int(round(float(length_km) / self.cell_km)))
+        out = np.asarray(field, dtype=np.float64)
+        while o >= 1:
+            out = (out + self.roll_x(out, o) + self.roll_x(out, -o)
+                   + self.roll_y(out, o) + self.roll_y(out, -o)) / 5.0
+            o //= 2
+        return out
+
+    # -- distance ----------------------------------------------------------
+
+    def _nearest(self, d, period):
+        """A coordinate difference brought to its nearest image on a torus."""
+        if not self.wraps:
+            return d
+        return d - period * np.round(d / period)
+
+    def offsets_km(self, x_km: float, y_km: float):
+        """Every cell's (east, north) offset in km from a sheet point (the
+        planar ``sphere.ground_offsets_km``)."""
+        east = self._nearest(self.x2d_km - float(x_km), self.width_km)
+        north = self._nearest(self.y2d_km - float(y_km), self.height_km)
+        return east, north
+
+    def distance_km(self, xa, ya, xb, yb):
+        """Distance between sheet points, the nearest way round on a torus."""
+        dx = self._nearest(np.asarray(xb, dtype=float) - np.asarray(xa, dtype=float),
+                           self.width_km)
+        dy = self._nearest(np.asarray(yb, dtype=float) - np.asarray(ya, dtype=float),
+                           self.height_km)
+        return np.hypot(dx, dy)
+
+    def great_circle_km(self, xyz_a, xyz_b):
+        """``Grid.great_circle_km`` on the plane: the distance between two
+        noise coordinates (:meth:`points`)."""
+        a = np.asarray(xyz_a, dtype=float) * self.noise_scale_km
+        b = np.asarray(xyz_b, dtype=float) * self.noise_scale_km
+        return self.distance_km(a[..., 0], a[..., 1], b[..., 0], b[..., 1])
+
+    def cell_at(self, x_km: float, y_km: float):
+        """The (row, col) of the cell holding a sheet point, clamped."""
+        col = int(math.floor((float(x_km) + self.width_km / 2.0) / self.cell_km))
+        row = int(math.floor((self.height_km / 2.0 - float(y_km)) / self.cell_km))
+        if self.wraps:
+            return row % self.h, col % self.w
+        return min(max(row, 0), self.h - 1), min(max(col, 0), self.w - 1)
+
+    def distance_to(self, mask, labels=None):
+        """Distance (km) from every cell to the nearest True cell of
+        ``mask``, and that cell's flat index (or its label): the planar
+        ``sphere.jump_flood_distance``.
+
+        A jump flood with a final one-cell pass: each pass offers every cell
+        the nearest seeds of the cells ``step`` away in eight directions.
+        Distances are measured exactly to the seed found, between cell
+        centres, the nearest way round on a torus; the seed found is the
+        true nearest but for rare cells near a line where two seeds are
+        almost equally far, where it is off by a fraction of a cell.
+        """
+        mask = np.asarray(mask, dtype=bool)
+        h, w = self.h, self.w
+        if not mask.any():
+            far = np.full((h, w), math.hypot(self.width_km, self.height_km))
+            return far, np.full((h, w), -1, dtype=np.int64)
+        rows = np.arange(h)[:, None].repeat(w, axis=1)
+        cols = np.arange(w)[None, :].repeat(h, axis=0)
+        seed_r = np.where(mask, rows, -1)
+        seed_c = np.where(mask, cols, -1)
+
+        def gap(sr, sc):
+            dr = self._nearest((sr - rows).astype(float), float(h))
+            dc = self._nearest((sc - cols).astype(float), float(w))
+            far = (sr < 0)
+            d2 = dr * dr + dc * dc
+            return np.where(far, np.inf, d2)
+
+        best = gap(seed_r, seed_c)
+        step = 1 << max(0, int(math.ceil(math.log2(max(h, w)))) - 1)
+        steps = []
+        while step >= 1:
+            steps.append(step)
+            step //= 2
+        steps.append(1)
+        for step in steps:
+            for dy in (-step, 0, step):
+                for dx in (-step, 0, step):
+                    if not (dy or dx):
+                        continue
+                    cand_r = self.roll_x(self.roll_y(seed_r, dy), dx) if self.wraps \
+                        else _shift_fill(seed_r, dy, dx)
+                    cand_c = self.roll_x(self.roll_y(seed_c, dy), dx) if self.wraps \
+                        else _shift_fill(seed_c, dy, dx)
+                    d2 = gap(cand_r, cand_c)
+                    better = d2 < best
+                    if better.any():
+                        best = np.where(better, d2, best)
+                        seed_r = np.where(better, cand_r, seed_r)
+                        seed_c = np.where(better, cand_c, seed_c)
+        seed = (seed_r * w + seed_c).astype(np.int64)
+        dist = np.sqrt(best) * self.cell_km
+        if labels is None:
+            return dist, seed
+        return dist, np.asarray(labels).reshape(-1)[seed]
+
+    # -- noise ---------------------------------------------------------------
+
+    def _tiled(self, sample):
+        """``sample(points)`` made to tile on a torus: four samples shifted by
+        a sheet's width and height, blended by position, so east meets west
+        and north meets south with the same value."""
+        if not self.wraps:
+            return sample(self.xyz)
+        x = self.x2d_km + self.width_km / 2.0
+        y = self.height_km / 2.0 - self.y2d_km
+        wx = x / self.width_km
+        wy = y / self.height_km
+        here = sample(self.xyz)
+        east = sample(self.points(self.x2d_km - self.width_km, self.y2d_km))
+        south = sample(self.points(self.x2d_km, self.y2d_km + self.height_km))
+        both = sample(self.points(self.x2d_km - self.width_km, self.y2d_km + self.height_km))
+        blended = (here * (1 - wx) * (1 - wy) + east * wx * (1 - wy)
+                   + south * (1 - wx) * wy + both * wx * wy)
+        # Blending four samples narrows their spread toward the middle;
+        # restore it so a torus is as rough as a walled sheet.
+        spread = np.sqrt((1 - wx) ** 2 * (1 - wy) ** 2 + wx ** 2 * (1 - wy) ** 2
+                         + (1 - wx) ** 2 * wy ** 2 + wx ** 2 * wy ** 2)
+        return blended / np.maximum(spread, 1e-6)
+
+    def fbm(self, noise, octaves=6, freq=2.0, lacunarity=2.0, gain=0.5, offset=0.0):
+        """``noise.fbm`` over the sheet, tiling on a torus."""
+        return self._tiled(lambda p: noise.fbm(p, octaves, freq, lacunarity, gain, offset))
+
+    def ridged(self, noise, octaves=6, freq=2.0, lacunarity=2.0, gain=0.5, offset=0.0):
+        """``noise.ridged`` over the sheet, tiling on a torus."""
+        return self._tiled(lambda p: noise.ridged(p, octaves, freq, lacunarity, gain, offset))
+
+
+def _shift_fill(a, dy, dx):
+    """``a`` shifted so out[i, j] = a[i - dy, j - dx], -1 where that falls
+    off the sheet."""
+    h, w = a.shape
+    out = np.full_like(a, -1)
+    src_r = slice(max(0, -dy), h - max(0, dy))
+    dst_r = slice(max(0, dy), h - max(0, -dy))
+    src_c = slice(max(0, -dx), w - max(0, dx))
+    dst_c = slice(max(0, dx), w - max(0, -dx))
+    out[dst_r, dst_c] = a[src_r, src_c]
+    return out
+
+
+def sheet_cells(width_km: float, height_km: float, cells: int):
+    """A sheet's columns and rows for about ``cells`` square cells."""
+    width_km = float(width_km)
+    height_km = float(height_km)
+    aspect = width_km / height_km
+    w = max(2, int(round(math.sqrt(cells * aspect))))
+    h = max(2, int(round(w / aspect)))
+    return w, h
+
+
+def outline_mask(outline: str, w: int, h: int, mask_path: str = "") -> np.ndarray:
+    """Which cells are the world for an outline."""
+    outline = clean_outline(outline)
+    if outline == "ellipse":
+        x = ((np.arange(w) + 0.5) / w - 0.5) * 2.0
+        y = ((np.arange(h) + 0.5) / h - 0.5) * 2.0
+        return (x[None, :] ** 2 + y[:, None] ** 2) <= 1.0
+    if outline == "mask":
+        return _mask_from_picture(mask_path, w, h)
+    return np.ones((h, w), dtype=bool)
+
+
+def _mask_from_picture(path: str, w: int, h: int) -> np.ndarray:
+    """An author's outline picture: light (and opaque) is the world."""
+    from PIL import Image
+    if not path:
+        raise ValueError("a custom outline needs a picture")
+    with Image.open(path) as image:
+        image = image.convert("LA").resize((w, h), Image.Resampling.BILINEAR)
+        values = np.asarray(image, dtype=np.float64)
+    inside = (values[..., 0] >= 128.0) & (values[..., 1] >= 128.0)
+    if not inside.any():
+        raise ValueError("the outline picture holds no light cells")
+    return inside
+
+
+def planar_grid_for(cfg) -> PlanarGrid:
+    """The flat world's grid for a config: about as many cells as the
+    config's globe grid would have (``width x height``), square, on the
+    sheet the flat settings ask for."""
+    lo, hi = SIDE_KM_RANGE
+    width_km = float(np.clip(float(getattr(cfg, "flat_width_km", 6000.0)), lo, hi))
+    height_km = float(np.clip(float(getattr(cfg, "flat_height_km", 4000.0)), lo, hi))
+    outline = clean_outline(getattr(cfg, "flat_outline", "rectangle"))
+    edge = clean_edge(getattr(cfg, "flat_edge", "sea"), outline)
+    w, h = sheet_cells(width_km, height_km, int(cfg.width) * int(cfg.height))
+    inside = outline_mask(outline, w, h, str(getattr(cfg, "flat_mask_path", "") or ""))
+    return PlanarGrid(w, h, width_km / w, edge=edge, inside=inside)
