@@ -131,7 +131,8 @@ import numpy as np
 #: window it reached first.
 #: 30: a tributary beside a larger river joins it there, and no more than
 #: two channels end in one cell (``joined_channels``).
-SCHEMA_VERSION = 30
+#: 31: carried tributaries meet the trunk at a finite angle (river geometry 10).
+SCHEMA_VERSION = 31
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and

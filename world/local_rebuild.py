@@ -169,8 +169,10 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
             for key in ("physiographic_region", "ridge_skeleton_id", "aquifer_id",
                         "aquifer_thickness_m", "depth_to_water_m"):
-                if key in data.files and data[key].shape == footprint.shape:
-                    saved[key] = np.asarray(data[key])
+                if key in data.files:
+                    value = np.asarray(data[key])
+                    if value.shape == footprint.shape:
+                        saved[key] = value
     except (OSError, ValueError):
         pass
     held: Dict[str, Any] = {}
@@ -1501,6 +1503,19 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
              "built again); every other stands as the sea built it")
         laid = deposit_edited = deposit_saved = None
     late_cuts = None
+    final_water = None
+    final_water_ground = None
+
+    def settle_final(ground):
+        nonlocal final_water, final_water_ground
+        final_water = hydrology(ground, land, clim, built_deltas)
+        # This is also the final river pass's inventory, when no outlet
+        # changes the ground. Settling without it would omit lake basin ids.
+        final_water.fill_depressions()
+        final_water.settle_lakes()
+        final_water_ground = np.array(ground, copy=True)
+        return final_water
+
     if within is not None:
         # The second pass, on the final climate, as a full rebuild's: the
         # basins its rain fills and the pockets of the old lake floors that
@@ -1508,7 +1523,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # deposits stand; the climate is not solved again for these channels.
         late = incise_outlets(
             grid, cfg, elev, land,
-            lambda ground: hydrology(ground, land, clim, built_deltas).settle_lakes(),
+            settle_final,
             protected=outlet_protected | formed | fans_now | deposited, glacial=glacial,
             graben=graben, already_cut=incision < 0.0,
             within=within | edited_lakes | (first.change_m < 0.0))
@@ -1529,7 +1544,14 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # 3. Water, routed again on the edited ground without erosion.
     step("hydrology: routing the edited ground and its rain, without erosion",
          phase="hydrology")
-    hyd = hydrology(elev, land, clim, built_deltas).run(erosion_passes=0)
+    if final_water is not None and np.array_equal(final_water_ground, elev):
+        # No new outlet cut: finish the exact water state just read, instead
+        # of filling, routing and settling the same terrain a second time.
+        hyd = final_water
+        hyd.trace_rivers()
+    else:
+        hyd = hydrology(elev, land, clim, built_deltas).run(erosion_passes=0)
+    final_water = final_water_ground = None
     if getattr(hyd_saved, "erosion_flow_model_version", None) is not None:
         hyd.erosion_flow_model_version = hyd_saved.erosion_flow_model_version
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION
@@ -1571,7 +1593,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # A river the edit turned into another channel runs where the footprint
     # did not reach: its old and new courses join it, so the ground's held
     # readings and the peoples beside them are read again.
-    saved_receiver, saved_lakes = _saved_routing(ctx.out_dir, land.shape)
+    # The resumed terrain already holds these arrays. Reading the archive
+    # again inflated both whole-world fields for a second copy of them.
+    saved_receiver = np.asarray(hyd_saved.channel_downstream)
+    saved_lakes = np.asarray(hyd_saved.lake_id)
+    if saved_receiver.shape != land.shape or saved_lakes.shape != land.shape:
+        raise LocalUnavailable("the saved channels are on a different grid")
     reaches = (getattr(hyd_saved, "river_reaches", None), hyd.river_reaches)
     widened = influence.widen(ctx.out_dir, grid, land, captured_courses(
         saved_receiver, hyd.channel_downstream, (saved_lakes, hyd.lake_id), reaches))

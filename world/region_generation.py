@@ -148,7 +148,9 @@ from .ui_text import Text
 #: region-tiles-33: a procedural step's carried rivers leave the window where
 #: their courses do, cross a hollow along its floor and pick their line
 #: across the course's floor (region_steps.course_exits, floor_flood).
-TILE_ALGORITHM = "region-tiles-33"
+#: region-tiles-34: carried valley floors come from parent levels, including
+#: off-window ends; discharge shapes their incision between fixed junctions.
+TILE_ALGORITHM = "region-tiles-34"
 BUILD_NAME = "build.json"
 
 

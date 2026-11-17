@@ -395,7 +395,7 @@ def _festival_issues(world_dir: str, scene: dict[str, Any], label: str, entry: d
                      day: float, readings: dict) -> list[dict[str, Any]]:
     """A scene set on a festival day of the calendar kept nearest its place:
     a note for the author (the day may be meant), not a mistake."""
-    from ..calendar_designer import list_calendars, local_date
+    from ..calendar_designer import list_calendars, LocalDateReader
     from .continuity_checks import finding
     if "festival_calendars" not in readings:
         try:
@@ -404,11 +404,12 @@ def _festival_issues(world_dir: str, scene: dict[str, Any], label: str, entry: d
             readings["festival_calendars"] = []
     if not readings["festival_calendars"]:
         return []
+    if "festival_date_reader" not in readings:
+        readings["festival_date_reader"] = LocalDateReader(world_dir, readings["festival_calendars"])
     dates = readings.setdefault("festival_dates", {})
     key = (entry["lat"], entry.get("lon"), day)
     if key not in dates:
-        dates[key] = local_date(world_dir, entry["lat"], entry.get("lon"), day - 1,
-                                readings["festival_calendars"])
+        dates[key] = readings["festival_date_reader"](entry["lat"], entry.get("lon"), day - 1)
     named = dates[key]
     if not named or not named["festivals"]:
         return []

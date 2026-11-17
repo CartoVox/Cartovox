@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 183
+GENERATOR_EPOCH = 184
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -560,6 +560,8 @@ GENERATOR_CHANGES = (
      "Towns grow where roads meet or cross a river, on the World map itself, not only in the city builder."),
     (183, "CartoVox 1.0",
      "The sea's seasons are Earth's: milder sea winters, cooler sea summers, a little more rain at 10-20°."),
+    (184, "CartoVox 1.0",
+     "Ocean currents follow coasts, and finer rivers keep continuous valley floors and clearer tributary joins."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its

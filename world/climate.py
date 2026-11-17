@@ -1707,7 +1707,12 @@ class Climate:
         _, dtn = g.gradient(tau_e)
         curl = (dte - dtn) / 1000.0
         wet = self.ocean
-        basin = ~(self._basin_barrier() & self.land)
+        # Recover the connected fringe that the broad basin test excludes.
+        # Isolated small islands still do not close a basin.
+        wall = self._basin_barrier() & self.land
+        for _ in range(3):
+            wall |= self.land & g.neighbors8(wall).any(axis=0)
+        basin = ~wall
         forcing = np.where(basin, curl / (RHO_SW * GYRE_DEPTH_M), 0.0)
 
         # Cell widths in metres, floored near the poles where the cells get
@@ -1722,18 +1727,11 @@ class Climate:
         psi = self._sverdrup_stommel(forcing, beta, dx,
                                      friction / np.maximum(beta, 1e-30), ~basin)
         self.current_solver = {
-            "method": "Sverdrup interior and Stommel western boundary layer, row by row",
+            "method": "Sverdrup interior with a coast-following Stommel boundary layer",
             "western_layer_km_at_30deg": float(STOMMEL_WIDTH_KM),
             "gyre_depth_m": float(GYRE_DEPTH_M),
         }
 
-        # Each row is solved on its own, so the rows' different shores step
-        # psi from one row to the next. Soften that north to south only:
-        # along the row the western layer is the solve's own.
-        passes = int(round(2.0 * (GYRE_SMOOTHING_KM / g.dlat_km) ** 2))
-        psi = psi * basin
-        for _ in range(passes):
-            psi = (0.5 * psi + 0.25 * (g.roll_y(psi, 1) + g.roll_y(psi, -1))) * basin
         self.stream_function = psi
 
         # u = -d(psi)/dy,  v = +d(psi)/dx  -> a psi maximum circulates clockwise
@@ -1793,8 +1791,10 @@ class Climate:
         """Stommel's (1948) gyre on each row: the Sverdrup streamfunction
         integrated from the basin's downstream shore (east on a prograde
         world), ``psi = -integral(forcing / beta dx)``, closed by a western
-        boundary layer of e-folding ``width`` (m) against the upstream
-        shore. A row of unbroken sea has no basin and no gyre."""
+        boundary layer of e-folding ``width`` (m) against the two-dimensional
+        basin wall. The interior is smoothed over water before closing the
+        layer, keeping land zeros out of the coastal jet. A row of unbroken
+        sea has no basin and no gyre."""
         h, w = forcing.shape
         if self.spin <= 0:
             forcing, beta, dx, width, bound = (
@@ -1815,11 +1815,22 @@ class Climate:
         closed = following < 2 * w
         rows = np.arange(h)[:, None]
         psi = -(after[:, :w] - after[rows, np.minimum(following, 2 * w - 1)])
-        previous = np.maximum.accumulate(
-            np.where(walls, columns[None, :], -1), axis=1)[:, w:] - w
-        from_west = (np.arange(w)[None, :] - previous) * dx
-        psi = np.where(closed & ~bound,
-                       psi * (1.0 - np.exp(-from_west / np.maximum(width, 1.0))), 0.0)
+        basin = closed & ~bound
+        psi = np.where(basin, psi, 0.0)
+        # Smooth the interior before imposing its coastal boundary. Normalise
+        # by the water included in each stencil: a stepped shore must not
+        # import the land's zero into the current on the next latitude.
+        wet = basin.astype(float)
+        weight = 0.5 * wet + 0.25 * (self.g.roll_y(wet, 1) + self.g.roll_y(wet, -1))
+        passes = int(round(2.0 * (GYRE_SMOOTHING_KM / self.g.dlat_km) ** 2))
+        for _ in range(passes):
+            total = 0.5 * psi + 0.25 * (self.g.roll_y(psi, 1) + self.g.roll_y(psi, -1))
+            psi = np.where(basin, total / np.maximum(weight, 1e-12), 0.0)
+        # A two-dimensional distance follows headlands and diagonal shores;
+        # the former row-wise distance restarted the jet at every coast step.
+        from .sphere import jump_flood_distance
+        distance_km, _ = jump_flood_distance(self.g, np.asarray(bound, dtype=bool))
+        psi *= 1.0 - np.exp(-distance_km * 1000.0 / np.maximum(width, 1.0))
         # Near a latitude that runs round the planet unbroken the water goes
         # round the shore's tip with the circumpolar current instead of
         # closing a gyre (the Southern Ocean's Drake Passage band): the gyre

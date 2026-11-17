@@ -552,8 +552,8 @@ def water_crop(task: Mapping[str, Any], window: TileWindow) -> LevelCrop:
     return LevelCrop(window, fields, margin=m)
 
 
-def level_boundary(window: TileWindow, crop: LevelCrop, seed: Optional[int] = None
-                   ) -> Dict[str, Any]:
+def level_boundary(window: TileWindow, crop: LevelCrop, seed: Optional[int] = None,
+                   *, sea_level: float = 0.0) -> Dict[str, Any]:
     """The step above's water on a tile's fine cells, as
     ``continent_terrain.tile_boundary`` gives the world's: its rivers' and
     flow paths' links, where its water leaves the window and what enters it.
@@ -562,7 +562,7 @@ def level_boundary(window: TileWindow, crop: LevelCrop, seed: Optional[int] = No
     Given the step's ``seed``, its rivers are laid along the bends the water
     holds them by (``continent_terrain.bent_links``)."""
     from .continent_terrain import tile_boundary
-    boundary = tile_boundary(window, crop, seed=seed)
+    boundary = tile_boundary(window, crop, seed=seed, sea_level=sea_level)
     keep = (crop.fields["lake"] | crop.fields["_routed"]).ravel()
     rows, cols = window.coarse_shape
     sinks = []
@@ -1171,7 +1171,8 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     shape = window.shape
     # The step above's water: its rivers as corridors, its exits and inflows.
     above_water = water_crop(task, window)
-    boundary = level_boundary(window, above_water, seed=task["seed"])
+    boundary = level_boundary(window, above_water, seed=task["seed"],
+                              sea_level=float(getattr(cfg, "sea_level_m", 0.0)))
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],

@@ -677,7 +677,24 @@ def _course_profile(z: np.ndarray, valleys: Sequence[Any], low: float) -> list:
     return [floor[np.asarray(ids)] for ids in nodes]
 
 
-def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: float):
+def _parent_course_floor(points, start: float, end: float, discharge: float) -> np.ndarray:
+    """One parent link's floor, independent of the fine tile reading it.
+
+    The parent channel beds supply the end levels. Discharge uses the
+    procedural channels' depth law (region_steps), bounded by the link's
+    fall so incision cannot make an uphill tail or move either junction.
+    """
+    points = np.asarray(points, dtype=float)
+    along = np.r_[0.0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+    t = along / max(float(along[-1]), 1e-9)
+    drop = max(float(start) - float(end), 0.0)
+    depth = float(np.clip(0.42 * max(float(discharge), 0.01) ** 0.30, 0.18, 45.0))
+    bend = min(1.0, 4.0 * depth / max(drop, 1e-9))
+    return float(start) - drop * (t + bend * t * (1.0 - t))
+
+
+def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: float,
+                   *, profiles: Optional[Sequence[np.ndarray]] = None):
     """``z`` with a valley along each carried river's course: ``valleys``
     are (its fine cells' centres, source to mouth; its start's and end's
     cells of the step above; whether it ends in the sea), as
@@ -689,8 +706,9 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
     and more high between two cells, and the river held to it was cut
     through it as a trench (``continent_hydrology.carve_channels`` lowers a
     bed only). Here the ground is shaped to a valley along the course: its
-    floor, read off the ground along the course (:func:`_course_profile`),
-    falls along it, :func:`valley_bed_cells` either side of it; its sides
+    floor, carried from the parent link in ``profiles`` (or read off the
+    ground with :func:`_course_profile` when none are supplied), falls along
+    it, :func:`valley_bed_cells` either side of it; its sides
     run smoothly from the floor to the ground at the corridor's edge, cut
     and filled alike. No land goes under ``low``. Returns the ground and
     its valleys' floors (a mask), which the means put back leave where they
@@ -701,10 +719,15 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
     out = np.asarray(z, dtype=float).copy()
     nearest = np.full(z.shape, np.inf)
     floors = np.zeros(z.shape, dtype=bool)
-    for (points, *_ends), heights in zip(valleys, _course_profile(z, valleys, low)):
-        if len(points) < 2 or not np.all(np.isfinite(heights)):
+    if profiles is None:
+        profiles = _course_profile(z, valleys, low)
+    for (points, *_ends), heights in zip(valleys, profiles):
+        if len(points) < 2:
             continue
         for j in range(len(points) - 1):
+            # An off-window end must not discard the valid course inside it.
+            if not np.isfinite(heights[j:j + 2]).all():
+                continue
             (ay, ax), (by, bx) = points[j], points[j + 1]
             top = max(0, int(math.floor(min(ay, by) - reach)))
             bottom = min(height, int(math.ceil(max(ay, by) + reach)) + 1)
@@ -735,7 +758,7 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
 
 
 def tile_boundary(window: TileWindow, crop: WorldCrop,
-                  seed: Optional[int] = None) -> Dict[str, Any]:
+                  seed: Optional[int] = None, *, sea_level: float = 0.0) -> Dict[str, Any]:
     """The world's rivers, outlets and inflows on the tile's fine cells.
 
     As ``regional_refinement_hydrology.parent_boundary`` for a child map, with
@@ -796,6 +819,9 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
             if getattr(crop, "nested", False) and seed is not None else {})
     bent_fixed = []
     valleys = []
+    valley_floors = []
+    parent_height = np.asarray(fields["elevation"], dtype=float)
+    sea_floor = float(sea_level) + SHORE_MARGIN_M
     segments = []
     exits = np.zeros(shape, dtype=bool)
     inflow_area = np.zeros(shape)
@@ -808,7 +834,14 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     for k in range(rows_c.size):
         r, c = int(rows_c[k]), int(cols_c[k])
         if not (here_in[k] or there_in[k]):
-            continue
+            points = bent.get(r * width + c)
+            if not points:
+                continue
+            ys, xs = np.asarray(points, dtype=float).T
+            reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * window.factor)
+            if (ys.max() < -reach or ys.min() >= shape[0] + reach
+                    or xs.max() < -reach or xs.min() >= shape[1] + reach):
+                continue
         here = (float(here_y[k]), float(here_x[k]))
         if here_in[k] and outlets is not None and outlets[r, c]:
             release = _release(fields, crop, r, c, float(area_row[r]))
@@ -835,7 +868,12 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
             bent_fixed.extend((p, q, weight) for p, q in zip(points[:-1], points[1:]))
             if rivers[r, c]:
                 end = int(target[k])
-                valleys.append((points, r * width + c, end, not bool(land.flat[end])))
+                to_sea = not bool(land.flat[end])
+                valleys.append((points, r * width + c, end, to_sea))
+                end_height = sea_floor if to_sea else max(sea_floor, float(parent_height.flat[end]))
+                start_height = max(end_height, float(parent_height[r, c]))
+                valley_floors.append(_parent_course_floor(
+                    points, start_height, end_height, float(discharge[r, c])))
             weight = 0.0
         if weight:
             segments.append((here, there, weight))
@@ -851,7 +889,8 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
             inflow_discharge[y, x] += float(discharge[r, c])
     fixed = [(a, b, 1.0) for a, b, _flow, _row, _col in course_segments(window, crop)]
     fixed.extend(bent_fixed)
-    return {"segments": segments, "fixed": fixed, "valleys": valleys, "exits": exits,
+    return {"segments": segments, "fixed": fixed, "valleys": valleys,
+            "valley_floors": valley_floors, "exits": exits,
             "sinks": sinks, "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
 
 
@@ -1671,7 +1710,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         # with the rest of a cell whose ridge it crossed, as high as the
         # ridge again.
         valley, floors = course_valleys(z, boundary["valleys"], factor,
-                                        sea_level + SHORE_MARGIN_M)
+                                        sea_level + SHORE_MARGIN_M,
+                                        profiles=boundary.get("valley_floors"))
         floors &= land & ~held
         if floors.any():
             z = keep_world_means(valley, window, crop, target, low, high,

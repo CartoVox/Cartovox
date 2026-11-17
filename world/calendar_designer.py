@@ -936,39 +936,57 @@ def list_calendars(world_dir: str) -> Dict[str, Any]:
             "kinds": list(FESTIVAL_KINDS), "rules": list(RULES)}
 
 
+class LocalDateReader:
+    """Calendar inputs held for one read operation, such as a book's Checks.
+
+    No process-wide cache: edits to calendars, cultures and the orbit are
+    read afresh by the next operation.
+    """
+
+    def __init__(self, world_dir: str,
+                 calendars: Optional[Sequence[Mapping[str, Any]]] = None):
+        self.world_cal = world_calendar(world_dir)
+        self.calendars = (list_calendars(world_dir)["calendars"]
+                          if calendars is None and self.world_cal else calendars or [])
+        self.hearths = ({row["id"]: row for row in cultures(world_dir)
+                        if row.get("lat") is not None and row.get("lon") is not None}
+                       if self.world_cal and self.calendars else {})
+
+    def __call__(self, lat: Optional[float], lon: Optional[float],
+                 day_of_year: float) -> Optional[Dict[str, Any]]:
+        if not self.world_cal or lat is None or lon is None or not self.calendars or not self.hearths:
+            return None
+
+        def apart(row: Mapping[str, Any]) -> float:
+            hearth = self.hearths.get(str(row.get("id")))
+            if not hearth:
+                return math.inf
+            a, b = math.radians(float(lat)), math.radians(float(hearth["lat"]))
+            cosine = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(math.radians(float(lon) - float(hearth["lon"])))
+            return math.acos(max(-1.0, min(1.0, cosine)))
+        design = min(self.calendars, key=apart)
+        if apart(design) == math.inf:
+            return None
+        date = civil_date(design, self.world_cal, float(day_of_year))
+        # A generated calendar's name and a default month name stay messages
+        # (Text), so a reader's sidecar can say them in its language.
+        name = design.get("name") or ""
+        return {"calendar": str(design.get("id")), "culture": name if isinstance(name, Text) else str(name),
+                "text": Text("{day} {month}", day=date["day_of_month"], month=date["month_name"])
+                if isinstance(date["month_name"], Text) else f"{date['day_of_month']} {date['month_name']}",
+                "festivals": list(date.get("festivals") or [])}
+
+
 def local_date(world_dir: str, lat: Optional[float], lon: Optional[float], day_of_year: float,
                calendars: Optional[Sequence[Mapping[str, Any]]] = None) -> Optional[Dict[str, Any]]:
-    """A day of the year as the culture whose homeland is nearest a place
-    writes it: the day and month (no year: a scene's day says none), and the
-    festivals that fall on it. ``calendars`` may be :func:`list_calendars`'s
-    rows, read once for many places. None where no calendar can be read."""
-    world_cal = world_calendar(world_dir)
-    if not world_cal or lat is None or lon is None:
-        return None
-    if calendars is None:
-        calendars = list_calendars(world_dir)["calendars"]
-    hearths = {row["id"]: row for row in cultures(world_dir) if row.get("lat") is not None and row.get("lon") is not None}
-    if not calendars or not hearths:
-        return None
+    """A place's date in its nearest culture's calendar.
 
-    def apart(row: Mapping[str, Any]) -> float:
-        hearth = hearths.get(str(row.get("id")))
-        if not hearth:
-            return math.inf
-        a, b = math.radians(float(lat)), math.radians(float(hearth["lat"]))
-        cosine = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(math.radians(float(lon) - float(hearth["lon"])))
-        return math.acos(max(-1.0, min(1.0, cosine)))
-    design = min(calendars, key=apart)
-    if apart(design) == math.inf:
+    Use :class:`LocalDateReader` to convert many scene dates with one set
+    of calendar and culture inputs.
+    """
+    if lat is None or lon is None:
         return None
-    date = civil_date(design, world_cal, float(day_of_year))
-    # A generated calendar's name and a default month name stay messages
-    # (Text), so a reader's sidecar can say them in its language.
-    name = design.get("name") or ""
-    return {"calendar": str(design.get("id")), "culture": name if isinstance(name, Text) else str(name),
-            "text": Text("{day} {month}", day=date["day_of_month"], month=date["month_name"])
-            if isinstance(date["month_name"], Text) else f"{date['day_of_month']} {date['month_name']}",
-            "festivals": list(date.get("festivals") or [])}
+    return LocalDateReader(world_dir, calendars)(lat, lon, day_of_year)
 
 
 #: Days one request may convert (a weather year has at most 48 steps).

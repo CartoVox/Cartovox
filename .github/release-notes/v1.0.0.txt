@@ -169,6 +169,12 @@ since Delta V16.
 
 ## Speed and memory
 
+- Checks read the world's calendar and cultural homelands once for a book's
+  festival checks, instead of again for every different scene date.
+- Local ground rebuilds reuse the final settled lakes when the outlet pass
+  leaves the ground unchanged, and reuse saved channel arrays already in
+  memory. Held ground fields are decompressed once instead of twice.
+
 - Create's route chooser loads when Create opens, so the Library has less
   code to load at startup. Help keeps its task catalogue, and Library start
   cards carry their choice through while Create opens.
@@ -224,6 +230,16 @@ since Delta V16.
   longer read as an inked river.
 
 ## The living world
+
+- Ocean gyres close against the shape of the coast, including its connected
+  fringe, and smooth their interior over water before forming the boundary
+  current. This replaces the separate boundary layer on each latitude.
+- On finer maps, carried rivers take their valley floors from the parent
+  channel beds. A course that crosses a tile keeps its floor even when its
+  ends are outside it, and larger rivers cut deeper within the available
+  fall. Tributaries aim into the main river at about forty degrees while
+  the main stem keeps its smooth continuation; terrain constraints still
+  take priority over the joining angle.
 
 - The cold fronts trailing behind the winter storms now reach further toward
   the tropics, so the seas and coasts at 25–35° get a little more rain (about

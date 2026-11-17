@@ -54,7 +54,8 @@ SAMPLES_PER_CELL = 6
 # joins it there (``_joined_beside``), not running on alongside it; where
 # three or more rivers meet at one point the smaller tributaries join a
 # little way down the river they feed (``_staggered_joins``).
-GEOMETRY_MODEL_VERSION = 9
+# 10: tributaries arrive at a finite angle; the main stem stays tangent.
+GEOMETRY_MODEL_VERSION = 10
 
 #: A tributary's course coming within this many cells of the river it joins
 #: (the reach it flows into, or another feeding it) joins it there.
@@ -1194,6 +1195,23 @@ def _hermite(p0: np.ndarray, m0: np.ndarray, p1: np.ndarray, m1: np.ndarray,
             + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1)
 
 
+def _confluence_tangent(incoming: Optional[np.ndarray], trunk: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    """A tributary arrives forty degrees off its trunk, from its own side.
+
+    Only tributaries use this; the main feeder remains the trunk's smooth
+    continuation. An exactly aligned approach has no side to invent.
+    """
+    incoming, trunk = _unit(incoming), _unit(trunk)
+    if incoming is None or trunk is None:
+        return trunk
+    side = float(trunk[0] * incoming[1] - trunk[1] * incoming[0])
+    if abs(side) < 1e-9:
+        return trunk
+    angle = math.copysign(math.radians(40.0), side)
+    normal = np.array([-trunk[1], trunk[0]])
+    return trunk * math.cos(angle) + normal * math.sin(angle)
+
+
 def _ease_ends(points: np.ndarray, samples: int, *,
                entry: Optional[np.ndarray], exit_: Optional[np.ndarray]) -> np.ndarray:
     """Redraw the first and last legs so the course truly leaves and arrives
@@ -1202,13 +1220,16 @@ def _ease_ends(points: np.ndarray, samples: int, *,
     feeder was flowing."""
     out = points.copy()
     n = len(out)
-    if n < 2 * samples + 2:
+    if n < 3:
         return out
+    # Short tributaries need the join angle too. Reserve half the samples
+    # for each end so their two Hermite pieces never overwrite one another.
+    samples = min(samples, (n - 1) // 2)
     if exit_ is not None:
         p0 = out[-samples - 1]
         p1 = out[-1]
         leg = float(np.linalg.norm(p1 - p0))
-        m0 = (out[-samples - 1] - out[-samples - 2]) * samples
+        m0 = (points[-samples - 1] - points[-samples - 2]) * samples
         m1 = exit_ * leg * 1.8
         out[-samples:] = _hermite(p0, m0, p1, m1, samples)
     if entry is not None:
@@ -1216,7 +1237,7 @@ def _ease_ends(points: np.ndarray, samples: int, *,
         p1 = out[samples]
         leg = float(np.linalg.norm(p1 - p0))
         m0 = entry * leg * 1.8
-        m1 = (out[samples + 1] - out[samples]) * samples
+        m1 = (points[samples + 1] - points[samples]) * samples
         out[1:samples + 1] = _hermite(p0, m0, p1, m1, samples)
     return out
 
@@ -1605,6 +1626,9 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         downstream = by_id.get(int(reach.get("downstream_reach", -1)))
         exit_tangent = (_leg_direction(downstream["path"], width, at_start=True)
                         if downstream is not None and downstream.get("path") is not None else None)
+        if downstream is not None and main_feeder(downstream) is not reach:
+            exit_tangent = _confluence_tangent(
+                _leg_direction(path, width, at_start=False), exit_tangent)
         feeders = [by_id[int(value)] for value in reach.get("upstream_reaches", []) or []
                    if int(value) in by_id and by_id[int(value)].get("path") is not None]
         entry_tangent = None
@@ -1637,8 +1661,16 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         reach["geometry_terrain_fallback"] = diagnostics["terrain_fallback"]
         reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
         count += 1
-    _joined_beside(rows, by_id, float(scale))
-    _staggered_joins(rows, by_id, float(scale))
+    def accepts_join(tail):
+        native = tail / float(scale)
+        if blocked is not None:
+            rr, cc = _cells_under(native[1:-1], width, height)
+            if blocked[rr, cc].any():
+                return False
+        return terrain is None or not _course_climbs_prepared(native, *terrain)
+
+    _joined_beside(rows, by_id, float(scale), accepts_join=accepts_join)
+    _staggered_joins(rows, by_id, float(scale), accepts_join=accepts_join)
     if lake is not None and elevation is not None:
         _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
                         elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
@@ -1653,15 +1685,33 @@ def _point_along(points: np.ndarray, distance: float) -> np.ndarray:
                      np.interp(distance, along, points[:, 1])])
 
 
-def _ended_at(points: np.ndarray, last: int, end: np.ndarray) -> np.ndarray:
-    """A course kept to its point ``last`` and drawn straight on from there
-    to ``end``, with as many points as it had: each routed cell keeps its
-    samples (a drawing reads a point's flow by its place along the course)."""
-    tail = np.linspace(0.0, 1.0, len(points) - last)[1:, None]
-    return np.vstack([points[:last + 1], points[last] + tail * (end - points[last])])
+def _ended_at(points: np.ndarray, last: int, end: np.ndarray,
+              tangent: Optional[np.ndarray] = None, *, accepts_join=None) -> np.ndarray:
+    """Keep the course to ``last`` and join ``end`` from its own side.
+
+    Keep the old straight join where the curve would enter water or climb.
+    The sample count stays fixed: drawings read flow by a point's place.
+    """
+    count = len(points) - last - 1
+    if count <= 0:
+        return points
+    chord = end - points[last]
+    arrive = _confluence_tangent(chord, tangent)
+    tail = np.linspace(0.0, 1.0, count + 1)[1:, None]
+    straight = points[last] + tail * chord
+    if arrive is None or count < 2:
+        return np.vstack([points[:last + 1], straight])
+    leave = _unit(points[last] - points[last - 1]) if last else _unit(chord)
+    if leave is None:
+        leave = arrive
+    leg = float(np.linalg.norm(chord))
+    curved = _hermite(points[last], leave * leg, end, arrive * leg, count)
+    if accepts_join is not None and not accepts_join(np.vstack([points[last], curved])):
+        curved = straight
+    return np.vstack([points[:last + 1], curved])
 
 
-def _staggered_joins(rows, by_id, scale: float) -> None:
+def _staggered_joins(rows, by_id, scale: float, *, accepts_join=None) -> None:
     """Where three or more courses end at the start of the reach they feed
     (the world routes them all into one cell, and every reach meeting there
     is drawn to one point), the main feeder and the largest tributary keep
@@ -1693,10 +1743,13 @@ def _staggered_joins(rows, by_id, scale: float) -> None:
             points = np.asarray(row["geometry_xy"], dtype=float)
             away = np.flatnonzero(np.hypot(*(points - meeting).T) > shift)
             row["geometry_xy"] = _ended_at(points, int(away[-1]) if away.size else 0,
-                                           _point_along(trunk, shift))
+                                           _point_along(trunk, shift),
+                                           _point_along(trunk, min(shift + 0.1 * scale, along))
+                                           - _point_along(trunk, max(0.0, shift - 0.1 * scale)),
+                                           accepts_join=accepts_join)
 
 
-def _joined_beside(rows, by_id, scale: float) -> None:
+def _joined_beside(rows, by_id, scale: float, *, accepts_join=None) -> None:
     """Each tributary that runs beside the river it joins before its junction
     ends where it first comes within :data:`BESIDE_CELLS` of it, at the
     nearest point of that river's course: it joins there, not alongside.
@@ -1734,9 +1787,14 @@ def _joined_beside(rows, by_id, scale: float) -> None:
             continue
         low = before.min(axis=0) - near
         high = before.max(axis=0) + near
-        target = np.concatenate([np.asarray(other["geometry_xy"], dtype=float)
-                                 for other in others])
-        target = target[np.all((target >= low) & (target <= high), axis=1)]
+        courses = [np.asarray(other["geometry_xy"], dtype=float) for other in others
+                   if len(other["geometry_xy"]) >= 2]
+        if not courses:
+            continue
+        target = np.concatenate(courses)
+        tangents = np.concatenate([_gradient(course) for course in courses])
+        nearby = np.all((target >= low) & (target <= high), axis=1)
+        target, tangents = target[nearby], tangents[nearby]
         if not len(target):
             continue
         gap = np.hypot(before[:, None, 0] - target[None, :, 0],
@@ -1745,7 +1803,9 @@ def _joined_beside(rows, by_id, scale: float) -> None:
         if not close.size:
             continue
         first = int(close[0])
-        reach["geometry_xy"] = _ended_at(points, first, target[int(np.argmin(gap[first]))])
+        nearest = int(np.argmin(gap[first]))
+        reach["geometry_xy"] = _ended_at(points, first, target[nearest], tangents[nearest],
+                                        accepts_join=accepts_join)
 
 
 def _lake_crossings(rows, by_id, width, height, *, land, lake, elevation, scale,
