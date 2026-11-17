@@ -188,7 +188,7 @@ def test_a_town_at_a_lakes_outlet_carries_the_lakes_river_in_a_culvert(coast):
     assert node.outlet_cell == 6 * W + 9 and node.spill_cell == 5 * W + 10
     built = valley(town(((6, 9),)), lake=True, coast=coast)
     (culvert,) = built.built_ground_drains["culverts"]
-    assert culvert["inlet_reach"] == -1 and culvert["inlet_lake"] == 0
+    assert culvert["inlet_reach"] == -1 and culvert["inlet_lake"] == node.id
     assert culvert["inlet_cell"] == node.spill_cell and culvert["cells"] == [6 * W + 9]
     assert culvert["outlet_kind"] == ("sea" if coast else "reach")
     q = built.discharge_mean_m3s.reshape(-1)
@@ -198,11 +198,11 @@ def test_a_town_at_a_lakes_outlet_carries_the_lakes_river_in_a_culvert(coast):
     # The town names the river that runs through the lake.
     from world.river_courses import river_courses
     (place,) = [index for index, course in enumerate(river_courses(built))
-                if 0 in (course.get("through_lakes") or ())]
+                if node.id in (course.get("through_lakes") or ())]
     (record,) = built_ground.summary_records(built, {place: 3})
     assert record["rivers"] == ["R3"] and record["culverts"] == 1
     graph = build_hydrology_graph(built)
-    assert graph["built_ground"]["culverts"][0]["inlet_lake"] == 0
+    assert graph["built_ground"]["culverts"][0]["inlet_lake"] == node.id
 
 
 def test_a_lake_whose_river_reaches_the_town_links_by_its_reach_alone():

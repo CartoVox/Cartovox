@@ -39,6 +39,10 @@ def test_full_default_name_world_matches_prechange_snapshot_exactly(case):
     with names.installed_tongues(specs):
         generated = forge(seed=case["seed"])
         result = generated.name_world({}, SimpleNamespace(rivers=[]))
+        # Epoch 187 adds representation metadata even with no measured lakes.
+        # Check it explicitly; the original snapshot still pins every name,
+        # family and meaning byte for byte.
+        assert result.pop("lake_id_scheme") == "native-cell-anchors-1"
         assert hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest() == case["sha256"]
         assert [language.key for language in generated.hearth_lang] == case["families"]
 

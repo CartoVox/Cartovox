@@ -321,6 +321,24 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
         col = int((site[1] + 180.0) % 360.0 / 360.0 * w)
         return not lake[max(0, row - 1):row + 2, np.arange(col - 1, col + 2) % w].any()
 
+    # The same whole-world rainfall change can join a formerly separate
+    # tributary through a lake to its lower course. It then bears the lower
+    # course's name by design (river_courses), even while its river cells
+    # remain wet. Require the saved graph to prove that exact transition;
+    # a missing name on any still-independent river remains a failure.
+    old_graph = json.loads((rebuilt.base / "hydrology_graph.json").read_text())
+    new_graph = json.loads((rebuilt.world / "hydrology_graph.json").read_text())
+    new_stretches = {(row["head"], row["mouth"]): index
+                     for index, row in enumerate(new_graph["main_rivers"])}
+    joined = set()
+    for course in old_graph["river_courses"]:
+        stretch = old_graph["main_rivers"][course["main_rivers"][-1]]
+        index = new_stretches.get((stretch["head"], stretch["mouth"]))
+        if index is not None and any(
+                index in current["main_rivers"][:-1] and current["through_lakes"]
+                for current in new_graph["river_courses"]):
+            joined.add(f"R{course['rank']}")
+
     moved = {}
     for key, name in distant.items():
         now = after.get(key, ("<gone>",))[0]
@@ -331,6 +349,8 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
                                           for (bucket, _), (kept, at) in after.items()}:
             continue
         if key[0] == "lakes" and dried(site):
+            continue
+        if key[0] == "rivers" and key[1] in joined:
             continue
         moved[key] = (name, now)
     assert not moved, moved
