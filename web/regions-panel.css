@@ -6,6 +6,9 @@
 @layer workspaces {
 
 #app #btn-regions { --icn: var(--icn-draw); }
+/* "Your own and the natural ones" is a long eyebrow: it wraps beside the
+   head's buttons rather than pushing the close onto a line of its own. */
+#app #regions-panel .explorer-panel-head > div:first-child { flex: 1 1 0; min-width: 0; }
 
 #map-container .regions-map-overlay {
   position: absolute; left: 0; top: 0; z-index: 3;

@@ -809,7 +809,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #planet-advisor-panel,
   #nations-panel,
   #world-facts-panel,
-  #continents-panel
+  #continents-panel,
+  #regions-panel
 ) {
   position: absolute;
   z-index: 17;
@@ -878,7 +879,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #planet-advisor-panel,
   #nations-panel,
   #world-facts-panel,
-  #continents-panel
+  #continents-panel,
+  #regions-panel
 ).hidden { display: none; }
 
 :where(body.world-workspace-ready) #tab-studio #generated-map-library.is-panel-collapsed,
@@ -1733,7 +1735,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     #planet-advisor-panel,
     #nations-panel,
     #world-facts-panel,
-    #continents-panel
+    #continents-panel,
+    #regions-panel
   ) {
     top: auto;
     right: 8px;
@@ -2243,7 +2246,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
       #planet-advisor-panel,
       #nations-panel,
       #world-facts-panel,
-      #continents-panel
+      #continents-panel,
+      #regions-panel
     ):not(.is-world-pinned) {
     /* A pinned Sculpt folded to its rail is narrower (sculpt-workspace.css). */
     left: calc(var(--world-workspace-inset) * 2 + var(--world-pinned-slot-width, var(--world-workbench-width)));

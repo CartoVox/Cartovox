@@ -180,5 +180,13 @@
 .panel-empty > strong { color: var(--ink); font-weight: 600; }
 .panel-empty > p { margin: 0; }
 .panel-empty > .btn { justify-self: start; margin-top: var(--space-1); }
+/* The map's drawers (Regions) keep the dock's dark surface in every theme,
+   so the page's light well and ink read grey on grey there. */
+#app #map-viewport .panel-empty {
+  border-color: var(--dock-line-strong);
+  background: transparent;
+  color: var(--dock-ink-2);
+}
+#app #map-viewport .panel-empty > strong { color: var(--dock-ink); }
 
 }
