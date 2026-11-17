@@ -28,8 +28,9 @@ wind ``U``.
 
 The surface current is the gyre's transport spread over a wind-driven layer
 of :data:`LAYER_M` plus the wind's own Ekman drift (:data:`DRIFT_SHARE` of
-the wind, turned up to 45 degrees with the spin). Islands are held at
-``psi = 0`` like every coast (no circulation round them): a known limit.
+the wind, turned up to 45 degrees with the spin). Each island takes its own
+streamfunction by the island rule (:func:`solve`), so currents pass
+between it and the mainland and circle it.
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ BOTTOM_FRICTION = 2.0e-6
 #: so the grid resolves it.
 BOUNDARY_CELLS = 2.5
 #: The spin's strengthening northward, as a share of ``|f0|`` across half the
-#: sheet's height.
+#: sheet's height, unless the author sets ``flat_spin_gradient``.
 BETA_SHARE = 0.5
 #: The wind-driven layer the gyre's transport is carried in, m.
 LAYER_M = 250.0
@@ -58,6 +59,8 @@ LAYER_M = 250.0
 DRIFT_SHARE = 0.025
 #: A sea climate cell is one at least this much sea.
 SEA_SHARE = 0.5
+#: The most islands given their own circulation, the largest first.
+ISLAND_LIMIT = 48
 
 
 @dataclass
@@ -72,6 +75,8 @@ class Currents:
     friction: float
     boundary_km: float            # Stommel's width r / beta (inf without beta)
     residual: float
+    islands: int = 0              # islands with their own streamfunction
+    island_psi: tuple = ()        # each island's streamfunction, m3/s
 
 
 def basins(grid, sea):
@@ -88,11 +93,50 @@ def wind_stress(u_monthly, v_monthly):
             (RHO_AIR * DRAG * speed * v_monthly).mean(axis=0))
 
 
+def islands(grid, sea):
+    """The land the gyres flow round: every four-connected piece of land
+    (wrapping on a torus) that touches neither the sheet's edge nor the
+    void, numbered from 1 by size, 0 elsewhere. On a torus, which has no
+    edge, the largest land is the coast every streamfunction is measured
+    from and the rest are islands. At most :data:`ISLAND_LIMIT`, the
+    largest; smaller ones stay at the coast's ``psi = 0``."""
+    from .flat_climate import label_four
+    land = ~sea & grid.inside
+    labels = label_four(land, grid.wraps)
+    if not labels.max():
+        return labels
+    fixed = np.zeros(int(labels.max()) + 1, dtype=bool)
+    if grid.wraps:
+        fixed[1] = True
+    else:
+        rim = np.zeros(land.shape, dtype=bool)
+        rim[0, :] = rim[-1, :] = rim[:, 0] = rim[:, -1] = True
+        void = ~grid.inside
+        near_void = void | np.roll(void, 1, 0) | np.roll(void, -1, 0) | np.roll(void, 1, 1) \
+            | np.roll(void, -1, 1)
+        fixed[np.unique(labels[(rim | near_void) & land])] = True
+    fixed[0] = True
+    numbers = np.flatnonzero(~fixed)[:ISLAND_LIMIT]
+    out = np.zeros(labels.shape, dtype=np.int32)
+    for index, number in enumerate(numbers, 1):
+        out[labels == number] = index
+    return out
+
+
 def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
     """The gyres and surface currents on the climate grid ``cgrid``
     (world/flat_climate.py ``ClimateGrid``) from the months' winds, for the
     spin's Coriolis parameter ``f0`` and its northward strengthening
-    ``beta`` (world/flat_climate.py ``coriolis``)."""
+    ``beta`` (world/flat_climate.py ``coriolis``).
+
+    Each island takes its own constant streamfunction, set by the island
+    rule of a frictional ocean (Godfrey 1989; Pedlosky et al. 1997): the
+    vorticity equation summed over the island, ``r`` times the flow's
+    circulation round its coast equals the wind stress's, so a sea's
+    current passes between an island and the mainland by as much as the
+    wind round the island drives. It is solved by superposition: the gyre
+    with every coast at ``psi = 0``, one more field per island at
+    ``psi = 1`` on it, and the small system of each island's sum."""
     grid = cgrid.grid
     st = cgrid.stencil
     sea = (sea_share >= SEA_SHARE) & grid.inside
@@ -102,26 +146,64 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
     tx, ty = wind_stress(u_monthly, v_monthly)
     de_y, dn_x = grid.gradient(ty)[0], grid.gradient(tx)[1]
     curl = (de_y - dn_x) / 1000.0                      # N/m3 (gradients are per km)
-    rhs = np.where(sea, curl / RHO_WATER, 0.0).reshape(1, -1)
+    forcing = np.where(grid.inside, curl / RHO_WATER, 0.0).reshape(-1)
     n = st.n
     active = sea.reshape(-1)
     lap = friction / (dx * dx)
-    diag = np.where(active, -4.0 * lap, 1.0).reshape(1, -1)
-    # A whisper of damping keeps a sea with no coast at all (a torus of
-    # water) from having a free constant.
-    diag = diag - np.where(active, 1e-4 * lap, 0.0).reshape(1, -1)
-    off = np.zeros((4, 1, n))
+    coefficients = []
     for d in (EAST, WEST, NORTH, SOUTH):
         coefficient = lap
         if d == EAST:
             coefficient = lap + beta / (2.0 * dx)
         elif d == WEST:
             coefficient = lap - beta / (2.0 * dx)
-        # A coast or the void is held at psi = 0: its coefficient multiplies
-        # an inactive cell, which solves to 0.
-        off[d, 0] = np.where(active, coefficient, 0.0)
-    psi, residual, _iterations = bicgstab(st, diag, off, rhs, tol=1e-7, maxiter=2000)
-    psi = np.where(active, psi[0], 0.0).reshape(grid.h, grid.w)
+        coefficients.append(coefficient)
+    island = islands(grid, sea).reshape(-1)
+    count = int(island.max())
+    # Row 0: every coast at 0. Row k: island k held at 1, no wind.
+    rhs = np.zeros((1 + count, n))
+    rhs[0] = np.where(active, forcing, 0.0)
+    padded = np.append(island, 0)
+    for d in range(4):
+        neighbour_island = padded[st.neighbour[d]]
+        for k in range(1, count + 1):
+            rhs[k] -= np.where(active & (neighbour_island == k), coefficients[d], 0.0)
+    diag = np.where(active, -4.0 * lap, 1.0).reshape(1, -1)
+    # A whisper of damping keeps a sea with no coast at all (a torus of
+    # water) from having a free constant.
+    diag = diag - np.where(active, 1e-4 * lap, 0.0).reshape(1, -1)
+    off = np.zeros((4, 1, n))
+    for d in range(4):
+        # A coast or the void is held: its coefficient multiplies an inactive
+        # cell, which solves to 0 (an island's own value is on the right).
+        off[d, 0] = np.where(active, coefficients[d], 0.0)
+    fields, residual, _iterations = bicgstab(st, diag, off, rhs, tol=1e-7, maxiter=2000)
+    fields = np.where(active[None], fields, 0.0)
+    for k in range(1, count + 1):
+        fields[k, island == k] = 1.0
+    psi = fields[0]
+    if count:
+        # The island rule: on each island the operator, summed over its cells,
+        # equals the wind's curl summed over them (its circulation round it).
+        full = np.zeros((4, 1, n))
+        for d in range(4):
+            full[d, 0] = np.where(st.neighbour[d] < n, coefficients[d], 0.0)
+        full_diag = np.full((1, n), -4.0 * lap)
+        applied = st.matvec(full_diag, full, fields)
+        matrix = np.zeros((count, count))
+        target = np.zeros(count)
+        for k in range(1, count + 1):
+            cells = island == k
+            matrix[k - 1] = applied[1:, cells].sum(axis=1)
+            target[k - 1] = forcing[cells].sum() - applied[0, cells].sum()
+        try:
+            weights = np.linalg.solve(matrix, target)
+        except np.linalg.LinAlgError:
+            weights = np.linalg.lstsq(matrix, target, rcond=None)[0]
+        psi = psi + weights @ fields[1:]
+    else:
+        weights = np.zeros(0)
+    psi = psi.reshape(grid.h, grid.w)
     dpsi_e, dpsi_n = grid.gradient(psi)
     # Gradients are per km: transport per metre of width, then the layer.
     gyre_u = np.where(sea, -dpsi_n / 1000.0 / LAYER_M, 0.0)
@@ -136,7 +218,8 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
     v = np.where(sea, gyre_v + drift_v, 0.0)
     return Currents(u=u, v=v, psi=psi, gyre_u=gyre_u, gyre_v=gyre_v, basin=basin, beta=beta, friction=friction,
                     boundary_km=(friction / beta / 1000.0) if beta > 0.0 else math.inf,
-                    residual=float(residual[0]))
+                    residual=float(residual.max()), islands=count,
+                    island_psi=tuple(float(value) for value in weights))
 
 
 def _air_friction():

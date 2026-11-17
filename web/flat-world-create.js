@@ -20,7 +20,8 @@
   const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english) ?? english;
 
   const NUMBER_FIELDS = Object.freeze(['flat_width_km', 'flat_height_km', 'flat_sun_height_km',
-    'flat_sun_reach', 'flat_season_swing', 'flat_wind_turn_deg', 'target_land_fraction']);
+    'flat_sun_reach', 'flat_season_swing', 'flat_wind_turn_deg', 'flat_spin_gradient',
+    'target_land_fraction']);
   const CHOICE_FIELDS = Object.freeze(['flat_outline', 'flat_edge', 'flat_sun']);
 
   /* The sheet's request from its form's values (a plain name → value map). */

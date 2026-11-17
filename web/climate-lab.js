@@ -38,10 +38,25 @@
       Object.freeze(['orbital_eccentricity', 'Orbital eccentricity']),
     ]);
 
+    // A flat world's climate reads its own sun and spin, not a globe's tilt,
+    // day or orbit (world/flat_lab.py): its comparison offers these.
+    const FLAT_PARAMETERS = Object.freeze([
+      Object.freeze([TEMPERATURE, 'Global temperature change (± °C)']),
+      Object.freeze(['stellar_irradiance_wm2', 'Stellar flux']),
+      Object.freeze(['year_length_days', 'Year length']),
+      Object.freeze(['flat_sun_height_km', 'Sun height']),
+      Object.freeze(['flat_sun_reach', 'Sunlight reach']),
+      Object.freeze(['flat_season_swing', 'Season swing']),
+      Object.freeze(['flat_wind_turn_deg', 'Wind turn']),
+      Object.freeze(['flat_spin_gradient', 'Spin gradient']),
+    ]);
+
     // How a world's value is written beside its field (world/climate_lab.UNITS).
     const UNITS = Object.freeze({
       axial_tilt_deg: '°', day_length_hours: ' h', year_length_days: ' days', surface_pressure_bar: ' bar',
       stellar_irradiance_wm2: ' W/m²', orbital_eccentricity: '',
+      flat_sun_height_km: ' km', flat_sun_reach: '', flat_season_swing: '', flat_wind_turn_deg: '°',
+      flat_spin_gradient: '',
     });
 
     // Earth's own value of each parameter, the yardstick every worldbuilding
@@ -61,6 +76,11 @@
       surface_pressure_bar: 'How thick the air is: thicker air carries more heat, so poles and equator, summer and winter grow more alike.',
       stellar_irradiance_wm2: 'How much sunlight reaches the planet: more is warmer everywhere, less is colder.',
       orbital_eccentricity: 'How oval the orbit is: a more oval orbit makes the half of the year near the star warmer than the other.',
+      flat_sun_height_km: 'How high the sun rides over the sheet: lower makes the ground beneath its path much warmer than the rest.',
+      flat_sun_reach: 'How far its light falls, as a share of half the sheet’s diagonal: shorter brings longer nights and colder edges.',
+      flat_season_swing: 'How far the sun’s path moves in and out over the year: higher makes stronger seasons.',
+      flat_wind_turn_deg: 'How far the winds are turned from the pressure gradient: the world’s spin, which also turns its currents and storms.',
+      flat_spin_gradient: 'How much the spin strengthens toward the top of the sheet: higher crowds the strongest currents against the western shores.',
     });
     //: Earth's mean surface temperature, the yardstick for the result.
     const EARTH_MEAN_C = 15;
@@ -405,6 +425,7 @@
         climate.frames = null;
         climate.settings = null;
         forgetComparison();
+        fillParameters();
         for (const id of ['climate-lab-compare', 'climate-lab-review',
           'climate-lab-apply-status', 'climate-lab-season-readout']) {
           const node = doc.getElementById?.(id);
@@ -519,6 +540,25 @@
         toggle?.setAttribute('aria-pressed', 'false');
       }
 
+      /* The parameters this world's climate reads: a flat world's own sun
+         and spin, else the globe's (the select keeps a choice both share). */
+      function parameterRows() {
+        return state.activeWorldData?.flat_world ? FLAT_PARAMETERS : PARAMETERS;
+      }
+
+      let filledWith = null;
+      function fillParameters() {
+        const select = doc.getElementById?.('climate-lab-parameter');
+        if (!select) return;
+        const rows = parameterRows();
+        const kept = select.value;
+        if (filledWith === rows) return;
+        filledWith = rows;
+        select.innerHTML = rows.map(([id, label]) =>
+          `<option value="${id}">${escapeHtml(t(label))}</option>`).join('');
+        if (rows.some(([id]) => id === kept)) select.value = kept;
+      }
+
       function init() {
         adjust?.init();
         rules?.init();
@@ -529,17 +569,17 @@
         initialized = true;
 
         const parameterSelect = doc.getElementById?.('climate-lab-parameter');
-        if (parameterSelect) {
-          parameterSelect.innerHTML = PARAMETERS.map(([id, label]) =>
-            `<option value="${id}">${escapeHtml(t(label))}</option>`).join('');
-        }
+        fillParameters();
         syncValueHint();
 
         listen(toggle, 'click', () => {
           const opening = panel.classList.contains('hidden');
           panel.classList.toggle('hidden', !opening);
           toggle.setAttribute('aria-pressed', String(opening));
-          if (opening) loadSeasons();
+          if (opening) {
+            fillParameters();
+            loadSeasons();
+          }
         });
         listen(doc.getElementById?.('btn-close-climate-lab'), 'click', close);
         listen(doc.getElementById?.('climate-lab-layer'), 'change', loadSeasons);
@@ -581,7 +621,7 @@
         apply: applyComparison,
         writeReview,
         close,
-        parameters: () => PARAMETERS.map(row => [...row]),
+        parameters: () => parameterRows().map(row => [...row]),
         hasFrames: () => Boolean(climate.frames),
         compared: () => (climate.compared ? { ...climate.compared.changes } : null),
         isInitialized: () => initialized,

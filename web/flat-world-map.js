@@ -13,7 +13,10 @@
      edge, sun and measures, a download of the map on screen, and Sculpt;
    * places Sculpt marks (raise, lower, paint land, paint sea) on the map
      and asks for the whole flat world to be rebuilt with them
-     (POST /api/worlds/<id>/flat-sculpt), followed in the job dock.
+     (POST /api/worlds/<id>/flat-sculpt), followed in the job dock;
+   * lays Day & night over the map: the night at a month and hour as the
+     sun or suns stand (GET /api/worlds/<id>/flat-world/night,
+     world/flat_almanac.py).
 
    Opening any other world puts the planet back. Loads with the World
    workspace. */
@@ -153,6 +156,8 @@
       }
       renderDownload();
       renderMarks();
+      syncNightClock();
+      renderNight();
     }
 
     function currentView() {
@@ -172,6 +177,64 @@
       } else {
         link.removeAttribute('href');
         link.setAttribute('aria-disabled', 'true');
+      }
+    }
+
+    /* Day & night: the night's picture laid over the map in the sheet's
+       place, at the card's month and hour. */
+    function nightImage() {
+      const image = el('active-map-img');
+      const parent = image?.offsetParent || el('map-container');
+      if (!parent) return null;
+      let picture = el('flat-night-overlay');
+      if (!picture) {
+        picture = doc.createElement('img');
+        picture.id = 'flat-night-overlay';
+        picture.className = 'flat-night-overlay';
+        picture.alt = '';
+        picture.setAttribute('aria-hidden', 'true');
+        parent.appendChild(picture);
+      }
+      return picture;
+    }
+
+    function nightClock() {
+      const hours = Number(el('flat-night-hour')?.value) || 0;
+      const whole = Math.floor(hours);
+      return `${whole}:${String(Math.round((hours - whole) * 60)).padStart(2, '0')}`;
+    }
+
+    function renderNight({ fetch = false } = {}) {
+      const show = open() && Boolean(el('flat-night-show')?.checked);
+      const picture = el('flat-night-overlay') || (show ? nightImage() : null);
+      const line = el('flat-night-status');
+      const month = Number(el('flat-night-month')?.value) || 0;
+      if (line) {
+        line.textContent = open() ? t('Month {month}, {time} on the north edge', {
+          month: month + 1, time: nightClock() }) : '';
+      }
+      if (!picture) return;
+      const image = el('active-map-img');
+      const rect = show && image && geometry()?.geoRectInLayout?.(image, null);
+      picture.hidden = !show || !rect;
+      if (!show || !rect) return;
+      Object.assign(picture.style, {
+        left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+      });
+      const hour = Number(el('flat-night-hour')?.value) || 0;
+      const url = `/api/worlds/${encodeURIComponent(world.id)}/flat-world/night?month=${month}&hour=${hour}`;
+      if (fetch || picture.dataset.src !== url) {
+        picture.dataset.src = url;
+        picture.src = url;
+      }
+    }
+
+    function syncNightClock() {
+      const hour = el('flat-night-hour');
+      const day = Number(card?.day_hours);
+      if (hour && day > 0) {
+        hour.max = String(day);
+        if (Number(hour.value) > day) hour.value = String(day / 2);
       }
     }
 
@@ -330,7 +393,11 @@
       added = [];
       globalThis.AtlasFlatSheet = world ? sheet : null;
       doc.body?.classList?.toggle('flat-world-open', Boolean(world));
-      if (!world) setPlacing(false);
+      if (!world) {
+        setPlacing(false);
+        const night = el('flat-night-overlay');
+        if (night) night.hidden = true;
+      }
       useScale(Boolean(world));
       renderCard();
       win.AtlasMapScale?.instance?.schedule?.();
@@ -348,6 +415,16 @@
         renderMarks();
       });
       el('flat-sculpt-rebuild')?.addEventListener('click', () => rebuild());
+      el('flat-night-show')?.addEventListener('change', () => renderNight());
+      for (const id of ['flat-night-month', 'flat-night-hour']) {
+        // The readout follows the slider; the picture is asked for once it rests.
+        el(id)?.addEventListener('input', () => {
+          const line = el('flat-night-status');
+          if (line) line.textContent = t('Month {month}, {time} on the north edge', {
+            month: (Number(el('flat-night-month')?.value) || 0) + 1, time: nightClock() });
+        });
+        el(id)?.addEventListener('change', () => renderNight());
+      }
       const viewport = el('map-viewport');
       viewport?.addEventListener('pointerdown', onPointerDown, true);
       viewport?.addEventListener('click', onClick, true);
@@ -356,8 +433,13 @@
         if (!open()) return;
         renderDownload();
         renderMarks();
+        renderNight();
       });
-      win.addEventListener?.('resize', () => { if (open()) renderMarks(); });
+      win.addEventListener?.('resize', () => {
+        if (!open()) return;
+        renderMarks();
+        renderNight();
+      });
       win.addEventListener?.('atlas:interface-language-changed', () => { if (open()) renderCard(); });
     }
 

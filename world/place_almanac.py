@@ -290,6 +290,11 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     lon = ((lon + 180.0) % 360.0) - 180.0
     if step not in STEPS:
         raise ValueError("An almanac goes month by month or week by week")
+    # A flat world's sun rides over its plane: its own almanac
+    # (world/flat_almanac.py), in this one's shape.
+    from .flat_almanac import almanac as flat_almanac, is_flat
+    if is_flat(world_dir):
+        return flat_almanac(world_dir, lat, lon, step=step, name=name)
     world = _World(world_dir)
     calendar = world.calendar or {}
     if not calendar:

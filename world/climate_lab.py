@@ -1061,6 +1061,7 @@ UNITS = {
     "surface_pressure_bar": " bar", "stellar_irradiance_wm2": " W/m²",
     "atmospheric_greenhouse_c": " °C", TEMPERATURE_CHANGE: " °C",
     "global_mean_precip_mm": " mm", RAINFALL_CHANGE: "%",
+    "flat_sun_height_km": " km", "flat_wind_turn_deg": "°",
 }
 
 
@@ -1158,6 +1159,10 @@ def current_settings(world_dir: str) -> Dict[str, Any]:
     from .config import load_saved_config
     from .manifest import read_json
 
+    from .flat_library import is_flat_world
+    if is_flat_world(world_dir):
+        from .flat_lab import current_settings as flat_settings
+        return flat_settings(world_dir)
     cfg, _migration = load_saved_config(
         read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
     values = {name: getattr(cfg, name, None) for name in COMPARABLE}
@@ -1182,6 +1187,10 @@ _SETTING_WORDS = {
     "climate_samples_per_year": Text("climate samples a year"),
     "disc_warm": Text("the warmest ring"), "disc_band": Text("the warm band"),
     "disc_cold": Text("the cold ring"),
+    # A flat world's sun and spin (world/flat_lab.py).
+    "flat_sun_height_km": Text("sun height"), "flat_sun_reach": Text("sunlight reach"),
+    "flat_season_swing": Text("season swing"), "flat_wind_turn_deg": Text("wind turn"),
+    "flat_spin_gradient": Text("spin gradient"),
 }
 #: Words a setting's value may be (a spin, a disc ring's place).
 _VALUE_WORDS = {"prograde", "retrograde", "toward the rim", "two-thirds of the way out",
@@ -1364,6 +1373,12 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
     from .manifest import read_json
     from .sphere import Grid
 
+    # A flat world's climate is its own, solved on its own sheet
+    # (world/flat_lab.py).
+    from .flat_library import is_flat_world
+    if is_flat_world(world_dir):
+        from .flat_lab import compare
+        return compare(world_dir, changes)
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     base_cfg, _migration = load_saved_config(saved)
     requested, changed, rejected = requested_changes(base_cfg, changes)
@@ -1457,7 +1472,7 @@ REVIEW_WETLAND = ("marsh", "swamp", "bog", "salt_marsh", "mangrove", "flooded_gr
 
 #: The saved fields a review reads.
 REVIEW_FIELDS = ("elevation", "land", "precip_annual", "temp_annual", "biome_id",
-                 "is_river", "lake")
+                 "is_river", "lake", "flat_inside")
 
 
 def climate_measures(world_dir: str) -> Dict[str, Any]:
@@ -1476,6 +1491,9 @@ def climate_measures(world_dir: str) -> Dict[str, Any]:
     rows = np.arange(elevation.shape[0])
     latitude = np.deg2rad(90.0 - (rows + 0.5) * 180.0 / elevation.shape[0])
     area = np.broadcast_to(np.cos(latitude)[:, None], elevation.shape)
+    if "flat_inside" in fields:
+        # A flat world's cells are all one size, and the void is no world.
+        area = np.asarray(fields["flat_inside"], dtype=float)
     land_area = float(area[land].sum())
 
     def share(mask) -> Optional[float]:

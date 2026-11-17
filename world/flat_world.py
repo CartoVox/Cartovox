@@ -43,10 +43,12 @@ from .planar_grid import planar_grid_for
 
 #: 2: the folder is a Library world (world_data.npz, world_summary.json,
 #: the Sculpt marks). 3: the flat climate proper (P3): monthly fields, the
-#: seasons under the globe's names, currents, Köppen classes.
-SCHEMA_VERSION = 3
+#: seasons under the globe's names, currents, Köppen classes. 4: the water
+#: (P4, world/flat_hydrology.py): filled hollows, lakes by their balance,
+#: the rivers' months and regimes under the globe's names.
+SCHEMA_VERSION = 4
 MAPS = ("relief", "biomes", "sunlight", "temperature", "rain", "winds", "currents", "koppen",
-        "plates")
+        "rivers", "plates")
 #: The globe archive's four seasons and the flat sun's months each is the
 #: mean of: the year turns from the sun's widest path (month 0 begins just
 #: after it), so midwinter, for the middle of the sheet, straddles the turn.
@@ -123,6 +125,8 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     climate_timings: Dict[str, float] = {}
     clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
                                  timings=climate_timings)
+    # The hollows the rivers fill are plains in the saved ground too.
+    tec.elevation = clim.ground_m.astype(tec.elevation.dtype)
     t = lap("climate", t)
     say(f"  climate: land {clim.measures['temperature_land_c']['mean']:.1f} °C, "
         f"rain on land {clim.measures['rain_land_mm']['mean']:.0f} mm, "
@@ -399,6 +403,7 @@ def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
         wind_u=clim.wind_e.astype(np.float32), wind_v=clim.wind_n.astype(np.float32),
         is_river=clim.river & land, lake=clim.lake,
         discharge_mean_m3s=clim.discharge_m3s.astype(np.float32),
+        **river_fields(clim.water),
         biome_id=biome,
         flat_inside=grid.inside,
         flat_insolation_wm2=sun.annual.astype(np.float32),
@@ -406,6 +411,29 @@ def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
         flat_x_km=grid.x_km.astype(np.float32), flat_y_km=grid.y_km.astype(np.float32))
     # Whole or not at all: a reader never meets half an archive.
     atomic_write_bytes(os.path.join(out_dir, "world_data.npz"), buffer.getvalue())
+
+
+def river_fields(water) -> Dict[str, np.ndarray]:
+    """The rivers' and lakes' months under the globe archive's names
+    (world/hydrology.py ``fields``): the river readers (the cell inspector,
+    irrigation and reliable water, the regimes map) read them as a globe's."""
+    out = {
+        "discharge_min_m3s": water.discharge_min_m3s.astype(np.float32),
+        "discharge_peak_m3s": water.discharge_peak_m3s.astype(np.float32),
+        "permanence_index": water.permanence_index.astype(np.float32),
+        "channel_regime_id": water.channel_regime_id.astype(np.int8),
+        "drainage_km2": water.drainage_km2.astype(np.float32),
+        "channel_receiver": water.downstream.astype(np.int32),
+        "lake_regime_id": water.lake_regime_id.astype(np.int8),
+        "lake_depth_m": water.lake_depth_m.astype(np.float32),
+        "runoff_annual_mm": water.runoff_annual_mm.astype(np.float32),
+        "snowmelt_fraction": water.snowmelt_fraction.astype(np.float32),
+        "snowpack_mm": water.snowpack_mm.astype(np.float32),
+        # The twelve months' flow beside the globe's four seasons.
+        "flat_discharge_monthly_m3s": water.discharge_monthly_m3s.astype(np.float32),
+    }
+    out.update({name: values.astype(np.float32) for name, values in water.seasonal().items()})
+    return out
 
 
 def seasonal_fields(grid, clim) -> Dict[str, np.ndarray]:
@@ -565,12 +593,37 @@ def draw_maps(grid, tec, sun, clim) -> Dict[str, Any]:
         koppen_rgb = palette[np.where(clim.koppen >= 0, clim.koppen, len(KOPPEN_CLASSES))]
         maps["koppen"] = _finish(grid, with_coast(koppen_rgb), shade=np.where(land, shade, 0.5),
                                  smooth=False)
+    if clim.water is not None:
+        maps["rivers"] = _draw_rivers(grid, land, shade, clim.water)
     plates = _plate_colours(tec.plate_id)
     plates[tec.btype == 1] = (214, 64, 52)
     plates[tec.btype == 2] = (64, 120, 214)
     plates[tec.btype == 3] = (236, 236, 236)
     maps["plates"] = _finish(grid, with_coast(plates), smooth=False)
     return maps
+
+
+#: The river regimes map: each regime's ink (world/flat_hydrology.py), and
+#: the open and closed lakes'.
+REGIME_RGB = {1: (28, 78, 168), 2: (92, 150, 214), 3: (176, 140, 92)}
+OPEN_LAKE_RGB = (52, 110, 184)
+CLOSED_LAKE_RGB = (96, 170, 160)
+
+
+def _draw_rivers(grid, land, shade, water):
+    """The rivers by their regime over pale ground: perennial deep blue,
+    seasonal light blue, ephemeral sand; open lakes blue, closed lakes teal.
+    The wider a river's mean flow, the darker its ink."""
+    pale = np.where(land[..., None], 226.0, 186.0) * np.ones(land.shape + (3,))
+    rgb = pale * (0.82 + 0.25 * np.where(land, shade, 0.5)[..., None])
+    for code, ink in REGIME_RGB.items():
+        cells = water.channel_regime_id == code
+        strength = np.clip(np.log10(np.maximum(water.discharge_mean_m3s[cells], 1.0)) / 4.0, 0.35, 1.0)
+        rgb[cells] = (np.asarray(ink, dtype=float)[None] * (1.25 - 0.35 * strength[:, None])
+                      ).clip(0, 255)
+    rgb[water.lake_regime_id == 1] = OPEN_LAKE_RGB
+    rgb[water.lake_regime_id == 3] = CLOSED_LAKE_RGB
+    return _finish(grid, rgb, smooth=False)
 
 
 def _plate_colours(plate_id):

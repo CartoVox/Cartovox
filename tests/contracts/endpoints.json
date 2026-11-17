@@ -544,6 +544,7 @@
     "GET /api/worlds/{world_id}/file/{path}": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/flags": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/flat-world": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/flat-world/night": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/gazetteer": {"service": "world.gazetteer", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/gazetteer/cards": {"service": "world.gazetteer", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/gazetteer/entry": {"service": "world.gazetteer", "side_effect": "read-only"},

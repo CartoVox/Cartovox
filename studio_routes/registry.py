@@ -160,7 +160,8 @@ class RouteFamily:
             answer = intercept(
                 self.flat_family, _FlatRoutes(self), path,
                 str(args[0]) if self.path_at == 1 else None, kwargs.get("worlds_root"),
-                query=kwargs.get("query"), body=kwargs.get("body"))
+                query=kwargs.get("query"), body=kwargs.get("body"),
+                context=kwargs.get("context"))
             if answer is not None:
                 return answer
         return _resolve(f"{self.module}:{self.dispatcher}")(*args, **kwargs)

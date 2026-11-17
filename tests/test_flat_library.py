@@ -208,12 +208,16 @@ def test_the_climate_readers_open_on_a_flat_world(flat_world):
     layers = {layer["id"] for layer in year_index(flat_world, 12)["layers"]}
     assert {"rain", "temperature", "wind"} <= layers and "itcz" not in layers
     assert vectors(flat_world, "current", 0, 12, 72)["u"]
-    # Through the route guard: the climate reads pass, the Lab's re-simulation
-    # does not.
+    # Through the route guard: the climate reads and the almanac pass, and
+    # since P4 so does the Lab's comparison (world/flat_lab.py); its review
+    # bundle does not.
     root = os.path.dirname(flat_world)
-    for tail in ("climograph", "climate-seasons", "weather-year", "weather-year/frame"):
+    for tail in ("climograph", "climate-seasons", "weather-year", "weather-year/frame",
+                 "almanac"):
         assert intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/flat-one/{tail}",
                          None, root) is None, tail
+    assert intercept("world_actions", WORLD_ACTION_ROUTES,
+                     "/api/worlds/flat-one/climate-compare", "POST", root) is None
     refused = intercept("world_actions", WORLD_ACTION_ROUTES,
-                        "/api/worlds/flat-one/climate-compare", "POST", root)
+                        "/api/worlds/flat-one/climate-review", "POST", root)
     assert refused.status == 409

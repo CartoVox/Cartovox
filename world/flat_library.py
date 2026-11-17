@@ -50,6 +50,10 @@ VIEWS = (
      "western shores on a spinning world."),
     ("flat_koppen", "koppen", "climate", "Köppen climates",
      "The Köppen-Geiger climate classes, from the flat world's twelve months."),
+    ("flat_rivers", "rivers", "water_air", "River regimes",
+     "The rivers by the year they keep: perennial rivers that never run dry, seasonal ones "
+     "that shrink in the dry months, ephemeral ones that run only in the wettest; open "
+     "lakes blue, closed salt lakes teal."),
     ("flat_plates", "plates", "terrain", "Tectonic plates",
      "The plates of the plane and their boundaries: closing red, opening blue, sliding white."),
 )
@@ -118,6 +122,8 @@ def record(world_dir: str) -> Dict[str, Any]:
     card["sun_height_km"] = config.get("flat_sun_height_km")
     card["wind_turn_deg"] = config.get("flat_wind_turn_deg")
     card["season_swing"] = config.get("flat_season_swing")
+    card["spin_gradient"] = config.get("flat_spin_gradient")
+    card["day_hours"] = config.get("day_length_hours")
     from .flat_world import SCULPT_MODES, sculpt_marks
     card["sculpt"] = {"modes": list(SCULPT_MODES), "marks": sculpt_marks(world_dir)}
     return card
@@ -196,7 +202,11 @@ CELL_FIELDS = ("elevation", "land", "lake", "is_river", "temp_annual", "temp_war
                "plate_id", "boundary_type", "continental_crust", "landmass_id",
                "wind_u", "wind_v", "flat_inside", "flat_insolation_wm2", "flat_daylight",
                "flat_koppen", "flat_growing_months", "flat_snow_share", "flat_sea_ice_months",
-               "current_u", "current_v")
+               "current_u", "current_v", "discharge_min_m3s", "discharge_peak_m3s",
+               "permanence_index", "channel_regime_id", "drainage_km2", "lake_regime_id",
+               "lake_depth_m", "snowmelt_fraction",
+               "discharge_midwinter_m3s", "discharge_spring_m3s", "discharge_midsummer_m3s",
+               "discharge_autumn_m3s")
 
 
 def _koppen(index):
@@ -290,11 +300,7 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
             "current_ms": round(math.hypot(_value(fields, "current_u", row, col) or 0.0,
                                            _value(fields, "current_v", row, col) or 0.0), 3),
         },
-        "hydrology": {
-            "river": bool(_value(fields, "is_river", row, col)),
-            "lake": lake,
-            "mean_discharge_m3s": _value(fields, "discharge_mean_m3s", row, col, 1),
-        },
+        "hydrology": _hydrology(fields, row, col, lake),
         "ecology": {
             "biome_id": biome_id,
             "biome": Text(BIOME_NAMES[biome_id]) if biome_id is not None
@@ -308,6 +314,32 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
         },
     }
     return sidecars(answer)
+
+
+def _hydrology(fields, row, col, lake) -> Dict[str, Any]:
+    """The cell's river and lake as the globe's cell inspector words them
+    (world/cell_inspector.py): the river's regime, its months' flow and how
+    much of it is snowmelt, the lake's kind and depth."""
+    from .hydrology import CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+    regime = int(_value(fields, "channel_regime_id", row, col) or 0)
+    lake_regime = int(_value(fields, "lake_regime_id", row, col) or 0)
+    return {
+        "river": bool(_value(fields, "is_river", row, col)),
+        "river_regime_id": regime or None,
+        "river_regime": CHANNEL_REGIME_NAMES.get(regime, "none"),
+        "lake": lake,
+        "lake_regime": LAKE_REGIME_NAMES.get(lake_regime, "none") if lake else None,
+        "lake_depth_m": _value(fields, "lake_depth_m", row, col, 1) if lake else None,
+        "mean_discharge_m3s": _value(fields, "discharge_mean_m3s", row, col, 1),
+        "minimum_discharge_m3s": _value(fields, "discharge_min_m3s", row, col, 1),
+        "peak_discharge_m3s": _value(fields, "discharge_peak_m3s", row, col, 1),
+        "seasonal_discharge_m3s": {
+            season: _value(fields, f"discharge_{season}_m3s", row, col, 1)
+            for season in ("midwinter", "spring", "midsummer", "autumn")},
+        "permanence_index": _value(fields, "permanence_index", row, col, 3),
+        "drainage_km2": _value(fields, "drainage_km2", row, col, 0),
+        "snowmelt_share": _value(fields, "snowmelt_fraction", row, col, 3),
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -36,7 +36,7 @@ from .parsers import JsonResponse
 #: The sheet's settings, as the config names them.
 SHEET_FIELDS = ("flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_sun",
                 "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
-                "flat_wind_turn_deg", "target_land_fraction")
+                "flat_wind_turn_deg", "flat_spin_gradient", "target_land_fraction")
 #: The sheet's details, as the build's tiers: Sketch is about 360 x 180
 #: cells' worth of the sheet, Quick 720 x 360.
 DETAILS = ("sketch", "quick")
@@ -158,26 +158,47 @@ def get_flat_world(_world_id: str, world_dir: str, _query: Mapping, _params: Map
     return JsonResponse(error_body(Text("This world is not a flat world")), 404)
 
 
+def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
+    """Day & night over the flat sheet: the night at ``month`` (0-11) and
+    ``hour`` (the north edge's clock) as a PNG to lay over the map."""
+    from world.flat_almanac import night_png
+    from world.ui_text import Text, error_body
+    from .parsers import BinaryResponse
+    try:
+        body = night_png(world_dir, (query.get("month") or ["0"])[0],
+                         (query.get("hour") or ["12"])[0])
+    except (TypeError, ValueError):
+        return JsonResponse(error_body(Text("Give the month and hour as numbers")), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 404)
+    return BinaryResponse(body, "image/png", cache_control="no-store")
+
+
 #: Answered by the flat world's own readers: (family, route tail) -> answer.
 FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "cell"): _cell,
     ("world_read", "maps"): _maps,
     ("world_read", "place-finder"): _places,
     ("world_read", "flat-world"): _record,
+    ("world_read", "flat-world/night"): _night,
     ("world_exports", "export/geojson"): _geojson,
 }
 
-#: The climate's readers a flat world opens (P3): it saves the four seasons
+#: The climate's readers a flat world opens (P3, and the almanac in P4): it saves the four seasons
 #: under the globe archive's names, its twelve months, currents and Köppen
 #: classes (world/flat_world.py ``seasonal_fields``), so the climograph, the
 #: Climate Lab's seasons and checks, and the Weather year read it as they
 #: read a globe; their few latitude readings take the flat world's spin
 #: latitude (world/flat_climate.py ``spin_latitude``). The Lab's "change one
-#: thing" (compare, apply, review) re-simulates a globe and stays refused.
+#: thing" is the flat world's own since P4: its comparison solves the flat
+#: climate twice (world/flat_lab.py) and applying it is a flat rebuild
+#: (:func:`post_flat_climate_apply`); the review bundle stays refused.
 CLIMATE_READS = frozenset({
     "climograph", "climograph/file", "climate-seasons", "climate-profiles",
     "climate-moisture-path", "climate-plausibility", "weather-year", "weather-year/frame",
     "weather-year/vectors", "weather-year/events", "weather-year/sheet",
+    # P4: the almanac follows the flat sun (world/flat_almanac.py).
+    "almanac", "almanac/file",
 })
 
 #: Let through: these routes read the author's own files (writing,
@@ -196,10 +217,18 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "", "map-measurements", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
     }),
-    "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import"}),
+    # P4: the Climate Lab's comparison answers a flat world from its own
+    # climate (world/flat_lab.py, through world/climate_lab.py).
+    "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import",
+                                "climate-compare"}),
     "world_tools": frozenset(),
     "jobs": frozenset({"flat-sculpt", "duplicate"}),
 }
+
+
+#: Jobs a flat world runs its own way: (family, route tail) -> the job's
+#: route, which takes the dispatcher's context to launch it.
+FLAT_JOBS: dict[tuple[str, str], Callable[..., Any]] = {}
 
 
 def _tail(pattern: str) -> str:
@@ -208,7 +237,7 @@ def _tail(pattern: str) -> str:
 
 
 def intercept(family: str, routes, path: str, method: str | None, worlds_root: str | None,
-              query: Mapping | None = None, body: Any = None) -> Any:
+              query: Mapping | None = None, body: Any = None, context: Any = None) -> Any:
     """A flat world's answer for a route under ``/api/worlds/<id>/``, or None
     to let the family dispatch it as it always does.
 
@@ -233,6 +262,13 @@ def intercept(family: str, routes, path: str, method: str | None, worlds_root: s
     if route is None:
         return None
     tail = _tail(route.pattern)
+    job = FLAT_JOBS.get((family, tail))
+    if job is not None:
+        from .request import resolve_world_directory
+        resolved, error = resolve_world_directory(worlds_root, world_id)
+        if error:
+            return JsonResponse(error.body, error.status)
+        return job(world_id, resolved, body or {}, context or {})
     answer = FLAT_ANSWERS.get((family, tail))
     if answer is not None:
         from .request import resolve_world_directory
@@ -333,3 +369,94 @@ def run_flat_rebuild(handle, world_dir: str, marks: list) -> None:
         return
     handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
                     outputs={"flat_sculpt": len(marks)})
+
+
+# ---------------------------------------------------------------------------
+# The Climate Lab's apply
+# ---------------------------------------------------------------------------
+
+def post_flat_climate_apply(world_id: str, world_dir: str, body: Mapping[str, Any],
+                            context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    """``POST /api/worlds/<id>/climate-apply`` on a flat world: the compared
+    change written into its config and the whole flat world built again
+    (3 to 8 s), with a before-and-after review. ``preview`` says what it
+    would do without running anything. The plates and Sculpt marks make the
+    same ground from the same seed, so the terrain stands still."""
+    from world.flat_lab import plan
+    from world.jobs import JobLaunch
+    from world.manifest import load_manifest
+    from world.ui_text import Text, error_body
+    changes = body.get("changes")
+    if not isinstance(changes, Mapping) or not changes:
+        return JsonResponse(error_body(Text("Climate changes must be an object")), 400)
+    try:
+        planned = plan(world_dir, changes)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    label = planned["label"]
+    described = {"label": label, "i18n": {"label": label.message()},
+                 "changed": planned["changed"], "estimate": None, "keeps_terrain": True,
+                 "flat_world": True}
+    if body.get("preview"):
+        return JsonResponse(described)
+    manifest = load_manifest(world_dir) or {}
+    launch = context.get("launch")
+    if launch is None:
+        raise RuntimeError("Job route lacks context launch")
+    payload, status = launch(JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] rebuilding the flat world — {label}",
+        first_step=label,
+        runner=lambda handle: run_flat_climate(handle, world_dir, planned),
+        kind="climate", cancellable=False, world_dir=world_dir, exclusive=True,
+        started_response={"label": label, "i18n": {"label": label.message()},
+                          "settings": dict(planned["fields"])}))
+    return JsonResponse(payload, status)
+
+
+def run_flat_climate(handle, world_dir: str, planned: Mapping[str, Any]) -> None:
+    """The job: the change into the config, the flat world built again in its
+    folder, a revision named for the change and the review of what it did.
+    A failure puts the previous settings back."""
+    from world.climate_lab import climate_measures, climate_review
+    from world.config import load_saved_config
+    from world.flat_world import build
+    from world.manager import rebuild_index
+    from world.manifest import atomic_write_json, read_json, record_revision, update_manifest
+    from world.ui_text import Figure, Text
+    started = time.time()
+    config_path = os.path.join(world_dir, "world_config.json")
+    previous = read_json(config_path, {}) or {}
+    try:
+        before = climate_measures(world_dir)
+    except (OSError, ValueError, KeyError):
+        before = None
+    updated = dict(previous)
+    updated.update(planned["fields"])
+    try:
+        cfg, _migration = load_saved_config(updated)
+        cfg = dataclasses.replace(cfg, out_dir=world_dir)
+        build(cfg, log_callback=handle.log, progress_callback=handle.progress)
+        extra: dict = {"climate_settings": dict(planned["fields"])}
+        outputs = None
+        if before is not None:
+            review = climate_review(before, climate_measures(world_dir), label=planned["label"])
+            review["rebuilt"] = "whole"
+            extra["climate_review"] = review
+            outputs = {"climate_review": review}
+        record_revision(world_dir, kind="climate", label=planned["label"],
+                        resolved_config=cfg, extra=extra)
+        update_manifest(world_dir, {"project_status": "completed"})
+        rebuild_index()
+    except Exception as exc:
+        atomic_write_json(config_path, previous)
+        handle.fail(exc, Text("Failed: {error}", error=str(exc)))
+        return
+    handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
+                    outputs=outputs)
+
+
+FLAT_JOBS[("jobs", "climate-apply")] = post_flat_climate_apply

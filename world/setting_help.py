@@ -164,8 +164,10 @@ MODULE_SYSTEM: Dict[str, str] = {
     "grid_for": "tectonics",
     "flat_tectonics": "tectonics",
     "flat_sun": "orbit",
+    "flat_almanac": "orbit",
     "flat_climate": "climate",
     "flat_currents": "climate",
+    "flat_hydrology": "climate",
     "flat_world": "climate",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
@@ -1368,6 +1370,17 @@ DEFINITIONS: Dict[str, str] = {
                           "crowds them against the western shores, and lets "
                           "storms spin. 0 is a world that does not spin; "
                           "positive turns them clockwise.",
+    "flat_spin_gradient": "How much a flat world's spin strengthens from the "
+                          "foot of the sheet to its top, as a share of the "
+                          "spin at the middle across half the sheet. A globe's "
+                          "spin strengthens toward its poles, and that change "
+                          "is what crowds its seas' strongest currents against "
+                          "the western shores; a plane that spins as one has "
+                          "none. 0 keeps the spin even (gyres turn "
+                          "symmetrically), 0.5 is gentle, 1 brings it to "
+                          "nothing at the foot, and past 1 it turns the other "
+                          "way there, as a globe's does across its equator. "
+                          "Read only when the winds are turned.",
     "disc_rim_deg": "How far the disc reaches from its hub, in degrees of arc "
                     "of its hidden globe: how much of a globe's climate it "
                     "spans from hub to rim. 70 runs from polar ice to the "
@@ -2672,6 +2685,7 @@ HINTS: Dict[str, str] = {
     "flat_sun_reach": "Shorter brings longer nights and colder edges.",
     "flat_season_swing": "Higher makes stronger seasons.",
     "flat_wind_turn_deg": "Turns the winds from straight down the pressure gradient.",
+    "flat_spin_gradient": "Higher crowds the currents harder against the western shores.",
     "disc_warm_ring_deg": "Lower brings the warmest ring in from the rim toward the hub.",
     "disc_climate_scale": "Higher makes the warm band narrower and the rings closer.",
     "disc_cold_ring_deg": "Above 0 a cold band lies on this ring, warmer toward the hub and rim.",
@@ -3414,6 +3428,7 @@ LABEL_OVERRIDES = {
     "flat_sun_reach": "Flat world's sunlight reach",
     "flat_season_swing": "Flat world's season swing",
     "flat_wind_turn_deg": "Flat world's wind turn",
+    "flat_spin_gradient": "Flat world's spin gradient",
     "disc_warm_ring_deg": "Disc's warmest ring",
     "disc_climate_scale": "Disc's climate ring spacing",
     "disc_cold_ring_deg": "Disc's cold ring",
@@ -3587,6 +3602,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "flat_sun_reach": 49,
     "flat_season_swing": 49,
     "flat_wind_turn_deg": 49,
+    "flat_spin_gradient": 49,
     "terrain_height_range": 42,
     "terrain_height_low_m": 42,
     "terrain_height_high_m": 42,

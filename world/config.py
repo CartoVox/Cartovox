@@ -149,6 +149,7 @@ class PlanetConfig:
     flat_sun_reach: float = 1.2        # how far its light falls, x the sheet's half-diagonal
     flat_season_swing: float = 0.35    # how far its path moves in and out over the year
     flat_wind_turn_deg: float = 0.0    # winds turned this far from the gradient
+    flat_spin_gradient: float = 0.5    # the spin's strengthening across half the sheet, x |f0|
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     # Water locked in ice sheets: the sea then stands this far below the
@@ -1106,6 +1107,7 @@ LIMITS = {
     "flat_sun_reach": (0.3, 4.0),
     "flat_season_swing": (0.0, 0.9),
     "flat_wind_turn_deg": (-90.0, 90.0),
+    "flat_spin_gradient": (0.0, 2.0),
     "substellar_lon_deg": (-180.0, 180.0),
     # A 3:2 world's year is one and a half of its spins, a locked world's
     # one (world/orbit.py spin_orbit_fields).
@@ -1380,7 +1382,7 @@ _HIDDEN_IN_STUDIO = {
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
-    "flat_wind_turn_deg",
+    "flat_wind_turn_deg", "flat_spin_gradient",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
     "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
     "n_feywoods", "feywood_radius_km", "n_frostbound", "frost_radius_km",
@@ -1708,8 +1710,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 49 adds world_shape "flat", a true flat world (experimental), and its
 #:    settings: flat_outline, flat_width_km, flat_height_km, flat_edge,
 #:    flat_mask_path, flat_sun, flat_sun_height_km, flat_sun_reach,
-#:    flat_season_swing and flat_wind_turn_deg (read only by a flat world:
-#:    every globe and disc as before).
+#:    flat_season_swing, flat_wind_turn_deg and flat_spin_gradient (read
+#:    only by a flat world: every globe and disc as before).
 CONFIG_SCHEMA_VERSION = 49
 
 SCHEMA_VERSION_FIELD = "config_schema_version"

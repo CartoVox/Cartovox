@@ -13213,11 +13213,14 @@ body.flat-world-open .finder-map { display: none; }
 #flat-world-card .flat-world-sculpt { display: grid; gap: var(--space-2); }
 #flat-world-card .flat-world-sculpt summary { cursor: pointer; font-weight: 600; }
 #flat-world-card .flat-world-sculpt label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+#flat-world-card .flat-world-sculpt label.flat-night-toggle { display: flex; align-items: center; gap: var(--space-1); }
 #flat-world-card .flat-sculpt-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #flat-world-card .side-note { margin: 0; }
 #flat-world-card a[aria-disabled="true"] { pointer-events: none; opacity: .5; }
 .flat-sculpt-overlay { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
 .flat-sculpt-overlay[hidden] { display: none; }
+.flat-night-overlay { position: absolute; pointer-events: none; z-index: 1; }
+.flat-night-overlay[hidden] { display: none; }
 .flat-sculpt-mark { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .flat-sculpt-mark[data-pending="true"] { stroke-dasharray: 6 4; }
 .flat-sculpt-raise { stroke: var(--danger); }

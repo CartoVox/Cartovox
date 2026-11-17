@@ -43,17 +43,17 @@ the sheet in blocks of a few cells (:class:`ClimateGrid`, about
 5. **Months to classes.** Monthly temperature and rain give snow, the
    growing season, sea ice, the Köppen-Geiger class (Kottek et al. 2006,
    from twelve real months) and the biome.
-6. **Rivers and lakes**: the ground is filled from the sea inward (a
-   priority flood), each cell drains to the cell it was reached from, and
-   the months' runoff (rain less what the warmth takes back) is gathered
-   downstream. Filled hollows on land are lakes.
+6. **Rivers and lakes** (world/flat_hydrology.py): the hollows the rivers
+   would have filled with sediment are plains before the climate reads the
+   ground; afterwards the months' snow, runoff and baseflow are gathered
+   down the drainage tree, the surviving hollows hold lakes as far as their
+   water balance allows, and the rivers take the globe's regimes.
 
 Nothing here reads a latitude, and nothing here is read by a globe or a disc.
 """
 
 from __future__ import annotations
 
-import heapq
 import math
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -105,6 +105,11 @@ RHO_AIR = 1.2
 AIR_FRICTION = 1.2e-4
 #: The steepest turn a spin is held to, degrees.
 MAX_TURN_DEG = 85.0
+#: The strongest strengthening of the spin across half the sheet an author
+#: may set (``flat_spin_gradient``). Past 1 the spin changes sign before the
+#: foot of the sheet and turns the other way below it, as a globe's does
+#: across its equator.
+MAX_SPIN_GRADIENT = 2.0
 MAX_WIND_MS = 25.0
 #: Inside the world's edge, the wind across it fades out over this, km.
 EDGE_LAYER_KM = 300.0
@@ -154,11 +159,6 @@ SECONDS_PER_YEAR = 365.25 * SECONDS_PER_DAY
 SNOW_C = (-2.0, 2.0)
 #: A month of growth is one at or above this mean temperature, °C.
 GROWING_C = 5.0
-#: A cell carries a river when this much water passes it, m3/s.
-RIVER_M3S = 30.0
-#: A filled hollow this deep or deeper holds a lake, m, if what flows
-#: into it outweighs what its surface loses to the air.
-LAKE_DEPTH_M = 3.0
 ABYSS_M = -200.0
 
 
@@ -186,6 +186,8 @@ class FlatClimate:
     current_n: Optional[np.ndarray] = None
     koppen: Optional[np.ndarray] = None              # world/koppen.py classes, -1 off land
     aridity: Optional[np.ndarray] = None             # rain over Köppen's dry line
+    ground_m: Optional[np.ndarray] = None            # the ground with its filled hollows
+    water: Any = None                                # world/flat_hydrology.py FlatWater
     measures: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -193,6 +195,16 @@ def saturation(t_c):
     """Saturation vapour pressure, hPa (Magnus)."""
     t = np.asarray(t_c, dtype=float)
     return 6.112 * np.exp(17.67 * t / (t + 243.5))
+
+
+def planet_wetness(cfg) -> float:
+    """The planet's water budget against the default one
+    (``global_mean_precip_mm``, the Climate panel's rainfall): it scales the
+    sea's evaporation, so the closed budget's rain follows it."""
+    from .config import PlanetConfig
+    default = float(PlanetConfig.global_mean_precip_mm)
+    value = float(getattr(cfg, "global_mean_precip_mm", default) or default)
+    return max(value, 0.0) / default
 
 
 def year_seconds(cfg) -> float:
@@ -351,29 +363,40 @@ def _carried_heat(grid, psi, land_share):
     The transport through a face is the difference of the streamfunction
     ``psi`` (m3/s) at its two corners, so whatever leaves one cell enters the
     next and the sum round every cell is exactly zero: the currents move heat
-    and never make or lose it. A corner touching land or the void is held at
-    0, so no water crosses a coast. Only the top :data:`CURRENT_HEAT_LAYER_M`
+    and never make or lose it. A corner touching land takes that coast's
+    streamfunction (an island's own constant, 0 on the mainland and the
+    void), so no water crosses a coast. Only the top :data:`CURRENT_HEAT_LAYER_M`
     of the gyre's wind-driven layer carries the surface's warmth.
     """
     from .flat_currents import LAYER_M, SEA_SHARE
     h, w = grid.h, grid.w
     psi = np.asarray(psi, dtype=float).reshape(h, w)
     sea = (np.asarray(land_share).reshape(h, w) <= 1.0 - SEA_SHARE) & grid.inside
-    psi = np.where(sea, psi, 0.0)
-    if grid.wraps:
-        cells = np.pad(psi, ((1, 0), (1, 0)), mode="wrap")
-        wet = np.pad(sea, ((1, 0), (1, 0)), mode="wrap")
-        cells = np.concatenate([cells, cells[:1]], axis=0)
-        cells = np.concatenate([cells, cells[:, :1]], axis=1)
-        wet = np.concatenate([wet, wet[:1]], axis=0)
-        wet = np.concatenate([wet, wet[:, :1]], axis=1)
-    else:
-        cells = np.pad(psi, 1)
-        wet = np.pad(sea, 1)
-    # Corner (i, j) is the north-west corner of cell (i, j).
-    corner = 0.25 * (cells[:-1, :-1] + cells[:-1, 1:] + cells[1:, :-1] + cells[1:, 1:])
+    psi = np.where(grid.inside, psi, 0.0)
+
+    def padded(values):
+        if grid.wraps:
+            out = np.pad(values, ((1, 0), (1, 0)), mode="wrap")
+            out = np.concatenate([out, out[:1]], axis=0)
+            return np.concatenate([out, out[:, :1]], axis=1)
+        return np.pad(values, 1)
+
+    cells = padded(psi)
+    wet = padded(sea)
+    dry_psi = padded(np.where(sea, 0.0, psi))
+    dry = padded((~sea).astype(float))
+
+    def corners(values):
+        return values[:-1, :-1] + values[:-1, 1:] + values[1:, :-1] + values[1:, 1:]
+
+    # Corner (i, j) is the north-west corner of cell (i, j). A corner on a
+    # coast takes the coast's own streamfunction (an island's constant,
+    # world/flat_currents.py; 0 on the mainland and past the edge), so no
+    # water crosses a coast and a current passes between two coasts.
+    corner = 0.25 * corners(cells)
     open_water = wet[:-1, :-1] & wet[:-1, 1:] & wet[1:, :-1] & wet[1:, 1:]
-    corner = np.where(open_water, corner, 0.0)
+    coast = corners(dry_psi) / np.maximum(corners(dry), 1.0)
+    corner = np.where(open_water, corner, coast)
     nw, ne = corner[:-1, :-1], corner[:-1, 1:]
     sw, se = corner[1:, :-1], corner[1:, 1:]
     outward = np.empty((4, h, w))
@@ -457,9 +480,13 @@ def coriolis(grid, cfg):
     turn = float(np.clip(float(getattr(cfg, "flat_wind_turn_deg", 0.0) or 0.0),
                          -MAX_TURN_DEG, MAX_TURN_DEG))
     f0 = AIR_FRICTION * math.tan(math.radians(turn))
+    # How much the spin strengthens toward the top of the sheet, as a share
+    # of |f0| across half its height: the author's (``flat_spin_gradient``).
+    gradient = getattr(cfg, "flat_spin_gradient", None)
+    share = BETA_SHARE if gradient is None else float(np.clip(float(gradient), 0.0, MAX_SPIN_GRADIENT))
     beta = 0.0
     if f0 and not grid.wraps:
-        beta = abs(f0) * BETA_SHARE / (grid.height_km * 500.0)
+        beta = abs(f0) * share / (grid.height_km * 500.0)
     return f0, beta, f0 + beta * grid.y2d_km * 1000.0
 
 
@@ -483,7 +510,9 @@ def spin_latitude(config, rows: int):
     y_km = height_km / 2.0 - (np.arange(rows) + 0.5) * height_km / rows
     sheet = SimpleNamespace(wraps=edge == "wrap", height_km=height_km,
                             y2d_km=y_km[:, None])
-    spin = SimpleNamespace(flat_wind_turn_deg=float(config.get("flat_wind_turn_deg") or 0.0))
+    gradient = config.get("flat_spin_gradient")
+    spin = SimpleNamespace(flat_wind_turn_deg=float(config.get("flat_wind_turn_deg") or 0.0),
+                           flat_spin_gradient=None if gradient is None else float(gradient))
     _f0, _beta, f = coriolis(sheet, spin)
     latitude = np.degrees(np.arcsin(np.clip(f[:, 0] / EARTH_SPIN, -1.0, 1.0)))
     return latitude, height_km / math.pi
@@ -652,7 +681,7 @@ class Moisture:
     budget: Dict[str, float]
 
 
-def moisture(cg, air, u, v, land_share, elevation, sea_ice) -> Moisture:
+def moisture(cg, air, u, v, land_share, elevation, sea_ice, wetness=1.0) -> Moisture:
     """Each month's steady column vapour and rain on the climate grid."""
     grid, st = cg.grid, cg.stencil
     n = st.n
@@ -689,7 +718,7 @@ def moisture(cg, air, u, v, land_share, elevation, sea_ice) -> Moisture:
         saturated = np.maximum(humidity - RAIN_HUMIDITY, 0.0) / (
             (1.0 - RAIN_HUMIDITY) * SATURATED_DAYS * SECONDS_PER_DAY)
         rate = base + orographic + saturated
-        from_sea = (SEA_EVAPORATION_MM / SECONDS_PER_YEAR * sea_warmth
+        from_sea = (wetness * SEA_EVAPORATION_MM / SECONDS_PER_YEAR * sea_warmth
                     * (0.4 + 0.1 * np.minimum(speed, 10.0)) * np.clip((1.0 - humidity) / 0.4, 0.1, 1.5)
                     * (1.0 - ice) * (1.0 - share))
         from_land = np.minimum(RECYCLED_SHARE * rain, pet) * share
@@ -737,104 +766,6 @@ def fine_rain(cg, moist: Moisture, u, v, breeze, elevation):
 # ---------------------------------------------------------------------------
 # Rivers and lakes
 # ---------------------------------------------------------------------------
-
-def _neighbour_table(grid):
-    """Each cell's eight neighbours' flat indices, -1 off a sheet that
-    does not wrap."""
-    h, w = grid.h, grid.w
-    n = h * w
-    rows, cols = np.divmod(np.arange(n), w)
-    table = []
-    for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-        r, c = rows + dr, cols + dc
-        if grid.wraps:
-            table.append((r % h) * w + (c % w))
-        else:
-            ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
-            table.append(np.where(ok, np.clip(r, 0, h - 1) * w + np.clip(c, 0, w - 1), -1))
-    return np.stack(table, axis=1)
-
-
-def drainage(grid, elevation, land, runoff_mm):
-    """Priority-flood drainage from the sea inward: each land cell drains
-    to the cell it was reached from. Returns the downstream index, the
-    discharge (m3/s) and the filled depth (m)."""
-    h, w = grid.h, grid.w
-    table = _neighbour_table(grid)
-    land_flat = land.reshape(-1)
-    z = elevation.reshape(-1).astype(float)
-    filled = z.copy()
-    downstream = np.full(h * w, -1, dtype=np.int64)
-    # Every land cell beside open water starts the flood, draining into it.
-    water = np.append(~land_flat, False)          # index -1 reads as no water
-    beside = water[table]
-    starts = np.flatnonzero(land_flat & beside.any(axis=1))
-    first_water = table[starts, np.argmax(beside[starts], axis=1)]
-    heap = [(float(z[c]), int(c), int(o)) for c, o in zip(starts, first_water)]
-    heapq.heapify(heap)
-    neighbours = table.tolist()
-    heights = z.tolist()
-    seen = (~land_flat).tolist()
-    order = []
-
-    def flood(heap):
-        while heap:
-            level, cell, came_from = heapq.heappop(heap)
-            if seen[cell]:
-                continue
-            seen[cell] = True
-            filled[cell] = level
-            downstream[cell] = came_from
-            order.append(cell)
-            for other in neighbours[cell]:
-                if other >= 0 and not seen[other]:
-                    lift = heights[other] if heights[other] > level else level + 1e-3
-                    heapq.heappush(heap, (lift, other, cell))
-
-    flood(heap)
-    # Land a wall shuts off from the sea drains to its own lowest cell.
-    stranded = np.flatnonzero(land_flat & ~np.asarray(seen))
-    for cell in stranded[np.argsort(z[stranded])].tolist():
-        if not seen[cell]:
-            flood([(heights[cell], cell, -1)])
-    area_m2 = grid.cell_km ** 2 * 1.0e6
-    flow = np.maximum(runoff_mm.reshape(-1), 0.0) / 1000.0 * area_m2 / SECONDS_PER_YEAR
-    flow = np.where(land_flat, flow, 0.0)
-    for cell in reversed(order):
-        target = downstream[cell]
-        if target >= 0 and land_flat[target]:
-            flow[target] += flow[cell]
-    depth = np.where(land_flat, filled - z, 0.0)
-    return downstream.reshape(h, w), flow.reshape(h, w), depth.reshape(h, w)
-
-
-def standing_water(grid, hollow, discharge, loss_mm):
-    """The filled hollows that hold a lake: each hollow (eight-connected)
-    is kept where the most water flowing through it, its outlet's, is more
-    than its surface would lose to the air in a year."""
-    table = _neighbour_table(grid).tolist()
-    flat = hollow.reshape(-1)
-    seen = np.zeros(flat.size, dtype=bool)
-    keep = np.zeros(flat.size, dtype=bool)
-    q = discharge.reshape(-1)
-    loss = loss_mm.reshape(-1) / 1000.0 * grid.cell_km ** 2 * 1.0e6 / SECONDS_PER_YEAR
-    for start in np.flatnonzero(flat).tolist():
-        if seen[start]:
-            continue
-        seen[start] = True
-        cells, todo = [start], [start]
-        while todo:
-            here = todo.pop()
-            for other in table[here]:
-                if other >= 0 and flat[other] and not seen[other]:
-                    seen[other] = True
-                    cells.append(other)
-                    todo.append(other)
-        if float(q[cells].max()) > float(loss[cells].sum()):
-            keep[cells] = True
-    return keep.reshape(hollow.shape)
-
-
 
 # ---------------------------------------------------------------------------
 # Months to classes
@@ -965,7 +896,7 @@ def snow_share(monthly_c, monthly_mm):
 def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     """The flat world's climate, water and biomes."""
     import time
-    from . import flat_currents
+    from . import flat_currents, flat_hydrology
 
     clock = time.time()
 
@@ -978,7 +909,10 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
 
     inside = grid.inside
     land = np.asarray(land, dtype=bool) & inside
-    elevation = np.asarray(elevation, dtype=float)
+    # The hollows the rivers would have filled are plains before the
+    # climate reads the ground (world/flat_hydrology.py).
+    hollows = flat_hydrology.settle_hollows(grid, np.asarray(elevation, dtype=float), land)
+    elevation = hollows.filled_ground
     cg = climate_grid(grid)
     eg = climate_grid(grid, ENERGY_CELLS)
     coarse = cg.grid
@@ -1008,7 +942,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     land_t = eg.up(balance.land.reshape(shape_e))
     sea_t = eg.up(balance.sea.reshape(shape_e))
     sea_ice_c = cg.down((sea_t < SEA_FREEZE_C).astype(float))
-    moist = moisture(cg, air, u_c, v_c, land_share, ground_c, sea_ice_c)
+    moist = moisture(cg, air, u_c, v_c, land_share, ground_c, sea_ice_c,
+                     wetness=planet_wetness(cfg))
     lap("moisture")
 
     # Back on the sheet's own cells.
@@ -1034,23 +969,23 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     koppen_class, aridity = koppen(monthly, rain_monthly, land, cfg)
     lap("sheet")
 
-    # The months' runoff: what the rain leaves past the warmth's taking.
+    # The months' water: snow, runoff, baseflow, lakes and rivers.
     pet_month = PET_MM_PER_C * np.maximum(monthly, 0.0) / MONTHS
-    runoff = np.maximum(rain_monthly - pet_month, 0.05 * rain_monthly).sum(axis=0)
-    downstream, discharge, depth = drainage(grid, elevation, land, runoff)
-    loss = np.maximum(pet_month.sum(axis=0) - rain, 0.0)
-    lake = standing_water(grid, depth >= LAKE_DEPTH_M, discharge, loss)
-    river = land & ~lake & (discharge >= RIVER_M3S)
+    flow = flat_hydrology.water(grid, cfg, elevation, land, hollows.kept, monthly,
+                                rain_monthly, pet_month, month_s)
+    flow.measures["hollows"] = hollows.measures
+    lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)
     lap("water_biomes")
     clim = FlatClimate(
         temperature_c=annual, monthly_c=monthly, wind_e=u.mean(axis=0), wind_n=v.mean(axis=0),
         pressure_hpa=pressure.mean(axis=0), precipitation_mm=rain,
-        discharge_m3s=discharge, river=river, lake=lake, downstream=downstream, biome=biome,
+        discharge_m3s=flow.discharge_mean_m3s, river=flow.river, lake=lake,
+        downstream=flow.downstream, biome=biome,
         wind_monthly_e=u, wind_monthly_n=v, pressure_monthly_hpa=pressure,
         rain_monthly_mm=rain_monthly, snow_share=snow, growing_months=growing,
         sea_ice_months=sea_ice_months, current_e=current_e, current_n=current_n,
-        koppen=koppen_class, aridity=aridity)
+        koppen=koppen_class, aridity=aridity, ground_m=elevation, water=flow)
     clim.measures = measures(grid, cfg, clim, elevation, land, sun, currents, cg, eg,
                              balance, moist, f0, beta)
     return clim
@@ -1128,9 +1063,13 @@ def measures(grid, cfg, clim, elevation, land, sun, currents, cg, eg, balance, m
         "wind_ms": stat(wind, 2),
         "current_ms": stat(speed, 3) if speed.size else None,
         "boundary_currents": flat_currents.boundary_speeds(currents, cg.grid),
+        "islands": {"count": currents.islands,
+                    "largest_transport_sv": round(max((abs(v) for v in currents.island_psi),
+                                                      default=0.0) / 1.0e6, 2)},
         "sea_ice_share": round(float((clim.sea_ice_months[sea] > 0).mean()) if sea.any() else 0.0, 4),
         "growing_months_land": stat(clim.growing_months[land]) if land.any() else None,
         "snow_share_land": round(float(clim.snow_share[land].mean()) if land.any() else 0.0, 4),
         "day_length_h": {"min": round(float(day.min()), 2), "max": round(float(day.max()), 2)},
         "moisture_budget": moist.budget,
+        "water": clim.water.measures if clim.water is not None else None,
     }

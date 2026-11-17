@@ -1,0 +1,255 @@
+"""A flat world's sun by the day: its almanac and Day & night
+(docs/design/flat-worlds.md, P4).
+
+A globe's almanac (world/place_almanac.py) reads a declination and a
+latitude. A flat world has neither: its sun is a point of light riding over
+the plane (world/flat_sun.py), and a place sees it rise when the sun comes
+within reach of its light and set when the sun passes beyond. This module
+follows the sun round its path through a day, as the sun model builds the
+climate:
+
+* **Where the sun is.** A circling sun goes round the middle of the sheet
+  once a day, counter-clockwise seen from above, on a path whose radius
+  swings over the year (``flat_season_swing``); twin suns ride half a day
+  apart, the second's path swinging against the first's; a fixed sun stands
+  over the middle.
+* **Sunrise and sunset.** A place is lit while a sun is within its reach
+  (``flat_sun_reach`` of the sheet's half-diagonal; the twilight band is the
+  sun model's). Times are local solar time: noon is when the first sun
+  passes nearest, at half the world's day (``day_length_hours``), and
+  sunrise and sunset stand either side of it. The second of twin suns
+  rises and sets about local midnight. The sun's height at noon is its
+  angle above the plane, ``atan(height / distance)``.
+* **Marks of the year.** The sun's widest path (the year's turn) and its
+  nearest (midyear) take the globe's solstices' place; a flat world has no
+  equinoxes and, built without an orbit, no moon to keep phases or tides.
+* **Day & night** (:func:`night_png`): the night over the sheet at a month
+  and hour, as a picture to lay over the map: clear where a sun is up,
+  falling through the twilight band to the night's ink. The hour is the
+  clock of the sheet's north edge, where noon is the sun due north of the
+  middle.
+
+The almanac answers in world/place_almanac.py's shape, so its readers,
+table and chart read a flat world's as a globe's. Nothing here writes the
+world.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import os
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+from .ui_text import Joined, Text, messages
+
+#: Places on the sun's path a day is read at.
+DAY_SAMPLES = 1440
+#: The night's ink over the map, and how dark the deepest night is laid.
+NIGHT_RGB = (12, 22, 40)
+NIGHT_ALPHA = 0.74
+#: The marks of a flat world's year (world/place_almanac.py MARK_WORDS).
+MARK_WORDS = {"widest_path": Text("The sun's widest path"),
+              "nearest_path": Text("The sun's nearest path")}
+
+
+def is_flat(world_dir: str) -> bool:
+    from .flat_library import is_flat_world
+    return is_flat_world(world_dir)
+
+
+def _setup(world_dir: str):
+    """The saved world's settings, its grid and its sun's reach and paths."""
+    from .config import load_saved_config
+    from .flat_library import saved_grid
+    from .flat_sun import PATH_SHARE, clean_sun
+    from .manifest import read_json
+    cfg, _report = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {})
+                                     or {})
+    grid = saved_grid(world_dir)
+    half_diagonal = 0.5 * math.hypot(grid.width_km, grid.height_km)
+    return {
+        "cfg": cfg, "grid": grid, "model": clean_sun(getattr(cfg, "flat_sun", "circling")),
+        "height_km": max(1.0, float(getattr(cfg, "flat_sun_height_km", 3000.0))),
+        "reach_km": max(1.0, float(getattr(cfg, "flat_sun_reach", 1.2)) * half_diagonal),
+        "swing": float(np.clip(float(getattr(cfg, "flat_season_swing", 0.35)), 0.0, 0.9)),
+        "mean_radius_km": PATH_SHARE * half_diagonal,
+        "day_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
+        "year_days": float(getattr(cfg, "year_length_days", 365.25) or 365.25),
+    }
+
+
+def suns(setup, phase: float) -> List[Dict[str, float]]:
+    """Each sun at a phase of the year (0 at its turn): its path's radius,
+    its place on the path at the day's start, its brightness."""
+    from .flat_sun import TWIN_SECOND
+    if setup["model"] == "fixed":
+        return [{"radius": 0.0, "offset": 0.0, "brightness": 1.0}]
+    out = [{"radius": setup["mean_radius_km"] * (1.0 + setup["swing"] * math.cos(phase)),
+            "offset": 0.0, "brightness": 1.0}]
+    if setup["model"] == "twin":
+        out.append({"radius": setup["mean_radius_km"] * (1.0 - setup["swing"] * math.cos(phase)),
+                    "offset": math.pi, "brightness": TWIN_SECOND})
+    return out
+
+
+def _clock(hours: Optional[float]) -> Optional[str]:
+    from .place_almanac import clock
+    return clock(hours)
+
+
+def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
+    """One day of the sun at a place on the sheet: hours lit, sunrise and
+    sunset in local solar time, the noon sun's height, and the second sun's
+    rise and set under twin suns."""
+    day_hours = setup["day_hours"]
+    reach = setup["reach_km"]
+    height = setup["height_km"]
+    bearing = math.atan2(y_km, x_km)
+    # The day's angles from local noon: the first sun nearest at 0.
+    angles = 2.0 * math.pi * (np.arange(DAY_SAMPLES) + 0.5) / DAY_SAMPLES - math.pi
+    lit_any = np.zeros(DAY_SAMPLES, dtype=bool)
+    readings = []
+    for sun in suns(setup, phase):
+        at = bearing + angles + sun["offset"]
+        sx, sy = sun["radius"] * np.cos(at), sun["radius"] * np.sin(at)
+        distance = np.hypot(x_km - sx, y_km - sy)
+        lit = distance < reach
+        lit_any |= lit
+        hours = float(lit.mean()) * day_hours
+        nearest = float(distance.min())
+        readings.append({"hours": hours, "altitude": math.degrees(math.atan2(height, nearest)),
+                         "lit": lit})
+    first = readings[0]
+    hours = float(lit_any.mean()) * day_hours
+    noon = day_hours / 2.0
+    up = 0.05 < first["hours"] < day_hours - 0.05
+    row = {
+        "daylight_hours": round(hours, 2),
+        "sunrise": _clock(noon - first["hours"] / 2.0) if up else None,
+        "sunset": _clock(noon + first["hours"] / 2.0) if up else None,
+        "noon_altitude_deg": round(first["altitude"], 1),
+        "declination_deg": None,
+        "polar": None if 0.05 < hours < day_hours - 0.05 else (
+            "day" if hours >= day_hours - 0.05 else "night"),
+    }
+    if len(readings) > 1:
+        second = readings[1]
+        midnight = day_hours
+        rises = 0.05 < second["hours"] < day_hours - 0.05
+        row["second_sun"] = {
+            "daylight_hours": round(second["hours"], 2),
+            "sunrise": _clock((midnight - second["hours"] / 2.0) % day_hours) if rises else None,
+            "sunset": _clock((midnight + second["hours"] / 2.0) % day_hours) if rises else None,
+            "noon_altitude_deg": round(second["altitude"], 1),
+            "always_up": second["hours"] >= day_hours - 0.05,
+        }
+    return row
+
+
+def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
+            name: Optional[str] = None) -> Dict[str, Any]:
+    """A place's year of sunrise and sunset on a flat world, in
+    world/place_almanac.py ``almanac``'s shape."""
+    from .climograph import _place_name
+    from .place_almanac import SCHEMA_VERSION, STEPS
+    if step not in STEPS:
+        raise ValueError("An almanac goes month by month or week by week")
+    setup = _setup(world_dir)
+    grid = setup["grid"]
+    x_km, y_km = (float(value) for value in grid.frame_point(lat, lon))
+    year_days = setup["year_days"]
+    day_hours = setup["day_hours"]
+    length = year_days / 12.0 if step == "month" else 7.0
+    rows = []
+    start = 0.0
+    while start < year_days - 1e-6:
+        middle = min(start + length / 2.0, year_days)
+        row = sun_day(setup, x_km, y_km, 2.0 * math.pi * middle / year_days)
+        row.update(day=round(middle + 1, 1), first_day=round(start + 1, 1), index=len(rows),
+                   label=str(len(rows) + 1))
+        rows.append(row)
+        start += length
+    marks = []
+    if setup["model"] != "fixed" and setup["swing"] > 0.0:
+        for key, day in (("widest_path", 0.0), ("nearest_path", year_days / 2.0)):
+            sun = sun_day(setup, x_km, y_km, 2.0 * math.pi * day / year_days)
+            marks.append({"day": round(day + 1, 1), "id": key, "label": MARK_WORDS[key],
+                          "daylight_hours": sun["daylight_hours"]})
+    lengths = [row["daylight_hours"] for row in rows]
+    out: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION, "available": True, "flat_world": True,
+        "place": {"name": _place_name(world_dir, lat, lon, name), "lat": round(lat, 4),
+                  "lon": round(lon, 4), "x_km": round(x_km, 1), "y_km": round(y_km, 1)},
+        "step": step, "year_days": round(year_days, 2), "day_hours": round(day_hours, 3),
+        "fixed_light": setup["model"] == "fixed",
+        "sun": {"model": setup["model"], "height_km": round(setup["height_km"], 1),
+                "reach_km": round(setup["reach_km"], 1)},
+        "rows": rows, "seasons": marks, "moon": [],
+        "daylight": {"longest_hours": max(lengths), "shortest_hours": min(lengths)},
+        "eclipses": {"events": []}, "tides": None, "sky": [],
+    }
+    from .place_almanac import clock
+    notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
+                  "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
+    if setup["model"] == "fixed":
+        notes.append(Text("The sun stands still over the middle of this flat world: a place "
+                          "within its reach has day all year, a place beyond it night."))
+    else:
+        notes.append(Text("The sun circles over this flat world once a day: it rises here as it "
+                          "comes within {reach} km, the reach of its light, and sets as it "
+                          "passes beyond.", reach=f"{setup['reach_km']:,.0f}"))
+    if setup["model"] == "twin":
+        notes.append(Text("The second sun rides half a day behind the first: it rises and sets "
+                          "about local midnight."))
+    notes.append(Text("A flat world has no orbit: no equinoxes, and no moon to keep phases "
+                      "or tides by."))
+    out["note"] = Joined(notes, " ")
+    out["i18n"] = messages(out, ("note",))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Day & night over the sheet
+# ---------------------------------------------------------------------------
+
+def light_at(setup, month: float, hour: float) -> np.ndarray:
+    """How lit each cell of the sheet is (0-1) at a month (0-11, the sun
+    model's) and an hour of the north edge's clock."""
+    from .flat_sun import _lit
+    grid = setup["grid"]
+    phase = 2.0 * math.pi * (float(month) % 12.0 + 0.5) / 12.0
+    # Noon on the north edge's clock: the sun due north of the middle.
+    turn = math.pi / 2.0 + 2.0 * math.pi * (float(hour) / setup["day_hours"] - 0.5)
+    light = np.zeros((grid.h, grid.w))
+    for sun in suns(setup, phase):
+        at = turn + sun["offset"]
+        east, north = grid.offsets_km(sun["radius"] * math.cos(at), sun["radius"] * math.sin(at))
+        light = np.maximum(light, _lit(setup["reach_km"], np.hypot(east, north)))
+    return light
+
+
+def night_png(world_dir: str, month: Any = 0, hour: Any = 12) -> bytes:
+    """The night over a flat world at a month and hour, as a PNG to lay over
+    its map: clear where a sun is up, darkening through twilight."""
+    from PIL import Image
+    from .flat_world import MAP_LONG_SIDE_PX
+    month = float(month)
+    hour = float(hour)
+    if not (math.isfinite(month) and math.isfinite(hour)):
+        raise ValueError("Give the month and hour as numbers")
+    setup = _setup(world_dir)
+    grid = setup["grid"]
+    hour = hour % setup["day_hours"]
+    dark = 1.0 - light_at(setup, month, hour)
+    rgba = np.zeros((grid.h, grid.w, 4), dtype=np.uint8)
+    rgba[..., :3] = NIGHT_RGB
+    rgba[..., 3] = np.round(255.0 * NIGHT_ALPHA * dark * grid.inside).astype(np.uint8)
+    image = Image.fromarray(rgba, "RGBA")
+    scale = max(1, int(round(MAP_LONG_SIDE_PX / max(grid.w, grid.h))))
+    image = image.resize((grid.w * scale, grid.h * scale), Image.Resampling.BILINEAR)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()

@@ -1973,6 +1973,8 @@
                     <input type="number" id="flat-world-flat-season-swing" name="flat_season_swing" min="0" max="0.9" step="0.05" value="0.35" inputmode="decimal"></label>
                   <label><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
                     <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="5" value="0" inputmode="decimal"></label>
+                  <label title="How much the spin strengthens toward the top of the sheet. 0 keeps it even, so the gyres turn evenly; higher crowds the strongest currents against the western shores; past 1 the spin turns the other way toward the foot. Read only when the winds are turned." data-i18n-attrs="title"><span data-i18n="Spin gradient">Spin gradient</span>
+                    <input type="number" id="flat-world-flat-spin-gradient" name="flat_spin_gradient" min="0" max="2" step="0.1" value="0.5" inputmode="decimal"></label>
                   <label><span data-i18n="Land share">Land share</span>
                     <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.05" value="0.3" inputmode="decimal"></label>
                   <label><span data-i18n="Detail">Detail</span>
@@ -5123,6 +5125,16 @@
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
                  data-i18n="Download this map (PNG)">Download this map (PNG)</a>
+              <details id="flat-world-night" class="flat-world-sculpt">
+                <summary data-i18n="Day &amp; night">Day &amp; night</summary>
+                <p class="side-note" data-i18n="Where it is night on the sheet at a month and hour, as the sun or suns stand.">Where it is night on the sheet at a month and hour, as the sun or suns stand.</p>
+                <label class="flat-night-toggle"><input id="flat-night-show" type="checkbox"> <span data-i18n="Show the night on the map">Show the night on the map</span></label>
+                <label><span data-i18n="Month">Month</span>
+                  <input id="flat-night-month" type="range" min="0" max="11" step="1" value="0"></label>
+                <label><span data-i18n="Hour, by the north edge's clock">Hour, by the north edge's clock</span>
+                  <input id="flat-night-hour" type="range" min="0" max="24" step="0.25" value="12"></label>
+                <p id="flat-night-status" class="side-note" role="status" aria-live="polite"></p>
+              </details>
               <details id="flat-world-sculpt" class="flat-world-sculpt">
                 <summary data-i18n="Sculpt">Sculpt</summary>
                 <p class="side-note" data-i18n="Choose a brush, place marks on the map, then rebuild: the whole flat world is made again with them.">Choose a brush, place marks on the map, then rebuild: the whole flat world is made again with them.</p>
