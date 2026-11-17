@@ -254,3 +254,53 @@ def test_the_gyres_warm_layer_keeps_its_boundary_current_warm():
     channel = make_climate(terrain="channel")
     channel.ocean_currents(np.full(channel.land.shape, 8.), np.zeros(channel.land.shape))
     assert channel.current_gyre_share.max() < 1e-6
+
+
+def test_a_stepped_shore_keeps_its_poleward_current_between_rows():
+    # Epoch-183's independent row closure gave continuity 0.747 here;
+    # following the two-dimensional coast gives 0.777. The shore steps by
+    # two native cells every four rows, with no prescribed current added.
+    grid = Grid(288, 144, CONFIG.radius_km)
+    reference = wind_driven_basin(288, 144)
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    coast = -70 + 2.5 * np.floor((lat - 20) / 5)
+    land = ~((lon > coast) & (lon < 70) & (lat > 10) & (lat < 50))
+    climate = Climate(grid, replace(CONFIG, width=288, height=144),
+                      np.where(land, 500., -3000.), land)
+    _, northward = climate.ocean_currents(reference.fields["wind_u"],
+                                         reference.fields["wind_v"])
+    speed = northward * climate.current_reference_ms
+    cores = []
+    for row in np.flatnonzero((grid.lat_deg >= 22) & (grid.lat_deg < 38)):
+        sea = np.flatnonzero(~land[row])
+        reach = max(1, int(round(300 / grid.dlon_km[row, 0])))
+        cores.append(float(speed[row, sea[:reach]].max()))
+    assert min(cores) > 0
+    continuity = np.mean([min(a, b) / max(a, b) for a, b in zip(cores, cores[1:])])
+    assert continuity > 0.76
+
+
+def test_the_return_current_leaves_the_coast_before_its_transport_zero():
+    # Extend the analytical basin past the wind-stress maximum at 50 N.
+    # Its subtropical return can turn offshore before entering the subpolar
+    # circulation. The lower-latitude core must stay against the shore.
+    grid = Grid(720, 360, CONFIG.radius_km)
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    land = ~((lon > -70) & (lon < 70) & (lat > 10) & (lat < 65))
+    climate = Climate(grid, replace(CONFIG, width=720, height=360),
+                      np.where(land, 500., -3000.), land)
+    eastward, northward = climate.ocean_currents(
+        8 * np.sin((lat - 30) * np.pi / 40), np.zeros_like(lat))
+    assert not eastward[land].any() and not northward[land].any()
+
+    def core_distance(low, high):
+        distances = []
+        for row in np.flatnonzero((grid.lat_deg >= low) & (grid.lat_deg < high)):
+            sea = np.flatnonzero(~land[row])
+            reach = max(1, int(round(800 / grid.dlon_km[row, 0])))
+            index = int(np.argmax(northward[row, sea[:reach]]))
+            distances.append(index * grid.dlon_km[row, 0])
+        return float(np.mean(distances))
+
+    assert core_distance(25, 35) < 50
+    assert core_distance(44, 48) > 50  # measured 95 km; unseparated: 0 km

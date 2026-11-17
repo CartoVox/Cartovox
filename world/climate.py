@@ -1738,7 +1738,7 @@ class Climate:
             "gyre_depth_m": float(GYRE_DEPTH_M),
             "separation_advance_deg": WBC_SEPARATION_ADVANCE_DEG,
             "separation_offshore_km": WBC_SEPARATION_OFFSHORE_KM,
-            "heat_transport": "conservative limited gyre face fluxes and mixed-layer wind drift",
+            "heat_transport": "wet-boundary surface advection with depth-dependent restoring",
         }
 
         self.stream_function = psi
@@ -1785,13 +1785,6 @@ class Climate:
         dot = cu * ne + cv * nn
         cu -= ne * dot * near_coast
         cv -= nn * dot * near_coast
-        # Keep the wind-driven component separate for heat transport. The
-        # gyre uses shared face fluxes from psi; advecting it again through
-        # the interpolated surface vector would count that travel twice.
-        drift_normal = drift_u * ne + drift_v * nn
-        self._current_drift_ms = (np.where(wet, drift_u - ne * drift_normal * near_coast, 0.0),
-                                  np.where(wet, drift_v - nn * drift_normal * near_coast, 0.0))
-
         return cu * wet, cv * wet
 
     def _stress_gust(self):
@@ -1941,24 +1934,16 @@ class Climate:
         depth = SST_MIXED_LAYER_M + (GYRE_DEPTH_M - SST_MIXED_LAYER_M) * share
         restore = SST_STEP_DAYS / (SST_RESTORE_DAYS * depth / SST_MIXED_LAYER_M)
         wet_f = wet.astype(float)
-        gyre = None
+        # Fixed wet-cell weights keep both transport and mixing from importing
+        # temperatures on land into coastal water.
+        mix_weight = np.maximum(g.smooth(wet_f, passes=1, weight=0.30), 1e-12)
         if cfg.sst_advect_iterations > 0:
-            # The solved gyre has a nondivergent streamfunction. Shared face
-            # fluxes preserve its thin jet; only the separate wind drift uses
-            # the surface sampler. A supplied current without a solved gyre
-            # (e.g. an analytic flow) is all surface drift.
-            drift_u, drift_v = cu * reference_ms, cv * reference_ms
-            if hasattr(self, "stream_function") and hasattr(self, "_current_drift_ms"):
-                from .ocean_heat import GyreHeatTransport
-                gyre = GyreHeatTransport(g, self.stream_function, wet)
-                drift_u, drift_v = self._current_drift_ms
-            advect = self._advection_sampler(drift_u, drift_v, dt)
+            # Currents and the coast mask are fixed throughout this pass.
+            advect = self._advection_sampler(cu * reference_ms, cv * reference_ms, dt)
             sea_weight = advect(wet_f)
             from_sea = wet & (sea_weight > 0.6)
         for _ in range(cfg.sst_advect_iterations):
             active_check()
-            if gyre is not None:
-                t = gyre.advance(t, dt)
             adv = advect(np.where(wet, t, 0.0)) / np.maximum(sea_weight, 1e-12)
             # Land is a no-flux boundary. Letting a coastal cell trace back onto
             # land imports a land temperature into the sea and pins a spurious
@@ -1969,14 +1954,19 @@ class Climate:
             # restoring term lets a fast zonal jet smear one latitude's water
             # right around the planet and leaves hard banded streaks.
             t += (t_ref - t) * restore
-            # No isotropic grid smoothing: it dispersed a narrow current's
-            # heat across its banks twice per step. Limited face transport
-            # bounds its own reconstruction without that extra mixing.
+            # Mix the transported departure, not the reference climate. With
+            # no current there must be no current-induced warming or cooling.
+            departure = np.where(wet, t - t_ref, 0.0)
+            for _mix in range(2):
+                # Reapply the wet boundary on each pass, so heat cannot pass
+                # through a one-cell land barrier during the second sweep.
+                mixed = g.smooth(departure, passes=1, weight=0.30)
+                departure = np.where(wet, mixed / mix_weight, 0.0)
+            t = t_ref + departure
 
         # Isolate the current's contribution, then remove its ocean-only zonal
-        # mean after transport. Land/ice structure in the reference is not an
-        # advective signal. This presentation of the anomaly, its cap below,
-        # restoring and wind drift are separate from conservative gyre heat.
+        # mean AFTER all mixing. Land/ice structure in the reference is not an
+        # advective signal, and smoothing after centring reintroduces row bias.
         t = np.where(wet, t - t_ref, 0.0)
         wsum = wet_f.sum(axis=1, keepdims=True)
         zonal = t.sum(axis=1, keepdims=True) / np.maximum(wsum, 1.0)

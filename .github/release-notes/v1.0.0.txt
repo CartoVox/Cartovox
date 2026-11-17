@@ -411,10 +411,10 @@ since Delta V16.
   map, the map shows the night side and the town lights at the moment you
   pick.
 
-- Ocean gyres carry heat through shared water-cell faces, with wind drift
-  handled separately. Narrow currents no longer have two extra smoothing
-  passes applied to their warmth every step. Subtropical return currents
-  begin turning offshore before their simulated poleward transport ends.
+- Subtropical return currents begin turning offshore before their simulated
+  poleward transport ends. Climate measurements found a large slowdown and
+  a warm-layer regression in the new heat transport, so heat again follows
+  the established current advection and restoring calculation.
 
 - Ocean gyres close against the shape of the coast, including its connected
   fringe, and smooth their interior over water before forming the boundary
