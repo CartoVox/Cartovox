@@ -86,3 +86,34 @@ def patch_observatory(_world_id: str, world_dir: str, body: Mapping[str, Any],
         return JsonResponse({'error':str(exc)},409)
     except (OSError,ValueError,KeyError,TypeError) as exc:
         return JsonResponse({'error':str(exc)},400)
+
+
+def get_constellations(_world_id: str, world_dir: str, _query: QueryParams,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """The constellation editor's sky: the author's and the generated one
+    (world/sky_constellations.py)."""
+    from world.sky_constellations import ConstellationConflict, editor
+    from world.ui_text import error_body
+    try:
+        return JsonResponse(editor(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except ConstellationConflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def patch_constellations(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """Keep the author's stars and constellations, or say why not."""
+    from world.sky_constellations import ConstellationConflict, save
+    from world.ui_text import error_body
+    try:
+        return JsonResponse(save(world_dir, body))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except ConstellationConflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)

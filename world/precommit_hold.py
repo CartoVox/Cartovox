@@ -33,6 +33,7 @@ HELD_SUFFIXES = (".json", ".md", ".geojson")
 #: commits; left as they are when a rebuild is abandoned.
 NOT_RESTORED = frozenset({
     "sky_scenario.json",
+    "sky_constellations.json",
     "roll_tables.json",
     "relations.json",
     "calendars.json",

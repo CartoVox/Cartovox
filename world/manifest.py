@@ -45,6 +45,8 @@ REVISION_DIR = "revisions"
 # each revision so an edit can always be diagnosed and replayed.
 AUTHORITATIVE_FILES = (
     "sky_scenario.json",
+    # The author's own stars and constellations (world/sky_constellations.py).
+    "sky_constellations.json",
     "world_config.json",
     "world_summary.json",
     "world_lore.generated.json",

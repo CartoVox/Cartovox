@@ -105,6 +105,20 @@ since Delta V16.
   could leave the town's old and new places painted as coloured squares,
   with a selection cross on the town, and closing Sculpt left them too. A
   town you picked up by dragging it is also let go once its move is gone.
+- You can now shape the night sky yourself. In Sky & planet, on the Night sky
+  layer, Edit constellations opens a star chart of either half of the sky
+  where you can drag stars to new places, change how bright they are or give
+  them a colour, add stars of your own and delete stars. Draw lines from star
+  to star to make a constellation, click a line to remove it, and name,
+  recolour, delete or create constellations; the generated names stay until
+  you change them. It has Undo and Redo, Reset for one constellation or the
+  whole sky, and keys for everything: [ and ] pick a star, the arrow keys
+  move it, Delete removes it and Enter draws lines. Your sky is saved with
+  the world and goes with it in backups. A rebuild keeps it, turning it with
+  the rest of the sky when the orbit changes; if the generated stars change
+  under it, the stars your constellations used stay where they were as your
+  own. The night sky, Night sky here, the printed star charts and the sky
+  catalogue export all show your edited sky.
 
 ## Render Studio
 

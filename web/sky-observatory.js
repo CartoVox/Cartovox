@@ -170,10 +170,11 @@
    const layer=node('sky-layer').value;
    node('sky-legend').innerHTML=(KEYS[layer]||[]).map(([kind,colour,label])=>`<span class="sky-key-item"><i class="sky-key-${kind}" aria-hidden="true"${colour?` style="--sky-key:${colour}"`:''}></i>${escape(t(label))}</span>`).join('');
    const stars=layer==='stars';
+   const edit=node('sky-edit-constellations');if(edit)edit.hidden=!stars;
    node('sky-observer-hint').textContent=t(stars?'The sky as the observer sees it. Choose where they stand on any other layer.':'Click the map to move the observer.');
   }
   function translate(){if(!host)return;
-   for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
+   for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-edit-constellations','Edit constellations'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
     ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],['#sky-eclipses-title','This year’s eclipses'],
     ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
     ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
@@ -204,9 +205,10 @@
    ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.fill();
    const starLight=sunAlt>0?.35:sunAlt>-6?.7:1;
    const stars=new Map(data.stars.map(star=>[star.id,star]));ctx.strokeStyle='#548694';ctx.lineWidth=.6;
-   for(const figure of data.constellations){ctx.beginPath();for(const[a,b]of figure.edges){if(!stars.has(a)||!stars.has(b))continue;ctx.moveTo(...point(stars.get(a)));ctx.lineTo(...point(stars.get(b)));}ctx.stroke();}
+   // An author's figure and star keep the colour they gave it (sky-constellation-editor.js).
+   for(const figure of data.constellations){ctx.strokeStyle=figure.colour||'#548694';ctx.beginPath();for(const[a,b]of figure.edges){if(!stars.has(a)||!stars.has(b))continue;ctx.moveTo(...point(stars.get(a)));ctx.lineTo(...point(stars.get(b)));}ctx.stroke();}
    ctx.globalAlpha=starLight;
-   for(const star of stars.values()){ctx.fillStyle='#e3eafa';ctx.beginPath();ctx.arc(...point(star),Math.max(.5,2.9-star.magnitude*.32),0,2*Math.PI);ctx.fill();}
+   for(const star of stars.values()){ctx.fillStyle=star.colour||'#e3eafa';ctx.beginPath();ctx.arc(...point(star),Math.max(.5,2.9-star.magnitude*.32),0,2*Math.PI);ctx.fill();}
    ctx.globalAlpha=1;
    ctx.font=`${font}px sans-serif`;
    // The compass letters are placed first, so no figure's name covers one.
@@ -376,7 +378,7 @@
    if(ok)timer=win.setTimeout(playTick,500);else pause();
   }
   function togglePlay(){if(playing){pause();return;}if(!data)return;playing=true;node('sky-play').textContent=t('Pause');node('sky-play').setAttribute('aria-pressed','true');timer=win.setTimeout(playTick,500);}
-  function close(){pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
+  function close(){if(editor?.isOpen())editor.close();pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
   /* `layer` opens on one picture: World › Tools › Sky & planet opens on the
      daylight layer, as the Weather drawer's Sky & planet keeps the last. */
   function open(options={}){if(!initialized||!state.activeWorldId)return;
@@ -422,6 +424,19 @@
     status(t('Star chart downloaded.'));
    }catch(error){status(error.message);}
   }
+  /* The constellation editor (web/sky-constellation-editor.js) takes the
+     window's body while it is open; closing it brings the sky back, redrawn
+     with the author's stars. */
+  let editor=null;
+  function editConstellations(){
+   const Editor=typeof module!=='undefined'&&module.exports?require('./sky-constellation-editor.js'):globalThis.AtlasSkyConstellationEditor;
+   if(!Editor||!state.activeWorldId)return;pause();
+   editor=editor||Editor.create({document:doc,window:win,fetch:request,worldId:()=>state.activeWorldId,
+    onSaved:saved=>{revision=saved;},
+    onClose:()=>{host.querySelector('.sky-body')?.classList.remove('is-editing-sky');refresh();node('sky-edit-constellations')?.focus();}});
+   host.querySelector('.sky-body')?.classList.add('is-editing-sky');
+   editor.open(node('sky-constellations'));
+  }
   function init(){if(initialized)return controller;host=node('sky-observatory');if(!host)return controller;initialized=true;
    host.setAttribute('aria-labelledby','sky-title');
    host.innerHTML=`<div class="modal-head sky-head"><div><span class="eyebrow" id="sky-eyebrow">${escape(t('Weather'))}</span><h2 id="sky-title">${escape(t('Sky & planet'))}</h2></div>
@@ -440,16 +455,22 @@
       <label class="sky-field"><span id="sky-layer-caption">${escape(t('Layer'))}</span><select id="sky-layer">${LAYERS.map(([k,l])=>`<option value="${k}">${escape(t(l))}</option>`).join('')}</select></label>
       <div class="sky-observer"><span class="sky-caption" id="sky-observer-caption">${escape(t('Observer'))}</span><strong id="sky-observer-readout"></strong><p id="sky-observer-hint" class="sky-hint"></p>
        <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="any" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="any" min="-180" max="180" value="0"></label></div></details></div>
+      <button id="sky-edit-constellations" type="button" class="btn btn-secondary btn-sm" hidden>${escape(t('Edit constellations'))}</button>
       <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
       <section id="sky-eclipses" class="sky-eclipses" hidden><h3 id="sky-eclipses-title">${escape(t('This year’s eclipses'))}</h3><ol id="sky-eclipse-list"></ol></section>
       <details id="sky-earth"><summary>${escape(t('Compared with Earth'))}</summary><div id="sky-earth-body" class="sky-earth"></div></details>
       <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
       <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
      </div>
+     <section id="sky-constellations" class="sky-constellations" aria-labelledby="sky-cons-title" hidden></section>
     </div>
     <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite"></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',close);
-   listen(host,'close',()=>{saveVersion++;pause();context.onClose?.();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}});
+   listen(node('sky-edit-constellations'),'click',editConstellations);
+   // Escape while editing the sky closes the editor first, and asks before
+   // it lets unsaved edits go.
+   listen(host,'cancel',event=>{if(editor?.isOpen()){event.preventDefault();editor.requestClose();}});
+   listen(host,'close',()=>{if(editor?.isOpen())editor.close();saveVersion++;pause();context.onClose?.();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}});
    listen(doc,'visibilitychange',()=>{if(doc.hidden)pause();});
    listen(node('sky-position'),'keydown',event=>{if(event.key==='Enter'&&event.target.matches('input')){event.preventDefault();pause();readouts();refresh();}});
    listen(node('sky-position'),'change',event=>{if(event.target.matches('input')){pause();readouts();refresh();}});
@@ -481,7 +502,7 @@
    translate();
    return controller;
   }
-  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=eclipses=null;calendarWorld=earthWorld=eclipseWorld=null;}
+  function dispose(){close();editor?.dispose();editor=null;stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=eclipses=null;calendarWorld=earthWorld=eclipseWorld=null;}
   const controller=Object.freeze({init,dispose,open,close,invalidate:close});return controller;
  }
  return{create,earthChange,domeColours};

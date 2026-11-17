@@ -11,7 +11,7 @@ from typing import Any, Literal
 from studio_routes.parsers import JsonResponse, error_text
 from studio_routes.world_read_common import unreadable_project_file
 from studio_routes.map_measurements import patch_map_measurements
-from studio_routes.observatory import patch_observatory
+from studio_routes.observatory import patch_constellations, patch_observatory
 from studio_routes.society import patch_family_gedcom, patch_given_names
 from studio_routes.calendars import patch_calendars
 from world.manifest import UnreadableProjectFile
@@ -891,6 +891,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_manuscript),
     _world_route("/api/worlds/{world_id}/weather-year/sheet",
                  "weather-year/sheet", patch_weather_sheet),
+    _world_route("/api/worlds/{world_id}/observatory/constellations",
+                 "observatory/constellations", patch_constellations),
     _world_route("/api/worlds/{world_id}/observatory", "observatory", patch_observatory),
     _world_route("/api/worlds/{world_id}/calendars", "calendars", patch_calendars),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",

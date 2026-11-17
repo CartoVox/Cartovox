@@ -131,8 +131,9 @@ def aurora_oval(world_dir):
 
 def revision(world_dir):
     from .freshness import input_stamp, digest
+    from .sky_constellations import FILE as EDITS
     return digest({'reading': VERSION, 'inputs': input_stamp(
-        world_dir, ('world_config.json', 'world_data.npz', FILE))})
+        world_dir, ('world_config.json', 'world_data.npz', FILE, EDITS))})
 
 
 class StaleSky(ValueError):
@@ -387,11 +388,12 @@ def _pole_at(precession_deg, tilt_deg, north=True):
     return rz(pole if north else -pole, -math.radians(precession_deg))
 
 
-def celestial_pole(stars, magnitudes, axis, named):
+def celestial_pole(stars, magnitudes, axis, named, ids=None):
     """The pole stars now and the next bright star the north pole reaches.
 
     ``stars`` are the year-0 catalogue's unit vectors; ``named`` maps a star
-    to its name, where it has one.
+    to its name, where it has one. ``ids`` are the stars' ids row for row
+    (the author's sky, world/sky_constellations.py), else their rows.
     """
     limit = math.cos(math.radians(POLE_STAR_DEG))
     bright = np.flatnonzero(np.asarray(magnitudes) <= POLE_STAR_MAGNITUDE)
@@ -399,9 +401,10 @@ def celestial_pole(stars, magnitudes, axis, named):
 
     def star(index, pole):
         away = math.degrees(math.acos(float(np.clip(fixed[index] @ pole, -1, 1))))
-        found = int(bright[index])
+        row = int(bright[index])
+        found = row if ids is None else ids[row]
         return dict(id=found, pole_distance_deg=round(away, 2),
-                    magnitude=round(float(magnitudes[found]), 2), **named(found))
+                    magnitude=round(float(magnitudes[row]), 2), **named(found))
 
     def nearest(pole):
         closeness = fixed @ pole
@@ -423,10 +426,10 @@ def celestial_pole(stars, magnitudes, axis, named):
         close = (poles @ fixed.T) >= limit
         current = None if north is None else north['id']
         for step, row in zip(steps, close):
-            hits = [int(bright[i]) for i in np.flatnonzero(row)]
-            fresh = [i for i in hits if i != current]
-            if fresh:
-                index = int(np.flatnonzero(bright == fresh[0])[0])
+            hits = [int(i) for i in np.flatnonzero(row)
+                    if (int(bright[i]) if ids is None else ids[int(bright[i])]) != current]
+            if hits:
+                index = hits[0]
                 following = {**star(index, poles[step - 1]),
                              'years_from_now': round(period * step / POLE_SEARCH_STEPS)}
                 break
@@ -991,39 +994,67 @@ def _catalogue_stars(cfg, setup):
     return stars, mags
 
 
-def _star_chart(cfg, setup, theta, lat, lon, axis=None):
+def generated_sky(cfg, setup):
+    """The catalogue's own stars and figures, before the author's edits
+    (world/sky_constellations.py): its year-0 ``vectors`` and ``magnitudes``,
+    a star's id its row; twelve ``figures`` joined through the brightest
+    stars, each ``{index, name, anchor, edges}``; and the ``named`` stars.
+    The figures and names are the generated catalogue's, so an author's
+    brighter or fainter star leaves them where they were."""
+    stars, mags = _catalogue_stars(cfg, setup)
+    bright = np.argsort(mags)[:60]
+    # The brightest stars by name, brightest first (named_setup).
+    named = {int(star): row for star, row in zip(bright, setup.get('star_names') or [])}
+    figures = []
+    names = setup['constellation_names']
+    for i, anchor in enumerate(bright[:FIGURE_COUNT]):
+        nearest = [int(k) for k in bright[np.argsort(-(stars[bright] @ stars[anchor]))[1:5]]
+                   if stars[k] @ stars[anchor] > .7]
+        figures.append(dict(index=i, name=names[i] if i < len(names) else f'Figure {i + 1}',
+                            anchor=int(anchor), edges=[[int(anchor), k] for k in nearest]))
+    return dict(vectors=stars, magnitudes=mags, named=named, figures=figures)
+
+
+def authored_sky(cfg, setup, edits=None):
+    """The sky the author sees: the generated one with their edits over it."""
+    from .sky_constellations import merge
+    return merge(generated_sky(cfg, setup), edits)
+
+
+def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None):
     """The fictional catalogue, the stars above the observer and their figures.
 
     With ``axis`` (``axis_of``) the stars stand where the wobble has turned
-    the sky in the simulated year; the figures keep their stars.
+    the sky in the simulated year; the figures keep their stars. ``edits``
+    are the author's (world/sky_constellations.py read).
     """
-    stars, mags = _catalogue_stars(cfg, setup)
-    stars = precessed_stars(stars, axis)
+    sky_now = authored_sky(cfg, setup, edits)
+    ids, mags, colours = sky_now['ids'], sky_now['magnitudes'], sky_now['colours']
+    stars = precessed_stars(sky_now['vectors'], axis)
     sky = rz(stars, -theta)
     zenith = unit(lat, lon)
     east = unit(0, lon + 90)
     north = np.cross(zenith, east)
     alt = np.arcsin(np.clip(sky @ zenith, -1, 1))
     az = np.arctan2(sky @ east, sky @ north)
-    bright = np.argsort(mags)[:60]
-    # The brightest stars by name, brightest first (named_setup).
-    named = {int(star): row for star, row in zip(bright, setup.get('star_names') or [])}
+    named = sky_now['named']
 
     def called(i):
-        row = named.get(int(i))
-        return dict(name=row['name'], meaning=row['meaning']) if row else {}
+        row = named.get(ids[i])
+        out = dict(name=row['name'], meaning=row['meaning']) if row else {}
+        if colours[i]:
+            out['colour'] = colours[i]
+        if not isinstance(ids[i], int):
+            out['author'] = True
+        return out
 
-    points = [dict(id=i, azimuth=round(float(a), 6), altitude=round(float(b), 6),
+    points = [dict(id=ids[i], azimuth=round(float(a), 6), altitude=round(float(b), 6),
                    magnitude=round(float(m), 2), **called(i))
               for i, (a, b, m) in enumerate(zip(az, alt, mags)) if b > 0]
-    constellations = []
-    names = setup['constellation_names']
-    for i, anchor in enumerate(bright[:FIGURE_COUNT]):
-        nearest = [int(k) for k in bright[np.argsort(-(stars[bright] @ stars[anchor]))[1:5]]
-                   if stars[k] @ stars[anchor] > .7]
-        constellations.append(dict(name=names[i] if i < len(names) else f'Figure {i + 1}',
-                                   edges=[[int(anchor), k] for k in nearest]))
-    catalogue = [dict(id=i, ra_deg=round(math.degrees(math.atan2(s[1], s[0])) % 360, 6),
+    constellations = [dict(name=figure['name'], edges=figure['edges'],
+                           **({'colour': figure['colour']} if figure.get('colour') else {}))
+                      for figure in sky_now['figures']]
+    catalogue = [dict(id=ids[i], ra_deg=round(math.degrees(math.atan2(s[1], s[0])) % 360, 6),
                       declination_deg=round(math.degrees(math.asin(s[2])), 6),
                       magnitude=round(float(mags[i]), 2), **called(i))
                  for i, s in enumerate(stars)]
@@ -1112,12 +1143,14 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         history = {key: found[key] for key in ('total', 'under_sea', 'states', 'counted_from_km')}
     axis = axis_of(world_dir, cfg)
     named = named_setup(world_dir, cfg, setup)
+    from .sky_constellations import read as read_edits
+    edits = read_edits(world_dir)
     points, constellations, catalogue, zenith = _star_chart(
-        cfg, named, theta, lat, lon, axis)
-    epoch_stars, magnitudes = _catalogue_stars(cfg, named)
+        cfg, named, theta, lat, lon, axis, edits)
+    epoch = authored_sky(cfg, named, edits)
     names = {row['id']: row['name'] for row in catalogue if row.get('name')}
-    pole = celestial_pole(epoch_stars, magnitudes, axis,
-                          lambda i: {'name': names[i]} if i in names else {})
+    pole = celestial_pole(epoch['vectors'], epoch['magnitudes'], axis,
+                          lambda i: {'name': names[i]} if i in names else {}, ids=epoch['ids'])
     companions = _companions(cfg, setup, time, solar_lon, dist)
     if revision(world_dir) != stamp:
         raise ValueError('Sky inputs changed while reading; reopen the explorer')

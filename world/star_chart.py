@@ -41,7 +41,6 @@ POLE_STAR_DEG = 4.0
 POLE_STAR_MAGNITUDE = 3.5
 #: Magnitudes drawn, and how a star's dot shrinks with them.
 FAINTEST = 6.0
-NAMED_FIGURES = 12
 INKS = {
     "print": {"paper": "#ffffff", "star": "#111111", "line": "#6b6b6b", "text": "#1d1d1d",
               "grid": "#c8c8c8", "ecliptic": "#b8562a", "moon": "#3f6fa8", "rim": "#111111"},
@@ -54,11 +53,15 @@ def catalogue(world_dir: str) -> Dict[str, Any]:
     """The world's stars and figures in its equatorial frame, and the paths
     the sun and the dominant moon trace through them."""
     from .sky_observatory import _saved_sky, _star_chart, axis_of, equatorial, named_setup, rz
+    from .sky_constellations import read as read_edits
     from .orbit import effective_obliquity
     cfg, setup = _saved_sky(world_dir)
-    # The sky of the simulated year: the wobble has carried the pole on.
+    # The sky of the simulated year: the wobble has carried the pole on. The
+    # stars and figures are the author's where they edited them
+    # (world/sky_constellations.py).
     _points, figures, stars, _zenith = _star_chart(cfg, named_setup(world_dir, cfg, setup),
-                                                   0.0, 0.0, 0.0, axis_of(world_dir, cfg))
+                                                   0.0, 0.0, 0.0, axis_of(world_dir, cfg),
+                                                   read_edits(world_dir))
     tilt = math.radians(effective_obliquity(cfg.axial_tilt_deg))
     turns = np.linspace(0.0, 2.0 * math.pi, 361)
     ecliptic = equatorial(np.stack([np.cos(turns), np.sin(turns), np.zeros_like(turns)], -1), tilt)
@@ -104,6 +107,16 @@ def _project(ra, dec, north: bool):
 
 def _size(magnitude) -> np.ndarray:
     return np.clip((FAINTEST + 0.6 - np.asarray(magnitude, dtype=float)) ** 1.9 * 0.9, 0.4, 38.0)
+
+
+def _figure_ink(figure: Mapping[str, Any], ink: Mapping[str, str]) -> str:
+    """A figure's line: the colour the author gave it, else the chart's."""
+    return figure.get("colour") or ink["line"]
+
+
+def _star_ink(star: Mapping[str, Any], ink: Mapping[str, str]) -> str:
+    """A star's dot: the colour the author gave it, else the chart's."""
+    return star.get("colour") or ink["star"]
 
 
 def _month_ticks(cfg) -> List[Dict[str, Any]]:
@@ -169,14 +182,15 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
         py = np.where(pd <= reach, py, np.nan)
         axes.plot(px, py, color=colour, linewidth=0.9, linestyle=style, zorder=2)
     # The figures: their lines, and each name beside its brightest star.
-    index = {int(s["id"]): i for i, s in enumerate(stars)}
-    for figure in data["figures"][:NAMED_FIGURES]:
+    index = {s["id"]: i for i, s in enumerate(stars)}
+    for figure in data["figures"]:
         anchor = None
+        line = _figure_ink(figure, ink)
         for a, b in figure["edges"]:
             ia, ib = index[a], index[b]
             if distance[ia] > reach or distance[ib] > reach:
                 continue
-            axes.plot([x[ia], x[ib]], [y[ia], y[ib]], color=ink["line"], linewidth=0.7, zorder=3)
+            axes.plot([x[ia], x[ib]], [y[ia], y[ib]], color=line, linewidth=0.7, zorder=3)
             anchor = ia
         if anchor is None and figure["edges"]:
             first = index[figure["edges"][0][0]]
@@ -184,7 +198,8 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
         if anchor is not None:
             axes.text(x[anchor], y[anchor] - 4.0, plain(figure["name"]), ha="center", va="top", fontsize=6.5,
                       color=ink["text"], style="italic", zorder=5)
-    axes.scatter(x[shown], y[shown], s=_size(mag[shown]), color=ink["star"], linewidths=0, zorder=4)
+    colours = np.array([_star_ink(s, ink) for s in stars], dtype=object)
+    axes.scatter(x[shown], y[shown], s=_size(mag[shown]), color=list(colours[shown]), linewidths=0, zorder=4)
     # The brightest stars by their own names, beside them (the figure's
     # name sits below its brightest star).
     for i, row in enumerate(stars):
@@ -193,7 +208,7 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
                       color=ink["text"], zorder=5)
     star = pole_star(stars, north)
     if star is not None:
-        i = index[int(star["id"])]
+        i = index[star["id"]]
         axes.text(x[i] + 3.0, y[i] + 3.0, say(Text("Pole star"), language), fontsize=7, color=ink["text"],
                   weight="bold", zorder=5)
     title = Text("Northern sky") if north else Text("Southern sky")
@@ -222,14 +237,15 @@ def _tonight(axes, world_dir: str, ink: Mapping[str, str], language: str, *, day
         px, py = place([azimuth], [math.radians(-8.0)])
         axes.text(px[0], py[0], say(word, language), ha="center", va="center", fontsize=9,
                   color=ink["text"], weight="bold")
-    stars = {int(p["id"]): p for p in reading["stars"]}
+    stars = {p["id"]: p for p in reading["stars"]}
     for figure in reading["constellations"]:
         drawn = None
+        line = _figure_ink(figure, ink)
         for a, b in figure["edges"]:
             if a in stars and b in stars:
                 ax_, ay_ = place([stars[a]["azimuth"], stars[b]["azimuth"]],
                                  [stars[a]["altitude"], stars[b]["altitude"]])
-                axes.plot(ax_, ay_, color=ink["line"], linewidth=0.7, zorder=3)
+                axes.plot(ax_, ay_, color=line, linewidth=0.7, zorder=3)
                 drawn = a
         if drawn is not None:
             nx, ny = place([stars[drawn]["azimuth"]], [stars[drawn]["altitude"]])
@@ -238,7 +254,8 @@ def _tonight(axes, world_dir: str, ink: Mapping[str, str], language: str, *, day
     if stars:
         rows = [p for p in stars.values() if p["magnitude"] <= FAINTEST]
         sx, sy = place([p["azimuth"] for p in rows], [p["altitude"] for p in rows])
-        axes.scatter(sx, sy, s=_size([p["magnitude"] for p in rows]), color=ink["star"], linewidths=0, zorder=4)
+        axes.scatter(sx, sy, s=_size([p["magnitude"] for p in rows]), color=[_star_ink(p, ink) for p in rows],
+                     linewidths=0, zorder=4)
     for moon in reading.get("moons") or []:
         if moon.get("altitude_deg", -1) > 0 and moon.get("azimuth") is not None:
             mx, my = place([moon["azimuth"]], [math.radians(moon["altitude_deg"])])
