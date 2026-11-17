@@ -238,6 +238,10 @@ since Delta V16.
   Successive lake passes reuse unchanged soil-year blocks and hollow demand
   readings. Dune wind readings are reused in blocks when their sampled winds,
   land weights and seasonal temperatures are unchanged.
+- Successive local lake solves reuse unchanged river accumulations, following
+  changed inflows and routes downstream and including incoming tributaries.
+  Soil profiles are read on land in small windows; unchanged ground inputs
+  reuse their prior soil readings.
 
 - Create's route chooser loads when Create opens, so the Library has less
   code to load at startup. Help keeps its task catalogue, and Library start

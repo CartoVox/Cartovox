@@ -469,3 +469,4 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/v1-ocean-transport-coasts-2026-11-17/*.md
 !docs/scientific-evidence/v1-performance-continuation-2026-11-17/*.md
 !docs/scientific-evidence/v1-local-readings-2026-11-17/*.md
+!docs/scientific-evidence/v1-routing-ground-locality-2026-11-17/*.md

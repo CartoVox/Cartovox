@@ -343,7 +343,8 @@ def _level_bodies(pools, ground):
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
                       memo=None, prefer=(), level_targets=False, exits=None,
-                      fills=(), fill_beside=False, group_readings=None) -> LakeEquilibrium:
+                      fills=(), fill_beside=False, group_readings=None,
+                      routing_readings=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -371,6 +372,10 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     local rebuild. It retains only each hollow's own-cell height/demand
     groups by exact native cells and values; all hierarchy capacities and
     spill decisions are computed for the current solve.
+
+    ``routing_readings`` may retain a previous channel accumulation. Changed
+    sources and edges rebuild their old and new downstream closure, including
+    incoming tributaries. Leaf ownership and pool budgets remain current.
 
     ``prefer`` holds (source, receiving) pools of an earlier solve that
     brimmed at one saddle; where both ways are possible, overflow between
@@ -422,7 +427,8 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         native[sinks] = True
         if receiver.shape != z.shape or (~native & (receiver < 0)).any():
             raise ValueError('Equilibrium routing may only end at native sinks')
-        accumulated = forest_accumulate(receiver, runoff)
+        accumulated = (forest_accumulate(receiver, runoff) if routing_readings is None
+                       else routing_readings.accumulate(receiver, runoff))
         sinks = np.flatnonzero(receiver < 0)
     direct = np.bincount(owner[sinks], weights=accumulated[sinks], minlength=count + 1)
     # Ocean cells are native sinks owned by node 0.

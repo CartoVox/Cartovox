@@ -13,11 +13,23 @@ future resource models can use measurements instead of category names.
 
 from __future__ import annotations
 
+import hashlib
+from types import SimpleNamespace
+
 import numpy as np
 
 from .biomes import BIOME_INDEX
+from .progress import checkpoint
+from .read_cache import ReadCache
 from .sphere import Noise3D, jump_flood_distance, smoothstep
 from .tectonics import ARC, COLLIDE, RIDGE, RIFT, SUBDUCT
+
+
+# Only detached profile outputs survive a world. Keys cover the actual point
+# inputs (including noise permutation), never a world's name or revision.
+_PROFILE_READINGS = ReadCache(32 * 1024 * 1024, max_entries=4096)
+_PROFILE_OUTPUTS = ("soil_id", "soil_depth_m", "fertility", "rockiness",
+                    "drainage", "organic_carbon")
 
 
 # key, display name, RGB, short interpretation
@@ -242,6 +254,97 @@ class SurfaceGeology:
         return bedrock
 
     def _profiles(self):
+        """Read pointwise soil profiles on land; keep global geology upstream.
+
+        Fixed native-cell windows make an unchanged region reusable even when
+        land elsewhere appears or disappears. Coast distances, parent rock,
+        drainage and climate must already be current: none is cropped here.
+        """
+        shape = self.land.shape
+        cfg = SimpleNamespace(**{
+            name: float(getattr(self.cfg, name, default)) for name, default in (
+                ("glacial_max_erosion_m", 185.0),
+                ("glacial_max_deposition_m", 75.0),
+                ("soil_profile_depth_m", 2.4))})
+        # Explicit input closure for _profiles_on_cells. Its compact receiver
+        # has no access to whole-world arrays or unkeyed configuration.
+        fields = {
+            "max_slope": self.hydrology.max_slope,
+            "drainage_km2": self.hydrology.drainage_km2,
+            "water": getattr(self.hydrology, "water", False),
+            "temp_annual": self.climate.temp_annual,
+            "precip_annual": self.climate.precip_annual,
+            "ice_fraction": getattr(self.climate, "ice_fraction", 0.0),
+            "erosion_m": getattr(self.glaciation, "erosion_m", 0.0),
+            "deposition_m": getattr(self.glaciation, "deposition_m", 0.0),
+            "lake_potential": getattr(self.glaciation, "lake_potential", 0.0),
+            "cell_area_km2": self.g.cell_area_km2,
+            "aridity": self.aridity,
+            "volcanic_distance_km": self.volcanic_distance_km,
+            "old_interior": self.old_interior,
+            "bedrock_id": self.bedrock_id,
+            "biome_id": self.biome_id,
+        }
+        seasons = getattr(self.climate, "seasons", None) or {}
+        rains = [np.asarray(entry["precip_raw"])
+                 for entry in seasons.values()
+                 if isinstance(entry, dict) and entry.get("precip_raw") is not None]
+        rains = [rain for rain in rains if rain.shape == shape]
+        for index, rain in enumerate(rains):
+            fields[f"rain_{index}"] = rain
+        fields = {name: np.asarray(value) for name, value in fields.items()}
+        xyz = np.asarray(self.g.xyz).reshape(-1, 3)
+        prefix = hashlib.sha256()
+        prefix.update(np.asarray(list(vars(cfg).values()), dtype=np.float64).tobytes())
+        prefix.update(self.noise.perm.tobytes())
+        outputs = {name: np.zeros(shape, dtype=np.int16 if name == "soil_id" else float)
+                   for name in _PROFILE_OUTPUTS}
+        outputs["soil_id"].fill(SOIL_INDEX["water"])
+        land = self.land.ravel()
+        for start in range(0, land.size, 4096):
+            checkpoint()
+            cells = np.flatnonzero(land[start:start + 4096]) + start
+            if not cells.size:
+                continue
+            # flat indexing gathers without materialising broadcast planes
+            # such as latitude-row cell areas. Cast climate values only in
+            # the selected formula inputs, not on the whole rain grid.
+            selected = {name: (np.full((1, cells.size), value.flat[0], dtype=value.dtype)
+                               if value.size == 1 else value.flat[cells][None, :])
+                        for name, value in fields.items()}
+            selected["xyz"] = xyz[cells][None, :, :]
+            digest = prefix.copy()
+            for name, value in selected.items():
+                digest.update(f"{name}:{value.dtype.str}:{value.shape};".encode("ascii"))
+                digest.update(value.tobytes())
+            key = digest.digest()
+            reading = _PROFILE_READINGS.get(key)
+            if reading is None:
+                def subset(*names):
+                    return SimpleNamespace(**{name: selected[name] for name in names})
+
+                climate = subset("temp_annual", "precip_annual", "ice_fraction")
+                climate.seasons = {index: {"precip_raw": selected[f"rain_{index}"]}
+                                   for index in range(len(rains))}
+                points = SimpleNamespace(
+                    cfg=cfg, land=np.ones((1, cells.size), dtype=bool), noise=self.noise,
+                    g=subset("xyz", "cell_area_km2"), climate=climate,
+                    hydrology=subset("max_slope", "drainage_km2", "water"),
+                    glaciation=subset("erosion_m", "deposition_m", "lake_potential"),
+                    **{name: selected[name] for name in (
+                        "aridity", "volcanic_distance_km", "old_interior",
+                        "bedrock_id", "biome_id")})
+                self._profiles_on_cells(points)
+                reading = tuple(getattr(points, name) for name in _PROFILE_OUTPUTS)
+                _PROFILE_READINGS.put(key, reading)
+            for name, value in zip(_PROFILE_OUTPUTS, reading):
+                outputs[name].ravel()[cells] = value.ravel()
+        for name, value in outputs.items():
+            setattr(self, name, value)
+
+    @staticmethod
+    def _profiles_on_cells(self):
+        """Original cellwise profile arithmetic, also used for a cold window."""
         cfg, L = self.cfg, self.land
         slope = np.asarray(self.hydrology.max_slope, dtype=float)
         drainage_area = np.asarray(self.hydrology.drainage_km2, dtype=float)

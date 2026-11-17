@@ -1151,6 +1151,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # in for the current solve. Bound retention on larger worlds.
     soil_readings = ReadCache(32 * 1024 * 1024, max_entries=4096)
     lake_readings = ReadCache(16 * 1024 * 1024, max_entries=4096)
+    from .local_routing import ForestReadings
+    annual_routing = ForestReadings(16 * 1024 * 1024)
+    seasonal_routing = ForestReadings(32 * 1024 * 1024)
+    drainage_routing = ForestReadings(16 * 1024 * 1024)
 
     def hydrology(height, ground_land, climate, built):
         # The water a full rebuild settles and routes (override.make_hydrology).
@@ -1169,6 +1173,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         water.course_memo = course_memo(ctx)
         water.local_soil_readings = soil_readings
         water.local_lake_readings = lake_readings
+        water.local_annual_routing = annual_routing
+        water.local_seasonal_routing = seasonal_routing
+        water.local_drainage_routing = drainage_routing
         configure_hydrology_feature_removals(grid, water, feature_removals,
                                             prepared=removal_masks)
         return water
@@ -1571,8 +1578,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # Reuse belongs to the outlet passes, not the published hydrology or
     # its checkpoint. Release it before the remaining ground stages peak.
     del hyd.local_soil_readings, hyd.local_lake_readings
+    del hyd.local_annual_routing, hyd.local_seasonal_routing, hyd.local_drainage_routing
     soil_readings.clear()
     lake_readings.clear()
+    annual_routing.clear()
+    seasonal_routing.clear()
+    drainage_routing.clear()
     if getattr(hyd_saved, "erosion_flow_model_version", None) is not None:
         hyd.erosion_flow_model_version = hyd_saved.erosion_flow_model_version
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION

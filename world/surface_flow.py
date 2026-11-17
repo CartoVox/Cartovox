@@ -245,13 +245,33 @@ def forest_accumulate(down, sources, *, stop=None, layers=None, branches=None):
         share[cells] = branches[2]
     if layers is None:
         layers = forest_layers(down, branches)
+    _accumulate_forest(result, down, second, share, passes, layers)
+    return result.reshape(values.shape)
+
+
+def _accumulate_forest(result, down, second, share, passes, layers, within=None):
+    """Scatter in canonical order, optionally rebuilding selected receivers.
+
+    A selected receiver still needs contributions from unselected tributaries.
+    Capture the whole layer before either scatter, just as in the full solve.
+    """
     for index, layer in enumerate(layers):
         if not index % 128:
             checkpoint()
         cells = layer[passes[layer]]
+        if within is not None:
+            sends = within[down[cells]]
+            branched = second[cells] >= 0
+            sends[branched] |= within[second[cells[branched]]]
+            cells = cells[sends]
+            if not cells.size:
+                continue
         held = result[:, cells]
         split = second[cells] >= 0
-        np.add.at(result, (slice(None), down[cells]), held * (1. - share[cells]))
+        primary = slice(None) if within is None else within[down[cells]]
+        np.add.at(result, (slice(None), down[cells[primary]]),
+                  held[:, primary] * (1. - share[cells[primary]]))
+        if within is not None:
+            split[split] &= within[second[cells[split]]]
         if split.any():
             np.add.at(result, (slice(None), second[cells[split]]), held[:, split] * share[cells[split]])
-    return result.reshape(values.shape)

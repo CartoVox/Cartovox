@@ -120,12 +120,14 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
                                    spill_targets=spill_targets, memo=memo, prefer=prefer,
                                    level_targets=level_targets, exits=exits, fills=fills,
                                    fill_beside=fill_beside,
-                                   group_readings=getattr(hydrology, "local_lake_readings", None))
+                                   group_readings=getattr(hydrology, "local_lake_readings", None),
+                                   routing_readings=getattr(hydrology, "local_annual_routing", None))
         if level_targets and _spills_round(result):
             result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                        spill_targets=spill_targets, memo=memo, prefer=prefer,
                                        exits=exits, fills=fills, fill_beside=fill_beside,
-                                       group_readings=getattr(hydrology, "local_lake_readings", None))
+                                       group_readings=getattr(hydrology, "local_lake_readings", None),
+                                       routing_readings=getattr(hydrology, "local_annual_routing", None))
         hits = set()
         for pool in result.pools:
             if pool.pass_through:
@@ -819,7 +821,7 @@ def _overflow_courses(result, down, ends, entries, splits, z=None):
     return courses
 
 
-def forest_drainage(down, land, area_km2, lake):
+def forest_drainage(down, land, area_km2, lake, *, readings=None):
     """Drainage area on the channel forest the rivers follow, lakes as nodes.
 
     Every land cell hands its whole catchment to its one channel receiver, so
@@ -828,19 +830,25 @@ def forest_drainage(down, land, area_km2, lake):
     to its outlet, so its catchment is the most any of its cells gathers; a
     closed lake's cells each end the water arriving there, so its catchment
     is their sum. Every cell of a lake carries its catchment.
+
+    Optional request-owned ``readings`` reuse only the raw cell accumulation;
+    current lake membership is applied afterwards, even when routing matches.
     """
     down = np.asarray(down, dtype=np.int64)
     drainage = np.where(land, area_km2, 0.)
-    valid = down >= 0
-    indegree = np.bincount(down[valid], minlength=down.size)
-    frontier = np.flatnonzero(indegree == 0)
-    while frontier.size:
-        frontier = frontier[down[frontier] >= 0]
-        targets = down[frontier]
-        np.add.at(drainage, targets, drainage[frontier])
-        np.subtract.at(indegree, targets, 1)
-        targets = np.unique(targets)
-        frontier = targets[indegree[targets] == 0]
+    if readings is not None:
+        drainage = readings.accumulate(down, drainage)
+    else:
+        valid = down >= 0
+        indegree = np.bincount(down[valid], minlength=down.size)
+        frontier = np.flatnonzero(indegree == 0)
+        while frontier.size:
+            frontier = frontier[down[frontier] >= 0]
+            targets = down[frontier]
+            np.add.at(drainage, targets, drainage[frontier])
+            np.subtract.at(indegree, targets, 1)
+            targets = np.unique(targets)
+            frontier = targets[indegree[targets] == 0]
     cells = np.flatnonzero(lake > 0)
     if cells.size:
         ids, inverse = np.unique(lake[cells], return_inverse=True)
@@ -1071,8 +1079,13 @@ def settle(hydrology):
     def arrivals(sources):
         """Seasonal water along the channel forest, and its arrival per pool
         node (column 0: the ocean)."""
-        moved = forest_accumulate(down, sources, stop=painted | delivery, layers=layers,
-                                  branches=branches)
+        readings = getattr(hydrology, "local_seasonal_routing", None)
+        if readings is None:
+            moved = forest_accumulate(down, sources, stop=painted | delivery, layers=layers,
+                                      branches=branches)
+        else:
+            moved = readings.accumulate(down, sources, stop=painted | delivery,
+                                        branches=branches)
         counts = len(hierarchy.nodes) + 1
         table = np.stack([np.bincount(stop_pool[stops], weights=row[stops], minlength=counts)
                           for row in moved])
@@ -1180,7 +1193,8 @@ def settle(hydrology):
     # the dispersed split field: there a river's catchment fell downstream
     # wherever a share of it slipped sideways.
     drainage = forest_drainage(down, np.asarray(hydrology.land, dtype=bool).ravel(),
-                               area_km2, result.pool_node.ravel())
+                               area_km2, result.pool_node.ravel(),
+                               readings=getattr(hydrology, "local_drainage_routing", None))
     flat = np.arange(n)
     has_down = down >= 0
     direction = np.zeros(n, dtype=np.int64)
