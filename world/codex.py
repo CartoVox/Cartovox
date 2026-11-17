@@ -18,6 +18,7 @@ import threading
 import unicodedata
 import zipfile
 from collections import OrderedDict
+from collections.abc import Mapping
 from typing import Any, Dict, Tuple
 from urllib.parse import quote
 
@@ -1632,23 +1633,24 @@ def _army_lines(lore: dict, realm: dict) -> list[str]:
     return lines
 
 
-def _province_of(lore: dict, settlement_id: str) -> list[str]:
+def _province_of(lore: dict, settlement_id: str, provinces=None) -> list[str]:
     from .provinces import of_settlement
-    row = of_settlement(lore, settlement_id)
+    row = (of_settlement(lore, settlement_id) if provinces is None
+           else provinces.get(settlement_id))
     if not row:
         return []
     return [f"**Province**: {row.get('name')}" + (" (its seat)" if row.get("seat_id") == settlement_id else "")]
 
 
 def _division_lines(lore: dict, settlement_id: str,
-                    chains: Dict[str, list] | None) -> list[str]:
+                    chains: Dict[str, list] | None, *, provinces=None) -> list[str]:
     """Where a settlement sits: its province and, in a world divided deeper,
     the county, barony and so on below it, each linked to its own page
     (world/division_pages.py). Any other world names the province alone,
     as it always has."""
     chain = (chains or {}).get(settlement_id)
     if not chain:
-        return _province_of(lore, settlement_id)
+        return _province_of(lore, settlement_id, provinces)
     return [f"**{'Province' if link['level'] == 1 else link['word']}**: {link['link']}"
             + (" (its seat)" if link["seat"] else "") for link in chain]
 
@@ -1911,7 +1913,8 @@ def _fmt_coord(lat: float, lon: float) -> str:
     return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
 
 
-def _authored_settlement_block(lore: dict, fid: str, *, inherited_faith: str = "") -> list:
+def _authored_settlement_block(lore: dict, fid: str, *, inherited_faith: str = "",
+                               settlements=None) -> list:
     """The author's settlement prose and inherited faith, as vault markdown.
 
     Inherited faith stays a derived reading, never an override. Its section
@@ -1919,9 +1922,10 @@ def _authored_settlement_block(lore: dict, fid: str, *, inherited_faith: str = "
     """
     from .lore_override import SETTLEMENT_PROSE_LABELS
 
-    for entry in (lore.get("settlements") or []):
-        if not isinstance(entry, dict) or str(entry.get("id") or "") != fid:
-            continue
+    entry = (next((row for row in lore.get("settlements") or []
+                   if isinstance(row, dict) and str(row.get("id") or "") == fid), None)
+             if settlements is None else settlements.get(fid))
+    if entry is not None:
         lines: list = []
         for field, label in SETTLEMENT_PROSE_LABELS:
             text = str(entry.get(field) or (inherited_faith if field == "faith" else "")).strip()
@@ -1931,7 +1935,7 @@ def _authored_settlement_block(lore: dict, fid: str, *, inherited_faith: str = "
     return ["", "## Faith", "", inherited_faith] if inherited_faith else []
 
 
-def _known_for_lines(lore: dict, fid: str) -> list:
+def _known_for_lines(lore: dict, fid: str, *, catch_notes=None) -> list:
     """What a settlement is known for by name (world/markets.py), if anything."""
     from .markets import catch_note, specialty_line, specialty_of
     item = specialty_of(lore, fid)
@@ -1940,7 +1944,9 @@ def _known_for_lines(lore: dict, fid: str) -> list:
     # A sea catch of a coastal town whose own market lies inland: where it
     # is landed and sold (or landed at the town and carried inland), or
     # that it is not traded.
-    catch = catch_note(lore, item, lambda name: f"[[{name}]]")
+    link = lambda name: f"[[{name}]]"
+    catch = (catch_note(lore, item, link) if catch_notes is None
+             else catch_notes.note(item, link))
     return [f"**Known for**: {specialty_line(item)}" + (f" ({catch})" if catch else "")]
 
 
@@ -1964,6 +1970,25 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     settlement_lands = settlement_lands or {}
     from .settlement_faith import settlement_faiths
     faiths = settlement_faiths(lore)
+    from .markets import CatchNotes
+    catch_notes = CatchNotes(lore)
+    # First-match semantics, as the individual lore readers use. These
+    # lookups belong to this drawing only: the next save reads its new lore.
+    settlements = {}
+    for row in lore.get("settlements") or []:
+        if isinstance(row, dict):
+            settlements.setdefault(str(row.get("id") or ""), row)
+    provinces = {}
+    for row in lore.get("provinces") or []:
+        if isinstance(row, Mapping):
+            members = row.get("settlements") or []
+            if not isinstance(members, (list, tuple, set, dict)):
+                # Retain the original membership reader for non-list input.
+                provinces = None
+                break
+            for member in members:
+                if isinstance(member, str):
+                    provinces.setdefault(member, row)
     media = media or {}
     written = set()
 
@@ -2010,14 +2035,15 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(cid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[cid])}")
-        lines.extend(_known_for_lines(lore, cid))
-        lines.extend(_division_lines(lore, cid, chains))
+        lines.extend(_known_for_lines(lore, cid, catch_notes=catch_notes))
+        lines.extend(_division_lines(lore, cid, chains, provinces=provinces))
         plan = city_plan_records.get(cid)
         if plan and cid in media:
             lines.extend(["", f"**City plan**: {plan.get('why', 'schematic local detail')}",
                           "", f"![City plan](../{media[cid]})", ""])
         lines += _etymology_block(etymology_for(stats, "cities", cid))
-        lines += _authored_settlement_block(lore, cid, inherited_faith=faiths.get(cid, "")) or [
+        lines += _authored_settlement_block(lore, cid, inherited_faith=faiths.get(cid, ""),
+                                            settlements=settlements) or [
             "",
             "## Geography",
             "",
@@ -2062,12 +2088,13 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(sid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[sid])}")
-        lines.extend(_known_for_lines(lore, sid))
-        lines.extend(_division_lines(lore, sid, chains))
+        lines.extend(_known_for_lines(lore, sid, catch_notes=catch_notes))
+        lines.extend(_division_lines(lore, sid, chains, provinces=provinces))
         if sid in media:
             lines.extend(["", f"![City plan](../{media[sid]})", ""])
         lines.extend(_etymology_block(etymology_for(stats, "cities", sid)))
-        lines.extend(_authored_settlement_block(lore, sid, inherited_faith=faiths.get(sid, "")) or [
+        lines.extend(_authored_settlement_block(lore, sid, inherited_faith=faiths.get(sid, ""),
+                                               settlements=settlements) or [
             "",
             "## History",
             "",
@@ -2081,9 +2108,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     # realm is seated in: its realm's pages link it. The other four hundred do
     # not get one: the vault would drown in stubs nobody asked for, and a
     # [[link]] to a town is only made by writing about it.
-    described = {str(entry.get("id") or "")
-                 for entry in (lore.get("settlements") or [])
-                 if isinstance(entry, dict)}
+    described = set(settlements)
     for i, c in enumerate(stats.get("towns", [])):
         tid = f"t{i + 1}"
         realm = capital_of.get(tid)
@@ -2105,10 +2130,11 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(tid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[tid])}")
-        lines.extend(_known_for_lines(lore, tid))
-        lines.extend(_division_lines(lore, tid, chains))
+        lines.extend(_known_for_lines(lore, tid, catch_notes=catch_notes))
+        lines.extend(_division_lines(lore, tid, chains, provinces=provinces))
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
-        lines.extend(_authored_settlement_block(lore, tid, inherited_faith=faiths.get(tid, "")))
+        lines.extend(_authored_settlement_block(lore, tid, inherited_faith=faiths.get(tid, ""),
+                                               settlements=settlements))
         lines.extend(["", "---", "[[Overview]]" + (f" | {realm}" if realm else "") + " | [[Timeline]]"])
         with _page(_path(name, i + 1000)) as f:
             f.write("\n".join(lines))

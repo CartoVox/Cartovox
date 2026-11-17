@@ -205,6 +205,8 @@ since Delta V16.
 
 - Repeated lore saves reuse the last content reading of unchanged generated
   vault pages. A changed or replaced file is read again before it is updated.
+- Settlement vault pages share the drawing's authored-settlement, province
+  and sea-catch lookups instead of preparing them again for each page.
 
 - Checks share the place lookup and scene-journey readings between check
   families, and reuse name-spelling searches within a report.
