@@ -20,7 +20,8 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
   const KINDS = [['solstice', 'Solstice'], ['equinox', 'Equinox'], ['full_moon', 'Full moon'], ['new_year', 'New year'],
-    ['sowing', 'Sowing'], ['harvest', 'Harvest'], ['faith', 'Faith'], ['founding', 'Founding'], ['custom', 'Other']];
+    ['sowing', 'Sowing'], ['harvest', 'Harvest'], ['faith', 'Faith'], ['founding', 'Founding'],
+    ['rising', 'A constellation rises'], ['custom', 'Other']];
   const SEASONS = {spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter'};
   const MAX_FESTIVALS = 80;
 
@@ -114,6 +115,12 @@
       if (field === 'month' || field === 'day') {
         feast.month = Number(field === 'month' ? value : monthOf(feast, draft));
         feast.day = Math.max(1, Math.round(Number(field === 'day' ? value : feast.day ?? feast.day_of_month ?? 1)));
+      } else if (field === 'constellation') {
+        keepRising(feast, value, draft);
+        session.dirty = true;
+        status(t('Not saved yet.'));
+        render();
+        return;
       } else {
         feast[field] = value;
         if (field === 'notes') delete feast.i18n;
@@ -122,6 +129,45 @@
     } else return;
     session.dirty = true;
     status(t('Not saved yet.'));
+  }
+
+  /* A festival kept for a constellation's rising (world/sky_lore.py
+     risings): it is linked to the figure and moved to its first dawn of the
+     year at the culture's hearth, which the author may still change. */
+  function keepRising(feast, id, draft) {
+    delete feast.generated;
+    if (!id) { delete feast.constellation; return; }
+    feast.constellation = id;
+    feast.kind = 'rising';
+    const rising = (session.risings || []).find(row => row.id === id);
+    const length = Number(draft.layout?.month_days) || 0;
+    if (rising?.day_of_year == null || !length) return;
+    const months = Number(draft.layout?.months) || draft.months.length;
+    const doy = Math.floor(Number(rising.day_of_year));
+    const month = Math.min(months, Math.floor(doy / length));
+    feast.month = month;
+    feast.day = Math.max(1, doy - Math.ceil(month * length - 1e-9) + 1);
+  }
+
+  /* The figures a festival may keep the rising of, by the culture's names. */
+  async function loadRisings(culture) {
+    session.risings = [];
+    try {
+      const response = await session.fetch(url('observatory/constellations/lore', `?risings=1&culture=${encodeURIComponent(culture || '')}`));
+      const data = await response.json();
+      if (response.ok) session.risings = data.risings || [];
+    } catch (error) { session.risings = []; }
+  }
+
+  function constellationOptions(feast) {
+    const rows = session.risings || [];
+    if (!rows.length && !feast.constellation) return '';
+    const known = rows.some(row => row.id === feast.constellation);
+    return `<select data-festival="${feast.__index}" data-festival-field="constellation" aria-label="${escape(t('Constellation {name} keeps', {name: feast.name}))}">
+      <option value=""${feast.constellation ? '' : ' selected'}>${escape(t('No constellation'))}</option>
+      ${rows.map(row => `<option value="${escape(row.id)}"${row.id === feast.constellation ? ' selected' : ''}>${escape(row.day_of_year == null
+        ? row.name : t('{name}, rising about day {day}', {name: row.name, day: Math.floor(row.day_of_year) + 1}))}</option>`).join('')}
+      ${feast.constellation && !known ? `<option value="${escape(feast.constellation)}" selected>${escape(t('A constellation no longer in the sky'))}</option>` : ''}</select>`;
   }
 
   /* A festival's month: the days outside the months count as the month
@@ -151,6 +197,7 @@
       <select data-festival="${index}" data-festival-field="recurrence" aria-label="${escape(t('How often {name} is kept', {name: feast.name}))}">
         <option value="yearly"${feast.recurrence !== 'monthly' ? ' selected' : ''}>${escape(t('Every year'))}</option>
         <option value="monthly"${feast.recurrence === 'monthly' ? ' selected' : ''}>${escape(t('Every month'))}</option></select>
+      ${constellationOptions({...feast, __index: index})}
       <button type="button" class="btn btn-danger btn-sm" data-festival-remove="${index}" aria-label="${escape(t('Remove {name}', {name: feast.name}))}" data-i18n="Remove">${escape(t('Remove'))}</button>
       <input class="calendar-designer-festival-notes" maxlength="600" value="${escape(note || '')}" data-festival="${index}" data-festival-field="notes"
         aria-label="${escape(t('Notes on {name}', {name: feast.name}))}" placeholder="${escape(t('What is done on this day'))}">
@@ -307,6 +354,9 @@
     host.querySelector('#calendar-designer-choice').value = row.id;
     render();
     status('');
+    // The constellations' risings at this culture's hearth, for its festivals.
+    const culture = row.culture || row.id;
+    loadRisings(culture).then(() => { if (session?.chosen === row.id) render(); });
   }
 
   async function load(chosen) {

@@ -66,8 +66,14 @@ def get_star_chart(_world_id: str, world_dir: str, query: QueryParams,
         if kind == 'tonight':
             place = {key: float(query_value(query, key, '0') or 0) for key in ('lat', 'lon', 'day', 'hour')}
             place['name'] = (query_value(query, 'name', '') or '').strip()[:80]
+        # One constellation picked out, the figures named as one culture
+        # names them, and a handout's stories on its back (world/sky_lore.py).
+        chosen = (query_value(query, 'figure', '') or '').strip()[:24] or None
+        culture = (query_value(query, 'culture', '') or '').strip()[:12] or None
+        stories = (query_value(query, 'stories', '') or '') in ('1', 'true', 'yes')
         body = draw(world_dir, kind, fmt, style=query_value(query, 'style', 'print') or 'print',
-                    language=language(query_value(query, 'lang', 'en')), place=place)
+                    language=language(query_value(query, 'lang', 'en')), place=place,
+                    figure=chosen, culture=culture, stories=stories)
         if fmt not in FORMATS:
             raise ValueError('A star chart downloads as SVG, PNG or PDF')
         return BinaryResponse(body, FORMATS[fmt], cache_control='no-store')
@@ -111,6 +117,50 @@ def patch_constellations(_world_id: str, world_dir: str, body: Mapping[str, Any]
     from world.ui_text import error_body
     try:
         return JsonResponse(save(world_dir, body))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except ConstellationConflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_constellation_lore(_world_id: str, world_dir: str, query: QueryParams,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Every constellation with its lore and names among the peoples, and
+    what a lore may name (world/sky_lore.py); with ``risings``, each figure's
+    first dawn of the year at ``lat`` or the hearth of ``culture``, by that
+    culture's name for it, as the calendar designer offers it."""
+    from world.sky_lore import editor_lore, overview, risings
+    from world.sky_observatory import revision
+    from world.ui_text import error_body, sidecars
+    try:
+        if query_value(query, 'risings', ''):
+            # At the latitude asked for, else at the culture's hearth.
+            culture = (query_value(query, 'culture', '') or '').strip()[:12] or None
+            lat = query_value(query, 'lat', '')
+            if lat in (None, ''):
+                from world.calendar_designer import cultures
+                lat = next((row.get('lat') for row in cultures(world_dir) if row['id'] == culture), None)
+            return JsonResponse({'risings': risings(world_dir, float(lat or 0.0), culture),
+                                 'latitude': round(float(lat or 0.0), 3)})
+        sky = overview(world_dir)
+        return JsonResponse(sidecars({'revision': revision(world_dir), 'figures': sky['figures'],
+                                      'options': editor_lore(world_dir)}))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def patch_constellation_lore(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """Change some constellations' lore (``{figures: {id: {field: value}}}``),
+    as Describe everything saves it."""
+    from world.sky_constellations import ConstellationConflict, update_lore
+    from world.ui_text import error_body
+    try:
+        return JsonResponse(update_lore(world_dir, (body or {}).get('figures')))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except ConstellationConflict as exc:

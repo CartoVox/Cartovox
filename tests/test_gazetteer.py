@@ -314,6 +314,8 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     assert {row["id"] for row in index["kinds"]} == {
         "world", "extremes", "cities", "realms", "cultures", "religions", "tongues", "continents", "lands",
         "ranges", "deserts", "biomes", "rivers", "lakes", "waters", "powers",
+        # The night sky's constellations (world/sky_lore.py).
+        "sky",
     }
     assert by_id["cities:C1"]["subtitle"] == "Capital · Kingdom of the Vale · Temperate broadleaf forest"
     assert by_id["cities:C1"]["page"] == "codex/_generated/cities/Highport.md"
@@ -328,10 +330,12 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     assert "hyport" in by_id["cities:C1"]["search"]
     assert index["statuses"] == STATUS_LABELS
     # Each entry is labelled by its kind, except a faith question the author
-    # has not answered: the index and hover card name it as its page does.
+    # has not answered: the index and hover card name it as its page does;
+    # and the night sky's own page among the constellations.
     assert all(row["kind_label"] == KIND_LABELS[row["kind"]] for row in index["entries"]
-               if row["id"] != "religions:religion_1")
+               if row["id"] not in ("religions:religion_1", "sky:overview"))
     assert by_id["religions:religion_1"]["kind_label"] == "Faith question"
+    assert by_id["sky:overview"]["kind_label"] == "Night sky"
 
 
 def test_a_generated_faith_question_has_its_own_page(world: Path):

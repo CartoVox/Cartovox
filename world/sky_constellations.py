@@ -15,6 +15,11 @@ keeps what the author changed about that sky, beside the world in
   stars. A figure made from a generated one names it (``from``) so the
   generated figure gives way to it; a deleted generated figure is a figure
   entry saying so.
+* a figure's *lore* (:func:`clean_lore`): its story, the culture that tells
+  it, the names other cultures give the same stars, the season it rides
+  highest and the faiths and Chronicle events it belongs to. A generated
+  figure the author only wrote lore for is kept as an entry of its own, so
+  its lore follows it as its shape would (world/sky_lore.py reads it).
 
 Places are right ascension and declination in the catalogue's own frame
 (year 0 of the axis's wobble), so a rebuild that changes the orbit turns the
@@ -58,7 +63,15 @@ ANCHOR_TOLERANCE_DEG = 0.01
 ANCHOR_MAGNITUDE_TOLERANCE = 0.02
 #: Closer than this, degrees, an edited star still stands where it was made.
 SAME_PLACE_DEG = 1e-4
+#: A constellation's lore: how long its story may be, and how many faiths
+#: and Chronicle events it may belong to.
+STORY_LIMIT = 4000
+MAX_LORE_FAITHS = 12
+MAX_LORE_EVENTS = 24
+SEASONS = ("spring", "summer", "autumn", "winter")
 _ID = re.compile(r"[A-Za-z0-9_-]{1,24}\Z")
+_CULTURE = re.compile(r"C[0-9]{1,6}\Z")
+_LINK = re.compile(r"[A-Za-z0-9_.:~-]{1,100}\Z")
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 _LOCK = threading.Lock()
 
@@ -166,6 +179,81 @@ def _lines(raw: Any, count: Optional[int]) -> List[List[Any]]:
     return out
 
 
+def _text(value: Any, limit: int, what: str) -> str:
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or len(value.strip()) > limit:
+        raise ValueError(Text("{what} is at most {count} characters", what=Text(what), count=limit))
+    # Line breaks belong to a story; no other control characters do.
+    if any(ord(c) < 32 and c not in "\n\t" for c in value):
+        raise ValueError(Text("{what} is at most {count} characters", what=Text(what), count=limit))
+    return value.strip()
+
+
+def _links(value: Any, limit: int) -> List[str]:
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        # Describe everything sends a chosen list as one line.
+        value = [part for part in value.split(",") if part.strip()]
+    if not isinstance(value, (list, tuple)) or len(value) > limit:
+        raise ValueError(Text("Link at most {count} of them", count=limit))
+    out: List[str] = []
+    for item in value:
+        if not isinstance(item, str) or not _LINK.match(item.strip()):
+            raise ValueError(Text("Link at most {count} of them", count=limit))
+        if item.strip() not in out:
+            out.append(item.strip())
+    return out
+
+
+def clean_lore(raw: Any) -> Dict[str, Any]:
+    """A constellation's lore, checked; empty when it says nothing.
+
+    ``story`` is the author's prose; ``culture`` the people who tell it (a
+    culture id, ``C3``); ``names`` what each culture calls the figure, where
+    the author gave it a name of their own (the rest are made in that
+    culture's tongue, world/sky_lore.py); ``season`` the season it rides
+    highest when the author says so; ``faiths`` and ``events`` the faiths
+    (lore ids) and Chronicle events (event ids) it belongs to.
+    """
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ValueError(Text("A constellation's lore must be an object"))
+    out: Dict[str, Any] = {}
+    story = _text(raw.get("story"), STORY_LIMIT, "A story")
+    if story:
+        out["story"] = story
+    culture = raw.get("culture") or ""
+    if culture:
+        if not isinstance(culture, str) or not _CULTURE.match(culture):
+            raise ValueError(Text("Choose one of the world's cultures"))
+        out["culture"] = culture
+    names = raw.get("names") or {}
+    if not isinstance(names, Mapping):
+        raise ValueError(Text("Choose one of the world's cultures"))
+    kept = {}
+    for key, value in names.items():
+        if not isinstance(key, str) or not _CULTURE.match(key):
+            raise ValueError(Text("Choose one of the world's cultures"))
+        if value in (None, "") or (isinstance(value, str) and not value.strip()):
+            continue
+        kept[key] = _name(value)
+    if kept:
+        out["names"] = {key: kept[key] for key in sorted(kept, key=lambda k: int(k[1:]))}
+    season = raw.get("season") or ""
+    if season:
+        if season not in SEASONS:
+            raise ValueError(Text("A season is spring, summer, autumn or winter"))
+        out["season"] = season
+    for key, limit in (("faiths", MAX_LORE_FAITHS), ("events", MAX_LORE_EVENTS)):
+        rows = _links(raw.get(key), limit)
+        if rows:
+            out[key] = rows
+    return out
+
+
 def _figure(raw: Any, count: Optional[int]) -> Dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise ValueError(Text("A constellation needs a name and its lines"))
@@ -189,6 +277,9 @@ def _figure(raw: Any, count: Optional[int]) -> Dict[str, Any]:
     if colour:
         out["colour"] = colour
     out["lines"] = _lines(raw.get("lines", []), count)
+    lore = clean_lore(raw.get("lore"))
+    if lore:
+        out["lore"] = lore
     return out
 
 
@@ -309,7 +400,7 @@ def merge(generated: Mapping[str, Any], edits: Optional[Mapping[str, Any]]) -> D
     answer's stars are ``ids`` with ``vectors``, ``magnitudes`` and
     ``colours`` row for row; its figures are ``{id, name, edges}`` with
     ``from`` (the generated figure's index) on one the author has not made
-    from nothing, ``colour`` where set and ``edited``; ``kept`` lists the
+    from nothing, ``colour`` and ``lore`` where set and ``edited``; ``kept`` lists the
     author stars that stand for generated stars no longer there.
     """
     edits = edits or empty()
@@ -429,10 +520,12 @@ def merge(generated: Mapping[str, Any], edits: Optional[Mapping[str, Any]]) -> D
         elif not own.get("deleted"):
             figures.append({"id": own["id"], "from": index, "name": own["name"],
                             **({"colour": own["colour"]} if own.get("colour") else {}),
+                            **({"lore": own["lore"]} if own.get("lore") else {}),
                             "edges": lines(own["lines"]), "edited": True})
     for own in extra:
         figures.append({"id": own["id"], "name": own["name"],
                         **({"colour": own["colour"]} if own.get("colour") else {}),
+                        **({"lore": own["lore"]} if own.get("lore") else {}),
                         "edges": lines(own["lines"]), "edited": True})
 
     for ref in list(named):
@@ -448,7 +541,7 @@ def edits_from_sky(generated: Mapping[str, Any], sky: Any) -> Dict[str, Any]:
 
     ``sky`` is the editor's whole sky: ``stars`` (``{id, ra_deg, dec_deg,
     magnitude, colour?}``, a generated star by its number, an author star by
-    its own id) and ``figures`` (``{id, from?, name, colour?, edges}``).
+    its own id) and ``figures`` (``{id, from?, name, colour?, lore?, edges}``).
     """
     if not isinstance(sky, Mapping):
         raise ValueError(Text("The sky edits must be an object"))
@@ -503,9 +596,10 @@ def edits_from_sky(generated: Mapping[str, Any], sky: Any) -> Dict[str, Any]:
                     raise ValueError(Text("A line joins two stars"))
         name = _name(raw.get("name"))
         colour = _colour(raw.get("colour"))
+        lore = clean_lore(raw.get("lore"))
         source = raw.get("from")
         entry = {"id": figure_id, "name": name, **({"colour": colour} if colour else {}),
-                 "lines": lines}
+                 "lines": lines, **({"lore": lore} if lore else {})}
         if isinstance(source, int) and not isinstance(source, bool) and 0 <= source < len(gen_figures) \
                 and source not in seen_from:
             seen_from.add(source)
@@ -513,7 +607,8 @@ def edits_from_sky(generated: Mapping[str, Any], sky: Any) -> Dict[str, Any]:
             # The generated figure as the author sees it: without the
             # lines to stars they removed.
             shown = {frozenset(e) for e in base["edges"] if e[0] in present and e[1] in present}
-            if name == base["name"] and not colour and {frozenset(line) for line in lines} == shown:
+            if (name == base["name"] and not colour and not lore
+                    and {frozenset(line) for line in lines} == shown):
                 continue
             entry = {"from": {"index": source, "anchor": int(base["anchor"])}, **entry}
             anchored.add(int(base["anchor"]))
@@ -569,6 +664,8 @@ def _figure_rows(figures: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
             row["from"] = int(source)
         if figure.get("colour"):
             row["colour"] = figure["colour"]
+        if figure.get("lore"):
+            row["lore"] = dict(figure["lore"])
         out.append(row)
     return out
 
@@ -590,7 +687,19 @@ def editor(world_dir: str) -> Dict[str, Any]:
             "kept": merged["kept"],
             "generated": {"stars": sky_rows(plain), "figures": _figure_rows(generated["figures"])},
             "limits": {"magnitude": list(MAGNITUDE_RANGE), "added_stars": MAX_ADDED_STARS,
-                       "figures": MAX_FIGURES, "lines": MAX_LINES}}
+                       "figures": MAX_FIGURES, "lines": MAX_LINES, "story": STORY_LIMIT,
+                       "faiths": MAX_LORE_FAITHS, "events": MAX_LORE_EVENTS},
+            "lore": _lore_options(world_dir)}
+
+
+def _lore_options(world_dir: str) -> Dict[str, Any]:
+    """The cultures, faiths and events a figure's lore may name, and each
+    figure's made names (world/sky_lore.py); none when they cannot be read."""
+    from .sky_lore import SEASONS as LORE_SEASONS, editor_lore
+    try:
+        return editor_lore(world_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"cultures": [], "faiths": [], "events": [], "seasons": list(LORE_SEASONS), "figures": {}}
 
 
 def save(world_dir: str, body: Any) -> Dict[str, Any]:
@@ -603,4 +712,55 @@ def save(world_dir: str, body: Any) -> Dict[str, Any]:
         raise ConstellationConflict(Text("The sky changed in another window; open the editor again"))
     generated, _frame = _world_sky(world_dir)
     write(world_dir, edits_from_sky(generated, body.get("sky")))
+    # The vault's Sky pages and chart follow the saved sky.
+    from .sky_lore import write_vault_pages
+    write_vault_pages(world_dir)
     return editor(world_dir)
+
+
+#: The fields of a figure's lore Describe everything may change one by one.
+LORE_FIELDS = ("story", "culture", "season", "faiths", "events", "names")
+_LORE_LOCK = threading.Lock()
+
+
+def update_lore(world_dir: str, changes: Any) -> Dict[str, Any]:
+    """Change some figures' lore and nothing else: ``{figure id: {field:
+    value}}``, a field one of :data:`LORE_FIELDS` (``names`` a mapping of
+    culture to name, merged into the names already given). The sky is read
+    and saved as the editor would save it, so a figure the author only wrote
+    lore for keeps its generated shape."""
+    if not isinstance(changes, Mapping) or not changes:
+        raise ValueError(Text("Say which constellation's lore changes"))
+    with _LORE_LOCK:
+        generated, _frame = _world_sky(world_dir)
+        merged = merge(generated, read(world_dir))
+        sky = {"stars": sky_rows(merged), "figures": _figure_rows(merged["figures"])}
+        by_id = {str(row["id"]): row for row in sky["figures"]}
+        for figure_id, fields in changes.items():
+            row = by_id.get(str(figure_id))
+            if row is None:
+                raise ValueError(Text("There is no constellation {id} in this sky", id=str(figure_id)))
+            if not isinstance(fields, Mapping):
+                raise ValueError(Text("A constellation's lore must be an object"))
+            lore = dict(row.get("lore") or {})
+            for key, value in fields.items():
+                if key.startswith("names."):
+                    key, value = "names", {key[len("names."):]: value}
+                if key not in LORE_FIELDS:
+                    raise ValueError(Text("A constellation's lore must be an object"))
+                if key == "names":
+                    if not isinstance(value, Mapping):
+                        raise ValueError(Text("Choose one of the world's cultures"))
+                    lore["names"] = {**(lore.get("names") or {}), **value}
+                else:
+                    lore[key] = value
+            row["lore"] = clean_lore(lore)
+            if not row["lore"]:
+                row.pop("lore")
+        write(world_dir, edits_from_sky(generated, sky))
+    from .sky_lore import write_vault_pages
+    from .sky_observatory import revision
+    # The vault's Sky pages, so a [[link]] to a constellation finds its page.
+    write_vault_pages(world_dir)
+    return {"revision": revision(world_dir)}
+

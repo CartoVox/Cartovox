@@ -1051,7 +1051,7 @@ def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None):
     points = [dict(id=ids[i], azimuth=round(float(a), 6), altitude=round(float(b), 6),
                    magnitude=round(float(m), 2), **called(i))
               for i, (a, b, m) in enumerate(zip(az, alt, mags)) if b > 0]
-    constellations = [dict(name=figure['name'], edges=figure['edges'],
+    constellations = [dict(id=figure['id'], name=figure['name'], edges=figure['edges'],
                            **({'colour': figure['colour']} if figure.get('colour') else {}))
                       for figure in sky_now['figures']]
     catalogue = [dict(id=ids[i], ra_deg=round(math.degrees(math.atan2(s[1], s[0])) % 360, 6),

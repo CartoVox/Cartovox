@@ -212,6 +212,22 @@ since Delta V16.
   under it, the stars your constellations used stay where they were as your
   own. The night sky, Night sky here, the printed star charts and the sky
   catalogue export all show your edited sky.
+  Each constellation can also carry its lore: its story, the people who
+  tell it, the season it rides highest (worked out from the sky until you
+  choose one) and the faiths and Chronicle events it belongs to. Every
+  people has its own name for the same stars, made in its own tongue, and
+  you can give any of them a name of your own. Write it in the
+  constellation editor or in Describe everything. The Compendium has a
+  Night sky page with the star chart, the brightest stars and the stories,
+  and a page for each constellation showing it on the chart; search finds
+  constellations by any of their names, and [[links]] to them work in Write
+  and in lore. The Obsidian vault gets a page for each constellation and
+  the night sky with its chart. A place's almanac lists the constellations
+  up at midnight in each season, and a festival in a culture's calendar can
+  keep a constellation's rising, which moves it to the first dawn the
+  constellation is seen from that people's homeland. A printable star-chart
+  handout (PDF or PNG) shows your constellations named as one people names
+  them, with their stories on the back if you want them.
 
 ## Render Studio
 

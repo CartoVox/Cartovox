@@ -396,6 +396,12 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     for relative in write_kit(out_dir, fresh=True)["files"]:
         _note_written(os.path.join(generated_dir, *relative.split("/")))
 
+    # 13a'. The Sky folder (world/sky_lore.py): a page each constellation and
+    #       the night sky's with its chart, kept as pages this build wrote.
+    from .sky_lore import VAULT_DIR, write_vault_pages
+    for name in write_vault_pages(out_dir):
+        _note_written(os.path.join(generated_dir, VAULT_DIR, name))
+
     # 13b. What the last build wrote and this one did not.
     _take_away_unwritten(generated_dir)
 
@@ -479,6 +485,9 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     # The author's own regions, each a Lands page (world/own_regions.py).
     from .own_regions import write_vault_pages
     write_vault_pages(world_dir)
+    # The constellations and the night sky, with its chart (world/sky_lore.py).
+    from .sky_lore import write_vault_pages as write_sky_pages
+    write_sky_pages(world_dir)
     target = target or os.path.join(world_dir, VAULT_CACHE)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with replacing(target) as temporary:

@@ -206,6 +206,10 @@
 .sky-cons-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .sky-cons-lines { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .sky-cons-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+/* A figure's lore and the handout, in the editor's side panel. */
+.sky-cons-lore { display: grid; gap: var(--space-2); }
+.sky-cons-lore summary { cursor: pointer; font-weight: 600; }
+.sky-cons-lore textarea, .sky-cons-lore select { width: 100%; min-width: 0; }
 .sky-cons-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 #sky-cons-status { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
 .sky-side > #sky-edit-constellations { justify-self: start; }

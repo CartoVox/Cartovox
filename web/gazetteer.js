@@ -66,8 +66,19 @@
   const LORE_PICTURE_RE = /^codex\/Imported lore\/lore-[a-f0-9]{32}\/attachments\/[^/\\]+\.(?:png|jpe?g|gif|webp)$/i;
   /* A picture attached to a page written in CartoVox (world/lore_attachments.py). */
   const NOTE_PICTURE_RE = /^codex\/Lore attachments\/[A-Za-z0-9][A-Za-z0-9_.-]*\/[^/\\]+\.(?:png|jpe?g|gif|webp)$/i;
+  /* The night sky's chart, or one constellation picked out on its
+     hemisphere (world/star_chart.py), drawn as the night sky. */
+  const STAR_CHART_RE = /^star-chart:(north|south|both)(?::([A-Za-z0-9_-]{1,24}))?$/;
   function figureUrl(worldId, path) {
     const clean = String(path || '').trim();
+    const chart = STAR_CHART_RE.exec(clean);
+    if (worldId && chart) {
+      const query = new URLSearchParams({ kind: chart[1], format: 'svg', style: 'night' });
+      if (chart[2]) query.set('figure', chart[2]);
+      const lang = globalThis.__atlasInterfaceLanguage?.language?.();
+      if (lang) query.set('lang', lang);
+      return `/api/worlds/${encodeURIComponent(worldId)}/star-chart?${query}`;
+    }
     if (!worldId || clean.includes('..')
         || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean) || LORE_PICTURE_RE.test(clean) || NOTE_PICTURE_RE.test(clean))) return null;
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
@@ -390,7 +401,7 @@
     function figuresHtml(figures) {
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
-      return `<details class="ms-section" data-ms-section="figures" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${(row.kind === 'arms' && !row.insert_path) || row.kind === 'picture' ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
+      return `<details class="ms-section" data-ms-section="figures" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${(row.kind === 'arms' && !row.insert_path) || row.kind === 'picture' || row.kind === 'star chart' ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
     /* A tongue's pictures: its script, folded away until wanted, and the

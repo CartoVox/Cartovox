@@ -1331,7 +1331,9 @@
       if (!gazetteer) return [];
       if (!regionTargets.has(gazetteer)) {
         regionTargets.set(gazetteer, (gazetteer.entries || [])
-          .filter(entry => entry.kind === 'regionplaces' || entry.kind === 'regiondivisions')
+          // ... and the constellations, whose vault pages come only with a packed vault.
+          .filter(entry => entry.kind === 'regionplaces' || entry.kind === 'regiondivisions'
+            || (entry.kind === 'sky' && entry.id !== 'sky:overview'))
           .map(entry => ({ title: entry.name, path: '', kind: entry.kind, label: entry.kind_label || '',
             rank: entry.rank })));
       }

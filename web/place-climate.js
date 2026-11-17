@@ -149,7 +149,18 @@
         : t('High water every {hours} hours, {minutes} minutes later each day.',
           { hours: tides.high_water_every_hours, minutes: tides.later_each_day_minutes }))}</p>
         <p class="cell-grid-note">${escape(tides.note)}</p>` : ''}
+      ${skyHtml(said.sky)}
       <p class="cell-grid-note">${escape(said.note)}</p>`;
+  }
+
+  /* The constellations up at midnight here in each season (world/sky_lore.py
+     tonight); the ones riding highest that season are marked. */
+  function skyHtml(seasons) {
+    if (!(seasons || []).some(row => row.constellations?.length)) return '';
+    const rows = seasons.map(row => `<li><span>${escape(t('{season}, around day {day}', { season: String(row.label || '').replace(/^./, c => c.toLocaleUpperCase()), day: Math.floor(row.day) }))}</span>
+      ${row.constellations.length ? escape(row.constellations.map(item => (item.high ? t('{name} (high)', { name: item.name }) : item.name)).join(', '))
+        : escape(t('No constellation is up at midnight.'))}</li>`).join('');
+    return `<h3>${escape(t('Constellations up at midnight'))}</h3><ul class="place-climate-events">${rows}</ul>`;
   }
 
   async function show(view) {

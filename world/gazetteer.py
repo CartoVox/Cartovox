@@ -102,6 +102,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     # (world/city_world.py), under the settlement they stand in.
     ("cityplaces", "Quarter, landmark, gate or bridge", "places"),
     ("characters", "Character", "peoples"),
+    # The night sky's constellations, the author's where they drew them
+    # (world/sky_lore.py), and the sky's own page beside them.
+    ("sky", "Constellation", "world"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 #: A "powers" entry the author placed as an ordinary place (a story pin they
@@ -115,7 +118,7 @@ KIND_RANK = {
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
     "springs": 4, "vents": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
-    "cityplaces": 3,
+    "cityplaces": 3, "sky": 3,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -1051,7 +1054,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
                                "codex/_generated", "city_plans/city_plans.json",
                                "codex/characters", "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
-                               "walls.json", "own_regions.json",
+                               "walls.json", "own_regions.json", "sky_constellations.json",
+                               "sky_scenario.json", "world_brief.json", "historical_map.json",
                                *([_region_peoples_file(*home)] if home else [])))
     from .city_world import index_stamp as _city_stamp
     stamp = (stamp, _city_stamp(root))
@@ -1297,6 +1301,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     entries.extend(_region_entries(root))
     # What the author's cities name, under their settlements.
     entries.extend(_city_entries(world))
+    # The constellations and the night sky's own page.
+    entries.extend(_sky_entries(world))
 
     # Author-made characters: their pages in codex/characters.
     try:
@@ -6272,6 +6278,164 @@ def _city_feature_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+# ---------------------------------------------------------------------------
+# The night sky and its constellations (world/sky_lore.py)
+# ---------------------------------------------------------------------------
+
+#: The night sky's own page among the constellations.
+SKY_OVERVIEW = "overview"
+NIGHT_SKY_LABEL = "Night sky"
+
+
+def _culture_fid(culture_id: str) -> str:
+    """The lore's culture id for a summary's ``C3``."""
+    return f"culture_{str(culture_id)[1:]}"
+
+
+def _sky_entries(world: _World) -> List[Dict[str, Any]]:
+    from .sky_lore import SEASON_WORDS, constellations
+    try:
+        figures = constellations(world.dir)
+    except Exception:  # noqa: BLE001 - a sky that cannot be read must not hide the world
+        return []
+    if not figures:
+        return []
+    out = []
+    overview = _entry("sky", SKY_OVERVIEW, Text(NIGHT_SKY_LABEL),
+                      Text("{count} constellations, the brightest stars and their stories", count=len(figures)),
+                      aliases=["stars", "constellations", "star chart"])
+    overview["name"] = NIGHT_SKY_LABEL
+    overview["kind_label"] = NIGHT_SKY_LABEL
+    overview["i18n"] = {"subtitle": overview["subtitle"].message(), "name": Text(NIGHT_SKY_LABEL).message()}
+    overview["subtitle"] = str(overview["subtitle"])
+    out.append(overview)
+    for row in figures:
+        season = row.get("season")
+        subtitle = (Text("Constellation; rides highest in {season}", season=SEASON_WORDS[season]) if season
+                    else Text("Constellation"))
+        entry = _entry("sky", str(row["id"]), row["name"], str(subtitle),
+                       aliases=[item["name"] for item in row["names"]])
+        entry["i18n"] = {"subtitle": subtitle.message()}
+        out.append(entry)
+    return out
+
+
+def _sky_overview_dossier(world: _World) -> Dict[str, Any]:
+    from .sky_lore import SEASON_WORDS, excerpt, overview
+    sky = overview(world.dir)
+    dossier = _base("sky", SKY_OVERVIEW, Text(NIGHT_SKY_LABEL), Text("the constellations and the brightest stars"))
+    dossier["kind_label"] = _said(NIGHT_SKY_LABEL)
+    dossier["figures"].append({"kind": "star chart", "path": "star-chart:both",
+                               "label": Text("Star chart of {world}", world=world.world_name)})
+    facts = []
+    for row in sky["figures"]:
+        season = row.get("season")
+        value = (Text("rides highest in {season}; {count} stars", season=SEASON_WORDS[season], count=len(row["stars"]))
+                 if season else Text("{count} stars", count=len(row["stars"])))
+        facts.append(_fact(row["name"], value, AUTHORED if row["lore"].get("season") else DERIVED))
+        dossier["related"].append({"id": f"sky:{row['id']}", "name": row["name"], "kind": "sky",
+                                   "relation": Text("constellation")})
+    dossier["sections"].append(_section("constellations", Text("The constellations"), facts))
+    stars = [_fact(star["name"] or Text("Unnamed star"),
+                   (Text("magnitude {magnitude}, “{meaning}”", magnitude=_fmt(star["magnitude"], 1),
+                         meaning=star["meaning"]) if star["meaning"]
+                    else Text("magnitude {magnitude}", magnitude=_fmt(star["magnitude"], 1))), DERIVED)
+             for star in sky["stars"]]
+    dossier["sections"].append(_section("stars", Text("The brightest stars"), stars))
+    stories = [{"kind": "story", "title": row["name"], "text": excerpt(row["lore"]["story"]), "status": AUTHORED}
+               for row in sky["figures"] if row["lore"].get("story")]
+    dossier["sections"].append(_section("stories", Text("Stories in the stars"), items=stories, status=AUTHORED))
+    dossier["caveats"].append(Text("The constellations are the author's where they drew them, else the "
+                                   "observatory's; seasons are where the sun stands opposite a figure at "
+                                   "midnight, in the northern hemisphere's words."))
+    return _finish(world, dossier)
+
+
+def _sky_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """The night sky's page, or one constellation's: its stars, story, names
+    among the peoples, season and rising, and what it belongs to."""
+    if fid == SKY_OVERVIEW:
+        return _sky_overview_dossier(world)
+    from .sky_lore import SEASON_WORDS, find, risings
+    row = find(world.dir, fid)
+    if row is None:
+        raise KeyError(f"No constellation {fid!r} in this sky")
+    lore = row["lore"]
+    dossier = _base("sky", fid, row["name"], Text("Constellation"))
+    dossier["edit"] = {"bucket": "constellations", "id": str(row["id"])}
+    north = (row.get("dec_deg") or 0.0) >= 0.0
+    dossier["figures"].append({"kind": "star chart", "path": f"star-chart:{'north' if north else 'south'}:{row['id']}",
+                               "label": Text("{name} among the stars", name=row["name"])})
+    facts = [_fact(Text("Stars drawn"), _fmt(len(row["stars"])), AUTHORED if row.get("from") is None else DERIVED)]
+    star = row.get("brightest") or {}
+    if star:
+        facts.append(_fact(Text("Brightest star"),
+                           Text("{name}, magnitude {magnitude}", name=star.get("name") or Text("unnamed"),
+                                magnitude=_fmt(star["magnitude"], 1)), DERIVED))
+        facts.append(_fact(Text("Seen from"), (Text("everywhere north of {lat}° S", lat=_fmt(90 - row["dec_deg"], 0))
+                                               if north else
+                                               Text("everywhere south of {lat}° N", lat=_fmt(90 + row["dec_deg"], 0))),
+                           DERIVED))
+    if row.get("season"):
+        facts.append(_fact(Text("Rides highest"), Text("in {season}, at midnight", season=SEASON_WORDS[row["season"]]),
+                           AUTHORED if lore.get("season") else DERIVED))
+    teller = row.get("teller")
+    if teller:
+        from .calendar_designer import cultures
+        lat = next((culture.get("lat") for culture in cultures(world.dir) if culture["id"] == teller["id"]), None)
+        if lat is not None and star:
+            rising = next((item for item in risings(world.dir, float(lat)) if item["id"] == str(row["id"])), None)
+            if rising and rising["day_of_year"] is not None:
+                facts.append(_fact(Text("First seen at dawn"),
+                                   Text("about day {day} of the year, at the hearth of the {people}",
+                                        day=int(rising["day_of_year"]) + 1, people=teller["name"]), DERIVED))
+    dossier["sections"].append(_section("sky", Text("In the sky"), facts))
+    if lore.get("story"):
+        told = Text("Its story, as the {people} tell it", people=teller["name"]) if teller else Text("Its story")
+        dossier["sections"].append(_section("story", told, paragraphs=lore["story"].split("\n\n"),
+                                            status=AUTHORED))
+    names = [_fact(item["culture_name"], (Text("{name}, “{meaning}”", name=item["name"], meaning=item["meaning"])
+                                          if item["meaning"] else item["name"]),
+                   AUTHORED if item["authored"] else SUGGESTION)
+             for item in row["names"]]
+    dossier["sections"].append(_section("names", Text("Names among the peoples"), names))
+    for item in row["names"]:
+        dossier["related"].append({"id": f"cultures:{_culture_fid(item['culture'])}", "name": item["culture_name"],
+                                   "kind": "cultures", "relation": Text("calls it {name}", name=item["name"])})
+    faiths = {str(faith.get("id")): faith for faith in _faiths(world)}
+    for key in lore.get("faiths") or []:
+        if key in faiths:
+            dossier["related"].append({"id": f"religions:{key}", "name": str(faiths[key]["name"]),
+                                       "kind": "religions", "relation": Text("holy to")})
+    if lore.get("events"):
+        from .sky_lore import overview
+        events = {event["id"]: event for event in overview(world.dir)["events"]}
+        items = []
+        for key in lore["events"]:
+            event = events.get(key)
+            if event:
+                title = (Text("Year {year}: {event}", year=event["year"], event=event["title"])
+                         if event["year"] is not None else event["title"])
+                items.append({"kind": "event", "title": title, "text": event["era"] or None, "status": AUTHORED})
+        dossier["sections"].append(_section("events", Text("Its part in the Chronicle"), items=items, status=AUTHORED))
+    # The festivals the cultures' calendars keep at its rising
+    # (world/calendar_designer.py): only the author's saved calendars link one.
+    from .calendar_designer import CALENDAR_FILE
+    saved = world._json(CALENDAR_FILE, {}) or {}
+    feasts = [{"kind": "festival", "title": str(feast.get("name") or ""),
+               "text": str(calendar.get("name") or "") or None, "status": AUTHORED}
+              for calendar in saved.get("calendars") or [] if isinstance(calendar, Mapping)
+              for feast in calendar.get("festivals") or []
+              if isinstance(feast, Mapping) and feast.get("constellation") == str(row["id"])]
+    dossier["sections"].append(_section("festivals", Text("Festivals kept at its rising"), items=feasts,
+                                        status=AUTHORED))
+    dossier["related"].append({"id": f"sky:{SKY_OVERVIEW}", "name": _said(NIGHT_SKY_LABEL), "kind": "sky",
+                               "relation": Text("in")})
+    dossier["caveats"].append(Text("Seasons and risings come from where the sun stands on the saved orbit; "
+                                   "a rising is within a few days of what an observer would see."))
+    return _finish(world, dossier)
+
+
 def build_gazetteer_entry(world_dir: str, entry_id: str, *,
                           world: Optional["_World"] = None) -> Dict[str, Any]:
     """The dossier for one gazetteer id, or KeyError when nothing answers to it.
@@ -6334,6 +6498,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _region_division_dossier(world, fid)
     if kind == "cityplaces":
         return _city_feature_dossier(world, fid)
+    if kind == "sky":
+        return _sky_dossier(world, fid)
     raise KeyError(f"Unknown gazetteer kind {kind!r}")
 
 

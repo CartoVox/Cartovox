@@ -59,6 +59,7 @@ KIND_WEIGHT = {
     "lore": 1.8,
     "campaign": 1.6,
     "aquifer": 1.2,
+    "constellation": 1.4,
     "note": 1.0,
 }
 
@@ -340,6 +341,20 @@ def build_world_records(world_dir: str, world_id: str,
             "Water under dry country; supports settlement.",
             lat=centroid.get("latitude_deg"),
             lon=centroid.get("longitude_deg"), reference="aquifers")
+
+    # The constellations the author drew or wrote about, with their stories
+    # and the names they gave them among the peoples: only the saved edits
+    # (world/sky_constellations.py) are read, so a library search never
+    # draws a world's sky. Every figure is in the world's own gazetteer.
+    edits = _json(os.path.join(world_dir, "sky_constellations.json"), {}) or {}
+    for figure in _rows(edits.get("figures")):
+        if figure.get("deleted") or not figure.get("name"):
+            continue
+        lore = figure.get("lore") if isinstance(figure.get("lore"), Mapping) else {}
+        names = [str(name) for name in (lore.get("names") or {}).values() if name]
+        add("constellation", figure.get("name"),
+            " ".join(filter(None, ["Constellation.", ", ".join(names), _text(lore.get("story"), 400)])),
+            reference=f"sky:{figure.get('id')}")
 
     # Anything user extensions contributed when the world was built.
     for row in _rows((summary.get("extensions") or {}).get("dossier_lines")):

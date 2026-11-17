@@ -66,7 +66,10 @@ DEFAULT_MONTHS = 12
 #: What becomes of the days the months leave over.
 RULES = ("outside_days", "last_month")
 FESTIVAL_KINDS = ("solstice", "equinox", "full_moon", "new_year", "sowing", "harvest",
-                  "faith", "founding", "custom")
+                  "faith", "founding", "rising", "custom")
+#: A festival may keep a constellation's rising: the figure's id in the
+#: author's sky (world/sky_constellations.py).
+_CONSTELLATION_ID = re.compile(r"[A-Za-z0-9_-]{1,24}\Z")
 #: A festival on every full moon, or once a year.
 RECURRENCES = ("yearly", "monthly")
 
@@ -791,6 +794,9 @@ def _festival(value: Any, design: Mapping[str, Any], world_cal: Mapping[str, Any
            "notes": _text(value.get("notes"), 600)}
     if value.get("faith"):
         out["faith"] = _text(value.get("faith"), 120)
+    constellation = value.get("constellation")
+    if isinstance(constellation, str) and _CONSTELLATION_ID.match(constellation):
+        out["constellation"] = constellation
     if value.get("generated") is True:
         out["generated"] = True
     if value.get("player_visible") is False:

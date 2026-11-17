@@ -17,6 +17,9 @@ the world's own sky, as an almanac would:
   eclipse is kept where it reaches this place; each full moon is tested
   against the planet's shadow, and kept when the moon stands above this
   place's horizon.
+* **The constellations.** Which of the author's figures stand above this
+  place at midnight in the middle of each season, highest first
+  (world/sky_lore.py ``tonight``).
 * **Tides.** Spring tides follow new and full moon and neaps the quarters;
   the range is the typical coastal range the tide model saved (its spring
   range, the neap a ratio smaller), and the high water comes round every
@@ -338,6 +341,7 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
         "daylight": {"longest_hours": max(lengths), "shortest_hours": min(lengths)},
         "eclipses": _eclipses(world_dir, lat, lon),
         "tides": _tides(world_dir, cfg, lat, lon, moons) if moons else None,
+        "sky": _night_sky(world_dir, lat),
     }
     notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
                   "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
@@ -349,6 +353,16 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     out["note"] = Joined(notes, " ")
     out["i18n"] = messages(out, ("note",))
     return out
+
+
+def _night_sky(world_dir: str, lat: float) -> List[Dict[str, Any]]:
+    """The constellations up at midnight in each season here; none when the
+    world's sky cannot be read, or its star never moves."""
+    from .sky_lore import tonight
+    try:
+        return tonight(world_dir, lat)
+    except Exception:  # noqa: BLE001 - a sky that cannot be read leaves the rest of the almanac
+        return []
 
 
 def table_csv(book: Mapping[str, Any], language: str = "en") -> bytes:
@@ -371,6 +385,12 @@ def table_csv(book: Mapping[str, Any], language: str = "en") -> bytes:
         events += [(t["day"], say(t["label"], language), "") for t in book["tides"]["dates"]]
     for day, label, when in sorted(events, key=lambda row: row[0]):
         writer.writerow([day, label, when])
+    if book.get("sky"):
+        writer.writerow([])
+        writer.writerow(["season", "day", "constellations up at midnight"])
+        for season in book["sky"]:
+            writer.writerow([say(season["label"], language), season["day"],
+                             "; ".join(row["name"] for row in season["constellations"])])
     return buffer.getvalue().encode("utf-8")
 
 

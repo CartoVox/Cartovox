@@ -37,7 +37,7 @@
     cities: 'settlement', realms: 'realm', cultures: 'people', rivers: 'river',
     lakes: 'lake', ranges: 'range', peaks: 'peak', deserts: 'desert', waters: 'sea',
     continents: 'continent', oceans: 'ocean', powers: 'place of power', regions: 'region',
-    religions: 'faith',
+    religions: 'faith', sky: 'constellation',
   });
 
   /** What is being linked, when the caret sits inside an unfinished [[. */
@@ -111,9 +111,36 @@
     let active = 0;
     let cache = { world: null, rows: [] };
 
+    /* The constellations (world/sky_lore.py) are not in the world payload:
+       they are read once a world from its gazetteer, and offered from then on. */
+    let sky = { world: null, rows: [] };
+    function skyNames(world) {
+      const held = typeof state !== 'undefined' ? state : globalThis.state; // eslint-disable-line no-undef
+      const worldId = held?.activeWorldId;
+      if (options.names || !worldId || typeof globalThis.fetch !== 'function') return [];
+      if (sky.world === world) return sky.rows;
+      sky = { world, rows: [] };
+      const asked = sky;
+      globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer?kind=sky&limit=100`)
+        .then(response => (response.ok ? response.json() : null))
+        .then(body => {
+          if (sky !== asked || !Array.isArray(body?.entries)) return;
+          asked.rows = body.entries.filter(row => row.id !== 'sky:overview')
+            .map(row => ({ name: String(row.name || ''), kind: KIND_LABELS.sky }))
+            .filter(row => row.name);
+          cache = { world: null, rows: [] };
+        })
+        .catch(() => {});
+      return sky.rows;
+    }
+
     function namesNow() {
       const world = (typeof state !== 'undefined' ? state : globalThis.state)?.activeWorldData || null; // eslint-disable-line no-undef
-      if (options.names || cache.world !== world) cache = { world, rows: names() };
+      if (options.names || cache.world !== world) {
+        const known = names();
+        const seen = new Set(known.map(row => row.name.toLocaleLowerCase()));
+        cache = { world, rows: [...known, ...skyNames(world).filter(row => !seen.has(row.name.toLocaleLowerCase()))] };
+      }
       return cache.rows;
     }
 

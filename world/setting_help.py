@@ -320,6 +320,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "calendar_export": "climate_lab",
     # The sky tool's catalogue drawn as printable star charts.
     "star_chart": "climate_lab",
+    # The constellations as lore: seasons, risings, Sky pages and handouts.
+    "sky_lore": "climate_lab",
     # The planet beside Earth in Sky & planet; it saves nothing.
     "planet_comparison": "climate_lab",
     "moon_stability": "climate_lab",

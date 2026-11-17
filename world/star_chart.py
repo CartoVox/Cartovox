@@ -18,6 +18,13 @@ app; until now the catalogue left only as JSON. This module draws it:
 * **Tonight's sky** for a place, a day and an hour: the stars above the
   horizon as the observer sees them looking up, the zenith at the centre and
   north at the top, from the same reading the observatory's Night sky draws.
+* **A handout** for the table: both skies with the author's constellations,
+  named as one culture names them in its tongue (world/sky_lore.py), and
+  their stories on the back.
+
+A chart may name its figures as one culture does (``culture``), and may
+pick one figure out (``figure``): it is drawn bold and named, the rest
+faint, as the Compendium's page for a constellation shows it.
 
 Charts are SVG (text kept as text), PNG or PDF, in print ink on paper or as a
 night sky. Nothing is written.
@@ -31,7 +38,7 @@ import numpy as np
 
 from .ui_text import Figure, Text, say
 
-KINDS = ("north", "south", "both", "tonight")
+KINDS = ("north", "south", "both", "tonight", "handout")
 STYLES = ("print", "night")
 FORMATS = {"svg": "image/svg+xml", "png": "image/png", "pdf": "application/pdf"}
 #: How far past the celestial equator a hemisphere's chart reaches, degrees.
@@ -43,15 +50,22 @@ POLE_STAR_MAGNITUDE = 3.5
 FAINTEST = 6.0
 INKS = {
     "print": {"paper": "#ffffff", "star": "#111111", "line": "#6b6b6b", "text": "#1d1d1d",
-              "grid": "#c8c8c8", "ecliptic": "#b8562a", "moon": "#3f6fa8", "rim": "#111111"},
+              "grid": "#c8c8c8", "ecliptic": "#b8562a", "moon": "#3f6fa8", "rim": "#111111",
+              "chosen": "#a3322a"},
     "night": {"paper": "#0d1526", "star": "#f4f1e6", "line": "#7d93b5", "text": "#e6e9f2",
-              "grid": "#2c3a57", "ecliptic": "#e2a04a", "moon": "#9fc3ea", "rim": "#e6e9f2"},
+              "grid": "#2c3a57", "ecliptic": "#e2a04a", "moon": "#9fc3ea", "rim": "#e6e9f2",
+              "chosen": "#ffd37a"},
 }
+#: How long a story on a handout's back may run before it is cut, and how
+#: many lines of story one page of the back holds.
+HANDOUT_STORY_CHARACTERS = 900
+HANDOUT_LINES_PER_PAGE = 64
 
 
-def catalogue(world_dir: str) -> Dict[str, Any]:
+def catalogue(world_dir: str, culture: Optional[str] = None) -> Dict[str, Any]:
     """The world's stars and figures in its equatorial frame, and the paths
-    the sun and the dominant moon trace through them."""
+    the sun and the dominant moon trace through them. With ``culture`` the
+    figures are named as that culture names them."""
     from .sky_observatory import _saved_sky, _star_chart, axis_of, equatorial, named_setup, rz
     from .sky_constellations import read as read_edits
     from .orbit import effective_obliquity
@@ -70,6 +84,10 @@ def catalogue(world_dir: str) -> Dict[str, Any]:
         orbit = equatorial(np.stack([np.cos(turns), np.sin(turns), np.zeros_like(turns)], -1),
                            math.radians(float(cfg.moon_inclination_deg)))
         moon = equatorial(rz(orbit, math.radians(float(setup["primary_node_deg"]))), tilt)
+    if culture:
+        from .sky_lore import names_in
+        names = names_in(world_dir, culture)
+        figures = [{**row, "name": names.get(str(row.get("id")), row["name"])} for row in figures]
     return {"cfg": cfg, "setup": setup, "stars": stars, "figures": figures,
             "ecliptic": ecliptic, "moon_path": moon}
 
@@ -139,7 +157,7 @@ def _month_ticks(cfg) -> List[Dict[str, Any]]:
 
 
 def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, str], language: str,
-                months: List[Mapping[str, Any]]):
+                months: List[Mapping[str, Any]], chosen: Optional[str] = None):
     from .climograph import plain
     reach = 90.0 + CHART_REACH_DEG
     stars = data["stars"]
@@ -185,19 +203,23 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
     index = {s["id"]: i for i, s in enumerate(stars)}
     for figure in data["figures"]:
         anchor = None
-        line = _figure_ink(figure, ink)
+        picked = chosen is not None and str(figure.get("id")) == str(chosen)
+        faint = chosen is not None and not picked
+        line = ink["chosen"] if picked else _figure_ink(figure, ink)
         for a, b in figure["edges"]:
             ia, ib = index[a], index[b]
             if distance[ia] > reach or distance[ib] > reach:
                 continue
-            axes.plot([x[ia], x[ib]], [y[ia], y[ib]], color=line, linewidth=0.7, zorder=3)
+            axes.plot([x[ia], x[ib]], [y[ia], y[ib]], color=line, linewidth=1.8 if picked else 0.7,
+                      alpha=0.35 if faint else 1.0, zorder=3.5 if picked else 3)
             anchor = ia
         if anchor is None and figure["edges"]:
             first = index[figure["edges"][0][0]]
             anchor = first if distance[first] <= reach else None
-        if anchor is not None:
-            axes.text(x[anchor], y[anchor] - 4.0, plain(figure["name"]), ha="center", va="top", fontsize=6.5,
-                      color=ink["text"], style="italic", zorder=5)
+        if anchor is not None and not faint:
+            axes.text(x[anchor], y[anchor] - 4.0, plain(figure["name"]), ha="center", va="top",
+                      fontsize=8.5 if picked else 6.5, color=ink["chosen"] if picked else ink["text"],
+                      style="italic", weight="bold" if picked else "normal", zorder=5)
     colours = np.array([_star_ink(s, ink) for s in stars], dtype=object)
     axes.scatter(x[shown], y[shown], s=_size(mag[shown]), color=list(colours[shown]), linewidths=0, zorder=4)
     # The brightest stars by their own names, beside them (the figure's
@@ -268,9 +290,16 @@ def _tonight(axes, world_dir: str, ink: Mapping[str, str], language: str, *, day
 
 
 def draw(world_dir: str, kind: str = "north", fmt: str = "svg", *, style: str = "print",
-         language: str = "en", place: Optional[Mapping[str, Any]] = None, dpi: float = 200.0) -> bytes:
-    """A star chart as SVG, PNG or PDF."""
+         language: str = "en", place: Optional[Mapping[str, Any]] = None, dpi: float = 200.0,
+         figure: Optional[str] = None, culture: Optional[str] = None, stories: bool = False) -> bytes:
+    """A star chart as SVG, PNG or PDF. ``figure`` picks one constellation
+    out; ``culture`` names the figures as it does; a ``handout`` carries the
+    stories on its back when ``stories`` is asked for."""
     from .climograph import figure_bytes, new_figure, plain
+    if kind == "handout":
+        return _handout(world_dir, fmt, style=style, language=language, culture=culture, stories=stories,
+                        dpi=dpi)
+    chosen = figure
     if kind not in KINDS:
         raise ValueError("A star chart is of the northern or southern sky, both, or tonight's sky")
     if style not in STYLES:
@@ -295,16 +324,17 @@ def draw(world_dir: str, kind: str = "north", fmt: str = "svg", *, style: str = 
                                                hour=Figure(float(place.get('hour', 0)), ".1f"), world=world_name), language)),
                     ha="center", fontsize=8, color=ink["text"])
         return figure_bytes(figure, fmt, dpi)
-    data = catalogue(world_dir)
+    data = catalogue(world_dir, culture)
     months = _month_ticks(data["cfg"])
     both = kind == "both"
     figure = new_figure(11.0 if both else 6.0, 6.6)
     figure.set_facecolor(ink["paper"] if style == "night" else "#ffffff")
     if both:
-        _hemisphere(figure.add_axes((0.02, 0.08, 0.47, 0.82)), data, True, ink, language, months)
-        _hemisphere(figure.add_axes((0.51, 0.08, 0.47, 0.82)), data, False, ink, language, months)
+        _hemisphere(figure.add_axes((0.02, 0.08, 0.47, 0.82)), data, True, ink, language, months, chosen)
+        _hemisphere(figure.add_axes((0.51, 0.08, 0.47, 0.82)), data, False, ink, language, months, chosen)
     else:
-        _hemisphere(figure.add_axes((0.04, 0.08, 0.92, 0.82)), data, kind == "north", ink, language, months)
+        _hemisphere(figure.add_axes((0.04, 0.08, 0.92, 0.82)), data, kind == "north", ink, language, months,
+                    chosen)
     figure.text(0.5, 0.955, plain(say(Text("Star chart of {world}", world=world_name), language)),
                 ha="center", fontsize=12, weight="bold", color=ink["text"])
     figure.text(0.5, 0.045, say(Text("Right ascension in degrees round the rim; the numbered ticks are the "
@@ -313,6 +343,127 @@ def draw(world_dir: str, kind: str = "north", fmt: str = "svg", *, style: str = 
     figure.text(0.5, 0.02, say(Text("Solid line: the sun's path. Dashed line: the moon's."), language),
                 ha="center", fontsize=6.5, color=ink["text"])
     return figure_bytes(figure, fmt, dpi)
+
+
+def _story_pages(world_dir: str, culture: Optional[str], language: str) -> List[List[Dict[str, Any]]]:
+    """The handout's back: each told constellation's name as the culture
+    says it, what it means and its season, and its story, wrapped and laid
+    over as many pages as it takes."""
+    import textwrap
+    from .sky_lore import SEASON_WORDS, constellations, excerpt
+    lines: List[Dict[str, Any]] = []
+    for row in constellations(world_dir):
+        story = (row.get("lore") or {}).get("story")
+        if not story:
+            continue
+        said = next((item for item in row["names"] if item["culture"] == culture), None)
+        name = said["name"] if said else row["name"]
+        heading = [name]
+        if said and said.get("meaning"):
+            heading.append(f"“{said['meaning']}”")
+        if row.get("season"):
+            heading.append(say(Text("rides highest in {season}", season=SEASON_WORDS[row["season"]]), language))
+        block = [{"text": " · ".join(heading), "head": True}]
+        for paragraph in excerpt(story, HANDOUT_STORY_CHARACTERS).split("\n"):
+            block += [{"text": text, "head": False} for text in textwrap.wrap(paragraph, 96) or [""]]
+        block.append({"text": "", "head": False})
+        lines += block
+    pages, page = [], []
+    for line in lines:
+        if len(page) >= HANDOUT_LINES_PER_PAGE:
+            pages.append(page)
+            page = []
+        page.append(line)
+    if page:
+        pages.append(page)
+    return pages
+
+
+def _story_figure(page: List[Mapping[str, Any]], ink: Mapping[str, str], title: str):
+    from .climograph import new_figure, plain
+    sheet = new_figure(8.27, 11.69)
+    sheet.set_facecolor(ink["paper"])
+    sheet.text(0.5, 0.955, plain(title), ha="center", fontsize=13, weight="bold", color=ink["text"])
+    y = 0.915
+    for line in page:
+        sheet.text(0.08, y, plain(line["text"]), ha="left", va="top", fontsize=9.5 if line["head"] else 8.2,
+                   weight="bold" if line["head"] else "normal", color=ink["text"])
+        y -= 0.0135
+    return sheet
+
+
+def _handout(world_dir: str, fmt: str, *, style: str, language: str, culture: Optional[str],
+             stories: bool, dpi: float) -> bytes:
+    """Both skies with the figures named as ``culture`` names them, and, when
+    ``stories``, their stories on the back: further pages of a PDF, or below
+    the chart in a PNG or SVG."""
+    from .climograph import figure_bytes, new_figure, plain
+    if style not in STYLES:
+        raise ValueError("A star chart is drawn for print or as a night sky")
+    if fmt not in FORMATS:
+        raise ValueError("A star chart downloads as SVG, PNG or PDF")
+    ink = INKS[style]
+    world_name = _world_name(world_dir)
+    data = catalogue(world_dir, culture)
+    months = _month_ticks(data["cfg"])
+    people = None
+    if culture:
+        from .calendar_designer import cultures
+        people = next((row["name"] for row in cultures(world_dir) if row["id"] == culture), None)
+    title = plain(say(Text("The night sky of {world}", world=world_name), language))
+    subtitle = (say(Text("The constellations as the {people} name them", people=people), language) if people
+                else say(Text("The constellations of {world}", world=world_name), language))
+    pages = _story_pages(world_dir, culture, language) if stories else []
+    back_title = say(Text("Stories in the stars"), language)
+    if fmt == "pdf":
+        import io
+        import matplotlib
+        from matplotlib.backends.backend_pdf import PdfPages
+        front = _handout_front(data, months, ink, language, title, subtitle)
+        buffer = io.BytesIO()
+        with matplotlib.rc_context({"pdf.fonttype": 42}):
+            with PdfPages(buffer, metadata={"Creator": "CartoVox"}) as pdf:
+                pdf.savefig(front, facecolor=front.get_facecolor())
+                for page in pages:
+                    sheet = _story_figure(page, ink, back_title)
+                    pdf.savefig(sheet, facecolor=sheet.get_facecolor())
+        return buffer.getvalue()
+    if not pages:
+        return figure_bytes(_handout_front(data, months, ink, language, title, subtitle), fmt, dpi)
+    # One picture: the chart above, the stories beneath it, a page's lines a block.
+    lines = [line for page in pages for line in page]
+    story_height = 0.16 * len(lines) + 0.8
+    sheet = new_figure(11.0, 6.6 + story_height)
+    sheet.set_facecolor(ink["paper"] if style == "night" else "#ffffff")
+    total = 6.6 + story_height
+    top = story_height / total
+    _hemisphere(sheet.add_axes((0.02, top + 0.08 * 6.6 / total, 0.47, 0.82 * 6.6 / total)), data, True, ink,
+                language, months)
+    _hemisphere(sheet.add_axes((0.51, top + 0.08 * 6.6 / total, 0.47, 0.82 * 6.6 / total)), data, False, ink,
+                language, months)
+    sheet.text(0.5, 1 - 0.3 / total, title, ha="center", va="top", fontsize=12, weight="bold", color=ink["text"])
+    sheet.text(0.5, 1 - 0.62 / total, plain(subtitle), ha="center", va="top", fontsize=8.5, color=ink["text"])
+    y = top - 0.2 / total
+    sheet.text(0.06, y, plain(back_title), ha="left", va="top", fontsize=11, weight="bold", color=ink["text"])
+    y -= 0.4 / total
+    for line in lines:
+        sheet.text(0.06, y, plain(line["text"]), ha="left", va="top", fontsize=9 if line["head"] else 8,
+                   weight="bold" if line["head"] else "normal", color=ink["text"])
+        y -= 0.16 / total
+    return figure_bytes(sheet, fmt, dpi)
+
+
+def _handout_front(data, months, ink, language, title, subtitle):
+    from .climograph import new_figure, plain
+    sheet = new_figure(11.0, 6.6)
+    sheet.set_facecolor(ink["paper"])
+    _hemisphere(sheet.add_axes((0.02, 0.08, 0.47, 0.8)), data, True, ink, language, months)
+    _hemisphere(sheet.add_axes((0.51, 0.08, 0.47, 0.8)), data, False, ink, language, months)
+    sheet.text(0.5, 0.965, title, ha="center", va="top", fontsize=12, weight="bold", color=ink["text"])
+    sheet.text(0.5, 0.925, plain(subtitle), ha="center", va="top", fontsize=8.5, color=ink["text"])
+    sheet.text(0.5, 0.03, say(Text("The numbered ticks are the months, where the sun stands on their first day."),
+                              language), ha="center", fontsize=6.5, color=ink["text"])
+    return sheet
 
 
 def _world_name(world_dir: str) -> str:

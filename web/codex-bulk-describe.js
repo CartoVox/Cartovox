@@ -112,6 +112,17 @@
       trade: Object.freeze([
         { key: 'currency_system', label: 'Currency', lines: 2 },
       ]),
+      /* A constellation's lore (world/sky_constellations.py clean_lore),
+         kept with the author's sky rather than the lore overrides. Each
+         culture's name for it is a box of its own, added per figure
+         (skyRows). `choices` names the list a box picks from. */
+      constellations: Object.freeze([
+        { key: 'story', label: 'Its story', lines: 6, extra: true },
+        { key: 'culture', label: 'Who tells it', lines: 1, choices: 'cultures', extra: true },
+        { key: 'season', label: 'Rides highest in', lines: 1, choices: 'seasons', extra: true },
+        { key: 'faiths', label: 'Faiths it belongs to', lines: 1, choices: 'faiths', multiple: true, extra: true },
+        { key: 'events', label: 'Its part in the Chronicle', lines: 1, choices: 'events', multiple: true, extra: true },
+      ]),
       settlements: Object.freeze([
         { key: 'summary', label: 'In a phrase', lines: 2 },
         { key: 'known_for', label: 'Known for', lines: 3 },
@@ -131,7 +142,7 @@
        the first screen. */
     const KINDS = Object.freeze(['realms', 'cultures', 'religions',
                                  'places_of_power', 'eras', 'trade',
-                                 'settlements']);
+                                 'constellations', 'settlements']);
 
     /* The kinds the world writes prose for. A settlement's every field is
        blank by design rather than by omission, so counting those among the
@@ -143,8 +154,10 @@
     const KIND_LABELS = Object.freeze({
       realms: 'Realms', cultures: 'Cultures', religions: 'Faiths',
       places_of_power: 'Places of power', eras: 'Eras of history',
-      trade: 'Trade', settlements: 'Cities & towns',
+      trade: 'Trade', constellations: 'Constellations', settlements: 'Cities & towns',
     });
+    /* The seasons a constellation may ride highest in. */
+    const SEASON_LABELS = Object.freeze({ spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' });
 
     /* Capitals, then secondary centres, then towns, each in its own order --
        ids are `C1`, `s3`, `t42`, and plain string order would put `t10`
@@ -275,8 +288,9 @@
     /** The entries of one kind as the sheet lists them. Eras are the History
         page's, keyed by their name (the overrides match an era by it); trade
         is one entry, the world's economy. */
-    function rowsFor(lore, bucket, settlements = []) {
+    function rowsFor(lore, bucket, settlements = [], sky = []) {
       if (bucket === 'settlements') return settlements || [];
+      if (bucket === 'constellations') return sky || [];
       if (bucket === 'eras') {
         return (Array.isArray(lore?.timeline) ? lore.timeline : [])
           .filter(era => era && era.era)
@@ -293,12 +307,12 @@
         order, each carrying the fields it is allowed to offer. `only` keeps
         one entry, for an Edit button beside that entry in the Compendium. */
     function entities(lore, { kind = 'all', query = '', blanksOnly = false,
-                              settlements = [], only = '' } = {}) {
+                              settlements = [], sky = [], only = '' } = {}) {
       const needle = String(query || '').trim().toLowerCase();
       const out = [];
       for (const bucket of KINDS) {
         if (kind !== 'all' && kind !== bucket) continue;
-        const rows = rowsFor(lore, bucket, settlements);
+        const rows = rowsFor(lore, bucket, settlements, sky);
         for (const entry of rows) {
           const id = entityKey(entry);
           if (!id) continue;
@@ -307,13 +321,17 @@
           const subtitle = String(entry.subtitle || '');
           if (needle && !`${name} ${kindLabel(bucket)} ${id} ${subtitle} `
             .toLowerCase().includes(needle)) continue;
-          const fields = FIELDS[bucket]
+          // A constellation adds a box for each culture's name for it.
+          const fields = (entry.fieldsList || FIELDS[bucket])
             .map(field => ({
               ...field,
               id: fieldKey(bucket, id, field.key),
               value: boxValue(entry, field),
               status: statusAt(entry, field.key),
+              choices: field.choices ? (entry.choices?.[field.choices] || []) : null,
             }))
+            // A list with nothing to pick from (a world with no Chronicle) is left out.
+            .filter(field => !field.choices || field.choices.length)
             .filter(field => !blanksOnly || (!field.value && !field.extra));
           if (!fields.length) continue;
           out.push({ bucket, id, name, fields, subtitle,
@@ -327,10 +345,10 @@
     }
 
     /** How many describable entries each kind has. */
-    function tally(lore, settlements = []) {
+    function tally(lore, settlements = [], sky = []) {
       const counts = new Map();
       for (const bucket of KINDS) {
-        const rows = rowsFor(lore, bucket, settlements);
+        const rows = rowsFor(lore, bucket, settlements, sky);
         const n = rows.filter(entry => entityKey(entry)).length;
         if (n) counts.set(bucket, n);
       }
@@ -378,6 +396,8 @@
       for (const [key, value] of edits || []) {
         const parsed = parseKey(key);
         if (!parsed) continue;
+        // A constellation's lore is kept with the sky (skyPlan), not here.
+        if (parsed.bucket === 'constellations') continue;
         // An era's words live in `timeline.eras`, keyed by the era's name,
         // and trade's in the flat `trade` bucket: the two shapes the canon
         // engine reads that are not a list of entries by id.
@@ -412,6 +432,62 @@
         at[leaf] = String(value ?? '');
       }
       return patch;
+    }
+
+    /** Constellation edits as the sky's lore route takes them:
+        `{figures: {id: {field: value}}}`, a culture's name as `names.C3`. */
+    function skyPlan(edits) {
+      const figures = {};
+      for (const [key, value] of edits || []) {
+        const parsed = parseKey(key);
+        if (!parsed || parsed.bucket !== 'constellations') continue;
+        (figures[parsed.id] || (figures[parsed.id] = {}))[parsed.key] = String(value ?? '');
+      }
+      return Object.keys(figures).length ? { figures } : null;
+    }
+
+    /** A figure of the sky's lore read (GET observatory/constellations/lore)
+        as a card's entry: its lore in the boxes, a box for each culture's
+        name with the name the culture's tongue made for it shown faintly. */
+    function skyRows(body) {
+      const options = body?.options || {};
+      const cultures = Array.isArray(options.cultures) ? options.cultures : [];
+      const choices = {
+        cultures: [{ value: '', label: 'Nobody in particular', said: true },
+          ...cultures.map(row => ({ value: String(row.id), label: String(row.name) }))],
+        seasons: [{ value: '', label: 'As the sky has it', said: true },
+          ...(options.seasons || Object.keys(SEASON_LABELS))
+            .map(key => ({ value: key, label: SEASON_LABELS[key] || key, said: true }))],
+        faiths: (options.faiths || []).map(row => ({ value: String(row.id), label: String(row.name) })),
+        events: (options.events || []).map(row => ({ value: String(row.id), label: String(row.title) })),
+      };
+      return (body?.figures || []).map(figure => {
+        const lore = figure.lore || {};
+        const made = options.figures?.[String(figure.id)] || {};
+        const names = {};
+        const status = {};
+        const nameFields = cultures.map(culture => {
+          names[culture.id] = lore.names?.[culture.id] || '';
+          return { key: `names.${culture.id}`, label: 'Name among the {people}', labelValues: { people: culture.name },
+                   lines: 1, placeholder: made.names?.[culture.id] || '', extra: true, madeName: true };
+        });
+        for (const field of FIELDS.constellations) {
+          const value = lore[field.key];
+          status[field.key] = (Array.isArray(value) ? value.length : value) ? 'author' : 'unset';
+        }
+        return {
+          id: String(figure.id), name: String(figure.name || figure.id),
+          subtitle: figure.season ? say('Constellation; rides highest in {season}', { season: say(SEASON_LABELS[figure.season] || figure.season) })
+            : say('Constellation'),
+          story: lore.story || '', culture: lore.culture || '', season: lore.season || '',
+          faiths: (lore.faiths || []).join(','), events: (lore.events || []).join(','),
+          names: { ...names, field_status: Object.fromEntries(Object.entries(names)
+            .map(([key, value]) => [key, value ? 'author' : 'generated'])) },
+          field_status: status,
+          fieldsList: [...FIELDS.constellations, ...nameFields],
+          choices,
+        };
+      });
     }
 
     /** The patch folded into the overrides document already on the server,
@@ -473,6 +549,9 @@
       let initialized = false;
       let subtitles = new Map();
       let subtitlesWorld = null;
+      /* The constellations' lore, read with the sky (world/sky_lore.py). */
+      let sky = [];
+      let skyWorld = null;
 
       function listen(target, type, handler) {
         if (!target?.addEventListener) return;
@@ -500,7 +579,46 @@
 
       function cards() {
         return entities(lore(), { kind: filterKind, query, blanksOnly,
-                                  settlements: settlements(), only });
+                                  settlements: settlements(), sky, only });
+      }
+
+      /* The constellations and their lore, fetched once per world like the
+         subtitles: a sky that cannot be read leaves the rest of the sheet. */
+      async function loadSky({ force = false } = {}) {
+        const worldId = state.activeWorldId;
+        if (!worldId || (!force && skyWorld === worldId)) return;
+        skyWorld = worldId;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/observatory/constellations/lore`);
+          const body = await response.json();
+          if (!response.ok || state.activeWorldId !== worldId) return;
+          sky = skyRows(body);
+          if (showing()) Helpers.keepFocus(doc, render);
+        } catch (error) {
+          skyWorld = null;
+        }
+      }
+
+      /* Constellation edits go to the sky; the rest to the lore overrides. */
+      function splitSky(sent) {
+        const lore = new Map();
+        const stars = new Map();
+        for (const [key, value] of sent) (parseKey(key)?.bucket === 'constellations' ? stars : lore).set(key, value);
+        return [lore, skyPlan(stars)];
+      }
+
+      async function saveSky(worldId, changes, options = {}) {
+        if (!changes) return;
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/observatory/constellations/lore`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(changes), ...options });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error)
+            || body.error || say('The constellations’ lore was not saved'));
+        }
       }
 
       /* One line of measured context per settlement -- "Capital · Miyakoku ·
@@ -536,7 +654,19 @@
         const changed = isEdit(field.value, pending);
         const status = say(STATUS_LABELS[field.status] || field.status);
         const single = field.lines <= 1;
-        const control = single
+        const label = field.labelValues ? say(field.label, field.labelValues) : field.label;
+        const chosen = new Set(String(pending || '').split(',').filter(Boolean));
+        const control = field.choices
+          ? `<select data-describe-field="${escapeHtml(field.id)}"${field.multiple ? ' multiple size="4"' : ''}
+                     aria-label="${escapeHtml(say('{field} for {name}', { field: label, name: entry.name }))}">${
+              field.choices.map(option => `<option value="${escapeHtml(option.value)}"${
+                (field.multiple ? chosen.has(option.value) : String(pending || '') === option.value) ? ' selected' : ''}>${
+                escapeHtml(option.said ? say(option.label) : option.label)}</option>`).join('')}</select>`
+          : field.madeName
+            ? `<input type="text" value="${escapeHtml(pending)}" data-describe-field="${escapeHtml(field.id)}"
+                      placeholder="${escapeHtml(field.placeholder || '')}"
+                      aria-label="${escapeHtml(say('{field} for {name}', { field: label, name: entry.name }))}">`
+          : single
           ? `<input type="text" value="${escapeHtml(pending)}"
                     data-describe-field="${escapeHtml(field.id)}"${field.placeholder
                       ? ` placeholder="${escapeHtml(field.placeholder)}" data-i18n-attrs="placeholder"` : ''}
@@ -548,12 +678,12 @@
         return `<div class="bulk-describe-field${changed ? ' is-changed' : ''}${
           field.value ? '' : ' is-blank'}" data-describe-row="${escapeHtml(field.id)}">
           <label>
-            <span class="bulk-describe-label">${escapeHtml(field.label)}</span>
+            <span class="bulk-describe-label">${escapeHtml(label)}</span>
             <span class="bulk-describe-status" data-status="${escapeHtml(field.status)}"
               >${escapeHtml(status)}</span>
             ${control}
           </label>
-          ${field.rename ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
+          ${field.rename || field.choices || field.madeName ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
             aria-label="${escapeHtml(say('Insert a name into {field} for {name}', { field: field.label, name: entry.name }))}" data-i18n="Insert a name">Insert a name</button>`}
         </div>`;
       }
@@ -565,11 +695,11 @@
             <h2>${escapeHtml(entry.name)}</h2>
             <span class="bulk-describe-kind">${escapeHtml(
               entry.subtitle || kindLabel(entry.bucket))}</span>
-            <button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"
+            ${entry.bucket === 'constellations' ? '' : `<button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"
                     data-describe-history="${escapeHtml(entry.bucket + KEY_SEP + entry.id)}"
                     aria-expanded="${history.key === entry.bucket + KEY_SEP + entry.id}"
                     aria-label="${escapeHtml(say('Earlier versions of {name}', { name: entry.name }))}"
-                    data-i18n="Earlier versions">Earlier versions</button>
+                    data-i18n="Earlier versions">Earlier versions</button>`}
           </header>
           ${history.key === entry.bucket + KEY_SEP + entry.id ? historyHtml(entry) : ''}
           ${entry.question
@@ -694,9 +824,10 @@
         // Cheap after the first world: it returns at once once this world's
         // subtitles are in hand, and re-fetches when the author opens another.
         loadSubtitles();
+        loadSky();
         const world = lore();
         const places = settlements();
-        const byKind = tally(world, places);
+        const byKind = tally(world, places, sky);
         if (!byKind.size) {
           target.innerHTML = '<div class="empty-state"><p data-i18n="This world has no lore to describe.">This world has no lore to describe.</p></div>';
           return;
@@ -818,10 +949,10 @@
       function currentValue(id) {
         const parsed = parseKey(id);
         if (!parsed) return '';
-        const rows = rowsFor(lore(), parsed.bucket, settlements());
+        const rows = rowsFor(lore(), parsed.bucket, settlements(), sky);
         const entry = Array.isArray(rows)
           ? rows.find(row => entityKey(row) === parsed.id) : null;
-        const field = (FIELDS[parsed.bucket] || []).find(row => row.key === parsed.key);
+        const field = (entry?.fieldsList || FIELDS[parsed.bucket] || []).find(row => row.key === parsed.key);
         return entry ? boxValue(entry, field || { key: parsed.key }) : '';
       }
 
@@ -829,7 +960,10 @@
         const box = event.target?.closest?.('[data-describe-field]');
         if (box) {
           const id = box.dataset.describeField;
-          const value = String(box.value ?? '');
+          // A list a box picks several from saves them as one line.
+          const value = box.multiple
+            ? [...(box.selectedOptions || [])].map(option => option.value).filter(Boolean).join(',')
+            : String(box.value ?? '');
           flushOtherWorld();
           if (!edits.size) editsWorld = state.activeWorldId;
           if (isEdit(currentValue(id), value)) edits.set(id, value);
@@ -886,8 +1020,13 @@
         autosaveTimer = null;
         edits.clear();
         editsWorld = null;
-        Helpers.updateLoreOverrides({ fetch: request, label: saveLabel(sent) }, world,
-          held => merge(held, plan(sent))).catch(error => {
+        const [loreEdits, skyChanges] = splitSky(sent);
+        const saves = [saveSky(world, skyChanges)];
+        if (loreEdits.size) {
+          saves.push(Helpers.updateLoreOverrides({ fetch: request, label: saveLabel(loreEdits) }, world,
+            held => merge(held, plan(loreEdits))));
+        }
+        Promise.all(saves).catch(error => {
           announce('failed', say('Descriptions in the world you left were not saved'), error.message, '');
         });
       }
@@ -900,14 +1039,19 @@
         autosaveTimer = null;
         const sent = new Map(edits);
         const count = sent.size;
-        const changes = plan(sent);
-        const label = saveLabel(sent);
+        const [loreEdits, skyChanges] = splitSky(sent);
+        const changes = plan(loreEdits);
+        const label = saveLabel(loreEdits);
         busy = true;
         failure = '';
         syncBar();
         try {
-          await Helpers.updateLoreOverrides({ fetch: request, label }, worldId,
-            held => merge(held, changes));
+          await saveSky(worldId, skyChanges);
+          if (loreEdits.size) {
+            await Helpers.updateLoreOverrides({ fetch: request, label }, worldId,
+              held => merge(held, changes));
+          }
+          if (skyChanges) await loadSky({ force: true });
           for (const [key, value] of sent) {
             if (edits.get(key) === value) edits.delete(key);
           }
@@ -940,7 +1084,7 @@
       /* An entry's name for the Undo label, from the key it was typed under. */
       function entryName(parsed) {
         if (!parsed) return 'an entry';
-        const rows = rowsFor(lore(), parsed.bucket, parsed.bucket === 'settlements' ? settlements() : []);
+        const rows = rowsFor(lore(), parsed.bucket, parsed.bucket === 'settlements' ? settlements() : [], sky);
         const entry = rows.find(row => entityKey(row) === parsed.id);
         return String(entry?.name || parsed.id);
       }
@@ -1046,9 +1190,11 @@
         clearTimer(autosaveTimer);
         autosaveTimer = null;
         const sent = new Map(edits);
-        const body = JSON.stringify({ patch: plan(sent) });
+        const [loreEdits, skyChanges] = splitSky(sent);
+        const body = JSON.stringify({ patch: plan(loreEdits) });
         try {
-          const response = await request(
+          await saveSky(worldId, skyChanges, { keepalive: true });
+          const response = loreEdits.size ? await request(
             `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides/merge`, {
               method: 'PATCH',
               // A browser refuses a keepalive body over 64 KB; a larger one
@@ -1056,7 +1202,7 @@
               keepalive: body.length < KEEPALIVE_LIMIT,
               headers: { 'Content-Type': 'application/json' },
               body,
-            });
+            }) : { ok: true };
           if (!response.ok) return false;
         } catch (error) {
           return false;
@@ -1086,7 +1232,7 @@
       return controller;
     }
 
-    return { create, entities, rowsFor, tally, blanks, plan, merge, isEdit, valueAt,
+    return { create, entities, rowsFor, tally, blanks, plan, skyPlan, skyRows, merge, isEdit, valueAt,
              statusAt, entityKey, fieldKey, parseKey, kindLabel,
              settlementRows, settlementOrder, describedCount,
              CARD_LIMIT, AUTOSAVE_MS, FIELDS, KINDS, GENERATED_KINDS, KIND_LABELS,

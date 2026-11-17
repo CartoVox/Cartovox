@@ -431,9 +431,44 @@
             <button type="button" class="btn btn-ghost btn-sm" id="sky-cons-delete-figure">${escape(t('Delete constellation'))}</button>
           </div>
           <h4>${escape(t('Lines'))}</h4>
-          ${lines ? `<ul class="sky-cons-lines">${lines}</ul>` : `<p class="sky-hint">${escape(t('No lines yet: choose Draw lines, then click one star and another.'))}</p>`}`;
+          ${lines ? `<ul class="sky-cons-lines">${lines}</ul>` : `<p class="sky-hint">${escape(t('No lines yet: choose Draw lines, then click one star and another.'))}</p>`}
+          ${lorePanel(figure)}`;
       }
       holder.innerHTML = body;
+    }
+    /* A figure's lore (world/sky_constellations.py clean_lore): its story,
+       who tells it, the names the peoples give it (the name each culture's
+       tongue made shown faintly), its season and what it belongs to. */
+    const SEASON_WORDS = {spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter'};
+    function lorePanel(figure) {
+      const options = loaded?.lore || {};
+      const lore = figure.lore || {};
+      const made = options.figures?.[figure.id] || {};
+      const cultures = options.cultures || [];
+      const pick = (rows, chosen, label) => rows.map(row => `<option value="${escape(row.id)}" ${chosen.includes(row.id) ? 'selected' : ''}>${escape(label(row))}</option>`).join('');
+      const madeSeason = made.season ? t('As the sky has it ({season})', {season: t(SEASON_WORDS[made.season])}) : t('As the sky has it');
+      const names = cultures.map(culture => `<label><span>${escape(t('Name among the {people}', {people: culture.name}))}</span>
+          <input type="text" maxlength="80" data-sky-cons-culture-name="${escape(culture.id)}" value="${escape(lore.names?.[culture.id] || '')}" placeholder="${escape(made.names?.[culture.id] || '')}"></label>`).join('');
+      return `<details class="sky-cons-lore" ${lore.story || lore.culture ? 'open' : ''}><summary>${escape(t('Its lore'))}</summary>
+          <label class="sky-field"><span>${escape(t('Its story'))}</span><textarea id="sky-cons-story" rows="5" maxlength="${loaded?.limits?.story ?? 4000}">${escape(lore.story || '')}</textarea></label>
+          <div class="sky-fields">
+            <label><span>${escape(t('Who tells it'))}</span><select id="sky-cons-teller"><option value="">${escape(t('Nobody in particular'))}</option>${pick(cultures, [lore.culture || ''], row => row.name)}</select></label>
+            <label><span>${escape(t('Rides highest in'))}</span><select id="sky-cons-season"><option value="">${escape(madeSeason)}</option>${(options.seasons || Object.keys(SEASON_WORDS)).map(key => `<option value="${key}" ${lore.season === key ? 'selected' : ''}>${escape(t(SEASON_WORDS[key] || key))}</option>`).join('')}</select></label>
+          </div>
+          ${names ? `<h4>${escape(t('Names among the peoples'))}</h4><div class="sky-fields">${names}</div>` : ''}
+          ${options.faiths?.length ? `<label class="sky-field"><span>${escape(t('Faiths it belongs to'))}</span><select id="sky-cons-faiths" multiple size="4">${pick(options.faiths, lore.faiths || [], row => row.name)}</select></label>` : ''}
+          ${options.events?.length ? `<label class="sky-field"><span>${escape(t('Its part in the Chronicle'))}</span><select id="sky-cons-events" multiple size="4">${pick(options.events, lore.events || [], row => row.title)}</select></label>` : ''}
+        </details>`;
+    }
+    function setLore(figure, key, value) {
+      change(() => {
+        const lore = {...(figure.lore || {})};
+        const empty = Array.isArray(value) ? !value.length : !value;
+        if (empty) delete lore[key];
+        else lore[key] = value;
+        if (Object.keys(lore).length) figure.lore = lore;
+        else delete figure.lore;
+      });
     }
     function toolbar() {
       for (const button of host.querySelectorAll('[data-sky-cons-tool]')) {
@@ -654,6 +689,21 @@
         });
       } else if (target.id === 'sky-cons-colour' && figure) {
         change(() => { figure.colour = target.value; });
+      } else if (target.id === 'sky-cons-story' && figure) {
+        setLore(figure, 'story', target.value.trim());
+      } else if (target.id === 'sky-cons-teller' && figure) {
+        setLore(figure, 'culture', target.value);
+      } else if (target.id === 'sky-cons-season' && figure) {
+        setLore(figure, 'season', target.value);
+      } else if ((target.id === 'sky-cons-faiths' || target.id === 'sky-cons-events') && figure) {
+        setLore(figure, target.id === 'sky-cons-faiths' ? 'faiths' : 'events',
+          [...target.selectedOptions].map(option => option.value));
+      } else if (target.dataset.skyConsCultureName && figure) {
+        const names = {...(figure.lore?.names || {})};
+        const name = target.value.trim().slice(0, 80);
+        if (name) names[target.dataset.skyConsCultureName] = name;
+        else delete names[target.dataset.skyConsCultureName];
+        setLore(figure, 'names', Object.keys(names).length ? names : null);
       } else if (target.id === 'sky-cons-new-magnitude') {
         const value = Number(target.value);
         if (Number.isFinite(value)) newMagnitude = Math.max(loaded.limits.magnitude[0], Math.min(loaded.limits.magnitude[1], value));
@@ -710,6 +760,7 @@
         past = [];
         future = [];
         adopt(body);
+        handoutCultures();
         render();
         status('');
       } catch (error) {
@@ -734,6 +785,43 @@
       } catch (error) {
         status(error.message);
         toolbar();
+      }
+    }
+
+    /* --- The handout ---------------------------------------------------- */
+    function handoutCultures() {
+      const select = node('sky-cons-handout-culture');
+      if (!select) return;
+      const chosen = select.value;
+      select.innerHTML = `<option value="">${escape(t('The names on the sky'))}</option>${(loaded?.lore?.cultures || [])
+        .map(row => `<option value="${escape(row.id)}" ${row.id === chosen ? 'selected' : ''}>${escape(row.name)}</option>`).join('')}`;
+    }
+    /* Both skies with the saved constellations, named as one culture says
+       them, and their stories on the back (world/star_chart.py handout). */
+    async function handout(format) {
+      if (!worldId) return;
+      const lang = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+      const params = new URLSearchParams({kind: 'handout', format, lang, style: 'print',
+        stories: node('sky-cons-handout-stories')?.checked ? '1' : '0'});
+      const culture = node('sky-cons-handout-culture')?.value;
+      if (culture) params.set('culture', culture);
+      status(t('Drawing the star chart…'));
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/star-chart?${params}`);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw Error(say(body.i18n?.error, body.error) || t('The star chart could not be drawn'));
+        }
+        const blob = await response.blob();
+        const url = win.URL.createObjectURL(blob);
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = `star-chart-handout.${format}`;
+        link.click();
+        win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
+        status(t('Star chart downloaded.'));
+      } catch (error) {
+        status(error.message);
       }
     }
 
@@ -766,6 +854,16 @@
             <section id="sky-cons-figure-panel" class="sky-cons-section" aria-label="${escape(t('Constellations'))}"></section>
             <p id="sky-cons-kept" class="side-note" hidden></p>
             <button type="button" class="btn btn-ghost btn-sm" id="sky-cons-reset-all">${escape(t('Reset all to generated'))}</button>
+            <section class="sky-cons-section sky-cons-handout" aria-labelledby="sky-cons-handout-title">
+              <h4 id="sky-cons-handout-title">${escape(t('Star chart handout'))}</h4>
+              <label class="sky-field"><span>${escape(t('Names as they are said by'))}</span><select id="sky-cons-handout-culture"></select></label>
+              <label class="sky-cons-check"><input id="sky-cons-handout-stories" type="checkbox" checked><span>${escape(t('Stories on the back'))}</span></label>
+              <div class="sky-cons-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-sky-cons-handout="pdf">${escape(t('Handout (PDF)'))}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-sky-cons-handout="png">${escape(t('Handout (PNG)'))}</button>
+              </div>
+              <p class="sky-hint">${escape(t('The saved sky is drawn; save first to include your changes.'))}</p>
+            </section>
           </div>
         </div>
         <div class="sky-cons-foot">
@@ -797,6 +895,7 @@
         else if (button.id === 'sky-cons-save') save();
         else if (button.id === 'sky-cons-close') requestClose();
         else if (button.id === 'sky-cons-reset-all') resetAll();
+        else if (button.dataset.skyConsHandout) handout(button.dataset.skyConsHandout);
         else sideClick(event);
       });
       if (win.ResizeObserver) {

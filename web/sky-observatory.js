@@ -21,7 +21,8 @@
     drawn for print (world/star_chart.py). */
  const EXPORTS=[['catalogue','Sky catalogue (JSON)'],['north:png','Northern star chart (PNG)'],['north:svg','Northern star chart (SVG)'],
   ['south:png','Southern star chart (PNG)'],['south:svg','Southern star chart (SVG)'],['both:pdf','Planisphere for print, both skies (PDF)'],
-  ['tonight:png','Tonight’s sky here (PNG)'],['tonight:svg','Tonight’s sky here (SVG)']];
+  ['tonight:png','Tonight’s sky here (PNG)'],['tonight:svg','Tonight’s sky here (SVG)'],
+  ['handout:pdf','Star chart handout with stories (PDF)']];
  const LAYERS=[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones'],['craters','Impact history']];
  /* The key for each picture, in the colours world/sky_observatory.py paints
     with: a swatch, a line or the observer's ring. */
@@ -415,12 +416,14 @@
    const[kind,format]=what.split(':');
    const lang=globalThis.__atlasInterfaceLanguage?.language?.()||'en';
    const params=new URLSearchParams({kind,format,lang,style:kind==='tonight'?'night':'print'});
+   // A handout carries the constellations' stories on its back (world/star_chart.py).
+   if(kind==='handout')params.set('stories','1');
    if(kind==='tonight')for(const[key,el]of [['lat','sky-lat'],['lon','sky-lon'],['day','sky-day'],['hour','sky-hour']])params.set(key,String(Number(node(el)?.value)||0));
    status(t('Drawing the star chart…'));
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/star-chart?${params}`);
     if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||t('The star chart could not be drawn'));}
     const blob=await response.blob(),url=URL.createObjectURL(blob),a=doc.createElement('a');
-    a.href=url;a.download=`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':`${kind}ern-star-chart`}.${format}`;a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    a.href=url;a.download=`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':kind==='handout'?'star-chart-handout':`${kind}ern-star-chart`}.${format}`;a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);
     status(t('Star chart downloaded.'));
    }catch(error){status(error.message);}
   }
