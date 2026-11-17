@@ -90,6 +90,19 @@ def squeeze(v, cfg):
 #: belts: its equator 90 degrees from the pole.
 WARM_RING_DEG = 90.0
 CLIMATE_SCALE = 1.0
+#: A cold ring placed between the hub and the rim (``disc_cold_ring_deg``,
+#: degrees of arc from the hub): the coldest climate lies on it and the
+#: disc warms away from it on both sides, toward the hub and toward the rim,
+#: until the equator's warmth. 0 places none: the cold is where the warmest
+#: ring's fall puts it.
+COLD_RING_DEG = 0.0
+
+
+def cold_ring_deg(cfg) -> float:
+    """The arc from the hub of a disc's cold ring, 0 for none."""
+    if not is_disc(cfg):
+        return COLD_RING_DEG
+    return float(getattr(cfg, "disc_cold_ring_deg", COLD_RING_DEG))
 
 
 def rings_moved(cfg) -> bool:
@@ -99,7 +112,7 @@ def rings_moved(cfg) -> bool:
         return False
     ring = float(getattr(cfg, "disc_warm_ring_deg", WARM_RING_DEG))
     scale = float(getattr(cfg, "disc_climate_scale", CLIMATE_SCALE))
-    return ring != WARM_RING_DEG or scale != CLIMATE_SCALE
+    return ring != WARM_RING_DEG or scale != CLIMATE_SCALE or cold_ring_deg(cfg) > 0.0
 
 
 def climate_lat_deg(lat_deg, cfg):
@@ -113,12 +126,20 @@ def climate_lat_deg(lat_deg, cfg):
     other hemisphere: the sun circles over the warm ring, nearer the hub in
     the hub's summer, so past it the year is turned round. ``lat_deg`` is
     returned itself, untouched, unless the rings are moved, so every disc
-    whose rings are its globe's is built exactly as before."""
+    whose rings are its globe's is built exactly as before.
+
+    A disc with a cold ring (:func:`cold_ring_deg`) is the other way round:
+    polar on the ring, the scale times the arc away from it short of the
+    pole, on either side, and never warmer than the equator, so a warm hub
+    and a warm rim lie either side of a cold band."""
     if not rings_moved(cfg):
         return lat_deg
     ring = float(getattr(cfg, "disc_warm_ring_deg", WARM_RING_DEG))
     scale = float(getattr(cfg, "disc_climate_scale", CLIMATE_SCALE))
     arc = 90.0 - np.asarray(lat_deg, dtype=float)
+    cold = cold_ring_deg(cfg)
+    if cold > 0.0:
+        return np.clip(90.0 - scale * np.abs(arc - cold), 0.0, 90.0)
     return np.clip(scale * (ring - arc), -90.0, 90.0)
 
 

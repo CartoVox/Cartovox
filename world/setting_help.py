@@ -1334,6 +1334,12 @@ DEFINITIONS: Dict[str, str] = {
                           "from a disc's hub crosses: 1 is its globe's own "
                           "belts, more packs the warm and cold rings closer "
                           "(a narrower warm band), less spreads them out.",
+    "disc_cold_ring_deg": "How far from a disc's hub a cold ring lies, in "
+                          "degrees of arc of its hidden globe: the coldest "
+                          "climate falls on it and the disc warms away from "
+                          "it toward both the hub and the rim, as fast as "
+                          "the ring spacing says, never past the equator's "
+                          "warmth. 0 places no cold ring.",
     "exomoon_enabled": "Makes the world the moon of a giant planet. The host "
                        "then sets the day (one face always toward it), the "
                        "year and the tilt, eclipses the near side's noon and "
@@ -2601,6 +2607,7 @@ HINTS: Dict[str, str] = {
     "disc_rim_deg": "A wider disc spans more climates from hub to rim.",
     "disc_warm_ring_deg": "Lower brings the warmest ring in from the rim toward the hub.",
     "disc_climate_scale": "Higher makes the warm band narrower and the rings closer.",
+    "disc_cold_ring_deg": "Above 0 a cold band lies on this ring, warmer toward the hub and rim.",
     "exomoon_enabled": "The host sets day, year and tilt, and eclipses the near side.",
     "host_mass_jupiter": "The giant's mass; 13 Jupiters and more is a brown dwarf.",
     "host_radius_jupiter": "A bigger giant casts a wider shadow and longer eclipses.",
@@ -3320,6 +3327,7 @@ LABEL_OVERRIDES = {
     "disc_rim_deg": "Disc's climate span",
     "disc_warm_ring_deg": "Disc's warmest ring",
     "disc_climate_scale": "Disc's climate ring spacing",
+    "disc_cold_ring_deg": "Disc's cold ring",
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
@@ -3471,6 +3479,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "dry_line_scale": 39,
     "disc_warm_ring_deg": 41,
     "disc_climate_scale": 41,
+    "disc_cold_ring_deg": 47,
     "terrain_height_range": 42,
     "terrain_height_low_m": 42,
     "terrain_height_high_m": 42,

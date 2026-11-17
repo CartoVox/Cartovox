@@ -891,13 +891,29 @@
                         <option value="outer" data-i18n="Two-thirds of the way out">Two-thirds of the way out</option>
                         <option value="middle" data-i18n="Halfway out: cold hub and rim">Halfway out: cold hub and rim</option>
                         <option value="hub" data-i18n="At the hub: a warm hub">At the hub: a warm hub</option>
+                        <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
                       </select></label>
+                    <label class="region-select" id="disc-warm-km-field" hidden><span data-i18n="Warmest ring, km from the hub">Warmest ring, km from the hub</span>
+                      <input type="number" id="disc-warm-km" data-disc-setting="warm_km" min="0" max="5000" step="10" value="750" inputmode="decimal"></label>
+                    <label class="region-select" id="disc-cold-field"><span data-i18n="A cold ring">A cold ring</span>
+                      <select id="disc-cold" data-disc-setting="cold">
+                        <option value="none" data-i18n="None">None</option>
+                        <option value="inner" data-i18n="A third of the way out">A third of the way out</option>
+                        <option value="middle" data-i18n="Halfway out: warm hub and rim">Halfway out: warm hub and rim</option>
+                        <option value="outer" data-i18n="Two-thirds of the way out">Two-thirds of the way out</option>
+                        <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
+                      </select></label>
+                    <label class="region-select" id="disc-cold-km-field" hidden><span data-i18n="Cold ring, km from the hub">Cold ring, km from the hub</span>
+                      <input type="number" id="disc-cold-km" data-disc-setting="cold_km" min="0" max="5000" step="10" value="750" inputmode="decimal"></label>
                     <label class="region-select"><span data-i18n="The warm band">The warm band</span>
                       <select id="disc-band" data-disc-setting="band">
                         <option value="usual" data-i18n="Usual width">Usual width</option>
                         <option value="narrow" data-i18n="Narrow: close rings">Narrow: close rings</option>
                         <option value="wide" data-i18n="Wide: broad rings">Wide: broad rings</option>
+                        <option value="custom" data-i18n="A width of my own">A width of my own</option>
                       </select></label>
+                    <label class="region-select" id="disc-band-km-field" hidden><span data-i18n="Km from the ring to the other extreme">Km from the ring to the other extreme</span>
+                      <input type="number" id="disc-band-km" data-disc-setting="band_km" min="0" max="5000" step="10" value="1000" inputmode="decimal"></label>
                     <label class="region-select"><span data-i18n="The Edge">The Edge</span>
                       <select id="disc-edge" data-disc-setting="edge">
                         <option value="falls" data-i18n="The sea falls over it">The sea falls over it</option>
@@ -5298,13 +5314,29 @@
                         <option value="outer" data-i18n="Two-thirds of the way out">Two-thirds of the way out</option>
                         <option value="middle" data-i18n="Halfway out: cold hub and rim">Halfway out: cold hub and rim</option>
                         <option value="hub" data-i18n="At the hub: a warm hub">At the hub: a warm hub</option>
+                        <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
                       </select></label>
+                    <label class="climate-adjust-select" for="climate-adjust-disc-warm-km" id="climate-adjust-disc-warm-km-field" hidden><span data-i18n="Warmest ring, km from the hub">Warmest ring, km from the hub</span>
+                      <input type="number" id="climate-adjust-disc-warm-km" min="0" max="5000" step="10" inputmode="decimal"></label>
+                    <label class="climate-adjust-select" for="climate-adjust-disc-cold" id="climate-adjust-disc-cold-field"><span data-i18n="A cold ring">A cold ring</span>
+                      <select id="climate-adjust-disc-cold">
+                        <option value="none" data-i18n="None">None</option>
+                        <option value="inner" data-i18n="A third of the way out">A third of the way out</option>
+                        <option value="middle" data-i18n="Halfway out: warm hub and rim">Halfway out: warm hub and rim</option>
+                        <option value="outer" data-i18n="Two-thirds of the way out">Two-thirds of the way out</option>
+                        <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
+                      </select></label>
+                    <label class="climate-adjust-select" for="climate-adjust-disc-cold-km" id="climate-adjust-disc-cold-km-field" hidden><span data-i18n="Cold ring, km from the hub">Cold ring, km from the hub</span>
+                      <input type="number" id="climate-adjust-disc-cold-km" min="0" max="5000" step="10" inputmode="decimal"></label>
                     <label class="climate-adjust-select" for="climate-adjust-disc-band"><span data-i18n="The warm band">The warm band</span>
                       <select id="climate-adjust-disc-band">
                         <option value="usual" data-i18n="Usual width">Usual width</option>
                         <option value="narrow" data-i18n="Narrow: close rings">Narrow: close rings</option>
                         <option value="wide" data-i18n="Wide: broad rings">Wide: broad rings</option>
+                        <option value="custom" data-i18n="A width of my own">A width of my own</option>
                       </select></label>
+                    <label class="climate-adjust-select" for="climate-adjust-disc-band-km" id="climate-adjust-disc-band-km-field" hidden><span data-i18n="Km from the ring to the other extreme">Km from the ring to the other extreme</span>
+                      <input type="number" id="climate-adjust-disc-band-km" min="0" max="5000" step="10" inputmode="decimal"></label>
                     <p id="climate-adjust-disc-note" class="side-note" data-keep-note></p>
                   </fieldset>
                   <div class="btn-row">

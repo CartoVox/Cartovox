@@ -226,14 +226,27 @@
         size: picked('disc-size') || '3000km', sun: picked('disc-sun') || 'rim',
         span: el('disc-span')?.value || 'wide', edge: el('disc-edge')?.value || 'falls',
         warm: el('disc-warm')?.value || 'rim', band: el('disc-band')?.value || 'usual',
+        cold: el('disc-cold')?.value || 'none',
+        // A ring placed or a band sized at a distance of the author's own.
+        ...Object.fromEntries(['warm', 'band', 'cold']
+          .filter(name => el(`disc-${name}`)?.value === 'custom')
+          .map(name => [`${name}_km`, Number(el(`disc-${name}-km`)?.value) || 0])),
       };
     }
 
     /* A sun standing over the hub always warms the hub: where the warmest
-       ring falls is a choice only under a sun circling over the rim. */
+       ring or a cold ring falls is a choice only under a sun circling over
+       the rim, and a cold ring takes the warmest ring's place. A distance
+       of the author's own shows only when its menu asks for one. */
     function syncDiscSun() {
-      const field = el('disc-warm-field');
-      if (field) field.hidden = discBody().sun === 'hub';
+      const body = discBody();
+      const hubSun = body.sun === 'hub';
+      const hide = (id, hidden) => { if (el(id)) el(id).hidden = hidden; };
+      hide('disc-cold-field', hubSun);
+      hide('disc-warm-field', hubSun || body.cold !== 'none');
+      hide('disc-warm-km-field', hubSun || body.cold !== 'none' || body.warm !== 'custom');
+      hide('disc-cold-km-field', hubSun || body.cold !== 'custom');
+      hide('disc-band-km-field', body.band !== 'custom');
     }
 
     /* The disc's diameter, as the sheet says it. */
@@ -414,6 +427,10 @@
         set(el('disc-edge'), kept.disc.edge);
         set(el('disc-warm'), kept.disc.warm);
         set(el('disc-band'), kept.disc.band);
+        set(el('disc-cold'), kept.disc.cold);
+        for (const name of ['warm', 'band', 'cold']) {
+          if (el(`disc-${name}-km`) && kept.disc[`${name}_km`]) el(`disc-${name}-km`).value = kept.disc[`${name}_km`];
+        }
       }
       syncDiscSun();
       set(el('region-latitude'), kept.latitude_band);
@@ -548,6 +565,7 @@
       if (settings.span && el('disc-span')) el('disc-span').value = settings.span;
       if (settings.edge && el('disc-edge')) el('disc-edge').value = settings.edge;
       if (settings.warm && el('disc-warm')) el('disc-warm').value = settings.warm;
+      if (settings.cold && el('disc-cold')) el('disc-cold').value = settings.cold;
       syncDiscSun();
       if (Object.keys(settings).length) {
         remember();
@@ -576,8 +594,9 @@
       // its warm ring falls.
       const climate = el('disc-climate-note');
       if (climate) {
-        climate.textContent = [plan?.climate_says, plan?.climate_band_says]
-          .filter(Boolean).map(said => t(said)).join(' ');
+        climate.textContent = (Array.isArray(plan?.climate_words) ? plan.climate_words
+          : [plan?.climate_says, plan?.climate_band_says].filter(Boolean).map(key => ({ key, values: {} })))
+          .map(said => t(said.key, said.values || {})).join(' ');
       }
       const reading = el('region-reading');
       if (reading && shape() === 'disc') {
@@ -1026,6 +1045,7 @@
           rolled = rolled.filter(name => name !== event.target.dataset.regionChoice);
           status('region-surprise-note', '');
         }
+        if (['disc-warm', 'disc-band', 'disc-cold'].includes(event.target.id)) syncDiscSun();
         if (event.target.name === 'disc-sun') syncDiscSun();
         else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
           || event.target.dataset?.regionChoice || event.target.dataset?.discSetting) schedulePlan();

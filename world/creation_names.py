@@ -13,7 +13,8 @@ from .manifest import load_manifest, update_manifest
 #: they hold their defaults so a world that leaves them alone is named as it
 #: was before them: where a disc's warm and cold rings fall
 #: (world/disc_shape.py climate_lat_deg).
-LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0}
+LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
+                  "disc_cold_ring_deg": 0.0}
 
 
 def recipe_key(config, *, brief=None, nation_brief=None, tectonic_intent=None,

@@ -198,27 +198,61 @@
         'aria-live': 'polite' });
       measure.nodes.area = make('button', 'map-grid-mode', { type: 'button', text: t('Area'),
         'aria-pressed': 'false', title: t('Close the path to its first point and measure the area inside it') });
+      // On a disc the ground under the line and what a tower sees are read
+      // on the disc's own map (measure-tools.js; world/terrain_profile.py,
+      // world/viewshed.py), flat, in km from the hub.
+      measure.nodes.profile = make('button', 'map-grid-mode', { type: 'button', text: t('Profile'),
+        title: t('The height, rock and water under the line') });
+      measure.nodes.sight = make('button', 'map-grid-mode', { type: 'button', text: t('Viewshed'),
+        title: t('What a tower on the first point sees across the disc') });
+      measure.nodes.note = make('span', 'continent-measure-note', { id: 'continent-measure-note', role: 'status',
+        'aria-live': 'polite' });
       measure.nodes.undo = make('button', 'map-grid-mode', { type: 'button', text: t('Undo') });
       measure.nodes.clear = make('button', 'map-grid-mode', { type: 'button', text: t('Clear') });
       measure.nodes.done = make('button', 'map-grid-off', { type: 'button', text: t('Done') });
-      card.append(measure.nodes.title, measure.nodes.total, measure.nodes.area, measure.nodes.undo,
-        measure.nodes.clear, measure.nodes.done);
+      card.append(measure.nodes.title, measure.nodes.total, measure.nodes.area, measure.nodes.profile,
+        measure.nodes.sight, measure.nodes.undo, measure.nodes.clear, measure.nodes.done, measure.nodes.note);
+      measure.nodes.profile.addEventListener('click', () => instruments()?.run('profile', item()));
+      measure.nodes.sight.addEventListener('click', () => instruments()?.run('sight', item()));
       measure.nodes.area.addEventListener('click', () => {
         measure.area = !measure.area;
         sync();
       });
       measure.nodes.undo.addEventListener('click', () => {
         measure.points.pop();
+        measure.tools?.hideReadings();
         sync();
       });
       measure.nodes.clear.addEventListener('click', () => {
         measure.points = [];
+        measure.tools?.hideReadings();
         sync();
       });
       measure.nodes.done.addEventListener('click', () => setOn(false));
       stage.appendChild(card);
       measure.card = card;
       return card;
+    }
+
+    /* Measure's instruments (measure-tools.js) for this map: the line as
+       a measurement of its own, its readings said on the card. */
+    function instruments() {
+      if (!measure.tools && win.AtlasMeasureTools) {
+        measure.tools = win.AtlasMeasureTools.create({
+          document: doc, fetch: (...args) => win.fetch(...args),
+          worldId: () => viewer.current()?.worldId || null,
+          redraw: () => viewer.redraw(),
+          status: text => { if (measure.nodes.note) measure.nodes.note.textContent = text; },
+          formatDistance: distanceText, formatArea: areaText,
+          formatHeight: metres => win.AtlasUnits?.format?.('length-m', metres, { digits: 0 })
+            || `${localeNumber(Math.round(metres))} m`,
+        });
+      }
+      return measure.tools;
+    }
+
+    function item() {
+      return { id: 'disc-measure', name: '', points: route().map(point => ({ lat: point.lat, lon: point.lon })) };
     }
 
     /* The card stands above the map's dock and key, which hold the foot
@@ -244,6 +278,12 @@
           ? t('{area} inside {distance} round', { area: areaText(km2), distance: distanceText(km) })
           : t('{distance} over {count} points', { distance: distanceText(km), count: measure.points.length });
       measure.nodes.area.setAttribute('aria-pressed', String(measure.area));
+      const disc = onDisc() && Boolean(win.AtlasMeasureTools);
+      measure.nodes.profile.hidden = !disc;
+      measure.nodes.sight.hidden = !disc;
+      measure.nodes.note.hidden = !disc;
+      measure.nodes.profile.disabled = measure.points.length < 2;
+      measure.nodes.sight.disabled = !measure.points.length;
       measure.nodes.undo.disabled = !measure.points.length;
       measure.nodes.clear.disabled = !measure.points.length;
       const stage = viewer.stage();
@@ -263,7 +303,10 @@
     function setOn(on) {
       build();
       measure.on = Boolean(on) && Boolean(viewer.current());
-      if (!measure.on) measure.points = [];
+      if (!measure.on) {
+        measure.points = [];
+        measure.tools?.clear();
+      }
       sync();
     }
 
@@ -278,9 +321,27 @@
       return true;
     }
 
+    /* What a tower sees, drawn on the map under the line. */
+    function paintSight(ctx, project) {
+      const sight = measure.tools?.sightReading?.();
+      if (!sight?.wedges?.length) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(102, 214, 160, 0.32)';
+      ctx.beginPath();
+      for (const wedge of sight.wedges) {
+        const corners = wedge.map(([lat, lon]) => project(lon, lat));
+        if (corners.some(at => !at)) continue;
+        corners.forEach((at, i) => (i ? ctx.lineTo(at[0], at[1]) : ctx.moveTo(at[0], at[1])));
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+
     function paintOver(ctx) {
       if (!measure.on || !measure.points.length) return;
       const { project } = viewer.view();
+      paintSight(ctx, project);
       ctx.save();
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
@@ -329,6 +390,7 @@
       reset: () => {
         measure.on = false;
         measure.points = [];
+        measure.tools?.clear();
         if (measure.card) measure.card.hidden = true;
         viewer.stage()?.removeAttribute('data-measure');
         viewer.stage()?.removeAttribute('data-measure-km');

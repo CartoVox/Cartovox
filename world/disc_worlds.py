@@ -92,8 +92,24 @@ BAND_SAYS = {
     ("hub", "narrow"): "The warmth falls away quickly out from the hub.",
     ("hub", "wide"): "The warmth reaches far out toward the rim.",
 }
+#: A cold ring placed between the hub and the rim, as a share of the rim's
+#: arc out from the hub (world/disc_shape.py ``cold_ring_deg``): the disc is
+#: coldest on it and warms toward both the hub and the rim. ``none`` places
+#: none. Under a sun circling over the rim only.
+COLD_RINGS: Dict[str, Optional[float]] = {"none": None, "inner": 1.0 / 3.0,
+                                          "middle": 0.5, "outer": 2.0 / 3.0}
+#: ``custom`` places the warmest ring or the cold ring at a distance of the
+#: author's own (``warm_km``, ``cold_km``), and sets the warm band's width
+#: (``band_km``: how far the climate takes to go from the ring's to the
+#: other extreme).
+CUSTOM = "custom"
+COLD_SAYS = {
+    "inner": "A warm hub, a cold ring a third of the way out, and a warmer rim past it.",
+    "middle": "A warm hub and a warm rim, with a cold ring halfway between them.",
+    "outer": "A warm hub, a cold ring two-thirds of the way out, and a warmer rim past it.",
+}
 DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls",
-            "warm": "rim", "band": "usual"}
+            "warm": "rim", "band": "usual", "cold": "none"}
 
 #: A disc of this diameter or more is built on a Quick globe, a smaller one
 #: on a Sketch (region worlds' rule: world/region_worlds.py QUICK_FROM_KM).
@@ -165,12 +181,11 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
     sun = _choice(raw, "sun", SUNS)
     span = _choice(raw, "span", SPANS)
     edge = _choice(raw, "edge", EDGES)
-    # A sun standing over the hub always warms the hub.
-    warm = DEFAULTS["warm"] if sun == "hub" else _choice(raw, "warm", WARM_RINGS)
-    band = _choice(raw, "band", BANDS)
     rim_deg = SPANS[span]
-    ring, scale = climate_rings(sun, warm, band, rim_deg)
     rim_km = diameter / 2.0
+    placed = clean_rings(raw, sun, rim_km)
+    ring, scale, cold_deg = placed_rings(dict(placed, sun=sun, rim_deg=rim_deg,
+                                              rim_km=rim_km))
     radius = globe_radius_km(rim_km, rim_deg)
     if radius < GLOBE_RADIUS_KM[0]:
         smallest = 2.0 * GLOBE_RADIUS_KM[0] * 2.0 * math.sin(math.radians(rim_deg) / 2.0)
@@ -182,10 +197,94 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
         raise DiscWorldError(f"A disc is at most {MAX_SIDE_KM / FRAME_PAST_RIM:,.0f} km across")
     return {"diameter_km": round(diameter, 3), "rim_km": round(rim_km, 3),
             "sun": sun, "span": span, "rim_deg": rim_deg, "edge": edge,
-            "warm": warm, "band": band,
+            **placed,
             "warm_ring_deg": round(ring, 4), "climate_scale": round(scale, 4),
+            **({"cold_ring_deg": round(cold_deg, 4)} if cold_deg > 0.0 else {}),
             "globe_radius_km": round(radius, 3),
             "preset": row["id"] if row else None}
+
+
+def _km(raw: Mapping[str, Any], name: str, rim_km: float, low: float = 0.0) -> float:
+    """A distance of the author's own on the disc, km, held to the disc."""
+    try:
+        value = float(raw.get(name))
+    except (TypeError, ValueError):
+        raise DiscWorldError(f"Give the disc's {name} as a number of km") from None
+    if not math.isfinite(value):
+        raise DiscWorldError(f"Give the disc's {name} as a number of km")
+    return round(min(max(value, low), float(rim_km)), 1)
+
+
+def clean_rings(raw: Mapping[str, Any], sun: str, rim_km: float) -> Dict[str, Any]:
+    """Where a disc's warm and cold rings fall, from a request: ``warm``
+    (WARM_RINGS, or ``custom`` with ``warm_km``), ``band`` (BANDS, or
+    ``custom`` with ``band_km``) and ``cold`` (COLD_RINGS, or ``custom``
+    with ``cold_km``). A sun standing over the hub always warms the hub, so
+    it takes neither a warm ring nor a cold one; a cold ring takes the warm
+    ring's place."""
+    hub = sun == "hub"
+    cold = DEFAULTS["cold"] if hub else _choice(raw, "cold", (*COLD_RINGS, CUSTOM))
+    warm = DEFAULTS["warm"] if hub or cold != "none" \
+        else _choice(raw, "warm", (*WARM_RINGS, CUSTOM))
+    band = _choice(raw, "band", (*BANDS, CUSTOM))
+    out: Dict[str, Any] = {"warm": warm, "band": band}
+    if cold != "none":
+        out["cold"] = cold
+    if warm == CUSTOM:
+        out["warm_km"] = _km(raw, "warm_km", rim_km)
+    if cold == CUSTOM:
+        # A cold ring on the hub is the usual cold hub: placed, it lies out.
+        out["cold_km"] = _km(raw, "cold_km", rim_km, low=0.05 * float(rim_km))
+    if band == CUSTOM:
+        out["band_km"] = _km(raw, "band_km", rim_km, low=0.05 * float(rim_km))
+    return out
+
+
+def placed_rings(disc: Mapping[str, Any]) -> Tuple[float, float, float]:
+    """A disc's warm ring, scale and cold ring as its globe reads them
+    (``disc_warm_ring_deg``, ``disc_climate_scale``, ``disc_cold_ring_deg``)
+    from its record's choices (:func:`clean_rings`)."""
+    sun = disc["sun"]
+    rim_deg = float(disc["rim_deg"])
+    rim_km = float(disc["rim_km"])
+    band = disc.get("band") or DEFAULTS["band"]
+    reach = (float(disc["band_km"]) / rim_km * rim_deg) if band == CUSTOM else None
+    cold = disc.get("cold") or DEFAULTS["cold"]
+    if sun == "rim" and cold != "none":
+        share = (float(disc["cold_km"]) / rim_km) if cold == CUSTOM else COLD_RINGS[cold]
+        at = share * rim_deg
+        if reach is None:
+            # The usual band warms the farther of the hub and the rim to the
+            # equator's climate.
+            reach = max(at, rim_deg - at) / BANDS[band]
+        return 90.0, _held_scale(90.0 / reach), at
+    warm = disc.get("warm") or DEFAULTS["warm"]
+    if warm == CUSTOM and sun == "rim":
+        ring = float(disc["warm_km"]) / rim_km * rim_deg
+        if reach is None:
+            usual = 90.0 / (ring if ring > 0.0 else rim_deg)
+            return ring, _held_scale(usual * BANDS[band]), 0.0
+        return ring, _held_scale(90.0 / reach), 0.0
+    if reach is None:
+        ring, scale = climate_rings(sun, warm, band, rim_deg)
+        return ring, scale, 0.0
+    if sun == "hub":
+        # As climate_rings: the star stays above the rim's horizon.
+        least = (90.0 - HUB_SUN_RIM_ALTITUDE_DEG) / rim_deg
+        scale = _held_scale(min(90.0 / reach, max(least, BANDS["usual"])))
+        return 90.0 / scale, scale, 0.0
+    share = WARM_RINGS[warm]
+    if share is None:
+        return 90.0, _held_scale(90.0 / reach), 0.0
+    return share * rim_deg, _held_scale(90.0 / reach), 0.0
+
+
+#: The ring spacing a disc's globe takes (world/config.py LIMITS).
+SCALE_LIMITS = (0.4, 6.0)
+
+
+def _held_scale(scale: float) -> float:
+    return min(max(float(scale), SCALE_LIMITS[0]), SCALE_LIMITS[1])
 
 
 def climate_rings(sun: str, warm: str, band: str, rim_deg: float) -> Tuple[float, float]:
@@ -212,58 +311,119 @@ def climate_rings(sun: str, warm: str, band: str, rim_deg: float) -> Tuple[float
     return ring, usual * factor
 
 
-#: A built disc's warm ring and band, as the Climate panel asks to move them
-#: (world/climate_lab.py apply_plan), and how a change of each is written.
+#: A built disc's warm ring, band and cold ring, as the Climate panel asks
+#: to move them (world/climate_lab.py apply_plan), and how a change of each
+#: is written. A ``custom`` choice reads its distance from ``<name>_km``.
 RING_CHANGES = {"disc_warm": ("warm", WARM_RINGS, "The warmest ring"),
-                "disc_band": ("band", BANDS, "The warm band")}
+                "disc_band": ("band", BANDS, "The warm band"),
+                "disc_cold": ("cold", COLD_RINGS, "The cold ring")}
 RING_WORDS = {"rim": "toward the rim", "outer": "two-thirds of the way out",
-              "middle": "halfway out", "hub": "at the hub",
-              "usual": "usual", "narrow": "narrow", "wide": "wide"}
+              "middle": "halfway out", "hub": "at the hub", "inner": "a third of the way out",
+              "usual": "usual", "narrow": "narrow", "wide": "wide", "none": "none"}
+#: The config field each choice moves first, as the panel names it.
+RING_FIELDS = {"warm": "disc_warm_ring_deg", "band": "disc_climate_scale",
+               "cold": "disc_cold_ring_deg"}
+
+
+def _ring_word(disc: Mapping[str, Any], key: str) -> Any:
+    """How a ring choice is said: its words, or a distance of the author's
+    own as ``{"km": n}`` (world/climate_lab.py says it in km)."""
+    value = disc.get(key) or DEFAULTS[key]
+    if value == CUSTOM:
+        return {"km": float(disc[f"{key}_km"])}
+    return RING_WORDS[value]
 
 
 def ring_changes(disc: Mapping[str, Any], asked: Mapping[str, Any]
                  ) -> Tuple[Dict[str, float], Dict[str, Any], Dict[str, Any]]:
-    """Moving a built disc's warmest ring or widening its warm band:
-    ``asked`` holds ``disc_warm`` and ``disc_band`` choices (WARM_RINGS,
-    BANDS). Returns the config fields that change, each change as the
-    Climate panel describes it (``{"label", "field", "from", "to"}``), and
-    the disc's record as it will be. Raises :class:`DiscWorldError` for a
-    choice not offered; a sun standing over the hub always warms the hub."""
-    out = dict(disc)
-    changed: Dict[str, Any] = {}
-    for name, (key, offered, label) in RING_CHANGES.items():
+    """Moving a built disc's warmest ring, its cold ring or the width of its
+    warm band: ``asked`` holds ``disc_warm``, ``disc_cold`` and
+    ``disc_band`` choices (WARM_RINGS, COLD_RINGS, BANDS, or ``custom``
+    with ``disc_warm_km``, ``disc_cold_km``, ``disc_band_km``). Returns the
+    config fields that change, each change as the Climate panel describes
+    it (``{"label", "field", "from", "to"}``), and the disc's record as it
+    will be. Raises :class:`DiscWorldError` for a choice not offered; a sun
+    standing over the hub always warms the hub."""
+    raw: Dict[str, Any] = {key: disc.get(key) for key in ("warm", "band", "cold")}
+    raw.update({f"{key}_km": disc.get(f"{key}_km") for key in ("warm", "band", "cold")})
+    for name, (key, offered, _label) in RING_CHANGES.items():
         if name not in asked:
             continue
         value = str(asked[name])
-        if value not in offered:
+        if value not in offered and value != CUSTOM:
             raise DiscWorldError(f"Choose one of the offered options for the disc's {key}")
-        if key == "warm" and disc["sun"] == "hub" and value != DEFAULTS["warm"]:
+        if disc["sun"] == "hub" and key in ("warm", "cold") and value != DEFAULTS[key]:
             raise DiscWorldError("A sun standing over the hub always warms the hub")
-        before = disc.get(key) or DEFAULTS[key]
-        if value != before:
-            out[key] = value
-            changed[name] = {"label": label, "field": "disc_warm_ring_deg" if key == "warm"
-                             else "disc_climate_scale",
-                             "from": RING_WORDS[before], "to": RING_WORDS[value]}
-    ring, scale = climate_rings(disc["sun"], out.get("warm") or DEFAULTS["warm"],
-                                out.get("band") or DEFAULTS["band"], float(disc["rim_deg"]))
+        raw[key] = value
+        if value == CUSTOM:
+            raw[f"{key}_km"] = asked.get(f"{name}_km", disc.get(f"{key}_km"))
+        if key == "cold" and value != "none":
+            # A cold ring takes the warm ring's place.
+            raw["warm"] = DEFAULTS["warm"]
+        if key == "warm" and value != DEFAULTS["warm"]:
+            raw["cold"] = DEFAULTS["cold"]
+    placed = clean_rings({k: v for k, v in raw.items() if v is not None}, disc["sun"],
+                         float(disc["rim_km"]))
+    out = {key: value for key, value in disc.items()
+           if key not in ("warm", "band", "cold", "warm_km", "band_km", "cold_km",
+                          "cold_ring_deg")}
+    out.update(placed)
+    ring, scale, cold_deg = placed_rings(out)
     out.update(warm_ring_deg=round(ring, 4), climate_scale=round(scale, 4))
+    if cold_deg > 0.0:
+        out["cold_ring_deg"] = round(cold_deg, 4)
+    changed: Dict[str, Any] = {}
+    for name, (key, _offered, label) in RING_CHANGES.items():
+        before, after = _ring_word(disc, key), _ring_word(out, key)
+        if before != after:
+            changed[name] = {"label": label, "field": RING_FIELDS[key],
+                             "from": before, "to": after}
     fields = {}
     if out["warm_ring_deg"] != disc.get("warm_ring_deg", 90.0):
         fields["disc_warm_ring_deg"] = out["warm_ring_deg"]
     if out["climate_scale"] != disc.get("climate_scale", 1.0):
         fields["disc_climate_scale"] = out["climate_scale"]
+    if out.get("cold_ring_deg", 0.0) != disc.get("cold_ring_deg", 0.0):
+        fields["disc_cold_ring_deg"] = out.get("cold_ring_deg", 0.0)
     return fields, changed, out
 
 
 def climate_says(disc: Mapping[str, Any]) -> Tuple[str, Optional[str]]:
     """What a disc's climate will be, in a sentence, and what its warm
     band adds (``None`` for the usual band)."""
+    words = climate_words(disc)
+    said = [row["key"].format(**row["values"]) for row in words]
+    return said[0], (said[1] if len(said) > 1 else None)
+
+
+def climate_words(disc: Mapping[str, Any]) -> list:
+    """:func:`climate_says` as messages for the reader's language: each a
+    ``{"key", "values"}`` (a distance of the author's own is a value)."""
     sun = disc["sun"]
     warm = disc.get("warm") or DEFAULTS["warm"]
     band = disc.get("band") or DEFAULTS["band"]
-    said = WARM_SAYS.get(warm) if sun == "rim" else None
-    return said or CLIMATE_SAYS[(sun, disc["span"])], BAND_SAYS.get((sun, band))
+    cold = disc.get("cold") or DEFAULTS["cold"]
+    said, values = None, {}
+    if sun == "rim" and cold == CUSTOM:
+        said, values = COLD_KM_SAYS, {"km": f"{float(disc['cold_km']):,.0f}"}
+    elif sun == "rim" and cold != "none":
+        said = COLD_SAYS.get(cold)
+    elif sun == "rim" and warm == CUSTOM:
+        said, values = WARM_KM_SAYS, {"km": f"{float(disc['warm_km']):,.0f}"}
+    elif sun == "rim":
+        said = WARM_SAYS.get(warm)
+    out = [{"key": said or CLIMATE_SAYS[(sun, disc["span"])], "values": values}]
+    if band == CUSTOM:
+        out.append({"key": BAND_KM_SAYS, "values": {"km": f"{float(disc['band_km']):,.0f}"}})
+    elif BAND_SAYS.get((sun, band)):
+        out.append({"key": BAND_SAYS[(sun, band)], "values": {}})
+    return out
+
+
+#: What a ring placed at a distance of the author's own says.
+WARM_KM_SAYS = "The warmest ring lies {km} km from the hub, cooling away from it on both sides."
+COLD_KM_SAYS = "A cold ring lies {km} km from the hub, warmer toward the hub and toward the rim."
+BAND_KM_SAYS = "The climate takes {km} km to go from the ring's to the other extreme."
 
 
 def globe_radius_km(rim_km: float, rim_deg: float) -> float:
@@ -300,8 +460,11 @@ def host_overrides(disc: Mapping[str, Any]) -> Dict[str, Any]:
     # the request is as it always was.
     ring = float(disc.get("warm_ring_deg", 90.0))
     scale = float(disc.get("climate_scale", 1.0))
-    if ring != 90.0 or scale != 1.0:
+    cold = float(disc.get("cold_ring_deg", 0.0))
+    if ring != 90.0 or scale != 1.0 or cold > 0.0:
         out.update({"disc_warm_ring_deg": ring, "disc_climate_scale": scale})
+    if cold > 0.0:
+        out["disc_cold_ring_deg"] = cold
     return out
 
 
@@ -345,6 +508,7 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
     says, band_says = climate_says(disc)
     return {"disc": dict(disc), "label": size_label(disc),
             "climate_says": says, "climate_band_says": band_says,
+            "climate_words": climate_words(disc),
             "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
                      "cell_km": round(world_cell, 2), "radius_km": round(radius, 1)},
             "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,
@@ -370,6 +534,9 @@ DISC_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("warm rim", "sun", "rim"), ("hot rim", "sun", "rim"), ("tropical rim", "sun", "rim"),
     ("warm middle", "warm", "middle"), ("warm ring", "warm", "middle"),
     ("warm belt", "warm", "middle"),
+    ("cold ring", "cold", "middle"), ("cold band", "cold", "middle"),
+    ("cold belt", "cold", "middle"), ("icy ring", "cold", "middle"),
+    ("frozen ring", "cold", "middle"),
     ("every climate", "span", "wide"), ("all climates", "span", "wide"),
     ("one climate", "span", "narrow"), ("single climate", "span", "narrow"),
 )
@@ -382,6 +549,7 @@ WORD_SAYS = {
     ("span", "wide"): "A wide span of climates",
     ("span", "narrow"): "A narrow span of climates",
     ("warm", "middle"): "A warm ring halfway out",
+    ("cold", "middle"): "A cold ring halfway out",
 }
 
 
@@ -495,6 +663,37 @@ def disc_map(world_dir: str, names) -> Optional[Dict[str, Any]]:
         del _MAPS[next(iter(_MAPS))]
     _MAPS[key] = (stamp, out)
     return out
+
+
+def disc_cell(world_dir: str, lat, lon) -> Optional[Dict[str, Any]]:
+    """What a disc's own map holds at a point given in its hidden globe's
+    degrees: the finest built cell there (world/region_views.py
+    ``read_cell``: its height, climate, Köppen class and ground) with its
+    place from the hub. None for a world that is not a disc, a disc whose
+    map is not built, or a point past the rim."""
+    disc = disc_of(world_dir)
+    if disc is None or not disc.get("region"):
+        return None
+    from . import region_views as rv
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    rid = str(disc["region"])
+    level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
+                or "standard")
+    x, y = plane_km(disc, float(lat), float(lon))
+    x, y = float(x), float(y)
+    if math.hypot(x, y) > float(disc["rim_km"]):
+        return None
+    try:
+        plan, _record = rv._plan(world_dir, rid, level)
+        frame = plan["steps"][-1].frame
+        fx = (x - frame.x_min_km) / (frame.w * frame.cell_km)
+        fy = (frame.y_max_km - y) / (frame.h * frame.cell_km)
+        if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+            return None
+        return rv.read_cell(world_dir, rid, level, fx, fy)
+    except (OSError, ValueError, KeyError, LookupError):
+        return None
 
 
 def hub_reading(x_km, y_km) -> Dict[str, float]:

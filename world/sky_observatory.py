@@ -1190,7 +1190,14 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
         **({'impact_history': history} if history else {}),
         **({'host': host_report} if host_report else {}),
-        **({'disc': _disc_reading(disc, cfg, lat, lon)} if disc is not None else {}))
+        **({'disc': dict(_disc_reading(disc, cfg, lat, lon),
+                         # This moment on the prime meridian's clock, so the
+                         # disc's own map draws its night for the very moment
+                         # (world/frame_weather.py night_png day, prime_hour).
+                         prime_hour=round((clock_fraction * cfg.day_length_hours)
+                                          % cfg.day_length_hours, 4),
+                         region=disc.get('region'))}
+           if disc is not None else {}))
 
 
 def _disc_reading(disc, cfg, lat, lon):

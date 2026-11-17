@@ -617,13 +617,18 @@ def low_sun_pixels(elevation, out):
     return out
 
 
-def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any) -> bytes:
+def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any,
+              day: Any = None, prime_hour: Any = None) -> bytes:
     """The night side over the map's frame, as PNG: the season's date (the
     weather year's day for it) at ``hour`` of local solar time at the
     frame's centre, with the map's own places lit. A disc's sun is placed
     over its climate's latitudes (world/disc_shape.py climate_lat_deg), and
     under a sun standing over its hub there is no night, only the light
-    lower toward the rim (:func:`low_sun_pixels`)."""
+    lower toward the rim (:func:`low_sun_pixels`).
+
+    ``day`` (of the year, from 0) and ``prime_hour`` (solar time on the
+    prime meridian) place the sun at a moment of their own instead, as the
+    Day & night view draws its moment on a disc's own map."""
     from . import satellite_overlays as so
     from .config import rotation_sign
     from .disc_shape import climate_lat_deg
@@ -632,12 +637,20 @@ def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any) -> bytes:
     season = normalise_season(season)
     cfg, setup = saved_sky(world_dir)
     local = so.normalise_hour(hour, cfg.day_length_hours)
-    key = ("night", VERSION, fm.key, so.revision(world_dir), season, local)
+    moment = None
+    if day is not None and prime_hour is not None:
+        moment = (float(day) % float(cfg.year_length_days),
+                  so.normalise_hour(float(prime_hour) % float(cfg.day_length_hours),
+                                    cfg.day_length_hours))
+    key = ("night", VERSION, fm.key, so.revision(world_dir), season, local, moment)
     held = _kept(key)
     if held is not None:
         return held
-    hour_pm = prime_meridian_hour(fm, local, cfg.day_length_hours, rotation_sign(cfg))
-    sun = sun_direction(cfg, setup, season_day(world_dir, season) or 0.0, hour_pm)
+    if moment is None:
+        hour_pm = prime_meridian_hour(fm, local, cfg.day_length_hours, rotation_sign(cfg))
+        sun = sun_direction(cfg, setup, season_day(world_dir, season) or 0.0, hour_pm)
+    else:
+        sun = sun_direction(cfg, setup, moment[0], moment[1])
     disc = fm.disc()
     held_up = disc is not None and disc.get("sun") == "hub"
     lights, roads = map_lights(fm)

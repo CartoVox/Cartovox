@@ -439,10 +439,16 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
     lit_all = light_field(town_lights(world_dir), _roads(world_dir), width, height)
     lat_all = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
     lon = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+    # A disc's sun rides over its climate's latitudes (world/disc_shape.py
+    # climate_lat_deg), as its own map's night does (world/frame_weather.py
+    # night_png): the globe it is built on lights the same ground the disc
+    # does. Every other world reads its own latitudes.
+    from .disc_shape import climate_lat_deg
+    sun_lat = np.asarray(climate_lat_deg(lat_all, cfg), dtype=float)
     out = np.empty((height, width, 4), dtype=np.uint8)
     for top in range(0, height, NIGHT_BAND_ROWS):
         rows = slice(top, top + NIGHT_BAND_ROWS)
-        elevation = sun_elevation(lat_all[rows][:, None], lon[None, :], sun)
+        elevation = sun_elevation(sun_lat[rows][:, None], lon[None, :], sun)
         if moon:
             # A moon's host eclipses its daylight and lights its near
             # side's nights to the host's phase (world/exomoon.py).

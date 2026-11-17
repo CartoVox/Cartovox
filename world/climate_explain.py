@@ -591,11 +591,48 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
         if note:
             rain["source_note"] = note
 
+    if disc is not None:
+        _on_disc_map(world_dir, disc, latitude, longitude, result)
     if result.get("is_land"):
         result["levers"] = levers(prepared, upwind, row, column,
                                   float(elevation[row, column]), lapse)
     result["summary"] = _summarise(result)
     return result
+
+
+#: The cause a disc's own map adds to an explanation: the detail its finer
+#: ground gives a place beyond its hidden globe's cell.
+DISC_MAP_CAUSE = "the disc's own map"
+
+
+def _on_disc_map(world_dir: str, disc: Mapping[str, Any], latitude: float, longitude: float,
+                 result: Dict[str, Any]) -> None:
+    """A disc place's explanation read at its own cell of the disc's map
+    (world/disc_worlds.py ``disc_cell``): its warmth and rain are the map's,
+    and what the map's finer ground adds beyond the globe's cell is a cause
+    of its own, so each decomposition still closes. Where it lies is its
+    distance from the hub and its bearing."""
+    from .disc_worlds import disc_cell, hub_of
+    result["hub"] = hub_of(disc, latitude, longitude)
+    cell = disc_cell(world_dir, latitude, longitude)
+    if cell is None:
+        return
+    result["elevation_m"] = cell["elevation_m"]
+    result["is_land"] = bool(cell["land"])
+    for key, field, unit in (("temperature", "temperature_c", "C"),
+                             ("precipitation", "precipitation_mm", "mm")):
+        block = result.get(key)
+        if not block or cell.get(field) is None:
+            continue
+        local = float(cell[field])
+        extra = local - float(block["value"])
+        block["attribution"].append({
+            "id": DISC_MAP_CAUSE, "cause": Text("Finer ground on the disc’s own map"),
+            "effect": round(extra, 2), "unit": unit,
+            "note": Text("The disc's own map is finer than the hidden globe it is solved on: "
+                         "this is what its ground adds here.")})
+        block["value"] = round(local, 2)
+        block["departure"] = round(local - float(block["latitude_average"]), 2)
 
 
 #: The eight compass points a wind is said to come from.

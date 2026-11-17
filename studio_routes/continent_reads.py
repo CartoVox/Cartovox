@@ -199,8 +199,9 @@ def weather_read(world_dir: str, fm: FrameMap, query: Query) -> RouteResponse:
     * ``radar`` (``layer``, ``step``, ``steps``, ``ice``, ``revision``): a
       frame of the weather year, PNG;
     * ``clouds`` (``season``, ``frame``): the Satellite look's clouds, WebP;
-    * ``night`` (``season``, ``hour`` of local time at the frame's centre):
-      the night side and the map's own lights, PNG;
+    * ``night`` (``season``, ``hour`` of local time at the frame's centre,
+      or ``day`` and ``prime_hour`` for a moment of the Day & night view's
+      own): the night side and the map's own lights, PNG;
     * ``sky`` (``season``): what the clouds and night are drawn from;
     * ``at`` (``fx``, ``fy``, ``step``, ``steps``): the weather year's day
       at a point.
@@ -220,7 +221,10 @@ def weather_read(world_dir: str, fm: FrameMap, query: Query) -> RouteResponse:
         body = fw.clouds_webp(world_dir, fm, season, query_value(query, "frame", "0"))
         return BinaryResponse(body, "image/webp", cache_control=cache)
     if kind == "night":
-        body = fw.night_png(world_dir, fm, season, query_value(query, "hour", "0"))
+        moment = {name: _finite_query(query, name, "0") for name in ("day", "prime_hour")
+                  if query_value(query, name) not in (None, "")}
+        body = fw.night_png(world_dir, fm, season, query_value(query, "hour", "0"),
+                            day=moment.get("day"), prime_hour=moment.get("prime_hour"))
         return BinaryResponse(body, "image/png", cache_control=cache)
     if kind == "sky":
         return JsonResponse(fw.sky_info(world_dir, fm, season))

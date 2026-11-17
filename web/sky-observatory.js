@@ -95,7 +95,7 @@
  const DISC_SEASONS={spring:'Spring at the hub',summer:'Summer at the hub',autumn:'Autumn at the hub',winter:'Winter at the hub'};
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
-  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null;
+  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null,discNight='';
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -263,8 +263,29 @@
   function metrics(rows) {
    return `<dl class="sky-metrics">${rows.map(([name,value])=>`<div><dt>${escape(t(name))}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
   }
+  /* On a disc whose own map is open behind the explorer, the Day & night
+     layer's moment is drawn on that map too: its night side and town lights
+     at this day and hour (world/frame_weather.py night_png), the sun over
+     the disc's own climate latitudes. Taken away with any other layer and
+     when the explorer closes. */
+  function discMapNight(){
+   const maps=win?.AtlasContinentMaps?.instance||globalThis.AtlasContinentMaps?.instance;
+   const open=maps?.isOpen?.()?maps.current?.():null;
+   const wanted=data?.disc&&open?.disc&&open.region&&node('sky-layer').value==='daylight'&&host?.open;
+   if(!wanted){if(discNight){maps?.setToolLayer?.('daylight',null);discNight='';}return;}
+   const query=new URLSearchParams({region:open.region,level:open.level||'standard',kind:'night',season:'midsummer',
+    day:String(Number(data.day)||0),prime_hour:String(Number(data.disc.prime_hour)||0)});
+   const url=`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-weather?${query}`;
+   if(url===discNight)return;discNight=url;
+   const picture=new (win?.Image||globalThis.Image)();
+   picture.onload=()=>{if(discNight!==url)return;const canvas=doc.createElement('canvas');canvas.width=picture.naturalWidth;canvas.height=picture.naturalHeight;
+    canvas.getContext('2d')?.drawImage(picture,0,0);maps.setToolLayer?.('daylight',{framePicture:{canvas,rect:{fx:0,fy:0,fw:1,fh:1},opacity:1}});};
+   picture.onerror=()=>{if(discNight===url)discNight='';};
+   picture.src=url;
+  }
   function render() {
    if(!data)return;
+   discMapNight();
    const stars=node('sky-layer').value==='stars';node('sky-stage').classList.toggle('is-sky-chart',stars);node('sky-map').hidden=stars;node('sky-stars').hidden=!stars;
    // A disc's picture is the disc, square; its hidden globe's degrees are not offered.
    node('sky-stage').classList.toggle('is-disc',Boolean(data.disc));node('sky-position').hidden=Boolean(data.disc);
@@ -379,7 +400,7 @@
    if(ok)timer=win.setTimeout(playTick,500);else pause();
   }
   function togglePlay(){if(playing){pause();return;}if(!data)return;playing=true;node('sky-play').textContent=t('Pause');node('sky-play').setAttribute('aria-pressed','true');timer=win.setTimeout(playTick,500);}
-  function close(){if(editor?.isOpen())editor.close();pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
+  function close(){if(editor?.isOpen())editor.close();pause();if(discNight){(win?.AtlasContinentMaps?.instance||globalThis.AtlasContinentMaps?.instance)?.setToolLayer?.('daylight',null);discNight='';}version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
   /* `layer` opens on one picture: World › Tools › Sky & planet opens on the
      daylight layer, as the Weather drawer's Sky & planet keeps the last. */
   function open(options={}){if(!initialized||!state.activeWorldId)return;

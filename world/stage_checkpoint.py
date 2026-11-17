@@ -1772,13 +1772,18 @@ CLIMATE_ONWARD_FIELDS = frozenset({"global_mean_precip_mm", "atmospheric_greenho
 #: disc's warmest ring moves on its terrain. They are keyed in the climate
 #: component only when moved, and in the terrain's as their defaults, so
 #: every other world's key is as it was.
-DISC_RING_FIELDS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0}
+DISC_RING_FIELDS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
+                    "disc_cold_ring_deg": 0.0}
+#: Ring fields that came after the terrain key had its ring defaults in it:
+#: left out of the terrain's key altogether, so no saved world's key moves.
+DISC_RING_UNKEYED = frozenset({"disc_cold_ring_deg"})
 
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
     out = {key: value for key, value in dataclasses.asdict(cfg).items()
            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
-           and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS}
+           and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS
+           and key not in DISC_RING_UNKEYED}
     out.update({key: default for key, default in DISC_RING_FIELDS.items() if key in out})
     return out
 

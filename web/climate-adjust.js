@@ -30,6 +30,14 @@
     // A disc's warmest ring and warm band, as Create's disc sheet offers them.
     const DISC_WARM = 'disc_warm';
     const DISC_BAND = 'disc_band';
+    const DISC_COLD = 'disc_cold';
+    // Each ring menu, its default and where a distance of the author's own
+    // is typed when the menu says "custom".
+    const DISC_RINGS = [
+      { name: DISC_WARM, key: 'warm', fallback: 'rim' },
+      { name: DISC_COLD, key: 'cold', fallback: 'none' },
+      { name: DISC_BAND, key: 'band', fallback: 'usual' },
+    ];
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -97,10 +105,17 @@
         if (warmth) out[TEMPERATURE] = warmth;
         const disc = worldDisc();
         if (disc) {
-          const warm = el('climate-adjust-disc-warm')?.value;
-          const band = el('climate-adjust-disc-band')?.value;
-          if (warm && warm !== (disc.warm || 'rim')) out[DISC_WARM] = warm;
-          if (band && band !== (disc.band || 'usual')) out[DISC_BAND] = band;
+          for (const ring of DISC_RINGS) {
+            const value = el(`climate-adjust-disc-${ring.key}`)?.value;
+            if (!value) continue;
+            const km = Number(el(`climate-adjust-disc-${ring.key}-km`)?.value);
+            const before = disc[ring.key] || ring.fallback;
+            const moved = value !== before
+              || (value === 'custom' && Number.isFinite(km) && km !== Number(disc[`${ring.key}_km`]));
+            if (!moved) continue;
+            out[ring.name] = value;
+            if (value === 'custom') out[`${ring.name}_km`] = Number.isFinite(km) ? km : 0;
+          }
         }
         return out;
       }
@@ -113,19 +128,36 @@
         if (box) box.hidden = !disc;
         if (!disc) return;
         const warm = el('climate-adjust-disc-warm');
-        const band = el('climate-adjust-disc-band');
+        const cold = el('climate-adjust-disc-cold');
         if (fromWorld) {
-          if (warm) warm.value = disc.warm || 'rim';
-          if (band) band.value = disc.band || 'usual';
+          for (const ring of DISC_RINGS) {
+            const menu = el(`climate-adjust-disc-${ring.key}`);
+            if (menu) menu.value = disc[ring.key] || ring.fallback;
+            const km = el(`climate-adjust-disc-${ring.key}-km`);
+            // A distance starts from the disc's own, else halfway out.
+            if (km) km.value = String(Math.round(Number(disc[`${ring.key}_km`]) || Number(disc.rim_km) / 2 || 0));
+          }
         }
         const hubSun = disc.sun === 'hub';
         const reason = hubSun ? t('A sun standing over the hub always warms the hub.') : '';
         const setDisabled = globalThis.AtlasInteractionState?.setDisabled;
-        if (warm && setDisabled) setDisabled(warm, hubSun, reason);
-        else if (warm) warm.disabled = hubSun;
+        for (const menu of [warm, cold]) {
+          if (menu && setDisabled) setDisabled(menu, hubSun, reason);
+          else if (menu) menu.disabled = hubSun;
+        }
+        // A cold ring takes the warmest ring's place; a distance of the
+        // author's own shows only when its menu asks for one.
+        const coldPlaced = (cold?.value || 'none') !== 'none';
+        const hide = (id, hidden) => { if (el(id)) el(id).hidden = hidden; };
+        hide('climate-adjust-disc-warm-km-field', hubSun || coldPlaced || warm?.value !== 'custom');
+        hide('climate-adjust-disc-cold-km-field', hubSun || cold?.value !== 'custom');
+        hide('climate-adjust-disc-band-km-field', el('climate-adjust-disc-band')?.value !== 'custom');
+        if (warm && coldPlaced && setDisabled) setDisabled(warm, true, t('A cold ring takes the warmest ring’s place.'));
+        else if (warm && coldPlaced) warm.disabled = true;
         const note = el('climate-adjust-disc-note');
         if (note) {
-          const moved = Boolean(changes()[DISC_WARM] || changes()[DISC_BAND]);
+          const asked = changes();
+          const moved = DISC_RINGS.some(ring => asked[ring.name]);
           note.textContent = hubSun ? reason
             : moved ? t('The climates, seasons and tree line move to the new rings; the ground stays as it is.')
               : t('Where the disc’s warmest ring lies, and how quickly it cools away from it.');
@@ -330,6 +362,8 @@
         listen(el('climate-adjust-temperature'), 'input', sync);
         listen(el('climate-adjust-disc-warm'), 'change', sync);
         listen(el('climate-adjust-disc-band'), 'change', sync);
+        listen(el('climate-adjust-disc-cold'), 'change', sync);
+        for (const key of ['warm', 'band', 'cold']) listen(el(`climate-adjust-disc-${key}-km`), 'input', sync);
         listen(el('btn-climate-adjust-apply'), 'click', apply);
         listen(el('btn-climate-adjust-reset'), 'click', reset);
         listen(el('btn-climate-adjust-region'), 'click', describeRegion);

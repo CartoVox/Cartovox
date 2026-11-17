@@ -128,6 +128,9 @@ class PlanetConfig:
     # crosses. 90 and 1 are the globe's own belts: every disc as before.
     disc_warm_ring_deg: float = 90.0   # 0: a warm hub; 90: the globe's equator, past any rim
     disc_climate_scale: float = 1.0    # >1 packs the rings closer; <1 spreads them out
+    # A cold ring between the hub and the rim, degrees of arc from the hub:
+    # the disc is coldest on it and warms toward both hub and rim. 0: none.
+    disc_cold_ring_deg: float = 0.0
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     # Water locked in ice sheets: the sea then stands this far below the
@@ -1046,6 +1049,7 @@ LIMITS = {
     "disc_rim_deg": (20.0, 70.0),
     "disc_warm_ring_deg": (0.0, 90.0),
     "disc_climate_scale": (0.4, 6.0),
+    "disc_cold_ring_deg": (0.0, 70.0),
     "substellar_lon_deg": (-180.0, 180.0),
     # A 3:2 world's year is one and a half of its spins, a locked world's
     # one (world/orbit.py spin_orbit_fields).
@@ -1306,6 +1310,7 @@ _HIDDEN_IN_STUDIO = {
     # disc round its hidden globe; on a globe they would only crowd the land
     # into one cap (docs/design/disc-worlds.md).
     "world_shape", "disc_rim_deg", "disc_warm_ring_deg", "disc_climate_scale",
+    "disc_cold_ring_deg",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
     "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
     "n_feywoods", "feywood_radius_km", "n_frostbound", "frost_radius_km",
@@ -1617,7 +1622,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    becomes longitude_of_periapsis_deg, counted from the northern spring
 #:    equinox (Earth 102.9; the old 0 is 90). The old names load as unknown
 #:    fields, so a saved value is never read on the wrong scale.
-CONFIG_SCHEMA_VERSION = 46
+#: 47 adds disc_cold_ring_deg, a cold ring placed on a disc between its
+#:    hub and rim (0 places none: every disc as before).
+CONFIG_SCHEMA_VERSION = 47
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

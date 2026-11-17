@@ -181,6 +181,13 @@
       if (mine !== version) return;
       if (!response.ok) throw new Error(data.error || t('Could not read this place’s year'));
       body.innerHTML = place.view === 'chart' ? renderChart(data) : renderAlmanac(data);
+      // A place on a disc is where it lies from the hub, not its hidden
+      // globe's degrees.
+      const hub = data.place?.disc;
+      if (hub && !place.name) {
+        host.querySelector('#place-climate-title').textContent = t('{distance} km from the hub, bearing {bearing}°', {
+          distance: decimalText(Math.round(Number(hub.distance_km) || 0)), bearing: decimalText(Math.round(Number(hub.bearing_deg) || 0)) });
+      }
       status('');
     } catch (error) {
       if (mine !== version) return;

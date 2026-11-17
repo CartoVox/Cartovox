@@ -932,6 +932,17 @@ def _fixed_light(data: Any, read: Any, world_dir: str, row: int, col: int,
             forcing = saved_ground_forcing(config, data, orbit)
         except (TypeError, ValueError):
             forcing = None
+    # A disc's star stands over its climate's latitudes (world/disc_shape.py
+    # climate_lat_deg): a star over the hub stands as high at a place as
+    # its climate latitude says, which its warm band may have moved.
+    from .disc_shape import climate_lat_deg, is_disc
+    try:
+        from .config import load_saved_config
+        shape_cfg, _ = load_saved_config(read(os.path.join(world_dir, "world_config.json")))
+    except (TypeError, ValueError):
+        shape_cfg = None
+    if shape_cfg is not None and is_disc(shape_cfg):
+        latitude = float(climate_lat_deg(float(latitude), shape_cfg))
     return cell_reading(
         latitude_deg=latitude, longitude_deg=longitude,
         substellar_lat_deg=light["substellar_lat_deg"],

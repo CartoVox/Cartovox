@@ -2048,7 +2048,14 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
     if getattr(world, "_illumination", None) is None:
         world._illumination = illumination_for_world(world)
     lo = _num(lon)
-    fixed = (fixed_daylight(world._illumination, la, lo, day_hours)
+    # A disc's sun rides over its climate's latitudes, not its hidden
+    # globe's (world/disc_shape.py climate_lat_deg).
+    sun_la = la
+    if world.config.get("world_shape") == "disc":
+        from types import SimpleNamespace
+        from .disc_shape import climate_lat_deg
+        sun_la = float(climate_lat_deg(la, SimpleNamespace(**world.config)))
+    fixed = (fixed_daylight(world._illumination, sun_la, lo, day_hours)
              if lo is not None else None)
     rows = []
     for season in SEASONS:
@@ -2056,7 +2063,7 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         temp = values.get("temperature_c")
         share = values.get("rain_share")
         daylight = (fixed["hours"] if fixed is not None
-                    else _daylight_hours(la, SEASON_DECLINATION[season] * tilt, day_hours))
+                    else _daylight_hours(sun_la, SEASON_DECLINATION[season] * tilt, day_hours))
         wind_from = _compass_from(values.get("wind_u"), values.get("wind_v"))
         speed = None
         if values.get("wind_u") is not None and values.get("wind_v") is not None:
@@ -2064,7 +2071,7 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         row = {
             "id": season,
             "label": Text(SEASON_LABELS[season]),
-            "local_label": (SOUTHERN_LABELS[season] if la < 0 and fixed is None
+            "local_label": (SOUTHERN_LABELS[season] if sun_la < 0 and fixed is None
                             else NORTHERN_LABELS[season]),
             "temperature_c": round(temp, 1) if temp is not None else None,
             "rain_share": round(share, 3) if share is not None else None,
@@ -6057,6 +6064,11 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier = _base("regionplaces", fid, place["name"], subtitle, place.get("lat"), place.get("lon"))
     dossier["region_map"] = f"{rid}:{level}"
     dossier["region_at"] = place.get("at")
+    # A disc's climate chart and almanac read its own map at the place
+    # (world/disc_worlds.py disc_cell), so a disc place offers them.
+    from .disc_worlds import disc_of
+    if disc_of(world.dir) is not None:
+        dossier["disc_climate"] = True
     dossier["place_class"] = place["class"]
     dossier["kind_label"] = _said(REGION_CLASS_LABELS.get(place["class"], dossier["kind_label"]))
     _region_naming(dossier, card.get("naming"))

@@ -56,6 +56,8 @@
     const url = (path, query) => `/api/worlds/${encodeURIComponent(worldId())}/${path}?${query}`;
 
     function status(text) {
+      // A map of its own (a disc's: continent-measure.js) says it on its card.
+      if (typeof context.status === 'function') { context.status(text || ''); return; }
       const line = doc?.getElementById?.('map-measure-instrument-status');
       if (line) line.textContent = text || '';
     }
@@ -345,6 +347,8 @@
     return Object.freeze({
       run, select, clear, hideReadings, overlayMarkup, sightAt, prompt,
       hasReadings: () => Boolean(sight || beacons),
+      /* The viewshed read, for a map that draws it itself. */
+      sightReading: () => sight,
     });
   }
 

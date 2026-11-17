@@ -49,6 +49,13 @@ since Delta V16.
 
 ## Maps and exports
 
+- Measure on a disc map now has Profile and Viewshed: the ground under the
+  line and what a tower sees are read on the disc's own map, flat, with no
+  globe's curve hiding the far ground. A disc place's climate chart and
+  almanac, Why is the climate here?, the Climate Lab's checks and seasons
+  and the Coast Lab's view of the coast as built now read the disc's own,
+  finer map, and say where a place is from the hub.
+
 - Region coasts use a bounded, smoothed shore field instead of tracing raw
   bank heights beside deep sea. Relief keeps its original heights for
   shading, while the map colours and coastline vectors follow the same
@@ -353,6 +360,16 @@ since Delta V16.
   token, drawn by the scene's module, rather than as the token's light, which
   lit the ground round the token in a dark scene.
 
+## Create
+
+- A disc world gives you more say over where its warm and cold rings fall.
+  The warmest ring can sit at any distance from the hub you type, the warm
+  band can be given a width in kilometres, and a cold ring can be placed
+  anywhere between the hub and the rim, so the hub and the rim are both
+  warm with a cold band between them. The disc sheet says what the climate
+  will be, and the Climate panel moves them on a built disc. A disc left at
+  its usual settings is built exactly as before.
+
 ## Imported and drawn worlds
 
 - On an ink or parchment map, the names lettered beside a forest no longer
@@ -361,6 +378,14 @@ since Delta V16.
   longer read as an inked river.
 
 ## The living world
+
+- On a disc world the sun's year follows the disc's own rings, not the
+  globe it is simulated on: the almanac's sunrise, sunset and daylight, a
+  place's seasons, the Satellite night side and the light under a sun over
+  the hub all use the climate each ring has, and a place without a name is
+  given by its distance from the hub. With Day & night open over a disc's
+  map, the map shows the night side and the town lights at the moment you
+  pick.
 
 - Ocean gyres carry heat through shared water-cell faces, with wind drift
   handled separately. Narrow currents no longer have two extra smoothing

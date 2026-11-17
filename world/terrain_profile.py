@@ -204,15 +204,117 @@ def _runs(values: Iterable[Any], kms: np.ndarray) -> List[Dict[str, Any]]:
     return runs
 
 
+# ---------------------------------------------------------------------------
+# A disc world: its own map, flat
+# ---------------------------------------------------------------------------
+
+#: The fields a disc's profile and sight lines read on its own map (a disc
+#: world's region's first step whole, world/disc_worlds.py ``disc_map``),
+#: finer than its hidden globe's cells.
+DISC_FIELDS = ("elevation", "land", "lake", "lake_depth_m", "is_river", "discharge_mean_m3s",
+               "biome_id", "soil_depth_m", "bedrock_id", "lithology_id", "rock_family_id")
+
+
+def disc_ground(world_dir: str):
+    """A disc world's own map as its profile and sight lines read it: its
+    fields on the disc's flat plane, or None for a world that is not a disc
+    or a disc not yet built (its hidden globe's cells are read then)."""
+    from .disc_worlds import disc_map
+    plane = disc_map(world_dir, DISC_FIELDS)
+    if plane is None:
+        return None
+    fields = {name: np.asarray(value) for name, value in plane["fields"].items()}
+    fields["elevation"] = fields["elevation"].astype(np.float32)
+    fields["land"] = fields["land"].astype(bool) & plane["inside"]
+    return dict(plane, fields=fields)
+
+
+def plane_index(plane: Mapping[str, Any], x: np.ndarray, y: np.ndarray) -> tuple:
+    """Fractional (rows, cols) of plane points on a disc's own map, its
+    cells' centres at whole numbers."""
+    cell = float(plane["cell_km"])
+    cols = (np.asarray(x, dtype=float) - float(plane["x_km"][0])) / cell
+    rows = (float(plane["y_km"][0]) - np.asarray(y, dtype=float)) / cell
+    return rows, cols
+
+
+def plane_bilinear(field: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """``field`` between a flat map's cell centres, held at its edges."""
+    height, width = field.shape
+    y = np.clip(rows, 0.0, height - 1.0)
+    x = np.clip(cols, 0.0, width - 1.0)
+    y0 = np.floor(y).astype(np.int64)
+    x0 = np.floor(x).astype(np.int64)
+    y1 = np.minimum(y0 + 1, height - 1)
+    x1 = np.minimum(x0 + 1, width - 1)
+    fy, fx = y - y0, x - x0
+    top = field[y0, x0] * (1.0 - fx) + field[y0, x1] * fx
+    bottom = field[y1, x0] * (1.0 - fx) + field[y1, x1] * fx
+    return top * (1.0 - fy) + bottom * fy
+
+
+def plane_cells(field: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> tuple:
+    """The flat map's cell under each point, as (rows, cols)."""
+    height, width = field.shape
+    return (np.clip(np.rint(rows), 0, height - 1).astype(np.int64),
+            np.clip(np.rint(cols), 0, width - 1).astype(np.int64))
+
+
+def _disc_route(world_dir: str, points: Sequence[tuple]):
+    """A route over a disc's own map: straight legs across its plane (a
+    disc is flat), sampled twice a cell, with each sample's place in its
+    hidden globe's degrees. None where the disc's map is not there."""
+    from .disc_worlds import disc_of, plane_km
+    from .region_worlds import inverse_laea
+    disc = disc_of(world_dir)
+    if disc is None:
+        return None
+    plane = disc_ground(world_dir)
+    if plane is None:
+        return None
+    xs, ys = plane_km(disc, [p[0] for p in points], [p[1] for p in points])
+    xs, ys = np.atleast_1d(xs), np.atleast_1d(ys)
+    legs = [float(math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i])) for i in range(len(points) - 1)]
+    total = sum(legs)
+    cell_km = float(plane["cell_km"])
+    step = max(cell_km / 2.0, total / MAX_SAMPLES, 1e-6)
+    px, py, kms = [], [], []
+    done = 0.0
+    for index, leg in enumerate(legs):
+        count = max(2, int(math.ceil(leg / step)) + 1)
+        fractions = np.linspace(0.0, 1.0, count)
+        if index:
+            fractions = fractions[1:]
+        px.append(xs[index] + (xs[index + 1] - xs[index]) * fractions)
+        py.append(ys[index] + (ys[index + 1] - ys[index]) * fractions)
+        kms.append(done + fractions * leg)
+        done += leg
+    x, y = np.concatenate(px), np.concatenate(py)
+    lat, lon = inverse_laea(90.0, 0.0, x, y, float(disc["globe_radius_km"]))
+    rows_f, cols_f = plane_index(plane, x, y)
+    rows, cols = plane_cells(plane["fields"]["elevation"], rows_f, cols_f)
+    ground = plane_bilinear(plane["fields"]["elevation"].astype(np.float64), rows_f, cols_f)
+    return {"fields": plane["fields"], "lat": np.asarray(lat), "lon": np.asarray(lon),
+            "kms": np.concatenate(kms), "legs": legs, "rows": rows, "cols": cols,
+            "ground": ground, "cell_km": cell_km}
+
+
 def profile(world_dir: str, raw_points: Any) -> Dict[str, Any]:
-    """What lies under a measured route, sample by sample, with its totals."""
+    """What lies under a measured route, sample by sample, with its totals.
+    On a disc world the route runs straight across the disc's own map."""
     points = clean_points(raw_points)
-    saved = saved_fields(world_dir)
-    fields, shape, radius = saved["fields"], saved["shape"], saved["radius_km"]
-    cell_km = math.pi * radius / shape[0]
-    lat, lon, kms, legs = _route_samples(points, radius, cell_km)
-    rows, cols = cell_of(shape, lat, lon)
-    ground = bilinear(fields["elevation"].astype(np.float64), lat, lon)
+    route = _disc_route(world_dir, points)
+    if route is not None:
+        fields, cell_km = route["fields"], route["cell_km"]
+        lat, lon, kms, legs = route["lat"], route["lon"], route["kms"], route["legs"]
+        rows, cols, ground = route["rows"], route["cols"], route["ground"]
+    else:
+        saved = saved_fields(world_dir)
+        fields, shape, radius = saved["fields"], saved["shape"], saved["radius_km"]
+        cell_km = math.pi * radius / shape[0]
+        lat, lon, kms, legs = _route_samples(points, radius, cell_km)
+        rows, cols = cell_of(shape, lat, lon)
+        ground = bilinear(fields["elevation"].astype(np.float64), lat, lon)
     land = fields["land"][rows, cols].astype(bool)
     lake = (fields["lake"][rows, cols].astype(bool) if "lake" in fields
             else np.zeros(land.shape, bool)) & land
@@ -301,6 +403,7 @@ def profile(world_dir: str, raw_points: Any) -> Dict[str, Any]:
         "legs_km": [round(float(value), 2) for value in legs],
         "points": [{"lat": a, "lon": b} for a, b in points],
         "cell_km": round(cell_km, 2),
+        "plane": route is not None,
         "samples": [
             {"km": round(float(kms[i]), 3), "ground_m": round(float(ground[i]), 1),
              "surface_m": round(float(surface[i]), 1), "kind": str(kind[i]),

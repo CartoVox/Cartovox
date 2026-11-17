@@ -300,6 +300,14 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     tilt = season_tilt(world.summary.get("planet") or {}, world.config)
     from .manuscript.scene_context import illumination_for_world
     fixed = illumination_for_world(world).get("illumination_mode") == "fixed"
+    # A disc's sun rides over its climate's latitudes, not its hidden
+    # globe's (world/disc_shape.py climate_lat_deg): the sun's year at a
+    # place on it is the year at that latitude, and past a warm ring the
+    # seasons are turned round. Under a sun standing over the hub it is
+    # always day, the sun as high as the climate latitude says.
+    from .disc_shape import climate_lat_deg, is_disc
+    disc_world = is_disc(cfg)
+    sun_lat = float(climate_lat_deg(lat, cfg)) if disc_world else lat
 
     if step == "month":
         spans = month_spans(year_days, calendar)
@@ -311,7 +319,7 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     start = 0.0
     while start < year_days - 1e-6:
         middle = min(start + length / 2.0, year_days)
-        row = sun_on(calendar, year_days, tilt, day_hours, lat, middle + 1)
+        row = sun_on(calendar, year_days, tilt, day_hours, sun_lat, middle + 1)
         row["first_day"] = round(start + 1, 1)
         row["index"] = len(rows)
         row["label"] = str(len(rows) + 1)
@@ -320,12 +328,17 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     if fixed:
         for row in rows:
             row.update(sunrise=None, sunset=None, polar=None)
+            if disc_world:
+                row.update(daylight_hours=round(day_hours, 2),
+                           noon_altitude_deg=round(sun_lat, 1))
 
-    southern = lat < 0
+    southern = sun_lat < 0
     marks = []
     for mark in calendar.get("marks") or []:
         key = SOUTHERN_MARKS[mark["id"]] if southern and mark["id"] in SOUTHERN_MARKS else mark["id"]
-        sun = sun_on(calendar, year_days, tilt, day_hours, lat, float(mark["day_of_year"]) + 1)
+        sun = sun_on(calendar, year_days, tilt, day_hours, sun_lat, float(mark["day_of_year"]) + 1)
+        if fixed and disc_world:
+            sun["daylight_hours"] = round(day_hours, 2)
         marks.append({"day": round(float(mark["day_of_year"]) + 1, 1), "id": key,
                       "label": MARK_WORDS.get(key, mark.get("label")),
                       "daylight_hours": sun["daylight_hours"]})
@@ -345,9 +358,20 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     }
     notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
                   "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
-    if fixed:
+    if fixed and disc_world:
+        notes.append(Text("The sun stands over the hub: it never sets on the disc, and stands "
+                          "lower toward the rim."))
+    elif fixed:
         notes.append(Text("The star never moves over this world: there is no sunrise or sunset "
                           "anywhere, and daylight here is the same every day."))
+    elif disc_world:
+        notes.append(Text("The sun circles over the disc: its days here are those of the "
+                          "climate this ring has, read on the disc, not its hidden globe."))
+    if disc_world:
+        from .disc_worlds import disc_of, hub_of
+        disc = disc_of(world_dir)
+        if disc is not None:
+            out["place"]["disc"] = hub_of(disc, lat, lon)
     if not moons:
         notes.append(Text("This world has no moon's phases to keep, so no spring or neap tides."))
     out["note"] = Joined(notes, " ")

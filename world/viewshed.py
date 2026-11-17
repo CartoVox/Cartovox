@@ -83,13 +83,111 @@ def horizon_km(eye_m: float, radius_km: float, target_m: float = 0.0) -> float:
     return math.sqrt(2.0 * radius_km * eye + eye * eye) + math.sqrt(2.0 * radius_km * target + target * target)
 
 
+def _asked_reach(reach_km: Any) -> float | None:
+    if reach_km in (None, ""):
+        return None
+    try:
+        asked = float(reach_km)
+    except (TypeError, ValueError):
+        raise ValueError(Text("The reach must be a number of kilometres")) from None
+    if not math.isfinite(asked) or asked <= 0.0:
+        raise ValueError(Text("The reach must be a number of kilometres"))
+    return asked
+
+
+def disc_viewshed(world_dir: str, lat: float, lon: float, tower: float,
+                  reach_km: Any = None) -> Dict[str, Any] | None:
+    """What a tower sees on a disc world, read on the disc's own map: a disc
+    is flat, so nothing falls away below the eye with distance and only the
+    ground nearer on a bearing hides what lies beyond it, out to the reach
+    asked (or :data:`MAX_REACH_KM`, or across the disc). Wedges and the eye
+    are in the hidden globe's degrees, as the map draws them. None for a
+    world that is not a disc or a disc not yet built."""
+    from .disc_worlds import disc_of, plane_km
+    from .region_worlds import inverse_laea
+    from .terrain_profile import disc_ground, plane_bilinear, plane_index
+    disc = disc_of(world_dir)
+    if disc is None:
+        return None
+    plane = disc_ground(world_dir)
+    if plane is None:
+        return None
+    surface = _surface(plane["fields"])
+    x0, y0 = plane_km(disc, lat, lon)
+    x0, y0 = float(x0), float(y0)
+    rows, cols = plane_index(plane, np.array([x0]), np.array([y0]))
+    eye = float(plane_bilinear(surface, rows, cols)[0]) + tower
+    furthest = min(MAX_REACH_KM, 2.0 * float(disc["rim_km"]))
+    asked = _asked_reach(reach_km)
+    if asked is not None:
+        furthest = min(furthest, asked)
+    cell_km = float(plane["cell_km"])
+    step = min(max(cell_km / 2.0, furthest / 600.0), furthest / 16.0)
+    distances = np.arange(step, furthest + step * 0.5, step)
+    bearings = np.linspace(0.0, 2.0 * math.pi, BEARINGS, endpoint=False)
+    # Bearings clockwise from the top of the map, as the disc reads them.
+    px = x0 + np.sin(bearings)[:, None] * distances[None, :]
+    py = y0 + np.cos(bearings)[:, None] * distances[None, :]
+    rows, cols = plane_index(plane, px, py)
+    heights = plane_bilinear(surface, rows, cols)
+    # Past the rim is the Edge: nothing there to see.
+    heights = np.where(np.hypot(px, py) > float(disc["rim_km"]), -np.inf, heights)
+    slope = (heights - eye) / (distances[None, :] * 1000.0)
+    before = np.maximum.accumulate(np.concatenate(
+        [np.full((BEARINGS, 1), -np.inf), slope[:, :-1]], axis=1), axis=1)
+    seen = (slope >= before) & np.isfinite(heights)
+    radius = float(disc["globe_radius_km"])
+
+    def corner(theta, distance):
+        la, lo = inverse_laea(90.0, 0.0, x0 + math.sin(theta) * distance,
+                              y0 + math.cos(theta) * distance, radius)
+        return [round(float(la), 4), round(float(lo), 4)]
+
+    half = math.pi / BEARINGS
+    wedges: List[List[List[float]]] = []
+    area = 0.0
+    edges = np.concatenate([[0.0], (distances[:-1] + distances[1:]) / 2.0, [distances[-1]]])
+    for index, theta in enumerate(bearings):
+        row = seen[index]
+        start = None
+        for at in range(row.size + 1):
+            visible = at < row.size and row[at]
+            if visible and start is None:
+                start = at
+            elif not visible and start is not None:
+                near, far = float(edges[start]), float(edges[at])
+                wedges.append([corner(theta - half, near), corner(theta - half, far),
+                               corner(theta + half, far), corner(theta + half, near)])
+                # A wedge of a flat disc's circle: exact.
+                area += (far * far - near * near) * half
+                start = None
+    farthest = float(np.max(np.where(seen, distances[None, :], 0.0)))
+    from .disc_worlds import hub_reading
+    return {
+        "lat": round(lat, 5), "lon": round(lon, 5),
+        "tower_m": tower, "eye_m": round(eye, 1),
+        "refraction": 0.0, "flat": True,
+        "reach_km": round(furthest, 1),
+        "sea_horizon_km": None,
+        "farthest_seen_km": round(farthest, 1),
+        "area_km2": round(area, 0),
+        "cell_km": round(cell_km, 2),
+        "hub": hub_reading(x0, y0),
+        "wedges": wedges,
+    }
+
+
 def viewshed(world_dir: str, lat: Any, lon: Any, *, height_m: Any = None,
              reach_km: Any = None, refraction: bool = False) -> Dict[str, Any]:
     """The ground seen from a tower at (lat, lon): as wedges of a fan of
-    bearings in latitude and longitude, with its area and reach."""
+    bearings in latitude and longitude, with its area and reach. On a disc
+    world it is read on the disc's own map, flat (:func:`disc_viewshed`)."""
     # Read as a route of one leg, so a point is checked as any route is.
     lat, lon = clean_points([(lat, lon), (lat, lon)])[0]
     tower = clean_height(height_m)
+    flat = disc_viewshed(world_dir, lat, lon, tower, reach_km)
+    if flat is not None:
+        return flat
     saved = saved_fields(world_dir)
     fields, shape, radius = saved["fields"], saved["shape"], saved["radius_km"]
     surface = _surface(fields)
@@ -98,13 +196,8 @@ def viewshed(world_dir: str, lat: Any, lon: Any, *, height_m: Any = None,
     # No ground on this world stands higher than its highest cell, so
     # nothing past the horizon of the eye and that cell can be seen.
     furthest = horizon_km(eye, curve, float(surface.max()))
-    if reach_km not in (None, ""):
-        try:
-            asked = float(reach_km)
-        except (TypeError, ValueError):
-            raise ValueError(Text("The reach must be a number of kilometres")) from None
-        if not math.isfinite(asked) or asked <= 0.0:
-            raise ValueError(Text("The reach must be a number of kilometres"))
+    asked = _asked_reach(reach_km)
+    if asked is not None:
         furthest = min(furthest, asked)
     furthest = min(furthest, MAX_REACH_KM, math.pi * radius * 0.5)
     cell_km = math.pi * radius / shape[0]

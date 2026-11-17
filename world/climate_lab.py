@@ -359,6 +359,13 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
     shape = elevation.shape
     land = (np.asarray(fields["land"], dtype=bool) if "land" in fields
             else elevation > 0.0)
+    # A disc world's checks keep to the disc: past its rim is its hidden
+    # globe's sea and land the disc never shows.
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
+    if disc is not None:
+        rows_lat = 90.0 - (np.arange(shape[0]) + 0.5) * 180.0 / shape[0]
+        land = land & (rows_lat >= 90.0 - float(disc["rim_deg"]))[:, None]
     checks: List[Dict[str, Any]] = []
 
     land_cells = max(int(land.sum()), 1)
@@ -569,9 +576,17 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
     counts: Dict[str, int] = {}
     for check in checks:
         counts[check["status"]] = counts.get(check["status"], 0) + 1
+    if disc is not None:
+        # Where each place is on the disc: its distance from the hub and its
+        # bearing, not its hidden globe's degrees.
+        from .disc_worlds import hub_of
+        for check in checks:
+            for place in check.get("locations") or []:
+                place["hub"] = hub_of(disc, place["latitude_deg"], place["longitude_deg"])
     return {
         "schema_version": SCHEMA_VERSION,
         "finding_schema_version": PLAUSIBILITY_FINDING_SCHEMA_VERSION,
+        **({"disc": True} if disc is not None else {}),
         "checks": checks,
         "counts": counts,
         "note": ("Every check names coordinates. A single score for a planet "
@@ -688,6 +703,74 @@ SEASONAL_LAYERS = {
     "soil_water": {"label": "Soil water", "unit": "%",
                    "field": "soil_water_{season}_storage", "land_only": True},
 }
+
+
+#: The seasonal layers a disc's own map refines: its temperature, in °C on
+#: the map itself, and its rainfall, the globe's rate scaled by the map's
+#: own share of it at the point (the map keeps the globe's means over each
+#: of its cells, so the share is the local detail the globe cannot show).
+DISC_SEASONAL_LAYERS = ("temperature", "precip_raw")
+
+
+def _disc_seasons(world_dir: str, layer: str, season_names: Sequence[str],
+                  frames: List[Dict[str, Any]], point_series: List[Dict[str, Any]],
+                  at: Optional[Mapping[str, float]]) -> Optional[Dict[str, Any]]:
+    """A disc's seasons read on its own map, in place in ``frames`` and
+    ``point_series``: each frame's range and mean over the disc's own cells
+    inside the rim (temperature), and a point's value at its own cell of the
+    map. Returns where the point lies from the hub and the map's cell, or
+    None for a layer the map does not hold or a disc not yet built (the
+    globe's reading stands)."""
+    from .disc_worlds import disc_map, hub_reading, plane_km
+    if layer not in DISC_SEASONAL_LAYERS:
+        return None
+    names = ["temp_annual", "precip_annual"]
+    if layer == "temperature":
+        names += [f"season_{name}_temperature" for name in season_names]
+    try:
+        plane = disc_map(world_dir, names)
+    except (OSError, ValueError, KeyError):
+        return None
+    if plane is None or any(name not in plane["fields"] for name in names):
+        return None
+    fields, inside = plane["fields"], plane["inside"]
+    if layer == "temperature":
+        for frame in frames:
+            values = np.asarray(fields[f"season_{frame['season']}_temperature"], dtype=float)
+            shown = inside & np.isfinite(values)
+            if shown.any():
+                frame.update(min=round(float(values[shown].min()), 3),
+                             max=round(float(values[shown].max()), 3),
+                             mean=round(float(values[shown].mean()), 3))
+    out: Dict[str, Any] = {"cell_km": round(float(plane["cell_km"]), 3)}
+    if not at or not point_series:
+        return out
+    x, y = plane_km(plane["disc"], float(at.get("lat", 0.0)), float(at.get("lon", 0.0)))
+    x, y = float(x), float(y)
+    cell = float(plane["cell_km"])
+    col = int(np.clip((x - float(plane["x_km"][0])) / cell + 0.5, 0, len(plane["x_km"]) - 1))
+    row = int(np.clip((float(plane["y_km"][0]) - y) / cell + 0.5, 0, len(plane["y_km"]) - 1))
+    if not bool(inside[row, col]):
+        return out
+    if layer == "temperature":
+        for point in point_series:
+            value = float(fields[f"season_{point['season']}_temperature"][row, col])
+            if math.isfinite(value):
+                point["value"] = round(value, 3)
+    else:
+        # The globe's rate at the point, scaled by the map's own share.
+        from .grid_sampling import linear_grid
+        path = os.path.join(world_dir, "world_data.npz")
+        with np.load(path, allow_pickle=False) as data:
+            annual = np.asarray(data["precip_annual"], dtype=float)
+        globe = float(annual[_grid_position(float(at["lat"]), float(at["lon"]), annual.shape)])
+        local = float(fields["precip_annual"][row, col])
+        if globe > 1e-6 and math.isfinite(local):
+            share = local / globe
+            for point in point_series:
+                point["value"] = round(float(point["value"]) * share, 3)
+    out.update(row=row, col=col, **hub_reading(x, y))
+    return out
 
 
 def _layer_field(layer: str, season: str) -> str:
@@ -886,6 +969,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
     legacy_extent = (storage_version == 1 and any(n % 2 for n in native_shape)
                      and tuple(frames[0]["shape"]) == compact_shape(native_shape)
                      and tuple(frames[0]["shape"]) != tuple(native_shape))
+    # A built disc's year is read on its own map, finer than its globe.
+    on_map = (_disc_seasons(world_dir, layer, season_names, frames, point_series, at)
+              if disc is not None else None)
     return {
         "schema_version": SCHEMA_VERSION,
         "available": True,
@@ -896,6 +982,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                    for key, value in SEASONAL_LAYERS.items()],
         "frames": frames,
         "disc": disc is not None,
+        "disc_map": on_map,
         "at_point": point_series or None,
         "resolution_note": (Joined([
             _frame_resolution_note(frames[0]["shape"], native_shape, disc is not None),
@@ -1094,10 +1181,12 @@ _SETTING_WORDS = {
     "global_mean_precip_mm": Text("planetary rainfall"), "target_ice_fraction": Text("ice target"),
     "climate_samples_per_year": Text("climate samples a year"),
     "disc_warm": Text("the warmest ring"), "disc_band": Text("the warm band"),
+    "disc_cold": Text("the cold ring"),
 }
 #: Words a setting's value may be (a spin, a disc ring's place).
 _VALUE_WORDS = {"prograde", "retrograde", "toward the rim", "two-thirds of the way out",
-                "halfway out", "at the hub", "usual", "narrow", "wide"}
+                "halfway out", "at the hub", "usual", "narrow", "wide",
+                "a third of the way out", "none"}
 
 
 def _value_text(value: Any, unit: str) -> Any:
@@ -1106,6 +1195,9 @@ def _value_text(value: Any, unit: str) -> Any:
         return Text("{count} days", count=_number(value))
     if isinstance(value, str) and value in _VALUE_WORDS:
         return Text(value)
+    if isinstance(value, Mapping) and "km" in value:
+        # A disc ring placed at a distance of the author's own.
+        return Text("{distance} km from the hub", distance=f"{float(value['km']):,.0f}")
     return f"{_number(value)}{unit}"
 
 
@@ -1150,9 +1242,10 @@ def apply_plan(world_dir: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
     base_cfg, _migration = load_saved_config(saved)
     # A built disc's warmest ring and warm band (world/disc_worlds.py), moved
     # on its terrain like the rainfall and temperature.
-    rings = {name: value for name, value in (changes or {}).items() if name in RING_CHANGES}
+    ring_names = set(RING_CHANGES) | {f"{name}_km" for name in RING_CHANGES}
+    rings = {name: value for name, value in (changes or {}).items() if name in ring_names}
     fields, changed, rejected = requested_changes(
-        base_cfg, {name: value for name, value in (changes or {}).items() if name not in RING_CHANGES})
+        base_cfg, {name: value for name, value in (changes or {}).items() if name not in ring_names})
     disc = None
     if rings:
         current = disc_of(world_dir)

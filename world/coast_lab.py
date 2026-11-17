@@ -1030,7 +1030,23 @@ def view_coast(world_dir: str, mode: str, settings=None, divisor=None) -> Tuple[
         return (fine if fine is not None else try_coast(world_dir, settings, divisor)), saved
     if mode != "saved":
         raise ValueError("mode must be saved or try")
-    return saved.coast, saved
+    # A disc's saved coast is drawn from its own map's ground too, as its
+    # try is, so the two are drawn at the same grain.
+    fine = disc_saved_coast(world_dir)
+    return (fine if fine is not None else saved.coast), saved
+
+
+def disc_saved_coast(world_dir: str) -> Optional[Coast]:
+    """A disc world's saved coast on its own map (:func:`disc_saved`); None
+    on a globe or before the disc's map is built."""
+    from .disc_worlds import disc_map
+    plane = disc_map(world_dir, ("elevation", "land"))
+    if plane is None:
+        return None
+    saved = load(world_dir)
+    stamp = _stamp(world_dir) + (plane["region"], plane["level"])
+    fine = _disc_held("saved", stamp, lambda: disc_saved(saved, plane))
+    return fine.coast if fine is not None else None
 
 
 def depth_image(world_dir: str, *, mode: str = "saved", overlay: str = "none",

@@ -109,8 +109,38 @@ def _season_value(series: List[float], phase: float) -> float:
 def _place_name(world_dir: str, lat: float, lon: float, name: Optional[str]) -> str:
     if name:
         return " ".join(str(name).split())[:80]
+    # A place on a disc is where it lies from the hub, not its hidden
+    # globe's degrees.
+    from .disc_worlds import disc_of, hub_of
+    disc = disc_of(world_dir)
+    if disc is not None:
+        hub = hub_of(disc, lat, lon)
+        return f"{hub['distance_km']:,.0f} km from the hub, bearing {hub['bearing_deg']:.0f}°"
     return (f"{abs(lat):.2f}°{'N' if lat >= 0 else 'S'} "
             f"{abs(lon):.2f}°{'E' if lon >= 0 else 'W'}")
+
+
+def _disc_point(world_dir: str, lat: float, lon: float, point: Dict[str, Any]) -> Dict[str, Any]:
+    """A place's year-round reading on a disc's own map (world/disc_worlds.py
+    ``disc_cell``), finer than its hidden globe's cell: its warmth, rain,
+    height and climate class. The globe's reading stands where the map is
+    not built."""
+    from .disc_worlds import disc_cell
+    cell = disc_cell(world_dir, lat, lon)
+    if cell is None:
+        return point
+    out = dict(point)
+    out.update(temperature_c=cell["temperature_c"], precipitation_mm=cell["precipitation_mm"],
+               elevation_m=cell["elevation_m"], land=cell["land"])
+    if cell.get("koppen"):
+        # The globe's cause is kept only for the class it explains.
+        before = point.get("koppen") or {}
+        out["koppen"] = {**(before if before.get("code") == cell["koppen"]["code"] else {}),
+                         "code": cell["koppen"]["code"], "name": Text(cell["koppen"]["name"])}
+    elif not cell["land"]:
+        out.pop("koppen", None)
+    out["hub"] = cell.get("hub")
+    return out
 
 
 def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -> Dict[str, Any]:
@@ -143,7 +173,7 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     frame_t = [float(by_season[season]) for season in order]
     by_season = {row["season"]: row["value"] for row in rain["at_point"]}
     rain_rate = [max(0.0, float(by_season[season])) for season in order]
-    point = read_point(world_dir, lat, lon)
+    point = _disc_point(world_dir, lat, lon, read_point(world_dir, lat, lon))
     annual_t = point.get("temperature_c")
     offset = (float(annual_t) - sum(frame_t) / len(frame_t)) if annual_t is not None else 0.0
 
@@ -216,7 +246,8 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
         "schema_version": SCHEMA_VERSION, "available": True,
         "place": {"name": _place_name(world_dir, lat, lon, name), "lat": round(lat, 4),
                   "lon": round(lon, 4), "elevation_m": point.get("elevation_m"),
-                  "land": bool(point.get("land"))},
+                  "land": bool(point.get("land")),
+                  **({"disc": point["hub"]} if point.get("hub") else {})},
         "koppen": point.get("koppen"),
         "year_days": round(year_days, 2),
         "months": months, "year": summary,
