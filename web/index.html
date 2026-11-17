@@ -1909,6 +1909,82 @@
                         id="btn-draw-world" data-i18n="Open the blank canvas">Open the blank canvas</button>
                 <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Resume a drawing or draft">Resume a drawing or draft</button>
               </div>
+              <!-- A flat world (docs/design/flat-worlds.md, world/flat_world.py):
+                   a true flat world with no globe behind it. Experimental:
+                   its sheet builds one and shows its maps; it is not yet a
+                   Library world (flat-world-create.js). -->
+              <div class="heightfield-upload flat-world-entry" data-depth="advanced">
+                <span class="eyebrow" data-i18n="Experimental">Experimental</span>
+                <strong data-i18n="Flat world (experimental)">Flat world (experimental)</strong>
+                <p class="side-note" data-i18n="A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.">A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.</p>
+                <button type="button" class="btn btn-ghost btn-sm btn-block" id="btn-flat-world"
+                        aria-controls="flat-world-dialog" data-i18n="Open the flat world sheet">Open the flat world sheet</button>
+              </div>
+              <dialog id="flat-world-dialog" class="flat-world-dialog" aria-labelledby="flat-world-title">
+                <header class="panel-title-row">
+                  <h3 id="flat-world-title" data-i18n="Flat world (experimental)">Flat world (experimental)</h3>
+                  <button type="button" id="flat-world-close" class="icon-btn" data-panel-close
+                          aria-label="Close Flat world" data-i18n-attrs="aria-label">&times;</button>
+                </header>
+                <p class="side-note" data-i18n="An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is kept beside the Library, not in it, and only your last eight are kept.">An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is kept beside the Library, not in it, and only your last eight are kept.</p>
+                <form id="flat-world-form" class="flat-world-form">
+                  <label><span data-i18n="Shape">Shape</span>
+                    <select name="flat_outline">
+                      <option value="rectangle" selected data-i18n="A rectangle">A rectangle</option>
+                      <option value="ellipse" data-i18n="An ellipse">An ellipse</option>
+                    </select></label>
+                  <label><span data-i18n="Width, km">Width, km</span>
+                    <input type="number" name="flat_width_km" min="500" max="40000" step="100" value="6000" inputmode="decimal"></label>
+                  <label><span data-i18n="Height, km">Height, km</span>
+                    <input type="number" name="flat_height_km" min="500" max="40000" step="100" value="4000" inputmode="decimal"></label>
+                  <label><span data-i18n="The edge">The edge</span>
+                    <select name="flat_edge">
+                      <option value="sea" selected data-i18n="Open sea all round">Open sea all round</option>
+                      <option value="walled" data-i18n="A wall at the world's end">A wall at the world's end</option>
+                      <option value="wrap" data-i18n="Wraps round, east to west and north to south">Wraps round, east to west and north to south</option>
+                    </select></label>
+                  <label><span data-i18n="The sun">The sun</span>
+                    <select name="flat_sun">
+                      <option value="circling" selected data-i18n="A sun that circles above">A sun that circles above</option>
+                      <option value="fixed" data-i18n="A sun that stands still">A sun that stands still</option>
+                      <option value="twin" data-i18n="Two suns circling">Two suns circling</option>
+                    </select></label>
+                  <label><span data-i18n="Sun height, km">Sun height, km</span>
+                    <input type="number" name="flat_sun_height_km" min="100" max="40000" step="100" value="3000" inputmode="decimal"></label>
+                  <label><span data-i18n="How far the light reaches">How far the light reaches</span>
+                    <input type="number" name="flat_sun_reach" min="0.3" max="4" step="0.1" value="1.2" inputmode="decimal"></label>
+                  <label><span data-i18n="Season swing">Season swing</span>
+                    <input type="number" name="flat_season_swing" min="0" max="0.9" step="0.05" value="0.35" inputmode="decimal"></label>
+                  <label><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
+                    <input type="number" name="flat_wind_turn_deg" min="-90" max="90" step="5" value="0" inputmode="decimal"></label>
+                  <label><span data-i18n="Land share">Land share</span>
+                    <input type="number" name="target_land_fraction" min="0.05" max="0.9" step="0.05" value="0.3" inputmode="decimal"></label>
+                  <label><span data-i18n="Detail">Detail</span>
+                    <select name="detail">
+                      <option value="sketch" selected data-i18n="Sketch">Sketch</option>
+                      <option value="quick" data-i18n="Quick">Quick</option>
+                    </select></label>
+                  <label><span data-i18n="Seed">Seed</span>
+                    <input type="number" name="seed" min="0" step="1" value="" inputmode="numeric"></label>
+                  <div class="flat-world-actions">
+                    <button type="submit" class="btn btn-primary btn-sm" id="flat-world-build" data-i18n="Build the flat world">Build the flat world</button>
+                    <p id="flat-world-status" class="side-note" role="status" aria-live="polite"></p>
+                  </div>
+                </form>
+                <section id="flat-world-result" class="flat-world-result" hidden>
+                  <div class="flat-world-maps" role="tablist" aria-label="Flat world maps" data-i18n-attrs="aria-label">
+                    <button type="button" role="tab" data-flat-map="relief" aria-selected="true" data-i18n="Relief">Relief</button>
+                    <button type="button" role="tab" data-flat-map="biomes" aria-selected="false" data-i18n="Biomes">Biomes</button>
+                    <button type="button" role="tab" data-flat-map="sunlight" aria-selected="false" data-i18n="Sunlight">Sunlight</button>
+                    <button type="button" role="tab" data-flat-map="temperature" aria-selected="false" data-i18n="Temperature">Temperature</button>
+                    <button type="button" role="tab" data-flat-map="rain" aria-selected="false" data-i18n="Rain">Rain</button>
+                    <button type="button" role="tab" data-flat-map="winds" aria-selected="false" data-i18n="Winds">Winds</button>
+                    <button type="button" role="tab" data-flat-map="plates" aria-selected="false" data-i18n="Tectonic plates">Tectonic plates</button>
+                  </div>
+                  <img id="flat-world-map" class="flat-world-map" alt="" decoding="async">
+                  <dl id="flat-world-facts" class="flat-world-facts"></dl>
+                </section>
+              </dialog>
               <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1" data-i18n-attrs="aria-label"></section>
             </div>
             <header class="create-stage-head candidate-stage-head">
@@ -11137,6 +11213,7 @@
   <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="flat-world-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="candidate-why.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="settings-questions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="setting-map-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

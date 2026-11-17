@@ -68,6 +68,18 @@ since Delta V16.
 - Saved, exported and imported rules now carry your own biomes, and a set of
   rules can be shared as a short code: Make a code copies it, Use this code
   reads one pasted from someone else.
+- Flat world (experimental), a first look at worlds that are a flat map with
+  no planet behind them. Its door is in Create beside the blank canvas (shown
+  when Essentials is off). Choose a rectangle or an ellipse and its size, what
+  lies past the edge (open sea, a wall at the world's end, or a world that
+  wraps round east to west and north to south), and its sun: one that circles
+  above with seasons, day and night, one that stands still with endless day
+  beneath it and night past its reach, or two suns. The world gets its own
+  plates and mountains, sea, sunlight, temperature, winds blowing from cold to
+  warm (turned as far as you ask), rain carried in from the sea, rivers, lakes
+  and biomes, and the sheet shows each as a map with its measures. It is not
+  yet a world in the Library, and nothing past biomes, such as peoples and
+  names, is made.
 
 ## Maps and exports
 

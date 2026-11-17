@@ -6186,3 +6186,50 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     white-space: nowrap;
   }
 }
+
+/* Flat world (experimental) (flat-world-create.js, docs/design/flat-worlds.md):
+   the door in the import and draw stage and its sheet. */
+.flat-world-entry .side-note { margin: 0; }
+.flat-world-dialog {
+  width: min(980px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  color: var(--ink);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-3);
+}
+.flat-world-dialog::backdrop { background: var(--overlay-scrim); }
+.flat-world-dialog h3 { margin: 0; font: 600 var(--text-lg)/1.3 var(--display); }
+.flat-world-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+}
+.flat-world-form label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.flat-world-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.flat-world-actions .side-note { margin: 0; }
+.flat-world-result { display: grid; gap: var(--space-2); }
+.flat-world-maps { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.flat-world-maps button {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  color: var(--ink-2);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+.flat-world-maps button[aria-selected="true"] { border-color: var(--line-strong); background: var(--bg-panel); color: var(--ink); }
+.flat-world-map { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+.flat-world-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.flat-world-facts dt { color: var(--ink-3); }
+.flat-world-facts dd { margin: 0; font-variant-numeric: tabular-nums; }

@@ -382,6 +382,8 @@ def _shift_fill(a, dy, dx):
     off the sheet."""
     h, w = a.shape
     out = np.full_like(a, -1)
+    if abs(dy) >= h or abs(dx) >= w:
+        return out
     src_r = slice(max(0, -dy), h - max(0, dy))
     dst_r = slice(max(0, dy), h - max(0, -dy))
     src_c = slice(max(0, -dx), w - max(0, dx))

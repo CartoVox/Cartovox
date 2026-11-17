@@ -111,6 +111,8 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/brief/placement", "create:post_brief_placement", "body"),
     ExactRoute("POST", "/api/brief/sizing", "create:post_brief_sizing", "body"),
     ExactRoute("POST", "/api/region-world/plan", "create:post_region_world_plan", "body"),
+    ExactRoute("POST", "/api/flat-world/build", "flat_worlds:post_flat_world_build", "body"),
+    ExactRoute("GET", "/api/flat-world/map", "flat_worlds:get_flat_world_map", "query"),
     ExactRoute("POST", "/api/region-brief/reading",
                "create:post_described_region_reading", "body"),
     ExactRoute("GET", "/api/brief/vocabulary", "create:get_brief_vocabulary"),

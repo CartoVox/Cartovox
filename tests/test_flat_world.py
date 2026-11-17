@@ -1,0 +1,136 @@
+"""A flat world's first build (world/flat_world.py, docs/design/flat-worlds.md P1)."""
+
+import json
+import os
+
+import numpy as np
+import pytest
+
+from world.config import PlanetConfig
+from world.flat_sun import sunlight
+from world.flat_tectonics import edge_distance_km
+from world.planar_grid import PlanarGrid, planar_grid_for
+
+
+def _cfg(tmp_path, **kw):
+    values = dict(width=120, height=60, world_shape="flat", seed=5,
+                  out_dir=str(tmp_path / "flat"))
+    values.update(kw)
+    return PlanetConfig(**values)
+
+
+def test_a_circling_sun_has_seasons_and_a_fixed_one_has_none(tmp_path):
+    grid = PlanarGrid(60, 40, 100.0)
+    circling = sunlight(grid, _cfg(tmp_path, flat_sun="circling"))
+    fixed = sunlight(grid, _cfg(tmp_path, flat_sun="fixed"))
+    # The world's mean is the planet's: a quarter of the stellar irradiance.
+    assert circling.annual.mean() == pytest.approx(1361.0 / 4.0, rel=1e-6)
+    assert fixed.annual.mean() == pytest.approx(1361.0 / 4.0, rel=1e-6)
+    assert circling.swing.max() > 20.0
+    assert fixed.swing.max() == pytest.approx(0.0, abs=1e-9)
+    # A fixed sun is brightest straight beneath it, in the middle.
+    middle = fixed.annual[20, 30]
+    assert middle == pytest.approx(fixed.annual.max())
+    assert fixed.annual[0, 0] < 0.5 * middle
+
+
+def test_a_short_reach_leaves_the_far_ground_in_night(tmp_path):
+    grid = PlanarGrid(60, 40, 100.0)
+    light = sunlight(grid, _cfg(tmp_path, flat_sun="fixed", flat_sun_reach=0.4))
+    assert light.daylight[0, 20, 30] == 1.0
+    assert light.daylight[0, 0, 0] == 0.0
+    assert light.monthly[0, 0, 0] == 0.0
+
+
+def test_twin_suns_shorten_the_nights(tmp_path):
+    grid = PlanarGrid(60, 40, 100.0)
+    one = sunlight(grid, _cfg(tmp_path, flat_sun="circling", flat_sun_reach=0.6))
+    two = sunlight(grid, _cfg(tmp_path, flat_sun="twin", flat_sun_reach=0.6))
+    assert two.daylight.mean() > one.daylight.mean()
+
+
+def test_a_sea_edge_is_sea_and_the_void_is_never_land(tmp_path):
+    from world.flat_tectonics import build
+    cfg = _cfg(tmp_path, flat_outline="ellipse", target_land_fraction=0.35)
+    grid = planar_grid_for(cfg)
+    tec = build(grid, cfg, np.random.default_rng(cfg.seed))
+    assert not tec.land[~grid.inside].any()
+    assert tec.land[grid.inside].mean() == pytest.approx(0.35, abs=0.02)
+    edge = edge_distance_km(grid)
+    assert not tec.land[grid.inside & (edge < grid.cell_km * 1.5)].any()
+    assert len(np.unique(tec.plate_id)) >= 4
+
+
+def test_a_torus_has_no_edge():
+    grid = PlanarGrid(20, 10, 10.0, edge="wrap")
+    assert edge_distance_km(grid) is None
+
+
+@pytest.mark.parametrize("edge,sun", [("sea", "circling"), ("walled", "twin"),
+                                      ("wrap", "fixed")])
+def test_the_build_writes_a_flat_world(tmp_path, edge, sun):
+    from world.flat_world import MAPS, build
+    cfg = _cfg(tmp_path, flat_edge=edge, flat_sun=sun, flat_wind_turn_deg=30.0)
+    summary = build(cfg)
+    out = cfg.out_dir
+    assert summary["world_shape"] == "flat" and summary["experimental"]
+    assert summary["edge"] == edge and summary["sun"] == sun
+    assert summary["land_share"] == pytest.approx(0.30, abs=0.02)
+    with open(os.path.join(out, "flat_world.json")) as handle:
+        assert json.load(handle)["seed"] == 5
+    with open(os.path.join(out, "world_config.json")) as handle:
+        assert json.load(handle)["world_shape"] == "flat"
+    fields = np.load(os.path.join(out, "flat_world.npz"))
+    land = fields["land"]
+    assert fields["insolation_monthly"].shape[0] == 12
+    assert np.isfinite(fields["temperature_c"]).all()
+    rain = fields["precipitation_mm"][land]
+    assert rain.min() >= 0.0 and 100.0 < float(np.median(rain)) < 3000.0
+    # Rivers and lakes are on land; biomes everywhere in the world.
+    assert not (fields["river"] & ~land).any()
+    assert not (fields["lake"] & ~land).any()
+    assert (fields["biome"][fields["inside"]] >= 0).all()
+    for name in MAPS:
+        assert os.path.getsize(os.path.join(out, "maps", f"{name}.png")) > 1000
+
+
+def test_a_flat_world_is_the_same_world_twice(tmp_path):
+    from world.flat_world import build
+    first = build(_cfg(tmp_path / "a"))
+    second = build(_cfg(tmp_path / "b"))
+    a = np.load(os.path.join(str(tmp_path / "a" / "flat"), "flat_world.npz"))
+    b = np.load(os.path.join(str(tmp_path / "b" / "flat"), "flat_world.npz"))
+    for name in a.files:
+        assert np.array_equal(a[name], b[name]), name
+    first.pop("timings_s")
+    second.pop("timings_s")
+    assert first == second
+
+
+def test_build_world_takes_the_flat_path_only_for_a_flat_world(tmp_path, monkeypatch):
+    import generate
+    from world import override
+    called = []
+    monkeypatch.setattr(override, "generate_world", lambda cfg, **kw: called.append(cfg) or {})
+    generate.build_world(_cfg(tmp_path, world_shape="globe"))
+    assert len(called) == 1
+    summary = generate.build_world(_cfg(tmp_path))
+    assert len(called) == 1 and summary["world_shape"] == "flat"
+
+
+def test_the_sheet_route_builds_and_serves_maps(tmp_path, monkeypatch):
+    from studio_routes import flat_worlds
+    monkeypatch.setattr(flat_worlds, "flat_root", lambda: str(tmp_path / "flat-worlds"))
+    monkeypatch.setitem(flat_worlds.DETAILS, "sketch", (120, 60))
+    reply = flat_worlds.post_flat_world_build({
+        "seed": 9, "settings": {"flat_edge": "walled", "flat_sun": "fixed",
+                                "flat_width_km": 99999, "flat_outline": "mask"}})
+    assert reply.status == 200
+    body = reply.body
+    # Out of range is clamped; a picture outline is not taken from the sheet.
+    assert body["sheet_km"][0] == 40000.0
+    assert body["outline"] == "rectangle"
+    picture = flat_worlds.get_flat_world_map({"id": [body["id"]], "name": ["relief"]})
+    assert picture.content_type == "image/png" and picture.body[:4] == b"\x89PNG"
+    missing = flat_worlds.get_flat_world_map({"id": ["../x"], "name": ["relief"]})
+    assert missing.status == 404
