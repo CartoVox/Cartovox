@@ -17,6 +17,14 @@ from pathlib import Path
 import numpy as np
 
 from .manifest import atomic_write_json
+from .freshness import stat_stamp
+from .read_cache import ReadCache
+
+
+# Keep digests, not publication bytes. Ordinary writes, replacements and
+# restored files change the stamp and must be read again, even with the
+# same input key. This cache never grants reuse on a failed or racing read.
+_FILE_HASHES = ReadCache(2 * 1024 * 1024, max_entries=8192)
 
 
 def fingerprint(value):
@@ -48,9 +56,26 @@ def fingerprint(value):
 
 
 def file_hash(path):
+    key = os.path.abspath(path)
+    stamp = stat_stamp(key)
+    if stamp[0] in ('missing', 'unreadable'):
+        return None
+    held = _FILE_HASHES.get(key)
+    if held is not None and held[0] == stamp:
+        return held[1]
     try:
-        with open(path, 'rb') as handle:
-            return hashlib.file_digest(handle, 'sha256').hexdigest()
+        with open(key, 'rb') as handle:
+            opened = os.fstat(handle.fileno())
+            opened_stamp = (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns, opened.st_ino)
+            if opened_stamp != stamp:
+                return None
+            digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+            closed = os.fstat(handle.fileno())
+            closed_stamp = (closed.st_size, closed.st_mtime_ns, closed.st_ctime_ns, closed.st_ino)
+        if closed_stamp != stamp or stat_stamp(key) != stamp:
+            return None
+        _FILE_HASHES.put(key, (stamp, digest))
+        return digest
     except OSError:
         return None
 

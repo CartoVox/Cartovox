@@ -213,6 +213,9 @@ since Delta V16.
 - Local ground rebuilds reuse the final settled lakes when the outlet pass
   leaves the ground unchanged, and reuse saved channel arrays already in
   memory. Held ground fields are decompressed once instead of twice.
+- Local rebuilds prepare drawn river, lake and delta constraints once for
+  their successive water solves. Publication reuses a file's last byte hash
+  while its file identity, size and modification stamps remain unchanged.
 
 - Create's route chooser loads when Create opens, so the Library has less
   code to load at startup. Help keeps its task catalogue, and Library start

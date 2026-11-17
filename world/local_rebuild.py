@@ -904,7 +904,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .drainage_terrain import repair, MODEL_VERSION as DRAINAGE_REPAIR_VERSION
     from .drainage_validation import reach_elevation_report
     from .feature_edits import (apply_hydrology_feature_removals,
-                                configure_hydrology_feature_removals)
+                                configure_hydrology_feature_removals,
+                                hydrology_feature_masks)
     from .hydrology import Hydrology
     from .local_climate import solve
     from .override import _finish_ground, course_memo
@@ -1139,6 +1140,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, read_land, protected=protected)
 
+    # These shapes depend on the grid and author operations, not on the
+    # successive ground/climate states settled below. Rasterise once; hand
+    # each water solve independent arrays so it cannot alter the next one.
+    removal_masks = hydrology_feature_masks(grid, feature_removals)
+    requested_deltas = delta_requests(grid, region_briefs)
+
     def hydrology(height, ground_land, climate, built):
         # The water a full rebuild settles and routes (override.make_hydrology).
         # The rock's permeability is scaled by the shields of the continental
@@ -1149,11 +1156,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             grid, cfg, height, ground_land, climate.precip_annual, climate.temp_annual,
             climate=climate, glaciation=glacial, tectonics=saved.tec, sealed=sealed,
             terrain_protection=wear_protection)
-        water.delta_requests = delta_requests(grid, region_briefs)
+        water.delta_requests = [{**row, "mask": row["mask"].copy()}
+                                for row in requested_deltas]
         water.built_deltas = built
         water.estuary_mouths = estuaries
         water.course_memo = course_memo(ctx)
-        configure_hydrology_feature_removals(grid, water, feature_removals)
+        configure_hydrology_feature_removals(grid, water, feature_removals,
+                                            prepared=removal_masks)
         return water
 
     # Tide-dominated mouths left estuaries with no delta (world/delta_building.py):
@@ -1204,8 +1213,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # The ground the outlet passes keep, as a full rebuild keeps it: the
         # repair's, the river lines the author drew and, here, the outlets
         # held as saved and the ground held as the sea left it.
-        lines = getattr(hydrology(repaired, read_land, saved.clim, []),
-                        "channel_inclusion_mask", None)
+        lines = removal_masks[1]
         outlet_protected = protected | held
         if lines is not None:
             outlet_protected |= np.asarray(lines, dtype=bool) & read_land

@@ -121,16 +121,8 @@ def _result(operation: Mapping[str, Any], status: str, cells: int = 0,
     }
 
 
-def configure_hydrology_feature_removals(
-        grid, hydrology, operations: Iterable[Mapping[str, Any]]) -> None:
-    """Install constraints that must participate in the hydrology solve.
-
-    Lakes affect routed discharge, so suppressing them after ``run()`` would
-    leave the visible water and the flux calculation disagreeing.  Their
-    anchors are therefore registered before the solve; the settled-lake
-    solve keeps the hollow whose standing water would cover one dry, and its
-    water passes over that hollow's saddle instead (world/settled_water.py).
-    """
+def hydrology_feature_masks(grid, operations: Iterable[Mapping[str, Any]]):
+    """Rasterise author constraints once for water solves on the same grid."""
     from .river_inclusion import inclusion_mask, is_line
     lake_anchors = np.zeros((grid.h, grid.w), dtype=bool)
     lines = []
@@ -146,13 +138,32 @@ def configure_hydrology_feature_removals(
         except ValueError:
             continue
         lake_anchors[row, col] = True
+    return lake_anchors, inclusion_mask(lines, grid.w, grid.h) if lines else None
+
+
+def configure_hydrology_feature_removals(
+        grid, hydrology, operations: Iterable[Mapping[str, Any]], *, prepared=None) -> None:
+    """Install constraints that must participate in the hydrology solve.
+
+    Lakes affect routed discharge, so suppressing them after ``run()`` would
+    leave the visible water and the flux calculation disagreeing. Their
+    anchors are registered before the solve. Repeated solves may supply
+    masks prepared on this grid from these operations; each gets its own
+    arrays and exclusion counts, never another solve's mutable state.
+    """
+    if prepared is None:
+        lake_anchors, lines = hydrology_feature_masks(grid, operations)
+    else:
+        lake_anchors, lines = prepared
+        lake_anchors = lake_anchors.copy()
+        lines = None if lines is None else lines.copy()
     hydrology.lake_exclusion_mask = lake_anchors
     hydrology.lake_exclusion_counts = {}
     # A river the author laid along a line routes its water in the same solve
     # (world/river_inclusion.py), so the lakes it feeds and the discharge it
     # carries agree with it.
-    if lines:
-        hydrology.channel_inclusion_mask = inclusion_mask(lines, grid.w, grid.h)
+    if lines is not None:
+        hydrology.channel_inclusion_mask = lines
 
 
 def apply_hydrology_feature_removals(
