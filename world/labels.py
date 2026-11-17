@@ -209,6 +209,16 @@ class LabelBudgetLedger:
         row["offered"] += 1
         return True
 
+    def admit(self, label_class):
+        """Count a name that is set whatever the class's share: a capital,
+        or one the author marked to show always or placed by hand."""
+        if label_class not in self.by_class:
+            raise ValueError(f"Unknown atlas label class: {label_class}")
+        row = self.by_class[label_class]
+        row["candidates"] += 1
+        row["offered"] += 1
+        row["admitted"] = row.get("admitted", 0) + 1
+
     def room(self, label_class):
         """Whether the class has budget left, without offering a name: for a
         name set a second time (a river through a lake, lettered again
@@ -640,6 +650,7 @@ class LabelPlacer:
         self.dropped = []
         self.stacked = []   # names set on two lines rather than dropped
         self.claims = []         # (key, boxes, want, wet_max, on, on_min)
+        self.extent = {}         # key -> the box round everything it set
         self._deferred = []
         self._busy = None
         self._busy_step = 8
@@ -1138,6 +1149,36 @@ class LabelPlacer:
         self._drop(key or s, "no clear box along its feature")
         return False
 
+    def fixed(self, xy, s, fonts, angle=0.0, *, fill, halo, halo_w=3,
+              anchor="centre", key=""):
+        """Set a name where it is told to, whatever is already there.
+
+        For the author's own placement (a name moved or turned on the Atlas
+        screen) and for a name that must appear -- a capital, or one marked
+        "always show" -- when no clear room was found. The first size on
+        the ladder is used; the block is only shifted to stay inside the
+        neat line. ``anchor`` ``"left"`` hangs the block off ``xy`` as a
+        point label does, ``"centre"`` centres it there. Never drops.
+        """
+        if not s:
+            return False
+        font, track, small = self._ladder(fonts)[0]
+        txt = self._track(s.upper() if track else s, track)
+        lay = self._compose(self._runs(txt, font, small), fill, halo, halo_w)
+        if angle:
+            lay = lay.rotate(float(angle), expand=True, resample=Image.BICUBIC)
+        x, y = xy
+        if anchor == "left":
+            x += lay.width / 2
+        m = self.margin + 1
+        x = min(max(x, m + lay.width / 2), self.W - m - lay.width / 2)
+        y = min(max(y, m + lay.height / 2), self.H - m - lay.height / 2)
+        box = (x - lay.width / 2, y - lay.height / 2,
+               x + lay.width / 2, y + lay.height / 2)
+        self._keep([box], key or s)
+        self._deferred.append((lay, int(box[0]), int(box[1])))
+        return box
+
     # --- drawing -------------------------------------------------------
 
     def _compose(self, runs, fill, halo, halo_w):
@@ -1185,6 +1226,12 @@ class LabelPlacer:
         for b in boxes:
             self.boxes.append((b, self._group))
         self.placed.append(key)
+        held = self.extent.get(key)
+        for b in boxes:
+            held = (tuple(b) if held is None else
+                    (min(held[0], b[0]), min(held[1], b[1]),
+                     max(held[2], b[2]), max(held[3], b[3])))
+        self.extent[key] = held
         if claim is not None:
             self.claims.append((key, list(boxes)) + tuple(claim))
 

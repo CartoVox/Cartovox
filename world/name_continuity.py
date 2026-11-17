@@ -864,6 +864,23 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
         if changed:
             write("lore_overrides.json", overrides)
 
+    # The author's lettering corrections on the atlas plates, keyed by the
+    # place's id (world/atlas_label_edits.py). A correction for a place the
+    # rebuild did not find is let go: a name moved by hand would otherwise
+    # be set over whatever now holds the number.
+    from . import atlas_label_edits
+    lettering = _read(os.path.join(world_dir, atlas_label_edits.FILENAME))
+    if isinstance(lettering, dict):
+        carried, changes = atlas_label_edits.carry(lettering, fates.of)
+        for fate, ref, ref_now in changes:
+            bucket, _, ident = ref.partition(":")
+            if fate == "move":
+                moved(bucket, ident, ref_now.partition(":")[2])
+            else:
+                released_entry("atlas_labels", bucket, ident)
+        if changes:
+            write(atlas_label_edits.FILENAME, carried)
+
     # Campaign reveals and regional-project features: lists of overlay ids;
     # a campaign's quests and board links too.
     for name, collection, field, section in (

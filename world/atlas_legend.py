@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .atlas_key import min_patch_cells, visible_kinds
 from .atlas_stages import PlateWindow, window_of
 
 #: Swatch size on the page, and the density its picture is drawn at.
@@ -492,8 +493,10 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
                          [{"type": "sprite", "kind": "ice_floe", "args": ()}])
                     break
 
-        # -- places of power: their ground is repainted in their colour
-        for fid in sorted(int(v) for v in np.unique(FID) if int(v) > 0):
+        # -- places of power: their ground is repainted in their colour. Only
+        # ground a reader can see at the plate's scale is keyed, by the rule
+        # the plate's own key follows (world/atlas_key.py).
+        for fid in visible_kinds(FID, min_patch_cells(window.ncol)):
             key = kind_of.get(fid)
             if key is None:
                 continue

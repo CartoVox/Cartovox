@@ -49,6 +49,7 @@ NOT_RESTORED = frozenset({
     "history_pins.json",
     "map_measurements.json",
     "deposit_edits.json",
+    "atlas_label_edits.json",
 })
 
 

@@ -18,7 +18,7 @@ BINDING_INPUTS = (
     'world_data.npz', 'world_config.json', 'world_summary.json', 'world_lore.json',
     'world.json', BRIEF_NAME, 'atlas_source.json', 'presentation.json', PROVENANCE_FILE,
     'physiography.json', 'divisions.json', 'lore_overrides.json',
-    'city_plans/city_plans.json', 'walls.json',
+    'city_plans/city_plans.json', 'walls.json', 'atlas_label_edits.json',
 )
 
 
@@ -64,7 +64,14 @@ def sources(world_dir):
         # world that has one counts them, so the rest keep their fingerprint.
         ground['walls'] = walls
     ground = _hash(ground)
-    labels = _hash(summary.get('names') or {})
+    lettering = summary.get('names') or {}
+    edits = _json(world_dir, 'atlas_label_edits.json')
+    if edits:
+        # The author's lettering corrections (world/atlas_label_edits.py)
+        # change what the named sheets say; a world without any keeps the
+        # fingerprint it had.
+        lettering = {'names': lettering, 'label_edits': edits}
+    labels = _hash(lettering)
     return {'ground': ground, 'labels': labels}
 
 

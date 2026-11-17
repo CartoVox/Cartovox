@@ -1452,6 +1452,31 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
         return _plates(world_id, world_dir)
 
 
+def get_atlas_labels(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """The author's lettering edits, and what one plate set, hid and could
+    not set (world/atlas_label_edits.py), for the Atlas screen's editor."""
+    from world import atlas_label_edits
+    stem = atlas_label_edits.plate_stem(query_value(query, "plate", ""))
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    audit = {}
+    for row in summary.get("atlas_plates") or []:
+        if isinstance(row, dict) and str(row.get("file")) == stem and stem:
+            audit = row.get("label_audit") if isinstance(row.get("label_audit"), dict) else {}
+            break
+    return JsonResponse({
+        "edits": atlas_label_edits.load(world_dir),
+        "categories": list(atlas_label_edits.CATEGORIES),
+        "order": atlas_label_edits.pass_order(atlas_label_edits.load(world_dir)["categories"]),
+        "plate": stem,
+        "labels": audit.get("labels") or [],
+        "hidden_labels": audit.get("hidden_labels") or [],
+        "unplaced_labels": audit.get("unplaced_labels") or [],
+        "key": audit.get("key") or [],
+        "frame": audit.get("frame") or None,
+    })
+
+
 def _plates(world_id: str, world_dir: str) -> JsonResponse:
     from world.author_plates import author_regions
     records = world_plate_records(world_id, world_dir)

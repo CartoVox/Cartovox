@@ -97,6 +97,9 @@ AUTHORITATIVE_FILES = (
     # The author's Living History pins (world/history_pins.py); the run itself
     # (history_run.json) is rebuildable and stays out.
     "history_pins.json",
+    # The author's lettering corrections on the atlas plates
+    # (world/atlas_label_edits.py).
+    "atlas_label_edits.json",
 )
 
 

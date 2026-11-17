@@ -1184,7 +1184,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
                  progress=None, budget_bytes=None, veil=None, projection=None,
-                 subject=None, source_grid_limit=True):
+                 subject=None, source_grid_limit=True, label_edits=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1230,6 +1230,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     realm, :func:`world.plates.subject_mask`). Its border is drawn and the
     land beyond it quieted (``atlas_stages.stage_subject``); omitted, the
     plate is drawn exactly as before.
+
+    label_edits: the author's lettering corrections
+    (world/atlas_label_edits.py), as the saved document. Omitted, they are
+    read from the world folder (``cfg.out_dir``), so every redraw -- the
+    Atlas screen's, an export's, the bound atlas's -- honours them.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1399,6 +1404,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # Drawn after the downsample so type is crisp rather than resampled,
         # and in descending importance so the big names claim space first.
         if has_names and names is not None:
+            from .atlas_label_edits import PlateEdits
+            from .atlas_label_edits import load as load_label_edits
+            edits_doc = (label_edits if label_edits is not None
+                         else load_label_edits(getattr(cfg, "out_dir", None)))
             audit = _draw_labels(
                 img, grid, cfg, names, mode, W, H, ncol, nrow,
                 r0, r1, c0, c1, land, elev, hydro, civ, settle,
@@ -1408,7 +1417,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 ridge_skeleton=(getattr(tec, "ridge_skeleton_mask", None)
                                 if tec is not None else None),
                 projected_xy=label_xy, cell_lookup=cell_lookup,
-                label_ppc=label_ppc)
+                label_ppc=label_ppc,
+                label_edits=PlateEdits(edits_doc, target_path))
             audit["label_mode"] = "full"
             audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
@@ -1482,6 +1492,22 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         if has_names and fantasy is not None:
             _legend(d, W, sheet_height, pad, f, all_legend_entries, band=band,
                     reserve=(locator_w + int(W * 0.02)) if locator_w else 0)
+        # Where the map lies on the sheet and on the world, and what its key
+        # names with where each is, for the Atlas screen's key and editor.
+        plate_audit = PLATE_AUDITS[str(target_path)]
+        if has_names:
+            plate_audit["frame"] = _plate_frame(grid, W, H, sheet_height, plate_projection,
+                                                r0, r1, c0, c1)
+        if has_names and fantasy is not None:
+            from .atlas_key import key_record
+
+            def key_px(row, col):
+                if label_xy is not None:
+                    return label_xy(row + r0 - 0.5, col + c0 - 0.5)
+                return col * W / ncol, row * H / nrow
+
+            plate_audit["key"] = [key_record(row, key_px, FANTASY_COLOR.get(row["fid"]))
+                                  for row in all_legend_entries]
         if locator_w:
             _locator(img, land, grid, W, sheet_height, band, pad, locator_w,
                      r0, r1, c0, c1)
@@ -1642,6 +1668,23 @@ def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1):
         d.line([(edge, fy0), (edge, fy1)], fill=frame, width=weight)
 
 
+def _plate_frame(grid, W, H, sheet_height, projection, r0, r1, c0, c1):
+    """The map's place on its sheet and on the world.
+
+    ``width`` x ``height`` is the map, from the sheet's top left corner;
+    ``sheet_height`` adds the margin band below it. The bounds are the
+    window's edges in degrees (``east`` past 180 on a sheet across the date
+    line), which is what turns a point on a plate-carree sheet into the
+    latitude and longitude a moved name is kept at.
+    """
+    return {"width": int(W), "height": int(H), "sheet_height": int(sheet_height),
+            "projection": str(projection),
+            "north": round(90.0 - r0 * 180.0 / grid.h, 5),
+            "south": round(90.0 - r1 * 180.0 / grid.h, 5),
+            "west": round(-180.0 + c0 * 360.0 / grid.w, 5),
+            "east": round(-180.0 + c1 * 360.0 / grid.w, 5)}
+
+
 def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):
     """
     A regional plate is titled for the country it shows, not for the planet:
@@ -1727,18 +1770,34 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                  r0, r1, c0, c1, land, elev, hydro, civ, settle, fantasy,
                  biome_id, km_per_px, title=None, margin=0.0, plate="",
                  ridge_skeleton=None, projected_xy=None, cell_lookup=None,
-                 label_ppc=None):
+                 label_ppc=None, label_edits=None):
     """
     Set every name on the plate, strongest first.
 
-    The order is the hierarchy: ocean, continent, realm, range, river, city,
-    place of power. Whatever is placed first owns its ground, so when the sheet
-    runs out of room it is always the least important name that goes. Returns
-    the placer's audit so the caller can print what it dropped.
+    The order is the hierarchy (world/atlas_label_edits.py ``CATEGORIES``):
+    capitals, realm names, regions (ranges, places of power, walls and built
+    islands), the seas, continents, cities, towns, and the minor features --
+    lakes, rivers and sea lanes -- last. Whatever is placed first owns its
+    ground, so when the sheet runs out of room it is always the least
+    important name that goes. A capital is never one of them: it is set
+    whatever its class's share, and where no clear room is found it is set
+    beside its symbol anyway.
+
+    ``label_edits`` (a :class:`world.atlas_label_edits.PlateEdits`) carries
+    the author's corrections: a category resized, hidden or moved along the
+    order; a name moved, turned, resized, hidden or shown always. Names the
+    author placed or marked "always" are set before all the others, so the
+    placer works round them.
+
+    Returns the placer's audit, with every name it set (``labels``: id,
+    category, text and box), the ones the author hid and the ones it could
+    not set, so the Atlas screen can offer them for editing.
     """
+    from .atlas_label_edits import PlateEdits
     from .labels import (LabelBudgetLedger, LabelPlacer, clear_run, dilate,
                          interior_points, label_budget_contract, spine)
 
+    edits = label_edits if label_edits is not None else PlateEdits()
     ppc = W / ncol                      # output pixels per grid cell
     # Columns are counted on past the date line on a sheet that crosses it,
     # so a name is set where its place lies on the sheet.
@@ -1757,6 +1816,17 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             return projected_xy(row, col)
         return ((window.col(place["col"]) + col - place["col"] - c0 + 0.5) * ppc,
                 (row - r0 + 0.5) * ppc)
+
+    def edit_xy(edit):
+        """Where the author put a name: a latitude and longitude, or a share
+        of a projected sheet."""
+        if edit.get("at"):
+            lat, lon = edit["at"]
+            return xy((90.0 - lat) / 180.0 * grid.h - 0.5,
+                      (lon + 180.0) / 360.0 * grid.w - 0.5)
+        if edit.get("xy"):
+            return (edit["xy"][0] * W, edit["xy"][1] * H)
+        return None
 
     def inside(row, col):
         return window.contains(row, col)
@@ -1782,17 +1852,6 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     )
     ledger = LabelBudgetLedger(budget)
 
-    def set_label(label_class, key, draw):
-        """Apply the editorial budget before asking the geometric placer."""
-        if not ledger.offer(label_class):
-            return False
-        drops_before = len(lp.dropped)
-        placed = bool(draw())
-        ledger.record(label_class, placed)
-        if not placed and len(lp.dropped) == drops_before:
-            lp._drop(key, "no valid placement at this plate scale")
-        return placed
-
     # Four sizes and three treatments, applied consistently: water always
     # italic, political always tracked caps, physical always small caps. That
     # consistency is what lets a reader rank a name without reading it.
@@ -1801,31 +1860,94 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     def F(mul, style="body"):
         return _font(max(8, int(base * mul)), style)
 
-    # Each ladder is (face, tracking, small-caps face) tried in order: a name
-    # that will not fit at full measure is set tighter, then smaller, before it
-    # is given up on.
-    L_CONT = [(F(1.9, "display"), 1, None), (F(1.9, "display"), 0, None),
-              (F(1.6, "display"), 1, None), (F(1.35, "display"), 0, None)]
-    L_REALM = [(F(1.32, "display"), 2, None), (F(1.32, "display"), 1, None),
-               (F(1.08, "display"), 1, None)]
-    L_SEA = [(F(1.6, "italic"), 1, None), (F(1.4, "italic"), 1, None),
-             (F(1.2, "italic"), 0, None)]
-    L_BAY = [(F(1.05, "italic"), 0, None), (F(0.88, "italic"), 0, None)]
-    L_RANGE = [(F(1.18, "display"), 1, F(0.90, "display")),
-               (F(1.18, "display"), 0, F(0.90, "display")),
-               (F(0.95, "display"), 0, F(0.74, "display")),
-               (F(0.78, "display"), 0, F(0.60, "display"))]
-    L_RIVER = [(F(0.98, "italic"), 0, None), (F(0.82, "italic"), 0, None),
-               (F(0.68, "italic"), 0, None)]
-    L_POWER = [(F(1.05, "italic"), 0, None), (F(0.86, "italic"), 0, None)]
-    L_LANE = [(F(0.82, "italic"), 0, None), (F(0.68, "italic"), 0, None)]
-    F_CITY = F(1.28, "body")
-    F_TOWN = F(1.0, "body")
-    F_VILLAGE = F(0.82, "body")
+    # Each ladder is (size, face, tracking, small-caps size) tried in order: a
+    # name that will not fit at full measure is set tighter, then smaller,
+    # before it is given up on. ``ladder`` scales one by the author's size.
+    S_CONT = ((1.9, "display", 1, None), (1.9, "display", 0, None),
+              (1.6, "display", 1, None), (1.35, "display", 0, None))
+    S_REALM = ((1.32, "display", 2, None), (1.32, "display", 1, None),
+               (1.08, "display", 1, None))
+    S_SEA = ((1.6, "italic", 1, None), (1.4, "italic", 1, None),
+             (1.2, "italic", 0, None))
+    S_BAY = ((1.05, "italic", 0, None), (0.88, "italic", 0, None))
+    S_RANGE = ((1.18, "display", 1, 0.90), (1.18, "display", 0, 0.90),
+               (0.95, "display", 0, 0.74), (0.78, "display", 0, 0.60))
+    S_RIVER = ((0.98, "italic", 0, None), (0.82, "italic", 0, None),
+               (0.68, "italic", 0, None))
+    S_POWER = ((1.05, "italic", 0, None), (0.86, "italic", 0, None))
+    S_LANE = ((0.82, "italic", 0, None), (0.68, "italic", 0, None))
+    S_WALL = ((0.86, "body", 1, None), (0.72, "body", 0, None))
+    S_CITY = ((1.28, "body", 0, None),)
+    S_TOWN = ((1.0, "body", 0, None),)
+    S_VILLAGE = ((0.82, "body", 0, None),)
+
+    def ladder(spec, k=1.0):
+        return [(F(size * k, face), track, F(small * k, face) if small else None)
+                for size, face, track, small in spec]
 
     INK_LAND = (52, 40, 28)
     INK_WATER = (30, 66, 94)
     HALO_WATER = (228, 240, 246)
+
+    # Which pass is running: the author's pinned names first, then the rest.
+    phase = ["pinned"]
+    named = {}        # placer key -> (id, category, text, anchor point)
+    hidden, authored, forced_keys = [], set(), set()
+
+    def set_label(label_class, key, draw, *, ref, category, text, at=None,
+                  spec=S_POWER, colours=(INK, None, 2), anchor="centre"):
+        """Apply the author's edits and the editorial budget before asking the
+        geometric placer.
+
+        ``draw(k)`` asks the placer at size ``k``; ``at``, ``spec`` and
+        ``colours`` set the name by hand when the author placed it, or when
+        it must appear and the placer found no room. ``label_class`` is the
+        budget class, or None for author canon the budget does not hold.
+        """
+        if edits.pinned(ref) != (phase[0] == "pinned"):
+            return False
+        if edits.hidden(category, ref):
+            # Listed for the editor only when hidden one by one: a hidden
+            # category is shown again by its own switch.
+            if edits.label(ref).get("hidden"):
+                hidden.append({"ref": ref, "category": category, "text": text,
+                               "at": _rounded(at)})
+            return False
+        named[key] = (ref, category, text, at)
+        k = edits.size(category, ref)
+        edit = edits.label(ref)
+        fill, halo, halo_w = colours
+        where = edit_xy(edit)
+        if edits.placed_by_author(ref) and (where or at) is not None:
+            if label_class:
+                ledger.admit(label_class)
+            box = lp.fixed(where or at, text, ladder(spec, k), edit.get("angle", 0.0),
+                           fill=fill, halo=halo, halo_w=halo_w,
+                           anchor="centre" if where else anchor, key=key)
+            authored.add(key)
+            if label_class:
+                ledger.record(label_class, bool(box))
+            return box
+        must = category == "capital" or bool(edit.get("always"))
+        if label_class:
+            if must:
+                ledger.admit(label_class)
+            elif not ledger.offer(label_class):
+                return False
+        drops_before = len(lp.dropped)
+        placed = draw(k)
+        if not placed and must and at is not None:
+            # Set anyway, beside its symbol or on its ground: the reasons it
+            # was refused are no longer true of the plate.
+            del lp.dropped[drops_before:]
+            placed = lp.fixed(at, text, ladder(spec, k), 0.0, fill=fill, halo=halo,
+                              halo_w=halo_w, anchor=anchor, key=key)
+            forced_keys.add(key)
+        if label_class:
+            ledger.record(label_class, bool(placed))
+        if not placed and len(lp.dropped) == drops_before:
+            lp._drop(key, "no valid placement at this plate scale")
+        return placed
 
     def sub_mask(cells):
         m = np.zeros((nrow, ncol), bool)
@@ -1837,56 +1959,47 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             m[cells[sel, 0] - r0, cols[sel] - c0] = True
         return m
 
-    # --- 1. open water -------------------------------------------------
-    # An ocean name may sit over an island in its own basin, but never over the
-    # continent beyond it, so the subject mask is the basin itself.
-    if mode in ("world", "continent"):
-        for site in names.get("ocean_sites", []):
-            if not inside(site["row"], site["col"]):
-                continue
-            key = "ocean " + site["name"]
-            set_label("water", key, lambda site=site, key=key: lp.area(
-                [xy(site["row"], site["col"])], site["name"], L_SEA,
-                fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2,
-                pad=12, want="water", wet_max=0.10, key=key))
-
-    for site in (names.get("water_sites", []) if names else []):
-        if not inside(site["row"], site["col"]):
-            continue
-        if mode == "world" and site.get("area_km2", 0.0) < 1.0e6:
-            continue
-        key = "water " + site["name"]
-        set_label("water", key, lambda site=site, key=key: lp.area(
-            [xy(site["row"], site["col"])], site["name"], L_BAY,
-            fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2, pad=6,
-            want="water", wet_max=0.25, key=key))
-
-    # Lakes. A named lake is the difference between a landmark and a blue
-    # smudge; on the world sheet only the ones large enough to read, the same
-    # rule the enclosed seas follow.
-    for site in (names.get("lake_sites", []) if names else []):
-        if not inside(site["row"], site["col"]):
-            continue
-        if mode == "world" and site.get("area_km2", 0.0) < 1.2e5:
-            continue
-        # A lake name is nearly always wider than its lake, so demanding that
-        # the type sit *inside* the water drops almost all of them -- fifteen of
-        # sixteen on one continent sheet. Atlases do not do that either: "Lake
-        # Geneva" runs out over the shore. The name only has to touch its own
-        # water, which is what makes it that lake's name and not the next one's.
-        key = "lake " + site["name"]
-        set_label("water", key, lambda site=site, key=key: lp.area(
-            [xy(site["row"], site["col"])], site["name"], L_BAY,
-            fill=INK_WATER, halo=HALO_WATER, halo_w=2, pad=5,
-            want="water", wet_max=0.82, key=key))
-
     # Which measured rank each feature number names, when a rebuild kept
     # the numbers of features that moved down the ranking.
     from .analysis import numbered
     order = names.get("feature_order") or {}
 
-    # --- 2. continents -------------------------------------------------
-    if mode in ("world", "continent"):
+    # --- the seas ------------------------------------------------------
+    def letter_seas():
+        # An ocean name may sit over an island in its own basin, but never
+        # over the continent beyond it, so the subject mask is the basin.
+        sea_colours = ((234, 242, 248), (36, 60, 80), 2)
+        if mode in ("world", "continent"):
+            for index, site in enumerate(names.get("ocean_sites", []), 1):
+                if not inside(site["row"], site["col"]):
+                    continue
+                key = "ocean " + site["name"]
+                at = xy(site["row"], site["col"])
+                set_label("water", key, lambda k, at=at, site=site, key=key: lp.area(
+                    [at], site["name"], ladder(S_SEA, k),
+                    fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2,
+                    pad=12, want="water", wet_max=0.10, key=key),
+                    ref=f"oceans:O{index}", category="ocean", text=site["name"],
+                    at=at, spec=S_SEA, colours=sea_colours)
+
+        for index, site in enumerate(names.get("water_sites", []) if names else [], 1):
+            if not inside(site["row"], site["col"]):
+                continue
+            if mode == "world" and site.get("area_km2", 0.0) < 1.0e6:
+                continue
+            key = "water " + site["name"]
+            at = xy(site["row"], site["col"])
+            set_label("water", key, lambda k, at=at, site=site, key=key: lp.area(
+                [at], site["name"], ladder(S_BAY, k),
+                fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2, pad=6,
+                want="water", wet_max=0.25, key=key),
+                ref=f"waters:W{index}", category="ocean", text=site["name"],
+                at=at, spec=S_BAY, colours=sea_colours)
+
+    # --- continents ----------------------------------------------------
+    def letter_continents():
+        if mode not in ("world", "continent"):
+            return
         from .analysis import CONTINENT_MIN_AREA_KM2, label_components
         _, comps = label_components(grid, land,
                                     min_area_km2=CONTINENT_MIN_AREA_KM2)
@@ -1906,16 +2019,21 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 key = "continent " + nm
                 subject = dilate(m, 2)
                 set_label("continent", key,
-                          lambda cands=cands, nm=nm, key=key,
+                          lambda k, cands=cands, nm=nm, key=key,
                           subject=subject: lp.area(
-                              cands, nm, L_CONT, fill=(56, 42, 28),
+                              cands, nm, ladder(S_CONT, k), fill=(56, 42, 28),
                               halo=(246, 238, 216), halo_w=2, pad=12,
-                              on=subject, on_min=0.80, key=key))
+                              on=subject, on_min=0.80, key=key),
+                          ref=f"continents:L{i}", category="continent", text=nm,
+                          at=cands[0], spec=S_CONT,
+                          colours=((56, 42, 28), (246, 238, 216), 2))
 
-    # --- 3. realms -----------------------------------------------------
-    realm_limit = budget["limits"]["realm"]
-    if (settle is not None and getattr(settle, "realm", None) is not None
-            and realm_limit):
+    # --- realms --------------------------------------------------------
+    def letter_realms():
+        realm_limit = budget["limits"]["realm"]
+        if (settle is None or getattr(settle, "realm", None) is None
+                or not (realm_limit or phase[0] == "pinned")):
+            return
         realm = crop(settle.realm)
         for i, _c in enumerate(civ.cradles if civ else []):
             nm = names.get("realms", {}).get(f"C{i+1}")
@@ -1929,15 +2047,21 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 key = "realm " + nm
                 subject = dilate(m, 1)
                 set_label("realm", key,
-                          lambda cands=cands, nm=nm, key=key,
+                          lambda k, cands=cands, nm=nm, key=key,
                           subject=subject: lp.area(
-                              cands, nm, L_REALM, fill=(94, 70, 48),
+                              cands, nm, ladder(S_REALM, k), fill=(94, 70, 48),
                               halo=(248, 242, 224), halo_w=2, pad=9,
-                              on=subject, on_min=0.80, key=key))
+                              on=subject, on_min=0.80, key=key),
+                          ref=f"realms:C{i+1}", category="realm", text=nm,
+                          at=cands[0], spec=S_REALM,
+                          colours=((94, 70, 48), (248, 242, 224), 2))
 
-    # --- 4. mountain ranges: small caps along the crest ----------------
-    rng_names = names.get("ranges", {})
-    if rng_names:
+    # --- regions: ranges, walls, places of power, built islands ---------
+    def letter_ranges():
+        # Small caps along the crest.
+        rng_names = names.get("ranges", {})
+        if not rng_names:
+            return
         from .analysis import label_components
         _, rcomps = label_components(grid, land & (elev > 1800.0),
                                      min_area_km2=25000.0)
@@ -1966,15 +2090,16 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             line = [xy(y + r0, x + c0) for y, x in spine(spine_cells)]
             key = "range " + nm
 
-            def draw_range(line=line, nm=nm, near=near, m=m, cells=cells,
+            def draw_range(k, line=line, nm=nm, near=near, m=m, cells=cells,
                            key=key):
-                ok = False
+                box = False
+                fonts = ladder(S_RANGE, k)
                 if len(line) >= 4:
-                    ok = bool(lp.curve(
-                        line, nm, L_RANGE, fill=(60, 46, 30),
+                    box = lp.curve(
+                        line, nm, fonts, fill=(60, 46, 30),
                         halo=(248, 242, 226), halo_w=2, pad=6, want="land",
-                        wet_max=0.22, on=near, on_min=0.40, key=key))
-                if not ok:
+                        wet_max=0.22, on=near, on_min=0.40, key=key)
+                if not box:
                     pts = interior_points(m, n=1)
                     if pts:
                         yy = cells[:, 0] - cells[:, 0].mean()
@@ -1982,16 +2107,142 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                         ang = float(np.degrees(np.arctan2(
                             -(yy * xx).sum(),
                             (xx * xx).sum() - (yy * yy).sum()) / 2.0))
-                        ok = bool(lp.straight(
+                        box = lp.straight(
                             xy(pts[0][0] + r0, pts[0][1] + c0), nm,
-                            L_RANGE, max(-45, min(45, ang)),
+                            fonts, max(-45, min(45, ang)),
                             fill=(60, 46, 30), halo=(248, 242, 226), halo_w=2,
-                            want="land", wet_max=0.25, key=key))
-                return ok
+                            want="land", wet_max=0.25, key=key)
+                return box
 
-            set_label("range", key, draw_range)
+            # Set by hand, a range's name stands on the middle of its crest.
+            set_label("range", key, draw_range, ref=f"ranges:M{i}",
+                      category="region", text=nm,
+                      at=line[len(line) // 2] if line else None, spec=S_RANGE,
+                      colours=((60, 46, 30), (248, 242, 226), 2))
 
-    # --- 5. rivers: italic, set along the channel ----------------------
+    def letter_walls():
+        # The author's walls, named along their length. Author canon
+        # (world/walls.py), so not held to a class's share of the sheet; the
+        # placer still drops a name it cannot set clear of others.
+        wall_names = list(getattr(settle, "wall_names", None) or []) if settle is not None else []
+        for cells, name in zip(getattr(settle, "walls", None) or [], wall_names):
+            if not name:
+                continue
+            runs, cur = [], []
+            for y, x in np.asarray(cells, dtype=int).reshape(-1, 2):
+                if inside(y, x):
+                    cur.append(xy(y, x))
+                elif cur:
+                    runs.append(cur)
+                    cur = []
+            if cur:
+                runs.append(cur)
+            run = max(runs, key=len) if runs else []
+            if len(run) >= 3:
+                key = "wall " + str(name)
+                set_label(None, key, lambda k, run=run, name=name, key=key: lp.curve(
+                    run, str(name), ladder(S_WALL, k), fill=(52, 44, 38),
+                    halo=(248, 242, 226), pad=4, key=key),
+                    ref=f"walls:{name}", category="region", text=str(name),
+                    at=run[len(run) // 2], spec=S_WALL,
+                    colours=((52, 44, 38), (248, 242, 226), 3))
+
+    def letter_powers():
+        # The most evocative names the world owns, ranked with the regions
+        # and before settlement detail and trade-lane copy.
+        if fantasy is None:
+            return
+        for i, r in enumerate(getattr(fantasy, "regions", []), 1):
+            nm = names.get("powers", {}).get(f"P{i}")
+            if not nm:
+                continue
+            if mode == "world" and r.get("area_km2", 0.0) < WORLD_POWER_MIN_AREA_KM2:
+                continue
+            ry = int(np.clip((90 - r["lat"]) / 180 * grid.h, 0, grid.h - 1))
+            rx = int(np.clip((r["lon"] + 180) / 360 * grid.w, 0, grid.w - 1))
+            if inside(ry, rx):
+                key = "power " + nm
+                at = xy(ry, rx)
+                set_label("power", key,
+                          lambda k, at=at, nm=nm, key=key: lp.area(
+                              [at], nm, ladder(S_POWER, k),
+                              fill=(88, 48, 88), halo=(246, 236, 246),
+                              halo_w=2, pad=6, key=key),
+                          ref=f"powers:P{i}", category="region", text=nm, at=at,
+                          spec=S_POWER, colours=((88, 48, 88), (246, 236, 246), 2))
+
+    def letter_built():
+        # The author's manmade islands (world/built_islands.py), named as
+        # places are; they share the places of power's budget.
+        for site in names.get("built_sites") or []:
+            nm = (names.get("built") or {}).get(site.get("id")) or site.get("name")
+            if not nm or not inside(site["row"], site["col"]):
+                continue
+            key = "built " + nm
+            at = xy(site["row"], site["col"])
+            set_label("power", key,
+                      lambda k, at=at, nm=nm, key=key: lp.area(
+                          [at], nm, ladder(S_POWER, k),
+                          fill=INK, halo=(246, 240, 228), halo_w=2, pad=6, key=key),
+                      ref=f"built:{site.get('id') or nm}", category="region", text=nm,
+                      at=at, spec=S_POWER, colours=(INK, (246, 240, 228), 2))
+
+    def letter_regions():
+        letter_ranges()
+        letter_walls()
+        letter_powers()
+        letter_built()
+
+    # --- settlements ---------------------------------------------------
+    city_names = names.get("cities", {})
+    rad = max(6.0, W * (0.0075 if mode == "world" else 0.010))
+
+    def letter_settlements(rows, prefix, label_class, category, spec, fill,
+                           radius, leader):
+        for i, c in rows:
+            if not inside(c["row"], c["col"]):
+                continue
+            name = city_names.get(f"{prefix}{i}", "")
+            if not name:
+                continue
+            key = {"capital": "capital ", "city": "city "}.get(label_class, "village ") + str(name)
+            sx, sy = site_xy(c)
+            set_label(label_class, key,
+                      lambda k, sx=sx, sy=sy, name=name, key=key: lp.point(
+                          (sx, sy), name, ladder(spec, k)[0][0],
+                          fill=fill, halo=(250, 245, 230),
+                          radius=radius, halo_w=2, leader=leader, key=key),
+                      ref=f"cities:{prefix}{i}", category=category, text=str(name),
+                      at=(sx + radius, sy - 0.35 * radius), spec=spec,
+                      colours=(fill, (250, 245, 230), 2), anchor="left")
+
+    def letter_capitals():
+        if civ is not None:
+            letter_settlements(enumerate(civ.cradles, 1), "C", "capital", "capital",
+                               S_CITY, (32, 24, 16), rad, (70, 56, 40, 200))
+
+    def letter_cities():
+        if civ is not None:
+            letter_settlements(enumerate(civ.secondary, 1), "s", "city", "city",
+                               S_TOWN, INK_LAND, rad * 0.75, (92, 76, 58, 170))
+
+    def letter_towns():
+        # The third tier is named wherever there is room to read it.
+        #
+        # It used to be region-only, and the cost of that was severe: a
+        # continent whose cities all lost the global top-N draw came out with
+        # forty settlement icons and not one name on it. On every sheet they
+        # are offered in descending suitability and the placer takes what
+        # fits -- it already drops a label rather than crowd one, so the cap
+        # is legibility, not a rule.
+        if civ is None:
+            return
+        towns = list(enumerate(getattr(civ, "towns", []), 1))
+        towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
+        letter_settlements(towns, "t", "village", "town", S_VILLAGE, (70, 58, 44),
+                           rad * 0.6, (110, 92, 70, 150))
+
+    # --- lakes and rivers ----------------------------------------------
     riv_names = names.get("rivers", {})
     from .river_courses import course_stretches, numbered_courses
     # Nor across built ground, where the river runs under the streets.
@@ -2022,153 +2273,71 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     # on its lowest stretch in the frame (or the stretch above its lake where
     # that one cannot hold the name) and again on each other stretch, above
     # and below its lakes, that can hold it clear of where it is already set.
-    # Those are set after every other name on the sheet (section 8), from what
-    # is left of the rivers' share of it, so a repeat never costs another
-    # name its place.
+    # Those are set after every other name on the sheet, from what is left of
+    # the rivers' share of it, so a repeat never costs another name its place.
     again = []
-    for i, riv in numbered_courses(hydro, order.get("rivers")):
-        nm = riv_names.get(f"R{i}") if i <= 60 else None
-        if not nm:
-            continue
-        runs = [run for run in (longest_run(path) for path in course_stretches(hydro, riv))
-                if legible(run)]
-        if not runs:
-            continue
-        # Name the lower river, where it is widest and the eye follows it down
-        # to the sea, rather than the headwaters.
-        run = runs[0][len(runs[0]) // 4:]
-        # A frontier river carries a name on each bank. Both are set only where
-        # there is room to read them.
-        far = (names.get("rivers_far", {}) or {}).get(f"R{i}")
-        label = f"{nm} / {far}" if (far and mode == "region") else nm
-        key = "river " + nm
-        set_at = []
 
-        def draw_river(run=run, label=label, key=key, set_at=set_at):
-            box = lp.curve(run, label, L_RIVER, fill=INK_WATER, halo=HALO_WATER, pad=4, key=key)
-            if box:
-                set_at.append(box)
-            return box
-
-        if set_label("river", key, draw_river) and len(runs) > 1:
-            again.append((label, key, runs[1:], set_at))
-
-    # --- 5a. the author's walls, named along their length --------------
-    # Author canon (world/walls.py), so not held to a class's share of the
-    # sheet; the placer still drops a name it cannot set clear of others.
-    wall_names = list(getattr(settle, "wall_names", None) or []) if settle is not None else []
-    if wall_names:
-        L_WALL = [(F(0.86, "body"), 1, None), (F(0.72, "body"), 0, None)]
-        for cells, name in zip(getattr(settle, "walls", None) or [], wall_names):
-            if not name:
+    def letter_waterways():
+        # Lakes. A named lake is the difference between a landmark and a blue
+        # smudge; on the world sheet only the ones large enough to read, the
+        # same rule the enclosed seas follow.
+        for index, site in enumerate(names.get("lake_sites", []) if names else [], 1):
+            if not inside(site["row"], site["col"]):
                 continue
-            runs, cur = [], []
-            for y, x in np.asarray(cells, dtype=int).reshape(-1, 2):
-                if inside(y, x):
-                    cur.append(xy(y, x))
-                elif cur:
-                    runs.append(cur)
-                    cur = []
-            if cur:
-                runs.append(cur)
-            run = max(runs, key=len) if runs else []
-            if len(run) >= 3:
-                lp.curve(run, str(name), L_WALL, fill=(52, 44, 38), halo=(248, 242, 226),
-                         pad=4, key="wall " + str(name))
+            if mode == "world" and site.get("area_km2", 0.0) < 1.2e5:
+                continue
+            # A lake name is nearly always wider than its lake, so demanding
+            # that the type sit *inside* the water drops almost all of them --
+            # fifteen of sixteen on one continent sheet. Atlases do not do
+            # that either: "Lake Geneva" runs out over the shore. The name only
+            # has to touch its own water, which is what makes it that lake's
+            # name and not the next one's.
+            key = "lake " + site["name"]
+            at = xy(site["row"], site["col"])
+            set_label("water", key, lambda k, at=at, site=site, key=key: lp.area(
+                [at], site["name"], ladder(S_BAY, k),
+                fill=INK_WATER, halo=HALO_WATER, halo_w=2, pad=5,
+                want="water", wet_max=0.82, key=key),
+                ref=f"lakes:K{index}", category="river", text=site["name"],
+                at=at, spec=S_BAY, colours=(INK_WATER, HALO_WATER, 2))
 
-    # --- 5b. places of power -------------------------------------------
-    # These are the most evocative names the world owns. They rank after the
-    # geographic skeleton but before settlement detail and trade-lane copy.
-    if fantasy is not None:
-        for i, r in enumerate(getattr(fantasy, "regions", []), 1):
-            nm = names.get("powers", {}).get(f"P{i}")
+        for i, riv in numbered_courses(hydro, order.get("rivers")):
+            nm = riv_names.get(f"R{i}") if i <= 60 else None
             if not nm:
                 continue
-            if mode == "world" and r.get("area_km2", 0.0) < WORLD_POWER_MIN_AREA_KM2:
+            runs = [run for run in (longest_run(path) for path in course_stretches(hydro, riv))
+                    if legible(run)]
+            if not runs:
                 continue
-            ry = int(np.clip((90 - r["lat"]) / 180 * grid.h, 0, grid.h - 1))
-            rx = int(np.clip((r["lon"] + 180) / 360 * grid.w, 0, grid.w - 1))
-            if inside(ry, rx):
-                key = "power " + nm
-                set_label("power", key,
-                          lambda ry=ry, rx=rx, nm=nm, key=key: lp.area(
-                              [xy(ry, rx)], nm, L_POWER,
-                              fill=(88, 48, 88), halo=(246, 236, 246),
-                              halo_w=2, pad=6, key=key))
+            # Name the lower river, where it is widest and the eye follows it
+            # down to the sea, rather than the headwaters.
+            run = runs[0][len(runs[0]) // 4:]
+            # A frontier river carries a name on each bank. Both are set only
+            # where there is room to read them.
+            far = (names.get("rivers_far", {}) or {}).get(f"R{i}")
+            label = f"{nm} / {far}" if (far and mode == "region") else nm
+            key = "river " + nm
+            ref = f"rivers:R{i}"
+            set_at = []
 
-    # --- 5c. built islands ----------------------------------------------
-    # The author's manmade islands (world/built_islands.py), named as places
-    # are; they share the places of power's budget, ranking beside them.
-    for site in names.get("built_sites") or []:
-        nm = (names.get("built") or {}).get(site.get("id")) or site.get("name")
-        if not nm or not inside(site["row"], site["col"]):
-            continue
-        key = "built " + nm
-        set_label("power", key,
-                  lambda site=site, nm=nm, key=key: lp.area(
-                      [xy(site["row"], site["col"])], nm, L_POWER,
-                      fill=INK, halo=(246, 240, 228), halo_w=2, pad=6, key=key))
+            def draw_river(k, run=run, label=label, key=key, set_at=set_at):
+                box = lp.curve(run, label, ladder(S_RIVER, k), fill=INK_WATER,
+                               halo=HALO_WATER, pad=4, key=key)
+                if box:
+                    set_at.append(box)
+                return box
 
-    # --- 6. settlements ------------------------------------------------
-    if civ is not None:
-        city_names = names.get("cities", {})
-        rad = max(6.0, W * (0.0075 if mode == "world" else 0.010))
-        for i, c in enumerate(civ.cradles, 1):
-            if not inside(c["row"], c["col"]):
-                continue
-            name = city_names.get(f"C{i}", "")
-            if not name:
-                continue
-            key = "capital " + str(name)
-            set_label("capital", key,
-                      lambda c=c, name=name, key=key: lp.point(
-                          site_xy(c), name, F_CITY,
-                          fill=(32, 24, 16), halo=(250, 245, 230),
-                          radius=rad, halo_w=2, leader=(70, 56, 40, 200), key=key))
-        for i, c in enumerate(civ.secondary, 1):
-            if not inside(c["row"], c["col"]):
-                continue
-            name = city_names.get(f"s{i}", "")
-            if not name:
-                continue
-            key = "city " + str(name)
-            set_label("city", key,
-                      lambda c=c, name=name, key=key: lp.point(
-                          site_xy(c), name, F_TOWN,
-                          fill=INK_LAND, halo=(250, 245, 230),
-                          radius=rad * 0.75, halo_w=2, leader=(92, 76, 58, 170),
-                          key=key))
-        # The third tier is named wherever there is room to read it.
-        #
-        # It used to be region-only, and the cost of that was severe: a
-        # continent whose cities all lost the global top-N draw came out with
-        # forty settlement icons and not one name on it. An 18-million-square-
-        # kilometre continent carrying five labels reads as a terrain study,
-        # not a map. On a continent sheet they are offered in descending
-        # suitability and the placer takes what fits -- it already drops a
-        # label rather than crowd one, so the cap is legibility, not a rule.
-        if mode in ("world", "continent", "region"):
-            towns = list(enumerate(getattr(civ, "towns", []), 1))
-            towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
-            for i, c in towns:
-                if not inside(c["row"], c["col"]):
-                    continue
-                name = city_names.get(f"t{i}", "")
-                if not name:
-                    continue
-                key = "village " + str(name)
-                set_label("village", key,
-                          lambda c=c, name=name, key=key: lp.point(
-                              site_xy(c), name, F_VILLAGE,
-                              fill=(70, 58, 44), halo=(250, 245, 230),
-                              radius=rad * 0.6, halo_w=2, leader=(110, 92, 70, 150),
-                              key=key))
+            if set_label("river", key, draw_river, ref=ref, category="river",
+                         text=label, at=run[len(run) // 2], spec=S_RIVER,
+                         colours=(INK_WATER, HALO_WATER, 3)) and len(runs) > 1 and set_at:
+                again.append((label, key, runs[1:], set_at, edits.size("river", ref)))
 
-    # --- 7. the trade routes worth naming (lowest priority) ------------
-    # A dotted line across the sea is a graphic; the same line called the
-    # something-something passage is a thing a character can be sailing on.
-    if settle is not None and mode in ("world", "continent"):
-        city_names = (names or {}).get("cities", {})
+    # --- the trade routes worth naming ---------------------------------
+    def letter_lanes():
+        # A dotted line across the sea is a graphic; the same line called the
+        # something-something passage is a thing a character can be sailing on.
+        if settle is None or mode not in ("world", "continent"):
+            return
         by_cell = {}
         for i, c in enumerate(getattr(civ, "cradles", []) or [], 1):
             by_cell[(c["row"], c["col"])] = city_names.get(f"C{i}")
@@ -2190,17 +2359,35 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             run = [xy(y, x) for y, x in lane if inside(y, x)]
             if len(run) < 12:
                 continue
-            key = f"lane {own}" if own else f"lane {na}-{nb}"
-            label = own or f"the {na}\u2013{nb} passage"
+            ident = own or f"{na}-{nb}"
+            key = f"lane {ident}"
+            label = own or f"the {na}–{nb} passage"
             set_label("lane", key,
-                      lambda run=run, label=label, key=key: lp.curve(
-                          run, label, L_LANE, fill=(96, 78, 46),
-                          halo=(238, 240, 232), pad=5, key=key))
+                      lambda k, run=run, label=label, key=key: lp.curve(
+                          run, label, ladder(S_LANE, k), fill=(96, 78, 46),
+                          halo=(238, 240, 232), pad=5, key=key),
+                      ref=f"lanes:{ident}", category="lane", text=label,
+                      at=run[len(run) // 2], spec=S_LANE,
+                      colours=((96, 78, 46), (238, 240, 232), 3))
 
-    # --- 8. a river through lakes, again on its other stretches ---------
+    passes = {"capital": letter_capitals, "realm": letter_realms,
+              "region": letter_regions, "ocean": letter_seas,
+              "continent": letter_continents, "city": letter_cities,
+              "town": letter_towns, "river": letter_waterways,
+              "lane": letter_lanes}
+    sequence = edits.order()
+    pinned = edits.pinned_categories()
+    for category in sequence:
+        if category in pinned:
+            passes[category]()
+    phase[0] = "normal"
+    for category in sequence:
+        passes[category]()
+
+    # --- a river through lakes, again on its other stretches ------------
     # Last of all, so a second setting of a name never takes the place of
     # any name set the first time.
-    for label, key, runs, set_at in again:
+    for label, key, runs, set_at, k in again:
         for run in runs:
             # Clear of the name's other settings by twice the length of the
             # longest of them, and never closer than a twelfth of the sheet.
@@ -2208,7 +2395,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             piece = clear_run(run, [((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0) for b in set_at], apart)
             if not legible(piece) or not ledger.room("river"):
                 continue
-            box = lp.curve(piece[len(piece) // 4:], label, L_RIVER, fill=INK_WATER,
+            box = lp.curve(piece[len(piece) // 4:], label, ladder(S_RIVER, k), fill=INK_WATER,
                            halo=HALO_WATER, pad=4, key=f"{key} ({len(set_at) + 1})")
             if box:
                 set_at.append(box)
@@ -2225,40 +2412,73 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     audit["placed"] = budget_audit["placed"]
     audit["placer_placed"] = len(lp.placed)
     audit["plate"] = str(plate or "")
+    # What the Atlas screen edits: every name set, with its box on the plate,
+    # the ones the author hid and the ones there was no room for.
+    set_keys = set(lp.placed)
+    audit["labels"] = [
+        {"ref": named[key][0], "category": named[key][1], "text": named[key][2],
+         "box": _rounded(lp.extent[key]), "placed_by": (
+             "author" if key in authored else "forced" if key in forced_keys else "placer")}
+        for key in dict.fromkeys(lp.placed) if key in named and key in lp.extent]
+    audit["hidden_labels"] = hidden
+    # The names with no room, most important first and no more than the
+    # editor can list: a world sheet offers thousands of towns.
+    rank = {category: index for index, category in enumerate(sequence)}
+    unplaced = sorted(((rank.get(category, len(rank)), index, ref, category, text, at)
+                       for index, (key, (ref, category, text, at)) in enumerate(named.items())
+                       if key not in set_keys), key=lambda row: row[:2])
+    audit["unplaced_labels"] = [
+        {"ref": ref, "category": category, "text": text, "at": _rounded(at)}
+        for _rank, _index, ref, category, text, at in unplaced[:UNPLACED_LISTED]]
     return audit
+
+
+#: How many names with no room a plate's audit lists for the label editor.
+UNPLACED_LISTED = 80
+
+
+def _rounded(values):
+    """Pixel figures for an audit, to a tenth of a pixel; None stays None."""
+    if values is None:
+        return None
+    return [round(float(v), 1) for v in values]
 
 
 def _legend_entries(fantasy, names, FID, grid, r0, r1, c0, c1):
     """
-    The rows the key should carry: one per place of power actually visible in
-    this window, named, with the colour of its class.
+    The rows the key should carry: one per place of power whose ground is
+    visibly painted inside this window, named, with the colour of its class
+    and the patches it shows (world/atlas_key.py).
 
     Two places of the same class get two rows sharing a swatch, which is right
-    -- they are two different places. A class present in the window with no
-    named region behind it (a stray cell of a distant blight) falls back to the
-    class name so the colour is still explained.
+    -- they are two different places. A class whose visible ground has no
+    named place behind it falls back to the class name so the colour is still
+    explained. A place whose anchor is in the frame but whose ground is not,
+    or whose ground is too small to see at this scale, is not keyed: the key
+    never names what the reader cannot find.
     """
+    from .atlas_key import min_patch_cells, plate_key
     from .fantasy import FANTASY_NAME
-    present = sorted(set(int(v) for v in np.unique(FID) if v > 0))
-    if not present:
+    if fantasy is None:
         return []
     window = _plate_window_on(grid, r0, r1, c0, c1)
-    entries, claimed = [], set()
     powers = (names or {}).get("powers", {}) if names else {}
-    for i, r in enumerate(getattr(fantasy, "regions", []) or [], 1):
-        fid = int(r.get("fantasy_id", r.get("id", 0)) or 0)
-        ry = int(np.clip((90 - r["lat"]) / 180 * grid.h, 0, grid.h - 1))
-        rx = int(np.clip((r["lon"] + 180) / 360 * grid.w, 0, grid.w - 1))
-        if fid not in present or not window.contains(ry, rx):
-            continue
-        nm = powers.get(f"P{i}") or r.get("name") or FANTASY_NAME.get(fid, "")
-        if nm:
-            entries.append((fid, nm))
-            claimed.add(fid)
-    for fid in present:
-        if fid not in claimed:
-            entries.append((fid, FANTASY_NAME.get(fid, "")))
-    return [e for e in entries if e[1]]
+
+    def anchor_of(region):
+        row = (90 - region["lat"]) / 180 * grid.h
+        col = (region["lon"] + 180) / 360 * grid.w
+        return row - r0, window.col(col) - c0
+
+    return plate_key(getattr(fantasy, "regions", []) or [], powers, FID,
+                     anchor_of, FANTASY_NAME, min_patch_cells(c1 - c0))
+
+
+def _key_text(row):
+    """A key row's words on the plate: a kind keyed without a place of its
+    own says how many patches of it the plate shows."""
+    if row.get("ref") is None and row.get("count", 1) > 1:
+        return f"{row['label']} \u00d7{row['count']}"
+    return row["label"]
 
 
 def _legend_font(W):
@@ -2281,7 +2501,8 @@ def _legend_layout(entries, W, font, reserve=0):
     # A locator inset at the right of the band takes its room off the key.
     avail = int(W * 0.96) - int(W * 0.40) - int(reserve)
     widest = 0
-    for _fid, label in entries:
+    for row in entries:
+        label = _key_text(row)
         try:
             box = font.getbbox(label)
             widest = max(widest, box[2] - box[0])
@@ -2308,12 +2529,12 @@ def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
         cols, _rows, pitch, fh = _legend_layout(entries, W, font, reserve)
         x0 = int(W * 0.40)
         y0 = H - band + int(band * 0.17)
-        for k, (fid, label) in enumerate(entries):
+        for k, row in enumerate(entries):
             cx = x0 + (k % cols) * pitch
             cy = y0 + (k // cols) * int(fh * 1.50)
             d.rectangle([cx, cy, cx + fh * 0.7, cy + fh * 0.7],
-                        fill=FANTASY_COLOR[fid], outline=_shade(INK, 1.3))
-            d.text((cx + fh, cy + fh * 0.1), label, fill=INK, font=font)
+                        fill=FANTASY_COLOR[row["fid"]], outline=_shade(INK, 1.3))
+            d.text((cx + fh, cy + fh * 0.1), _key_text(row), fill=INK, font=font)
         return
     bw = int(W * 0.20)
     bh = int(rows * W * 0.017 + W * 0.030)
@@ -2323,8 +2544,8 @@ def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
                 outline=_shade(INK, 1.4), width=max(1, pad // 6))
     fh = int(W * 0.017)
     d.text((x0 + fh * 0.5, y0 + fh * 0.4), "Places of Power", fill=INK, font=font)
-    for k, (fid, label) in enumerate(entries):
+    for k, row in enumerate(entries):
         yy = y0 + fh * (1.5 + k)
         d.rectangle([x0 + fh * 0.5, yy, x0 + fh * 1.2, yy + fh * 0.7],
-                    fill=FANTASY_COLOR[fid], outline=_shade(INK, 1.3))
-        d.text((x0 + fh * 1.6, yy - fh * 0.05), label, fill=INK, font=font)
+                    fill=FANTASY_COLOR[row["fid"]], outline=_shade(INK, 1.3))
+        d.text((x0 + fh * 1.6, yy - fh * 0.05), _key_text(row), fill=INK, font=font)

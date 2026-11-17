@@ -758,6 +758,28 @@ def patch_weather_sheet(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_atlas_labels(_world_id: str, world_dir: str, body: Body,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """One lettering edit from the Atlas screen (world/atlas_label_edits.py).
+
+    Saved at once; the named plates read as needing their labels refreshed
+    until they are redrawn (world/atlas_freshness.py), which is what puts the
+    edit on the sheets, the exports and the bound atlas.
+    """
+    from world import atlas_label_edits
+    try:
+        doc = atlas_label_edits.apply_change(atlas_label_edits.load(world_dir), body)
+        saved = atlas_label_edits.save(world_dir, doc)
+    except ValueError as exc:
+        return JsonResponse(error_body(Text("The lettering edit could not be read: {error}",
+                                            error=str(exc))), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(Text("The lettering edit could not be saved: {error}",
+                                            error=str(exc))), 500)
+    return JsonResponse({"edits": saved,
+                         "order": atlas_label_edits.pass_order(saved["categories"])})
+
+
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Save independent projection, map-color, river and grid-line choices for this world."""
@@ -897,6 +919,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/calendars", "calendars", patch_calendars),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",
                  patch_presentation),
+    _world_route("/api/worlds/{world_id}/atlas-labels", "atlas-labels",
+                 patch_atlas_labels),
     _world_route("/api/worlds/{world_id}", None, patch_world),
 )
 
