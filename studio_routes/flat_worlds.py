@@ -209,6 +209,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
+        "title-picture",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }) | CLIMATE_READS,

@@ -184,8 +184,10 @@
 #title-screen.has-globe .title-planet-still { opacity: 0; }
 
 /* --- a world that is not a globe ----------------------------------------- */
-/* Only the planet changes with the last world (title-screen.js sets
-   data-title-shape). A disc world is a disc: its own map on a tilted disc
+/* Only the planet changes with the last world (data-title-shape on the
+   root: the head's bootstrap sets it from the last launch, so the right
+   model is there from first paint, and title-screen.js corrects it from
+   the world list). A disc world is a disc: its own map on a tilted disc
    with a rim, turning slowly. A region world, or an experimental flat
    world, is its sheet on a tilted plate. Neither is wrapped round a ball:
    they are small and flat, and a sphere stretched them. Drawn with CSS, so
@@ -197,9 +199,9 @@
   place-items: center;
   perspective: 1600px;
 }
-#title-screen:is([data-title-shape="disc"], [data-title-shape="plate"]) .title-sheet { display: grid; }
-#title-screen:is([data-title-shape="disc"], [data-title-shape="plate"]) :is(.title-planet-still, #title-globe-canvas) { display: none; }
-#title-screen[data-title-shape="plate"] .title-planet::before { display: none; }
+:root:is([data-title-shape="disc"], [data-title-shape="plate"]) #title-screen .title-sheet { display: grid; }
+:root:is([data-title-shape="disc"], [data-title-shape="plate"]) #title-screen :is(.title-planet-still, #title-globe-canvas) { display: none; }
+:root[data-title-shape="plate"] #title-screen .title-planet::before { display: none; }
 .title-sheet-body {
   position: relative;
   width: min(92%, calc(92% * var(--title-sheet-aspect, 1)));
@@ -236,24 +238,26 @@
   background: linear-gradient(135deg, color-mix(in srgb, var(--ink) 16%, transparent),
     transparent 45%, color-mix(in srgb, var(--map-scrim) 45%, transparent));
 }
-/* The disc: round, its map framed a little past the rim (world/disc_worlds.py
-   FRAME_PAST_RIM), so the rim is the map's own edge. It turns; it does not
-   sway. */
-#title-screen[data-title-shape="disc"] .title-sheet-body {
+/* The disc: round. Its card is framed a little past the rim
+   (world/disc_worlds.py FRAME_PAST_RIM) and is drawn 106 % wide, so the rim
+   is the map's own edge; its sharper title picture (world/title_picture.py)
+   is cut at the rim already and is drawn at 100 % (--title-disc-size).
+   It turns; it does not sway. */
+:root[data-title-shape="disc"] #title-screen .title-sheet-body {
   --title-sheet-aspect: 1;
   border-radius: 50%;
   transform: rotateX(58deg);
   animation: none;
 }
-#title-screen[data-title-shape="disc"] .title-sheet-face {
-  background-size: 106%;
+:root[data-title-shape="disc"] #title-screen .title-sheet-face {
+  background-size: var(--title-disc-size, 106%);
   animation: title-disc-turn 240s linear infinite;
 }
-#title-screen[data-title-shape="disc"] .title-sheet-face::after {
+:root[data-title-shape="disc"] #title-screen .title-sheet-face::after {
   background: radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--ink) 16%, transparent), transparent 55%,
     color-mix(in srgb, var(--map-scrim) 40%, transparent));
 }
-#title-screen[data-title-shape="disc"] .title-sheet-body::before {
+:root[data-title-shape="disc"] #title-screen .title-sheet-body::before {
   box-shadow: 0 0 calc(2 * var(--space-5)) color-mix(in srgb, var(--accent) 30%, transparent);
 }
 /* The menu side sits on the theme's own paper; the planet side shows the

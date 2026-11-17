@@ -166,16 +166,26 @@ const doc = {
 };
 doc.activeElement = doc.body;
 const calls = [];
+const extra = JSON.parse(process.argv[3] || '{}');
+const saved = { ...(extra.stored || {}) };
+const store = extra.stored ? {
+  getItem: key => (key in saved ? saved[key] : null),
+  setItem: (key, value) => { saved[key] = String(value); },
+  removeItem: key => { delete saved[key]; },
+} : null;
+const winListeners = {};
 const win = {
-  setTimeout: fn => { fn(); return 1; }, clearTimeout() {}, addEventListener() {},
+  setTimeout: fn => { fn(); return 1; }, clearTimeout() {},
+  addEventListener: (type, fn) => on(winListeners, type, fn),
   requestAnimationFrame: fn => fn(), requestIdleCallback: fn => fn(), performance: {},
   MutationObserver: class { observe() {} disconnect() {} },
+  screen: extra.screen, devicePixelRatio: extra.ratio,
 };
 let tab = 'atlas';
 let open = process.argv[1] === 'open' ? 'w1' : null;
 const world = { id: 'w1', name: 'Skirfell', saved: 'Last saved today', ...JSON.parse(process.argv[2] || '{}') };
 const controller = api.create({
-  document: doc, window: win, localStorage: null, sessionStorage: null,
+  document: doc, window: win, localStorage: store, sessionStorage: null,
   switchTab: name => { calls.push(['switchTab', name]); tab = name; },
   activeTab: () => tab,
   activeWorldId: () => open,
@@ -193,18 +203,26 @@ const shown = attributes['data-title-screen'];
 const continueShown = !items[0].hidden;
 const currentIsContinue = items[0].classList.contains('is-current');
 const settled = screen.classList.contains('is-settled');
-const shape = screen.dataset.titleShape;
+const shape = attributes['data-title-shape'];
+const sheetStyles = { ...styles };
 screen.listeners.click.forEach(fn => fn({ target: items[0], preventDefault() {} }));
+// Opened from the Library: remembered for the next launch.
+if (extra.opened) {
+  open = extra.opened;
+  delete saved['cartovox.titleWorld.v1'];
+  (winListeners['cartovox:world-opened'] || []).forEach(fn => fn({ detail: { id: open } }));
+}
 setTimeout(() => process.stdout.write(JSON.stringify({
-  before, shown, continueShown, currentIsContinue, settled, calls, shape, styles,
+  before, shown, continueShown, currentIsContinue, settled, calls, shape, styles: sheetStyles,
   after: attributes['data-title-screen'], hasShow: typeof controller.show,
+  stored: saved['cartovox.titleWorld.v1'] ? JSON.parse(saved['cartovox.titleWorld.v1']) : null,
 })), 20);
 """
 
 
-def _return_to_start(world_open, world=None):
+def _return_to_start(world_open, world=None, **extra):
     result = subprocess.run([NODE, "-e", _RETURN_HARNESS, "open" if world_open else "closed",
-                             json.dumps(world or {})],
+                             json.dumps(world or {}), json.dumps(extra)],
                             cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
@@ -282,3 +300,150 @@ def test_the_sky_is_one_picture_loaded_after_first_paint():
     summary = library[library.index("function continueSummary()"):library.index("function libraryActions()")]
     assert "region.disc ? 'disc' : 'region'" in summary and "(flat ? 'flat' : 'globe')" in summary
     assert "01_relief.png?globe=1" in summary and "maps/relief.png" in summary
+
+
+TITLE_KEY = "cartovox.titleWorld.v1"
+
+
+@pytest.mark.skipif(not NODE, reason="Node runs the head bootstrap")
+def test_the_last_worlds_shape_is_there_from_first_paint():
+    # A disc world the title screen showed sharp last time: the disc, its
+    # sharp picture cut at the rim, and no host planet asked for.
+    sharp = "/api/worlds/w1/title-picture?size=2048"
+    disc = {"id": "w1", "shape": "disc", "sheet": sharp, "aspect": 1, "rim": True}
+    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: json.dumps(disc)})
+    assert seen["attributes"] == {"data-title-shape": "disc", "data-title-screen": "shown"}
+    assert seen["style"]["--title-sheet"] == f'url("{sharp}")'
+    assert seen["style"]["--title-disc-size"] == "100%"
+    assert seen["style"]["--title-world"] == "none"
+    # A region or flat world is a plate in its own proportions.
+    plate = {"id": "w1", "shape": "region", "sheet": "/api/worlds/w1/region-world/picture",
+             "aspect": 1.7778}
+    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: json.dumps(plate)})
+    assert seen["attributes"]["data-title-shape"] == "plate"
+    assert seen["style"]["--title-sheet-aspect"] == "1.7778"
+    assert "--title-disc-size" not in seen["style"]
+    # A region not built yet: the example world, not its host planet.
+    bare = {"id": "w1", "shape": "region"}
+    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: json.dumps(bare)})
+    assert "data-title-shape" not in seen["attributes"] and seen["style"]["--title-world"] == "none"
+    # An address that is not the app's own is never put in the page: still
+    # the disc's world, so no host planet either.
+    odd = json.dumps({**disc, "sheet": '/api/worlds/w1/x") , url("https://example.com/y'})
+    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: odd})
+    assert seen["attributes"] == {"data-title-screen": "shown"}
+    assert "--title-sheet" not in seen["style"] and seen["style"]["--title-world"] == "none"
+    # Another world opened since, or a damaged record: the open world's
+    # globe, as before.
+    for record in (json.dumps({**disc, "id": "w2"}), "{not json"):
+        seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: record})
+        assert seen["attributes"] == {"data-title-screen": "shown"}
+        assert seen["style"]["--title-world"] == 'url("/api/worlds/w1/file/01_relief.png?globe=1")'
+    # A globe remembered with no world marked open still shows its planet.
+    seen = _decide(local={TITLE_KEY: json.dumps({"id": "w3", "shape": "globe"})})
+    assert seen["style"]["--title-world"] == 'url("/api/worlds/w3/file/01_relief.png?globe=1")'
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads title-screen.js")
+def test_the_title_picture_is_sized_for_the_screen_and_its_density():
+    script = ("const s=require('./web/title-screen.js');process.stdout.write(JSON.stringify(["
+              "s.pictureSize(1512,982,2),s.pictureSize(2560,1440,2),s.pictureSize(1920,1080,1),"
+              "s.pictureSize(3840,2160,1),s.pictureSize(1440,900,1),s.pictureSize(0,0,2)]));")
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    # A MacBook's Retina screen, a 5K display, a 1080p screen (the card is
+    # enough), a 4K screen at 1x, a small screen, and no screen at all.
+    assert json.loads(result.stdout) == [1600, 2560, 0, 2048, 0, 0]
+    from world.title_picture import SIZES
+    script = (WEB / "title-screen.js").read_text(encoding="utf-8")
+    assert f"PICTURE_SIZES = Object.freeze([{', '.join(str(s) for s in SIZES)}])" in script
+
+
+@pytest.mark.skipif(not NODE, reason="Node drives title-screen.js")
+def test_a_large_screen_asks_for_the_sharper_picture_and_remembers_the_shape():
+    region = {"shape": "region", "sheet": "/api/worlds/w1/region-world/picture"}
+    big = {"screen": {"width": 2560, "height": 1440}, "ratio": 2}
+    # First time: the card at once (the sharp one replaces it once loaded).
+    seen = _return_to_start(True, region, stored={}, **big)
+    assert seen["shape"] == "plate"
+    assert seen["styles"]["--title-sheet"] == 'url("/api/worlds/w1/region-world/picture")'
+    # Shown sharp last time: sharp from the start.
+    sharp = "/api/worlds/w1/title-picture?size=2560"
+    last = json.dumps({"id": "w1", "shape": "region", "sheet": sharp, "aspect": 1.5})
+    seen = _return_to_start(True, region, stored={TITLE_KEY: last}, **big)
+    assert seen["styles"]["--title-sheet"] == f'url("{sharp}")'
+    # A small screen keeps the card.
+    seen = _return_to_start(True, region, stored={TITLE_KEY: last},
+                            screen={"width": 1440, "height": 900}, ratio=1)
+    assert seen["styles"]["--title-sheet"] == 'url("/api/worlds/w1/region-world/picture")'
+    # A world opened from the Library is remembered by its shape.
+    seen = _return_to_start(False, {"shape": "disc", "sheet": "/api/worlds/w1/region-world/picture"},
+                            stored={}, opened="w1")
+    assert seen["stored"] == {"id": "w1", "shape": "disc", "sheet": "/api/worlds/w1/region-world/picture"}
+    seen = _return_to_start(False, {"shape": "region", "sheet": ""}, stored={}, opened="w1")
+    assert seen["stored"] == {"id": "w1", "shape": "region"}
+    # A globe is remembered as one; no world to resume forgets it.
+    seen = _return_to_start(True, {"shape": "globe", "map": "/api/worlds/w1/file/01_relief.png?globe=1"},
+                            stored={TITLE_KEY: last})
+    assert seen["stored"] == {"id": "w1", "shape": "globe"}
+    library = (WEB / "app-library.js").read_text(encoding="utf-8")
+    assert "new CustomEvent('cartovox:world-opened'" in library
+
+
+def _flat_world(folder: Path, edge="walled", rows=30, cols=60):
+    import numpy as np
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "flat_world.json").write_text(json.dumps({"grid": {"width": cols, "height": rows}}))
+    (folder / "world_config.json").write_text(json.dumps({"flat_edge": edge}))
+    y, x = np.mgrid[0:rows, 0:cols]
+    elevation = (1500.0 - 60.0 * np.hypot(x - cols / 2, y - rows / 2) ** 1.2).astype(np.float32)
+    river = np.zeros((rows, cols), bool)
+    river[rows // 2, cols // 2:cols // 2 + 6] = True
+    np.savez_compressed(folder / "world_data.npz", elevation=elevation, land=elevation > 0,
+                        lake=np.zeros((rows, cols), bool), is_river=river,
+                        flat_inside=np.ones((rows, cols), bool))
+    return folder
+
+
+def test_a_flat_world_is_drawn_again_at_the_size_asked_for(tmp_path):
+    from PIL import Image
+    import io
+    from world import title_picture as tp
+    world = _flat_world(tmp_path / "flat")
+    assert tp.shape(str(world)) == "flat"
+    body = tp.picture(str(world), 2048)
+    image = Image.open(io.BytesIO(body))
+    assert image.format == "WEBP" and image.size == (2048, 1024)
+    # Kept: the same bytes without drawing again; a rebuilt world (new
+    # saved fields) is drawn again.
+    assert tp.picture(str(world), 2048) == body
+    assert any((world / ".render-cache").iterdir())
+    _flat_world(world, rows=40, cols=60)
+    assert Image.open(io.BytesIO(tp.picture(str(world), 2048))).size == (2048, 1365)
+    with pytest.raises(ValueError):
+        tp.picture(str(world), 4096)
+
+
+def test_a_globe_has_no_title_picture_and_a_disc_is_cut_at_its_rim(tmp_path):
+    from world import title_picture as tp
+    from world.disc_worlds import FRAME_PAST_RIM
+    (tmp_path / "world.json").write_text(json.dumps({"name": "Globe"}))
+    with pytest.raises(tp.NotPictured):
+        tp.shape(str(tmp_path))
+    assert tp.rim_share({"rim_deg": 40.0}) == pytest.approx(1.0 / FRAME_PAST_RIM)
+    assert tp.flat_size(720, 360, 2560) == (2560, 1280)
+    # The disc's sharp picture is drawn at 100 %; the card, framed past the
+    # rim, keeps 106 %.
+    css = (WEB / "title-screen.css").read_text(encoding="utf-8")
+    assert "background-size: var(--title-disc-size, 106%)" in css
+    assert round(FRAME_PAST_RIM * 100) == 106
+
+
+def test_the_title_picture_route_is_served_on_every_kind_of_world():
+    from studio_routes.flat_worlds import PASS_THROUGH
+    from world.endpoint_contract import _response_contract
+    source = (ROOT / "studio_routes" / "world_read.py").read_text(encoding="utf-8")
+    assert '"/api/worlds/{world_id}/title-picture", "title-picture", get_title_picture' in source
+    assert "title-picture" in PASS_THROUGH["world_read"]
+    contract = _response_contract("GET", "/api/worlds/{world_id}/title-picture")
+    assert contract["media_type"] == "image/webp"

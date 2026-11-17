@@ -264,6 +264,11 @@ STATE_OWNERSHIP = {
         "drawing saved since in another window"),
     "fantasymap.activeWorldId": (
         "app-startup.js", RETAIN, "which world is open, not how the app looks"),
+    "cartovox.titleWorld.v1": (
+        "title-screen.js", RETAIN,
+        "the last world's shape and the sheet the title screen showed it "
+        "with, so the next launch's first paint wears the right model; it "
+        "follows the open world, not how the app looks"),
     "cartovox.libraryNewestSeen.v1": (
         "library.js", RETAIN,
         "when the newest world the shelf has held was made, so deleting it "

@@ -4,6 +4,9 @@ world/region_views.py).
 * ``GET …/region-world``: the region a region world opens on, or 409 before
   it is chosen.
 * ``GET …/region-world/picture``: the Library card's picture of it.
+* ``GET …/title-picture?size=S``: a disc, region or flat world's own map
+  for the title screen, sharper than its card (world/title_picture.py);
+  404 for a globe world.
 * ``GET …/region-world/sheet?view=V&size=S[&marks=0]``: the whole region as
   one picture with its roads and places, and ``…/sheet-info`` its size on
   the ground (world/region_sheet.py), for Travel and the tabletop.
@@ -99,6 +102,14 @@ def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> Ro
         body = render_tile(world_dir, str(record["region"]), str(record["level"]),
                            CARD_VIEW, 0, 0, 0)
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_title_picture(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The world's own map for the title screen, at the size it asks for."""
+    from world.title_picture import CONTENT_TYPE, picture
+    body = picture(world_dir, _integer_query(query, "size", "2048"))
+    return BinaryResponse(body, CONTENT_TYPE, cache_control="private, no-cache", body_etag=True)
 
 
 @_guarded

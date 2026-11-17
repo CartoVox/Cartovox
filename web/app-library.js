@@ -248,6 +248,8 @@
             await services.mapMeasurementDomain?.reload?.();
             state.previewReturnWorldId = null;
             localStorage.setItem('fantasymap.activeWorldId', world.id);
+            // The title screen remembers its shape for the next launch.
+            window.dispatchEvent(new CustomEvent('cartovox:world-opened', { detail: { id: world.id } }));
             window.mapEditor?.activateWorld(world.id);
 
             elements.headerSeedInput.value = world.seed;

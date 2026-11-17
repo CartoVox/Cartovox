@@ -685,6 +685,7 @@
     "GET /api/worlds/{world_id}/terrain-profile": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/tester-report/download": {"service": "world.tester_report", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/tester-report/reports": {"service": "world.tester_report", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/title-picture": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/tongues/figure": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/tongues/say": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-plans": {"service": "world.town_plans", "side_effect": "read-only"},

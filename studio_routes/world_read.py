@@ -30,6 +30,7 @@ from studio_routes.region_world_reads import (
     get_region_world_picture,
     get_region_world_sheet,
     get_region_world_sheet_info,
+    get_title_picture,
 )
 from studio_routes.continent_reads import (
     get_continent_atlas, get_continent_atlas_plate,
@@ -446,6 +447,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/region-world", "region-world", get_region_world),
     _world_route("/api/worlds/{world_id}/region-world/picture", "region-world/picture",
                  get_region_world_picture),
+    # The title screen's sharper picture of a disc, region or flat world.
+    _world_route("/api/worlds/{world_id}/title-picture", "title-picture", get_title_picture),
     _world_route("/api/worlds/{world_id}/region-world/sheet", "region-world/sheet",
                  get_region_world_sheet),
     _world_route("/api/worlds/{world_id}/region-world/sheet-info", "region-world/sheet-info",

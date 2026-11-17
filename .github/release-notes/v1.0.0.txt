@@ -93,8 +93,11 @@ since Delta V16.
   opened last: a globe world wears its own map at full detail, a disc world
   shows as a tilted disc turning slowly, and a region or flat world shows
   its own map on a tilted plate, where they used to be stretched round a
-  ball or replaced by the example world. With no world yet, the example
-  world turns there.
+  ball or replaced by the example world. On a large or high-resolution
+  screen the disc or plate is drawn sharp, from the world's own map at up
+  to 2560 pixels, and from the moment CartoVox opens it shows the shape of
+  the world you opened last, without the planet beneath it flashing up
+  first. With no world yet, the example world turns there.
 
 ## Create
 

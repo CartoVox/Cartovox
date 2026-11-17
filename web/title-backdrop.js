@@ -81,7 +81,7 @@
        with no world the example world turns there. A disc, region or flat
        world is its sheet, tilted (title-screen.js paints it), and the
        planet is not made at all. */
-    const globeShown = () => screen.dataset.titleShape !== 'disc' && screen.dataset.titleShape !== 'plate';
+    const globeShown = () => !['disc', 'plate'].includes(html.getAttribute('data-title-shape'));
     function texture(world) {
       return world && world.shape === 'globe' ? [world.map, world.fallback] : [];
     }

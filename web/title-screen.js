@@ -25,6 +25,25 @@
   const LEAVE_MS = 240;
   /* The sky behind every world (tools/build_title_art.py --backdrop). */
   const ART = 'title/backdrop.webp';
+  /* The world the title screen last showed and how: its id, its shape and,
+     for a disc, region or flat world, the sheet it was shown with, so the
+     head's bootstrap (index.html) puts up the right model at first paint
+     instead of the host planet. The world list corrects it. */
+  const WORLD_KEY = 'cartovox.titleWorld.v1';
+  /* The sizes the server draws a disc, region or flat world's title picture
+     at (world/title_picture.py SIZES). A screen that needs no more than the
+     Library card's 1200 pixels keeps the card. */
+  const PICTURE_SIZES = Object.freeze([1600, 2048, 2560]);
+  const CARD_PX = 1200;
+
+  /* The picture a screen of width x height CSS pixels at this density
+     needs: the planet's box at its largest, min(76vh, 46vw)
+     (title-screen.css), in device pixels. 0 when the card will do. */
+  function pictureSize(width, height, ratio) {
+    const need = Math.min(0.76 * (height || 0), 0.46 * (width || 0)) * (ratio || 1);
+    if (!(need > CARD_PX)) return 0;
+    return PICTURE_SIZES.find(size => size >= need) || PICTURE_SIZES[PICTURE_SIZES.length - 1];
+  }
 
   function create(context) {
     const doc = context.document;
@@ -121,37 +140,116 @@
        (the still planet here, the turning one in title-backdrop.js); a
        disc, region or flat world shows its own sheet tilted, never wrapped
        round a ball (title-screen.css); no world, or a sheet that will not
-       load, is the example world's globe. */
+       load, is the example world's globe. The shape is set on the root, as
+       the head's bootstrap sets it from the last launch. */
     let sheetShown = '';
+    const setShape = kind => root.setAttribute('data-title-shape', kind);
+
+    function remembered() {
+      try {
+        const record = JSON.parse(context.localStorage?.getItem(WORLD_KEY) || 'null');
+        return record && typeof record === 'object' ? record : null;
+      } catch (_error) { return null; }
+    }
+    /* Written without optional chaining on the receiver, for the
+       storage-key contract in tests/test_app_settings.py. */
+    function remember(record) {
+      const store = context.localStorage;
+      if (!store) return;
+      try {
+        if (record) store.setItem(WORLD_KEY, JSON.stringify(record));
+        else store.removeItem(WORLD_KEY);
+      } catch (_error) { /* forgotten: the next launch corrects itself from the list */ }
+    }
+
+    /* The sharper picture this screen asks for, or '' when the card will
+       do. Sized for the screen rather than the window, so a window made
+       full-screen later is still sharp. */
+    function sharpSheet(world) {
+      const device = win.screen || {};
+      const size = pictureSize(Math.max(device.width || 0, win.innerWidth || 0),
+        Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio);
+      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}` : '';
+    }
+
+    function showSheet(url, sharp) {
+      root.style.setProperty('--title-sheet', `url("${url}")`);
+      // The sharp disc is cut at its rim; the card is framed a little past it.
+      root.style.setProperty('--title-disc-size', sharp ? '100%' : '106%');
+    }
+
+    function loaded(url) {
+      return new Promise((resolve, reject) => {
+        const image = new win.Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = url;
+      });
+    }
+
     function paintWorld(world) {
       const sheet = world && world.shape !== 'globe' ? world.sheet : '';
       sheetShown = sheet || '';
       if (!sheet) {
-        screen.dataset.titleShape = 'globe';
+        setShape('globe');
         root.style.setProperty('--title-world', world?.map ? `url("${world.map}")` : 'none');
+        // A region not built yet has no sheet: remembered as the shape it
+        // is, so the next launch shows the example world, not its host.
+        remember(world?.id ? { id: world.id, shape: world.shape || 'globe' } : null);
         return;
       }
-      screen.dataset.titleShape = world.shape === 'disc' ? 'disc' : 'plate';
-      screen.style.setProperty('--title-sheet', `url("${sheet}")`);
-      if (!win.Image) return;
+      setShape(world.shape === 'disc' ? 'disc' : 'plate');
+      const sharp = sharpSheet(world);
+      const last = remembered();
+      // Shown sharp last time: sharp at once, the card only if it fails.
+      const sharpFirst = Boolean(sharp) && last?.id === world.id && last.sheet === sharp;
+      const chain = [...new Set([sharpFirst ? sharp : '', sheet, world.sheetFallback || ''].filter(Boolean))];
       // Measured, so a plate keeps the sheet's own proportions.
-      const image = new win.Image();
-      image.onload = () => {
-        if (sheetShown !== sheet) return;
-        screen.style.setProperty('--title-sheet-aspect', String(image.naturalWidth / image.naturalHeight || 1));
+      const settled = (image, url) => {
+        const aspect = image.naturalWidth / image.naturalHeight || 1;
+        root.style.setProperty('--title-sheet-aspect', String(aspect));
+        remember({ id: world.id, shape: world.shape, sheet: url, aspect: Number(aspect.toFixed(4)),
+          rim: url === sharp && world.shape === 'disc' });
       };
-      image.onerror = () => {
-        if (sheetShown !== sheet) return;
-        if (world.sheetFallback && image.getAttribute('src') !== world.sheetFallback) {
-          screen.style.setProperty('--title-sheet', `url("${world.sheetFallback}")`);
-          image.src = world.sheetFallback;
+      const attempt = index => {
+        const url = chain[index];
+        if (!url) {
+          // Unreadable: the example world's globe.
+          paintWorld(null);
+          emit('world', null);
           return;
         }
-        // Unreadable: the example world's globe.
-        paintWorld(null);
-        emit('world', null);
+        showSheet(url, url === sharp);
+        if (!win.Image) return;
+        loaded(url).then(image => {
+          if (sheetShown !== sheet) return;
+          settled(image, url);
+          if (!sharp || url === sharp) return;
+          // The card is up; the sharper picture replaces it once it is here.
+          loaded(sharp).then(better => {
+            if (sheetShown !== sheet) return;
+            showSheet(sharp, true);
+            settled(better, sharp);
+          }, () => { /* a region not built yet: the card stays */ });
+        }, () => { if (sheetShown === sheet) attempt(index + 1); });
       };
-      image.src = sheet;
+      attempt(0);
+    }
+
+    /* A world opened anywhere (the Library, the switcher, Continue): the
+       next launch's first paint wears its shape, even if the title screen
+       never showed it. Its card stands in until the title screen measures
+       it and asks for a sharper one. */
+    function noteOpened() {
+      const world = context.continueWorld?.();
+      if (!world?.id || world.id !== context.activeWorldId?.()) return;
+      const last = remembered();
+      // Already known, with its measured proportions.
+      if (last?.id === world.id && last.shape === world.shape
+        && Boolean(last.sheet) === Boolean(world.sheet)) return;
+      remember(world.shape !== 'globe' && world.sheet
+        ? { id: world.id, shape: world.shape, sheet: world.sheet }
+        : { id: world.id, shape: world.shape || 'globe' });
     }
 
     /* The full sky after first paint; its blurred copy stands in till then. */
@@ -340,6 +438,7 @@
         show();
       });
       watchLibrary();
+      win.addEventListener('cartovox:world-opened', noteOpened);
       if (shown()) {
         renderContinue();
         watchNavigation();
@@ -399,5 +498,5 @@
     return controller;
   }
 
-  return { create, SEEN_KEY };
+  return { create, pictureSize, SEEN_KEY, WORLD_KEY };
 }));
