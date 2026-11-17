@@ -25,6 +25,12 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 RES = 192                 # sprite build resolution; downsampled when stamped
+# A stamp drawn wider than its RES build -- a high peak or a city on a Full
+# plate is 300 to 480 working pixels, a plate's closer look as large -- is
+# taken from a second build at this resolution instead, so it is scaled down
+# and stays as sharp as the plate. Scaled up from 192 it came out soft
+# beside the coast and rivers drawn at the plate's own pixels.
+FINE_RES = 576
 LIGHT = np.array([-0.55, -0.62, 0.56])   # from the upper left, as maps are lit
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 
@@ -67,8 +73,18 @@ def _inner_distance(mask, iters=110):
     Distance from each interior pixel to the outside, in pixels.
 
     Chamfer relaxation rather than a true Euclidean transform: at this sprite
-    size the difference is invisible, and it avoids a scipy dependency.
+    size the difference is invisible, and it avoids a scipy dependency. A
+    fine build (FINE_RES) needs three times the passes, so it asks OpenCV's
+    transform, which gives the same distances in one.
     """
+    if mask.shape[0] > RES:
+        try:
+            import cv2
+        except ImportError:
+            iters = int(iters * mask.shape[0] / RES)
+        else:
+            inside = np.pad(mask.astype(np.uint8), 1)
+            return cv2.distanceTransform(inside, cv2.DIST_L2, 5)[1:-1, 1:-1].astype(np.float32)
     BIG = np.float32(1e6)
     d = np.where(mask, BIG, np.float32(0.0)).astype(np.float32)
     for _ in range(iters):
@@ -128,6 +144,10 @@ def _shade(mask, rng, ramp, *, height_pow=0.55, relief=2.6, ambient=0.44,
     body.
     """
     res = mask.shape[0]
+    # Texture and edge widths are pixels of a RES build; a fine build draws
+    # the same stamp, so they grow with it.
+    k = res / RES
+    tex_scale, edge_soft = tex_scale * k, edge_soft * k
     dist = _inner_distance(mask)
     if dist.max() > 0:
         h = (dist / dist.max()) ** height_pow
@@ -156,7 +176,7 @@ def _shade(mask, rng, ramp, *, height_pow=0.55, relief=2.6, ambient=0.44,
 
     alpha = np.clip(_blur(mask.astype(np.float32), edge_soft) * 1.25, 0, 1)
     # Nibble the outline with noise so the edge is never mathematically clean.
-    alpha = np.clip(alpha - np.clip(_fbm(rng, (res, res), 5.0, 3) * 0.30, 0, 1)
+    alpha = np.clip(alpha - np.clip(_fbm(rng, (res, res), 5.0 * k, 3) * 0.30, 0, 1)
                     * (alpha > 0.02) * (alpha < 0.85), 0, 1)
 
     out = np.zeros((res, res, 4), np.float32)
@@ -710,21 +730,30 @@ class BrushLibrary:
 
     # -- construction ------------------------------------------------
 
-    def _build(self, key):
-        if key in self._sprites:
-            return
+    def _build(self, key, res=None):
+        res = int(res or self.res)
+        slot = key if res == self.res else (key, res)
+        if slot in self._sprites:
+            return self._sprites[slot]
         with self._lock:
-            if key not in self._sprites:
-                self._sprites[key] = self._draw(key)
+            if slot not in self._sprites:
+                self._sprites[slot] = self._draw(key, res)
+        return self._sprites[slot]
 
-    def _draw(self, key):
+    def _draw(self, key, res=None):
         # Each kind of stamp draws from its own stream, seeded by the library's
         # seed and the stamp's own key: the same stamps whichever plate asks
         # first, and however many plates are drawn at once. (One shared stream
-        # made a stamp depend on which plates had been drawn before it.)
+        # made a stamp depend on which plates had been drawn before it.) A
+        # fine build has a stream of its own, so the RES build's stamps are
+        # the ones they always were.
         import zlib
-        rng = np.random.default_rng([self._seed, zlib.crc32(repr(key).encode("utf-8"))])
-        res, n = self.res, self.variants
+        res = int(res or self.res)
+        stream = [self._seed, zlib.crc32(repr(key).encode("utf-8"))]
+        if res != self.res:
+            stream.append(res)
+        rng = np.random.default_rng(stream)
+        n = self.variants
         out = []
 
         kind = key[0]
@@ -790,13 +819,17 @@ class BrushLibrary:
     def get(self, kind, *args, size=32, variant=0, flip=False):
         """A stamp of the requested kind, scaled so its width is `size`."""
         key = (kind,) + tuple(args)
-        self._build(key)
-        pool = self._sprites.get(key) or []
+        pool = self._build(key) or []
         if not pool:
             return None
         base = pool[variant % len(pool)]
         # Quantise the size so the resize cache actually hits.
         w = max(4, int(round(size / 2.0)) * 2)
+        if w > base.width and self.res < FINE_RES:
+            # Wider than its build: drawn from the fine one, scaled down.
+            fine = self._build(key, FINE_RES) or []
+            if fine:
+                base = fine[variant % len(fine)]
         ck = (key, variant % len(pool), bool(flip), w)
         hit = self._cache.get(ck)
         if hit is not None:

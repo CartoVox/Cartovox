@@ -78,6 +78,10 @@ since Delta V16.
   Edits are saved with the world, follow their places through a rebuild,
   can be reset for one name, one plate or every category, and appear on the
   plate, its exports and the bound atlas once you redraw the labels.
+- Large mountains, volcanoes, cities, ports and forts on atlas plates are
+  now sharp. They were scaled up from small drawings and looked soft beside
+  the coasts and rivers; they are now drawn from finer artwork, on the
+  plates, on exported plates and in the bound atlas PDF alike.
 
 ## Editing a built world
 

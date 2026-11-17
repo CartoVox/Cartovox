@@ -40,7 +40,7 @@ WORLD_FORMATS = ("projected", "rectangular", "both")
 WHOLE_REGIONS = "whole"
 CLOSE_REGIONS = "close"
 # Paired sheets must carry the same artwork as well as the same framing.
-ATLAS_ARTWORK_VERSION = 4  # terrain-constrained river bends and polar projected parts
+ATLAS_ARTWORK_VERSION = 5  # 5: large stamps from finer artwork (world/brushes.py FINE_RES)
 
 
 def normalise_world_format(value):
