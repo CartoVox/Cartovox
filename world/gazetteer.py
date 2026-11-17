@@ -748,6 +748,11 @@ class _World:
         return {row["id"]: row for row in self.settlements}
 
     @cached_property
+    def settlement_faiths(self) -> Dict[str, str]:
+        from .settlement_faith import settlement_faiths
+        return settlement_faiths(self.lore)
+
+    @cached_property
     def settlement_landmass(self) -> Dict[str, int]:
         """Which landmass each settlement stands on (absent where unknown).
 
@@ -1069,7 +1074,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         entry = _entry(
             "cities", row["id"], row["name"], str(subtitle), row["lat"], row["lon"],
             world.page_for("cities", row["name"]),
-            aliases=[etym.get("exonym") or "", str(data.get("kind") or "")])
+            aliases=[etym.get("exonym") or "", str(data.get("kind") or ""),
+                     world.settlement_faiths.get(row["id"], "")])
         entry["rank"] = 0 if row["tier"] == "Capital" else 1 if row["tier"] == "Regional centre" else 2
         # The tier and the biome in the reader's language, as the realm's
         # line below: the index keeps the English search reads.
@@ -3284,6 +3290,10 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     cell = world.cell(settlement["lat"], settlement["lon"])
 
     facts = [_fact(Text("Where"), _coord(settlement["lat"], settlement["lon"]))]
+    authored_faith = any(str(row.get("id")) == fid and row.get("faith")
+                         for row in world.lore.get("settlements") or [])
+    if not authored_faith and world.settlement_faiths.get(fid):
+        facts.append(_fact(Text("Faith"), world.settlement_faiths[fid], DERIVED))
     facts.append(_fact(Text("Character"), str(data.get("kind") or settlement["tier"]), DERIVED))
     from .provinces import of_settlement
     province = of_settlement(world.lore, fid)

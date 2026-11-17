@@ -103,6 +103,7 @@ SETTLEMENT_FIELDS: tuple = (
     "summary",      # one line; what this place is, said quickly
     "known_for",    # what it is known for
     "who_runs_it",  # local power, which is rarely the realm's ruler
+    "faith",        # empty inherits the realm's written faith
     "history",      # how it came to be, what happened here
     "trouble",      # what is wrong there now
     "sights",       # what a traveller would be shown
@@ -116,6 +117,7 @@ SETTLEMENT_PROSE_LABELS: tuple = (
     ("summary", "In a phrase"),
     ("known_for", "Known for"),
     ("who_runs_it", "Who runs it"),
+    ("faith", "Faith"),
     ("history", "History"),
     ("trouble", "Trouble"),
     ("sights", "Worth seeing"),

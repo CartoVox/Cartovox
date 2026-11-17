@@ -17,6 +17,7 @@ import re
 import threading
 import unicodedata
 import zipfile
+from collections import OrderedDict
 from typing import Any, Dict, Tuple
 from urllib.parse import quote
 
@@ -98,6 +99,22 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 #: the folders it made (``_folder``), so that it can take away the rest.
 _build = threading.local()
 
+# Digests only: retaining every rendered page's text would grow with worlds.
+# A file edited, replaced or removed outside the generator loses its stamp
+# and is read again before deciding whether it needs to be written.
+_PAGE_READS: OrderedDict = OrderedDict()
+_PAGE_READS_LOCK = threading.Lock()
+
+
+def _remember_page(path: str, stamp: tuple, digest: bytes) -> None:
+    if stamp[0] in ("missing", "unreadable"):
+        return
+    with _PAGE_READS_LOCK:
+        _PAGE_READS[path] = (stamp, digest)
+        _PAGE_READS.move_to_end(path)
+        while len(_PAGE_READS) > 16384:
+            _PAGE_READS.popitem(last=False)
+
 
 def _note_written(path: str) -> None:
     written = getattr(_build, "written", None)
@@ -118,9 +135,9 @@ def _page(path: str):
     """A generated page, written only when its text is not already the file's.
 
     Every lore save draws the whole vault again, a thousand pages on a
-    Sketch world, and nearly all come out as they were: reading one back
-    is cheaper than deleting and writing it, and the pages that did not
-    change keep their file stamps.
+    Sketch world, and nearly all come out as they were. A matching content
+    digest and file stamp avoid reading those pages again; changed pages
+    are compared with disk before writing. Unchanged pages keep their stamps.
     """
     buffer = io.StringIO()
     yield buffer
@@ -128,14 +145,30 @@ def _page(path: str):
     _note_written(path)
     # Read as written: "\n" is the platform's line ending in the file.
     expected = text if os.linesep == "\n" else text.replace("\n", os.linesep)
+    from .freshness import stat_stamp
+    key = os.path.abspath(path)
+    stamp = stat_stamp(path)
+    digest = hashlib.sha256(expected.encode("utf-8")).digest()
+    with _PAGE_READS_LOCK:
+        held = _PAGE_READS.get(key)
+        if held is not None and held == (stamp, digest):
+            _PAGE_READS.move_to_end(key)
+            return
     try:
         with open(path, encoding="utf-8", newline="") as handle:
             if handle.read() == expected:
+                if stat_stamp(path) == stamp:
+                    _remember_page(key, stamp, digest)
                 return
     except (OSError, UnicodeDecodeError):
         pass
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
+        handle.flush()
+        saved = os.fstat(handle.fileno())
+        written_stamp = (saved.st_size, saved.st_mtime_ns, saved.st_ctime_ns, saved.st_ino)
+    if stat_stamp(path) == written_stamp:
+        _remember_page(key, written_stamp, digest)
 
 
 #: The division pages (world/division_pages.py) are written and filed alike.
@@ -1878,11 +1911,11 @@ def _fmt_coord(lat: float, lon: float) -> str:
     return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
 
 
-def _authored_settlement_block(lore: dict, fid: str) -> list:
-    """The author's own words about a settlement, as vault markdown.
+def _authored_settlement_block(lore: dict, fid: str, *, inherited_faith: str = "") -> list:
+    """The author's settlement prose and inherited faith, as vault markdown.
 
-    Returns an empty list when they have not written any, so the caller can
-    keep the blank page that invites them to.
+    Inherited faith stays a derived reading, never an override. Its section
+    can be edited in the vault just like the town's authored fields.
     """
     from .lore_override import SETTLEMENT_PROSE_LABELS
 
@@ -1891,11 +1924,11 @@ def _authored_settlement_block(lore: dict, fid: str) -> list:
             continue
         lines: list = []
         for field, label in SETTLEMENT_PROSE_LABELS:
-            text = str(entry.get(field) or "").strip()
+            text = str(entry.get(field) or (inherited_faith if field == "faith" else "")).strip()
             if text:
                 lines += ["", f"## {label}", "", text]
         return lines
-    return []
+    return ["", "## Faith", "", inherited_faith] if inherited_faith else []
 
 
 def _known_for_lines(lore: dict, fid: str) -> list:
@@ -1929,6 +1962,8 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     city_names = names.get("cities") or {}
     realms = lore.get("realms", [])
     settlement_lands = settlement_lands or {}
+    from .settlement_faith import settlement_faiths
+    faiths = settlement_faiths(lore)
     media = media or {}
     written = set()
 
@@ -1982,7 +2017,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             lines.extend(["", f"**City plan**: {plan.get('why', 'schematic local detail')}",
                           "", f"![City plan](../{media[cid]})", ""])
         lines += _etymology_block(etymology_for(stats, "cities", cid))
-        lines += _authored_settlement_block(lore, cid) or [
+        lines += _authored_settlement_block(lore, cid, inherited_faith=faiths.get(cid, "")) or [
             "",
             "## Geography",
             "",
@@ -2032,7 +2067,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if sid in media:
             lines.extend(["", f"![City plan](../{media[sid]})", ""])
         lines.extend(_etymology_block(etymology_for(stats, "cities", sid)))
-        lines.extend(_authored_settlement_block(lore, sid) or [
+        lines.extend(_authored_settlement_block(lore, sid, inherited_faith=faiths.get(sid, "")) or [
             "",
             "## History",
             "",
@@ -2073,7 +2108,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         lines.extend(_known_for_lines(lore, tid))
         lines.extend(_division_lines(lore, tid, chains))
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
-        lines.extend(_authored_settlement_block(lore, tid))
+        lines.extend(_authored_settlement_block(lore, tid, inherited_faith=faiths.get(tid, "")))
         lines.extend(["", "---", "[[Overview]]" + (f" | {realm}" if realm else "") + " | [[Timeline]]"])
         with _page(_path(name, i + 1000)) as f:
             f.write("\n".join(lines))

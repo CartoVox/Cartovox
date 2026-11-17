@@ -116,6 +116,8 @@
         { key: 'summary', label: 'In a phrase', lines: 2 },
         { key: 'known_for', label: 'Known for', lines: 3 },
         { key: 'who_runs_it', label: 'Who runs it', lines: 2 },
+        { key: 'faith', label: 'Faith', lines: 1,
+          placeholder: 'Leave blank to use the realm’s faith.' },
         { key: 'history', label: 'History', lines: 4 },
         { key: 'trouble', label: 'Trouble', lines: 3 },
         { key: 'sights', label: 'Worth seeing', lines: 3 },

@@ -103,7 +103,7 @@ PROSE_FIELDS: Dict[str, Tuple[str, ...]] = {
     "religions": ("primary_doctrine", "commandment", "domain", "clergy_title", "holy_symbol",
                   "sacred_site", "history"),
     "places_of_power": ("origin_legend", "supernatural_phenomenon", "rumored_relic"),
-    "settlements": ("summary", "known_for", "who_runs_it", "history", "trouble", "sights", "notes"),
+    "settlements": ("summary", "known_for", "who_runs_it", "faith", "history", "trouble", "sights", "notes"),
 }
 #: A page folder, the lore list its pages are drawn from, and the renames
 #: bucket its names are kept in.
@@ -121,7 +121,7 @@ PROMPTS = {
 }
 #: A town page's own sections, and the settlement field each one is.
 SETTLEMENT_SECTIONS = {"in a phrase": "summary", "known for": "known_for",
-                       "who runs it": "who_runs_it", "history": "history", "trouble": "trouble",
+                       "who runs it": "who_runs_it", "faith": "faith", "history": "history", "trouble": "trouble",
                        "worth seeing": "sights", "notes": "notes", "geography": "notes"}
 PLACEHOLDERS = ("> *Unwritten — this page is yours.*",)
 KEPT_HEADING = "## From your vault"

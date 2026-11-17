@@ -182,6 +182,9 @@ since Delta V16.
 
 ## Speed and memory
 
+- Repeated lore saves reuse the last content reading of unchanged generated
+  vault pages. A changed or replaced file is read again before it is updated.
+
 - Checks read the world's calendar and cultural homelands once for a book's
   festival checks, instead of again for every different scene date.
 - Local ground rebuilds reuse the final settled lakes when the outlet pass
@@ -274,6 +277,11 @@ since Delta V16.
   villages grow by the region's roads the same way.
 
 ## Writing, lore and history
+
+- Give a town its own faith in Describe, or leave Faith blank to follow its
+  realm's written faith. The town's dossier, Compendium page and search all
+  use it, and new characters and Quick NPCs take their home's faith unless
+  you give them another. Faith can also be edited in the town's vault page.
 
 - Checks on a long book whose scenes are dated and travel between towns
   finish many times sooner: a 150-scene book with several hundred journeys

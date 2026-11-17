@@ -110,7 +110,12 @@ def create_character(world_dir: str, name: Any, fields: Optional[Mapping[str, An
     if os.path.exists(path):
         raise ManuscriptError(f"A character page named {title!r} already exists")
     os.makedirs(root, exist_ok=True)
-    _atomic_write_text(path, character_page(title, fields or {}, text))
+    values = dict(fields or {})
+    if not str(values.get("faith") or "").strip() and values.get("home"):
+        from ..settlement_faith import home_faith
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        values["faith"] = home_faith(lore, values["home"])
+    _atomic_write_text(path, character_page(title, values, text))
     row = next((item for item in list_characters(world_dir) if item["id"] == title), None)
     return row or {"id": title, "name": title, "aliases": [], "fields": {}, "path": f"codex/characters/{title}.md",
                    "updated_at": int(time.time())}

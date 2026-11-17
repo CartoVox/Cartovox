@@ -163,6 +163,8 @@ def build_world_records(world_dir: str, world_id: str,
     # who wrote "the weir is failing" could search their own library for
     # "weir" and be told their world does not mention one.
     from .lore_override import SETTLEMENT_PROSE_LABELS
+    from .settlement_faith import settlement_faiths
+    faiths = settlement_faiths(lore)
 
     described: Dict[str, str] = {}
     for entry in _rows(lore.get("settlements")):
@@ -184,6 +186,7 @@ def build_world_records(world_dir: str, world_id: str,
                 _text(feature.get("kind"), 80),
                 _text(feature.get("realm"), 80),
                 _text(feature.get("culture"), 80),
+                faiths.get(str(feature.get("id") or "").removeprefix("cities:"), "") if kind == "settlement" else "",
                 described.pop(name.casefold(), "")])),
             lat=feature.get("lat"), lon=feature.get("lon"),
             reference=f"lore-map:{category}")

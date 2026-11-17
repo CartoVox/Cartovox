@@ -149,7 +149,8 @@ def make(identifier: str, pick: Any = secrets.SystemRandom(), gender: str = "") 
                          if isinstance(item, dict))), None)
     culture = next((row for row in world.lore.get("cultures") or []
                     if realm and row.get("id") == realm.get("culture_id")), None)
-    faith = _faith(world.lore, realm, pick)
+    from .settlement_faith import settlement_faiths
+    faith = settlement_faiths(world.lore).get(city) or _faith(world.lore, realm, pick)
     river = bool(feature and feature.get("category") in ("ports",))
     settled = bool(feature and feature.get("category") in ("settlements", "capitals", "ports", "markets"))
     roles = ROLES["settled"] if settled else ROLES["wild"]
