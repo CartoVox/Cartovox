@@ -255,6 +255,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
     "author_plates": "atlas",
+    # The author's edits to the plates: frames and plates of their own.
+    "atlas_plate_edits": "atlas",
     # Plates framed on every saved realm or an author's rectangle after a build.
     "atlas_subjects": "atlas",
     # A campaign's player copy draws the same plates again.

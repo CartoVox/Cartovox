@@ -212,6 +212,11 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
     if label_output not in ("named", "unlabelled", "both"):
         return JsonResponse(dict(LABEL_OUTPUT_ERROR), 400)
     missing_only = bool(body.get("missing_only")) and not refresh_labels
+    # The plates an author's plate edits changed (world/atlas_plate_edits.py),
+    # drawn again in both letterings; empty draws every plate.
+    only = body.get("plates") or ()
+    if not isinstance(only, (list, tuple)) or not all(isinstance(stem, str) for stem in only):
+        return JsonResponse(error_body(Text("Name the plates to draw as a list")), 400)
     retry_quality = ("draft" if str(
         body.get("quality") or "").lower() == "draft" else "")
     atlas_options = None
@@ -224,7 +229,8 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
         if not any(atlas_options[key] for key in ("include_world", "include_continents", "include_regions")):
             return JsonResponse(error_body(Text("Choose at least one atlas sheet type")), 400)
     spec = atlas_job_runners.AtlasVariantsSpec(
-        world_dir, label_output, missing_only, refresh_labels, retry_quality, atlas_options)
+        world_dir, label_output, missing_only, refresh_labels, retry_quality, atlas_options,
+        tuple(only))
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] redrawing atlas variants for {world_id}",

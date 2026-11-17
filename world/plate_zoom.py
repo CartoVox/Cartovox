@@ -266,10 +266,11 @@ def _inputs_stamp(world_dir: str) -> tuple:
 
 def _world_stamp(world_dir: str) -> tuple:
     # The author's lettering edits (world/atlas_label_edits.py) letter the
-    # closer looks too, so an edit draws them again; it does not read the
-    # world's fields again.
+    # closer looks too, and the layers a plate shows (world/atlas_plate_edits.py)
+    # are the closer looks' own, so an edit draws them again; it does not
+    # read the world's fields again.
     return _stamp(*(os.path.join(world_dir, name)
-                    for name in _INPUT_FILES + ("atlas_label_edits.json",)))
+                    for name in _INPUT_FILES + ("atlas_label_edits.json", "atlas_plate_edits.json")))
 
 
 def atlas_record(world_dir: str, path: str) -> Dict[str, Any]:
@@ -308,6 +309,10 @@ def atlas_field(world_dir: str, record: Mapping[str, Any]) -> PlateField:
     from .plate_zoom_finer import finest_cell_px
     from .sheet_files import find_sheet
     from .sphere import Grid
+    if record.get("rotation"):
+        # Turned in its frame (world/atlas_plate_edits.py): its pixels are
+        # not the window's rows and columns.
+        raise NoCloserLook("A plate turned in its frame has no closer looks")
     sheet = find_sheet(os.path.join(world_dir, str(record.get("path") or "")))
     if not sheet:
         raise FileNotFoundError("This plate's sheet is missing; draw the atlas again")
@@ -627,6 +632,15 @@ def look_edits(world_dir: str, record: Mapping[str, Any], field: PlateField):
                        "plates": {stem: {"labels": labels}} if labels else {}}, stem)
 
 
+def layers_look(world_dir: str, record: Mapping[str, Any]):
+    """The layers the plate shows, for its closer looks; its stamp edits are
+    the plate's own, not a closer look's, which stamps its ground afresh."""
+    from .atlas_plate_edits import PlateLook
+    look = PlateLook.for_plate(world_dir, record.get("source_file") or record.get("file") or "")
+    layers = look.row.get("layers")
+    return PlateLook({"plates": {look.stem: {"layers": layers}}} if layers else {}, look.stem)
+
+
 def look_labels(audit: Optional[Mapping[str, Any]], to_plate, block_box) -> Dict[str, Any]:
     """What a closer look set, hid and found no room for (world/atlas.py
     ``_draw_labels``'s audit), each name's box and point turned into the
@@ -694,6 +708,7 @@ def _render_block(world_dir: str, record: Mapping[str, Any], field: PlateField,
             # onto its curve by ``warp``, never by the world sheet's own pass.
             projection="equirectangular",
             label_edits=look_edits(world_dir, record, field) if labelled else None,
+            plate_edits=layers_look(world_dir, record),
             ground=ground, warp=warp)
     finally:
         audit = atlas.PLATE_AUDITS.pop(target, None)

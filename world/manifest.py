@@ -102,6 +102,8 @@ AUTHORITATIVE_FILES = (
     # The author's lettering corrections on the atlas plates
     # (world/atlas_label_edits.py).
     "atlas_label_edits.json",
+    # And to the plates themselves (world/atlas_plate_edits.py).
+    "atlas_plate_edits.json",
 )
 
 

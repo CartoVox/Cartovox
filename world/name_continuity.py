@@ -881,6 +881,21 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
         if changes:
             write(atlas_label_edits.FILENAME, carried)
 
+    # The author's edits to the plates themselves (world/atlas_plate_edits.py):
+    # a settlement's stamp, a stamp linked to a place, a plate framed on one.
+    from . import atlas_plate_edits
+    plate_edits = _read(os.path.join(world_dir, atlas_plate_edits.FILENAME))
+    if isinstance(plate_edits, dict):
+        carried, changes = atlas_plate_edits.carry(plate_edits, fates.of)
+        for fate, ref, ref_now in changes:
+            bucket, _, ident = ref.partition(":")
+            if fate == "move":
+                moved(bucket, ident, ref_now.partition(":")[2])
+            else:
+                released_entry("atlas_plates", bucket, ident)
+        if changes:
+            write(atlas_plate_edits.FILENAME, carried)
+
     # Campaign reveals and regional-project features: lists of overlay ids;
     # a campaign's quests and board links too.
     for name, collection, field, section in (

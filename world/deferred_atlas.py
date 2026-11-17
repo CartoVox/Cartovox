@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 from types import SimpleNamespace
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
@@ -363,7 +363,9 @@ def render_deferred_atlas(
                "region": cfg.plate_width_region}.get(str(plate.get("kind")))
         return min(width, int(cap)) if cap else width
 
-    resolved = [dict(plate, width_px=plate_width(plate))
+    from . import atlas_plate_edits
+    plate_edits = atlas_plate_edits.load(world_dir)
+    resolved = [atlas_plate_edits.dress(dict(plate, width_px=plate_width(plate)), plate_edits)
                 for plate in requested_deferred]
     allocator_trim()
     memory = atlas.atlas_memory_report(grid, cfg, resolved)
@@ -404,6 +406,7 @@ def render_deferred_atlas(
                 **({"projection": plate["projection"]} if plate.get("projection") else {}),
                 progress=plate_progress,
                 subject=subject_mask(plate, grid, land, settlement, world_dir),
+                **({"rotation": plate["rotation"]} if plate.get("rotation") else {}),
                 expected=source_before, world_dir=world_dir,
             )
         except MemoryError as exc:
@@ -491,6 +494,11 @@ def _authored_completed_plates(records: list[dict]) -> list[dict]:
         for field in ("variant", "label_mode", "path", "label_audit",
                       "source_file"):
             plate.pop(field, None)
+        # The plan, not the author's frame over it: each redraw frames it
+        # again from the edits (world/atlas_plate_edits.py ``dress``).
+        if plate.get("planned_region") is not None:
+            plate["region"] = plate.pop("planned_region")
+        plate.pop("rotation", None)
         # Prefer the named record when both exist; its metadata is the original
         # authored plate record, while the companion is deliberately reduced.
         if key not in authored or variant == "named":
@@ -643,6 +651,7 @@ def render_saved_atlas_variants(
         log_callback: Callable[[str], None] | None = None,
         quality: str = "",
         atlas_options: Mapping[str, Any] | None = None,
+        only: Sequence[str] = (),
 ) -> dict:
     """Render current-canon atlas variants without re-running simulation.
 
@@ -650,6 +659,11 @@ def render_saved_atlas_variants(
     graph from saved fields and re-renders each selected sheet.  It avoids the
     physical and lore pipelines, but it is not advertised as an instant text
     overlay operation.
+
+    The author's plate edits (world/atlas_plate_edits.py) are drawn: plates
+    they deleted are left out, plates they added are drawn, and each plate
+    is framed and titled as they left it. ``only`` names the plates (by
+    stem) to draw, for a redraw after editing one plate; empty draws all.
     """
     requested = normalise_label_output(label_output, default="")
     if not requested:
@@ -690,6 +704,16 @@ def render_saved_atlas_variants(
         authored = select_plate_formats(fresh, atlas_options)
         if not authored:
             raise ValueError("This world has no sheets of the selected types. Choose World or another sheet type.")
+    from . import atlas_plate_edits
+    plate_edits = atlas_plate_edits.load(world_dir)
+    if not atlas_plate_edits.is_empty(plate_edits):
+        authored = atlas_plate_edits.plan(authored, plate_edits, inputs["cfg"], dict(
+            grid=inputs["grid"], cfg=inputs["cfg"], land=inputs["land"],
+            settle=inputs["settlement"], civ=inputs["civilization"], names=inputs["names"],
+            world_dir=world_dir))
+    if only:
+        wanted = {atlas_plate_edits.plate_stem(stem) for stem in only}
+        authored = [plate for plate in authored if plate.get("file") in wanted]
     if not authored:
         raise FileNotFoundError(
             "This world has no completed atlas plate framing to redraw")
@@ -713,6 +737,7 @@ def render_saved_atlas_variants(
         slot = _subject_slot(plate)
         if titles.get(slot):
             plate["title"] = titles[slot]
+        plate = atlas_plate_edits.dress(plate, plate_edits)
         paths = plate_output_paths(plate, plates_dir)
         if missing_only:
             missing_named = paths["named"] and not find_sheet(paths["named"])
@@ -767,6 +792,7 @@ def render_saved_atlas_variants(
             progress=plate_progress,
             subject=subject_mask(plate, inputs["grid"], inputs["land"],
                                  inputs["settlement"], world_dir),
+            **({"rotation": plate["rotation"]} if plate.get("rotation") else {}),
             memory_report=lambda plan, box=drawn_plan: box.setdefault("plan", plan),
             expected=source_before, world_dir=world_dir,
         )

@@ -42,7 +42,9 @@ def plan(inputs,selection):
 def slot(plate):
     plate = subject_record(plate)
     name=str(plate.get('file') or '')
-    return str(plate.get('kind')),name if plate.get('custom_bounds') or plate.get('realm_subject') else name[:2]
+    # A plate the author added (world/atlas_plate_edits.py) is its own slot.
+    unique = plate.get('custom_bounds') or plate.get('realm_subject') or plate.get('added_plate')
+    return str(plate.get('kind')),name if unique else name[:2]
 
 
 def subject_record(plate):
@@ -56,6 +58,8 @@ def subject_record(plate):
         plate.update(realm_subject=True, realm_id=int(realm.group(1)))
     elif re.fullmatch(r'custom-[0-9a-f]{12}', stem):
         plate['custom_bounds'] = True
+    elif re.fullmatch(r'50-[a-z0-9-]{0,80}-[0-9a-f]{6}', stem):
+        plate['added_plate'] = True
     return plate
 
 

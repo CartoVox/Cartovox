@@ -114,7 +114,9 @@ def saved_plate_width(world_dir: str, plate: dict) -> int | None:
 # because both the pause path and the out-of-memory path record the same shape.
 PLATE_RECORD_KEYS = ("kind", "file", "title", "mode", "region", "width_px",
                      "why", "label_output", "deferred_reason", "subject",
-                     "realm_subject", "realm_id", "custom_bounds", "projection", "world_format")
+                     "realm_subject", "realm_id", "custom_bounds", "projection", "world_format",
+                     # The author's plate edits (world/atlas_plate_edits.py).
+                     "added_plate", "rotation", "planned_region", "plate_edits")
 
 
 def deferred_plate(plate: dict, reason: str = "") -> dict:

@@ -1477,6 +1477,14 @@ def get_atlas_labels(_world_id: str, world_dir: str, query: Query,
     })
 
 
+def get_atlas_plate_edits(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """The author's edits to the atlas plates, and what one plate drew
+    (world/atlas_plate_edits.py), for the Atlas screen's plate editor."""
+    from world import atlas_plate_edits
+    return JsonResponse(atlas_plate_edits.editor_state(world_dir, query_value(query, "plate", "")))
+
+
 def _plates(world_id: str, world_dir: str) -> JsonResponse:
     from world.author_plates import author_regions
     records = world_plate_records(world_id, world_dir)
@@ -1607,6 +1615,20 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
                 "url": f"/api/worlds/{world_id}/file/{CITY_PLANS_DIR}/{filename}",
                 "preview_url": f"/api/worlds/{world_id}/plate-preview/{CITY_PLANS_DIR}/{filename}",
             })
+    # The author's plates list (world/atlas_plate_edits.py): deleted plates
+    # left out, titles as they gave them, in their order.
+    from world import atlas_plate_edits
+    plate_edits = atlas_plate_edits.load(world_dir)
+    if not atlas_plate_edits.is_empty(plate_edits):
+        removed = set(plate_edits["removed"])
+        plates = [row for row in plates if row["source_file"] not in removed]
+        for row in plates:
+            title = (atlas_plate_edits.title_for(plate_edits, row["source_file"])
+                     if row["kind"] != "city" else None)
+            if title:
+                row["title"] = (f"{title} — "
+                                f"{'no labels' if row['variant'] == 'unlabelled' else 'labeled'}")
+        plates = atlas_plate_edits.ordered(plates, plate_edits, lambda row: row["source_file"])
     city_plan_count = sum(1 for row in plates if row.get("kind") == "city")
     return {
         "plates": plates,

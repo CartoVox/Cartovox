@@ -242,6 +242,18 @@ def plate_sequence(world_dir: str, *, labelled: bool = True,
     # World first, then continents, then regions; the filename order already
     # encodes that, and sorting on it keeps a hand-added plate in its place.
     sequence.sort(key=lambda row: row["slug"])
+    # Unless the author put them in an order of their own, and titled them
+    # (world/atlas_plate_edits.py).
+    from . import atlas_plate_edits
+    plate_edits = atlas_plate_edits.load(world_dir)
+    if not atlas_plate_edits.is_empty(plate_edits):
+        removed = set(plate_edits["removed"])
+        sequence = [row for row in sequence if row["slug"] not in removed]
+        sequence = atlas_plate_edits.ordered(sequence, plate_edits, lambda row: row["slug"])
+        for row in sequence:
+            row["title"] = atlas_plate_edits.title_for(plate_edits, row["slug"]) or row["title"]
+            if atlas_plate_edits.is_added(row["slug"]):
+                row["kind"] = "region"
     # Plates are numbered in that order, I onwards: the numeral a plate is
     # captioned with, headed with, and cited by in the contents, the legend
     # and the gazetteer.

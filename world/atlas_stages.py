@@ -482,7 +482,9 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
 # ---------------------------------------------------------------------------
 
 def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
-                     resampler: Resampler, cfg: Any) -> Canvas:
+                     resampler: Resampler, cfg: Any, magic: bool = True) -> Canvas:
+    """The ground's colours; ``magic`` False leaves the magic areas' own
+    colours off (a plate whose author turned that layer off)."""
     from .atlas import BIOME_NAMES, PAPER, SEA_DEEP, SEA_MID, SEA_SHALLOW, _paint_for, _soft
     from .fantasy import FANTASY_COLOR
 
@@ -506,7 +508,7 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
         base[..., k] = np.where(sea, np.interp(dep, stops, cols[:, k]), base[..., k])
 
     # Magical ground repaints whatever was under it.
-    for fid, col in FANTASY_COLOR.items():
+    for fid, col in (FANTASY_COLOR.items() if magic else ()):
         m = FID == fid
         if m.any():
             w = np.clip(FIN[m], 0, 1)[..., None] * 0.88
@@ -770,7 +772,11 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
 
 def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                  resampler: Resampler, cfg: Any, settle: Any,
-                 rng: np.random.Generator) -> None:
+                 rng: np.random.Generator, wash: bool = True,
+                 borders: bool = True) -> None:
+    """Realm washes and frontiers; ``wash`` and ``borders`` False leave either
+    off. The frontier's dash is drawn from the plate's stream either way, so
+    turning a layer off moves no stamp drawn after it."""
     from .atlas import _soft, _value_noise
 
     _tint_rows, _over = canvas.tint_rows, canvas.over
@@ -795,6 +801,8 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
         # thousand pixels. Smoothing at the scale the solve actually resolves is
         # the honest fix: the border is not known any more precisely than that.
         dash = (_value_noise(rng, (Hp, Wp), max(2.0, Wp / 900.0), 2) > -0.15)
+        if not (wash or borders):
+            return
         wid = unit_px * 1.5
         rblur = max(1.0, px_per_cell * max(1, int(cfg.road_coarsen)) * 0.55)
         # A political line laid along a shore is just a second coastline.
@@ -810,10 +818,13 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                 # Wash: the smoothed ownership itself is the coverage, so a
                 # province fades out at its frontier instead of ending on a
                 # square edge.
-                land_f2 = Lp[rows].astype(np.float32)
-                _tint_rows(rows, np.clip(v[rows] * 1.35 - 0.18, 0, 1) * land_f2,
-                           (*col, 40))
-                del land_f2
+                if wash:
+                    land_f2 = Lp[rows].astype(np.float32)
+                    _tint_rows(rows, np.clip(v[rows] * 1.35 - 0.18, 0, 1) * land_f2,
+                               (*col, 40))
+                    del land_f2
+                if not borders:
+                    continue
 
                 strip, inner = with_halo(rows, Hp)
                 gy_, gx_ = np.gradient(v[strip])
@@ -838,11 +849,12 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
 def stage_hydrography(img: Image.Image, fields: PlateFields,
                       geometry: PlateGeometry, resampler: Resampler, cfg: Any,
                       grid: Any, hydro: Any, drift: np.ndarray,
-                      rng: np.random.Generator, rivers: Any = None) -> Image.Image:
+                      rng: np.random.Generator, rivers: Any = None,
+                      draw_rivers: bool = True) -> Image.Image:
     """Rivers, deltas and lakes. ``rivers`` are a finer ground's own courses
     (world/plate_zoom_finer.py), already chosen for the plate's scale and
     stopped at its own lakes: drawn in place of the saved reaches, without
-    the saved deltas."""
+    the saved deltas. ``draw_rivers`` False draws the lakes alone."""
     from .atlas import _soft, _stroke, _value_noise
 
     up = resampler.up
@@ -899,7 +911,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
             reach_records, cell=1.0, shown_water=mask_sea(~shown_water),
             is_sea=mask_sea(np.asarray(ground, dtype=bool)) if ground is not None else None,
             width=gw)
-    for riv in reach_records:
+    for riv in (reach_records if draw_rivers else ()):
         pts, widths = [], []
         mean_q = float(riv.get("mean_discharge_m3s", 0.0))
         trunk = (int(riv.get("stream_order", 1)) >= 4
@@ -971,7 +983,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # drawn, never new ground: the fan spreads over water that is already
     # there, which is what a delta looks like on a plate and costs the map no
     # invented geography.
-    for dl in (getattr(hydro, "deltas", []) or []) if rivers is None else []:
+    for dl in (getattr(hydro, "deltas", []) or []) if rivers is None and draw_rivers else []:
         # A built delta's arms are routed river reaches, drawn above.
         if dl.get("built") or not window.contains(dl["row"], dl["col"]):
             continue
@@ -1200,11 +1212,20 @@ def stage_walls(img: Image.Image, geometry: PlateGeometry, resampler: Resampler,
 def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry,
                   resampler: Resampler, cfg: Any, seed: int,
                   rng: np.random.Generator, tec: Any, civ: Any, settle: Any,
-                  fantasy: Any) -> tuple:
-    """Stamp every symbol; return the image and a world sheet's town marks.
+                  fantasy: Any, look: Any = None, grid: Any = None) -> tuple:
+    """Stamp every symbol; return the image, a world sheet's town marks and
+    the stamps drawn.
 
     The body is the original drawing code moved verbatim; only the names it
     closed over are bound explicitly at the top.
+
+    ``look`` (world/atlas_plate_edits.py ``PlateLook``) carries the author's
+    stamp edits: stamps hidden, moved, resized or swapped, stamps added, and
+    the magic areas' stamps left off. With ``grid`` the stamps drawn are
+    returned as ``(key, kind, group, x, y, w, h, flags)`` rows in the
+    working image's pixels, for the Atlas screen's editor; without, none.
+    Every stamp is scattered first and edited after, so an edit never moves
+    a stamp the author did not touch.
     """
     from .atlas import (BIOME_NAMES, _library, _mask_edge, _poisson,
                         _ridge_points, _soft, _value_noise)
@@ -1284,12 +1305,13 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
 
     if stamped:
         def add(pts: Any, kind: str, args: tuple, size_of: Any,
-                jitter: float = 0.26) -> None:
+                jitter: float = 0.26, source: str = "natural") -> None:
             for y, x in pts:
                 j = 1.0 + (rng.random() - 0.5) * 2.0 * jitter
                 stamps.append((int(y), int(x), kind, args,
                                float(size_of(int(y), int(x))) * j,
-                               int(rng.integers(0, 999)), bool(rng.random() < 0.5)))
+                               int(rng.integers(0, 999)), bool(rng.random() < 0.5),
+                               None, source))
 
         desert_ids = {name_of[k] for k in
                       ("Subtropical desert", "Semi-arid scrub", "Cold desert")
@@ -1333,7 +1355,8 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             stamps.append((y, x, "mountain", (snow, warm),
                            unit * (1.25 + 2.4 * relief[y, x]) * frac
                            * (1.0 + (rng.random() - 0.5) * 0.5),
-                           int(rng.integers(0, 999)), bool(rng.random() < 0.5)))
+                           int(rng.integers(0, 999)), bool(rng.random() < 0.5),
+                           None, "natural"))
         del relief
 
         # --- hills as a foothill belt outside the range, not everywhere
@@ -1470,7 +1493,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             if not m.any():
                 continue
             add(_poisson(rng, m, np.clip(FINp * 1.3, 0.2, 0.9), unit * spacing_mul),
-                kind, args, lambda y, x, sm=size_mul: unit * sm)
+                kind, args, lambda y, x, sm=size_mul: unit * sm, source="magic")
             del m
             release_freed_blocks()
         del FINp
@@ -1482,10 +1505,13 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
     # close-in plates; on a world sheet it would be a rash of specks.
     town_marks = []
     if civ is not None:
-        rows = [(c, 3) for c in civ.cradles] + [(c, 2) for c in civ.secondary]
+        # Each with its id (``cities:C1``), which an author's stamp edit is
+        # keyed by and follows through a rebuild.
+        rows = ([(c, 3, f"cities:C{i}") for i, c in enumerate(civ.cradles, 1)]
+                + [(c, 2, f"cities:s{i}") for i, c in enumerate(civ.secondary, 1)])
         if stamped:
-            rows += [(c, 1) for c in getattr(civ, "towns", [])]
-        for rec, tier in rows:
+            rows += [(c, 1, f"cities:t{i}") for i, c in enumerate(getattr(civ, "towns", []), 1)]
+        for rec, tier, ref in rows:
             if not window.contains(rec["row"], rec["col"]):
                 continue
             # On its river's bank or its shore inside the cell (world/settlement_site.py).
@@ -1498,7 +1524,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
                 kind = "port" if rec.get("port") else "city"
                 stamps.append((int(Y), int(X), kind, (tier,),
                                unit * (3.4 if tier >= 3 else 2.6 if tier == 2 else 1.9),
-                               int(rng.integers(0, 999)), False))
+                               int(rng.integers(0, 999)), False, ref, "settlement"))
 
     if stamped and settle is not None:
         for f in getattr(settle, "forts", []) or []:
@@ -1507,15 +1533,29 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             stamps.append((int((f["row"] - r0 + 0.5) * px_per_cell),
                            int((window.col(f["col"]) - c0 + 0.5) * px_per_cell),
                            "fort", (), unit * 2.4,
-                           int(rng.integers(0, 999)), False))
+                           int(rng.integers(0, 999)), False, None, "settlement"))
+
+    # ---- the author's stamp edits ---------------------------------------
+    stamps.sort(key=lambda t: t[0])
+    missing: list = []
+    if stamped and grid is not None:
+        stamps, missing = _edited_stamps(stamps, look, window, px_per_cell, Wp, Hp, unit,
+                                         grid, civ)
+    else:
+        stamps = [stamp[:7] + (None, "") for stamp in stamps
+                  if look is None or look.shows("magic") or stamp[8] != "magic"]
 
     # ---- one sorted paste sweep ---------------------------------------
-    stamps.sort(key=lambda t: t[0])
-    for y, x, kind, args, size, variant, flip in stamps:
+    drawn: list = []
+    for y, x, kind, args, size, variant, flip, key, flags in stamps:
         spr = lib.get(kind, *args, size=size, variant=variant, flip=flip)
         if spr is None:
             continue
         img.paste(spr, (int(x - spr.width * 0.5), int(y - spr.height * 0.86)), spr)
+        if key is not None:
+            from .atlas_plate_edits import KIND_GROUP
+            drawn.append((key, kind, KIND_GROUP.get(kind, "landmark"), x, y,
+                          spr.width, spr.height, flags))
 
     d = ImageDraw.Draw(img, "RGBA")
 
@@ -1530,7 +1570,45 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
                 d.ellipse([X - r * 2.6, Y - r * 2.6, X + r * 2.6, Y + r * 2.6],
                           outline=(58, 46, 34, 220), width=max(1, int(SS * 1.4)))
 
-    return img, town_marks
+    return img, town_marks, {"rows": drawn, "missing": missing}
+
+
+def _edited_stamps(stamps: list, look: Any, window: PlateWindow, px_per_cell: float,
+                   Wp: int, Hp: int, unit: float, grid: Any, civ: Any) -> list:
+    """The scattered stamps with the author's edits (world/atlas_plate_edits.py),
+    each with its key and whether it was edited or added, and the keys of
+    the edits that found no stamp."""
+    from .atlas_plate_edits import PlateLook, apply_stamps, city_place
+
+    look = look if look is not None else PlateLook()
+    r0, c0 = window.r0, window.c0
+
+    def to_ground(y: float, x: float) -> tuple:
+        lat = 90.0 - (y / px_per_cell + r0) * 180.0 / grid.h
+        lon = -180.0 + (x / px_per_cell + c0) * 360.0 / grid.w
+        return lat, lon
+
+    def to_px(lat: float, lon: float) -> Any:
+        col = ((float(lon) + 180.0) % 360.0) / 360.0 * grid.w
+        if window.wraps and col < c0:
+            col += grid.w
+        x = (col - c0) * px_per_cell
+        y = ((90.0 - float(lat)) / 180.0 * grid.h - r0) * px_per_cell
+        if not (0 <= x < Wp and 0 <= y < Hp):
+            return None
+        return y, x
+
+    from .settlement_site import site_cell
+    places = {}
+    for stamp in look.added:
+        place = city_place(civ, stamp.get("ref") or "")
+        if place is not None:
+            # Where its stamp stands, on its bank or shore inside its cell.
+            row, col = site_cell(place)
+            places[stamp["ref"]] = (90.0 - (float(row) + 0.5) * 180.0 / grid.h,
+                                    -180.0 + (float(col) + 0.5) * 360.0 / grid.w)
+    return apply_stamps(stamps, look, to_ground=to_ground, to_px=to_px,
+                        unit=unit, places=places)
 
 
 # ---------------------------------------------------------------------------

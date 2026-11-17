@@ -780,6 +780,38 @@ def patch_atlas_labels(_world_id: str, world_dir: str, body: Body,
                          "order": atlas_label_edits.pass_order(saved["categories"])})
 
 
+def patch_atlas_plate_edits(_world_id: str, world_dir: str, body: Body,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """One plate edit from the Atlas screen (world/atlas_plate_edits.py).
+
+    Saved at once; the plate reads as needing a redraw until it is drawn
+    again (world/atlas_freshness.py), which puts the edit on the sheet, its
+    exports and the bound atlas. Deleting a plate the author added puts its
+    sheets aside; a generated plate is only left out, so it can come back.
+    """
+    from world import atlas_plate_edits
+    change = dict(body or {})
+    try:
+        if "duplicate" in change:
+            stem = atlas_plate_edits.plate_stem(change["duplicate"])
+            record = atlas_plate_edits.plate_records(world_dir).get(stem) or {}
+            change["from"] = {"title": atlas_plate_edits.title_for(
+                                  atlas_plate_edits.load(world_dir), stem) or record.get("title"),
+                              "region": record.get("planned_region") or record.get("region"),
+                              "kind": record.get("kind"), "mode": record.get("mode")}
+        doc, made = atlas_plate_edits.apply_change(atlas_plate_edits.load(world_dir), change)
+        saved = atlas_plate_edits.save(world_dir, doc)
+        if "remove" in change and atlas_plate_edits.is_added(str(change["remove"])):
+            atlas_plate_edits.retire_plate(world_dir, str(change["remove"]))
+    except ValueError as exc:
+        return JsonResponse(error_body(Text("The plate edit could not be read: {error}",
+                                            error=str(exc))), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(Text("The plate edit could not be saved: {error}",
+                                            error=str(exc))), 500)
+    return JsonResponse({"edits": saved, **made})
+
+
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Save independent projection, map-color, river and grid-line choices for this world."""
@@ -921,6 +953,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_presentation),
     _world_route("/api/worlds/{world_id}/atlas-labels", "atlas-labels",
                  patch_atlas_labels),
+    _world_route("/api/worlds/{world_id}/atlas-plate-edits", "atlas-plate-edits",
+                 patch_atlas_plate_edits),
     _world_route("/api/worlds/{world_id}", None, patch_world),
 )
 

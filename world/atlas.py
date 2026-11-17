@@ -1185,7 +1185,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  memory_report=None, label_mode="full", companion_path=None,
                  progress=None, budget_bytes=None, veil=None, projection=None,
                  subject=None, source_grid_limit=True, label_edits=None,
-                 furniture=True, ground=None, warp=None):
+                 furniture=True, ground=None, warp=None, rotation=0.0,
+                 plate_edits=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1257,6 +1258,18 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     set on, ``warp.label_frame(r0, r1, c0, c1)`` where a cell lies on it,
     as world sheets on a curved projection set theirs. Use it with
     ``furniture`` off and ``projection="equirectangular"``.
+
+    rotation: degrees anticlockwise the map is turned in its frame
+    (an author's frame edit, world/atlas_plate_edits.py). ``region`` is
+    then the frame itself: a window wide enough to fill it turned is drawn,
+    turned and cut back to it, and the names are set upright on the turned
+    map. Not on a world sheet, which keeps its projection's frame.
+
+    plate_edits: the author's edits to this plate
+    (world/atlas_plate_edits.py ``PlateLook``): its stamps, the layers it
+    shows, its title and subtitle. Omitted, they are read from the world
+    folder for the plate ``out_path`` names, so every redraw honours them;
+    a closer look (``furniture`` off) has none unless given them.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1269,8 +1282,36 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     if companion_path is not None:
         PLATE_AUDITS.pop(str(companion_path), None)
     from .fantasy import FANTASY_COLOR, FANTASY_INDEX
+    from .atlas_plate_edits import PlateLook, TurnedSheet
     rng = np.random.default_rng(seed + 991)
     _use_palette(getattr(cfg, "palette", "atlas"))
+    if plate_edits is not None:
+        look = plate_edits
+    elif furniture:
+        look = PlateLook.for_plate(getattr(cfg, "out_dir", None), out_path)
+    else:
+        look = PlateLook()
+    # The author's title, on the cartouche and the names' own heading.
+    title = look.title or title
+    turn = float(rotation or 0.0) if furniture and warp is None and region is not None else 0.0
+    frame_region = region
+    turn_share = 1.0
+    if turn:
+        # Drawn over the window the turned frame cuts from, at the frame's
+        # own scale, then turned and cut back (TurnedSheet).
+        south, north, west, east = (float(v) for v in region)
+        if east < west:
+            east += 360.0
+        rows = (north - south) * grid.h / 180.0
+        cols = (east - west) * grid.w / 360.0
+        big_rows, big_cols = TurnedSheet.drawn_extent(rows, cols, turn)
+        mid_lat, mid_lon = (south + north) / 2.0, (west + east) / 2.0
+        half_lat = min(89.5, big_rows * 90.0 / grid.h)
+        half_lon = min(180.0, big_cols * 180.0 / grid.w)
+        region = (max(-90.0, mid_lat - half_lat), min(90.0, mid_lat + half_lat),
+                  mid_lon - half_lon, mid_lon + half_lon)
+        turn_share = cols / max(big_cols, 1e-6)
+        width_px = int(round(width_px / turn_share))
 
     from .atlas_stages import (
         PlateGeometry, PlateWindow, Resampler, StageTimer, prepare_fields,
@@ -1318,6 +1359,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     if mode is None:
         mode = ("world" if km_per_px > 12.0
                 else "continent" if km_per_px > 4.0 else "region")
+    if turn and mode == "world":
+        # A world sheet keeps its projection's frame; a turned frame is a
+        # continent's sheet at the most.
+        mode = "continent"
     geometry = PlateGeometry(W, H, SS, Wp, Hp, px_per_cell, sym, km_per_px, mode)
 
     with timer.stage("fields"):
@@ -1329,7 +1374,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         civ = ground.placed(civ)
     FID = fields.FID
     with timer.stage("base_paint"):
-        canvas = stage_base_paint(fields, geometry, resampler, cfg)
+        canvas = stage_base_paint(fields, geometry, resampler, cfg,
+                                  magic=look.shows("magic"))
     with timer.stage("terrain_wash"):
         stage_terrain_wash(canvas, fields, geometry, rng)
     with timer.stage("coast_and_sea"):
@@ -1341,7 +1387,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # subject. Held to the end of the plate they were gigabytes for nothing.
     fields = dataclasses.replace(fields, Lf=None)
     with timer.stage("realms"):
-        stage_realms(canvas, fields, geometry, resampler, cfg, settle, rng)
+        stage_realms(canvas, fields, geometry, resampler, cfg, settle, rng,
+                     wash=look.shows("realms"), borders=look.shows("borders"))
 
     # Raster run over: hand the canvas to Pillow for the vector work.
     img = canvas.to_image()
@@ -1353,19 +1400,22 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     with timer.stage("hydrography"):
         img = stage_hydrography(
             img, fields, geometry, resampler, cfg, grid, hydro, drift, rng,
-            rivers=None if ground is None else ground.reaches)
+            rivers=None if ground is None else ground.reaches,
+            draw_rivers=look.shows("rivers"))
     drift = None
     with timer.stage("roads"):
-        stage_roads(img, geometry, resampler, settle)
+        if look.shows("roads"):
+            stage_roads(img, geometry, resampler, settle)
     with timer.stage("symbols"):
-        img, town_marks = stage_symbols(
+        img, town_marks, drawn_stamps = stage_symbols(
             img, fields, geometry, resampler, cfg, seed, rng, tec, civ,
-            settle, fantasy)
+            settle, fantasy, look=look, grid=grid if furniture else None)
         # The author's walls stand over the forests and hills the symbols
         # stamped, over sea and land alike; a plate without one is unchanged.
         stage_walls(img, geometry, resampler, settle, grid)
     with timer.stage("leylines"):
-        stage_leylines(img, geometry, resampler, cfg, grid, fantasy)
+        if look.shows("magic"):
+            stage_leylines(img, geometry, resampler, cfg, grid, fantasy)
 
     # ---- downsample ----------------------------------------------------
     # This is the end of the expensive geometry, paint, and stamp pass.  Both
@@ -1381,12 +1431,40 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                                      subject)
     fields = None
 
+    # The stamps drawn, in the delivered plate's pixels, for the Atlas
+    # screen's stamp editor (world/atlas_plate_edits.py); kept beside the
+    # sheet, not in its record.
+    stamp_rows = [[key, kind, group, x / SS, y / SS, w / SS, h / SS, flags]
+                  for key, kind, group, x, y, w, h, flags in drawn_stamps["rows"]]
+    turned = None
+    if turn:
+        if look.shows("grid"):
+            # Its lines turn with the map.
+            _graticule(base_img, grid, W, H, r0, r1, c0, c1)
+        # The frame's own size, as the plate unturned would be drawn.
+        sr0, sr1, sc0, sc1 = plate_window(grid, frame_region)
+        frame_w = max(8, int(round(W * turn_share)))
+        frame_h = max(8, int(frame_w * (sr1 - sr0) / (sc1 - sc0)))
+        turned = TurnedSheet((W, H), (min(W, frame_w), min(H, frame_h)), turn)
+        base_img = turned.image(base_img)
+        kept_rows = []
+        for row in stamp_rows:
+            tx, ty = turned.to_sheet(row[3], row[4])
+            if 0 <= tx < turned.w and 0 <= ty < turned.h:
+                kept_rows.append(row[:3] + [float(tx), float(ty)] + row[5:])
+        stamp_rows = kept_rows
+        W, H = turned.w, turned.h
+    stamp_audit = {"rows": [[key, kind, group, round(x, 1), round(y, 1), round(w, 1),
+                             round(h, 1), flags]
+                            for key, kind, group, x, y, w, h, flags in stamp_rows],
+                   "missing": list(drawn_stamps["missing"])}
+
     # The named legend determines the shared sheet height.  The unlabelled
     # plate deliberately keeps that same canvas and geographic field so the
     # pair can be overlaid pixel-for-pixel; it simply does not draw the named
     # rows into the apparatus band.
-    all_legend_entries = _legend_entries(fantasy, names, FID, grid,
-                                         r0, r1, c0, c1)
+    all_legend_entries = (_legend_entries(fantasy, names, FID, grid, r0, r1, c0, c1)
+                          if look.shows("magic") else [])
     # Continent and regional sheets carry a locator inset at the right of
     # the margin band: a whole-world silhouette with this sheet's frame on
     # it, so a reader always knows where the sheet lies.
@@ -1400,7 +1478,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     frame_pad = max(2, int(min(W, H + band) * 0.006))
     plate_projection = "equirectangular"
     label_xy, cell_lookup, label_ppc = None, None, None
-    if mode == "world":
+    if turned is not None:
+        plate_projection = "turned"
+        label_xy, cell_lookup, label_ppc = turned.label_frame(
+            turned.big_w / ncol, r0, r1, c0, c1, grid.w)
+    elif mode == "world":
         from .presentation import load_presentation, normalise_projection, project_band
         plate_projection = normalise_projection(projection or (
             load_presentation(cfg.out_dir)["projection"]
@@ -1431,7 +1513,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # Drawn under the names so type always wins, and on both lettering
         # variants: a coordinate net is geography, not a label.
         # Not on a curved sheet's closer look: its net is not straight.
-        if mode != "world" and warp is None:
+        if mode != "world" and warp is None and turned is None and look.shows("grid"):
             _graticule(img, grid, W, H, r0, r1, c0, c1,
                        inset=frame_pad * 1.7)
 
@@ -1459,7 +1541,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                                 if tec is not None else None),
                 projected_xy=label_xy, cell_lookup=cell_lookup,
                 label_ppc=label_ppc, label_edits=plate_edits,
-                river_course=None if ground is None else ground.snap_course)
+                river_course=None if ground is None else ground.snap_course,
+                own_regions=look.shows("own_regions"))
             audit["label_mode"] = "full"
             audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
@@ -1542,6 +1625,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         if has_names:
             plate_audit["frame"] = _plate_frame(grid, W, H, sheet_height, plate_projection,
                                                 r0, r1, c0, c1)
+            if turned is not None:
+                # Where the turned map's pixels were drawn, for the editor
+                # to turn a point back into a place (TurnedSheet.to_drawn).
+                plate_audit["frame"].update(
+                    rotation=turned.degrees, drawn_width=turned.big_w,
+                    drawn_height=turned.big_h, crop_left=turned.left, crop_top=turned.top)
+        if stamp_audit["rows"] or stamp_audit["missing"]:
+            plate_audit["stamps"] = stamp_audit
         if has_names and fantasy is not None:
             from .atlas_key import key_record
 
@@ -1581,6 +1672,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             if sub and subject is not None:
                 # The key to the outline (atlas_stages.stage_subject).
                 sub += " \u00b7 its border drawn in red"
+            if look.subtitle:
+                sub = look.subtitle
             tx = pad * 3
             ty = ((sheet_height - band + int(band * 0.30))
                   if band else pad * 3)
@@ -1826,7 +1919,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                  r0, r1, c0, c1, land, elev, hydro, civ, settle, fantasy,
                  biome_id, km_per_px, title=None, margin=0.0, plate="",
                  ridge_skeleton=None, projected_xy=None, cell_lookup=None,
-                 label_ppc=None, label_edits=None, river_course=None):
+                 label_ppc=None, label_edits=None, river_course=None,
+                 own_regions=True):
     """
     Set every name on the plate, strongest first.
 
@@ -1848,6 +1942,9 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     ``river_course`` moves a river's run of saved cells onto the river as
     the plate draws it, when that is finer ground's own course
     (world/plate_zoom_finer.py ``FinerGround.snap_course``).
+
+    ``own_regions`` False leaves the author's own regions unlettered (a
+    plate whose author turned that layer off, world/atlas_plate_edits.py).
 
     Returns the placer's audit, with every name it set (``labels``: id,
     category, text and box), the ones the author hid and the ones it could
@@ -2123,7 +2220,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
     def letter_own_regions():
         own_dir = getattr(cfg, "out_dir", None)
-        if not own_dir or not os.path.isfile(os.path.join(own_dir, "own_regions.json")):
+        if not own_regions or not own_dir or not os.path.isfile(os.path.join(own_dir, "own_regions.json")):
             return
         if not (budget["limits"]["realm"] or phase[0] == "pinned"):
             return

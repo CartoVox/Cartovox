@@ -29,6 +29,8 @@ class AtlasVariantsSpec:
     refresh_labels: bool
     quality: str
     atlas_options: Mapping[str, Any] | None = None
+    #: The plates to draw, by stem (an author's plate edits); empty is all.
+    plates: tuple = ()
 
 
 def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
@@ -52,8 +54,9 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
                     missing_only=spec.missing_only,
                     progress_callback=handle.progress,
                     stop_callback=handle.stop_requested, log_callback=handle.log,
-                    quality=spec.quality, **({"atlas_options": spec.atlas_options}
-                                            if spec.atlas_options is not None else {}))
+                    quality=spec.quality, only=spec.plates,
+                    **({"atlas_options": spec.atlas_options}
+                       if spec.atlas_options is not None else {}))
             except AtlasSourceChanged:
                 if not again or handle.stop_requested():
                     raise

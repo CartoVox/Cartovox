@@ -114,6 +114,7 @@ from studio_routes.world_manuscript_reads import (
 from studio_routes.world_map_reads import (
     get_annotations,
     get_atlas_labels,
+    get_atlas_plate_edits,
     get_downscale,
     get_downscale_image,
     get_downscale_sharpen,
@@ -462,6 +463,8 @@ WORLD_READ_ROUTES = (
                  get_presentation),
     _world_route("/api/worlds/{world_id}/atlas-labels", "atlas-labels",
                  get_atlas_labels),
+    _world_route("/api/worlds/{world_id}/atlas-plate-edits", "atlas-plate-edits",
+                 get_atlas_plate_edits),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  get_lore_overrides),
     _world_route("/api/worlds/{world_id}/lore_entry_history", "lore_entry_history",

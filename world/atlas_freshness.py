@@ -19,6 +19,7 @@ BINDING_INPUTS = (
     'world.json', BRIEF_NAME, 'atlas_source.json', 'presentation.json', PROVENANCE_FILE,
     'physiography.json', 'divisions.json', 'lore_overrides.json',
     'city_plans/city_plans.json', 'walls.json', 'atlas_label_edits.json',
+    'atlas_plate_edits.json',
 )
 
 
@@ -90,6 +91,9 @@ def binding_fingerprint(world_dir, plates):
         'reference_inputs': {name: _json(world_dir, name) for name in (
             'physiography.json', 'divisions.json', 'lore_overrides.json',
             'city_plans/city_plans.json')},
+        # The author's plates list: order, titles and deletions bind too.
+        **({'plate_edits': _json(world_dir, 'atlas_plate_edits.json')}
+           if _json(world_dir, 'atlas_plate_edits.json') else {}),
         # The grid's marked lines are drawn over the World map, never on a
         # plate, so marking one leaves a bound edition current.
         'presentation': {key: value for key, value in _json(world_dir, 'presentation.json').items()
@@ -140,9 +144,11 @@ def _stamp_plates(world_dir, records, *, expected=None):
     if expected is not None and expected != current:
         return False
     from .pdf_atlas import _world_facts
+    from .atlas_plate_edits import load as load_plate_edits, plate_digest
     saved = _json(world_dir, PROVENANCE_FILE)
     rows = saved.get('plates') or {}
     facts = _world_facts(world_dir)
+    plate_edits = load_plate_edits(world_dir)
     for record in records:
         relative = record.get('path')
         if not relative:
@@ -156,6 +162,11 @@ def _stamp_plates(world_dir, records, *, expected=None):
             'title': record.get('title'), 'region': record.get('region'),
             'saved_at': datetime.now(timezone.utc).isoformat(),
         }
+        # The author's edits to this plate (world/atlas_plate_edits.py) it
+        # was drawn with; a plate never edited has none.
+        edits = plate_digest(plate_edits, os.path.basename(relative))
+        if edits:
+            rows[os.path.basename(relative)]['plate_edits'] = edits
     atomic_write_json(os.path.join(world_dir, PROVENANCE_FILE), {'version': 1, 'plates': rows})
     return True
 
@@ -167,8 +178,10 @@ def _sheet_file(world_dir, stem):
 
 
 def freshness(world_dir, plates, *, labelled=True):
+    from .atlas_plate_edits import load as load_plate_edits, plate_digest
     saved = _json(world_dir, PROVENANCE_FILE).get('plates') or {}
     current = sources(world_dir)
+    plate_edits = load_plate_edits(world_dir)
     health = _json(world_dir, 'world.json').get('health') or {}
     rows = []
     for plate in plates:
@@ -179,6 +192,8 @@ def freshness(world_dir, plates, *, labelled=True):
             status, reason = 'older', 'The saved ground or drawing inputs have changed.'
         elif labelled and source.get('labels') != current['labels']:
             status, reason = 'older', 'The saved names have changed since this sheet was drawn.'
+        elif source.get('plate_edits') != plate_digest(plate_edits, plate['file']):
+            status, reason = 'older', 'Your plate edits are not drawn on this sheet yet.'
         else:
             status, reason = 'current', 'Matches the saved drawing inputs.'
         # An explicit legacy warning remains authoritative for named sheets.

@@ -3934,6 +3934,14 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                         plate["region"] = _whole_window(grid, cells, cfg.plate_region_km * .6)
             plates.append(plate)
             chosen.add(slot(plate))
+    # The author's plates list and frames (world/atlas_plate_edits.py).
+    from . import atlas_plate_edits
+    edits = atlas_plate_edits.load(ctx.out_dir)
+    if not atlas_plate_edits.is_empty(edits):
+        plates = atlas_plate_edits.plan(plates, edits, cfg, dict(
+            grid=grid, cfg=cfg, land=sim.land, settle=sim.settle, civ=sim.civ,
+            names=named, world_dir=ctx.out_dir))
+        plates = [atlas_plate_edits.dress(plate, edits) for plate in plates]
     return plates
 
 
@@ -4027,6 +4035,11 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                                                     plan_now, live, key="reach")):
                 for candidate, relative in zip(staged, live):
                     shutil.copy2(os.path.join(o, relative), candidate)
+                # The stamps it drew go with it (world/atlas_plate_edits.py).
+                from .atlas_plate_edits import stamps_path
+                kept_stamps = stamps_path(os.path.join(o, live[0])) if live else ""
+                if kept_stamps and os.path.isfile(kept_stamps):
+                    shutil.copy2(kept_stamps, stamps_path(staged[0]))
                 audits = {candidate: previous_audits.get(relative)
                           for candidate, relative in zip(staged, live)}
                 outcomes[i] = {"records": plate_variant_records(
@@ -4130,7 +4143,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                            companion_path=companion_path,
                            progress=plate_progress, budget_bytes=budget,
                            projection=pl.get("projection"),
-                           subject=subject_mask(pl, grid, land, settle, ctx.out_dir))
+                           subject=subject_mask(pl, grid, land, settle, ctx.out_dir),
+                           **({"rotation": pl["rotation"]} if pl.get("rotation") else {}))
         return drawn_plan
 
     def settle_plate(i, pl, paths, fingerprint, live, outcome, error):

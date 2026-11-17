@@ -173,9 +173,29 @@ def plate_progress_label(plate):
 
 def plate_variant_records(plate, world_dir, named_path=None, audits=None,
                           unlabelled_path=None):
-    """Summary records for the files emitted by one simulated atlas plate."""
+    """Summary records for the files emitted by one simulated atlas plate.
+
+    The stamps a plate drew (world/atlas_plate_edits.py) are kept in a
+    sidecar beside its sheet, not in its record: they are thousands of rows
+    the Atlas screen reads only while editing that plate.
+    """
     audits = audits or {}
     records = []
+    stamps_written = False
+
+    def audit_of(path):
+        nonlocal stamps_written
+        audit = audits.get(str(path))
+        if not isinstance(audit, dict):
+            return None
+        audit = dict(audit)
+        stamps = audit.pop("stamps", None)
+        if isinstance(stamps, dict) and not stamps_written:
+            from .atlas_plate_edits import write_stamps
+            write_stamps(path, stamps)
+            stamps_written = True
+        return audit
+
     if named_path and os.path.isfile(named_path):
         named = dict(plate)
         named.update({
@@ -184,7 +204,7 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
             "label_mode": "full",
             "path": os.path.relpath(named_path, world_dir),
         })
-        audit = audits.get(str(named_path))
+        audit = audit_of(named_path)
         if isinstance(audit, dict):
             named["label_audit"] = audit
             if isinstance(audit.get("render_plan"), dict):
@@ -209,7 +229,7 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
             "label_mode": "none",
             "path": os.path.relpath(unlabelled_path, world_dir),
         })
-        audit = audits.get(str(unlabelled_path))
+        audit = audit_of(unlabelled_path)
         if isinstance(audit, dict):
             companion["label_audit"] = audit
             if isinstance(audit.get("render_plan"), dict):
