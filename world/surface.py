@@ -334,7 +334,7 @@ class SurfaceGeology:
                     **{name: selected[name] for name in (
                         "aridity", "volcanic_distance_km", "old_interior",
                         "bedrock_id", "biome_id")})
-                self._profiles_on_cells(points)
+                SurfaceGeology._profiles_on_cells(points)
                 reading = tuple(getattr(points, name) for name in _PROFILE_OUTPUTS)
                 _PROFILE_READINGS.put(key, reading)
             for name, value in zip(_PROFILE_OUTPUTS, reading):
