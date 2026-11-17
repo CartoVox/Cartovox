@@ -164,8 +164,10 @@
  .sky-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
  .sky-side { overflow: visible; }
  .sky-stage { width: 100%; }
- .sky-cons-body { grid-template-columns: minmax(0, 1fr); }
- .sky-cons-chart { height: min(80vw, 520px); }
+ /* The export choice wraps under the status rather than running off the left. */
+ .sky-foot { flex-wrap: wrap; }
+ .sky-export-what { flex: 1 1 12rem; min-width: 0; }
+ .sky-export-what select { width: 100%; min-width: 0; }
 }
 @media (max-width:620px) {
  .sky-stage.is-sky-chart { aspect-ratio:1; }
@@ -183,13 +185,23 @@
 }
 .sky-cons-head { display: grid; gap: var(--space-1); }
 .sky-cons-head h3 { margin: 0; font-size: var(--text-md); }
-.sky-cons-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-5); min-height: 0; }
-.sky-cons-stage { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
+/* While editing, the window is as tall as it may be and the chart takes the
+   height the tools leave it: sized from the window alone it ran under the
+   editor's foot, which then sat over the side column's controls. */
+.sky-observatory:has(.sky-body.is-editing-sky) { height: calc(100dvh - 48px); }
+.sky-cons-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-5); min-height: 0;
+}
+.sky-cons-stage {
+  display: grid; grid-template-rows: auto auto minmax(280px, 1fr) auto; align-content: start;
+  gap: var(--space-2); min-width: 0; min-height: 0;
+}
 .sky-cons-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .sky-cons-tools [aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-hi); }
 .sky-cons-gap { flex: 0 0 var(--space-3); }
 .sky-cons-chart {
-  position: relative; height: calc(100dvh - 48px - var(--sky-chrome) - 3rem); min-height: 280px;
+  position: relative; min-height: 280px;
   background: var(--dock-bg); border: 1px solid var(--line);
 }
 .sky-cons-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; font-size: var(--text-sm); }
@@ -210,8 +222,22 @@
 .sky-cons-lore { display: grid; gap: var(--space-2); }
 .sky-cons-lore summary { cursor: pointer; font-weight: 600; }
 .sky-cons-lore textarea, .sky-cons-lore select { width: 100%; min-width: 0; }
+/* Who tells it and its season: a people's name or "As the sky has it
+   (summer)" is wider than half the side panel, so they stand one above the
+   other rather than cut short. */
+.sky-cons-lore .sky-cons-lore-picks { grid-template-columns: minmax(0, 1fr); }
 .sky-cons-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 #sky-cons-status { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
+/* Below the two-column width the chart, its tools and the side panel follow
+   one another and the editor scrolls as one. After the rules above, which
+   otherwise outrank these by order. */
+@media (max-width:899px) {
+ .sky-constellations { grid-template-rows: none; }
+ .sky-cons-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; min-height: auto; }
+ .sky-cons-stage { grid-template-rows: none; min-height: auto; }
+ .sky-cons-chart { height: min(80vw, 520px); }
+ .sky-cons-side { overflow: visible; min-height: auto; }
+}
 .sky-side > #sky-edit-constellations { justify-self: start; }
 .sky-side > #sky-edit-constellations[hidden] { display: none; }
 /* The year's eclipses beside the eclipse picture. */

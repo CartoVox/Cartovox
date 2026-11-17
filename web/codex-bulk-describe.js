@@ -468,7 +468,7 @@
         const status = {};
         const nameFields = cultures.map(culture => {
           names[culture.id] = lore.names?.[culture.id] || '';
-          return { key: `names.${culture.id}`, label: 'Name among the {people}', labelValues: { people: culture.name },
+          return { key: `names.${culture.id}`, label: 'Name among {people}', labelValues: { people: culture.name },
                    lines: 1, placeholder: made.names?.[culture.id] || '', extra: true, madeName: true };
         });
         for (const field of FIELDS.constellations) {

@@ -447,11 +447,11 @@
       const cultures = options.cultures || [];
       const pick = (rows, chosen, label) => rows.map(row => `<option value="${escape(row.id)}" ${chosen.includes(row.id) ? 'selected' : ''}>${escape(label(row))}</option>`).join('');
       const madeSeason = made.season ? t('As the sky has it ({season})', {season: t(SEASON_WORDS[made.season])}) : t('As the sky has it');
-      const names = cultures.map(culture => `<label><span>${escape(t('Name among the {people}', {people: culture.name}))}</span>
+      const names = cultures.map(culture => `<label><span>${escape(culture.name)}</span>
           <input type="text" maxlength="80" data-sky-cons-culture-name="${escape(culture.id)}" value="${escape(lore.names?.[culture.id] || '')}" placeholder="${escape(made.names?.[culture.id] || '')}"></label>`).join('');
       return `<details class="sky-cons-lore" ${lore.story || lore.culture ? 'open' : ''}><summary>${escape(t('Its lore'))}</summary>
           <label class="sky-field"><span>${escape(t('Its story'))}</span><textarea id="sky-cons-story" rows="5" maxlength="${loaded?.limits?.story ?? 4000}">${escape(lore.story || '')}</textarea></label>
-          <div class="sky-fields">
+          <div class="sky-fields sky-cons-lore-picks">
             <label><span>${escape(t('Who tells it'))}</span><select id="sky-cons-teller"><option value="">${escape(t('Nobody in particular'))}</option>${pick(cultures, [lore.culture || ''], row => row.name)}</select></label>
             <label><span>${escape(t('Rides highest in'))}</span><select id="sky-cons-season"><option value="">${escape(madeSeason)}</option>${(options.seasons || Object.keys(SEASON_WORDS)).map(key => `<option value="${key}" ${lore.season === key ? 'selected' : ''}>${escape(t(SEASON_WORDS[key] || key))}</option>`).join('')}</select></label>
           </div>
