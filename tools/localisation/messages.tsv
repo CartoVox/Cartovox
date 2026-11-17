@@ -29296,7 +29296,7 @@ As the sky has it ({season})	Wie der Himmel es zeigt ({season})	Comme le ciel le
 Brightest star	Hellster Stern	Étoile la plus brillante	Estrella más brillante	Estrela mais brilhante	Najjaśniejsza gwiazda
 Choose one of the world's cultures	Wähle eine der Kulturen der Welt	Choisissez l’une des cultures du monde	Elige una de las culturas del mundo	Escolha uma das culturas do mundo	Wybierz jedną z kultur świata
 Constellation {name} keeps	Sternbild, das {name} feiert	Constellation que célèbre {name}	Constelación que celebra {name}	Constelação que {name} celebra	Gwiazdozbiór, który święci {name}
-Constellation; rides highest in {season}	Sternbild; steht im {season} am höchsten	Constellation ; au plus haut ({season})	Constelación; en lo más alto en {season}	Constelação; no ponto mais alto ({season})	Gwiazdozbiór; najwyżej w porze: {season}
+Constellation; rides highest in {season}	Sternbild; steht im {season} am höchsten	Constellation ; au plus haut ({season})	Constelación; en lo más alto en {season}	Constelação; no ponto mais alto ({season})	Gwiazdozbiór; najwyżej w porze: {season}
 Constellations up at midnight	Sternbilder um Mitternacht am Himmel	Constellations visibles à minuit	Constelaciones visibles a medianoche	Constelações visíveis à meia-noite	Gwiazdozbiory widoczne o północy
 Faiths it belongs to	Glauben, zu denen es gehört	Fois auxquelles elle appartient	Credos a los que pertenece	Fés a que pertence	Wiary, do których należy
 Festivals kept at its rising	Feste zu seinem Aufgang	Fêtes célébrées à son lever	Fiestas celebradas en su salida	Festas celebradas no seu nascimento	Święta obchodzone w czasie jego wschodu
@@ -29349,7 +29349,7 @@ in {season}, at midnight	im {season}, um Mitternacht	{season}, à minuit	en {sea
 magnitude {magnitude}	Helligkeit {magnitude}	magnitude {magnitude}	magnitud {magnitude}	magnitude {magnitude}	jasność {magnitude}
 magnitude {magnitude}, “{meaning}”	Helligkeit {magnitude}, „{meaning}“	magnitude {magnitude}, « {meaning} »	magnitud {magnitude}, «{meaning}»	magnitude {magnitude}, «{meaning}»	jasność {magnitude}, „{meaning}”
 rides highest in {season}	steht im {season} am höchsten	au plus haut ({season})	en lo más alto en {season}	no ponto mais alto ({season})	najwyżej w porze: {season}
-rides highest in {season}; {count} stars	steht im {season} am höchsten; {count} Sterne	au plus haut ({season}) ; {count} étoiles	en lo más alto en {season}; {count} estrellas	no ponto mais alto ({season}); {count} estrelas	najwyżej w porze: {season}; gwiazd: {count}
+rides highest in {season}; {count} stars	steht im {season} am höchsten; {count} Sterne	au plus haut ({season}) ; {count} étoiles	en lo más alto en {season}; {count} estrellas	no ponto mais alto ({season}); {count} estrelas	najwyżej w porze: {season}; gwiazd: {count}
 the constellations and the brightest stars	die Sternbilder und die hellsten Sterne	les constellations et les étoiles les plus brillantes	las constelaciones y las estrellas más brillantes	as constelações e as estrelas mais brilhantes	gwiazdozbiory i najjaśniejsze gwiazdy
 {count} constellations, the brightest stars and their stories	{count} Sternbilder, die hellsten Sterne und ihre Geschichten	{count} constellations, les étoiles les plus brillantes et leurs histoires	{count} constelaciones, las estrellas más brillantes y sus historias	{count} constelações, as estrelas mais brilhantes e as suas histórias	Gwiazdozbiory: {count}, najjaśniejsze gwiazdy i ich opowieści
 {count} stars	{count} Sterne	{count} étoiles	{count} estrellas	{count} estrelas	gwiazd: {count}
