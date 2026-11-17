@@ -11,7 +11,11 @@ forests, foothills, villages and small names the plate had no room for.
 
 * A World atlas plate (world/atlas.py) is drawn again from the saved
   fields (world/deferred_atlas.py ``_saved_atlas_inputs``), its frame,
-  key and cartouche left to the plate beneath. Its levels stop where a
+  key and cartouche left to the plate beneath. Once a level is past the
+  saved cells, its ground is drawn from finer ground where the world has
+  it (world/plate_zoom_finer.py): a built continent's finest level, a
+  built region map, else the World map's sharpened ground, the sources the
+  map screen draws as it is zoomed. A world that has none stops where a
   saved cell would be drawn with more than :data:`ATLAS_CELL_PX` pixels:
   past that the painted ground has nothing finer to show. A world sheet
   on a curved projection has none (the plate is not a grid of cells).
@@ -56,7 +60,9 @@ MAX_LEVEL = 4
 MIN_BLOCK_PX = 1024
 MAX_BLOCK_PX = 4096
 #: The most pixels a saved world cell is drawn with in a World atlas plate's
-#: closer look; past it the painted ground is the same cells magnified.
+#: closer look when the world has no finer ground; past it the painted
+#: ground is the same cells magnified (world/plate_zoom_finer.py
+#: ``finest_cell_px``).
 ATLAS_CELL_PX = 64.0
 #: Samples per pixel a World atlas block is drawn with (the plate's own
 #: finish is three): its stamps are pasted sharp either way, and a block is
@@ -263,6 +269,7 @@ def atlas_field(world_dir: str, record: Mapping[str, Any]) -> PlateField:
 
     from .atlas import plate_window
     from .plate_memory import plate_height
+    from .plate_zoom_finer import finest_cell_px
     from .sheet_files import find_sheet
     from .sphere import Grid
     sheet = find_sheet(os.path.join(world_dir, str(record.get("path") or "")))
@@ -279,7 +286,7 @@ def atlas_field(world_dir: str, record: Mapping[str, Any]) -> PlateField:
     plate_h = plate_height(plate_w, r1 - r0, c1 - c0)
     cell_px = plate_w / float(c1 - c0)
     return PlateField(plate_w, plate_h, (float(r0), float(r1), float(c0), float(c1)),
-                      deepest_level(cell_px, ATLAS_CELL_PX))
+                      deepest_level(cell_px, finest_cell_px(world_dir)))
 
 
 def region_plate(world_dir: str, rid: str, level: str, plate_id: str):
@@ -325,10 +332,13 @@ def plate_source(world_dir: str, query: Mapping[str, Any]) -> Dict[str, Any]:
         return {"kind": "region", "field": region_field(plate), "plate": plate,
                 "record": record, "rid": rid, "level": level, "code": code,
                 "revision": region_atlas._key(world_dir, rid, level, record, plate, code)}
+    from .plate_zoom_finer import revision as finer_revision
     record = atlas_record(world_dir, str(query.get("path") or ""))
     field = atlas_field(world_dir, record)
+    # A continent or region map built again redraws the looks drawn from it.
+    finer = "".join(str(stamp) for *_name, stamp in finer_revision(world_dir))
     revision = "-".join(str(v) for v in _world_stamp(world_dir) + _stamp(
-        os.path.join(world_dir, str(record.get("path") or ""))))
+        os.path.join(world_dir, str(record.get("path") or ""))) + ((finer,) if finer else ()))
     return {"kind": "atlas", "field": field, "plate": record, "revision": revision}
 
 
@@ -370,8 +380,11 @@ def _fit(picture, box: Tuple[float, float, float, float], size: Tuple[int, int])
 
 def draw_atlas_block(world_dir: str, record: Mapping[str, Any], field: PlateField,
                      level: int, x: int, y: int, w: int, h: int):
-    """A World atlas plate's block, as a PIL image of ``w`` by ``h``."""
+    """A World atlas plate's block, as a PIL image of ``w`` by ``h``: its
+    ground from finer ground where the world has it under the block
+    (world/plate_zoom_finer.py ``ground_for``), else from the saved cells."""
     from . import atlas
+    from .plate_zoom_finer import ground_for
     from .plates import subject_mask
 
     inputs = _saved_inputs(world_dir)
@@ -396,6 +409,8 @@ def draw_atlas_block(world_dir: str, record: Mapping[str, Any], field: PlateFiel
                                       world_dir)
     cfg = dataclasses.replace(inputs["cfg"], atlas_supersample=BLOCK_SUPERSAMPLE,
                               atlas_margin=False)
+    ground = ground_for(world_dir, inputs, whole, cell_px,
+                        float(grid.dlat_km) / max(cell_px, 1e-9))
     target = f"plate-zoom:{slot}:{level}:{x}:{y}"
     try:
         picture = atlas.render_atlas(
@@ -406,7 +421,8 @@ def draw_atlas_block(world_dir: str, record: Mapping[str, Any], field: PlateFiel
             region=_cells_region(grid, whole), width_px=width_px,
             seed=inputs["cfg"].seed,
             label_mode="none" if str(record.get("label_mode")) == "none" else "full",
-            source_grid_limit=False, subject=subjects[slot], furniture=False)
+            source_grid_limit=False, subject=subjects[slot], furniture=False,
+            ground=ground)
     finally:
         atlas.PLATE_AUDITS.pop(target, None)
     # The memory guard may have drawn it narrower than asked: the cells are

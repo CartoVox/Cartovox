@@ -1185,7 +1185,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  memory_report=None, label_mode="full", companion_path=None,
                  progress=None, budget_bytes=None, veil=None, projection=None,
                  subject=None, source_grid_limit=True, label_edits=None,
-                 furniture=True):
+                 furniture=True, ground=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1241,6 +1241,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     locator or cartouche -- and writes no file: a closer look at part of a
     plate (world/plate_zoom.py) lies inside the plate's own frame. Use it
     with ``cfg.atlas_margin`` off.
+
+    ground: finer ground over exactly the plate's window of cells
+    (world/plate_zoom_finer.py ``FinerGround``), for a closer look drawn
+    where a built continent or region map, or the World map's sharpened
+    ground, knows the land better than the saved cells: the heights, coast,
+    biomes, forests, lakes and rivers are drawn from it, the settlements are
+    set on its land, and realms, roads, names and the rest keep to the saved
+    world. Omitted, the plate is drawn from the saved cells alone.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1266,6 +1274,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     with timer.stage("preflight"):
         # ---- window -------------------------------------------------------
         r0, r1, c0, c1 = plate_window(grid, region)
+        if ground is not None and tuple(ground.whole) != (r0, r1, c0, c1):
+            raise ValueError("The finer ground is not over this plate's cells")
 
         nrow, ncol = r1 - r0, c1 - c0
         # Everything below allocates against W, H and SS, so the preflight has
@@ -1305,7 +1315,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     with timer.stage("fields"):
         fields = prepare_fields(
             resampler, geometry, cfg, grid, elev, land, hydro, biome_id,
-            canopy, fantasy, settle, names, rng)
+            canopy, fantasy, settle, names, rng, ground=ground)
+    if ground is not None:
+        # The settlements stand on the finer ground's land, their names with them.
+        civ = ground.placed(civ)
     FID = fields.FID
     with timer.stage("base_paint"):
         canvas = stage_base_paint(fields, geometry, resampler, cfg)
@@ -1331,7 +1344,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
     with timer.stage("hydrography"):
         img = stage_hydrography(
-            img, fields, geometry, resampler, cfg, grid, hydro, drift, rng)
+            img, fields, geometry, resampler, cfg, grid, hydro, drift, rng,
+            rivers=None if ground is None else ground.reaches)
     drift = None
     with timer.stage("roads"):
         stage_roads(img, geometry, resampler, settle)

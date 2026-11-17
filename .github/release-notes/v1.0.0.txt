@@ -84,9 +84,17 @@ since Delta V16.
   1:1 button beside Fit. Zoomed in past the plate's own pixels, the part on
   screen is drawn again in finer detail from the world itself, up to sixteen
   times closer: forests, foothills and towns are stamped afresh at their
-  size on screen, and names that had no room on the whole plate appear. A
-  region world's plates zoom the same way, with the region's own finer
-  ground, symbols and names. At Fit a plate shows exactly as it was drawn.
+  size on screen, and names that had no room on the whole plate appear.
+  Where the world knows its ground better than its saved map does (a
+  continent or region map you have built, at its finest detail, and
+  anywhere else the sharpened ground the World map shows as you zoom in),
+  a World atlas plate's closer look is drawn from that finer ground in the
+  atlas's own inks and stamps, so coasts, rivers, hills, forests and lakes
+  gain real detail instead of growing blocky, and towns stand on the finer
+  coast. A region world's plates zoom the same way, with the region's own
+  finer ground, symbols and names. World sheets in a curved projection such
+  as Equal Earth are magnified only. At Fit a plate shows exactly as it was
+  drawn.
 - Large mountains, volcanoes, cities, ports and forts on atlas plates are
   now sharp. They were scaled up from small drawings and looked soft beside
   the coasts and rivers; they are now drawn from finer artwork, on the

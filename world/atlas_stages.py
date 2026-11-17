@@ -169,6 +169,18 @@ class PlateFields:
     # the coast is drawn.
     Lf: np.ndarray | None
     Lp: np.ndarray
+    # Working pixels a cell of the ground's own lattice spans: 0 for the
+    # plate's cells; a closer look on finer ground (world/plate_zoom_finer.py)
+    # has its fields on a lattice several cells to each saved one.
+    lattice_px: float = 0.0
+
+
+def ground_px(fields: PlateFields, geometry: PlateGeometry) -> float:
+    """Working pixels a cell of the ground the fields hold spans: what the
+    shapes drawn from that ground (the coast, lakes, the forest masses, the
+    biome washes) are smoothed by. Realm frontiers, roads and settlements
+    keep to the plate's own cells."""
+    return fields.lattice_px or geometry.px_per_cell
 
 
 #: Rows per band for per-pixel arithmetic. Every expression evaluated a band
@@ -393,7 +405,15 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
                    grid: Any, elev: np.ndarray, land: np.ndarray,
                    hydro: Any, biome_id: np.ndarray, canopy: np.ndarray,
                    fantasy: Any, settle: Any, names: Any,
-                   rng: np.random.Generator) -> PlateFields:
+                   rng: np.random.Generator, ground: Any = None) -> PlateFields:
+    """The window's fields, cropped, and the planes lifted from them.
+
+    ``ground`` (world/plate_zoom_finer.py ``FinerGround``) is finer ground
+    over exactly the window's cells: its heights, land, biomes, canopy,
+    lakes and river courses stand in for the saved cells', on its own
+    lattice, and what it does not hold (realms, magic, salt pans) is the
+    saved cells' carried onto that lattice. Omitted, the plate is drawn from
+    the saved cells exactly as before."""
     from .atlas import _soft, _value_noise
     from .lake_display import select_lakes_for_display
 
@@ -412,6 +432,18 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
     FID = crop(fantasy.id_map) if fantasy is not None else np.zeros_like(B)
     FIN = crop(fantasy.intensity) if fantasy is not None else np.zeros(B.shape, np.float32)
     REALM = crop(settle.realm) if settle is not None else np.full(B.shape, -1, np.int16)
+    lattice = 0.0
+    if ground is not None:
+        on = ground.expand
+        E, L, B, C = ground.elevation, ground.land, ground.biome_id, ground.canopy
+        RIV, LAKE = ground.rivers, ground.lake
+        DRAIN = on(DRAIN)
+        # A salt pan is the saved cells' and stays off the finer ground's lakes.
+        PAN = on(PAN) & L & ~LAKE
+        LAKE_DRAW, PAN_DRAW = LAKE, on(PAN_DRAW) & L & ~LAKE
+        FID, FIN, REALM = on(FID), on(FIN), on(REALM)
+        lattice = px_per_cell / ground.k
+        px_per_cell = lattice
 
     Ep = up(E)
 
@@ -442,7 +474,7 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
     # stage, which lifts them itself rather than carrying two full planes
     # through every raster stage before it.
     return PlateFields(E, L, B, C, RIV, DRAIN, LAKE, PAN, LAKE_DRAW, PAN_DRAW,
-                       FID, FIN, REALM, Ep, Lf, Lp)
+                       FID, FIN, REALM, Ep, Lf, Lp, lattice)
 
 
 # ---------------------------------------------------------------------------
@@ -456,7 +488,8 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
 
     up = resampler.up
     E, L, B, FID, FIN = fields.E, fields.L, fields.B, fields.FID, fields.FIN
-    nrow, ncol = resampler.window.nrow, resampler.window.ncol
+    # The ground's own cells: the plate's, or a finer ground's lattice.
+    nrow, ncol = B.shape
     Wp = geometry.Wp
 
     base = np.zeros((nrow, ncol, 3), np.float32)
@@ -594,13 +627,16 @@ def relief_shade(Ep: np.ndarray, geometry: PlateGeometry,
 
 def signed_px(resampler: Resampler, geometry: PlateGeometry,
               cell_mask: np.ndarray,
-              ramp: np.ndarray | None = None) -> np.ndarray | None:
-    """Signed distance to a mask's edge in output pixels, positive inside."""
+              ramp: np.ndarray | None = None,
+              cell_px: float | None = None) -> np.ndarray | None:
+    """Signed distance to a mask's edge in output pixels, positive inside.
+    ``cell_px`` is the working pixels one of the mask's cells spans: the
+    plate's cells unless given (:func:`ground_px`)."""
     from .atlas import _soft
     from .labels import depth_inside
 
     up = resampler.up
-    px_per_cell = geometry.px_per_cell
+    px_per_cell = geometry.px_per_cell if cell_px is None else float(cell_px)
     cm = np.asarray(cell_mask, bool)
     if not cm.any():
         return None
@@ -644,7 +680,8 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
     if not L.any() or L.all():
         canvas.sd = np.full((Hp, Wp), np.inf if L.all() else -np.inf, dtype=np.float32)
     else:
-        canvas.sd = signed_px(resampler, geometry, L, ramp=Lf)
+        canvas.sd = signed_px(resampler, geometry, L, ramp=Lf,
+                              cell_px=ground_px(fields, geometry))
     sd = canvas.sd
 
     # Every stroke below is per pixel, so each is drawn a band of rows at a
@@ -801,7 +838,11 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
 def stage_hydrography(img: Image.Image, fields: PlateFields,
                       geometry: PlateGeometry, resampler: Resampler, cfg: Any,
                       grid: Any, hydro: Any, drift: np.ndarray,
-                      rng: np.random.Generator) -> Image.Image:
+                      rng: np.random.Generator, rivers: Any = None) -> Image.Image:
+    """Rivers, deltas and lakes. ``rivers`` are a finer ground's own courses
+    (world/plate_zoom_finer.py), already chosen for the plate's scale and
+    stopped at its own lakes: drawn in place of the saved reaches, without
+    the saved deltas."""
     from .atlas import _soft, _stroke, _value_noise
 
     up = resampler.up
@@ -827,32 +868,37 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # the drainage reads as flooding rather than as a river.
     thin = max(1.0, unit_px * 0.85)
     fat = unit_px * (4.0 if mode == "world" else 5.4)
-    reach_records = getattr(hydro, "river_reaches", None) or getattr(hydro, "rivers", [])
-    # The rivers the plate's scale calls for (world/river_display.py): a
-    # world plate the great rivers, a valley plate every channel.
-    from .river_display import (basin_field, basin_threshold_km2, drawn_reaches,
-                                drawn_threshold_km2)
-    plate_km_per_px = float(grid.dlat_km) / max(float(px_per_cell), 1e-9)
-    basin_id = getattr(hydro, "drainage_basin_id", None)
-    if np.shape(basin_id) != np.shape(drain_full):
-        basin_id = None
-    reach_records = drawn_reaches(
-        reach_records, drawn_threshold_km2(plate_km_per_px), drainage=drain_full,
-        basin_km2=basin_threshold_km2(plate_km_per_px),
-        basins=None if basin_id is None else basin_field(basin_id, drain_full))
-    # A river runs on across a lake the plate does not paint; only the lakes
-    # and pans it paints cut its line.
-    from .lake_display import select_lakes_for_display
-    from .river_display import mask_sea, through_hidden_lakes
-    shown = select_lakes_for_display(
-        grid, hydro, names=getattr(hydro, "names", None),
-        profile=getattr(cfg, "lake_display_profile", "balanced"))
-    shown_water = np.asarray(shown.lake, dtype=bool) | np.asarray(shown.salt_pan, dtype=bool)
-    ground = getattr(hydro, "land", None)
-    reach_records = through_hidden_lakes(
-        reach_records, cell=1.0, shown_water=mask_sea(~shown_water),
-        is_sea=mask_sea(np.asarray(ground, dtype=bool)) if ground is not None else None,
-        width=gw)
+    if rivers is not None:
+        reach_records = list(rivers)
+        # The finer ground's courses end at its own lakes, not the saved ones.
+        shown_water = np.zeros((grid.h, gw), dtype=bool)
+    else:
+        reach_records = getattr(hydro, "river_reaches", None) or getattr(hydro, "rivers", [])
+        # The rivers the plate's scale calls for (world/river_display.py): a
+        # world plate the great rivers, a valley plate every channel.
+        from .river_display import (basin_field, basin_threshold_km2, drawn_reaches,
+                                    drawn_threshold_km2)
+        plate_km_per_px = float(grid.dlat_km) / max(float(px_per_cell), 1e-9)
+        basin_id = getattr(hydro, "drainage_basin_id", None)
+        if np.shape(basin_id) != np.shape(drain_full):
+            basin_id = None
+        reach_records = drawn_reaches(
+            reach_records, drawn_threshold_km2(plate_km_per_px), drainage=drain_full,
+            basin_km2=basin_threshold_km2(plate_km_per_px),
+            basins=None if basin_id is None else basin_field(basin_id, drain_full))
+        # A river runs on across a lake the plate does not paint; only the lakes
+        # and pans it paints cut its line.
+        from .lake_display import select_lakes_for_display
+        from .river_display import mask_sea, through_hidden_lakes
+        shown = select_lakes_for_display(
+            grid, hydro, names=getattr(hydro, "names", None),
+            profile=getattr(cfg, "lake_display_profile", "balanced"))
+        shown_water = np.asarray(shown.lake, dtype=bool) | np.asarray(shown.salt_pan, dtype=bool)
+        ground = getattr(hydro, "land", None)
+        reach_records = through_hidden_lakes(
+            reach_records, cell=1.0, shown_water=mask_sea(~shown_water),
+            is_sea=mask_sea(np.asarray(ground, dtype=bool)) if ground is not None else None,
+            width=gw)
     for riv in reach_records:
         pts, widths = [], []
         mean_q = float(riv.get("mean_discharge_m3s", 0.0))
@@ -925,7 +971,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # drawn, never new ground: the fan spreads over water that is already
     # there, which is what a delta looks like on a plate and costs the map no
     # invented geography.
-    for dl in getattr(hydro, "deltas", []) or []:
+    for dl in (getattr(hydro, "deltas", []) or []) if rivers is None else []:
         # A built delta's arms are routed river reaches, drawn above.
         if dl.get("built") or not window.contains(dl["row"], dl["col"]):
             continue
@@ -951,7 +997,9 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
             _stroke(d, arm, wid, fill=(76, 118, 146, 165))
 
     # Lakes are filled as a resampled mask. Stamping a circle per cell leaves
-    # the individual circle edges showing along every shore.
+    # the individual circle edges showing along every shore. Their shores
+    # are smoothed at the scale of the ground's own cells.
+    px_per_cell = ground_px(fields, geometry)
     for m, shallow, deep, rim in (
             (LAKE_DRAW, (132, 174, 192), (58, 104, 134), (44, 74, 92)),
             (PAN_DRAW, (242, 238, 224), (206, 198, 176), (150, 140, 118))):
@@ -976,7 +1024,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
 
             lake_ramp = banded(Hp, detailed)
             del shore_noise, detailed
-        sdl = signed_px(resampler, geometry, m, ramp=lake_ramp)
+        sdl = signed_px(resampler, geometry, m, ramp=lake_ramp, cell_px=px_per_cell)
         del lake_ramp
         if sdl is None or not (sdl > 0).any():
             continue
@@ -1215,7 +1263,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             # radius fell below one cell as the plates grew and the wash came
             # out with the staircase edges it exists to conceal.
             body = np.clip(_soft(fmask.astype(np.float32),
-                                 max(3.0, px_per_cell * 0.85)), 0, 1)
+                                 max(3.0, ground_px(fields, geometry) * 0.85)), 0, 1)
             stipple = np.clip(_value_noise(rng, (Hp, Wp), max(3.0, Wp / 620.0), 3), -1, 1)
             del fmask
             # Laid out a band of rows at a time, straight into the 8-bit
