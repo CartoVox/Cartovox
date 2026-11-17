@@ -18,13 +18,16 @@
    each frame of a gesture does arithmetic on the towns in view and nothing
    else.
 
-   Only plans that already exist are drawn (world/town_plans.py): the city
+   The plans that already exist are drawn (world/town_plans.py): the city
    plans the world drew for its capitals and seats, any plan the author
    made in Settlement Studio from one of its places, and the author's own
    city documents (Delta V15), drawn from the document's districts through
    the city's paint layer in a worker (city-map-tiles.js, loaded the first
-   time one is near). A town without one is offered to Settlement Studio and
-   the city builder, never planned here on its own. */
+   time one is near). Every other town is sketched (CartoVox 1.0): the
+   server plans it on its saved site as a city plan is planned, at a size
+   its people set, and saves nothing, so the zoom runs on from the planet to
+   any town's streets. A town without a plan of its own is still offered to
+   the city builder. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -490,11 +493,13 @@
         index = { plans: data.plans || [], unplanned: data.unplanned || [], note: data.note || '' };
         indexAt = Date.now();
         const seen = new Set();
-        for (const row of index.plans) {
+        for (const row of [...index.plans, ...sketchRows(data.sketches, index.unplanned)]) {
           seen.add(row.id);
           const known = plans.get(row.id);
           if (known && known.row.revision === row.revision && known.row.plan === row.plan) {
-            known.row = row;
+            // A sketch read already keeps its drawing's site, not the rounded one.
+            known.row = row.source === 'town_sketch' && known.drawing
+              ? { ...row, lat: known.row.lat, lon: known.row.lon } : row;
             continue;
           }
           known?.node?.remove();
@@ -516,6 +521,18 @@
       scheduleSettle();
     }
 
+    /* Index rows for the towns the server sketches on their sites: one per
+       unplanned place, about its tier's reach until its drawing is read. */
+    function sketchRows(sketches, unplanned) {
+      if (!sketches?.prefix) return [];
+      const reach = sketches.radius_m || {};
+      return unplanned.map(([id, name, lat, lon, tier]) => ({
+        id, name, lat, lon, source: sketches.source || 'town_sketch',
+        plan: `${sketches.prefix}${id}`, radius_m: Number(reach[tier]) || Number(reach.Town) || 150,
+        revision: sketches.revision || '',
+      }));
+    }
+
     async function readDrawing(plan) {
       const id = worldId;
       drawingRequest = plan;
@@ -527,6 +544,12 @@
         if (worldId !== id || plans.get(plan.row.id) !== plan) return;
         if (!response.ok) throw new Error(data.error || t('Town plan unavailable'));
         plan.drawing = data;
+        // The index rounds a sketched town's place; its drawing has the site.
+        const anchor = data.anchor;
+        if (plan.row.source === 'town_sketch' && Number.isFinite(anchor?.lat) && Number.isFinite(anchor?.lon)) {
+          plan.row = { ...plan.row, lat: anchor.lat, lon: anchor.lon };
+          if (plate) plan.frame = localFrame(geometry(), plate, anchor.lat, anchor.lon, planetRadiusKm());
+        }
       } catch (_error) {
         // A plan that cannot be read stays its marker.
         plan.failed = true;
@@ -691,8 +714,8 @@
       sync();
     }
 
-    /* A town still without a plan, near the middle of a view close enough
-       for one to read, is offered to Settlement Studio. */
+    /* A town still without a plan of its own, near the middle of a view
+       close enough for one to read, is offered to the city builder. */
     function syncOffer() {
       const st = appState();
       const zoom = st.mapZoom || 1;
@@ -728,6 +751,10 @@
           || `/city-builder.html?${new URLSearchParams({ world_id: worldId, place: best.id })}`;
         offer.dataset.townPlace = best.id;
       }
+      // A town sketched here has streets on the map, but no plan of its own.
+      const sketched = plans.get(best.id)?.row.source === 'town_sketch' && !plans.get(best.id).failed;
+      offer.querySelector('.map-town-offer-note').textContent = sketched
+        ? t('Sketched from its site, not saved') : t('No town plan yet');
       placeOffer();
       offer.hidden = false;
     }

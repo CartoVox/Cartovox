@@ -64,6 +64,16 @@ MAX_PLANS = 24
 #: across, up to twelve times Paris inside its walls of 1300
 #: (docs/scientific-evidence/city-plan-scale-2026-10-24/README.md).
 KM_PER_PLAN_UNIT = 2.0
+#: A seat's rank against a capital's 1.0, and the people it is planned for
+#: (world/settlement_context.py DESIGN_POPULATION's regional centre).
+SEAT_RANK = 0.72
+SEAT_POPULATION = 3000.0
+#: The smaller places the World map sketches when zoomed in to them
+#: (world/town_plans.py town_sketch): a rank that grows as the square root of
+#: their people from a seat's, so a town's area follows its population,
+#: within these bounds. Their blocks and houses keep a seat's size in metres:
+#: a village is a few blocks of ordinary houses, not a capital shrunk.
+SMALL_ROLE_RANKS = {"town": (0.24, 0.66), "village": (0.2, 0.36)}
 
 PAPER = (233, 221, 192)
 PAPER_DARK = (214, 199, 166)
@@ -666,12 +676,32 @@ def _town_outline(archetype: str, rng: np.random.Generator, cx: float, cy: float
     return points
 
 
+def plan_rank(site: dict) -> float:
+    """How large a place is planned against a capital: 1.0 for a capital,
+    :data:`SEAT_RANK` for a seat, and by its people for a town or village."""
+    role = site.get("role")
+    if role == "capital":
+        return 1.0
+    bounds = SMALL_ROLE_RANKS.get(role)
+    if bounds is None:
+        return SEAT_RANK
+    try:
+        population = float(site.get("population") or SEAT_POPULATION)
+    except (TypeError, ValueError):
+        population = SEAT_POPULATION
+    if not math.isfinite(population):
+        population = SEAT_POPULATION
+    rank = SEAT_RANK * math.sqrt(max(population, 1.0) / SEAT_POPULATION)
+    return float(min(max(rank, bounds[0]), bounds[1]))
+
+
 def plan_city(site: dict, context: dict, seed: int) -> dict:
     """Lay the city out: walls, gates, streets, quarters, landmarks, water."""
     rng = np.random.default_rng(_seed_for(seed, site["key"]))
     style = _street_style(site)
     archetype = _archetype(site, context, style, rng)
-    rank = 1.0 if site.get("role") == "capital" else 0.72
+    rank = plan_rank(site)
+    small = site.get("role") in SMALL_ROLE_RANKS
     suitability = float(np.clip(site.get("suitability", 0.5), 0, 1))
     # Size spreads properly now. Rank and ground still set the scale, but a
     # town is also just bigger or smaller than its neighbour, and without that
@@ -775,7 +805,9 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     # to defend or the money to pay for it -- a harbour, a height, or a lord
     # who chose to. The rest are open towns, and an open town on the sheet
     # beside a walled one is half of what stops a realm's plans reading alike.
-    walled = bool(site.get("role") == "capital" or port or rng.random() < 0.45)
+    # A village is open ground round its green: no circuit to defend.
+    walled = bool(site.get("role") != "village"
+                  and (site.get("role") == "capital" or port or rng.random() < 0.45))
 
     # River: a band through the city, bridged where the main streets cross.
     river = None
@@ -826,8 +858,10 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     keep_angle = uphill if uphill is not None else (gates[0] + math.pi if gates else math.pi * 1.5)
     if shore_angle is not None and math.cos(keep_angle - shore_angle) > 0.5:
         keep_angle = shore_angle + math.pi
-    landmarks = [{"kind": "keep", "angle": keep_angle, "distance": radius * 0.58,
-                  "label": DISTRICT_NAMES["keep"]}]
+    # A village has a church and its green, and no keep.
+    landmarks = [] if site.get("role") == "village" else [
+        {"kind": "keep", "angle": keep_angle, "distance": radius * 0.58,
+         "label": DISTRICT_NAMES["keep"]}]
     temple_angle = keep_angle + math.pi * (0.55 + rng.random() * 0.3)
     landmarks.append({"kind": "temple", "angle": temple_angle, "distance": radius * 0.40,
                       "label": DISTRICT_NAMES["temple"]})
@@ -880,7 +914,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     fabric = city_fabric.build_fabric(
         outline=walls, centre=(cx, cy), radius=radius, archetype=archetype,
         rng=rng,
-        block_scale=0.85 + 0.5 * float(rng.random()),
+        block_scale=(0.85 + 0.5 * float(rng.random())) * ((SEAT_RANK / rank) ** 2 if small else 1.0),
         lot_scale=(0.75 if site.get("role") == "capital" else 1.15),
         irregularity={"grid": 0.22, "rings": 0.45,
                       "strip": 0.5}.get(archetype, 0.85),

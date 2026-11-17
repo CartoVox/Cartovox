@@ -87,6 +87,19 @@ since Delta V16.
   and coastlines blend smoothly between cells instead of changing in steps
   along the edge of the finer detail.
 
+- Every town and village now has streets when you zoom in on the World map,
+  not only the capitals and seats: zoomed in until a place is about eighty
+  pixels across, its plan fades in over its marker at its true size, with
+  its blocks, houses, square, temple and, for a town that has them, walls
+  and gates, on its own coast and river. Its size follows its people, so a
+  village of two hundred is a few blocks round its green and a market town
+  of a few thousand fills a walled circuit, with houses the size of houses
+  in both. These towns are sketched from their place in the world each time
+  you zoom in and nothing is saved; the same world always sketches the same
+  town. The card beside it still opens the town in the city builder, and a
+  city you build there, or a plan saved in Settlement Studio, is drawn
+  instead. In Delta V16 a town without a plan stayed a marker however far
+  you zoomed.
 - Zoomed into the World map with Sharpen as I zoom on, a view that has come
   into focus stays in focus: zooming a little back out no longer swaps the
   finer ground on screen for coarser the moment the coarser arrives, and the

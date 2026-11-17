@@ -6,8 +6,8 @@ draws the town's generated plan -- streets, blocks, walls and buildings -- at
 its real size and place on the ground. Nothing here is simulated: a plan is a
 designed town on the saved world's site, and the map says so.
 
-Two kinds of plan exist for a world, and only plans that already exist are
-listed; this module never generates one.
+Three kinds of plan exist for a world, and only plans that already exist are
+listed as plans; every other settlement is sketched when the map asks.
 
 - The world's own city plans (:mod:`world.city_plans`), drawn for every
   capital and seat when the world was built. Their sheets are pictures, so the
@@ -21,8 +21,17 @@ listed; this module never generates one.
   these from the document's own tiles (web/city-map-tiles.js), so its index
   row and drawing carry the frame, not the geometry.
 
-Both come out in one drawing format: local metres, x east and y south of the
-settlement's recorded site, flat coordinate lists rounded to a decimetre.
+Every other settlement -- the towns, villages and seats past the city plans'
+two dozen -- is sketched by :func:`town_sketch` once the map zooms in to it:
+planned as the city plans are (:func:`world.city_plans.plan_city`), from its
+saved site, its ground and the world's seed, at a size its people set, and
+never saved. The same world always sketches the same town, so the zoom from
+the whole planet runs on to every town's streets. The index lists these
+places as ``unplanned`` (the author may still plan them in Settlement Studio
+or the city builder) and says how to ask for their sketches (``sketches``).
+
+They all come out in one drawing format: local metres, x east and y south of
+the settlement's recorded site, flat coordinate lists rounded to a decimetre.
 """
 
 from __future__ import annotations
@@ -395,6 +404,107 @@ def scene_plan(world_dir: str, scene_id: str) -> dict:
 # What the map can draw
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Every other settlement: a sketch worked out on its site when the map asks
+# ---------------------------------------------------------------------------
+
+SKETCH_SOURCE = "town_sketch"
+#: Bumped when a sketch's planning changes, so the map asks for it again.
+SKETCH_VERSION = 1
+#: Each settlement tier's kind of place, as world/city_plans.py plans it.
+SKETCH_ROLES = {"Capital": "capital", "Regional centre": "seat", "Town": "town",
+                "Village": "village", "Settlement": "town"}
+#: A sketch's plan id is this and the settlement's id.
+SKETCH_PREFIX = "town:"
+
+
+def _sketch_population(row: dict) -> float:
+    from .settlement_context import DESIGN_POPULATION, DESIGN_POPULATION_DEFAULT
+    value = row.get("population")
+    if _finite(value) and float(value) > 0:
+        return float(value)
+    return float(DESIGN_POPULATION.get(str(row.get("tier") or ""), DESIGN_POPULATION_DEFAULT))
+
+
+def _sketch_radius_m(tier: str) -> float:
+    """About how far a sketched place of a tier reaches from its site, before
+    its drawing is read: the map fades a plan in by it until then."""
+    from . import city_plans
+    from .settlement_context import DESIGN_POPULATION, DESIGN_POPULATION_DEFAULT
+    site = {"role": SKETCH_ROLES.get(tier, "town"),
+            "population": DESIGN_POPULATION.get(tier, DESIGN_POPULATION_DEFAULT)}
+    # plan_city's radius at middling ground and a middling draw.
+    units = (0.175 + 0.075 * 0.5) * city_plans.plan_rank(site) * 1.05
+    return round(units * city_plans.KM_PER_PLAN_UNIT * 1000.0, 1)
+
+
+def _sketch_site(row: dict, summary: dict, fields: Dict[str, Any]) -> dict:
+    """A settlement row as the site record world/city_plans.py plans from."""
+    from . import city_plans
+    height, width = (int(size) for size in fields["land"].shape[:2])
+    lat, lon = float(row["lat"]), float(row["lon"])
+    cell_row, cell_col = row.get("row"), row.get("col")
+    if not (_finite(cell_row) and _finite(cell_col)):
+        # An imported or drawn point keeps only its position.
+        cell_row = math.floor((90.0 - lat) / 180.0 * height)
+        cell_col = math.floor((lon + 180.0) / 360.0 * width)
+    cell_row = min(max(int(cell_row), 0), height - 1)
+    cell_col = int(cell_col) % width
+    names = summary.get("names") or {}
+    realms = list((summary.get("lore") or {}).get("realms") or [])
+    realm_grid = fields.get("realm")
+    owner = None
+    if realm_grid is not None:
+        try:
+            owner = int(realm_grid[cell_row, cell_col])
+        except (TypeError, ValueError, IndexError):
+            owner = None
+    realm = {}
+    realm_key = None
+    if owner is not None and 0 <= owner < len(realms) and isinstance(realms[owner], dict):
+        realm = realms[owner]
+    if owner is not None and owner >= 0:
+        realm_key = f"C{owner + 1}"
+    realm_names = names.get("realms") or {}
+    culture_names = names.get("cultures") or {}
+    site = city_plans._site_record(
+        str(row["id"]), SKETCH_ROLES.get(str(row.get("tier") or ""), "town"),
+        {**row, "row": cell_row, "col": cell_col, "lat": lat, "lon": lon},
+        name=str(row.get("name") or row["id"]),
+        realm=realm.get("name") or (realm_names.get(realm_key) if realm_key else None),
+        government=realm.get("government_type"),
+        culture=realm.get("culture_name") or (culture_names.get(realm_key) if realm_key else None))
+    site["population"] = _sketch_population(row)
+    return site
+
+
+def town_sketch(world_dir: str, place_id: str) -> dict:
+    """A settlement without a plan, planned on its saved site as a city plan
+    is (world/city_plans.py plan_city) and returned as a drawing; nothing is
+    written. The same world and town always give the same sketch."""
+    from . import city_plans
+    from .settlement_context import settlement_records
+    summary, rows = settlement_records(world_dir)
+    row = next((item for item in rows if str(item.get("id") or "") == place_id), None)
+    if row is None or not (_finite(row.get("lat")) and _finite(row.get("lon"))):
+        raise FileNotFoundError("This world has no such settlement")
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    seed = int((load_manifest(world_dir) or {}).get("seed") or config.get("seed") or 0)
+    fields = city_plans.saved_city_fields(world_dir, rivers=False)
+    site = _sketch_site(row, summary, fields)
+    # The river the map draws through the town, as a city plan's.
+    fields["river_reaches"] = city_plans.saved_drawn_rivers(
+        world_dir, fields, near=[(site["row"], site["col"])])
+    site = city_plans._settled(site)
+    context = city_plans._settled(city_plans.terrain_context(site, fields))
+    plan = city_plans.plan_city(site, context, seed)
+    record = {"key": place_id, "name": site["name"], "lat": float(row["lat"]), "lon": float(row["lon"])}
+    drawing = city_plan_drawing(plan, record)
+    drawing["source"] = SKETCH_SOURCE
+    drawing["sketch"] = True
+    return drawing
+
+
 def plans_index(world_dir: str) -> dict:
     """Every plan this world has, and every settlement still without one."""
     from .settlement_context import settlement_records
@@ -461,6 +571,14 @@ def plans_index(world_dir: str) -> dict:
         # [id, name, lat, lon, tier]: places the author can plan in
         # Settlement Studio, where the map offers to.
         "unplanned": without,
+        # Every unplanned place is sketched on its site when the map zooms
+        # in to it: its drawing is plan ``town:<id>``, redrawn when the world
+        # is rebuilt (its revision), and about ``radius_m`` of its tier wide.
+        "sketches": {
+            "source": SKETCH_SOURCE, "prefix": SKETCH_PREFIX,
+            "revision": f"{SKETCH_VERSION}:{manifest.get('active_revision') or ''}:{manifest.get('seed') or ''}",
+            "radius_m": {tier: _sketch_radius_m(tier) for tier in SKETCH_ROLES},
+        },
         "note": NOTE,
     }
 
@@ -471,6 +589,8 @@ def plan_drawing(world_dir: str, plan: str) -> dict:
         return scene_plan(world_dir, plan)
     if plan.startswith("city:"):
         return city_document_plan(world_dir, plan[len("city:"):])
+    if plan.startswith(SKETCH_PREFIX):
+        return town_sketch(world_dir, plan[len(SKETCH_PREFIX):])
     return city_plan(world_dir, plan)
 
 
