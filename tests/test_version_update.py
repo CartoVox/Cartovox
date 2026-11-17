@@ -502,7 +502,12 @@ def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
 
     world = library["fresh"]()
     worlds = library["worlds"]
-    checkpoint_before = {path.name: path.read_bytes() for path in (world / '.stage-cache').iterdir()}
+    def checkpoint_files():
+        cache = world / '.stage-cache'
+        return {path.relative_to(cache).as_posix(): path.read_bytes()
+                for path in cache.rglob('*') if path.is_file()}
+
+    checkpoint_before = checkpoint_files()
     resumes_before = would_resume(str(world), EDIT)
     before = {path.name: _sha(path) for path in world.iterdir() if path.is_file()}
     spec = _spec(world, worlds)
@@ -516,7 +521,7 @@ def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
     assert changed <= {"world.json"}, changed
     assert load_manifest(str(world))["project_status"] == "completed"
     assert version_update.offer(str(world))["available"]
-    assert {path.name: path.read_bytes() for path in (world / '.stage-cache').iterdir()} == checkpoint_before
+    assert checkpoint_files() == checkpoint_before
     assert resumes_before[0] and would_resume(str(world), EDIT) == resumes_before
     assert not any((load_manifest(str(path)) or {}).get("kept_version")
                    for path in worlds.iterdir() if path.is_dir())
