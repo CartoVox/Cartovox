@@ -20,6 +20,8 @@ BINDING_INPUTS = (
     'physiography.json', 'divisions.json', 'lore_overrides.json',
     'city_plans/city_plans.json', 'walls.json', 'atlas_label_edits.json',
     'atlas_plate_edits.json',
+    # Regional names letter the author's own regions and renamed natural ones.
+    'own_regions.json', 'name_registry.json',
 )
 
 
