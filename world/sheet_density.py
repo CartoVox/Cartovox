@@ -349,7 +349,7 @@ def _read_metadata(output: str) -> dict:
 # ---------------------------------------------------------------------------
 
 def _saved_world(world_dir: str, names) -> tuple:
-    from .sphere import Grid
+    from .grid_for import grid_for
     from .upsample import load_saved_config
 
     cfg, saved = load_saved_config(world_dir)
@@ -357,7 +357,7 @@ def _saved_world(world_dir: str, names) -> tuple:
                  allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names}
     height, width = next(iter(fields.values())).shape
-    grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)))
+    grid = grid_for(saved, width, height, float(saved.get("radius_km", cfg.radius_km)))
     return grid, fields
 
 

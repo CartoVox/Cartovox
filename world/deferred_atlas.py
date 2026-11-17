@@ -21,8 +21,8 @@ from .plates import (WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME, choose_pla
                      plate_progress_label, plate_variant_records,
                      region_framing, region_framing_choice,
                      simulated_plate_count, subject_mask)
+from .grid_for import grid_for
 from .sheet_files import drop_png_twin, find_sheet
-from .sphere import Grid
 from .windows_safe import replace_file
 from .atlas_subjects import slot as _subject_slot, subject_record
 
@@ -192,7 +192,7 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
     with np.load(data_path, allow_pickle=False) as saved:
         land = np.asarray(saved["land"], dtype=bool)
         height, width = land.shape
-        grid = Grid(width, height, float(config.get("radius_km", cfg.radius_km)))
+        grid = grid_for(config, width, height, float(config.get("radius_km", cfg.radius_km)))
         hyd_source = source.get("hydrology") or {}
         hydrology = SimpleNamespace(
             elev=np.asarray(saved["elevation"], dtype=np.float32),

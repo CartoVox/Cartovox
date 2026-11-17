@@ -2421,7 +2421,7 @@ def _landmass_cover(world: _World, regions: Sequence[Mapping[str, Any]]) -> Dict
     """
     import numpy as np
     from .biomes import BIOME_NAMES
-    from .sphere import Grid
+    from .grid_for import grid_for
     ids = [int(str(r.get("id"))[5:]) for r in regions
            if str(r.get("id") or "").startswith("phys_") and str(r.get("id"))[5:].isdigit()]
     try:
@@ -2433,7 +2433,8 @@ def _landmass_cover(world: _World, regions: Sequence[Mapping[str, Any]]) -> Dict
             height, width = cells.shape
     except (OSError, ValueError):
         return {}
-    area = np.broadcast_to(Grid(width, height, world.radius_km).cell_area_km2, cells.shape)[cells]
+    area = np.broadcast_to(grid_for(world.dir, width, height, world.radius_km).cell_area_km2,
+                           cells.shape)[cells]
     out: Dict[str, float] = {}
     for value in np.unique(biome):
         if 0 <= int(value) < len(BIOME_NAMES):

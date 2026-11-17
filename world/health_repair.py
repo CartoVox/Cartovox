@@ -101,7 +101,7 @@ def _smoothing_preview(world_dir: str, before: int, after: int) -> Dict[str, Any
     """
     from .biomes import POLAR_WARMEST_C, smooth_biome_boundaries
     from .manifest import read_json
-    from .sphere import Grid
+    from .grid_for import grid_for
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
         biome = np.asarray(saved["biome_id"])
         land = np.asarray(saved["land"], dtype=bool)
@@ -112,7 +112,7 @@ def _smoothing_preview(world_dir: str, before: int, after: int) -> Dict[str, Any
         polar = (np.asarray(saved["temp_warmest"]) < POLAR_WARMEST_C
                  if "temp_warmest" in saved.files else None)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    grid = Grid(biome.shape[1], biome.shape[0], float(config.get("radius_km") or 6100.0))
+    grid = grid_for(config, biome.shape[1], biome.shape[0], float(config.get("radius_km") or 6100.0))
     smoothed = smooth_biome_boundaries(grid, biome, land & ~fixed,
                                        passes=max(after - before, 0), polar=polar)
     changed = smoothed != biome

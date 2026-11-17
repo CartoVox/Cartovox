@@ -20,10 +20,16 @@ The world's **outline** (``inside``) says which cells are the world: all of
 them for a rectangle, the inscribed ellipse for an ellipse, an author's
 picture for a mask. Outside the outline is the void.
 
-There is no latitude here. ``lat*``/``lon*`` are the sheet's own
-coordinates in map degrees (:data:`KM_PER_MAP_DEGREE` each), kept so that a
-reader that only needs a coordinate per cell keeps working; nothing on a
-flat world reads its climate from them. ``radius_km`` is set so the globe
+There is no latitude here. ``lat*``/``lon*`` are **frame degrees**: the
+sheet laid over the globe's equirectangular frame, the top row at 90 and
+the bottom at -90, the west column at -180 and the east at 180, so every
+reader and every page that finds a cell by latitude and longitude (the
+World map's pointer, the cell inspector, pins and Find places) lands on the
+right cell of the sheet (docs/design/flat-worlds.md, P2). They are a
+position, never a climate: nothing on a flat world reads its sunlight or
+its winds from them, and a frame degree is a different number of km across
+and down. :meth:`PlanarGrid.frame_point` and :meth:`PlanarGrid.frame_degrees`
+turn them into km on the sheet and back. ``radius_km`` is set so the globe
 grid's habit of reading ``pi * radius_km / h`` as the cell size gives this
 grid's cell size; it is not the radius of anything.
 """
@@ -37,9 +43,6 @@ import numpy as np
 
 EDGES = ("sea", "walled", "wrap")
 OUTLINES = ("rectangle", "ellipse", "mask")
-#: The length of one map degree on a flat world's sheet: Earth's mean
-#: degree, so a coordinate read as degrees is at least the right size.
-KM_PER_MAP_DEGREE = 111.195
 #: A flat world's sheet, km on a side.
 SIDE_KM_RANGE = (500.0, 40000.0)
 #: The world's middle sits on a fraction of a noise lattice cell off the
@@ -94,9 +97,9 @@ class PlanarGrid:
         y = self.height_km / 2.0 - (np.arange(self.h) + 0.5) * self.cell_km
         self.x_km = x
         self.y_km = y
-        # Map degrees, not latitude (see the module's note).
-        self.lat_deg = y / KM_PER_MAP_DEGREE
-        self.lon_deg = x / KM_PER_MAP_DEGREE
+        # Frame degrees, not latitude (see the module's note).
+        self.lat_deg = 90.0 - (np.arange(self.h) + 0.5) * 180.0 / self.h
+        self.lon_deg = -180.0 + (np.arange(self.w) + 0.5) * 360.0 / self.w
         self.lat = np.deg2rad(self.lat_deg)
         self.lon = np.deg2rad(self.lon_deg)
         if inside is None:
@@ -279,6 +282,18 @@ class PlanarGrid:
         b = np.asarray(xyz_b, dtype=float) * self.noise_scale_km
         return self.distance_km(a[..., 0], a[..., 1], b[..., 0], b[..., 1])
 
+    def frame_point(self, lat, lon):
+        """A point given in frame degrees, as (east, north) km on the sheet."""
+        x = (np.asarray(lon, dtype=float) + 180.0) / 360.0 * self.width_km - self.width_km / 2.0
+        y = np.asarray(lat, dtype=float) / 90.0 * (self.height_km / 2.0)
+        return x, y
+
+    def frame_degrees(self, x_km, y_km):
+        """A sheet point (east, north km) in frame degrees, (lat, lon)."""
+        lon = (np.asarray(x_km, dtype=float) + self.width_km / 2.0) / self.width_km * 360.0 - 180.0
+        lat = np.asarray(y_km, dtype=float) / (self.height_km / 2.0) * 90.0
+        return lat, lon
+
     def cell_at(self, x_km: float, y_km: float):
         """The (row, col) of the cell holding a sheet point, clamped."""
         col = int(math.floor((float(x_km) + self.width_km / 2.0) / self.cell_km))
@@ -428,15 +443,50 @@ def _mask_from_picture(path: str, w: int, h: int) -> np.ndarray:
     return inside
 
 
+def _sheet_settings(get):
+    """A flat world's sheet, outline and edge from a setting reader."""
+    lo, hi = SIDE_KM_RANGE
+    width_km = float(np.clip(float(get("flat_width_km", 6000.0)), lo, hi))
+    height_km = float(np.clip(float(get("flat_height_km", 4000.0)), lo, hi))
+    outline = clean_outline(get("flat_outline", "rectangle"))
+    edge = clean_edge(get("flat_edge", "sea"), outline)
+    return width_km, height_km, outline, edge
+
+
 def planar_grid_for(cfg) -> PlanarGrid:
     """The flat world's grid for a config: about as many cells as the
     config's globe grid would have (``width x height``), square, on the
     sheet the flat settings ask for."""
-    lo, hi = SIDE_KM_RANGE
-    width_km = float(np.clip(float(getattr(cfg, "flat_width_km", 6000.0)), lo, hi))
-    height_km = float(np.clip(float(getattr(cfg, "flat_height_km", 4000.0)), lo, hi))
-    outline = clean_outline(getattr(cfg, "flat_outline", "rectangle"))
-    edge = clean_edge(getattr(cfg, "flat_edge", "sea"), outline)
+    width_km, height_km, outline, edge = _sheet_settings(
+        lambda name, default: getattr(cfg, name, default))
     w, h = sheet_cells(width_km, height_km, int(cfg.width) * int(cfg.height))
     inside = outline_mask(outline, w, h, str(getattr(cfg, "flat_mask_path", "") or ""))
     return PlanarGrid(w, h, width_km / w, edge=edge, inside=inside)
+
+
+def saved_planar_grid(config, width: int | None = None, height: int | None = None,
+                      inside: np.ndarray | None = None) -> PlanarGrid:
+    """A saved flat world's grid from its ``world_config.json`` mapping.
+
+    Without ``width``/``height`` it is the grid the build made. With them it
+    is the same sheet sampled ``width`` x ``height`` (a reader of a finer or
+    coarser picture of the world): the cells keep the sheet's km, so a
+    distance means the same at any sampling. ``inside`` is the saved outline
+    when the caller has it; otherwise it is drawn again from the settings
+    (a custom outline whose picture is gone is the whole sheet).
+    """
+    config = config or {}
+    width_km, height_km, outline, edge = _sheet_settings(
+        lambda name, default: config.get(name, default) if config.get(name) is not None
+        else default)
+    if width is None or height is None:
+        cells = int(config.get("width") or 360) * int(config.get("height") or 180)
+        width, height = sheet_cells(width_km, height_km, cells)
+    width, height = int(width), int(height)
+    if inside is None or np.shape(inside) != (height, width):
+        try:
+            inside = outline_mask(outline, width, height,
+                                  str(config.get("flat_mask_path") or ""))
+        except (OSError, ValueError):
+            inside = None
+    return PlanarGrid(width, height, width_km / width, edge=edge, inside=inside)

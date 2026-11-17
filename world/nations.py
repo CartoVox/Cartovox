@@ -819,7 +819,7 @@ def apply_assignment(grid, land: np.ndarray, realm: np.ndarray,
 
 
 def _saved_world(world_dir: str):
-    from .sphere import Grid
+    from .grid_for import grid_for
     data_path = os.path.join(world_dir, "world_data.npz")
     with np.load(data_path, allow_pickle=False) as saved:
         if "realm" not in saved.files or "land" not in saved.files:
@@ -827,7 +827,7 @@ def _saved_world(world_dir: str):
         realm = np.asarray(saved["realm"], dtype=np.int32)
         land = np.asarray(saved["land"], dtype=bool)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    grid = Grid(realm.shape[1], realm.shape[0], float(config.get("radius_km") or 6371.0))
+    grid = grid_for(config, realm.shape[1], realm.shape[0], float(config.get("radius_km") or 6371.0))
     return grid, realm, land
 
 

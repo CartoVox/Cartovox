@@ -347,11 +347,11 @@ def _valley_keep(world_dir: str, manifest: Mapping[str, Any], land: np.ndarray,
                  cells: np.ndarray, revision: str) -> Dict[str, Any]:
     """The terrain keep a kept river gets, on the line's own cells."""
     from .feature_terrain import _kept_valley, _radius
-    from .sphere import Grid
+    from .grid_for import grid_for
     height, width = land.shape
     line = np.zeros(land.size, dtype=bool)
     line[cells] = True
-    grid = Grid(width, height, _radius(world_dir, manifest))
+    grid = grid_for(world_dir, width, height, _radius(world_dir, manifest))
     operation = dict(_kept_valley(grid, line.reshape(land.shape), land, "", revision)["operation"])
     operation.pop("source_feature_id", None)
     operation["feature_name"] = "River line"

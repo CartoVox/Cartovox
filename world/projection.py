@@ -153,7 +153,7 @@ def render_saved_precipitation(world_dir: str) -> str:
             "world_data.npz is required to rebuild the rainfall map")
 
     from .render import render_precipitation_products
-    from .sphere import Grid
+    from .grid_for import grid_for
 
     saved_config = {}
     config_path = os.path.join(world_dir, "world_config.json")
@@ -172,7 +172,7 @@ def render_saved_precipitation(world_dir: str) -> str:
         if land.shape != (height, width) or rainfall.shape != (height, width):
             raise ValueError("saved rainfall fields do not match the world grid")
 
-    grid = Grid(width, height, float(saved_config.get("radius_km", 6371.0)))
+    grid = grid_for(saved_config, width, height, float(saved_config.get("radius_km", 6371.0)))
     return render_precipitation_products(grid, land, rainfall, world_dir)
 
 

@@ -161,6 +161,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # are its tectonics; its sun is its orbit; the rest of its simulation is
     # its climate.
     "planar_grid": "tectonics",
+    "grid_for": "tectonics",
     "flat_tectonics": "tectonics",
     "flat_sun": "orbit",
     "flat_climate": "climate",

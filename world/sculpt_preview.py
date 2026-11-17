@@ -28,6 +28,7 @@ from .preview import render_fast_relief
 from .range_brush import validate_range_path
 from .sculpt_stroke import validate_stroke
 from .sea_basins import land_mask
+from .grid_for import grid_for
 from .sphere import Grid
 
 
@@ -182,8 +183,8 @@ def calculate_delta(
         elevation = np.asarray(saved["elevation"], dtype=np.float64).copy()
     if elevation.ndim != 2 or not elevation.size:
         raise ValueError("The saved elevation field is not a world grid")
-    grid = Grid(elevation.shape[1], elevation.shape[0],
-                _world_radius_km(world_dir, manifest))
+    grid = grid_for(world_dir, elevation.shape[1], elevation.shape[0],
+                    _world_radius_km(world_dir, manifest))
     # Saved brushes have already contributed to the committed elevation.
     # Replay only their protection boundaries before this new pending batch.
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
@@ -236,8 +237,8 @@ def measure_stroke(world_dir: str, operations: Any, operation_id: Any, *,
         raise FileNotFoundError("This world has no saved numerical terrain to sculpt")
     with np.load(data_path, allow_pickle=False) as saved:
         elevation = np.asarray(saved["elevation"], dtype=np.float64).copy()
-    grid = Grid(elevation.shape[1], elevation.shape[0],
-                _world_radius_km(world_dir, manifest))
+    grid = grid_for(world_dir, elevation.shape[1], elevation.shape[0],
+                    _world_radius_km(world_dir, manifest))
     # The browser's field holds float32 elevations (field_payload); the change
     # is measured from the same numbers so its sum is the live field's.
     elevation = elevation.astype(np.float32).astype(np.float64)

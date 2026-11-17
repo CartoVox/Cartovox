@@ -159,7 +159,7 @@ def legend_inputs(world_dir: str) -> Optional[Dict[str, Any]]:
     """
     from .config import CONFIG, apply_dict_overrides
     from .manifest import read_json
-    from .sphere import Grid
+    from .grid_for import grid_for
 
     source = read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
     data_path = os.path.join(world_dir, "world_data.npz")
@@ -183,7 +183,7 @@ def legend_inputs(world_dir: str) -> Optional[Dict[str, Any]]:
     if "elevation" not in fields or "biome_id" not in fields:
         return None
     height, width = land.shape
-    grid = Grid(width, height, float(config.get("radius_km", cfg.radius_km)))
+    grid = grid_for(config, width, height, float(config.get("radius_km", cfg.radius_km)))
     shape = land.shape
     civ = source.get("civilization") or {}
     settle = source.get("settlement") or {}

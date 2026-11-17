@@ -257,7 +257,7 @@ def _protected_ground(after, shape):
     and the protections already in the world both count.
     """
     from .edit_schema import enabled_operations
-    from .sphere import Grid
+    from .grid_for import grid_for
     from .terrain_protection import sculpt_protection_mask
     overrides = read_json(str(Path(after) / "overrides.json"), {}) or {}
     operations = [op for op in enabled_operations(overrides.get("elevation_nudges") or [])
@@ -265,7 +265,7 @@ def _protected_ground(after, shape):
     if not operations:
         return None
     config = read_json(str(Path(after) / "world_config.json"), {}) or {}
-    grid = Grid(shape[1], shape[0], float(config.get("radius_km") or 6371.0))
+    grid = grid_for(config, shape[1], shape[0], float(config.get("radius_km") or 6371.0))
     mask = np.zeros(shape, dtype=bool)
     for operation in operations:
         try:

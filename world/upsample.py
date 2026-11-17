@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image
 
 from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS, MONSOON_RECIPE_VERSION
+from .grid_for import grid_for
 from .sphere import Grid
 from .environment_maps import SCALED_VIEWS as ENVIRONMENT_VIEWS
 from .natural_colour import (
@@ -2450,7 +2451,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             if biome_id is not None:
                 biome_id = walls.classes(biome_id, land, built, nearest)
 
-    grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)), drawing=True)
+    grid = grid_for(saved, width, height, float(saved.get("radius_km", cfg.radius_km)), drawing=True)
     # The original sheet is drawn from the live hydrology object. A scaled
     # sheet is rebuilt later from disk, so its equivalent river geometry must
     # be restored from the persisted graph instead of leaving `rivers=[]` and

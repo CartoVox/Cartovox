@@ -570,11 +570,11 @@ def _page(world_dir: str, world: _World, request: Mapping[str, Any], layout: Map
 
     # Rivers, thickening downstream.
     from .river_display import reaches_at
-    from .sphere import Grid
+    from .grid_for import grid_for
     from .upsample import saved_river_reaches
     km_per_px = (xlim[1] - xlim[0]) * math.pi / 180.0 * world.radius_km / (mw * request["dpi"])
     try:
-        reaches = reaches_at(saved_river_reaches(world_dir, Grid(world.width, world.height, world.radius_km)),
+        reaches = reaches_at(saved_river_reaches(world_dir, grid_for(world_dir, world.width, world.height, world.radius_km)),
                              km_per_px)
     except (OSError, ValueError, KeyError):
         reaches = []
