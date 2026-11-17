@@ -10372,6 +10372,7 @@
     "Lake: {lake}, then on as {river}": "Lago: {lake}, y luego sigue como {river}",
     "Lakes": "Lagos",
     "Lakes and salt pans": "Lagos y salares",
+    "Lakes and watersheds keep their identities across distant edits; changing kept terrain rebuilds safely from its saved heights.": "Los lagos y las cuencas conservan su identidad tras ediciones lejanas; cambiar el terreno protegido reconstruye sus alturas guardadas.",
     "Lakes at one level that share a crest settle with their rivers instead of drawing water from storage.": "Los lagos al mismo nivel que comparten un umbral se equilibran con sus ríos en lugar de sacar agua de su reserva.",
     "Lakes evaporate by air, sun and wind; overflowing humid basins cut their outlets and drain; dry basins keep closed lakes.": "Los lagos se evaporan según el aire, el sol y el viento; las cuencas húmedas que rebosan excavan su salida y se vacían; las cuencas secas conservan lagos cerrados.",
     "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology.": "Los lagos reciben lluvia y deshielo modelado sobre su superficie de agua real; reconstruir puede cambiar los lagos, los ríos aguas abajo y la ecología.",

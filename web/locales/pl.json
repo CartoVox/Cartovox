@@ -10372,6 +10372,7 @@
     "Lake: {lake}, then on as {river}": "Jezioro: {lake}, dalej jako {river}",
     "Lakes": "Jeziora",
     "Lakes and salt pans": "Jeziora i soliska",
+    "Lakes and watersheds keep their identities across distant edits; changing kept terrain rebuilds safely from its saved heights.": "Jeziora i zlewnie zachowują tożsamość po odległych zmianach; zmiana chronionego terenu odbudowuje go z zapisanych wysokości.",
     "Lakes at one level that share a crest settle with their rivers instead of drawing water from storage.": "Jeziora na jednym poziomie o wspólnym progu wyrównują się ze swoimi rzekami, zamiast czerpać wodę z zapasu.",
     "Lakes evaporate by air, sun and wind; overflowing humid basins cut their outlets and drain; dry basins keep closed lakes.": "Jeziora parują zależnie od powietrza, słońca i wiatru; przelewające się wilgotne niecki wcinają odpływ i opróżniają się; suche niecki zachowują jeziora bezodpływowe.",
     "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology.": "Jeziora otrzymują deszcz i modelowane roztopy na swojej rzeczywistej powierzchni wody; przebudowa może zmienić jeziora, rzeki w dole biegu i ekologię.",
