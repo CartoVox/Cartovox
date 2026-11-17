@@ -209,8 +209,9 @@ since Delta V16.
   outside the frame. Beside the plate, the key says how many areas of each
   are shown, and pointing at an entry outlines them on the plate.
 - Capitals' names always appear on an Atlas plate; when a sheet is crowded,
-  lesser names give way first, in the order capitals, realm names, regions,
-  seas, continents, cities, towns, then rivers, lakes and sea lanes.
+  lesser names give way first, in the order capitals, realm names,
+  regional names, seas, continents, cities, towns, then rivers, lakes and
+  sea lanes.
 - Edit labels on an Atlas plate: click a name to drag it, turn it, resize it,
   hide it or mark it to always show, or bring back a name that had no room.
   For the whole atlas you can make continent names smaller, regional names
@@ -218,6 +219,12 @@ since Delta V16.
   Edits are saved with the world, follow their places through a rebuild,
   can be reset for one name, one plate or every category, and appear on the
   plate, its exports and the bound atlas once you redraw the labels.
+  Regional names now cover every named region a plate can show: natural
+  regions, your own regions, mountain ranges, forests, deserts and sand
+  seas, marshes, places of power, walls and built islands, the largest
+  first, with ranges along their crests and forests and marshes in italic
+  over their ground. Raising that one category's size and priority makes
+  them all more prominent, and gives them more room on a crowded sheet.
 - Edit plate on an Atlas plate lets you change the rest of a plate after it
   is drawn. Select any mountain, forest, settlement or landmark stamp to
   drag it, resize it, hide it or swap it for another stamp, and add stamps

@@ -9,8 +9,12 @@ redraw -- the plate on the Atlas screen, an exported sheet, the bound atlas
 Two kinds of correction live in ``atlas_label_edits.json``:
 
 * **Categories**, atlas-wide: a size, a priority (which names claim room
-  first) and whether the category is lettered at all, for continents,
-  realms, regions, oceans, rivers, capitals, cities, towns and sea lanes.
+  first, and how large a share of the sheet they are offered) and whether
+  the category is lettered at all, for continents, realms, regional names,
+  oceans, rivers, capitals, cities, towns and sea lanes. Regional names are
+  everything named that is a region (world/atlas_regions.py): natural
+  regions, the author's own regions, ranges, deserts and sand seas, forests
+  and wetlands, places of power, walls and built islands.
 * **Labels**, per plate: a name moved (``at`` as latitude/longitude on a
   plate-carree sheet, ``xy`` as a share of the sheet on a projected world
   sheet), turned (``angle``, degrees anticlockwise), resized (``size``),
@@ -53,12 +57,25 @@ LABEL_SIZE_RANGE = (0.4, 3.0)
 REF_CATEGORIES = {
     "cities": ("capital", "city", "town"), "realms": ("realm",),
     "continents": ("continent",), "ranges": ("region",), "powers": ("region",),
-    "built": ("region",), "walls": ("region",), "rivers": ("river",),
+    "built": ("region",), "walls": ("region",), "lands": ("region",),
+    "deserts": ("region",), "own_regions": ("region",), "rivers": ("river",),
     "lakes": ("river",), "oceans": ("ocean",), "waters": ("ocean",),
     "lanes": ("lane",),
 }
 
-_REF = re.compile(r"^(?P<bucket>[a-z]+):(?P<ident>[^\x00-\x1f]{1,160})$")
+#: The editorial budget classes (world/labels.py) each category's names are
+#: offered under. A category's priority moves it along the order and also
+#: widens or narrows its share of the sheet (:data:`PRIORITY_SHARE`), so one
+#: control makes a kind of name more or less prominent. Capitals are always
+#: set and have no share to move.
+CATEGORY_CLASSES = {
+    "realm": ("realm",), "region": ("region", "range", "power"),
+    "ocean": ("water",), "continent": ("continent",), "city": ("city",),
+    "town": ("town", "village"), "river": ("river",), "lane": ("lane",),
+}
+PRIORITY_SHARE = {"higher": 1.5, "normal": 1.0, "lower": 0.6}
+
+_REF = re.compile(r"^(?P<bucket>[a-z_]+):(?P<ident>[^\x00-\x1f]{1,160})$")
 _PLATE = re.compile(r"^[^/\\\x00-\x1f]{1,160}$")
 
 
@@ -236,6 +253,20 @@ class PlateEdits:
 
     def order(self) -> List[str]:
         return pass_order(self.categories)
+
+    def shares(self, limits: Mapping[str, int]) -> Dict[str, int]:
+        """The plate's budget limits with each category's priority applied:
+        a raised category is offered half as many names again, a lowered
+        one fewer. A class the plate offers none of stays at none."""
+        out = {name: int(value) for name, value in limits.items()}
+        for category, classes in CATEGORY_CLASSES.items():
+            share = PRIORITY_SHARE.get(str((self.categories.get(category) or {}).get("priority")), 1.0)
+            if share == 1.0:
+                continue
+            for label_class in classes:
+                if out.get(label_class, 0) > 0:
+                    out[label_class] = max(1, int(math.floor(out[label_class] * share + 0.5)))
+        return out
 
 
 def carry(doc: Mapping[str, Any],

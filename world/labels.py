@@ -36,9 +36,12 @@ from PIL import Image, ImageDraw
 LABEL_AUDIT_SCHEMA_VERSION = 1
 LABEL_PROFILES = ("quiet", "balanced", "reference")
 LABEL_CLASSES = (
-    "continent", "realm", "water", "range", "river", "power",
+    "continent", "realm", "water", "range", "river", "power", "region",
     "capital", "city", "town", "village", "lane",
 )
+#: ``region`` is the regional names that are areas of ground: natural
+#: regions, deserts and sand seas, and the author's own regions (ranges and
+#: places of power keep their own shares).
 
 # The authored hierarchy at a reference-sized plate. These are offers to the
 # placer, not promises that every label will fit. A zero is deliberate: a
@@ -48,51 +51,51 @@ LABEL_PROFILE_CONTRACT = {
     "quiet": {
         "world": {
             "continent": 4, "realm": 2, "water": 6, "range": 2,
-            "river": 2, "power": 1, "capital": 4, "city": 3,
+            "river": 2, "power": 1, "region": 2, "capital": 4, "city": 3,
             "town": 0, "village": 0, "lane": 0,
         },
         "continent": {
             "continent": 1, "realm": 2, "water": 6, "range": 4,
-            "river": 4, "power": 2, "capital": 4, "city": 5,
+            "river": 4, "power": 2, "region": 4, "capital": 4, "city": 5,
             "town": 2, "village": 0, "lane": 1,
         },
         "region": {
             "continent": 0, "realm": 1, "water": 4, "range": 5,
-            "river": 6, "power": 3, "capital": 2, "city": 6,
+            "river": 6, "power": 3, "region": 3, "capital": 2, "city": 6,
             "town": 8, "village": 3, "lane": 0,
         },
     },
     "balanced": {
         "world": {
             "continent": 7, "realm": 3, "water": 11, "range": 4,
-            "river": 3, "power": 3, "capital": 7, "city": 8,
+            "river": 3, "power": 3, "region": 5, "capital": 7, "city": 8,
             "town": 0, "village": 0, "lane": 2,
         },
         "continent": {
             "continent": 1, "realm": 3, "water": 11, "range": 7,
-            "river": 7, "power": 5, "capital": 7, "city": 10,
+            "river": 7, "power": 5, "region": 8, "capital": 7, "city": 10,
             "town": 6, "village": 0, "lane": 3,
         },
         "region": {
             "continent": 0, "realm": 1, "water": 8, "range": 10,
-            "river": 12, "power": 8, "capital": 3, "city": 12,
+            "river": 12, "power": 8, "region": 6, "capital": 3, "city": 12,
             "town": 20, "village": 12, "lane": 0,
         },
     },
     "reference": {
         "world": {
             "continent": 9, "realm": 5, "water": 18, "range": 7,
-            "river": 6, "power": 6, "capital": 12, "city": 16,
+            "river": 6, "power": 6, "region": 9, "capital": 12, "city": 16,
             "town": 5, "village": 3, "lane": 5,
         },
         "continent": {
             "continent": 2, "realm": 6, "water": 20, "range": 13,
-            "river": 15, "power": 10, "capital": 12, "city": 24,
+            "river": 15, "power": 10, "region": 14, "capital": 12, "city": 24,
             "town": 20, "village": 12, "lane": 8,
         },
         "region": {
             "continent": 0, "realm": 2, "water": 15, "range": 18,
-            "river": 24, "power": 16, "capital": 5, "city": 24,
+            "river": 24, "power": 16, "region": 10, "capital": 5, "city": 24,
             "town": 44, "village": 32, "lane": 0,
         },
     },

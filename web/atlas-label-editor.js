@@ -40,9 +40,13 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const CATEGORY_LABELS = {
-    capital: 'Capitals', realm: 'Realm names', region: 'Regions',
+    capital: 'Capitals', realm: 'Realm names', region: 'Regional names',
     ocean: 'Oceans and seas', continent: 'Continents', city: 'Cities',
     town: 'Towns', river: 'Rivers and lakes', lane: 'Sea lanes',
+  };
+  /* What a category letters, where its name alone does not say. */
+  const CATEGORY_HINTS = {
+    region: 'Natural regions, your own regions, mountain ranges, forests, deserts and sand seas, marshes, places of power, walls and built islands, the largest first. Raise the size and priority to make them more prominent.',
   };
   const PRIORITY_LABELS = { higher: 'Higher|priority', normal: 'Normal|priority', lower: 'Lower|priority' };
   const PLATE_URL = /^\/api\/worlds\/([^/]+)\/file\/plates\/([^?]+)/;
@@ -282,7 +286,7 @@
         hit.type = 'button';
         hit.dataset.ref = row.ref;
         hit.setAttribute('aria-label', t('{name}, {category}', {
-          name: row.text, category: t(CATEGORY_LABELS[row.category] || 'Regions') }));
+          name: row.text, category: t(CATEGORY_LABELS[row.category] || 'Regional names') }));
         hit.setAttribute('aria-pressed', String(view.selected === row.ref));
         if (Object.keys(labelEdit(row.ref)).length) hit.classList.add('edited');
         place(hit, currentBox(row));
@@ -548,6 +552,7 @@
         const edit = categoryEdit(name);
         const row = el('fieldset', 'atlas-label-category');
         row.appendChild(el('legend', '', t(CATEGORY_LABELS[name] || name)));
+        if (CATEGORY_HINTS[name]) row.appendChild(el('p', 'atlas-label-hint atlas-label-category-hint', t(CATEGORY_HINTS[name])));
         const priority = el('select');
         Object.entries(PRIORITY_LABELS).forEach(([value, text]) => {
           const option = el('option', '', t(text));

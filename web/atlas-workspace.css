@@ -195,7 +195,7 @@
   margin: 0; padding: var(--space-2); border: 1px solid var(--rule); min-width: 0;
 }
 #app .atlas-label-category legend { padding: 0 var(--space-1); font-weight: 600; }
-#app .atlas-label-category .atlas-label-check { grid-column: 1 / -1; }
+#app .atlas-label-category :is(.atlas-label-check, .atlas-label-category-hint) { grid-column: 1 / -1; }
 #app .atlas-label-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #app .atlas-label-actions > button { height: auto; min-height: var(--control-h-sm); white-space: normal; }
 #app .atlas-label-status:empty { display: none; }

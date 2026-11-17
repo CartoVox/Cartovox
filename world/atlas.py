@@ -1933,8 +1933,9 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     Set every name on the plate, strongest first.
 
     The order is the hierarchy (world/atlas_label_edits.py ``CATEGORIES``):
-    capitals, realm names, regions (ranges, places of power, walls and built
-    islands), the seas, continents, cities, towns, and the minor features --
+    capitals, realm names, regional names (every named region the plate can
+    show, largest first: world/atlas_regions.py), the seas, continents,
+    cities, towns, and the minor features --
     lakes, rivers and sea lanes -- last. Whatever is placed first owns its
     ground, so when the sheet runs out of room it is always the least
     important name that goes. A capital is never one of them: it is set
@@ -2015,6 +2016,9 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         km_per_px=km_per_px,
         village_density=getattr(cfg, "atlas_village_label_density", 0.55),
     )
+    # A category's priority widens or narrows its share of the sheet, as it
+    # moves it along the order (world/atlas_label_edits.py ``shares``).
+    budget["limits"] = edits.shares(budget["limits"])
     ledger = LabelBudgetLedger(budget)
 
     # Four sizes and three treatments, applied consistently: water always
@@ -2221,16 +2225,59 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           at=cands[0], spec=S_REALM,
                           colours=((94, 70, 48), (248, 242, 224), 2))
 
-    # --- the author's own regions (world/own_regions.py) ---------------
-    # Named in italic capitals over their ground, land or sea; they share
-    # the regions' place in the order and the realm budget.
+    # --- regional names ----------------------------------------------
+    # Everything named that is a region (world/atlas_regions.py): the
+    # natural regions, the author's own regions, ranges, deserts and sand
+    # seas, forests and wetlands, places of power, walls and built islands.
+    # Each kind offers its names to one list, and they are set largest
+    # first, so a sheet short of room loses the smallest region's name.
+    # A region is offered only when its ground on the plate is large enough
+    # to read, by the rule the key uses for a patch (world/atlas_key.py).
+    from .atlas_key import min_patch_cells
+    from . import atlas_regions
+    legible_cells = min_patch_cells(ncol)
+    AREA = crop(np.asarray(grid.cell_area_km2, dtype=float))
+    offers, gathered = [], []
+
+    def offer(area, *args, **kwargs):
+        offers.append((area, (args, kwargs)))
+
+    def ground_km2(m):
+        return float(AREA[m].sum())
+
+    # The author's own regions, in italic capitals over their ground, land
+    # or sea.
     S_OWN = ((1.12, "italic", 2, None), (0.96, "italic", 1, None))
+    # Natural regions, by kind: open land in spaced small capitals, woods
+    # and wetlands in italic, deserts and sand seas in spaced small capitals
+    # the colour of sand.
+    S_LAND = ((1.0, "display", 3, 0.80), (1.0, "display", 2, 0.80),
+              (0.86, "display", 1, 0.68), (0.74, "display", 0, 0.60))
+    S_WOOD = ((1.0, "italic", 1, None), (0.86, "italic", 1, None), (0.74, "italic", 0, None))
+    S_SAND = ((1.04, "display", 3, 0.82), (1.04, "display", 2, 0.82),
+              (0.88, "display", 1, 0.70), (0.76, "display", 0, 0.62))
+    REGION_STYLES = {
+        "land": (S_LAND, (84, 66, 44)), "forest": (S_WOOD, (44, 72, 40)),
+        "wetland": (S_WOOD, (40, 76, 74)), "sand": (S_SAND, (122, 86, 42)),
+    }
+    HALO_LAND = (248, 242, 226)
+
+    def offer_area(m, nm, key, ref, spec, fill, *, wet_max=0.30, on_min=0.75):
+        """A region named over its own ground, at its deepest points."""
+        cands = [xy(y + r0, x + c0) for y, x, _ in interior_points(m, n=3)]
+        if not cands:
+            return
+        subject = dilate(m, 1)
+        offer(ground_km2(m), "region", key,
+              lambda k, cands=cands, nm=nm, key=key, subject=subject, spec=spec, fill=fill: lp.area(
+                  cands, nm, ladder(spec, k), fill=fill, halo=HALO_LAND, halo_w=2, pad=9,
+                  wet_max=wet_max, on=subject, on_min=on_min, key=key),
+              ref=ref, category="region", text=nm, at=cands[0], spec=spec,
+              colours=(fill, HALO_LAND, 2))
 
     def letter_own_regions():
         own_dir = getattr(cfg, "out_dir", None)
         if not own_regions or not own_dir or not os.path.isfile(os.path.join(own_dir, "own_regions.json")):
-            return
-        if not (budget["limits"]["realm"] or phase[0] == "pinned"):
             return
         from .own_regions import load as load_own_regions, region_mask
         try:
@@ -2239,25 +2286,40 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             return
         for own in own_rows:
             m = crop(region_mask(own, grid.w, grid.h))
-            if m.sum() < 60:
+            if m.sum() < legible_cells:
                 continue
-            cands = [xy(y + r0, x + c0) for y, x, _ in interior_points(m, n=3)]
-            if not cands:
-                continue
-            nm = own["name"].upper()
-            key = "own region " + own["name"]
-            subject = dilate(m, 1)
-            set_label("realm", key,
-                      lambda k, cands=cands, nm=nm, key=key,
-                      subject=subject: lp.area(
-                          cands, nm, ladder(S_OWN, k), fill=(88, 52, 70),
-                          halo=(248, 242, 224), halo_w=2, pad=9,
-                          wet_max=1.0, on=subject, on_min=0.75, key=key),
-                      ref=f"own_regions:{own.get('id', own['name'])}",
-                      category="region", text=own["name"], at=cands[0],
-                      spec=S_OWN, colours=((88, 52, 70), (248, 242, 224), 2))
+            offer_area(m, own["name"].upper(), "own region " + own["name"],
+                       f"own_regions:{own.get('id', own['name'])}", S_OWN, (88, 52, 70),
+                       wet_max=1.0)
 
-    # --- regions: ranges, walls, places of power, built islands ---------
+    def letter_natural_regions():
+        rows, region_map = atlas_regions.natural_regions(getattr(cfg, "out_dir", None),
+                                                         (grid.h, grid.w))
+        if region_map is None:
+            return
+        regions_here = crop(region_map)
+        for row in rows:
+            m = (regions_here == row["number"]) & LANDC
+            if m.sum() < legible_cells:
+                continue
+            spec, fill = REGION_STYLES[row["style"]]
+            offer_area(m, row["name"], "natural region " + row["id"], f"lands:{row['id']}",
+                       spec, fill)
+
+    def letter_deserts():
+        desert_names = names.get("deserts") or {}
+        if not desert_names:
+            return
+        for i, c in atlas_regions.desert_components(grid, land, biome_id, order):
+            nm = desert_names.get(f"D{i}")
+            if not nm:
+                continue
+            m = sub_mask(c["cells"])
+            if m.sum() < legible_cells:
+                continue
+            spec, fill = REGION_STYLES["sand"]
+            offer_area(m, nm, "desert " + nm, f"deserts:D{i}", spec, fill)
+
     def letter_ranges():
         # Small caps along the crest.
         rng_names = names.get("ranges", {})
@@ -2275,7 +2337,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             if not nm:
                 continue
             m = sub_mask(c["cells"])
-            if m.sum() < 30:
+            if m.sum() < legible_cells:
                 continue
             # The name may overhang the crest onto the range's own foothills,
             # but it must not wander out to sea or across a neighbour. The
@@ -2316,15 +2378,16 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 return box
 
             # Set by hand, a range's name stands on the middle of its crest.
-            set_label("range", key, draw_range, ref=f"ranges:M{i}",
-                      category="region", text=nm,
-                      at=line[len(line) // 2] if line else None, spec=S_RANGE,
-                      colours=((60, 46, 30), (248, 242, 226), 2))
+            offer(ground_km2(m), "range", key, draw_range, ref=f"ranges:M{i}",
+                  category="region", text=nm,
+                  at=line[len(line) // 2] if line else None, spec=S_RANGE,
+                  colours=((60, 46, 30), (248, 242, 226), 2))
 
     def letter_walls():
         # The author's walls, named along their length. Author canon
         # (world/walls.py), so not held to a class's share of the sheet; the
-        # placer still drops a name it cannot set clear of others.
+        # placer still drops a name it cannot set clear of others. A wall has
+        # no ground, so it is offered after every region that has.
         wall_names = list(getattr(settle, "wall_names", None) or []) if settle is not None else []
         for cells, name in zip(getattr(settle, "walls", None) or [], wall_names):
             if not name:
@@ -2341,7 +2404,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             run = max(runs, key=len) if runs else []
             if len(run) >= 3:
                 key = "wall " + str(name)
-                set_label(None, key, lambda k, run=run, name=name, key=key: lp.curve(
+                offer(0.0, None, key, lambda k, run=run, name=name, key=key: lp.curve(
                     run, str(name), ladder(S_WALL, k), fill=(52, 44, 38),
                     halo=(248, 242, 226), pad=4, key=key),
                     ref=f"walls:{name}", category="region", text=str(name),
@@ -2350,7 +2413,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
     def letter_powers():
         # The most evocative names the world owns, ranked with the regions
-        # and before settlement detail and trade-lane copy.
+        # by the ground they hold.
         if fantasy is None:
             return
         for i, r in enumerate(getattr(fantasy, "regions", []), 1):
@@ -2364,13 +2427,13 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             if inside(ry, rx):
                 key = "power " + nm
                 at = xy(ry, rx)
-                set_label("power", key,
-                          lambda k, at=at, nm=nm, key=key: lp.area(
-                              [at], nm, ladder(S_POWER, k),
-                              fill=(88, 48, 88), halo=(246, 236, 246),
-                              halo_w=2, pad=6, key=key),
-                          ref=f"powers:P{i}", category="region", text=nm, at=at,
-                          spec=S_POWER, colours=((88, 48, 88), (246, 236, 246), 2))
+                offer(float(r.get("area_km2") or 0.0), "power", key,
+                      lambda k, at=at, nm=nm, key=key: lp.area(
+                          [at], nm, ladder(S_POWER, k),
+                          fill=(88, 48, 88), halo=(246, 236, 246),
+                          halo_w=2, pad=6, key=key),
+                      ref=f"powers:P{i}", category="region", text=nm, at=at,
+                      spec=S_POWER, colours=((88, 48, 88), (246, 236, 246), 2))
 
     def letter_built():
         # The author's manmade islands (world/built_islands.py), named as
@@ -2381,19 +2444,27 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 continue
             key = "built " + nm
             at = xy(site["row"], site["col"])
-            set_label("power", key,
-                      lambda k, at=at, nm=nm, key=key: lp.area(
-                          [at], nm, ladder(S_POWER, k),
-                          fill=INK, halo=(246, 240, 228), halo_w=2, pad=6, key=key),
-                      ref=f"built:{site.get('id') or nm}", category="region", text=nm,
-                      at=at, spec=S_POWER, colours=(INK, (246, 240, 228), 2))
+            offer(float(site.get("area_km2") or 0.0), "power", key,
+                  lambda k, at=at, nm=nm, key=key: lp.area(
+                      [at], nm, ladder(S_POWER, k),
+                      fill=INK, halo=(246, 240, 228), halo_w=2, pad=6, key=key),
+                  ref=f"built:{site.get('id') or nm}", category="region", text=nm,
+                  at=at, spec=S_POWER, colours=(INK, (246, 240, 228), 2))
 
     def letter_regions():
-        letter_own_regions()
-        letter_ranges()
-        letter_walls()
-        letter_powers()
-        letter_built()
+        # Offered once, set in each phase: the author's pinned names first,
+        # then the rest (``set_label`` skips the other phase's names).
+        if not gathered:
+            gathered.append(True)
+            letter_own_regions()
+            letter_natural_regions()
+            letter_deserts()
+            letter_ranges()
+            letter_walls()
+            letter_powers()
+            letter_built()
+        for args, kwargs in atlas_regions.ranked(offers):
+            set_label(*args, **kwargs)
 
     # --- settlements ---------------------------------------------------
     city_names = names.get("cities", {})
