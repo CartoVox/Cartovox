@@ -3085,7 +3085,7 @@ Main line	Hauptstrecke	Grande ligne	Línea principal	Linha principal	Linia głó
 Branch line	Nebenstrecke	Ligne secondaire	Ramal	Ramal	Linia boczna
 Settlement rank	Siedlungsrang	Rang de la localité	Rango del asentamiento	Categoria da povoação	Ranga osady
 Auto · fit + regional spacing	Auto · Eignung + regionaler Abstand	Auto · adéquation + espacement régional	Auto · idoneidad + espaciado regional	Auto · aptidão + espaçamento regional	Auto · dopasowanie + odstępy regionalne
-Town	Stadt	Ville	Ciudad	Cidade	Miasto
+Town	Kleinstadt	Petite ville	Pueblo	Vila	Miasteczko
 Regional centre	Regionalzentrum	Centre régional	Centro regional	Centro regional	Ośrodek regionalny
 Capital / hearth	Hauptstadt / Kernland	Capitale / foyer	Capital / foco	Capital / foco	Stolica / ognisko
 Show settlements, landmarks and borders	Siedlungen, Wahrzeichen und Grenzen zeigen	Afficher localités, lieux remarquables et frontières	Mostrar asentamientos, hitos y fronteras	Mostrar povoações, marcos e fronteiras	Pokaż osady, punkty orientacyjne i granice
@@ -9517,7 +9517,7 @@ Large map export stopped	Export der großen Karte angehalten	Export de la grande
 {count} s	{count} s	{count} s	{count} s	{count} s	{count} s
 {count} min	{count} min	{count} min	{count} min	{count} min	{count} min
 Division	Gebiet	Circonscription	División	Divisão	Okręg
-Hamlet	Weiler	Hameau	Aldea	Lugarejo	Przysiółek
+Hamlet	Weiler	Hameau	Caserío	Lugarejo	Przysiółek
 Barony	Baronie	Baronnie	Baronía	Baronia	Baronia
 Shire	Grafschaft	Comté	Condado	Condado	Hrabstwo
 Province	Provinz	Province	Provincia	Província	Prowincja

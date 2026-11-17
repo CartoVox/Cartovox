@@ -36,7 +36,9 @@
 /* The tilted view (city-oblique.js): the picture over its controls. */
 .city-oblique { width: min(72rem, calc(100vw - 2 * var(--space-4))); overflow: auto; }
 .city-oblique-body { display: grid; gap: var(--space-3); padding: var(--space-4); }
-.city-oblique-stage { position: relative; height: min(58vh, 40rem); min-height: 16rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); overflow: hidden; }
+/* The picture gives up height before the controls leave the window: at 720 px
+   high the Save picture row sat below the dialog's edge. */
+.city-oblique-stage { position: relative; height: min(58vh, 40rem, calc(100dvh - 24rem)); min-height: 16rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); overflow: hidden; }
 .city-oblique-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .city-oblique-canvas:active { cursor: grabbing; }
 .city-oblique-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); }
