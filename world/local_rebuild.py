@@ -91,10 +91,10 @@ def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNames
     # subtracting those old cuts under a newly protected mask. Rebuild that
     # protection transition in full; subsequent edits can use it locally.
     operations = [*stored.get("elevation_nudges", []),
-                  *ctx.overrides_data.get("elevation_nudges", [])]
+                  *(getattr(ctx, "overrides_data", None) or {}).get("elevation_nudges", [])]
     if any(op.get("mode") == "protect" and op.get("protection_scope") == "terrain"
            for op in operations):
-        current = ctx.terrain_protection
+        current = getattr(ctx, "terrain_protection", protection)
         same = ((current is None and protection is None) or
                 (current is not None and protection is not None
                  and np.array_equal(current.mask, protection.mask)
