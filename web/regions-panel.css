@@ -90,6 +90,8 @@
 #app .regions-body textarea { resize: vertical; }
 #app .regions-inline { display: flex; gap: var(--space-2); align-items: center; }
 #app .regions-inline input { flex: 1 1 auto; }
+/* The button keeps its word whole ("Umbenennen") and the field gives way. */
+#app .regions-inline > .btn { flex: none; }
 #app .regions-shape { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #app .regions-shape [aria-checked="true"] {
   border-color: var(--dock-accent); color: var(--dock-accent-hi);
@@ -97,15 +99,17 @@
 #app .regions-brush input[type="range"] { width: 100%; }
 #app .regions-brush output { color: var(--dock-ink); font: 600 var(--text-xs)/1 var(--sans); }
 #app .regions-body .regions-colour-field,
-#app .regions-body .regions-check,
-#app .regions-body .regions-merge {
+#app .regions-body .regions-check {
   display: inline-flex; align-items: center; gap: var(--space-1);
 }
+/* Merge into: the words over a choice the row's width, so a long region's
+   name shows whole and "Verschmelzen mit" never breaks inside a word. */
+#app .regions-body .regions-merge { flex: 1 1 100%; }
 #app .regions-colour-field input[type="color"] {
   width: 36px; height: 24px; padding: 0; cursor: pointer;
   border: 1px solid var(--dock-line-strong); background: none;
 }
-#app .regions-body .regions-merge select { width: auto; max-width: 180px; }
+
 #app .regions-warning {
   margin: 0; padding: var(--space-2); border-left: 2px solid var(--dock-warning);
   background: color-mix(in srgb, var(--dock-warning) 12%, transparent);
