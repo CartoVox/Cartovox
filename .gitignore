@@ -30,6 +30,7 @@ outputs/
 !/docs/stale/*.md
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
+!/docs/HANDOFF-1.0.md
 !/docs/continent-maps.md
 !/docs/region-worlds.md
 !/docs/voxel-viewer.md
