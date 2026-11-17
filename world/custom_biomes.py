@@ -438,6 +438,18 @@ class _TableRows(Sequence):
 
     __hash__ = None
 
+    # The rows were a plain list before they followed the world at work;
+    # callers still join them to lists ("BIOME_NAMES + [...]").
+    def __add__(self, other):
+        if isinstance(other, (list, tuple, _TableRows)):
+            return list(self._now()) + list(other)
+        return NotImplemented
+
+    def __radd__(self, other):
+        if isinstance(other, (list, tuple)):
+            return list(other) + list(self._now())
+        return NotImplemented
+
     def __reduce__(self):
         return (tuple, (self._now(),))
 
