@@ -47,8 +47,10 @@ def contact_mode(cfg: Any) -> str:
     return value if value in CONTACT_CHOICES else DEFAULT_CONTACT
 
 
-def label_landmasses(land: np.ndarray) -> np.ndarray:
-    """Four-connected landmasses, wrapping in longitude; -1 for water."""
+def label_landmasses(land: np.ndarray, wrap: bool = True) -> np.ndarray:
+    """Four-connected landmasses, wrapping in longitude; -1 for water.
+    ``wrap`` False keeps the east and west edges apart (a flat world's
+    sheet that is not a torus)."""
     import cv2
     land = np.asarray(land, dtype=bool)
     count, labels = cv2.connectedComponents(land.astype(np.uint8), connectivity=4)
@@ -64,6 +66,8 @@ def label_landmasses(land: np.ndarray) -> np.ndarray:
         return a
 
     seam = land[:, 0] & land[:, -1]
+    if not wrap:
+        seam = np.zeros_like(seam)
     for a, b in zip(labels[seam, 0], labels[seam, -1]):
         ra, rb = find(int(a)), find(int(b))
         if ra != rb:
@@ -97,7 +101,8 @@ class Landmasses:
 
     def __init__(self, grid: Any, land: np.ndarray):
         land = np.asarray(land, dtype=bool)
-        self.labels = label_landmasses(land)
+        plane = bool(getattr(grid, "plane", False))
+        self.labels = label_landmasses(land, wrap=not plane or bool(grid.wraps))
         self.count = int(self.labels.max()) + 1 if self.labels.size else 0
         if self.count:
             area = np.broadcast_to(grid.cell_area_km2, land.shape)
@@ -134,6 +139,8 @@ class Landmasses:
             rows, cols, comp = rows[keep], cols[keep], comp[keep]
         order = np.argsort(comp, kind="stable")
         rows, cols, comp = rows[order], cols[order], comp[order]
+        if getattr(grid, "plane", False):
+            return self._plane_gaps(grid, rows, cols, comp)
         points = np.asarray(grid.xyz[rows, cols], dtype=np.float32)
         present, starts = np.unique(comp, return_index=True)
         best = np.full((len(present), len(present)), -1.0, dtype=np.float32)
@@ -149,6 +156,28 @@ class Landmasses:
         gap = np.full((n, n), np.inf, dtype=np.float32)
         gap[np.ix_(present, present)] = (float(grid.radius_km)
                                          * np.arccos(np.clip(best, -1.0, 1.0)))
+        np.fill_diagonal(gap, 0.0)
+        return np.minimum(gap, gap.T)
+
+    def _plane_gaps(self, grid: Any, rows, cols, comp) -> np.ndarray:
+        """:meth:`_gaps` on a flat world's plane: the straight km between
+        coast cells, the nearest way round a torus."""
+        n = self.count
+        x = grid.x_km[cols]
+        y = grid.y_km[rows]
+        present, starts = np.unique(comp, return_index=True)
+        best = np.full((len(present), len(present)), np.inf)
+        chunk = 1024
+        for lo in range(0, len(x), chunk):
+            km = grid.distance_km(x[lo:lo + chunk, None], y[lo:lo + chunk, None],
+                                  x[None, :], y[None, :])
+            block = np.minimum.reduceat(km, starts, axis=1)
+            ids, local = np.unique(comp[lo:lo + chunk], return_index=True)
+            rows_best = np.minimum.reduceat(block, local, axis=0)
+            where = np.searchsorted(present, ids)
+            best[where] = np.minimum(best[where], rows_best)
+        gap = np.full((n, n), np.inf, dtype=np.float32)
+        gap[np.ix_(present, present)] = best.astype(np.float32)
         np.fill_diagonal(gap, 0.0)
         return np.minimum(gap, gap.T)
 

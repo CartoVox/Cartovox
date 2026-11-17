@@ -302,7 +302,11 @@ def _great_circle_km(grid, row: int, column: int) -> np.ndarray:
     Closed form rather than a flood fill. Distance to a *set* needs jump
     flooding; distance to a single point does not, and iterating one flood
     per cradle cost twelve seconds for a number that is one arccosine.
+    On a flat world's plane it is the straight distance on the sheet.
     """
+    if getattr(grid, "plane", False):
+        east, north = grid.offsets_km(grid.x_km[column], grid.y_km[row])
+        return np.hypot(east, north)
     lat = grid.lat2d
     lon = grid.lon2d
     lat0 = float(lat[row, column])

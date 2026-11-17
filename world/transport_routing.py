@@ -269,6 +269,111 @@ class NativeRouter:
         return quays
 
 
+class PlanarRouter(NativeRouter):
+    """:class:`NativeRouter` on a flat world's plane (world/planar_grid.py).
+
+    Every step is the plane's: a side ``cell_km``, a diagonal ``cell_km *
+    sqrt(2)``, the same at every row, and the search's estimate is the
+    straight distance to the goal. The east and west edges meet only on a
+    torus (``wrap``); on any other sheet the router searches a twin of its
+    ground one closed column wider, so neither the search nor the compiled
+    kernel it shares with the globe's router (world/route_kernel.py) can
+    step across the seam. A torus's north and south edges are not joined
+    here (a known limit, as the landmass labels' on a flat world).
+
+    The estimate is written in the globe router's own terms so the same
+    search and kernel read it: rows at "latitudes" ``-row * cell_km / R``
+    with ``R`` (``radius``) a million sheets across, every row's weight 1
+    (``cos_lat``, which also weighs a sea's area equally) and each column
+    gap's ``sin_lon`` the squared half-angle of its east-west km, so that
+    ``2 R asin(sqrt(a))`` is the straight distance to within a part in
+    10^12 -- a lower bound on every path of side and diagonal steps.
+    """
+
+    def __init__(self, mask, grid, *, diagonal_links=None, wraps=None):
+        mask = np.asarray(mask, dtype=bool)
+        self.wraps = bool(grid.wraps if wraps is None else wraps)
+        self.cell_km = float(grid.cell_km)
+        super().__init__(mask, max(grid.width_km, grid.height_km) * 1.0e6,
+                         diagonal_links=diagonal_links)
+        if not self.wraps:
+            self.labels = self._twin().labels[:, :self.w]
+        self._plane_steps(self.h, self.w)
+
+    def _plane_steps(self, h, w):
+        cell, radius = self.cell_km, self.radius
+        self.lat = -np.arange(h) * cell / radius
+        self.cos_lat = np.ones(h)
+        # A column gap read either way round: on a torus the nearer is the
+        # real one; on a twin one of the two runs through the closed column,
+        # so the smaller is still a lower bound.
+        gap = np.arange(w)
+        gap = np.minimum(gap, w - gap)
+        self.sin_lon = np.sin(gap * cell / (2.0 * radius)) ** 2
+        self.vertical = cell
+        self.horizontal = np.full(h, cell)
+        self.diagonal = np.full(max(h - 1, 0), cell * math.sqrt(2.0))
+
+    def _twin(self):
+        """A torus router on this ground with one closed column east of it:
+        the same search, with no way across the seam. Kept per mask."""
+        kept = getattr(self, "_twin_kept", None)
+        if kept is not None and kept[0] is self.mask:
+            return kept[1]
+        h, w = self.mask.shape
+        padded = np.zeros((h, w + 1), dtype=bool)
+        padded[:, :w] = self.mask
+        links = None
+        if self.diagonal_links is not None:
+            links = np.zeros((h, w + 1), dtype=bool)
+            links[:, :w] = np.asarray(self.diagonal_links, dtype=bool)
+        twin = NativeRouter.__new__(PlanarRouter)
+        twin.mask = padded
+        twin.h, twin.w = h, w + 1
+        twin.radius = self.radius
+        twin.cell_km = self.cell_km
+        twin.wraps = True
+        twin.diagonal_links = links
+        twin.labels = components(padded, links)
+        twin._prepared_cost = None
+        twin._plane_steps(h, w + 1)
+        self._twin_kept = (self.mask, twin)
+        return twin
+
+    def neighbours(self, row, col):
+        for rr, cc, km in super().neighbours(row, col):
+            if self.wraps or abs(cc - col) <= 1:
+                yield rr, cc, km
+
+    def _search(self, cost, start, goal, edge_multiplier, min_multiplier, minimum, max_cost):
+        if self.wraps:
+            return super()._search(cost, start, goal, edge_multiplier, min_multiplier,
+                                   minimum, max_cost)
+        h, w = self.mask.shape
+        padded = np.ones((h, w + 1), dtype=np.float64)
+        padded[:, :w] = cost
+        return self._twin()._search(padded, start, goal, edge_multiplier, min_multiplier,
+                                    minimum, max_cost)
+
+    def shore_access(self, start, water_labels, reach_km):
+        if self.wraps:
+            return super().shore_access(start, water_labels, reach_km)
+        labels = np.asarray(water_labels)
+        h, w = labels.shape
+        padded = np.zeros((h, w + 1), dtype=labels.dtype)
+        padded[:, :w] = labels
+        return self._twin().shore_access(start, padded, reach_km)
+
+
+def router_for(grid, mask, **kwargs):
+    """The router of the world ``grid`` is: ``NativeRouter(mask,
+    grid.radius_km)`` on a globe or a disc, exactly as before, and a
+    :class:`PlanarRouter` on a flat world's plane."""
+    if getattr(grid, "plane", False):
+        return PlanarRouter(mask, grid, **kwargs)
+    return NativeRouter(mask, grid.radius_km, **kwargs)
+
+
 def path_cost(path, cost, router):
     """Spherical edge cost, also used to compare alternative harbour basins."""
     total = 0.

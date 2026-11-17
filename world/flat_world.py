@@ -45,8 +45,10 @@ from .planar_grid import planar_grid_for
 #: the Sculpt marks). 3: the flat climate proper (P3): monthly fields, the
 #: seasons under the globe's names, currents, Köppen classes. 4: the water
 #: (P4, world/flat_hydrology.py): filled hollows, lakes by their balance,
-#: the rivers' months and regimes under the globe's names.
-SCHEMA_VERSION = 4
+#: the rivers' months and regimes under the globe's names. 5: the ground
+#: the peoples read (P5a, world/flat_ground.py): soils, resources, canopy,
+#: wild crops and aquifers under the globe's names.
+SCHEMA_VERSION = 5
 MAPS = ("relief", "biomes", "sunlight", "temperature", "rain", "winds", "currents", "koppen",
         "rivers", "plates")
 #: The globe archive's four seasons and the flat sun's months each is the
@@ -131,6 +133,17 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     say(f"  climate: land {clim.measures['temperature_land_c']['mean']:.1f} °C, "
         f"rain on land {clim.measures['rain_land_mm']['mean']:.0f} mm, "
         f"winds {clim.measures['wind_ms']['mean']:.1f} m/s")
+    progress(0.72, "soils and resources")
+    # The ground the peoples read: soils, resources, canopy, wild crops and
+    # aquifers, by the globe's stages on the plane (world/flat_ground.py).
+    from . import flat_ground
+    ground = flat_ground.build(grid, cfg, tec, clim)
+    ground_reports = flat_ground.reports(ground)
+    t = lap("ground", t)
+    say(f"  ground: soil fertility {float(ground.surface.fertility[tec.land].mean()):.2f}, "
+        f"{len(ground.aquifers.get('aquifers') or [])} aquifers, farming possible on "
+        f"{float((ground.domestication['farming_potential'][tec.land] > 0.05).mean()):.0%} "
+        f"of the land")
     progress(0.8, "maps")
     write_world_config(out_dir, cfg)
     np.savez_compressed(
@@ -150,7 +163,14 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
         lake=clim.lake, downstream=clim.downstream.astype(np.int32),
         biome=clim.biome)
     landmass_id, landmasses = label_landmasses(grid, tec.land)
-    _save_world_data(out_dir, grid, tec, sun, clim, landmass_id)
+    # The world's fields under the globe archive's names: what the readers
+    # of saved worlds and the peoples (world/flat_peoples.py) read.
+    fields = world_fields(grid, tec, sun, clim, landmass_id)
+    fields.update(flat_ground.archive_fields(ground))
+    _save_world_data(out_dir, fields)
+    atomic_write_json(os.path.join(out_dir, "aquifers.json"), ground_reports["aquifers"])
+    atomic_write_json(os.path.join(out_dir, "domestication.json"),
+                      ground_reports["domestication"])
     os.makedirs(os.path.join(out_dir, "maps"), exist_ok=True)
     for name, image in draw_maps(grid, tec, sun, clim).items():
         image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
@@ -159,6 +179,7 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     t = lap("maps", t)
     summary = _summary(cfg, grid, tec, sun, clim)
     summary["sculpt_marks"] = len(marks)
+    summary["ground"] = flat_ground.measures(ground)
     summary["timings_s"] = dict(timings, total=round(time.time() - started, 3),
                                 climate_parts=climate_timings)
     atomic_write_json(os.path.join(out_dir, "flat_world.json"), summary)
@@ -369,15 +390,22 @@ def globe_boundary_codes(tec) -> np.ndarray:
     return codes
 
 
-def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
-    """``world_data.npz``: the flat world's fields under the globe archive's
-    names (world/field_schema.py), and its own beside them (``flat_*``)."""
+def _save_world_data(out_dir, fields) -> None:
+    """``world_data.npz``: the flat world's fields (:func:`world_fields` and
+    the ground world/flat_ground.py adds)."""
     from .windows_safe import atomic_write_bytes
+    buffer = io.BytesIO()
+    np.savez_compressed(buffer, **fields)
+    # Whole or not at all: a reader never meets half an archive.
+    atomic_write_bytes(os.path.join(out_dir, "world_data.npz"), buffer.getvalue())
+
+
+def world_fields(grid, tec, sun, clim, landmass_id) -> Dict[str, np.ndarray]:
+    """The flat world's fields under the globe archive's names
+    (world/field_schema.py), and its own beside them (``flat_*``)."""
     land = tec.land
     biome = np.where(clim.biome >= 0, clim.biome, -1).astype(np.int16)
-    buffer = io.BytesIO()
-    np.savez_compressed(
-        buffer,
+    return dict(
         **seasonal_fields(grid, clim),
         current_u=clim.current_e.astype(np.float32),
         current_v=clim.current_n.astype(np.float32),
@@ -409,8 +437,6 @@ def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
         flat_insolation_wm2=sun.annual.astype(np.float32),
         flat_daylight=sun.daylight.mean(axis=0).astype(np.float32),
         flat_x_km=grid.x_km.astype(np.float32), flat_y_km=grid.y_km.astype(np.float32))
-    # Whole or not at all: a reader never meets half an archive.
-    atomic_write_bytes(os.path.join(out_dir, "world_data.npz"), buffer.getvalue())
 
 
 def river_fields(water) -> Dict[str, np.ndarray]:

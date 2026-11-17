@@ -230,7 +230,8 @@ class GeologicalResources:
         mask = np.asarray(mask, dtype=bool)
         if not mask.any():
             return np.full(mask.shape, np.pi * float(self.g.radius_km))
-        if mask.shape[1] <= REACH_WIDTH:
+        if mask.shape[1] <= REACH_WIDTH or getattr(self.g, "plane", False):
+            # A flat world's plane measures its own distances at any size.
             return self._distance(mask)
         from .deposits import distance_km
         return distance_km(mask, float(self.g.radius_km), REACH_WIDTH)

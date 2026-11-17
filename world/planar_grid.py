@@ -75,6 +75,9 @@ class PlanarGrid:
     """
 
     plane = True
+    #: Read by the frame-plane measures (world/measurements.py
+    #: ``span_neighbours``): a world cell is one cell of the sheet.
+    span = 1
 
     def __init__(self, width: int, height: int, cell_km: float, *, edge: str = "sea",
                  inside: np.ndarray | None = None):
@@ -283,6 +286,19 @@ class PlanarGrid:
         a = np.asarray(xyz_a, dtype=float) * self.noise_scale_km
         b = np.asarray(xyz_b, dtype=float) * self.noise_scale_km
         return self.distance_km(a[..., 0], a[..., 1], b[..., 0], b[..., 1])
+
+    def chord_points(self, cells):
+        """Points of ``cells`` ((row, col) pairs) and a radius for the
+        readers that measure by chords between unit vectors
+        (world/road_network.py ``candidate_pairs``): the sheet's km over a
+        radius a million sheets across, so ``2 R asin(chord / 2)`` is the
+        straight distance to a part in 10^12. A torus's seam is not
+        crossed this way (its places join within the sheet)."""
+        radius = max(self.width_km, self.height_km) * 1.0e6
+        cells = np.asarray(cells, dtype=int).reshape(-1, 2)
+        points = np.stack([self.x_km[cells[:, 1]], self.y_km[cells[:, 0]],
+                           np.zeros(len(cells))], axis=-1) / radius
+        return points, radius
 
     def frame_point(self, lat, lon):
         """A point given in frame degrees, as (east, north) km on the sheet."""

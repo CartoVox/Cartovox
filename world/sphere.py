@@ -517,7 +517,14 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
     per column, as in Felzenszwalb and Huttenlocher's Euclidean transform
     (pass 2, along columns). An exact tie goes to the western seed within a
     row and to the northern of two rows.
+
+    On a flat world's plane (world/planar_grid.py) the distance is the
+    plane's own, straight and the nearest way round a torus
+    (``PlanarGrid.distance_to``): no latitude shrinks a step, and the east
+    and west edges meet only where the sheet wraps.
     """
+    if getattr(grid, "plane", False):
+        return grid.distance_to(mask, labels)
     h, w = grid.h, grid.w
     mask = np.asarray(mask, dtype=bool)
     seed = np.full((h, w), -1, dtype=np.int64)

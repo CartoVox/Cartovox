@@ -211,7 +211,13 @@ def shore_distance_km(grid, land, coast_dist, nearest_sea):
     that lies inside the sea cell, and reads a cell that touches the sea
     (one of its eight neighbours is sea) as on the coast, 0 km: the map
     cannot place the shore more finely than its cells.
+
+    On a flat world's plane (world/planar_grid.py) every cell is a square of
+    ``cell_km``: the line's part inside the sea cell is read on it, east
+    and west wrapping only on a torus.
     """
+    if getattr(grid, "plane", False):
+        return _plane_shore_distance_km(grid, land, coast_dist, nearest_sea)
     h, w = grid.h, grid.w
     land = np.asarray(land, dtype=bool)
     seed = np.asarray(nearest_sea).reshape(h, w)
@@ -234,6 +240,40 @@ def shore_distance_km(grid, land, coast_dist, nearest_sea):
     shore = np.maximum(np.asarray(coast_dist, dtype=float) - np.where(known, inside, 0.0), 0.0)
     touching = grid.neighbors8(~land).any(axis=0)
     return np.where(land & ~touching, shore, 0.0)
+
+
+def _plane_shore_distance_km(grid, land, coast_dist, nearest_sea):
+    """:func:`shore_distance_km` on a flat world's plane."""
+    h, w = grid.h, grid.w
+    land = np.asarray(land, dtype=bool)
+    seed = np.asarray(nearest_sea).reshape(h, w)
+    known = seed >= 0
+    sj, si = np.divmod(np.maximum(seed, 0), w)
+    rows = np.arange(h)[:, None]
+    cols = np.arange(w)[None, :]
+    dx = (si - cols).astype(float)
+    dy = (sj - rows).astype(float)
+    if grid.wraps:
+        dx = dx - w * np.round(dx / w)
+        dy = dy - h * np.round(dy / h)
+    dx, dy = dx * grid.cell_km, dy * grid.cell_km
+    norm = np.maximum(np.hypot(dx, dy), 1e-9)
+    ux, uy = np.abs(dx) / norm, np.abs(dy) / norm
+    half = 0.5 * grid.cell_km
+    with np.errstate(divide="ignore"):
+        inside = np.minimum(np.where(ux > 1e-9, half / ux, np.inf),
+                            np.where(uy > 1e-9, half / uy, np.inf))
+    shore = np.maximum(np.asarray(coast_dist, dtype=float) - np.where(known, inside, 0.0), 0.0)
+    touching = grid.neighbors8(~land).any(axis=0)
+    return np.where(land & ~touching, shore, 0.0)
+
+
+def _plane_cell_km(grid, a: int, b: int) -> float:
+    """The straight km between two cells (flat indices) of a flat world's
+    plane, the nearest way round a torus."""
+    ja, ia = divmod(int(a), grid.w)
+    jb, ib = divmod(int(b), grid.w)
+    return float(grid.distance_km(grid.x_km[ia], grid.y_km[ja], grid.x_km[ib], grid.y_km[jb]))
 
 
 class Civilization:
@@ -466,6 +506,12 @@ class Civilization:
         """Zero the score within `min_sep_km` of one site."""
         g = self.g
         h, w = g.h, g.w
+        if getattr(g, "plane", False):
+            # A flat world's plane: the straight distance from the site.
+            j, i = divmod(int(idx), w)
+            east, north = g.offsets_km(g.x_km[i], g.y_km[j])
+            work[(np.hypot(east, north) < min_sep_km).reshape(-1)] = 0.0
+            return
         dlat_km = np.pi * g.radius_km / h
         j, i = divmod(int(idx), w)
         dj = int(np.ceil(min_sep_km / max(dlat_km, 1e-6))) + 1
@@ -1008,15 +1054,15 @@ class Civilization:
         from the ocean, with no other harbour on it (or none at another
         cell), it cannot.
         """
-        from .transport_routing import NativeRouter
+        from .transport_routing import router_for
         g, cfg = self.g, self.cfg
         near = [rec.get("coast_distance_km", np.inf) <= cfg.port_max_coast_km for rec in places]
         if not any(near):
             return [False] * len(places)
         land = np.asarray(self.land, dtype=bool)
         lake = np.asarray(getattr(getattr(self, "hydro", None), "lake", False), dtype=bool)
-        marine = NativeRouter(~land & ~lake, g.radius_km)
-        shore = NativeRouter(land & ~lake, g.radius_km)
+        marine = router_for(g, ~land & ~lake)
+        shore = router_for(g, land & ~lake)
         reach = max(float(cfg.port_max_coast_km), shore.vertical)
         labels = marine.labels
         quays = []
@@ -1043,7 +1089,14 @@ class Civilization:
         if not deltas:
             return False
         here = self.g.xyz[row, col]
+        plane = getattr(self.g, "plane", False)
         for delta in deltas:
+            if plane:
+                km = _plane_cell_km(self.g, row * self.g.w + col,
+                                    int(delta["row"]) * self.g.w + int(delta["col"]))
+                if km <= max(150.0, float(delta.get("reach_km") or 0.0)):
+                    return True
+                continue
             there = self.g.xyz[int(delta["row"]), int(delta["col"])]
             km = float(np.arccos(np.clip(np.dot(here, there), -1.0, 1.0))) * self.g.radius_km
             if km <= max(150.0, float(delta.get("reach_km") or 0.0)):
@@ -1096,8 +1149,11 @@ class Civilization:
             nxt = int(downstream[cursor])
             if nxt < 0 or nxt >= land.size or nxt == cursor:
                 break
-            angle = np.arccos(np.clip(np.dot(xyz[cursor], xyz[nxt]), -1.0, 1.0))
-            distance += float(angle * self.g.radius_km)
+            if getattr(self.g, "plane", False):
+                distance += _plane_cell_km(self.g, cursor, nxt)
+            else:
+                angle = np.arccos(np.clip(np.dot(xyz[cursor], xyz[nxt]), -1.0, 1.0))
+                distance += float(angle * self.g.radius_km)
             cursor = nxt
 
         result = distance if reached_ocean else float("inf")
@@ -1233,7 +1289,8 @@ class Civilization:
         weights = getattr(climate, "season_weights", None)
         self._season_limits = seasons_farming_limits(
             fields, radius_km=float(self.g.radius_km),
-            season_weights=None if weights is None else np.asarray(weights, dtype=float))
+            season_weights=None if weights is None else np.asarray(weights, dtype=float),
+            **self._plane_reading())
         return self._season_limits
 
     def _irrigation_fields(self):
@@ -1267,6 +1324,12 @@ class Civilization:
             fields["aridity"] = np.asarray(self.aridity, dtype=np.float32)
         return fields
 
+    def _plane_reading(self):
+        """The calendar's ``plane`` on a flat world (world/decision_maps.py
+        measures distances and slopes on it rather than on a globe made from
+        the radius); nothing on a globe, so its readings are as they were."""
+        return {"plane": self.g} if getattr(self.g, "plane", False) else {}
+
     def _irrigation_classes(self):
         """``decision_maps.irrigation_classes`` over the whole grid, read from
         ``_irrigation_fields``; computed once. None without them."""
@@ -1275,7 +1338,8 @@ class Civilization:
             self._irrigation = None
             if fields is not None:
                 from .decision_maps import irrigation_classes
-                self._irrigation = irrigation_classes(fields, radius_km=float(self.g.radius_km))
+                self._irrigation = irrigation_classes(fields, radius_km=float(self.g.radius_km),
+                                                      **self._plane_reading())
         return self._irrigation
 
     def _irrigation_credit(self):

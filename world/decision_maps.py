@@ -1184,14 +1184,16 @@ def growing_conditions(
 
 def seasons_farming_limits(fields: Mapping[str, np.ndarray], *,
                            radius_km: float = 6371.0,
-                           season_weights: np.ndarray | None = None) -> dict[str, np.ndarray]:
+                           season_weights: np.ndarray | None = None,
+                           plane=None) -> dict[str, np.ndarray]:
     """``seasons_too_cold`` and ``seasons_too_dry`` over a whole grid of
     ``GROWING_FIELDS``, as ``too_cold`` and ``too_dry``: the calendar's own
     reading, one season at a time (``growing_conditions``). A cell can be
     both (its wet seasons cold, its warm one dry and unwatered); a settlement
-    reads the cold first."""
+    reads the cold first. ``plane``: measured on it, as ``growing_conditions``
+    measures (a flat world's sheet, world/planar_grid.py)."""
     grown = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
-                               best_only=True, if_warm=True, if_watered=True)
+                               best_only=True, if_warm=True, if_watered=True, plane=plane)
     best = grown['best'][None, ...]
     return {"too_cold": seasons_too_cold(best, grown['best_if_warm'][None, ...]),
             "too_dry": seasons_too_dry(best, grown['best_if_watered'][None, ...])}

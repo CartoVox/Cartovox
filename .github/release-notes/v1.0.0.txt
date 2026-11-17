@@ -157,8 +157,11 @@ since Delta V16.
   comparisons and Apply (a few seconds' rebuild), the Climate panel's
   rainfall and temperature, and the Weather year open on a flat world, and
   Day & night on its card shows where it is night at any month and hour.
-  Nothing past biomes, such as peoples and names, is made yet, and the
-  planet's other tools are not on a flat world yet.
+  A flat world now also gets its soils, rock, mineral resources, forest
+  cover, wild crops and groundwater, worked out the way a planet's are and
+  measured straight across the sheet. Its peoples, towns, realms and names
+  are not shown yet, and the planet's other tools are not on a flat world
+  yet.
 
 ## Maps and exports
 

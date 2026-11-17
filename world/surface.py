@@ -586,6 +586,8 @@ class SurfaceGeology:
                       ice_fraction=getattr(self.climate, 'ice_fraction', np.zeros(self.land.shape)))
         if self.glaciation is not None:
             fields['glacial_deposition_m'] = getattr(self.glaciation, 'deposition_m', np.zeros(self.land.shape))
-        for name, values in classify(fields, self.cfg.seed, self.g.radius_km).items():
+        # A flat world's plane is its own grid; a globe's is made from its radius.
+        plane = self.g if getattr(self.g, "plane", False) else None
+        for name, values in classify(fields, self.cfg.seed, self.g.radius_km, grid=plane).items():
             setattr(self, name, values)
         return self

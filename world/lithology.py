@@ -97,14 +97,16 @@ def _field(fields, name, shape, default=0, dtype=float):
     return raw.astype(dtype, copy=False)
 
 
-def classify(fields, seed=0, radius_km=6371., frame=None, distances=None):
+def classify(fields, seed=0, radius_km=6371., frame=None, distances=None, grid=None):
     """Named rocks and surficial cover from the saved fields.
 
     ``frame`` is the grid the fields are on when it is not the world's
     (a continent map's equal-area frame, world/frames.py): the noise is read
     at its cells' positions on the sphere. ``distances`` then gives the
     distances, km, the world measures on its own grid: ``reef`` and
-    ``collision`` (to reef water and to a collision boundary).
+    ``collision`` (to reef water and to a collision boundary). ``grid`` is
+    the world's own grid where it is not a globe's (a flat world's plane,
+    world/planar_grid.py): its noise coordinates and distances are read.
     """
     land = np.asarray(fields['land'], bool)
     if land.ndim != 2:
@@ -114,7 +116,9 @@ def classify(fields, seed=0, radius_km=6371., frame=None, distances=None):
     province = _field(fields, 'bedrock_id', shape, -1, np.int16)
     continental = _field(fields, 'continental_crust', shape, False, bool)
     distances = distances or {}
-    if frame is None:
+    if grid is not None:
+        xyz = grid.xyz
+    elif frame is None:
         grid = Grid(shape[1], shape[0], radius_km)
         xyz = grid.xyz
     else:

@@ -166,6 +166,19 @@ def ground_km(lon1, lat1, lon2, lat2, radius_km: float):
     return 2.0 * float(radius_km) * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
 
 
+def _on_plane(grid) -> bool:
+    """Whether ``grid`` is a flat world's plane (world/planar_grid.py)."""
+    return bool(getattr(grid, "plane", False))
+
+
+def _arc_km(grid, a, b) -> float:
+    """Ground km between two of ``grid.xyz``'s points: the arc on a globe,
+    the straight line (the nearest way round a torus) on a flat world's plane."""
+    if _on_plane(grid):
+        return float(grid.great_circle_km(a, b))
+    return float(np.arccos(np.clip(np.dot(a, b), -1, 1)) * grid.radius_km)
+
+
 def _window_sum(values, radius):
     """Sum over a (2r+1) square window; longitude wraps, latitude does not."""
     h, w = values.shape
@@ -352,7 +365,9 @@ def join_islands(grid, realm, land, naval=None, exclude=()):
     excluded = {int(value) for value in exclude}
     if not land.any() or not (realm[land] >= 0).any():
         return realm, 0
-    masses = label_landmasses(land)
+    # A flat world's sheet joins its east and west edges only as a torus.
+    masses = (label_landmasses(land, wrap=bool(grid.wraps)) if _on_plane(grid)
+              else label_landmasses(land))
     count = int(masses.max()) + 1
     area = np.bincount(masses[land], weights=np.asarray(grid.cell_area_km2)[land],
                        minlength=count)
@@ -891,11 +906,11 @@ class Settlements:
 
     def _build_generated_routes(self):
         """Nearby settlements joined by valid paths on the native ground."""
-        from .transport_routing import NativeRouter
+        from .transport_routing import router_for
         cfg, g = self.cfg, self.g
         cost = self._cost_field()
         ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
-        router = NativeRouter(ground, g.radius_km)
+        router = router_for(g, ground)
         towns = list(getattr(self.civ, "towns", None) or [])
         nodes = self.civ.cradles + self.civ.secondary + towns
         major_count = len(self.civ.cradles) + len(self.civ.secondary)
@@ -921,8 +936,12 @@ class Settlements:
                     self._record_route_edit(change)
         vectors = np.asarray([xyz[r, c] for r, c in pts]).reshape(-1, 3)
         labels = np.asarray([router.labels[r, c] for r, c in pts])
-        pairs = candidate_pairs(vectors, labels, major_count=major_count,
-            radius_km=g.radius_km, max_link_km=cfg.road_max_link_km, removed=removed)
+        # On a flat world's plane the places' chords are the sheet's own
+        # (PlanarGrid.chord_points); on a globe the unit vectors, as ever.
+        chords, chord_radius = (g.chord_points(pts) if _on_plane(g)
+                                else (vectors, g.radius_km))
+        pairs = candidate_pairs(chords, labels, major_count=major_count,
+            radius_km=chord_radius, max_link_km=cfg.road_max_link_km, removed=removed)
         if self.held is not None:
             # A local rebuild: away from the edit the roads join the places
             # they joined (world/local_peoples.py).
@@ -1001,6 +1020,9 @@ class Settlements:
         lengths = []
         for path in self.roads:
             vectors = xyz[path[:, 0], path[:, 1]]
+            if _on_plane(self.g):
+                lengths.append(float(self.g.great_circle_km(vectors[1:], vectors[:-1]).sum()))
+                continue
             dots = np.einsum("ij,ij->i", vectors[1:], vectors[:-1])
             lengths.append(float(np.arccos(np.clip(dots, -1.0, 1.0)).sum() * self.g.radius_km))
         flow = traffic(pair_index, lengths, weights)
@@ -1118,10 +1140,13 @@ class Settlements:
             g.xyz[min(int(c["row"]), g.h - 1), min(int(c["col"]), g.w - 1)]
             for c, _ in seeds])
         coarse = g.xyz[:owner.shape[0] * k:k, :owner.shape[1] * k:k]
-        dots = np.einsum("ijc,pc->ijp", coarse, seat_xyz)
-        to_owner = np.take_along_axis(
-            dots, np.maximum(owner, 0)[..., None].astype(np.intp), axis=2)[..., 0]
-        km = np.arccos(np.clip(to_owner, -1.0, 1.0)) * g.radius_km
+        if _on_plane(g):
+            km = g.great_circle_km(coarse, seat_xyz[np.maximum(owner, 0)])
+        else:
+            dots = np.einsum("ijc,pc->ijp", coarse, seat_xyz)
+            to_owner = np.take_along_axis(
+                dots, np.maximum(owner, 0)[..., None].astype(np.intp), axis=2)[..., 0]
+            km = np.arccos(np.clip(to_owner, -1.0, 1.0)) * g.radius_km
         # Measured on the ground a realm will actually hold: land only, far
         # enough out to be a rate rather than the rounding of one cell, and no
         # further than the reach being calibrated. The unbounded flood hands
@@ -1764,12 +1789,12 @@ class Settlements:
     def _build_generated_sea_lanes(self):
         """The least-cost lanes between the world's harbours."""
         cfg, g = self.cfg, self.g
-        from .transport_routing import NativeRouter
+        from .transport_routing import router_for
         lake = np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         ground = self.land & ~lake
         water = ~self.land & ~lake
-        marine = NativeRouter(water, g.radius_km)
-        shore = NativeRouter(ground, g.radius_km)
+        marine = router_for(g, water)
+        shore = router_for(g, ground)
         # Shallow water is preferred, but land and lakes are hard barriers.
         cost = 1.0 + 2.2 * np.clip(-self.elev / 4000.0, 0, 1)
         if self.lane_memo_path and water.any():
@@ -1834,7 +1859,7 @@ class Settlements:
                     continue
                 pa = xyz[ports[a][1]["row"], ports[a][1]["col"]]
                 pb = xyz[ports[b][1]["row"], ports[b][1]["col"]]
-                distance = float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km)
+                distance = _arc_km(g, pa, pb)
                 if distance > cfg.sea_lane_max_km:
                     continue
                 change = self._route_change("sea_lane", ports[a][2], ports[b][2])
@@ -1934,7 +1959,9 @@ class Settlements:
             elif authored:
                 path = marine.solve(edited_cost, start, goal)
             else:
-                line = float(np.arccos(np.clip(g.xyz[start] @ g.xyz[goal], -1.0, 1.0)) * g.radius_km)
+                line = (float(g.great_circle_km(g.xyz[start], g.xyz[goal])) if _on_plane(g)
+                        else float(np.arccos(np.clip(g.xyz[start] @ g.xyz[goal], -1.0, 1.0))
+                                   * g.radius_km))
                 path = marine.solve(edited_cost, start, goal,
                                     max_cost=SEA_LANE_DETOUR * line * dearest)
                 if path is not None and path_km(path, marine) > SEA_LANE_DETOUR * line:
@@ -1984,7 +2011,10 @@ class Settlements:
         if not (ports & ~ended).any():
             return
         points = np.array([g.xyz[int(c["row"]), int(c["col"])] for _q, c, _r in harbours])
-        km = np.arccos(np.clip(points @ points.T, -1.0, 1.0)) * g.radius_km
+        if _on_plane(g):
+            km = g.great_circle_km(points[:, None, :], points[None, :, :])
+        else:
+            km = np.arccos(np.clip(points @ points.T, -1.0, 1.0)) * g.radius_km
         allowed = km <= cfg.sea_lane_max_km
         np.fill_diagonal(allowed, False)
         shared = np.zeros_like(allowed)
@@ -2103,7 +2133,7 @@ class Settlements:
                         if self._out_of_contact(ca, cb):
                             continue
                         pb = xyz[cb["row"], cb["col"]]
-                        distance = float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km)
+                        distance = _arc_km(g, pa, pb)
                         if distance > cfg.sea_lane_max_km:
                             continue
                         change = self._route_change("sea_lane", ra, rb)
@@ -2210,8 +2240,12 @@ class Settlements:
             k, climb, flanks = best
             y, x = int(ys[k]), int(xs[k])
             p = self.g.xyz[y, x]
-            if any(np.arccos(np.clip(float(np.dot(p, q)), -1, 1)) * self.g.radius_km
-                   < cfg.pass_min_separation_km for q in taken):
+            if _on_plane(self.g):
+                if any(float(self.g.great_circle_km(p, q)) < cfg.pass_min_separation_km
+                       for q in taken):
+                    continue
+            elif any(np.arccos(np.clip(float(np.dot(p, q)), -1, 1)) * self.g.radius_km
+                     < cfg.pass_min_separation_km for q in taken):
                 continue
             taken.append(p)
             realm = int(self.realm[y, x]) if getattr(self, "realm", None) is not None else -1
@@ -2246,9 +2280,9 @@ class Settlements:
         checked once for every pass.
         """
         from .held_passes import strictest
-        from .transport_routing import NativeRouter
+        from .transport_routing import router_for
         ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
-        router = NativeRouter(ground, self.g.radius_km)
+        router = router_for(self.g, ground)
         cost = router.prepare(self._cost_field())
         height, width = self.land.shape
         roads = [np.column_stack([np.clip(road[:, 0], 0, height - 1),
@@ -2352,8 +2386,13 @@ class Settlements:
         from .transport_routing import path_cost, path_km
         xyz = self.g.xyz
         reach_km = max(PASS_FLANK_REACH_KM, 2.0 * float(self.g.dlat_km))
-        away_km = np.arccos(np.clip(xyz[cells[:, 0], cells[:, 1]] @ xyz[cells[k, 0], cells[k, 1]],
-                                    -1.0, 1.0)) * float(self.g.radius_km)
+        if _on_plane(self.g):
+            away_km = self.g.great_circle_km(xyz[cells[:, 0], cells[:, 1]],
+                                             xyz[cells[k, 0], cells[k, 1]])
+        else:
+            away_km = np.arccos(np.clip(
+                xyz[cells[:, 0], cells[:, 1]] @ xyz[cells[k, 0], cells[k, 1]],
+                -1.0, 1.0)) * float(self.g.radius_km)
 
         def approach(steps):
             return next((i for i in steps
