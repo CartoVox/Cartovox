@@ -443,12 +443,16 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                or row.get("year") is not None or row.get("pov")]
     if not located and "[[" not in markdown:
         return issues
-    readings = readings or {}
+    readings = {} if readings is None else readings
     try:
         index = readings.get("index") or gz.build_gazetteer_index(world_dir)
     except Exception:  # noqa: BLE001 - a fixture world may have no index
         index = {"entries": []}
-    by_id = {row["id"]: row for row in index["entries"]}
+    held_index = readings.get("scene_index")
+    if held_index is None or held_index[0] is not index:
+        held_index = (index, {row["id"]: row for row in index["entries"]})
+        readings["scene_index"] = held_index
+    by_id = held_index[1]
     world = readings.get("world") or gz._World(world_dir)
     calendar = world.calendar or {}
     year_days = gz._num((calendar.get("year") or {}).get("days")) or 365.0
@@ -460,7 +464,11 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     # The calendar's own test, so a world these checks call moonless is one
     # whose calendar keeps no months.
     moonless = is_moonless(world.config.get("moon_mass_lunar"))
-    illumination = illumination_for_world(world)
+    held_light = readings.get("scene_illumination")
+    if held_light is None or held_light[0] is not world:
+        held_light = (world, illumination_for_world(world))
+        readings["scene_illumination"] = held_light
+    illumination = held_light[1]
     fixed_light = illumination.get("illumination_mode") == "fixed"
     try:
         people = readings["people"] if "people" in readings else _characters_by_name(world_dir)
@@ -491,7 +499,18 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         if previous is None:
             previous = predecessors([("", scenes)]).get("", {})
         reader = readings.get("route_reader") or RouteReader(world_dir, world)
-        journeys = evaluate(scenes, previous, index['entries'], reader, year_days=year_days, day_hours=day_hours)
+        # Chronology and travel ask about the same chapter's scene cards.
+        # Keep only a successful evaluation, scoped to these exact inputs;
+        # a failed family must not turn the other family's failure into a hit.
+        inputs = (scenes, previous, index['entries'], reader)
+        held = readings.get("scene_journeys")
+        if (held is None or any(a is not b for a, b in zip(held[0], inputs))
+                or held[1] != (year_days, day_hours)):
+            journeys = evaluate(scenes, previous, index['entries'], reader,
+                                year_days=year_days, day_hours=day_hours)
+            readings["scene_journeys"] = (inputs, (year_days, day_hours), journeys)
+        else:
+            journeys = held[2]
         issues.extend(journeys["chronology"] if family != "travel" else [])
         issues.extend(journeys["travel"] if family != "chronology" else [])
     for scene in scenes:

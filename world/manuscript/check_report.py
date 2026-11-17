@@ -279,6 +279,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         readings['segments'] = {segment['id']: segment['text'] for segment in segments}
         readings['journey_previous'] = previous_scenes.get(row['file'], {})
         readings['route_reader'] = route_reader
+        missing_places = sum(bool(scene.get('location_id')) and scene['location_id'] not in
+                             known_ids for scene in scenes)
         for family, eligible, blocked in (
             ("chronology", dated, world_error or calendar_error),
             ("travel", located, index_error or world_error or calendar_error),
@@ -290,8 +292,6 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             issues += coverage.run(family, 1 if text_error else eligible,
                 lambda family=family: links.scene_checks(world_dir, text, scenes, family=family, readings=readings),
                 blocked=text_error or blocked, default=[])
-            missing_places = sum(bool(scene.get('location_id')) and scene['location_id'] not in
-                                 known_ids for scene in scenes)
             if missing_places and family in ('climate', 'sky') and coverage.rows[-1]['status'] == 'checked':
                 coverage.rows[-1].update(status='unavailable', checked=max(0, eligible-missing_places),
                     reason='A scene’s linked place no longer exists in the world. Choose its replacement.')

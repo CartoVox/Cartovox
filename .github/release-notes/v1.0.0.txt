@@ -206,6 +206,8 @@ since Delta V16.
 - Repeated lore saves reuse the last content reading of unchanged generated
   vault pages. A changed or replaced file is read again before it is updated.
 
+- Checks share the place lookup and scene-journey readings between check
+  families, and reuse name-spelling searches within a report.
 - Checks read the world's calendar and cultural homelands once for a book's
   festival checks, instead of again for every different scene date.
 - Local ground rebuilds reuse the final settled lakes when the outlet pass

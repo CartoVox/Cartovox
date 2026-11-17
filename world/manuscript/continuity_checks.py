@@ -216,6 +216,7 @@ class WorldNames:
             self.known.update(_bare(m.group(0)).casefold() for m in _WORD.finditer(str(name or "")))
         self.display: dict[str, str] = {}
         self._index: dict[str, set[str]] = {}
+        self._nearest: dict[str, str | None] = {}
         for name in names:
             name = str(name or "").strip()
             if not name:
@@ -238,6 +239,8 @@ class WorldNames:
         folded = word.casefold()
         if folded in self.known:
             return None
+        if folded in self._nearest:
+            return self._nearest[folded]
         found: set[str] = set()
         for key in _deletes(folded, 2):
             for name in self._index.get(key, ()):
@@ -246,7 +249,12 @@ class WorldNames:
                     limit = 1  # two slips and a wrong first letter is a different word
                 if edit_distance(folded, name, limit) <= limit:
                     found.add(name)
-        return self.display[found.pop()] if len(found) == 1 else None
+        nearest = self.display[found.pop()] if len(found) == 1 else None
+        # The index belongs to this report's exact names and vocabulary.
+        # Repeated words across spelling/variant checks need no new search.
+        if len(self._nearest) < 4096:
+            self._nearest[folded] = nearest
+        return nearest
 
 
 def book_word_counts(texts: Iterable[str]) -> Counter:
