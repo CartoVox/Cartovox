@@ -3,8 +3,8 @@
 Every land cell already belongs to one outlet-defined basin,
 ``drainage_basin_id``: ``Hydrology._label_drainage_basins`` follows the
 channel forest's receivers from the cell to the sea, a lake with no outlet or
-a closed hollow, passing through open lakes to their outlet, and numbers the
-basins by area (1 is the largest). A divide is an edge between two land
+a closed hollow, passing through open lakes to their outlet. Its identity
+is that terminal's native cell plus one; area rank is separate. A divide is an edge between two land
 cells of different basins. Nothing here is saved: a divide is read off the
 saved basin field whenever it is wanted, so it can never disagree with it.
 

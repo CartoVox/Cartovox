@@ -206,7 +206,7 @@ def test_side_pit_fills_and_spills_in_wet_climates_and_holds_its_own_water_in_dr
     wet_cfg, grid, z, land, rain, temp = bowl_with_side_pit(2400., 8.)
     wet = Hydrology(grid, wet_cfg, z, land, rain, temp).run()
     side = int(wet.lake_id[10, 13])
-    assert side >= 0 and wet.lake_nodes[side].hydrologically_open
+    assert side >= 0 and next(node for node in wet.lake_nodes if node.id == side).hydrologically_open
     dry_cfg, grid, z, land, rain, temp = bowl_with_side_pit(60., 35., evaporation_scale=3.)
     dry = Hydrology(grid, dry_cfg, z, land, rain, temp,
                     climate=winter_wet(dry_cfg, land, 60., 35.)).run()
@@ -288,7 +288,8 @@ def test_a_lake_spilling_into_a_neighbour_at_its_own_level_leaves_over_its_crest
     model = Hydrology(Grid(20, 12, 20.), cfg, z, land, np.full(land.shape, 1000.),
                       np.full(land.shape, 20.)).run()
     lake = model.lake_id[8, 11]
-    assert model.lake_id[5, 10] == lake and model.lake_nodes[lake].level_m == 300.
+    assert model.lake_id[5, 10] == lake
+    assert next(node for node in model.lake_nodes if node.id == lake).level_m == 300.
     (transfer,) = [t for t in model.lake_routing['transfers'] if t['source_lake'] == lake]
     assert transfer['to_ocean']
     down = model.channel_downstream

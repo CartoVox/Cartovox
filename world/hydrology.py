@@ -1254,37 +1254,45 @@ class Hydrology:
         areas = np.bincount(inverse, weights=cell_area[land])
         maximum_drainage = np.zeros(len(unique), dtype=float)
         np.maximum.at(maximum_drainage, inverse, drainage[land])
-        # A basin's number is its rank by area, 1 the largest: the summaries
-        # are read by it (summaries[basin - 1]), so an edit that moves one
-        # basin past others renumbers those it passes. Continent and region
-        # tiles read the numbers by their order (region_generation.LABEL_FIELDS),
-        # which that keeps.
+        # Public identities follow terminal cells, never area ranks. Ocean
+        # outlets, closed-lake pits and dry sinks occupy disjoint cells; the
+        # +1 leaves zero for sea/unassigned. The tagged keys above only keep
+        # the traversal's terminal kinds apart. Compact ``inverse`` indices
+        # still serve reductions, and summaries remain ordered by area.
+        lake_anchors = {identity: int(node.pit) for identity, node in nodes.items()}
+        # A defensive stand-in with no lake record still has a deterministic
+        # anchor: its first wet cell, rather than an arbitrary list position.
+        wet_cells = np.flatnonzero(water & (lake_id >= 0))
+        if wet_cells.size:
+            identities, first = np.unique(lake_id[wet_cells], return_index=True)
+            for identity, cell in zip(identities.tolist(), wet_cells[first].tolist()):
+                lake_anchors.setdefault(identity, cell)
+        terminal_cells = np.array([
+            key if key < n else lake_anchors[int(key - n)] if key < 2 * n
+            else key - 2 * n for key in unique], dtype=np.int64)
+        identifiers = terminal_cells + 1
+        if np.unique(identifiers).size != identifiers.size:
+            raise ValueError("Drainage basins must have distinct terminal cells")
         order = np.argsort(-areas, kind="stable")
-        key_to_id = {int(unique[index]): rank + 1
-                     for rank, index in enumerate(order)}
         basin = np.zeros(n, dtype=np.int32)
-        basin[land] = np.array(
-            [key_to_id[int(key)] for key in land_keys], dtype=np.int32)
+        basin[land] = identifiers[inverse]
         self.drainage_basin_id = basin.reshape(self.land.shape)
 
         summaries = []
-        for rank, source_index in enumerate(order, 1):
+        for source_index in order:
             key = int(unique[source_index])
             closed = key >= closed_offset
             lake_node = None
             if closed and key < closed_offset + n:
                 lake_node = nodes.get(key - closed_offset)
-            terminal_cell = (
-                int(lake_node.pit) if lake_node is not None else
-                key if not closed else max(key - closed_offset - n, -1))
             summaries.append({
-                "id": int(rank),
+                "id": int(identifiers[source_index]),
                 "area_km2": float(areas[source_index]),
                 "maximum_drainage_km2": float(maximum_drainage[source_index]),
                 "terminal_kind": (
                     "closed_lake" if lake_node is not None else
                     "closed_sink" if closed else "ocean"),
-                "terminal_cell": int(terminal_cell),
+                "terminal_cell": int(terminal_cells[source_index]),
                 "lake_id": int(lake_node.id) if lake_node is not None else -1,
             })
         self.drainage_basins = summaries

@@ -1443,6 +1443,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
     if basin_ids is not None:
         basin_ids = np.asarray(basin_ids)
         missing = land & (basin_ids <= 0)
+        basin_count = int(np.unique(basin_ids[land & (basin_ids > 0)]).size)
         report.add(
             "hydrology.basin_coverage", "Hydrology",
             "error" if missing.any() else "pass",
@@ -1450,10 +1451,10 @@ def _hydrology_checks(report: _Report, grid: Grid,
             (Text("{count} land cells lack a watershed identifier.", count=Figure(int(missing.sum()), ","))
              if missing.any() else
              Text("All land cells are assigned across {count} watershed IDs.",
-                  count=Figure(int(np.max(basin_ids)), ","))),
+                  count=Figure(basin_count, ","))),
             evidence={
                 "unassigned_land_cells": int(missing.sum()),
-                "basin_count": int(np.max(basin_ids)),
+                "basin_count": basin_count,
             },
             location=_first_location(grid, missing, "drainage") if missing.any() else None,
             place=lambda: mask_place(missing, "cells"),

@@ -189,8 +189,25 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
         rows = stats.get(key)
         if not isinstance(rows, list) or not rows:
             continue
-        matched = _match(old_sites.get(bucket) or {}, points.get(bucket) or {},
-                         REACH_KM[bucket], radius_km)
+        old_points, new_points = old_sites.get(bucket) or {}, points.get(bucket) or {}
+        matched = {}
+        if bucket == "lakes" and not grid_changed(before, grid):
+            # A lake's centre can move towards another lake as its shoreline
+            # changes. Match native anchors first, so that neighbour cannot
+            # take its name merely by winning the nearest-point pairing.
+            names = (before or {}).get("names") or {}
+            if names.get("lake_id_scheme") == "native-cell-anchors-1":
+                old_ids = {site["lake_id"]: f"K{index}"
+                           for index, site in enumerate(names.get("lake_sites") or [], 1)
+                           if isinstance(site, Mapping) and type(site.get("lake_id")) is int
+                           and site["lake_id"] >= 0 and f"K{index}" in old_points}
+                matched = {f"K{index}": old_ids[row["lake_id"]]
+                           for index, row in enumerate(rows, 1)
+                           if isinstance(row, Mapping) and row.get("lake_id") in old_ids}
+        used = set(matched.values())
+        matched.update(_match({key: value for key, value in old_points.items() if key not in used},
+                              {key: value for key, value in new_points.items() if key not in matched},
+                              REACH_KM[bucket], radius_km))
         # A traced river that runs into a lake and is now the upper course of
         # the river leaving it (world/river_courses) has no name of its own:
         # the river it joined is named under the lowest stretch's number. The

@@ -604,7 +604,7 @@ def _save(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> No
 # climate and water a little (its climate is solved over the whole planet):
 # rain by under a millimetre in thousands, heights by a millimetre, the
 # world's statistics (its law of stream order, its landform thresholds) by
-# a fifth of a percent, and it numbers its basins and aquifers again
+# a fifth of a percent, and it numbers its aquifers again
 # (docs/scientific-evidence/region-local-2026-10-30). A tile is kept while
 # what it reads moves less than the tolerances below; its frame, rules,
 # seed, yardsticks and strokes, which cells the step above stores and the
@@ -628,10 +628,12 @@ STATISTICS_TOLERANCE = 0.01
 #: on ground that moved a fraction of a millimetre. A small read (the
 #: world's cells round a tile) holds its classes exactly.
 CLASS_SHARE = 1e-4
-#: The numbers the world gives its basins and aquifers: a tile reads only
-#: which cells share one and their order, so the world numbering them
-#: again keeps it.
-LABEL_FIELDS = frozenset({"drainage_basin_id", "aquifer_id"})
+#: Aquifer grouping numbers can be normalized within a read. Water feature
+#: IDs cannot: a tile stores and publishes its parent's actual identity.
+#: Stable basin/lake anchors must be compared exactly, even when a new
+#: feature occupies the same footprint as the one that disappeared.
+LABEL_FIELDS = frozenset({"aquifer_id"})
+IDENTITY_FIELDS = frozenset({"lake_id", "depression_id", "drainage_basin_id"})
 #: Each tile's reads as it was last built, per pass, under its step's folder.
 INPUTS_DIR = "inputs"
 
@@ -938,7 +940,8 @@ def reads_hold(path: str, reads: Mapping[str, Any], same_key: bool = True) -> bo
     if moved is None:
         return False
     for name, cells in moved.items():
-        if np.asarray(reads["arrays"][name]).dtype.kind not in "fc" \
+        if name.rsplit("/", 1)[-1] not in IDENTITY_FIELDS \
+                and np.asarray(reads["arrays"][name]).dtype.kind not in "fc" \
                 and np.count_nonzero(cells) <= CLASS_SHARE * cells.size:
             continue
         if cells.any():

@@ -16,7 +16,7 @@ import numpy as np
 from .manifest import atomic_write_json
 
 
-HYDROLOGY_GRAPH_SCHEMA_VERSION = 2
+HYDROLOGY_GRAPH_SCHEMA_VERSION = 3
 
 
 
@@ -254,6 +254,14 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         "river_diagnostics": dict(getattr(
             hydrology, "river_diagnostics", {})),
         "drainage_basins": list(getattr(hydrology, "drainage_basins", [])),
+        "feature_ids": {
+            "scheme": "native-cell-anchors-1",
+            "lake_id": "lowest native cell; -1 means none",
+            "depression_id": "lowest native cell; -1 means none",
+            "drainage_basin_id": "terminal native cell plus one; 0 means none",
+            "cell_order": "row * width + column; lowest breaks height ties by cell",
+            "scope": "this native grid; area rank and internal hierarchy indices are separate",
+        },
         "depressions": depressions,
         "lakes": lakes,
         "river_nodes": list(getattr(hydrology, "river_nodes", [])),

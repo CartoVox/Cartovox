@@ -274,12 +274,13 @@ def basin_measures(hydro: Any) -> Dict[str, np.ndarray]:
     temp = np.asarray(hydro.temp, dtype=float).reshape(-1)
     area = np.broadcast_to(np.asarray(hydro.g.cell_area_km2, dtype=float),
                            hydro.land.shape).reshape(-1)
-    count = int(basin.max()) + 1 if basin.size else 1
+    identities, grouped = np.unique(basin, return_inverse=True)
+    count = len(identities)
     top = np.zeros(count)
-    np.maximum.at(top, basin, elev)
-    weight = np.bincount(basin, weights=area, minlength=count)
-    mean_t = np.bincount(basin, weights=area * temp, minlength=count) / np.maximum(weight, 1e-9)
-    measures = {"relief_m": top, "temperature_c": mean_t}
+    np.maximum.at(top, grouped, elev)
+    weight = np.bincount(grouped, weights=area, minlength=count)
+    mean_t = np.bincount(grouped, weights=area * temp, minlength=count) / np.maximum(weight, 1e-9)
+    measures = {"ids": identities, "relief_m": top, "temperature_c": mean_t}
     hydro._delta_basin_measures = measures
     return measures
 
@@ -288,8 +289,9 @@ def river_load(hydro: Any, river: Mapping[str, Any], last_land: int) -> Dict[str
     """What a river brings to its mouth: BQART load and the fan it builds."""
     measures = basin_measures(hydro)
     basin = int(np.asarray(hydro.drainage_basin_id).reshape(-1)[int(last_land)])
-    relief_m = float(measures["relief_m"][basin]) if basin > 0 else 0.0
-    temperature = float(measures["temperature_c"][basin]) if basin > 0 else 0.0
+    index = int(np.searchsorted(measures["ids"], basin))
+    relief_m = float(measures["relief_m"][index]) if basin > 0 else 0.0
+    temperature = float(measures["temperature_c"][index]) if basin > 0 else 0.0
     discharge = float(river.get("discharge_m3yr", 0.0)) / 1e9
     load = sediment_load_mt_yr(discharge, float(river["drainage_km2"]), relief_m / 1000.0,
                                temperature, float(getattr(hydro.cfg, "sediment_supply_scale", 1.0)))

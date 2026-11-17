@@ -1343,7 +1343,8 @@ def _standing_bodies(grid: CityGrid, wet: np.ndarray, mask: np.ndarray, kind: st
             inner = rasterise([metres], grid.side, grid.origin, grid.cell)
             ids = lake_ids[inner & (lake_ids >= 0)]
             if ids.size:
-                body['lake_id'] = int(np.bincount(ids).argmax())
+                identities, counts = np.unique(ids, return_counts=True)
+                body['lake_id'] = int(identities[counts.argmax()])
         out.append(body)
     if shore and shore.get('name') and shore.get('kind') == ('coast' if kind == 'sea' else 'lake') and out:
         # The recipe's named water is the body nearest the centre.

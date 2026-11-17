@@ -264,7 +264,9 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
     depth = np.where(L, np.maximum(filled - z, 0.0), 0.0)
     candidate = L & (depth > float(cfg.hydro_depression_epsilon_m))
     labels, components = label_components(grid, candidate, min_area_km2=0.0)
-    depression_id = np.where(candidate, labels, -1).astype(np.int32)
+    # Component labels are temporary grouping indices. Published identities
+    # belong to the ground, so a distant new hollow cannot renumber this one.
+    depression_id = np.full(z.shape, -1, dtype=np.int32)
     basins: list[DepressionBasin] = []
     routing = filled.copy()
     parent_flat = parent.reshape(-1)
@@ -274,11 +276,14 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         ys, xs = cells[:, 0], cells[:, 1]
         flat = ys * grid.w + xs
         local_depth = depth[ys, xs]
-        pit_local = int(np.argmin(z[ys, xs]))
-        pit = int(flat[pit_local])
+        # Keep the repair solver's established tie order; the public anchor
+        # uses the smallest cell among equally low cells independently of it.
+        pit = int(flat[np.argmin(z[ys, xs])])
+        anchor = int(flat[z[ys, xs] == z[ys, xs].min()].min())
         spill_cell, outlet_cell, spill_elevation = _spill_edge(
-            grid, cells, None, z, filled, labels=depression_id, label=int(component["id"]),
+            grid, cells, None, z, filled, labels=labels, label=int(component["id"]),
             neighbours=neighbours, parent=parent, flat_distance=flat_distance)
+        depression_id[ys, xs] = anchor
 
         # The Priority-Flood parent chain is also the least-fill escape path.
         # Its length determines whether a shallow obstruction is best treated as
@@ -309,7 +314,7 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
             routing[ys, xs] = filled[ys, xs]
 
         basins.append(DepressionBasin(
-            id=int(component["id"]),
+            id=anchor,
             cells=cells,
             area_km2=float(component["area_km2"]),
             pit=pit,

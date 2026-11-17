@@ -80,10 +80,19 @@ def test_an_edit_beyond_the_footprint_keeps_the_tile_and_one_inside_builds_it(tm
     away = elevation.copy()
     away[~footprint] += 900.0
     assert rg.reads_hold(reference, rg.task_reads(_with(task, "elevation", away)))
-    # The world numbering its basins again beyond it, too.
+    # A watershed outside the read may change its terminal anchor, too.
     basins = np.asarray(task["crop"]["fields"]["drainage_basin_id"])
     renumbered = np.where(footprint, basins, basins + 1000).astype(basins.dtype)
     assert rg.reads_hold(reference, rg.task_reads(_with(task, "drainage_basin_id", renumbered)))
+    # Even one different terminal inside the read must invalidate stored
+    # identity, however small its share of this large crop.
+    changed_anchor = basins.copy()
+    changed_anchor[tuple(np.argwhere(footprint)[0])] += 2000
+    water_task = {**task, "mode": "water"}
+    water_reference = str(tmp_path / "water.npz")
+    rg.write_reads(water_reference, rg.task_reads(water_task))
+    assert not rg.reads_hold(water_reference, rg.task_reads(
+        _with(water_task, "drainage_basin_id", changed_anchor)))
     inside = elevation.copy()
     r, c = np.argwhere(footprint)[len(np.argwhere(footprint)) // 2]
     inside[r, c] += 900.0

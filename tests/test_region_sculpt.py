@@ -367,8 +367,8 @@ def _level_bytes(world, rid):
 def _drift_like_a_rebuild(world, far_cell=None):
     """What a whole-world rebuild after an edit far away does to the cells
     under a region: every measure moves by a few parts in a hundred
-    thousand, heights by under a millimetre, and the basins are numbered
-    again in the same order (docs/scientific-evidence/region-local-2026-10-30)."""
+    thousand and heights by under a millimetre. Unchanged watershed
+    terminals now keep their cell-anchored identities."""
     rng = np.random.default_rng(11)
     with np.load(world / "world_data.npz") as data:
         arrays = {name: np.asarray(data[name]) for name in data.files}
@@ -380,9 +380,6 @@ def _drift_like_a_rebuild(world, far_cell=None):
         else:
             moved = value * (1.0 + rng.uniform(-3e-5, 3e-5, value.shape))
         arrays[name] = moved.astype(value.dtype)
-    if "drainage_basin_id" in arrays:
-        arrays["drainage_basin_id"] = np.where(arrays["drainage_basin_id"] > 0,
-                                               arrays["drainage_basin_id"] * 3 + 11, 0)
     if far_cell is not None:
         arrays["elevation"].flat[far_cell] += 400.0
     np.savez_compressed(world / "world_data.npz", **arrays)
@@ -406,7 +403,7 @@ def test_a_far_edit_rebuilds_no_tile_and_leaves_the_region_its_bytes(
     rg.generate(str(world), rid, "standard", workers=1, room=_room())
     held = _level_bytes(world, rid)
     # The world rebuilt after an edit on the far side of the planet: every
-    # cell moved a little, its basins numbered again, the far cell raised.
+    # cell moved a little, its basin anchors stayed, the far cell raised.
     far = {"id": "edit_far", "mode": "delta", "lat": -40.0, "lon": 0.0, "radius_km": 300.0,
            "delta_m": 400.0}
     _drift_like_a_rebuild(world, far_cell=60 * 144 + 72)

@@ -72,7 +72,10 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 #: courses wander and join rather than run straight down the grid.
 #: continent-water-6: a low coast's gentle slopes gather their water to a few
 #: mouths (:func:`low_coast`), not one for every shore cell.
-WATER_ALGORITHM = "continent-water-6"
+#: continent-water-7: parent lake and watershed IDs are native-cell anchors;
+#: discard water carrying the former rank IDs once, then retain unchanged
+#: distant water across edits without relabelling it.
+WATER_ALGORITHM = "continent-water-7"
 
 #: The world's fields the water reads, cell by cell.
 FIELDS = ("elevation", "land", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",

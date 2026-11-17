@@ -244,11 +244,7 @@ def trace_courses(hydro: Any) -> List[Dict[str, Any]]:
     # lake and draining back into it).
     surface = np.full(n, -1, dtype=np.int64)
     if open_lakes:
-        is_open = np.zeros(max(max(open_lakes), int(lake_id.max(initial=-1))) + 1, dtype=bool)
-        is_open[sorted(open_lakes)] = True
-        painted = water & (lake_id >= 0)
-        on_open = painted.copy()
-        on_open[painted] = is_open[lake_id[painted]]
+        on_open = water & np.isin(lake_id, sorted(open_lakes))
         surface[on_open] = lake_id[on_open]
     while True:
         upstream = np.flatnonzero(valid & (surface >= 0))

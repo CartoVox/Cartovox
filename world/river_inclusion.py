@@ -425,8 +425,8 @@ def report(grid, hydrology, operation: Mapping[str, Any],
         basin_id = _field(hydrology, "drainage_basin_id", np.int64)
         basin = int(basin_id[mouth])
         summaries = getattr(hydrology, "drainage_basins", [])
-        kind = (summaries[basin - 1]["terminal_kind"]
-                if 0 < basin <= len(summaries) else "")
+        kind = next((summary["terminal_kind"] for summary in summaries
+                     if int(summary["id"]) == basin), "")
         from .catchments import path_basins
         row["mouth"] = {
             **_place(grid, mouth),

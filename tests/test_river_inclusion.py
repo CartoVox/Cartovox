@@ -84,7 +84,8 @@ def test_a_line_across_the_slope_becomes_one_continuous_river_carrying_its_water
     assert not base.is_river.reshape(-1)[cells].all()
     assert hyd.is_river.reshape(-1)[cells].all()
     assert row["status"] == "applied" and row["routed_cells"] == row["affected_cells"] == cells.size
-    assert row["basins"] == [1] and row["mouth"]["ends_in"] == "the sea"
+    # Its watershed follows the receiving sea cell at (14, 0), not area rank.
+    assert row["basins"] == [15 * W + 1] and row["mouth"]["ends_in"] == "the sea"
     # Water is routed, not painted: each cell hands all of it to the next.
     down = hyd.channel_downstream
     assert all(int(down[a]) == int(b) for a, b in zip(cells, cells[1:]))
@@ -119,7 +120,7 @@ def test_a_lake_on_the_line_passes_its_outflow_on_along_it():
     # Water only grows along the line, except across the lake, which loses
     # what it evaporates and seeps away on the way to its outlet.
     out_of_lake = cells.index(11 * W + 7)
-    lake = hyd.lake_nodes[int(hyd.lake_id[11, 7])]
+    lake = next(node for node in hyd.lake_nodes if node.id == int(hyd.lake_id[11, 7]))
     losses = (lake.evaporation_m3yr + lake.seepage_m3yr) / hyd.lake_routing["seconds_per_year"]
     assert (np.delete(steps, out_of_lake) > 0.).all()
     assert steps[out_of_lake] >= -losses * (1. + 1e-9)

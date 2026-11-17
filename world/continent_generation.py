@@ -709,8 +709,8 @@ def _plain(value):
 
 def water_only_fields() -> frozenset:
     """The world's fields only a tile's water reads (and the water's aids):
-    its ground, geology and climate never do, so a change to them (the
-    world's basins numbered again after a local rebuild) leaves a tile's
+    its ground, geology and climate never do, so a change to them (a
+    watershed reaching another terminal after an edit) leaves a tile's
     ground as it was."""
     from .continent_climate import AID_FIELDS as CLIMATE_AIDS
     from .continent_climate import FIELDS as CLIMATE_FIELDS

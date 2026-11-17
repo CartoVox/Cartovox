@@ -83,6 +83,11 @@ since Delta V16.
 
 ## Maps and exports
 
+- Lakes and watersheds keep their identity when another appears elsewhere.
+  Unchanged continent and region tiles keep their water, and lake names
+  follow the same lake even when their size ranking changes. Changing Keep
+  terrain runs a whole rebuild so saved lake-basin heights stay protected.
+
 - Measure on a disc map now has Profile and Viewshed: the ground under the
   line and what a tower sees are read on the disc's own map, flat, with no
   globe's curve hiding the far ground. A disc place's climate chart and

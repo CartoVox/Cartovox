@@ -86,6 +86,21 @@ def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNames
         ctx.grid, ctx.out_dir, list(stored.get("elevation_nudges", []))
         + [op for op in terrain_operations(stored.get("region_briefs", []))
            if op.get("mode") == "protect"])
+    # The local replay starts before old erosion/repair/outlet cuts. A new
+    # Keep captures the finished ground, which cannot be reconstructed by
+    # subtracting those old cuts under a newly protected mask. Rebuild that
+    # protection transition in full; subsequent edits can use it locally.
+    operations = [*stored.get("elevation_nudges", []),
+                  *ctx.overrides_data.get("elevation_nudges", [])]
+    if any(op.get("mode") == "protect" and op.get("protection_scope") == "terrain"
+           for op in operations):
+        current = ctx.terrain_protection
+        same = ((current is None and protection is None) or
+                (current is not None and protection is not None
+                 and np.array_equal(current.mask, protection.mask)
+                 and np.array_equal(current.values, protection.values)))
+        if not same:
+            raise LocalUnavailable("the kept terrain changed; its saved heights need a whole rebuild")
     probe = copy.copy(ctx)
     probe.overrides_data = stored
     probe.terrain_protection = protection

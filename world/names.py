@@ -3229,9 +3229,12 @@ class NameForge:
         # Lakes carry their sites with them the way the seas do, so the atlas
         # can label one without re-deriving where the water is.
         out["lake_sites"] = []
+        out["lake_id_scheme"] = "native-cell-anchors-1"
         for i, rec in enumerate(stats.get("lakes", []), 1):
             r, c = _rc(rec)
-            nm = self.name("lake", f"K{i}", r, c, bucket="lakes")
+            identity = rec.get("lake_id")
+            draw = ("lake-cell", int(identity)) if identity is not None and identity >= 0 else None
+            nm = self.name("lake", f"K{i}", r, c, bucket="lakes", draw=draw)
             out["lakes"][f"K{i}"] = nm
             out["lake_sites"].append({"row": r, "col": c, "name": nm,
                                       "area_km2": rec.get("area_km2", 0.0),

@@ -89,9 +89,11 @@ def basin_field(basin_id: np.ndarray, drainage: np.ndarray) -> np.ndarray:
     ids = np.asarray(basin_id, dtype=np.int64).reshape(-1)
     area = np.asarray(drainage, dtype=float).reshape(-1)
     valid = ids > 0
-    largest = np.zeros(int(ids.max(initial=0)) + 1)
-    np.maximum.at(largest, ids[valid], area[valid])
-    out = np.where(valid, largest[np.maximum(ids, 0)], np.nan)
+    identities, inverse = np.unique(ids[valid], return_inverse=True)
+    largest = np.zeros(identities.size)
+    np.maximum.at(largest, inverse, area[valid])
+    out = np.full(ids.shape, np.nan)
+    out[valid] = largest[inverse]
     return out.reshape(np.shape(basin_id))
 
 
