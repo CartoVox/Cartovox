@@ -13155,3 +13155,73 @@ body.has-beside-build #map-build-preview { display: none; }
     #app .regional-project-controls { order: 1; }
   }
 }
+
+/* A flat world (experimental) (flat-world-map.js, docs/design/flat-worlds.md):
+   the sheet is the world, so the planet's card, its toggle and the globe's
+   projections, turns and pictures give way to the flat world's own card;
+   the exports kept are its heightmaps, GeoJSON in km and project backup
+   (the map on screen downloads from the card). */
+body.flat-world-open #app #world-planet,
+body.flat-world-open #app #btn-toggle-planet,
+body.flat-world-open #app #btn-turn-world,
+body.flat-world-open #app #btn-continents,
+body.flat-world-open #app #btn-region-lens,
+body.flat-world-open #app #btn-atlas-rectangle,
+body.flat-world-open #app #btn-saved-child-maps,
+body.flat-world-open #app #map-projection-control,
+body.flat-world-open #app .map-keep-view-control,
+body.flat-world-open #app #active-map-projection,
+body.flat-world-open #app .map-layer-entry:has([data-layer="globes"]),
+body.flat-world-open #app .export-group[aria-labelledby="export-group-pictures"],
+body.flat-world-open #app .export-group[aria-labelledby="export-group-vector"],
+body.flat-world-open #app .export-group[aria-labelledby="export-group-table"],
+body.flat-world-open #app [id^="btn-dl-"]:not(#btn-dl-heightmap-16, #btn-dl-heightmap-8, #btn-dl-geojson, #btn-dl-project-backup),
+body.flat-world-open .saved-map-preview,
+body.flat-world-open .finder-map { display: none; }
+#tab-studio #flat-world-card[hidden] { display: none; }
+#tab-studio #flat-world-card {
+  position: absolute;
+  z-index: 4;
+  right: var(--space-3);
+  top: 62px;
+  width: min(300px, calc(100% - 2 * var(--space-3)));
+  max-height: calc(100% - 80px);
+  overflow: auto;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-line);
+  color: var(--dock-ink);
+  box-shadow: var(--shadow-3);
+}
+#tab-studio #flat-world-card .panel-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2);
+  padding: 0; border: 0;
+}
+#tab-studio #flat-world-card .panel-head h2 { margin: 0; font-size: var(--text-base); }
+.flat-world-badge { font-size: var(--text-xs); color: var(--dock-ink-3); }
+.flat-world-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.flat-world-facts dt { color: var(--ink-3); }
+.flat-world-facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#flat-world-card .flat-world-sculpt { display: grid; gap: var(--space-2); }
+#flat-world-card .flat-world-sculpt summary { cursor: pointer; font-weight: 600; }
+#flat-world-card .flat-world-sculpt label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+#flat-world-card .flat-sculpt-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#flat-world-card .side-note { margin: 0; }
+#flat-world-card a[aria-disabled="true"] { pointer-events: none; opacity: .5; }
+.flat-sculpt-overlay { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
+.flat-sculpt-overlay[hidden] { display: none; }
+.flat-sculpt-mark { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.flat-sculpt-mark[data-pending="true"] { stroke-dasharray: 6 4; }
+.flat-sculpt-raise { stroke: var(--danger); }
+.flat-sculpt-lower { stroke: var(--accent); }
+.flat-sculpt-land { stroke: var(--success); }
+.flat-sculpt-sea { stroke: var(--info); }
+body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }

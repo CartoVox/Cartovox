@@ -1,0 +1,173 @@
+"""A flat world as a Library world (docs/design/flat-worlds.md P2):
+grid_for, the flat world's readers, Sculpt and the route guard."""
+
+import json
+import os
+
+import numpy as np
+import pytest
+
+from world.config import PlanetConfig
+from world.grid_for import grid_for, is_flat
+from world.planar_grid import PlanarGrid, saved_planar_grid
+from world.sphere import Grid
+
+
+@pytest.fixture(scope="module")
+def flat_world(tmp_path_factory):
+    from world.flat_world import build
+    out = tmp_path_factory.mktemp("worlds") / "flat-one"
+    cfg = PlanetConfig(width=120, height=60, world_shape="flat", seed=11, out_dir=str(out),
+                       flat_width_km=6000.0, flat_height_km=3000.0)
+    build(cfg)
+    return str(out)
+
+
+def test_grid_for_is_the_globe_grid_on_a_globe():
+    for source in (None, {"world_shape": "globe"}, {"world_shape": "disc"},
+                   PlanetConfig(world_shape="globe")):
+        grid = grid_for(source, 48, 24, 6100.0)
+        reference = Grid(48, 24, 6100.0)
+        assert type(grid) is Grid
+        for name in ("w", "h", "radius_km", "dlat_km"):
+            assert getattr(grid, name) == getattr(reference, name)
+        assert np.array_equal(grid.cell_area_km2, reference.cell_area_km2)
+        assert np.array_equal(grid.xyz, reference.xyz)
+    # The globe grid's own options are passed on.
+    assert type(grid_for(None, 48, 24, 6100.0, drawing=True)) is Grid
+
+
+def test_grid_for_is_the_sheet_on_a_flat_world(tmp_path):
+    config = {"world_shape": "flat", "flat_width_km": 6000.0, "flat_height_km": 3000.0,
+              "flat_edge": "wrap", "width": 360, "height": 180}
+    (tmp_path / "world_config.json").write_text(json.dumps(config))
+    for source in (config, str(tmp_path), PlanetConfig(**{k: v for k, v in config.items()})):
+        assert is_flat(source)
+        grid = grid_for(source, 200, 100, 6100.0)
+        assert isinstance(grid, PlanarGrid)
+        assert (grid.w, grid.h) == (200, 100)
+        assert grid.cell_km == pytest.approx(30.0) and grid.edge == "wrap"
+    # The build's own sampling when no size is given.
+    built = saved_planar_grid(config)
+    assert built.w * built.h == pytest.approx(360 * 180, rel=0.02)
+
+
+def test_frame_degrees_cover_the_sheet_and_come_back():
+    grid = PlanarGrid(40, 20, 50.0)
+    assert grid.lat_deg[0] == pytest.approx(90.0 - 4.5) and grid.lat_deg[-1] == pytest.approx(-90.0 + 4.5)
+    assert grid.lon_deg[0] == pytest.approx(-180.0 + 4.5)
+    x, y = grid.frame_point(grid.lat_deg[3], grid.lon_deg[7])
+    assert (float(x), float(y)) == pytest.approx((grid.x_km[7], grid.y_km[3]))
+    lat, lon = grid.frame_degrees(grid.x_km[7], grid.y_km[3])
+    assert (float(lat), float(lon)) == pytest.approx((grid.lat_deg[3], grid.lon_deg[7]))
+    from world.flat_library import frame_cell
+    assert frame_cell(grid.lat_deg[3], grid.lon_deg[7], grid.w, grid.h) == (3, 7)
+
+
+def test_sculpt_marks_raise_lower_and_paint():
+    from world.flat_world import apply_sculpt, clean_mark
+    grid = PlanarGrid(60, 40, 10.0)
+    ground = np.full((40, 60), -500.0)
+    marks = [clean_mark({"mode": "land", "x_km": -150.0, "y_km": 0.0, "radius_km": 80.0}),
+             clean_mark({"mode": "raise", "x_km": 150.0, "y_km": 0.0, "radius_km": 80.0,
+                         "amount_m": 1000.0})]
+    out = apply_sculpt(grid, ground, marks)
+    left = grid.cell_at(-150.0, 0.0)
+    right = grid.cell_at(150.0, 0.0)
+    assert out[left] > 0.0 and out[right] == pytest.approx(500.0, abs=60.0)
+    assert out[0, 0] == -500.0
+    sea = apply_sculpt(grid, out, [clean_mark({"mode": "sea", "x_km": -150.0, "y_km": 0.0,
+                                               "radius_km": 80.0})])
+    assert sea[left] < 0.0
+    with pytest.raises(ValueError):
+        clean_mark({"mode": "dig", "x_km": 0, "y_km": 0})
+    # Sizes are held in range.
+    assert clean_mark({"mode": "raise", "x_km": 0, "y_km": 0, "radius_km": 1e9})["radius_km"] == 5000.0
+
+
+def test_the_build_presses_the_saved_marks_into_the_ground(tmp_path):
+    from world.flat_world import build
+    cfg = PlanetConfig(width=80, height=40, world_shape="flat", seed=3, out_dir=str(tmp_path / "w"))
+    plain = build(cfg)
+    before = np.load(tmp_path / "w" / "world_data.npz")["elevation"].copy()
+    (tmp_path / "w" / "overrides.json").write_text(json.dumps({"flat_sculpt": [
+        {"mode": "raise", "x_km": 0.0, "y_km": 0.0, "radius_km": 600.0, "amount_m": 3000.0}]}))
+    marked = build(cfg)
+    after = np.load(tmp_path / "w" / "world_data.npz")["elevation"]
+    assert marked["flat_world"]["sculpt_marks"] == 1 and plain["flat_world"]["sculpt_marks"] == 0
+    middle = (after.shape[0] // 2, after.shape[1] // 2)
+    assert after[middle] > before[middle] + 1000.0
+
+
+def test_the_flat_world_answers_the_world_map(flat_world):
+    from world.flat_library import cell, geojson, is_flat_world, map_catalog, places, record
+    assert is_flat_world(flat_world)
+    catalog = map_catalog("flat-one", flat_world)
+    ids = [view["id"] for view in catalog["views"]]
+    assert ids[0] == "flat_relief" and catalog["presentation"]["home_view"] == "flat_relief"
+    assert all(view["available"] and "/file/maps/" in view["url"] for view in catalog["views"])
+    assert {group["id"] for group in catalog["groups"]} >= {"terrain", "climate"}
+    card = record(flat_world)
+    assert card["sheet_km"] == [6000.0, 3000.0] and card["sculpt"]["marks"] == []
+    fields = np.load(os.path.join(flat_world, "world_data.npz"))
+    land = fields["land"]
+    row, col = np.argwhere(land)[0]
+    h, w = land.shape
+    lat = 90.0 - (row + 0.5) * 180.0 / h
+    lon = -180.0 + (col + 0.5) * 360.0 / w
+    reading = cell(flat_world, lat, lon)
+    assert reading["coordinates"]["row"] == row and reading["coordinates"]["column"] == col
+    assert reading["surface"]["kind"] == "land" and reading["ecology"]["biome"]
+    assert reading["climate"]["temperature_annual_c"] is not None
+    found = places(flat_world)
+    kinds = {entry["kind"] for entry in found["entries"]}
+    assert kinds & {"continents", "lands"} and "extremes" in kinds
+    assert all(-90 <= entry["lat"] <= 90 for entry in found["entries"])
+    document = geojson(flat_world)
+    assert document["coordinate_system"]["units"] == "km"
+    lands = [f for f in document["features"] if f["properties"]["kind"] == "landmass"]
+    assert lands
+    ring = lands[0]["geometry"]["coordinates"][0][0]
+    assert ring[0] == ring[-1] and len(ring) >= 4
+    assert all(abs(x) <= 3000.0 and abs(y) <= 1500.0 for x, y in ring)
+    json.dumps(document, allow_nan=False)
+
+
+def test_outline_rings_trace_a_square_with_a_hole():
+    from world.flat_library import _ring_area, outline_rings
+    mask = np.ones((5, 5), dtype=bool)
+    mask[2, 2] = False
+    rings = outline_rings(mask)
+    areas = sorted(_ring_area(ring) for ring in rings)
+    assert areas == [-1.0, 25.0]
+
+
+def test_the_route_guard_answers_a_flat_world_and_passes_a_globe(flat_world, tmp_path):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_exports import WORLD_EXPORT_ROUTES
+    from studio_routes.world_read import WORLD_READ_ROUTES
+    root = os.path.dirname(flat_world)
+    globe = os.path.join(root, "globe-one")
+    os.makedirs(globe, exist_ok=True)
+    # A globe passes, whatever the route.
+    assert intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/globe-one/cell", None, root,
+                     query={"lat": ["0"], "lon": ["0"]}) is None
+    answered = intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/cell", None, root,
+                         query={"lat": ["0"], "lon": ["0"]})
+    assert answered.status == 200 and answered.body["flat_world"]
+    maps = intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/maps", None, root)
+    assert maps.body["views"]
+    # The author's own files pass; a globe reader is refused plainly.
+    assert intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/presentation",
+                     None, root) is None
+    refused = intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/climate-why",
+                        None, root)
+    assert refused.status == 409 and refused.body["reason"] == "flat_world"
+    exported = intercept("world_exports", WORLD_EXPORT_ROUTES,
+                         "/api/worlds/flat-one/export/geojson", None, root)
+    assert exported.content_type == "application/geo+json"
+    assert intercept("world_exports", WORLD_EXPORT_ROUTES,
+                     "/api/worlds/flat-one/export/heightmap", None, root) is None
+    # A path the family does not own is left to the family that does.
+    assert intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/export/geojson",
+                     None, root) is None

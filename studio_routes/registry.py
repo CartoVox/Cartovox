@@ -111,8 +111,6 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/brief/placement", "create:post_brief_placement", "body"),
     ExactRoute("POST", "/api/brief/sizing", "create:post_brief_sizing", "body"),
     ExactRoute("POST", "/api/region-world/plan", "create:post_region_world_plan", "body"),
-    ExactRoute("POST", "/api/flat-world/build", "flat_worlds:post_flat_world_build", "body"),
-    ExactRoute("GET", "/api/flat-world/map", "flat_worlds:get_flat_world_map", "query"),
     ExactRoute("POST", "/api/region-brief/reading",
                "create:post_described_region_reading", "body"),
     ExactRoute("GET", "/api/brief/vocabulary", "create:get_brief_vocabulary"),
@@ -144,28 +142,56 @@ class RouteFamily:
     prefixes: tuple[str, ...]
     #: Where the path is among the dispatcher's positional arguments.
     path_at: int = 0
+    #: Its routes under ``/api/worlds/<id>/`` meet a flat world's own
+    #: readers first (studio_routes/flat_worlds.py ``intercept``).
+    flat_family: str | None = None
 
     def owns(self, path: str) -> bool:
         return path.startswith(self.prefixes)
 
     def dispatch(self, *args: Any, **kwargs: Any) -> Any:
-        if not self.owns(str(args[self.path_at])):
+        path = str(args[self.path_at])
+        if not self.owns(path):
             return None
+        if self.flat_family and path.startswith("/api/worlds/"):
+            # A flat world (experimental) is answered by its own readers or
+            # told plainly what it does not have yet; a globe passes on.
+            from studio_routes.flat_worlds import intercept
+            answer = intercept(
+                self.flat_family, _FlatRoutes(self), path,
+                str(args[0]) if self.path_at == 1 else None, kwargs.get("worlds_root"),
+                query=kwargs.get("query"), body=kwargs.get("body"))
+            if answer is not None:
+                return answer
         return _resolve(f"{self.module}:{self.dispatcher}")(*args, **kwargs)
+
+
+class _FlatRoutes:
+    """A family's route tables, read only when a flat world asks."""
+
+    def __init__(self, family: RouteFamily) -> None:
+        self.family = family
+
+    def __iter__(self):
+        for table in self.family.tables:
+            yield from _resolve(f"{self.family.module}:{table}")
 
 
 _WORLD = ("/api/worlds/",)
 FAMILIES = {
     "world_read": RouteFamily("world_read", "dispatch_world_read_route",
-                              ("WORLD_READ_ROUTES",), _WORLD),
+                              ("WORLD_READ_ROUTES",), _WORLD, flat_family="world_read"),
     "world_exports": RouteFamily("world_exports", "dispatch_world_export_route",
-                                 ("WORLD_EXPORT_ROUTES",), _WORLD),
+                                 ("WORLD_EXPORT_ROUTES",), _WORLD,
+                                 flat_family="world_exports"),
     "world_tools": RouteFamily("world_tools", "dispatch_world_tool_route",
-                               ("WORLD_TOOL_ROUTES",), _WORLD),
+                               ("WORLD_TOOL_ROUTES",), _WORLD, flat_family="world_tools"),
     "world_mutations": RouteFamily("world_mutations", "dispatch_world_mutation_route",
-                                   ("WORLD_MUTATION_ROUTES",), _WORLD, path_at=1),
+                                   ("WORLD_MUTATION_ROUTES",), _WORLD, path_at=1,
+                                   flat_family="world_mutations"),
     "world_actions": RouteFamily("world_actions", "dispatch_world_action_route",
-                                 ("WORLD_ACTION_ROUTES",), _WORLD),
+                                 ("WORLD_ACTION_ROUTES",), _WORLD,
+                                 flat_family="world_actions"),
     "library": RouteFamily("library", "dispatch_library_route", ("LIBRARY_ROUTES",), (
         "/api/worlds", "/api/animations/download", "/api/gallery", "/api/generate/status",
         "/api/library/", "/api/search", "/api/trash"), path_at=1),
@@ -178,8 +204,8 @@ FAMILIES = {
         "/api/tracing-drafts", "/api/trash/", "/api/variations", "/api/vtt-export",
         "/api/world-canvas/")),
     "jobs": RouteFamily("jobs", "dispatch_job_route", ("GLOBAL_JOB_ROUTES", "WORLD_JOB_ROUTES"), (
-        "/api/animations", "/api/example-world", "/api/generate", "/api/region-world/host",
-        "/api/worlds/")),
+        "/api/animations", "/api/example-world", "/api/flat-world/", "/api/generate",
+        "/api/region-world/host", "/api/worlds/"), flat_family="jobs"),
     "scenes": RouteFamily("scenes", "dispatch_scene_route", ("SCENE_ROUTES",),
                           ("/api/scenes",), path_at=1),
     "cities": RouteFamily("cities", "dispatch_city_route", ("CITY_ROUTES",),

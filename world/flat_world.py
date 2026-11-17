@@ -1,22 +1,32 @@
-"""A flat world's first build (docs/design/flat-worlds.md, P1; experimental).
+"""A flat world's build (docs/design/flat-worlds.md, P1-P2; experimental).
 
 With ``world_shape = "flat"`` the world is simulated on a plane, with no
 globe behind it: the planar grid (world/planar_grid.py), the sun's
 insolation field (world/flat_sun.py), plates and relief on the plane
 (world/flat_tectonics.py), and P1's climate, water and biomes
 (world/flat_climate.py). :func:`build` runs them end to end and writes the
-flat world's folder:
+world's folder, which is a Library world (P2):
 
 * ``world_config.json``: every setting, as any world's;
 * ``flat_world.npz``: the fields (elevation, land, the outline, plates,
   sunlight by month, temperature by month, winds, rain, discharge, rivers,
   lakes, biomes);
+* ``world_data.npz``: the same fields under the names the globe's saved
+  archive gives them (``elevation``, ``land``, ``temp_annual``,
+  ``precip_annual``, ``biome_id``, ``is_river``, ``lake`` ...), so a
+  reader of saved worlds finds what it reads;
 * ``flat_world.json``: what was built and its measures;
+* ``world_summary.json``: the world's summary as the Library reads one
+  (``planet``, ``landmasses``, ``names``), with ``flat_world`` beside it;
 * ``maps/*.png``: relief, biomes, sunlight, temperature, rain, winds and
-  plates (:data:`MAPS`).
+  plates (:data:`MAPS`), and the relief and biome sheets again as
+  ``01_relief.png`` and ``02_biomes.png`` for the Library's cards.
 
-It is not yet a Library world (P2): Create shows its maps
-(studio_routes/flat_worlds.py). Nothing here is read by a globe or a disc.
+The author's Sculpt marks (``overrides.json`` ``flat_sculpt``: raise,
+lower, paint land, paint sea) are pressed into the ground after the plates
+and before the climate, so a rebuild with them is a whole rebuild of the
+world. world/flat_library.py reads the folder for the World map. Nothing
+here is read by a globe or a disc.
 """
 
 from __future__ import annotations
@@ -31,8 +41,23 @@ import numpy as np
 
 from .planar_grid import planar_grid_for
 
-SCHEMA_VERSION = 1
+#: 2: the folder is a Library world (world_data.npz, world_summary.json,
+#: the Sculpt marks).
+SCHEMA_VERSION = 2
 MAPS = ("relief", "biomes", "sunlight", "temperature", "rain", "winds", "plates")
+#: The Library's card pictures, copies of two of the maps.
+CARD_SHEETS = {"relief": "01_relief.png", "biomes": "02_biomes.png"}
+#: Sculpt marks: raise or lower the ground, or paint land or sea.
+SCULPT_MODES = ("raise", "lower", "land", "sea")
+#: The most marks a world keeps, and the brush's reach and push.
+SCULPT_LIMIT = 400
+SCULPT_RADIUS_KM = (10.0, 5000.0)
+SCULPT_AMOUNT_M = (10.0, 6000.0)
+SCULPT_DEFAULT_AMOUNT_M = 800.0
+#: Painted land stands at least this high at the brush's middle, painted
+#: sea at least this deep: enough to be land or sea, not a range or a trench.
+PAINT_LAND_M = (60.0, 320.0)
+PAINT_SEA_M = (60.0, 420.0)
 #: The longest side of a drawn map, px.
 MAP_LONG_SIDE_PX = 1200
 VOID_RGB = (18, 20, 26)
@@ -76,6 +101,11 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
     tec = flat_tectonics.build(grid, cfg, rng)
+    marks = sculpt_marks(out_dir)
+    if marks:
+        tec.elevation = apply_sculpt(grid, tec.elevation, marks)
+        tec.land = (tec.elevation > 0.0) & grid.inside
+        say(f"  {len(marks)} sculpt mark{'' if len(marks) == 1 else 's'} pressed into the ground")
     t = lap("tectonics", t)
     say(f"  {len(tec.plates)} plates; land {tec.land[grid.inside].mean():.1%}, "
         f"relief {tec.elevation[grid.inside].min():.0f} m to {tec.elevation.max():.0f} m")
@@ -101,16 +131,23 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
         discharge_m3s=clim.discharge_m3s.astype(np.float32), river=clim.river,
         lake=clim.lake, downstream=clim.downstream.astype(np.int32),
         biome=clim.biome)
+    landmass_id, landmasses = label_landmasses(grid, tec.land)
+    _save_world_data(out_dir, grid, tec, sun, clim, landmass_id)
     os.makedirs(os.path.join(out_dir, "maps"), exist_ok=True)
     for name, image in draw_maps(grid, tec, sun, clim).items():
         image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
+        if name in CARD_SHEETS:
+            image.save(os.path.join(out_dir, CARD_SHEETS[name]), optimize=True)
     t = lap("maps", t)
     summary = _summary(cfg, grid, tec, sun, clim)
+    summary["sculpt_marks"] = len(marks)
     summary["timings_s"] = dict(timings, total=round(time.time() - started, 3))
     atomic_write_json(os.path.join(out_dir, "flat_world.json"), summary)
+    world_summary = library_summary(summary, grid, tec, landmasses)
+    atomic_write_json(os.path.join(out_dir, "world_summary.json"), world_summary)
     progress(1.0, "done")
     say(f"  done in {summary['timings_s']['total']:.1f} s")
-    return summary
+    return world_summary
 
 
 def _summary(cfg, grid, tec, sun, clim) -> Dict[str, Any]:
@@ -154,6 +191,205 @@ def _summary(cfg, grid, tec, sun, clim) -> Dict[str, Any]:
         "largest_discharge_m3s": round(float(clim.discharge_m3s.max()), 1),
         "biome_shares": biomes,
         "maps": [f"maps/{name}.png" for name in MAPS],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Sculpt marks
+# ---------------------------------------------------------------------------
+
+def clean_mark(raw) -> Dict[str, Any]:
+    """One Sculpt mark as it is kept, or ValueError.
+
+    ``x_km``/``y_km`` are the brush's middle on the sheet (east and north of
+    its middle), ``radius_km`` its reach and ``amount_m`` how far a raise or
+    lower moves the ground at the middle.
+    """
+    from .ui_text import Text
+    if not isinstance(raw, dict):
+        raise ValueError(Text("A sculpt mark must be an object"))
+    mode = str(raw.get("mode") or "")
+    if mode not in SCULPT_MODES:
+        raise ValueError(Text("A sculpt mark raises, lowers, paints land or paints sea"))
+    try:
+        x_km = float(raw["x_km"])
+        y_km = float(raw["y_km"])
+        radius_km = float(raw.get("radius_km", 300.0))
+        amount_m = float(raw.get("amount_m", SCULPT_DEFAULT_AMOUNT_M))
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(Text("A sculpt mark needs a place and a size")) from None
+    if not all(math.isfinite(value) for value in (x_km, y_km, radius_km, amount_m)):
+        raise ValueError(Text("A sculpt mark needs a place and a size"))
+    return {"mode": mode, "x_km": round(x_km, 3), "y_km": round(y_km, 3),
+            "radius_km": round(float(np.clip(radius_km, *SCULPT_RADIUS_KM)), 3),
+            "amount_m": round(float(np.clip(amount_m, *SCULPT_AMOUNT_M)), 1)}
+
+
+def sculpt_marks(world_dir: str) -> list:
+    """The Sculpt marks saved with a flat world (``overrides.json``)."""
+    from .manifest import read_json
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    marks = []
+    for raw in (overrides.get("flat_sculpt") or [])[:SCULPT_LIMIT]:
+        try:
+            marks.append(clean_mark(raw))
+        except ValueError:
+            continue
+    return marks
+
+
+def apply_sculpt(grid, elevation, marks) -> np.ndarray:
+    """The ground with the marks pressed into it, in order.
+
+    Each mark's weight falls smoothly from 1 at its middle to 0 at its
+    reach. A raise or lower moves the ground by ``amount_m`` times the
+    weight; painted land is lifted to at least a low plain and painted sea
+    sunk to at least a shallow sea, more toward the middle, so the coast
+    follows the brush's edge. Outside the outline nothing moves.
+    """
+    out = np.asarray(elevation, dtype=np.float64).copy()
+    for mark in marks:
+        east, north = grid.offsets_km(mark["x_km"], mark["y_km"])
+        reach = np.clip(1.0 - np.hypot(east, north) / mark["radius_km"], 0.0, 1.0)
+        weight = reach * reach * (3.0 - 2.0 * reach)
+        touched = (weight > 0.0) & grid.inside
+        if not touched.any():
+            continue
+        if mark["mode"] == "raise":
+            out[touched] += mark["amount_m"] * weight[touched]
+        elif mark["mode"] == "lower":
+            out[touched] -= mark["amount_m"] * weight[touched]
+        elif mark["mode"] == "land":
+            low, high = PAINT_LAND_M
+            out[touched] = np.maximum(out[touched], low + (high - low) * weight[touched])
+        else:
+            low, high = PAINT_SEA_M
+            out[touched] = np.minimum(out[touched], -(low + (high - low) * weight[touched]))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# The Library world's files
+# ---------------------------------------------------------------------------
+
+def label_landmasses(grid, land):
+    """Each land cell's landmass (1 is the largest, 0 is sea) and their rows.
+
+    Four-connected; a torus joins its east and west edges (its north and
+    south edges are not joined here: a known limit, as on the globe's
+    poles). A row is ``{"id", "area_km2", "cells", "centroid_lat",
+    "centroid_lon", "x_km", "y_km", "extent_km"}``, the centroid in frame
+    degrees and km.
+    """
+    from .analysis import label_components
+    from .planar_grid import PlanarGrid
+    land = np.asarray(land, dtype=bool)
+    h, w = land.shape
+    if grid.wraps:
+        labels, rows = label_components(grid, land)
+    else:
+        # The labeller joins the east and west columns; a sea column on the
+        # east keeps a sheet that does not wrap from joining them.
+        padded = np.zeros((h, w + 1), dtype=bool)
+        padded[:, :w] = land
+        labels, rows = label_components(PlanarGrid(w + 1, h, grid.cell_km, edge="sea"), padded)
+        labels = labels[:, :w]
+    landmass_id = np.zeros((h, w), dtype=np.int32)
+    listed = []
+    area = grid.cell_km ** 2
+    for rank, row in enumerate(rows, 1):
+        cells = row["cells"]
+        landmass_id[cells[:, 0], cells[:, 1]] = rank
+        x = grid.x_km[cells[:, 1]]
+        y = grid.y_km[cells[:, 0]]
+        x_mid, y_mid = float(x.mean()), float(y.mean())
+        lat, lon = grid.frame_degrees(x_mid, y_mid)
+        listed.append({
+            "id": rank, "label": f"L{rank}",
+            "area_km2": round(float(len(cells)) * area, 1),
+            "n_cells": int(len(cells)),
+            "centroid_lat": round(float(lat), 4), "centroid_lon": round(float(lon), 4),
+            "x_km": round(x_mid, 1), "y_km": round(y_mid, 1),
+            "extent_km": round(float(math.hypot(x.max() - x.min(), y.max() - y.min()))
+                               + grid.cell_km, 1),
+        })
+    return landmass_id, listed
+
+
+def globe_boundary_codes(tec) -> np.ndarray:
+    """The plates' boundaries in the globe archive's classes
+    (world/tectonics.py): closing is a collision on continental crust and
+    subduction under the sea, opening a rift on land and a ridge at sea."""
+    from . import flat_tectonics as ft
+    from .tectonics import COLLIDE, NONE, RIDGE, RIFT, SUBDUCT, TRANSFORM
+    crust = np.asarray(tec.continental, dtype=bool)
+    codes = np.full(tec.btype.shape, NONE, dtype=np.int8)
+    closing = tec.btype == ft.CONVERGENT
+    opening = tec.btype == ft.DIVERGENT
+    codes[closing & crust] = COLLIDE
+    codes[closing & ~crust] = SUBDUCT
+    codes[opening & crust] = RIFT
+    codes[opening & ~crust] = RIDGE
+    codes[tec.btype == ft.TRANSFORM] = TRANSFORM
+    return codes
+
+
+def _save_world_data(out_dir, grid, tec, sun, clim, landmass_id) -> None:
+    """``world_data.npz``: the flat world's fields under the globe archive's
+    names (world/field_schema.py), and its own beside them (``flat_*``)."""
+    from .windows_safe import atomic_write_bytes
+    land = tec.land
+    biome = np.where(clim.biome >= 0, clim.biome, -1).astype(np.int16)
+    buffer = io.BytesIO()
+    np.savez_compressed(
+        buffer,
+        elevation=tec.elevation.astype(np.float32), land=land,
+        landmass_id=landmass_id,
+        plate_id=tec.plate_id.astype(np.int16),
+        boundary_type=globe_boundary_codes(tec),
+        continental_crust=tec.continental,
+        temp_annual=clim.temperature_c.astype(np.float32),
+        temp_warmest=clim.monthly_c.max(axis=0).astype(np.float32),
+        temp_coldest=clim.monthly_c.min(axis=0).astype(np.float32),
+        precip_annual=clim.precipitation_mm.astype(np.float32),
+        wind_u=clim.wind_e.astype(np.float32), wind_v=clim.wind_n.astype(np.float32),
+        is_river=clim.river & land, lake=clim.lake,
+        discharge_mean_m3s=clim.discharge_m3s.astype(np.float32),
+        biome_id=biome,
+        flat_inside=grid.inside,
+        flat_insolation_wm2=sun.annual.astype(np.float32),
+        flat_daylight=sun.daylight.mean(axis=0).astype(np.float32),
+        flat_x_km=grid.x_km.astype(np.float32), flat_y_km=grid.y_km.astype(np.float32))
+    # Whole or not at all: a reader never meets half an archive.
+    atomic_write_bytes(os.path.join(out_dir, "world_data.npz"), buffer.getvalue())
+
+
+def library_summary(flat: Dict[str, Any], grid, tec, landmasses) -> Dict[str, Any]:
+    """``world_summary.json`` for a flat world: what the Library and the
+    World map read of any world (``planet``, ``landmasses``, ``names``),
+    with the flat world's own summary as ``flat_world``."""
+    inside = grid.inside
+    land = tec.land
+    elevation = tec.elevation
+    return {
+        "world_shape": "flat",
+        "experimental": True,
+        "seed": flat["seed"],
+        "flat_world": flat,
+        "names": {},
+        "planet": {
+            "land_area_km2": flat["land_area_km2"],
+            "land_fraction": flat["land_share"],
+            "world_area_km2": flat["world_area_km2"],
+            "highest_point_m": round(float(elevation[inside].max()), 1),
+            "deepest_point_m": round(float(elevation[inside].min()), 1),
+            "sheet_km": flat["sheet_km"],
+            "cell_km": flat["grid"]["cell_km"],
+        },
+        # The Library lists landmasses down to the globe's smallest listed size.
+        "landmasses": [{key: value for key, value in row.items()}
+                       for row in landmasses if row["area_km2"] >= 8.0e3 or row["id"] <= 3],
+        "land_cells": int(land.sum()),
     }
 
 

@@ -1,4 +1,4 @@
-"""A flat world's first build (world/flat_world.py, docs/design/flat-worlds.md P1)."""
+"""A flat world's build (world/flat_world.py, docs/design/flat-worlds.md P1-P2)."""
 
 import json
 import os
@@ -71,11 +71,25 @@ def test_a_torus_has_no_edge():
 def test_the_build_writes_a_flat_world(tmp_path, edge, sun):
     from world.flat_world import MAPS, build
     cfg = _cfg(tmp_path, flat_edge=edge, flat_sun=sun, flat_wind_turn_deg=30.0)
-    summary = build(cfg)
+    world = build(cfg)
     out = cfg.out_dir
-    assert summary["world_shape"] == "flat" and summary["experimental"]
+    assert world["world_shape"] == "flat" and world["experimental"]
+    summary = world["flat_world"]
     assert summary["edge"] == edge and summary["sun"] == sun
     assert summary["land_share"] == pytest.approx(0.30, abs=0.02)
+    # A Library world: the summary the Library reads, the archive's fields
+    # under the globe's names, and the card pictures.
+    with open(os.path.join(out, "world_summary.json")) as handle:
+        saved = json.load(handle)
+    assert saved["planet"]["land_fraction"] == summary["land_share"]
+    assert saved["landmasses"] and saved["landmasses"][0]["area_km2"] > 0
+    archive = np.load(os.path.join(out, "world_data.npz"))
+    for name in ("elevation", "land", "temp_annual", "precip_annual", "biome_id", "is_river",
+                 "lake", "landmass_id", "flat_inside"):
+        assert name in archive.files, name
+    assert np.array_equal(archive["land"], np.load(os.path.join(out, "flat_world.npz"))["land"])
+    for name in ("01_relief.png", "02_biomes.png"):
+        assert os.path.getsize(os.path.join(out, name)) > 1000
     with open(os.path.join(out, "flat_world.json")) as handle:
         assert json.load(handle)["seed"] == 5
     with open(os.path.join(out, "world_config.json")) as handle:
@@ -102,8 +116,8 @@ def test_a_flat_world_is_the_same_world_twice(tmp_path):
     b = np.load(os.path.join(str(tmp_path / "b" / "flat"), "flat_world.npz"))
     for name in a.files:
         assert np.array_equal(a[name], b[name]), name
-    first.pop("timings_s")
-    second.pop("timings_s")
+    first["flat_world"].pop("timings_s")
+    second["flat_world"].pop("timings_s")
     assert first == second
 
 
@@ -118,19 +132,25 @@ def test_build_world_takes_the_flat_path_only_for_a_flat_world(tmp_path, monkeyp
     assert len(called) == 1 and summary["world_shape"] == "flat"
 
 
-def test_the_sheet_route_builds_and_serves_maps(tmp_path, monkeypatch):
-    from studio_routes import flat_worlds
-    monkeypatch.setattr(flat_worlds, "flat_root", lambda: str(tmp_path / "flat-worlds"))
-    monkeypatch.setitem(flat_worlds.DETAILS, "sketch", (120, 60))
+def test_the_sheet_route_starts_a_library_build(monkeypatch):
+    from studio_routes import flat_worlds, jobs
+    sent = {}
+    monkeypatch.setattr(jobs, "post_generate",
+                        lambda body, context: sent.update(body=body) or "started")
     reply = flat_worlds.post_flat_world_build({
-        "seed": 9, "settings": {"flat_edge": "walled", "flat_sun": "fixed",
-                                "flat_width_km": 99999, "flat_outline": "mask"}})
-    assert reply.status == 200
-    body = reply.body
-    # Out of range is clamped; a picture outline is not taken from the sheet.
-    assert body["sheet_km"][0] == 40000.0
-    assert body["outline"] == "rectangle"
-    picture = flat_worlds.get_flat_world_map({"id": [body["id"]], "name": ["relief"]})
-    assert picture.content_type == "image/png" and picture.body[:4] == b"\x89PNG"
-    missing = flat_worlds.get_flat_world_map({"id": ["../x"], "name": ["relief"]})
-    assert missing.status == 404
+        "seed": 9, "detail": "quick", "name": "  The   Plain ",
+        "settings": {"flat_edge": "walled", "flat_sun": "fixed",
+                     "flat_width_km": 99999, "flat_outline": "mask"}}, {})
+    assert reply == "started"
+    body = sent["body"]
+    assert body["seed"] == 9 and body["tier"] == "quick" and body["atlas"] is False
+    assert body["name"] == "The Plain"
+    overrides = body["overrides"]
+    # A flat world; out of range is clamped; a picture outline is not taken
+    # from the sheet.
+    assert overrides["world_shape"] == "flat"
+    assert overrides["flat_width_km"] == 40000.0
+    assert "flat_outline" not in overrides
+    assert overrides["flat_edge"] == "walled" and overrides["flat_sun"] == "fixed"
+    # An unknown detail is a Sketch.
+    assert flat_worlds.generate_body({"detail": "full", "seed": 1})["tier"] == "sketch"

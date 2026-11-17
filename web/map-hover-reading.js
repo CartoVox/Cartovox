@@ -42,6 +42,9 @@
   });
 
   function formatCoordinate(lat, lon) {
+    // A flat world's sheet is read in km from its middle (map-geometry.js).
+    const onSheet = globalThis.AtlasMapGeometry?.sheetPointText?.({ lat, lon });
+    if (onSheet) return onSheet;
     const ns = lat >= 0 ? 'N' : 'S';
     const ew = lon >= 0 ? 'E' : 'W';
     // In the reader's decimal mark (web/formatting.js); compass letters stay.

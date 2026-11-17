@@ -1,43 +1,54 @@
-"""Create's Flat world (experimental) sheet (world/flat_world.py, P1).
+"""Flat worlds (experimental) as Library worlds (docs/design/flat-worlds.md, P2).
 
-``POST /api/flat-world/build`` builds a flat world from the sheet's settings
-into the data folder's ``flat-worlds/`` (beside the Library, not in it: a
-flat world is not yet a Library world) and answers its summary and its
-maps' addresses; ``GET /api/flat-world/map`` serves one of its maps. Only
-the newest :data:`KEEP_BUILDS` builds are kept.
+``POST /api/flat-world/build`` takes Create's flat-world sheet and starts an
+ordinary generation job for it (``POST /api/generate``'s own route, with the
+sheet's settings as the build's settings): the world is built into the
+Library and opens on the World map like any other. P1's scratch folder of
+the last eight builds beside the Library is gone.
+
+A flat world is read by its own readers (world/flat_library.py), not the
+globe's, which measure a sphere. :func:`intercept` stands in front of every
+route under ``/api/worlds/<id>/`` (studio_routes/registry.py
+``RouteFamily.dispatch``): on a flat world it answers the routes the flat
+world has readers for, lets through the routes that read nothing of the
+globe (the author's writing, files, measurements, its presentation), and
+answers every other one with a plain refusal rather than a globe's reading
+of a plane. On a globe or a disc it returns None at once, one ``stat``
+later, and the route runs as it always did.
+
+``POST /api/worlds/<id>/flat-sculpt`` keeps the author's Sculpt marks
+(raise, lower, paint land, paint sea) and rebuilds the whole flat world with
+them.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import math
 import os
 import re
-import shutil
 import time
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Callable
 
-from .parsers import BinaryResponse, JsonResponse, QueryParams
+from .parsers import JsonResponse
 
 #: The sheet's settings, as the config names them.
 SHEET_FIELDS = ("flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_sun",
                 "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
                 "flat_wind_turn_deg", "target_land_fraction")
-#: Cells for each detail, as a globe grid's width x height.
-DETAILS = {"sketch": (360, 180), "quick": (720, 360)}
-KEEP_BUILDS = 8
-_ID = re.compile(r"^flat-[0-9]+-[0-9]+$")
+#: The sheet's details, as the build's tiers: Sketch is about 360 x 180
+#: cells' worth of the sheet, Quick 720 x 360.
+DETAILS = ("sketch", "quick")
+
+_WORLD_PATH = re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/(?P<rest>.+)$")
 
 
-def flat_root() -> str:
-    from world.manager import base_dir
-    return os.path.join(base_dir(), "flat-worlds")
-
-
-def _config(body: Mapping[str, Any]):
-    from world.config import PlanetConfig, SETTING_CHOICES, clamp_field
+def sheet_settings(body: Mapping[str, Any]) -> dict[str, Any]:
+    """The sheet's settings, each checked and held in its range."""
+    from world.config import SETTING_CHOICES, clamp_field
     settings = body.get("settings") if isinstance(body.get("settings"), Mapping) else {}
-    values: dict[str, Any] = {}
+    values: dict[str, Any] = {"world_shape": "flat"}
     for name in SHEET_FIELDS:
         if name not in settings:
             continue
@@ -49,59 +60,262 @@ def _config(body: Mapping[str, Any]):
                 values[name] = raw
             continue
         try:
-            values[name] = clamp_field(name, float(raw))[0]
+            number = float(raw)
         except (TypeError, ValueError):
             continue
-    width, height = DETAILS.get(str(body.get("detail") or "sketch"), DETAILS["sketch"])
+        if math.isfinite(number):
+            values[name] = clamp_field(name, number)[0]
+    return values
+
+
+def generate_body(body: Mapping[str, Any]) -> dict[str, Any]:
+    """``POST /api/generate``'s request for a sheet: a balanced preset, no
+    atlas, the sheet's detail as the tier and its settings as the build's."""
+    detail = str(body.get("detail") or "sketch")
     try:
         seed = int(body.get("seed"))
     except (TypeError, ValueError):
         seed = int(time.time()) % 100000
     seed = max(0, min(seed, 2 ** 31 - 1))
-    return PlanetConfig(world_shape="flat", seed=seed, width=width, height=height, **values)
+    name = body.get("name")
+    name = " ".join(name.split())[:120] if isinstance(name, str) else ""
+    return {
+        "seed": seed, "preset": "balanced", "atlas": False,
+        "tier": detail if detail in DETAILS else "sketch",
+        "overrides": sheet_settings(body),
+        "name": name or f"Flat world {seed}",
+    }
 
 
-def _trim(root: str) -> None:
-    """Keep only the newest builds."""
+def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]
+                          ) -> JsonResponse:
+    """Build a flat world from Create's sheet into the Library, as a job."""
+    from .jobs import post_generate
+    return post_generate(generate_body(body), context)
+
+
+# ---------------------------------------------------------------------------
+# Routes on a flat world
+# ---------------------------------------------------------------------------
+
+def _cell(world_id: str, world_dir: str, query: Mapping, _body: Any) -> JsonResponse:
+    from world.flat_library import cell
+    from world.ui_text import Text, error_body
     try:
-        names = [name for name in os.listdir(root) if _ID.match(name)]
-    except OSError:
+        latitude = float((query.get("lat") or [""])[0])
+        longitude = float((query.get("lon") or [""])[0])
+        return JsonResponse(cell(world_dir, latitude, longitude))
+    except (TypeError, ValueError):
+        return JsonResponse(error_body(Text("Give a latitude and longitude on the map")), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 404)
+
+
+def _maps(world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonResponse:
+    from world.flat_library import map_catalog
+    return JsonResponse(map_catalog(world_id, world_dir))
+
+
+def _places(_world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonResponse:
+    from world.flat_library import places
+    from world.ui_text import error_body
+    try:
+        return JsonResponse(places(world_dir))
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def _record(_world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonResponse:
+    from world.flat_library import record
+    from world.ui_text import sidecars
+    return JsonResponse(sidecars(record(world_dir)))
+
+
+def _geojson(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
+    import json
+    from world.flat_library import geojson
+    from world.manifest import atomic_write_json
+    from world.ui_text import Text, error_body
+    from world.world_ids import export_stem
+    from .parsers import FileResponse
+    try:
+        document = geojson(world_dir)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, "world_features.geojson")
+        atomic_write_json(target, json.loads(json.dumps(document, allow_nan=False)))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
+    return FileResponse(target, download_name=f"{export_stem(world_dir)}_features.geojson",
+                        content_type="application/geo+json")
+
+
+def get_flat_world(_world_id: str, world_dir: str, _query: Mapping, _params: Mapping
+                   ) -> JsonResponse:
+    """``GET /api/worlds/<id>/flat-world``: the flat world's card. A flat world
+    is answered by :func:`intercept`; any other world is not one."""
+    from world.ui_text import Text, error_body
+    return JsonResponse(error_body(Text("This world is not a flat world")), 404)
+
+
+#: Answered by the flat world's own readers: (family, route tail) -> answer.
+FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
+    ("world_read", "cell"): _cell,
+    ("world_read", "maps"): _maps,
+    ("world_read", "place-finder"): _places,
+    ("world_read", "flat-world"): _record,
+    ("world_exports", "export/geojson"): _geojson,
+}
+
+#: Let through: these routes read the author's own files (writing,
+#: measurements, pins, presentation) or the saved archive's plain fields,
+#: nothing a flat world lacks. Every other route is refused on a flat world.
+PASS_THROUGH: dict[str, frozenset[str]] = {
+    "world_read": frozenset({
+        "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
+        "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
+        "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
+        "manuscript/text", "manuscript/export", "manuscript/links", "manuscript/glossary",
+    }),
+    "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe"}),
+    "world_mutations": frozenset({
+        "", "map-measurements", "presentation", "manuscript", "lore_overrides",
+        "lore_overrides/merge",
+    }),
+    "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import"}),
+    "world_tools": frozenset(),
+    "jobs": frozenset({"flat-sculpt", "duplicate"}),
+}
+
+
+def _tail(pattern: str) -> str:
+    prefix = "/api/worlds/{world_id}"
+    return pattern[len(prefix):].lstrip("/") if pattern.startswith(prefix) else pattern
+
+
+def intercept(family: str, routes, path: str, method: str | None, worlds_root: str | None,
+              query: Mapping | None = None, body: Any = None) -> Any:
+    """A flat world's answer for a route under ``/api/worlds/<id>/``, or None
+    to let the family dispatch it as it always does.
+
+    ``routes`` is the family's route table (rows with ``pattern`` and
+    ``expression``, and ``method`` for PATCH routes).
+    """
+    if not worlds_root:
+        return None
+    match = _WORLD_PATH.match(path)
+    if match is None:
+        return None
+    world_id = match.group("world_id")
+    if "/" in world_id or world_id in (".", ".."):
+        return None
+    world_dir = os.path.join(worlds_root, world_id)
+    from world.flat_library import FLAT_FILE
+    if not os.path.isfile(os.path.join(world_dir, FLAT_FILE)):
+        return None
+    route = next((row for row in routes
+                  if (method is None or getattr(row, "method", method) == method)
+                  and row.expression.fullmatch(path)), None)
+    if route is None:
+        return None
+    tail = _tail(route.pattern)
+    answer = FLAT_ANSWERS.get((family, tail))
+    if answer is not None:
+        from .request import resolve_world_directory
+        resolved, error = resolve_world_directory(worlds_root, world_id)
+        if error:
+            return JsonResponse(error.body, error.status)
+        return answer(world_id, resolved, query or {}, body)
+    if tail in PASS_THROUGH.get(family, frozenset()):
+        return None
+    from world.ui_text import Text, error_body
+    return JsonResponse({
+        **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),
+        "reason": "flat_world", "flat_world": True,
+    }, 409)
+
+
+# ---------------------------------------------------------------------------
+# Sculpt
+# ---------------------------------------------------------------------------
+
+def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
+                     context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    """Keep a flat world's Sculpt marks and rebuild it with them, as a job.
+
+    ``marks`` is the whole list after the author's change (each mark at
+    ``lat``/``lon`` on the map, or ``x_km``/``y_km`` on the sheet), or with
+    ``append`` the marks to add. ``active_revision``, when sent, must be the
+    world's, so marks made on a world that changed since are not pressed into
+    the new one.
+    """
+    from world.flat_library import is_flat_world, saved_grid
+    from world.flat_world import SCULPT_LIMIT, clean_mark, sculpt_marks
+    from world.jobs import JobLaunch
+    from world.manifest import load_manifest
+    from world.ui_text import Text, error_body
+    if not is_flat_world(world_dir):
+        return JsonResponse(error_body(Text("This world is not a flat world")), 400)
+    manifest = load_manifest(world_dir) or {}
+    expected = body.get("active_revision")
+    if expected is not None and str(expected) != str(manifest.get("active_revision") or ""):
+        return JsonResponse({
+            **error_body(Text("This world changed after the edit list was loaded. Reload it before "
+                              "applying changes.")),
+            "active_revision": manifest.get("active_revision")}, 409)
+    raw = body.get("marks")
+    if not isinstance(raw, list):
+        return JsonResponse(error_body(Text("Send the Sculpt marks as a list")), 400)
+    grid = saved_grid(world_dir)
+    marks = sculpt_marks(world_dir) if body.get("append") else []
+    try:
+        for item in raw:
+            if isinstance(item, Mapping) and "x_km" not in item and "lat" in item:
+                x_km, y_km = grid.frame_point(float(item["lat"]), float(item["lon"]))
+                item = {**item, "x_km": float(x_km), "y_km": float(y_km)}
+            marks.append(clean_mark(dict(item) if isinstance(item, Mapping) else item))
+    except (TypeError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    if len(marks) > SCULPT_LIMIT:
+        return JsonResponse(error_body(Text("A flat world keeps at most {count} Sculpt marks",
+                                            count=SCULPT_LIMIT)), 400)
+    launch = context.get("launch")
+    if launch is None:
+        raise RuntimeError("Job route lacks context launch")
+    payload, status = launch(JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] rebuilding the flat world with {len(marks)} sculpt marks",
+        first_step=Text("Rebuilding the flat world…"),
+        runner=lambda handle: run_flat_rebuild(handle, world_dir, marks),
+        kind="generation", cancellable=False, world_dir=world_dir, exclusive=True,
+        started_response={"marks": len(marks)}))
+    return JsonResponse(payload, status)
+
+
+def run_flat_rebuild(handle, world_dir: str, marks: list) -> None:
+    """The job: keep the marks, build the whole flat world again in its folder,
+    record the revision."""
+    from world.config import load_saved_config
+    from world.flat_world import build
+    from world.manager import rebuild_index
+    from world.manifest import atomic_write_json, read_json, record_revision, update_manifest
+    from world.ui_text import Figure, Text
+    started = time.time()
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    overrides = dict(overrides, flat_sculpt=list(marks))
+    atomic_write_json(os.path.join(world_dir, "overrides.json"), overrides)
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cfg, _migration = load_saved_config(saved)
+    cfg = dataclasses.replace(cfg, out_dir=world_dir)
+    try:
+        build(cfg, log_callback=handle.log, progress_callback=handle.progress)
+        record_revision(world_dir, kind="edit", label="Flat world sculpt",
+                        resolved_config=cfg, extra={"flat_sculpt": len(marks)})
+        update_manifest(world_dir, {"project_status": "completed"})
+        rebuild_index()
+    except Exception as exc:
+        handle.fail(exc, Text("Failed: {error}", error=str(exc)))
         return
-    names.sort(key=lambda name: os.path.getmtime(os.path.join(root, name)), reverse=True)
-    for name in names[KEEP_BUILDS:]:
-        shutil.rmtree(os.path.join(root, name), ignore_errors=True)
-
-
-def post_flat_world_build(body: Mapping[str, Any]) -> JsonResponse:
-    """Build a flat world from the sheet and answer its summary and maps."""
-    from world.flat_world import MAPS, build
-    from world.ui_text import Text, error_body
-    cfg = _config(body)
-    root = flat_root()
-    identifier = f"flat-{cfg.seed}-{int(time.time() * 1000)}"
-    cfg = dataclasses.replace(cfg, out_dir=os.path.join(root, identifier))
-    try:
-        summary = build(cfg)
-    except (ValueError, OSError) as exc:
-        shutil.rmtree(cfg.out_dir, ignore_errors=True)
-        return JsonResponse(error_body(Text("The flat world could not be built.")), 400)
-    _trim(root)
-    summary["id"] = identifier
-    summary["map_urls"] = {name: f"/api/flat-world/map?id={identifier}&name={name}"
-                           for name in MAPS}
-    return JsonResponse(summary)
-
-
-def get_flat_world_map(query: QueryParams):
-    """One of a flat world's maps, as PNG."""
-    from world.flat_world import MAPS, map_png
-    from world.ui_text import Text, error_body
-    identifier = (query.get("id") or [""])[0]
-    name = (query.get("name") or [""])[0]
-    if not _ID.match(identifier) or name not in MAPS:
-        return JsonResponse(error_body(Text("No such flat world map.")), 404)
-    try:
-        data = map_png(os.path.join(flat_root(), identifier), name)
-    except OSError:
-        return JsonResponse(error_body(Text("No such flat world map.")), 404)
-    return BinaryResponse(data, content_type="image/png", cache_control="no-cache")
+    handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
+                    outputs={"flat_sculpt": len(marks)})

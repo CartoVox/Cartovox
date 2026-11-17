@@ -1,0 +1,381 @@
+/* CartoVox World map › a flat world (experimental) (docs/design/flat-worlds.md,
+   P2; world/flat_library.py).
+
+   A flat world opens on the World map as its own sheet: the plane is the
+   map, so there is no globe behind it. While one is open this module
+
+   * names the sheet to the map's geometry (globalThis.AtlasFlatSheet, read
+     by map-geometry.js), so the pointer reads km east and north of the
+     sheet's middle and Measure draws straight lines in km;
+   * gives the distance scale its km per pixel from the sheet's width
+     (map-scale.js useMeasurer), with no parallel to measure along;
+   * shows the flat world's card in the planet card's place: its sheet,
+     edge, sun and measures, a download of the map on screen, and Sculpt;
+   * places Sculpt marks (raise, lower, paint land, paint sea) on the map
+     and asks for the whole flat world to be rebuilt with them
+     (POST /api/worlds/<id>/flat-sculpt), followed in the job dock.
+
+   Opening any other world puts the planet back. Loads with the World
+   workspace. */
+(function attachAtlasFlatWorldMap(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasFlatWorldMap = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function flatWorldMapModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english) ?? english;
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
+
+  const MODES = Object.freeze(['raise', 'lower', 'land', 'sea']);
+  const EDGE_WORDS = Object.freeze({
+    sea: 'Open sea all round', walled: "A wall at the world's end",
+    wrap: 'Wraps round, east to west and north to south',
+  });
+  const SUN_WORDS = Object.freeze({
+    circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
+  });
+  /* A press that moves further than this is a pan of the map, not a mark. */
+  const CLICK_SLOP_PX = 5;
+
+  function grouped(value, digits = 0) {
+    return localeNumber(Number(value) || 0, {
+      minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative',
+    });
+  }
+
+  /* The sheet the map's geometry reads, from a world's flat-world record. */
+  function sheetOf(card) {
+    const size = card?.sheet_km || [];
+    const width = Number(size[0]);
+    const height = Number(size[1]);
+    if (!(width > 0) || !(height > 0)) return null;
+    return Object.freeze({ width_km: width, height_km: height, wraps: card.edge === 'wrap',
+      edge: card.edge || 'sea' });
+  }
+
+  /* The card's facts, as [label, value] rows. */
+  function facts(card) {
+    const range = (stat, unit, digits = 0) => (stat
+      ? t('{low} to {high} {unit}', { low: grouped(stat.min, digits), high: grouped(stat.max, digits), unit })
+      : '—');
+    const sheet = card.sheet_km || [0, 0];
+    const grid = card.grid || {};
+    return [
+      [t('Sheet'), t('{width} × {height} km', { width: grouped(sheet[0]), height: grouped(sheet[1]) })],
+      [t('The edge'), t(EDGE_WORDS[card.edge] || EDGE_WORDS.sea)],
+      [t('The sun'), t(SUN_WORDS[card.sun] || SUN_WORDS.circling)],
+      [t('Cells'), t('{columns} × {rows}, {km} km each', {
+        columns: grouped(grid.width), rows: grouped(grid.height), km: grouped(grid.cell_km, 1) })],
+      [t('Land'), t('{share}% of the world', { share: grouped((card.land_share || 0) * 100, 1) })],
+      [t('Tectonic plates'), grouped(card.plates)],
+      [t('Heights'), range(card.elevation_m, 'm')],
+      [t('Temperature on land'), range(card.temperature_c, '°C', 1)],
+      [t('Rain on land'), range(card.rain_mm, 'mm')],
+    ];
+  }
+
+  /* A mark as the rebuild route takes it. */
+  function markRequest(mark) {
+    const out = { mode: mark.mode, radius_km: Number(mark.radius_km), amount_m: Number(mark.amount_m) };
+    if (Number.isFinite(Number(mark.x_km)) && Number.isFinite(Number(mark.y_km))) {
+      out.x_km = Number(mark.x_km);
+      out.y_km = Number(mark.y_km);
+    } else {
+      out.lat = Number(mark.lat);
+      out.lon = Number(mark.lon);
+    }
+    return out;
+  }
+
+  function create(doc, win) {
+    const el = id => doc.getElementById(id);
+    const bridge = () => win.AtlasEditorBridge || null;
+    const geometry = () => win.AtlasMapGeometry || null;
+    let world = null;
+    let card = null;
+    let saved = [];
+    let added = [];
+    let placing = false;
+    let busy = false;
+    let measuring = false;
+    let pressed = null;
+
+    function status(text, tone = '') {
+      const line = el('flat-sculpt-status');
+      if (!line) return;
+      line.textContent = text || '';
+      if (tone) line.dataset.tone = tone; else delete line.dataset.tone;
+    }
+
+    function open() {
+      return Boolean(world && card);
+    }
+
+    function sheetMeasure() {
+      const image = el('active-map-img');
+      const sheet = globalThis.AtlasFlatSheet;
+      if (!image?.naturalWidth || !sheet) return null;
+      const rect = image.getBoundingClientRect();
+      return rect.width > 0 ? { kmPerPixel: sheet.width_km / rect.width, lat: NaN } : null;
+    }
+
+    function useScale(on) {
+      const scale = win.AtlasMapScale?.instance;
+      if (!scale?.useMeasurer) return;
+      if (on) {
+        scale.useMeasurer(sheetMeasure);
+        measuring = true;
+      } else if (measuring) {
+        scale.useMeasurer(null);
+        measuring = false;
+      }
+    }
+
+    function renderCard() {
+      const section = el('flat-world-card');
+      if (!section) return;
+      section.hidden = !open();
+      if (!open()) return;
+      const list = el('flat-world-card-facts');
+      if (list) {
+        list.replaceChildren();
+        for (const [label, value] of facts(card)) {
+          const term = doc.createElement('dt');
+          term.textContent = label;
+          const detail = doc.createElement('dd');
+          detail.textContent = value;
+          list.append(term, detail);
+        }
+      }
+      renderDownload();
+      renderMarks();
+    }
+
+    function currentView() {
+      const state = bridge()?.state;
+      return Array.isArray(state?.mapCatalog)
+        ? state.mapCatalog.find(row => row.id === state.activeLayer) : null;
+    }
+
+    function renderDownload() {
+      const link = el('flat-world-download');
+      if (!link) return;
+      const view = currentView();
+      if (view?.url) {
+        link.href = view.url;
+        link.setAttribute('download', view.download_name || 'flat-world.png');
+        link.removeAttribute('aria-disabled');
+      } else {
+        link.removeAttribute('href');
+        link.setAttribute('aria-disabled', 'true');
+      }
+    }
+
+    function allMarks() {
+      return [...saved, ...added];
+    }
+
+    function overlay() {
+      const image = el('active-map-img');
+      const parent = image?.offsetParent || el('map-container');
+      if (!parent) return null;
+      let svg = el('flat-sculpt-overlay');
+      if (!svg) {
+        svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.id = 'flat-sculpt-overlay';
+        svg.setAttribute('class', 'flat-sculpt-overlay');
+        svg.setAttribute('aria-hidden', 'true');
+        parent.appendChild(svg);
+      }
+      return svg;
+    }
+
+    /* The marks drawn over the map in the sheet's own km, laid out on the
+       map picture so they pan and zoom with it. */
+    function renderMarks() {
+      const svg = el('flat-sculpt-overlay') || (open() ? overlay() : null);
+      const marks = open() ? allMarks() : [];
+      const sheet = globalThis.AtlasFlatSheet;
+      const image = el('active-map-img');
+      const rect = image && geometry()?.geoRectInLayout?.(image, null);
+      if (svg) {
+        svg.replaceChildren();
+        svg.hidden = !marks.length || !sheet || !rect;
+      }
+      if (svg && sheet && rect && marks.length) {
+        Object.assign(svg.style, {
+          left: `${rect.left}px`, top: `${rect.top}px`,
+          width: `${rect.width}px`, height: `${rect.height}px`,
+        });
+        const halfW = sheet.width_km / 2;
+        const halfH = sheet.height_km / 2;
+        svg.setAttribute('viewBox', `${-halfW} ${-halfH} ${sheet.width_km} ${sheet.height_km}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        for (const mark of marks) {
+          const at = Number.isFinite(Number(mark.x_km))
+            ? { x: Number(mark.x_km), y: Number(mark.y_km) }
+            : geometry()?.sheetPointKm?.({ lat: mark.lat, lon: mark.lon });
+          if (!at) continue;
+          const ring = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          ring.setAttribute('cx', String(at.x));
+          ring.setAttribute('cy', String(-at.y));
+          ring.setAttribute('r', String(Number(mark.radius_km) || 0));
+          ring.setAttribute('class', `flat-sculpt-mark flat-sculpt-${mark.mode}`);
+          if (!saved.includes(mark)) ring.dataset.pending = 'true';
+          svg.appendChild(ring);
+        }
+      }
+      const count = el('flat-sculpt-status');
+      if (count && !busy) {
+        status(added.length
+          ? t('{count} new marks, {saved} kept. Rebuild to see them.', { count: added.length, saved: saved.length })
+          : saved.length ? t('{saved} marks are in this world.', { saved: saved.length })
+            : t('No marks yet.'));
+      }
+      const rebuild = el('flat-sculpt-rebuild');
+      if (rebuild) rebuild.disabled = busy || (!added.length && saved.length === (card?.sculpt?.marks || []).length);
+      const undo = el('flat-sculpt-undo');
+      if (undo) undo.disabled = busy || !added.length;
+      const clear = el('flat-sculpt-clear');
+      if (clear) clear.disabled = busy || !allMarks().length;
+    }
+
+    function setPlacing(on) {
+      placing = Boolean(on) && open();
+      const button = el('flat-sculpt-place');
+      if (button) {
+        button.setAttribute('aria-pressed', placing ? 'true' : 'false');
+        button.textContent = placing ? t('Stop placing marks') : t('Place marks');
+      }
+      doc.body?.classList?.toggle('flat-sculpt-placing', placing);
+    }
+
+    function brush() {
+      const mode = el('flat-sculpt-mode')?.value;
+      const radius = Number(el('flat-sculpt-radius')?.value);
+      const amount = Number(el('flat-sculpt-amount')?.value);
+      return {
+        mode: MODES.includes(mode) ? mode : 'raise',
+        radius_km: Number.isFinite(radius) && radius > 0 ? radius : 300,
+        amount_m: Number.isFinite(amount) && amount > 0 ? amount : 800,
+      };
+    }
+
+    function onPointerDown(event) {
+      pressed = placing ? { x: event.clientX, y: event.clientY } : null;
+    }
+
+    /* A click on the map while placing marks puts one down there instead of
+       opening the cell inspector. */
+    function onClick(event) {
+      if (!placing || !open()) return;
+      const image = el('active-map-img');
+      if (!image || !event.target?.closest?.('#map-viewport')) return;
+      if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP_PX) return;
+      const rect = geometry()?.geoRectForImage?.(image, null, event);
+      const point = rect && geometry().pointToLatLon(rect, event.clientX, event.clientY);
+      if (!point) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      added.push({ ...brush(), lat: point.lat, lon: point.lon });
+      renderMarks();
+    }
+
+    async function rebuild() {
+      if (!open() || busy) return;
+      busy = true;
+      renderMarks();
+      status(t('Starting the rebuild…'));
+      const worldId = world.id;
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/flat-sculpt`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ marks: allMarks().map(markRequest),
+            active_revision: world.active_revision ?? null }),
+        });
+        let body = {};
+        try { body = await response.json(); } catch (_error) { body = {}; }
+        if (!response.ok) {
+          status(say(body.i18n?.error, body.error) || t('The flat world could not be rebuilt.'), 'error');
+          return;
+        }
+        setPlacing(false);
+        status(t('Rebuilding the flat world…'));
+        bridge()?.attachJob?.(body.world_id || worldId, {
+          kind: 'generation',
+          startText: t('Rebuilding the flat world…'),
+          subtitle: t('Flat world (experimental)'),
+          doneText: t('The flat world is rebuilt with your marks.'),
+          onComplete: () => bridge()?.reloadWorld?.(worldId),
+        });
+      } catch (_error) {
+        status(t('The flat world could not be rebuilt.'), 'error');
+      } finally {
+        busy = false;
+        renderMarks();
+      }
+    }
+
+    /* Called as any world opens (app-library.js openWorldNow). */
+    function worldOpened(record) {
+      const flat = record?.flat_world || null;
+      const sheet = flat ? sheetOf(flat) : null;
+      world = flat && sheet ? record : null;
+      card = world ? flat : null;
+      saved = world ? [...(flat.sculpt?.marks || [])] : [];
+      added = [];
+      globalThis.AtlasFlatSheet = world ? sheet : null;
+      doc.body?.classList?.toggle('flat-world-open', Boolean(world));
+      if (!world) setPlacing(false);
+      useScale(Boolean(world));
+      renderCard();
+      win.AtlasMapScale?.instance?.schedule?.();
+    }
+
+    function init() {
+      el('flat-sculpt-place')?.addEventListener('click', () => setPlacing(!placing));
+      el('flat-sculpt-undo')?.addEventListener('click', () => {
+        added.pop();
+        renderMarks();
+      });
+      el('flat-sculpt-clear')?.addEventListener('click', () => {
+        saved = [];
+        added = [];
+        renderMarks();
+      });
+      el('flat-sculpt-rebuild')?.addEventListener('click', () => rebuild());
+      const viewport = el('map-viewport');
+      viewport?.addEventListener('pointerdown', onPointerDown, true);
+      viewport?.addEventListener('click', onClick, true);
+      const image = el('active-map-img');
+      image?.addEventListener('load', () => {
+        if (!open()) return;
+        renderDownload();
+        renderMarks();
+      });
+      win.addEventListener?.('resize', () => { if (open()) renderMarks(); });
+      win.addEventListener?.('atlas:interface-language-changed', () => { if (open()) renderCard(); });
+    }
+
+    return Object.freeze({
+      init, worldOpened, rebuild, setPlacing,
+      state: () => ({ open: open(), placing, busy, saved: [...saved], added: [...added] }),
+    });
+  }
+
+  const api = { create, facts, sheetOf, markRequest };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = create(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

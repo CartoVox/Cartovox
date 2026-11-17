@@ -294,6 +294,9 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     # region, once built (world/region_worlds.py).
     from .region_worlds import library_summary
     entry["region_world"] = library_summary(world_id, world_dir, manifest)
+    # A flat world's card says "Flat world · 6,000 × 4,000 km" (world/flat_library.py).
+    from .flat_library import library_card
+    entry["flat_world"] = library_card(world_dir)
     # What its continent and region maps take on disk, and the world with
     # them; None for a world with neither (world/storage.py).
     from .storage import map_disk_use, world_disk_use
@@ -459,10 +462,15 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
             not os.path.isdir(world_dir):
         return None
-    from .political_maps import ensure_saved
-    ensure_saved(world_dir)
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
+    from .flat_library import is_flat_world
+    if is_flat_world(world_dir):
+        # A flat world (experimental) has no realms to divide, no globe to
+        # check a brief against, and opens on its own card.
+        return _flat_world_record(world_id, world_dir, cached)
+    from .political_maps import ensure_saved
+    ensure_saved(world_dir)
     world = _entry_from_dir(world_id, cached, include_summary=True)
     summary = world.get("summary")
     summary_health = None
@@ -601,6 +609,37 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         world["lore_overrides"] = overrides if has_edits else None
     except Exception:
         world["lore_overrides"] = None
+    from .naming import names_revision
+    world["names_revision"] = names_revision(world_dir)
+    return world
+
+
+def _flat_world_record(world_id: str, world_dir: str,
+                       cached: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """A flat world as the studio opens it: the Library's entry, its summary,
+    the flat world's card (world/flat_library.py) and the few facts every
+    world's record carries."""
+    from .flat_library import record
+    from .world_ids import export_stem
+    world = _entry_from_dir(world_id, cached, include_summary=True)
+    world["flat_world"] = record(world_dir)
+    world["story_checks"] = []
+    world["candidate_promise"] = None
+    world["brief_ledger"] = None
+    world["export_stem"] = export_stem(world_dir)
+    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        world["resolution"] = {"width": int(saved_config["width"]),
+                               "height": int(saved_config["height"]), "reduced": False}
+    except (KeyError, TypeError, ValueError):
+        pass
+    world["has_numerical_archive"] = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
+    world["rebuild_preservation"] = {"mode": "recipe"}
+    world["files"] = [filename for filename in sorted(os.listdir(world_dir))
+                      if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
+    world["plates"] = []
+    world["lore_revision"] = None
+    world["lore_overrides"] = None
     from .naming import names_revision
     world["names_revision"] = names_revision(world_dir)
     return world

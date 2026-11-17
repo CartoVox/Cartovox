@@ -291,11 +291,38 @@
               services.mapCatalogDomain.forgetView?.(world.id);
               state.activeLayer = null;
             }
+            // A flat world (experimental) shows its sheet, km scale and card
+            // in place of the planet's (flat-world-map.js); any other world
+            // puts the planet's back.
+            const flatWorld = Boolean(world.flat_world);
+            window.AtlasFlatWorldMap?.instance?.worldOpened(world);
             await actions.loadMapCatalog();
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
             await mapPictureShown(world.id, 2500);
             mapShown();
+            if (flatWorld) {
+              // Its own readers answer the map, the cell inspector, Find
+              // places and its exports; the planet's panels have nothing to
+              // read on a plane yet. Its dashboard is drawn from the record;
+              // a part of it that needs the planet is left out, not the world.
+              try {
+                actions.renderWorldDashboard(world);
+              } catch (error) {
+                console.warn('The flat world dashboard is partial:', error);
+              }
+              if (fresh) {
+                services.worldPanelDomain.closeAllWorldTools();
+                actions.setMapMeasureEnabled(false);
+                state.loreOverlayEnabled = false;
+                actions.renderLoreOverlay();
+              }
+              if (options.restoreTab !== false
+                  && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
+                actions.switchTab('studio');
+              }
+              return;
+            }
             // Each panel reads its own route and renders only itself, so they
             // are asked for together: one after another, a world opened in
             // the sum of five server answers rather than the longest of them.

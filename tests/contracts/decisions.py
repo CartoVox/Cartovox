@@ -332,6 +332,9 @@ WORLD = {
         "#cell-inspector": "NESTED:map-viewport",
         "#candidate-preview-context": "NESTED:map-viewport",
         "#world-planet": "NESTED:globe-panel",
+        # A flat world's card (flat-world-map.js), in the planet card's place
+        # while a flat world is open: shown by the world, not by a control.
+        "#flat-world-card": "NESTED:map-viewport",
         # --- disclosures inside the workbenches --------------------------------
         # The Sculptor's summary stopped being its handle when it became a
         # panel; the head's button opens it, and its summary holds the way
@@ -510,6 +513,18 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    'name:input:flat_height_km': ('id:flat-world-flat-height-km', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:flat_season_swing': ('id:flat-world-flat-season-swing', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:flat_sun_height_km': ('id:flat-world-flat-sun-height-km', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:flat_sun_reach': ('id:flat-world-flat-sun-reach', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:flat_width_km': ('id:flat-world-flat-width-km', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:flat_wind_turn_deg': ('id:flat-world-flat-wind-turn-deg', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:seed': ('id:flat-world-seed', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:input:target_land_fraction': ('id:flat-world-target-land-fraction', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:select:detail': ('id:flat-world-detail', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:select:flat_edge': ('id:flat-world-flat-edge', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:select:flat_outline': ('id:flat-world-flat-outline', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
+    'name:select:flat_sun': ('id:flat-world-flat-sun', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
     "solar_constant": (
         "stellar_irradiance_wm2",
         "Delta V16 real numbers: the solar constant is entered on Earth's scale, where Earth's "
@@ -736,6 +751,14 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    'GET /api/flat-world/map': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=biomes': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=plates': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=rain': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=relief': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=sunlight': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=temperature': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
+    'data:button:data-flat-map=winds': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
     # One comparison on the World map (Delta V16): Compare with opens Split view.
     'map-compare-close': "Delta V16 fresh-eyes pass: the Maps list's Compare with had its own divider beside Split view's on the same World map; it now opens Split view on the chosen map, whose divider, Split/Stack and close button do the job.",
     'map-compare-split': "Delta V16 fresh-eyes pass: the Maps list's Compare with had its own divider beside Split view's on the same World map; it now opens Split view on the chosen map, whose divider, Split/Stack and close button do the job.",

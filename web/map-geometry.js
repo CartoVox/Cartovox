@@ -290,8 +290,57 @@
     return 2 * Math.atan2(Math.sqrt(bounded), Math.sqrt(1 - bounded));
   }
 
-  /** Great-circle distance on the saved world's sphere, never an Earth default. */
+  /* A flat world's sheet while one is open (web/flat-world-map.js): its
+     points are frame degrees, the sheet laid over the map's frame, and a
+     distance on it is a straight line in km, not an arc of a sphere
+     (docs/design/flat-worlds.md). Null on a globe or a disc. */
+  function flatSheet() {
+    const sheet = typeof globalThis !== 'undefined' ? globalThis.AtlasFlatSheet : null;
+    return sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0 ? sheet : null;
+  }
+
+  /** A frame-degree point on a flat sheet, as km east and north of its middle. */
+  function sheetPointKm(point, sheet = flatSheet()) {
+    if (!sheet || !point) return null;
+    const lat = Number(point.lat);
+    const lon = Number(point.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return {
+      x: (lon + 180.0) / 360.0 * sheet.width_km - sheet.width_km / 2.0,
+      y: lat / 90.0 * (sheet.height_km / 2.0),
+    };
+  }
+
+  /** The straight distance between two points of a flat sheet, the nearest
+      way round a sheet that wraps. */
+  function sheetDistanceKm(from, to, sheet = flatSheet()) {
+    const a = sheetPointKm(from, sheet);
+    const b = sheetPointKm(to, sheet);
+    if (!a || !b) return null;
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    if (sheet.wraps) {
+      dx -= sheet.width_km * Math.round(dx / sheet.width_km);
+      dy -= sheet.height_km * Math.round(dy / sheet.height_km);
+    }
+    return Math.hypot(dx, dy);
+  }
+
+  /** A pointer's place on a flat sheet in words ("412 km E · 1,050 km S"),
+      or null on a globe. */
+  function sheetPointText(point) {
+    const at = sheetPointKm(point);
+    if (!at) return null;
+    const figure = value => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString('en-US', given)))(
+      Math.round(Math.abs(value)), { maximumFractionDigits: 0 });
+    return `${figure(at.x)} km ${at.x >= 0 ? 'E' : 'W'} · ${figure(at.y)} km ${at.y >= 0 ? 'N' : 'S'}`;
+  }
+
+  /** Great-circle distance on the saved world's sphere, never an Earth
+      default; on a flat world's sheet, the straight distance across it. */
   function greatCircleDistanceKm(from, to, radiusKm) {
+    if (flatSheet()) return sheetDistanceKm(from, to);
     const radius = Number(radiusKm);
     const angle = centralAngleRadians(from, to);
     if (!(radius > 0) || angle == null) return null;
@@ -590,6 +639,10 @@
     normaliseLongitude,
     centralAngleRadians,
     greatCircleDistanceKm,
+    flatSheet,
+    sheetPointKm,
+    sheetDistanceKm,
+    sheetPointText,
     initialBearingDegrees,
     destinationPoint,
     rhumbLine,

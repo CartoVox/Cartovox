@@ -781,6 +781,9 @@
       }
 
       function coordinateText(point, action = '') {
+        // A flat world's sheet is read in km from its middle (map-geometry.js).
+        const onSheet = globalThis.AtlasMapGeometry?.sheetPointText?.(point);
+        if (onSheet) return action ? `${onSheet} · ${action}` : onSheet;
         const lon = Number(point.lon).toFixed(1);
         const lat = Number(point.lat).toFixed(1);
         const ns = Number(lat) >= 0 ? 'N' : 'S';

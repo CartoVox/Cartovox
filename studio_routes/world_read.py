@@ -215,6 +215,12 @@ from studio_routes.world_reference_reads import (
 )
 
 
+def _flat_world_card(world_id: str, world_dir: str, query: Query,
+                     params: dict[str, str]) -> RouteResponse:
+    from studio_routes.flat_worlds import get_flat_world
+    return get_flat_world(world_id, world_dir, query, params)
+
+
 @dataclass(frozen=True)
 class WorldReadRoute:
     """One parameterized GET route rooted at a validated saved world."""
@@ -237,6 +243,8 @@ def _world_route(pattern: str, suffix: str,
 WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', get_map_measurements),
+    # A flat world's card on the World map (studio_routes/flat_worlds.py).
+    _world_route('/api/worlds/{world_id}/flat-world', 'flat-world', _flat_world_card),
     # The ground along a measured line, and what a tower on it sees.
     _world_route('/api/worlds/{world_id}/terrain-profile', 'terrain-profile', get_terrain_profile),
     _world_route('/api/worlds/{world_id}/viewshed', 'viewshed', get_viewshed),

@@ -77,9 +77,16 @@ since Delta V16.
   beneath it and night past its reach, or two suns. The world gets its own
   plates and mountains, sea, sunlight, temperature, winds blowing from cold to
   warm (turned as far as you ask), rain carried in from the sea, rivers, lakes
-  and biomes, and the sheet shows each as a map with its measures. It is not
-  yet a world in the Library, and nothing past biomes, such as peoples and
-  names, is made.
+  and biomes. A flat world is saved in your Library like any world and opens
+  on the World map as a flat sheet with a scale in km: its card stands where
+  the Planet card does, the pointer reads km east and north of the middle,
+  Measure draws straight lines in km, clicking the map reads the ground,
+  climate and water there, Find places lists its landmasses, highest ground,
+  rivers and lakes, and the map on screen, its heightmap and its features as
+  GeoJSON in km can be downloaded. Sculpt on its card raises or lowers the
+  ground or paints land or sea, then rebuilds the whole world with your
+  marks. Nothing past biomes, such as peoples and names, is made yet, and the
+  planet's other tools are not on a flat world yet.
 
 ## Maps and exports
 

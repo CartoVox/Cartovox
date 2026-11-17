@@ -2913,6 +2913,11 @@ WORLD_JOB_ROUTES = (
     _world_route("/api/worlds/{world_id}/version-update", "version-update",
                  post_version_update),
     _world_route("/api/worlds/{world_id}/duplicate", "duplicate", post_duplicate_world),
+    # A flat world's Sculpt marks, and its whole rebuild with them
+    # (studio_routes/flat_worlds.py).
+    _world_route("/api/worlds/{world_id}/flat-sculpt", "flat-sculpt",
+                 lambda world_id, world_dir, body, context: _flat_worlds().post_flat_sculpt(
+                     world_id, world_dir, body, context)),
 )
 GLOBAL_JOB_ROUTES = (
     JobRoute("/api/animations", re.compile(r"^/api/animations$"),
@@ -2927,7 +2932,16 @@ GLOBAL_JOB_ROUTES = (
     JobRoute("/api/example-world", re.compile(r"^/api/example-world$"),
              lambda _world_id, _world_dir, body, context: post_example_world(
                  body, context), requires_world=False),
+    # Create's flat-world sheet: an ordinary generation job of a flat world.
+    JobRoute("/api/flat-world/build", re.compile(r"^/api/flat-world/build$"),
+             lambda _world_id, _world_dir, body, context: _flat_worlds().post_flat_world_build(
+                 body, context), requires_world=False),
 )
+
+
+def _flat_worlds():
+    from studio_routes import flat_worlds
+    return flat_worlds
 
 
 def dispatch_job_route(

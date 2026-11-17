@@ -814,6 +814,9 @@ window.AtlasEditorBridge = Object.freeze({
   armAtlasPlateRectangle: () => atlasPlateBrowserDomain.armPlateRectangle(),
   // The Realm tool's founding rebuild runs in the job dock like any other.
   followJob: () => restoreGenerationState(),
+  // A job another route started (Create's flat-world sheet, a flat world's
+  // Sculpt rebuild) shown in the generation dialog and dock like any other.
+  attachJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
   pollGenerationLogs,
   answerCreateRoute,
   // Create's Mark your mountains sheet writes its marks onto the brief, then
