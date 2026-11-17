@@ -1370,10 +1370,17 @@ def build_gazetteer_cards(world_dir: str) -> Dict[str, Any]:
         arms = arms_by_id.get(str(lore.get("id")))
         drawn = arms and os.path.isfile(os.path.join(root, str(arms.get("path") or "")))
         cards[f"realms:{fid}"] = {"arms": arms["path"] if drawn else None, "facts": facts}
+    from .city_world import map_marks
+    built = map_marks(root)
     for row in world.settlements:
         data = row["data"]
         facts = []
-        if _num(data.get("population")):
+        city = built.get(str(row["id"]))
+        if city:
+            # A town the author built: the people its city holds, the figure its
+            # dossier, the maps and the city builder give.
+            facts.append(_fact(Text("Population"), Text("{count} people", count=_fmt(city["people"])), AUTHORED))
+        elif _num(data.get("population")):
             facts.append(_fact(Text("Population"), Text("{count} people", count=_fmt(data["population"])), MODELLED))
         if _num(data.get("elevation_m")) is not None:
             facts.append(_fact(Text("Elevation"), _m(data["elevation_m"])))
@@ -2712,7 +2719,8 @@ def _story_material(world: _World, name: str, *, realm_name: str = "",
 
 def _figures_for(world: _World, fid: str, name: str) -> List[dict]:
     rows = []
-    plan = world.city_plans.get(fid)
+    # A town the author built has its own plan, in the city builder.
+    plan = world.city_plans.get(fid) if _built_people(world, fid) is None else None
     if plan and plan.get("path"):
         rows.append({"path": plan["path"], "label": Text("Plan of {name}", name=name), "kind": "city plan"})
     return rows
@@ -3381,7 +3389,10 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact(Text("Drains"), _drains_text(world, built, settlement["lat"], place, coastal), DERIVED,
                            Text("built ground you described; drains sized for a design storm over it, "
                                 "set against the season's average flow, so overflow is a flooding risk, not a forecast")))
-    if _num(data.get("population")):
+    city_people = _built_people(world, fid)
+    if city_people is not None:
+        facts.append(_built_people_fact(city_people, data.get("population")))
+    elif _num(data.get("population")):
         # Grown where its roads meet or cross its river (settlement_population.grow_at_crossroads).
         growth = _num((data.get("crossroads") or {}).get("growth")) or 0.0
         if (_num(data.get("ground_population")) or 0.0) >= (_num(data.get("population")) or 0.0):
@@ -3397,7 +3408,9 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     reasons = why_here(data, roads_here)
     if reasons:
         facts.append(_fact(Text("Why people settled here"), Joined(reasons, "; "), DERIVED))
-    plan = world.city_plans.get(fid)
+    # The world's own sketch of its plan gives way to the city the author built:
+    # its quarters and walls are in The city below.
+    plan = world.city_plans.get(fid) if city_people is None else None
     if plan:
         why = str(plan.get("why") or "").rstrip("; ")
         values = dict(style=plan.get("style") or Text("streets"), radius=_fmt(plan.get("radius_km"), 1))
@@ -6049,10 +6062,13 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
     _region_naming(dossier, card.get("naming"))
     climate = card.get("climate") or {}
     lord = card.get("lord") or {}
+    # A place the author built as a city gives its city's people.
+    built = _built_people(world, fid)
     facts = [
         _fact(Text("Kind"), _said(REGION_CLASS_LABELS.get(place["class"], place["class"])), MEASURED),
-        _fact(Text("People"), Text("about {count}", count=_fmt(card.get("population"))), SUGGESTION,
-              note=Text("From the ground it farms and the market it holds")),
+        (_built_people_fact(built, card.get("population")) if built is not None else
+         _fact(Text("People"), Text("about {count}", count=_fmt(card.get("population"))), SUGGESTION,
+               note=Text("From the ground it farms and the market it holds"))),
         _fact(Text("Height"), _m(card.get("height_m")), MEASURED),
         _fact(Text("Mean temperature"), _c(climate.get("temp_annual_c")), MEASURED),
         _fact(Text("Rain"), _mm(climate.get("precip_mm")), MEASURED),
@@ -6201,6 +6217,24 @@ def _city_entries(world: _World) -> List[Dict[str, Any]]:
     return out
 
 
+def _built_people(world: _World, place_id: str) -> Optional[int]:
+    """The people the author's city of a place holds, or None for a place with no
+    planned city (world/city_world.py map_marks, read once per state of the cities)."""
+    from .city_world import map_marks
+    try:
+        mark = map_marks(world.dir).get(str(place_id))
+    except (OSError, ValueError):
+        return None
+    return int(mark["people"]) if mark else None
+
+
+def _built_people_fact(people: int, reckoned: Any) -> Dict[str, Any]:
+    """A built town's People: its city's figure, with what the world reckoned beside it."""
+    note = (Text("as built in the city builder; the world reckoned about {count} from its farmland and trade",
+                 count=_fmt(reckoned)) if _num(reckoned) else Text("as built in the city builder"))
+    return _fact(Text("People"), _fmt(people), AUTHORED, note)
+
+
 def _city_part(world: _World, dossier: Dict[str, Any], place_id: str) -> None:
     """A settlement's city, when the author has one: its figures, quarters and named places."""
     from .city_world import place_city
@@ -6225,6 +6259,8 @@ def _city_part(world: _World, dossier: Dict[str, Any], place_id: str) -> None:
         _fact(Text("Bridges"), _fmt(figures["bridges"]), AUTHORED),
         _fact(Text("Buildings"), _fmt(figures["buildings"]), AUTHORED),
     ]
+    if figures["harbours"]:
+        facts.insert(-1, _fact(Text("Harbours"), _fmt(figures["harbours"]), AUTHORED))
     items = []
     for district in figures["districts"]:
         people = (Text("about {count} people", count=_fmt(district["people"])) if district["people_estimated"]

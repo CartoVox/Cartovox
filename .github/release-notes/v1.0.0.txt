@@ -124,6 +124,25 @@ since Delta V16.
   now sharp. They were scaled up from small drawings and looked soft beside
   the coasts and rivers; they are now drawn from finer artwork, on the
   plates, on exported plates and in the bound atlas PDF alike.
+- A city you build in the city builder is drawn on the continent and region
+  maps as you left it once you zoom in: its built-up area, its quarters
+  tinted by what they are (docks, old town, castle, market), its main
+  streets, walls, harbour moles, quays and piers, and its bridges, with the
+  quarters' names closer in. It is drawn in the map's look: sepia ink on
+  the paper looks, light lines on the dark ones. On the World map, zoomed
+  in, the city is drawn in the city builder's style that suits the look
+  (engraved on Parchment, lamplit on Night, flat colours on Tints). In
+  Delta V16 the continent and region maps drew only the city's outline and
+  walls, and the World map always drew it in the Plan style.
+- Saving a city in the city builder updates the World, continent and
+  region maps at once, with no rebuild: the town's name, its size on the
+  map and its drawing follow every save.
+- A built town gives one figure everywhere: its page, its card on the map
+  and the map itself give the people its city holds, and its page says what
+  the world had reckoned beside it. The town's page no longer also shows
+  the world's own sketch of its plan, and its count of quarters now matches
+  the city builder's (it used to count the main roads as a quarter of their
+  own). A city with a harbour lists its harbours too.
 - The city builder's tilted view has a Sky and light choice: no sky (as
   before), a clear day, morning, evening, overcast or a moonlit night,
   each with its sky behind the city and its light over it. The fronts of

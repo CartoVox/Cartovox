@@ -1174,6 +1174,21 @@
       // A pin drawn differently now (a story pin's chosen symbol) is read
       // again with the rest of the overlay.
       listen(doc, 'cartovox:lore-overlay-stale', () => loadWorldExploration({ force: true }));
+      // A city saved in the city builder: its town's name and the size its
+      // people make it are read again, with no rebuild of the world.
+      listen(doc, 'cartovox:city-saved', event => {
+        if (!event.detail?.worldId || event.detail.worldId === state.activeWorldId) loadWorldExploration({ force: true });
+      });
+      // The city builder in a window of its own says so on the cities channel:
+      // passed on as the event the World, continent and region maps listen for.
+      const Channel = globalThis.BroadcastChannel;
+      if (typeof Channel === 'function') {
+        const cities = new Channel('cartovox-cities');
+        cities.onmessage = message => {
+          const { type, worldId, placeId } = message.data || {};
+          if (type === 'city-saved') doc.dispatchEvent(new CustomEvent('cartovox:city-saved', { detail: { worldId, placeId } }));
+        };
+      }
       // A size slider resizes the names as it moves and is saved once let
       // go; a switch is saved as it changes.
       for (const key of ['text','icons','fixedSize','textSize','iconSize']) {

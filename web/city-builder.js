@@ -768,7 +768,13 @@ async function save(){
   view.refresh(header);
   await refreshSaved(header.id);
   // The world's map, open behind this page, draws the saved city in place of its plan of the town.
-  try{if(state.worldId&&state.placeId&&parent!==window)parent.document.dispatchEvent(new CustomEvent('cartovox:city-saved',{detail:{worldId:state.worldId,placeId:state.placeId}}));}catch{}
+  // Opened in a window of its own, the world's pages hear of it on the cities channel
+  // (web/world-exploration.js passes it on as the same event).
+  try{
+   const detail={worldId:state.worldId,placeId:state.placeId};
+   if(state.worldId&&state.placeId&&parent!==window)parent.document.dispatchEvent(new CustomEvent('cartovox:city-saved',{detail}));
+   else if(state.worldId&&state.placeId&&typeof BroadcastChannel==='function'){const channel=new BroadcastChannel('cartovox-cities');channel.postMessage({type:'city-saved',...detail});channel.close();}
+  }catch{}
   status(state.worldId&&state.placeId?t('Saved {name} in its world.',{name:header.name}):t('Saved {name}.',{name:header.name}));
  });
 }

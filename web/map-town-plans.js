@@ -57,6 +57,14 @@
   const INDEX_STALE_MS = 30 * 1000;
   // The map's own deep zoom (map-workspace.js), below which nothing changes.
   const DEEP_ZOOM = 16;
+  // An author's city is drawn in the city builder's style that suits the
+  // World map's look (web/cartovox-city-art-styles.js FEATURED_STYLES).
+  const CITY_STYLE_BY_LOOK = Object.freeze({
+    parchment: 'engraved', vintage: 'engraved', classic: 'engraved', fantasy: 'adventure',
+    illustrated: 'adventure', paper: 'ink-and-wash', ink_wash: 'ink-and-wash',
+    tints: 'atlas-colour', tints_fine: 'atlas-colour', graphical: 'atlas-colour', minimal: 'atlas-colour',
+    night: 'night', dusk: 'night', ember: 'night', aurora: 'night', blueprint: 'survey',
+  });
 
   // The city plan sheets' palette (world/city_plans.py), so a town on the
   // map is the town on its sheet.
@@ -534,18 +542,28 @@
       return Boolean(overlay.querySelector(`[data-lore-feature="${CSS.escape(id)}"] .lore-place-name`));
     }
 
+    /* The city builder's style that suits the World map's look
+       (world/map_appearance.py MAP_STYLES): engraved ink on the paper looks,
+       the city by lamplight on the dark ones, the atlas's flat colours on
+       the tinted ones, the plan elsewhere (the Satellite look too). */
+    function cityStyle() {
+      return CITY_STYLE_BY_LOOK[appState().mapPresentation?.map_style] || 'plan';
+    }
+
     /* An author's city: its districts drawn by its own paint layer, off the
        page's thread, then laid on the map like any plan. */
     async function renderCity(plan, scale) {
-      if (plan.cityScale === scale) return;
+      const style = cityStyle();
+      if (plan.cityScale === scale && plan.cityStyle === style) return;
       plan.cityScale = scale;
+      plan.cityStyle = style;
       const id = worldId;
       try {
         const cities = await import('./city-map-tiles.js');
         const side = Math.ceil(Math.max(plan.drawing.extent.width, plan.drawing.extent.height) * scale);
         const { bitmap, extent } = await cities.drawCity({ worldId: id, placeId: plan.row.id,
-          revision: plan.row.revision, side });
-        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale) {
+          revision: plan.row.revision, side, style });
+        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale || plan.cityStyle !== style) {
           bitmap.close?.();
           return;
         }

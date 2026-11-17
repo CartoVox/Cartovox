@@ -97,10 +97,19 @@ def _names(folder: Path) -> Dict[str, str]:
     return {str(k): str(v) for k, v in (names or {}).items() if isinstance(v, str) and v.strip()}
 
 
+def is_quarter(district: Mapping[str, Any]) -> bool:
+    """Whether a plan's district is one of the city's quarters: the main-road
+    network (type ``network``) and a placed square or green (``place``) are not."""
+    return isinstance(district, Mapping) and district.get('type') != 'network' and not district.get('place')
+
+
 def stats(header: Mapping[str, Any], names: Mapping[str, str]) -> Dict[str, Any]:
     """The city's figures as its document holds them."""
     plan = header.get('plan') or {}
-    districts = plan.get('districts') or []
+    # The city's quarters as the builder counts them (web/cartovox-city.js stats):
+    # not the main-road network every plan carries as a district of its own, nor a
+    # square or green the author placed as one.
+    districts = [d for d in plan.get('districts') or [] if is_quarter(d)]
     painted = {str(d.get('id')): d for d in ((header.get('intent') or {}).get('districts') or [])
                if isinstance(d, Mapping)}
     placed = int((header.get('population') or {}).get('placed') or 0)
@@ -116,7 +125,7 @@ def stats(header: Mapping[str, Any], names: Mapping[str, str]) -> Dict[str, Any]
             # in proportion to its houses.
             share = (int(counts.get('buildings') or 0) / buildings) if buildings else 1 / max(1, len(districts))
             people = round(placed * share)
-        polygon = (painted.get(did) or {}).get('polygon')
+        polygon = (painted.get(did) or {}).get('polygon') or district.get('boundary')
         area = _area_m2(polygon) if polygon else None
         if area is None:
             box = district.get('bbox') or [0, 0, 0, 0]
@@ -240,6 +249,13 @@ def cities_index(world_dir: str) -> List[Dict[str, Any]]:
 SIZE_CLASSES = ((200_000, 'metropolis'), (20_000, 'city'), (2_000, 'town'), (0, 'village'))
 #: The most points a footprint or wall line keeps for the maps.
 MAP_POINTS = 240
+#: A quarter's outline keeps fewer: a metropolis has hundreds of them.
+QUARTER_POINTS = 40
+#: Past this many quarters the maps draw the built area and its streets, not each quarter.
+MAP_QUARTERS = 600
+#: The plan's main roads (web/cartovox-city-arterials.js) as the maps rank them; the
+#: country roads past the gates (``trail``) are the world's own roads there.
+STREET_RANKS = {'royal': 'high', 'high': 'high', 'main': 'main', 'avenue': 'main'}
 _MARKS: Dict[tuple, Dict[str, Dict[str, Any]]] = {}
 
 
@@ -248,10 +264,14 @@ def size_class(people: int) -> str:
     return next(name for floor, name in SIZE_CLASSES if int(people or 0) >= floor)
 
 
-def _thinned(line: List[Any]) -> List[List[float]]:
+def _thinned(line: List[Any], most: int = MAP_POINTS) -> List[List[float]]:
     points = [p for p in line if isinstance(p, (list, tuple)) and len(p) >= 2]
-    step = max(1, math.ceil(len(points) / MAP_POINTS))
-    return [[float(p[0]), float(p[1])] for p in points[::step]]
+    step = max(1, math.ceil(len(points) / most))
+    kept = points[::step]
+    # An open line keeps its end, so a street still reaches its gate.
+    if points and kept[-1] is not points[-1]:
+        kept.append(points[-1])
+    return [[float(p[0]), float(p[1])] for p in kept]
 
 
 def frame_lonlat(points: Iterable, lonlat: Iterable, north_rad: float, radius_km: float) -> List[List[float]]:
@@ -285,11 +305,83 @@ def _wall_lines(plan: Mapping[str, Any]) -> List[List[Any]]:
     return lines
 
 
+def _main_streets(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The plan's main streets as ``{rank, line}``: its high roads and the ring roads
+    inside its walls, in frame metres."""
+    out = []
+    for edge in (plan.get('arterials') or {}).get('edges') or []:
+        rank = STREET_RANKS.get(str(edge.get('class') or '')) if isinstance(edge, Mapping) else None
+        line = edge.get('points') if rank else None
+        if isinstance(line, list) and len(line) >= 2:
+            out.append({'rank': rank, 'line': line})
+    return out
+
+
+def _dock_lines(plan: Mapping[str, Any]) -> List[List[Any]]:
+    """The harbours' moles, quays and piers as lines (cartovox-city-plan.js harbours)."""
+    lines = []
+    for harbour in plan.get('harbours') or []:
+        if not isinstance(harbour, Mapping):
+            continue
+        for key in ('moles', 'quays', 'piers'):
+            lines += [line for line in harbour.get(key) or [] if isinstance(line, list) and len(line) >= 2]
+    return lines
+
+
+def _bridge_lines(plan: Mapping[str, Any]) -> List[List[Any]]:
+    """Each bridge from bank to bank."""
+    return [[b['a'], b['b']] for b in plan.get('bridges') or []
+            if isinstance(b, Mapping) and isinstance(b.get('a'), list) and isinstance(b.get('b'), list)]
+
+
+def map_drawing(header: Mapping[str, Any], names: Mapping[str, str], radius_km: float) -> Dict[str, Any]:
+    """What the maps draw of one city at fine zoom, in [lon, lat] on the world's
+    sphere: its built ``footprint``, standing ``walls``, ``streets`` (``{rank, line}``),
+    ``quarters`` (``{id, type, name, ring}``; left out past :data:`MAP_QUARTERS`),
+    ``docks`` and ``bridges``, with the ``figures`` the dossier gives (:func:`stats`),
+    so the map and the dossier say one thing. Empty without a site on the world."""
+    plan = header.get('plan') or {}
+    site = (header.get('frame') or {}).get('site') or {}
+    lonlat = site.get('lonlat')
+    if not (isinstance(lonlat, list) and len(lonlat) == 2 and all(isinstance(v, (int, float)) for v in lonlat)):
+        return {}
+    turn = float(site.get('north_rad') or 0.0)
+
+    def placed(line, most=MAP_POINTS):
+        return frame_lonlat(_thinned(line, most), lonlat, turn, radius_km)
+
+    figures = stats(header, names)
+    quarters = [d for d in plan.get('districts') or [] if is_quarter(d)]
+    drawn = []
+    if len(quarters) <= MAP_QUARTERS:
+        painted = {str(d.get('id')): d.get('polygon') for d in ((header.get('intent') or {}).get('districts') or [])
+                   if isinstance(d, Mapping)}
+        for district in quarters:
+            ring = painted.get(str(district['id'])) or district.get('boundary')
+            if isinstance(ring, list) and len(ring) >= 3:
+                drawn.append({'id': str(district['id']), 'type': str(district.get('type') or 'town'),
+                              'name': names.get(str(district['id'])), 'ring': placed(ring, QUARTER_POINTS)})
+    walls = figures['walls']
+    return {
+        'footprint': [placed(ring) for ring in plan.get('footprint') or [] if isinstance(ring, list) and len(ring) >= 3],
+        'walls': [placed(line) for line in _wall_lines(plan)],
+        'streets': [{'rank': row['rank'], 'line': placed(row['line'])} for row in _main_streets(plan)],
+        'quarters': drawn,
+        'docks': [placed(line) for line in _dock_lines(plan)],
+        'bridges': [placed(line) for line in _bridge_lines(plan)],
+        'figures': {'people': figures['population']['placed'], 'quarters': len(figures['districts']),
+                    'area_km2': figures['area_km2'], 'wall_circuits': walls['circuits'],
+                    'wall_km': walls['length_km'], 'gates': figures['gates'], 'bridges': figures['bridges'],
+                    'harbours': figures['harbours']},
+    }
+
+
 def map_marks(world_dir: str) -> Dict[str, Dict[str, Any]]:
     """What the maps draw of each city the author built, by place id: its ``name``,
     the ``people`` it holds and the ``size`` they make it (:func:`size_class`), and,
-    where its site is known, its built ``footprint`` and standing ``walls`` as
-    [lon, lat] lines and, for a city sited off the place's recorded centre (a river
+    where its site is known, what :func:`map_drawing` gives (its built footprint,
+    walls, main streets, quarters, docks and bridges as [lon, lat] lines, and its
+    figures) and, for a city sited off the place's recorded centre (a river
     town on its drawn river), the ``centre`` [lon, lat] its dot is drawn at. A sketch (ground drawn, nothing planned) is not on the maps yet.
     Read once for each state of the world's cities (:func:`index_stamp`)."""
     key = (os.path.realpath(world_dir), index_stamp(world_dir))
@@ -312,16 +404,14 @@ def map_marks(world_dir: str) -> Dict[str, Dict[str, Any]]:
         people = int((header.get('population') or {}).get('placed') or 0)
         mark: Dict[str, Any] = {'name': header['name'], 'people': people, 'size': size_class(people)}
         site = (header.get('frame') or {}).get('site') or {}
-        lonlat = site.get('lonlat')
-        if isinstance(lonlat, list) and len(lonlat) == 2 and all(isinstance(v, (int, float)) for v in lonlat):
-            turn = float(site.get('north_rad') or 0.0)
-            mark['footprint'] = [frame_lonlat(_thinned(ring), lonlat, turn, radius)
-                                 for ring in plan.get('footprint') or [] if isinstance(ring, list) and len(ring) >= 3]
-            mark['walls'] = [frame_lonlat(_thinned(line), lonlat, turn, radius) for line in _wall_lines(plan)]
+        drawing = map_drawing(header, _names(folder), radius)
+        if drawing:
+            mark.update(drawing)
             # A river town's city stands on its drawn river, off the place's recorded
             # centre (world/settlement_context.py): its dot is drawn at the plan's
             # centre, its market, where the city is. The place itself does not move.
             if site.get('recorded_lonlat'):
+                lonlat = site['lonlat']
                 mark['centre'] = [round(float(lonlat[0]), 6), round(float(lonlat[1]), 6)]
         marks[str(place_id)] = mark
     _MARKS.clear()

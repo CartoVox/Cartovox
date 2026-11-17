@@ -94,8 +94,39 @@
   const VECTOR_SHEET = 'vector_sheet';
   /* The world's landmarks drawn on a region map; its settlements are the
      region's own names (R4, world/region_gazetteer.py). */
-  // A built city's outline shows once it is this many screen pixels across.
+  // A built city's outline shows once it is this many screen pixels across;
+  // its main streets, docks and bridges from the second, its quarters' names
+  // once a quarter is the third.
   const CITY_OUTLINE_PX = 14;
+  const CITY_STREETS_PX = 48;
+  const CITY_QUARTER_NAME_PX = 90;
+  /* A built city in the map's look (world/map_appearance.py MAP_STYLES): sepia
+     ink on the paper looks, light lines on the dark ones, the plan's own
+     browns elsewhere. `quarters` tints a quarter by what it is. */
+  const CITY_PAPER_LOOKS = new Set(['parchment', 'paper', 'vintage', 'ink_wash', 'fantasy', 'illustrated', 'classic']);
+  const CITY_DARK_LOOKS = new Set(['satellite', 'night', 'dusk', 'ember', 'aurora', 'blueprint']);
+  const CITY_INKS = Object.freeze({
+    plan: { built: 'rgba(186, 150, 112, 0.28)', edge: 'rgba(70, 54, 38, 0.85)', wall: 'rgba(92, 78, 60, 0.95)',
+      high: 'rgba(250, 238, 214, 0.95)', main: 'rgba(240, 226, 198, 0.9)', casing: 'rgba(92, 72, 50, 0.7)',
+      dock: 'rgba(84, 92, 104, 0.95)', bridge: 'rgba(70, 54, 38, 0.95)', name: 'rgba(58, 44, 30, 0.95)',
+      halo: 'rgba(250, 244, 230, 0.8)',
+      quarters: { docks: 'rgba(132, 150, 170, 0.3)', warehouse: 'rgba(150, 140, 124, 0.3)',
+        wealthy: 'rgba(196, 160, 120, 0.3)', temple: 'rgba(206, 184, 140, 0.32)', castle: 'rgba(120, 104, 86, 0.38)',
+        'old-town': 'rgba(176, 124, 92, 0.34)', market: 'rgba(214, 180, 120, 0.32)', suburb: 'rgba(200, 186, 150, 0.2)',
+        slum: 'rgba(160, 130, 100, 0.26)', industry: 'rgba(130, 120, 110, 0.3)' } },
+    paper: { built: 'rgba(150, 110, 70, 0.2)', edge: 'rgba(74, 53, 35, 0.9)', wall: 'rgba(59, 42, 26, 0.95)',
+      high: 'rgba(107, 74, 46, 0.95)', main: 'rgba(107, 74, 46, 0.75)', casing: null,
+      dock: 'rgba(74, 53, 35, 0.95)', bridge: 'rgba(59, 42, 26, 0.95)', name: 'rgba(74, 53, 35, 0.95)',
+      halo: 'rgba(240, 228, 200, 0.75)',
+      quarters: { docks: 'rgba(110, 120, 120, 0.18)', 'old-town': 'rgba(140, 90, 50, 0.22)',
+        castle: 'rgba(90, 60, 36, 0.28)', temple: 'rgba(150, 110, 70, 0.22)', wealthy: 'rgba(150, 110, 70, 0.2)' } },
+    dark: { built: 'rgba(255, 214, 150, 0.16)', edge: 'rgba(255, 228, 184, 0.8)', wall: 'rgba(250, 244, 230, 0.95)',
+      high: 'rgba(255, 236, 200, 0.95)', main: 'rgba(255, 226, 180, 0.75)', casing: null,
+      dock: 'rgba(170, 210, 236, 0.95)', bridge: 'rgba(250, 244, 230, 0.95)', name: 'rgba(250, 244, 230, 0.95)',
+      halo: 'rgba(8, 12, 20, 0.8)',
+      quarters: { docks: 'rgba(140, 190, 230, 0.2)', 'old-town': 'rgba(255, 200, 130, 0.24)',
+        castle: 'rgba(255, 240, 210, 0.26)', market: 'rgba(255, 210, 140, 0.22)' } },
+  });
   const PLACE_RANKS = Object.freeze({
     wonders: 2, passes: 2, volcanoes: 3, active_volcanoes: 3, caves: 3, hot_springs: 3,
   });
@@ -3232,10 +3263,19 @@
       const lore = places?.ok ? places.body.features || [] : [];
       // A built city's outline and standing walls, on the frame.
       const lonlat = points => points.map(([lon, lat]) => project(lat, lon));
+      // Its main streets, quarters, docks and bridges too, drawn once it is
+      // large enough on screen (world/city_world.py map_drawing).
+      const closed = ring => lonlat([...ring, ring[0]]);
       current.cities = lore.filter(row => row.city?.footprint?.length || row.city?.walls?.length).map(row => ({
         id: row.id,
-        footprint: (row.city.footprint || []).map(ring => lonlat([...ring, ring[0]])),
+        name: row.name,
+        footprint: (row.city.footprint || []).map(closed),
         walls: (row.city.walls || []).map(lonlat),
+        streets: (row.city.streets || []).map(street => ({ rank: street.rank, points: lonlat(street.line) })),
+        quarters: (row.city.quarters || []).map(quarter => ({ type: quarter.type, name: quarter.name || '',
+          points: closed(quarter.ring) })),
+        docks: (row.city.docks || []).map(lonlat),
+        bridges: (row.city.bridges || []).map(lonlat),
       }));
       current.places = (current.region ? lore : []).map(row => {
         const rank = PLACE_RANKS[row.category];
@@ -4639,29 +4679,129 @@
       paintCities(ctx, toScreen);
     }
 
-    /* The cities the author built: each town's built outline and its walls,
-       once the outline is big enough on screen to be more than its mark. */
+    /* The inks a built city is drawn in on the map's look. */
+    function cityInks() {
+      const style = appState().mapPresentation?.map_style || 'natural';
+      return CITY_INKS[CITY_DARK_LOOKS.has(style) ? 'dark' : CITY_PAPER_LOOKS.has(style) ? 'paper' : 'plan'];
+    }
+
+    /* Screen pixels across a set of frame lines, the widest way. */
+    function screenSpan(lines, toScreen) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const line of lines) {
+        for (const point of line) {
+          if (!point) continue;
+          const [x, y] = toScreen(point[0], point[1]);
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+      return x1 >= x0 ? { span: Math.max(x1 - x0, y1 - y0), x: (x0 + x1) / 2, y: (y0 + y1) / 2 } : null;
+    }
+
+    /* A city's line as a path, filled or stroked by its caller. */
+    function cityPath(ctx, points, toScreen) {
+      let pen = false;
+      ctx.beginPath();
+      for (const point of points) {
+        if (!point) { pen = false; continue; }
+        const [x, y] = toScreen(point[0], point[1]);
+        if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        pen = true;
+      }
+    }
+
+    /* The cities the author built, as the city builder left them: the built
+       area once the town is more than its mark, then its quarters, main
+       streets, walls, docks and bridges, and the quarters' names closer in.
+       Read from the lore map, which follows every save of the city. */
     function paintCities(ctx, toScreen) {
       let drawn = 0;
+      const inks = cityInks();
       for (const city of open.overlays.places ? open.cities || [] : []) {
-        const screen = city.footprint.flat().filter(Boolean).map(p => toScreen(p[0], p[1]));
-        if (!screen.length) continue;
-        const xs = screen.map(p => p[0]), ys = screen.map(p => p[1]);
-        if (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < CITY_OUTLINE_PX) continue;
+        const reach = screenSpan(city.footprint.length ? city.footprint : city.walls, toScreen);
+        if (!reach || reach.span < CITY_OUTLINE_PX) continue;
+        const near = reach.span >= CITY_STREETS_PX;
+        ctx.save();
         ctx.setLineDash([]);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
         ctx.lineWidth = 1.2;
-        ctx.strokeStyle = 'rgba(70, 54, 38, 0.85)';
-        ctx.fillStyle = 'rgba(186, 150, 112, 0.28)';
+        ctx.strokeStyle = inks.edge;
+        ctx.fillStyle = inks.built;
         for (const ring of city.footprint) {
-          polyline(ctx, ring, toScreen);
+          cityPath(ctx, ring, toScreen);
           ctx.fill();
+          ctx.stroke();
         }
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = 'rgba(92, 78, 60, 0.95)';
-        for (const wall of city.walls) polyline(ctx, wall, toScreen);
+        if (near) {
+          for (const quarter of city.quarters) {
+            const tint = inks.quarters[quarter.type];
+            if (!tint) continue;
+            ctx.fillStyle = tint;
+            cityPath(ctx, quarter.points, toScreen);
+            ctx.fill();
+          }
+          // The main streets: a pale road in a dark casing on the plan's
+          // look, a single inked line on the paper and dark ones.
+          const width = Math.max(1, Math.min(4, reach.span / 120));
+          for (const pass of inks.casing ? ['casing', 'road'] : ['road']) {
+            for (const street of city.streets) {
+              const high = street.rank === 'high';
+              ctx.strokeStyle = pass === 'casing' ? inks.casing : high ? inks.high : inks.main;
+              ctx.lineWidth = (high ? 1.4 : 1) * width + (pass === 'casing' ? 1.6 : 0);
+              cityPath(ctx, street.points, toScreen);
+              ctx.stroke();
+            }
+          }
+          ctx.strokeStyle = inks.dock;
+          ctx.lineWidth = Math.max(1.2, width);
+          for (const dock of city.docks) {
+            cityPath(ctx, dock, toScreen);
+            ctx.stroke();
+          }
+        }
+        ctx.lineWidth = near ? Math.max(2.4, Math.min(5, reach.span / 90)) : 2.4;
+        ctx.strokeStyle = inks.wall;
+        for (const wall of city.walls) {
+          cityPath(ctx, wall, toScreen);
+          ctx.stroke();
+        }
+        if (near) {
+          ctx.strokeStyle = inks.bridge;
+          ctx.lineWidth = Math.max(2, Math.min(5, reach.span / 100));
+          ctx.lineCap = 'butt';
+          for (const bridge of city.bridges) {
+            cityPath(ctx, bridge, toScreen);
+            ctx.stroke();
+          }
+          paintQuarterNames(ctx, city, inks, toScreen);
+        }
+        ctx.restore();
         drawn += 1;
       }
       stage?.setAttribute('data-cities-drawn', String(drawn));
+    }
+
+    /* A named quarter's name at its middle, once the quarter is large enough
+       on screen to hold it. */
+    function paintQuarterNames(ctx, city, inks, toScreen) {
+      const named = city.quarters.filter(quarter => quarter.name);
+      if (!named.length) return;
+      ctx.font = `italic 11px ${look().sans}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = inks.halo;
+      ctx.fillStyle = inks.name;
+      for (const quarter of named) {
+        const at = screenSpan([quarter.points], toScreen);
+        if (!at || at.span < CITY_QUARTER_NAME_PX || ctx.measureText(quarter.name).width > at.span * 0.9) continue;
+        ctx.strokeText(quarter.name, at.x, at.y);
+        ctx.fillText(quarter.name, at.x, at.y);
+      }
     }
 
     /* A bridge as a short bar across the road, a ford as a ring, a ferry as
@@ -5736,6 +5876,13 @@
       // The World map zoomed past its deepest over a built continent.
       doc.addEventListener('wheel', onWorldWheel, { passive: true });
       doc.addEventListener('cartovox:map-moved', onWorldMoved);
+      // A city saved in the city builder: its town is drawn and named as it
+      // stands now, with no rebuild of the map.
+      doc.addEventListener('cartovox:city-saved', event => {
+        if (!open || (event.detail?.worldId && event.detail.worldId !== open.worldId)) return;
+        layer().reset(open.worldId, open.region ? { region: open.region, level: open.level } : open.number);
+        loadOverlays(open);
+      });
       doc.addEventListener('click', event => {
         if (!open || !event.target.closest?.('#btn-fold-planet, #btn-toggle-planet, #world-planet .panel-close, [aria-controls~="world-planet"]')) return;
         win.setTimeout(() => {

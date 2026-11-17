@@ -352,9 +352,11 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         mark = city_marks.get(row["id"]) if row.get("category") in ("capitals", "settlements", "ports") else None
         if mark:
             row["name"] = mark["name"]
-            # Its outline and walls ([lon, lat] lines) for the maps that can show them.
+            # Its outline, walls, main streets, quarters, docks and bridges ([lon, lat]
+            # lines) for the maps that can show them, and the figures its dossier gives.
             # A river town's city on its drawn river: the ``centre`` its dot is drawn at.
-            row["city"] = {key: mark[key] for key in ("people", "size", "footprint", "walls", "centre") if key in mark}
+            row["city"] = {key: mark[key] for key in ("people", "size", "footprint", "walls", "streets", "quarters",
+                                                      "docks", "bridges", "figures", "centre") if key in mark}
         marker = (row["name"].strip().lower(), round(row["lat"] * 20),
                   round(row["lon"] * 20))
         if marker in seen:
