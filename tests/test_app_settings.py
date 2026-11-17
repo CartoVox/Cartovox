@@ -210,6 +210,10 @@ STATE_OWNERSHIP = {
         "inputs is authored work, not a display preference; clearing it "
         "because someone reset their theme is exactly what this table exists "
         "to prevent"),
+    "cartovox.customBiomes.v1": (
+        "app-create-settings.js", CLEAR,
+        "the biomes of the author's own the next world is built with "
+        "(web/custom-biomes.js). " + CREATE_REMEMBERED),
     "cartovox.worldRules.v1": (
         "advanced-settings.js", RETAIN,
         "the author's named sets of the rules of the world (winds, wear, "

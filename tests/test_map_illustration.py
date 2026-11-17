@@ -257,7 +257,11 @@ def test_another_look_carries_into_paint_stamps_and_mist(look):
     land = np.array([color for _, color in ramp_stops(look)[0]], dtype=float)
     native = np.array([color for _, color in ramp_stops("illustrated")[0]], dtype=float)
     # The painted land sits nearer the chosen look's land colours than it did.
+    # Over the generated biomes: an author's own slots paint in their colour.
+    generated = art.BIOME_INDEX["built_ground"] + 1
+
     def distance(paint, ramp):
+        paint = np.asarray(paint)[:generated]
         return np.min(np.linalg.norm(paint[:, None, :] - ramp[None], axis=-1), axis=1).mean()
     assert distance(colours["paint"], land) < distance(art.PAINT_COLORS, land) - 10
     assert distance(art.PAINT_COLORS, native) < distance(colours["paint"], native)

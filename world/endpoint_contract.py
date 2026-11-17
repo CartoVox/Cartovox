@@ -189,6 +189,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ('/rules', 'world.custom_biomes'),
     ('/cave-scene', 'world.cave_scenes'),
     ('/export/vtt-map', 'world.vtt_maps'),
     ('/roll-table', 'world.roll_tables'),
@@ -472,7 +473,7 @@ READ_COMPUTE_SUFFIXES = (
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
-    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families", "/nation-tongues",
+    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/rules-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families", "/nation-tongues",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
     "/history/run", "/geologic-history/run",
 )

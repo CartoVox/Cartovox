@@ -12,6 +12,30 @@
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+      /* The author's own biomes for the next world (web/custom-biomes.js),
+         remembered like the rest of Create until a new brief starts. */
+      const CUSTOM_BIOMES_KEY = 'cartovox.customBiomes.v1';
+      function readCustomBiomes() {
+        try {
+          const list = JSON.parse(localStorage.getItem(CUSTOM_BIOMES_KEY) || '[]');
+          return Array.isArray(list) ? list : [];
+        } catch (_error) {
+          return [];
+        }
+      }
+      state.customBiomes = readCustomBiomes();
+      const customBiomes = {
+        get: () => (Array.isArray(state.customBiomes) ? state.customBiomes : []),
+        set(list) {
+          state.customBiomes = window.AtlasCustomBiomes?.normalise?.(list) ?? (Array.isArray(list) ? list : []);
+          try {
+            if (state.customBiomes.length) localStorage.setItem(CUSTOM_BIOMES_KEY, JSON.stringify(state.customBiomes));
+            else localStorage.removeItem(CUSTOM_BIOMES_KEY);
+          } catch (_error) { /* kept for this session only */ }
+          services.advancedPreviewDomain?.settingsChanged?.();
+        },
+      };
+
       function composeAdvancedSettingsDomain() {
         return window.AtlasAdvancedSettings.create({
           document,
@@ -34,6 +58,7 @@
             brief: state.activeBrief || null,
             planet_profile: services.planetClassificationDomain?.currentProfile?.() || null,
           }),
+          customBiomes,
           onSettingChange: () => services.celestialSettingsDomain?.syncFromState(),
           // What the settings do, beside them, follows every change.
           onOverridesChanged: () => services.advancedPreviewDomain?.settingsChanged(),
@@ -250,6 +275,8 @@
         if (document.getElementById('brief-domestication-hearths')?.checked) {
           out.use_domestication_hearths = true;
         }
+        // The author's own biomes have their own editor, not a field.
+        if (customBiomes.get().length) out.custom_biomes = customBiomes.get();
         return out;
       }
 
@@ -288,6 +315,7 @@
         'fantasymap.candidateWorkspace',
         'cartovox.worldCanvasDraft',
         'cartovox.regionChoices.v1',
+        'cartovox.customBiomes.v1',
       ]);
 
       function forgetCreateStorage() {
@@ -341,7 +369,8 @@
             actions.syncPresetUI('balanced');
             await services.planetClassificationDomain.reset();
             actions.applyStarterBrief('balanced', true);
-            await loadSettingsSchema({ reset: true });
+            // Empty values: the author's own biomes go with the rest.
+            await loadSettingsSchema({ reset: true, values: {} });
             services.nationBriefDomain.clear();
             services.tectonicDirectorDomain.clearAll();
             actions.clearTerrainImport();

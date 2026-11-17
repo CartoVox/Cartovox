@@ -54,6 +54,11 @@ FORAGE_DAYS = {'water': 2, 'dry': 1, 'cold': 1, 'wetland': 2, 'woodland': 3, 'op
 
 
 def family(biome):
+    # An author's own biome reads as the biome it behaves like
+    # (world/custom_biomes.py).
+    if str(biome).startswith('custom_'):
+        from .custom_biomes import host_key
+        biome = host_key(biome)
     if biome in ('ocean', 'shelf', 'reef', 'lake'):
         return 'water'
     if biome in ('salt_pan', 'hot_desert', 'cold_desert', 'semi_arid', 'sand_dunes'):

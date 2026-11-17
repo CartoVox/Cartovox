@@ -304,6 +304,12 @@ def _dune_reading(data: Any, row: int, col: int,
                     _cell(data, "dune_height_m", row, col, shape))
 
 
+def _own_biome_reading(biome_id):
+    """An author's own biome: what it is and the climate it was drawn in."""
+    from .custom_biomes import reading
+    return reading(biome_id)
+
+
 def _grassland_reading(biome_id):
     from .biomes import BIOMES, explain_grassland
     if not 0 <= biome_id < len(BIOMES):
@@ -1754,6 +1760,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
                 "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
                 "grassland": _grassland_reading(biome_id),
+                "own_biome": _own_biome_reading(biome_id),
                 "dunes": _dune_reading(data, row, col, shape) if land and not lake else None,
                 "wetland": _wetland_reading(
                     data, row, col, shape, biome_id, land_field,

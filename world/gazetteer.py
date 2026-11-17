@@ -5420,6 +5420,12 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
         raise KeyError(f"No biome {fid!r}")
     name = BIOME_NAMES[index]
     key = next((k for k, v in BIOME_INDEX.items() if v == index), None)
+    # An author's own biome (world/custom_biomes.py) says what it is, and
+    # reads as the biome it behaves like for travellers, goods and senses.
+    from .custom_biomes import host_key, reading as own_reading
+    own = own_reading(index)
+    trait_key = host_key(key) if own and key else key
+    senses_name = BIOME_NAMES[BIOME_INDEX[trait_key]] if own and trait_key in BIOME_INDEX else name
     areas = {str(row.get("biome")): _num(row.get("area_km2")) for row in (world.summary.get("biome_areas") or []) if isinstance(row, Mapping)}
     area = areas.get(name)
     dossier = _base("biomes", fid, _word(name), _km2(area) if area else "")
@@ -5430,20 +5436,24 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     grassland_reading = explain_grassland(key)
     if grassland_reading:
         facts.append(_fact(Text("Classification"), grassland_reading, DERIVED))
+    if own:
+        facts.append(_fact(Text("Classification"), own["why"], AUTHORED))
+        if own["description"]:
+            facts.append(_fact(Text("In your words"), own["description"], AUTHORED))
     if area is not None:
         facts.append(_fact(Text("Extent"), Text("{area}, {share} of the land", area=_km2(area), share=_pct(area / land_area))
-                           if land_area and key and not TERRAN_TRAITS.get(key, {}).get('aquatic') else f"{_km2(area)}"))
-    traits = [t for t, v in (TERRAN_TRAITS.get(key or "", {}) or {}).items() if v >= 0.5]
+                           if land_area and key and not TERRAN_TRAITS.get(trait_key, {}).get('aquatic') else f"{_km2(area)}"))
+    traits = [t for t, v in (TERRAN_TRAITS.get(trait_key or "", {}) or {}).items() if v >= 0.5]
     if traits:
         words = {"waterlogged": Text("waterlogged, slow going"), "fevered": Text("unhealthy to settle in — fevers"),
                  "impassable_cold": Text("cold enough to close travel"),
                  "forested": Text("forested enough to hide an army"),
                  "parched": Text("parched; water decides everything"), "aquatic": Text("open water")}
         facts.append(_fact(Text("For travellers"), Joined([words.get(t, t) for t in traits], "; "), DERIVED))
-    if key and TERRAN_TRADE_GOODS.get(key):
-        facts.append(_fact(Text("Trade goods"), TERRAN_TRADE_GOODS[key], DERIVED))
-    if BIOME_LIVING.get(name):
-        facts.append(_fact(Text("Living things"), Text(BIOME_LIVING[name]), PROMPT))
+    if trait_key and TERRAN_TRADE_GOODS.get(trait_key):
+        facts.append(_fact(Text("Trade goods"), TERRAN_TRADE_GOODS[trait_key], DERIVED))
+    if BIOME_LIVING.get(senses_name):
+        facts.append(_fact(Text("Living things"), Text(BIOME_LIVING[senses_name]), PROMPT))
     towns = [row for row in world.settlements if str(row["data"].get("biome")) == name]
     if towns:
         temps = [_num(row["data"].get("temp_annual_c")) for row in towns]
@@ -5474,11 +5484,11 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["related"].extend({"id": f"realms:{r}", "name": realm_names[r], "kind": "realms",
                                    "relation": Text("{share}% of its land", share=_fmt(s))} for s, r in holders[:8])
     dossier["sections"].append(_section("biome", Text("The biome"), facts))
-    senses = BIOME_SENSES.get(name)
+    senses = BIOME_SENSES.get(senses_name)
     if senses:
         dossier["senses"] = {k: [Text(v)] for k, v in senses.items()}
-        if BIOME_LIVING.get(name):
-            dossier["senses"]["living"] = [Text(BIOME_LIVING[name])]
+        if BIOME_LIVING.get(senses_name):
+            dossier["senses"]["living"] = [Text(BIOME_LIVING[senses_name])]
     return _finish(world, dossier)
 
 

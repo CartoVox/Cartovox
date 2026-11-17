@@ -36,8 +36,13 @@ def biome_color_order(rgb):
 
 
 def biome_display_rows():
-    """Return (saved ID, biome row) pairs grouped by their unchanged colours."""
-    return sorted(enumerate(BIOMES),
+    """Return (saved ID, biome row) pairs grouped by their unchanged colours.
+
+    The slots no biome of the world's own holds are left out
+    (world/custom_biomes.py); an author's biome sorts by its colour."""
+    from .custom_biomes import unused_ids
+    unused = unused_ids()
+    return sorted(((index, row) for index, row in enumerate(BIOMES) if index not in unused),
                   key=lambda item: (*biome_color_order(item[1][2]), item[0]))
 
 

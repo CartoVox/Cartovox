@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
+from .custom_biomes import listed
 from .manifest import load_manifest
 
 
@@ -124,7 +125,7 @@ def voxel_data(world_dir: str, *, detail: int = 160,
                    "east": c1 / width * 360 - 180},
         "fields": fields,
         "biomes": [{"id": i, "name": name, "color": BIOME_COLORS[i].tolist()}
-                   for i, name in enumerate(BIOME_NAMES)],
+                   for i, name in enumerate(BIOME_NAMES) if listed(i)],
         "sampling": "Source-cell samples; small features can be omitted at lower detail. Regional views reveal available saved detail.",
     }
 

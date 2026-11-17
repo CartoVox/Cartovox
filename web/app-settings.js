@@ -667,6 +667,7 @@
       'fantasymap.candidateWorkspace',
       'cartovox.worldCanvasDraft',
       'cartovox.regionChoices.v1',
+      'cartovox.customBiomes.v1',
     ];
 
     const controller = {

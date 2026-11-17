@@ -1806,6 +1806,75 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
         started_response=described))
 
 
+def post_rules_apply(world_id: str, world_dir: str, body: Body,
+                     context: Context) -> JsonResponse:
+    """Rebuild a saved world under other rules of the world or its own biomes.
+
+    ``rules`` is ``{field: value}`` over the Rules of the world, and
+    ``custom_biomes`` the world's whole list of its own biomes (absent keeps
+    them). Written into the world's config and rebuilt like a Climate Lab
+    change: a change to the biomes' lines or biomes alone keeps the terrain
+    and starts at the climate. ``preview`` says what it would do and roughly
+    how long it takes, without running anything.
+    """
+    from world.build_estimate import quote
+    from world.build_history import load as load_build_history
+    from world.build_stamp import world_generator_notice
+    from world.custom_biomes import rules_plan
+    from world.stage_checkpoint import would_resume_climate
+
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            error_body(Text("This world has no saved configuration to rebuild from")), 400)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            **error_body(Text("This world does not record the seed it was built with, so its rules "
+                              "cannot be changed without rebuilding a different world.")),
+            "reason": "no_seed",
+        }, 409)
+    try:
+        plan = rules_plan(world_dir, body.get("rules"), body.get("custom_biomes"))
+    except (TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    label = Text("Rules of the world changed")
+    keeps_terrain, _why = would_resume_climate(world_dir, plan["fields"])
+    atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
+             or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
+    try:
+        estimate = sidecars(quote("climate_rebuild" if keeps_terrain else "rebuild",
+                                  width=int(saved.get("width") or 0),
+                                  height=int(saved.get("height") or 0), atlas=atlas,
+                                  history=load_build_history()))
+    except (TypeError, ValueError):
+        estimate = None
+    described = {"label": label, "i18n": {"label": label.message()}, "changed": plan["changed"],
+                 "estimate": estimate, "keeps_terrain": keeps_terrain}
+    if body.get("preview"):
+        return JsonResponse({**described, "generator": world_generator_notice(world_dir)})
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or "balanced"
+    updated = dict(saved)
+    updated.update({name: (list(value) if isinstance(value, tuple) else value)
+                    for name, value in plan["fields"].items()})
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
+    spec = world_update_job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, plan["fields"], updated,
+        revision_kind="rules", subject="rules")
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] re-simulating {world_id} — rules of the world",
+        first_step=label,
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        kind="rules", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
+        started_response=described))
+
+
 def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
                          context: Context) -> JsonResponse:
     """Rebuild a saved world with the coast settings the Coast Lab tried.
@@ -2820,6 +2889,8 @@ WORLD_JOB_ROUTES = (
                  "erosion-lab/accept", post_erosion_accept),
     _world_route("/api/worlds/{world_id}/climate-apply",
                  "climate-apply", post_climate_apply),
+    _world_route("/api/worlds/{world_id}/rules-apply",
+                 "rules-apply", post_rules_apply),
     _world_route("/api/worlds/{world_id}/coast-lab/apply",
                  "coast-lab/apply", post_coast_lab_apply),
     _world_route("/api/worlds/{world_id}/health-repair",

@@ -847,6 +847,18 @@ def get_travel_places(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_rules(_world_id: str, world_dir: str, _query: Query,
+              _params: Mapping[str, str]) -> JsonResponse:
+    """The world's rules, Earth's, and its own biomes with the ground each
+    took (world/custom_biomes.py)."""
+    from world.custom_biomes import rules_reading
+
+    try:
+        return JsonResponse(rules_reading(world_dir))
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_classification(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     from world.planet_classes import classify_planet

@@ -106,7 +106,7 @@ _PAINT = {
     "flooded_grassland": (114, 160, 128), "montane_grassland": (144, 166, 118),
     "built_ground": (160, 152, 140),
 }
-PAINT_COLORS = np.array([_PAINT[key] for key, _, _ in BIOMES], dtype=np.float64)
+PAINT_COLORS = np.array([_PAINT.get(key, rgb) for key, _, rgb in BIOMES], dtype=np.float64)
 
 #: Height, in metres, above which a biome's peaks carry permanent snow. The
 #: painted snow and the stamps' snow caps read this so they agree.
@@ -160,6 +160,42 @@ _MARSH = _biome_set("marsh", "mangrove", "swamp", "bog", "salt_marsh")
 _SWAMPY = _biome_set("swamp", "mangrove")
 _REEF = BIOME_INDEX["reef"]
 _SALT = BIOME_INDEX["salt_pan"]
+
+#: What an author's map symbol asks of the painted ground: a tree kind
+#: (0 pine, 1 broadleaf, 2 tropical), or the texture its stamps carry.
+_SYMBOL_TREE = {"conifer": 0, "broadleaf": 1, "palm": 2}
+_SYMBOL_TEXTURE = {"grass": "_GRASS", "reed": "_MARSH", "dune": "_DUNES", "shrub": "_SCRUB"}
+_TEXTURE_TABLES = ("_DRY", "_DUNES", "_SCRUB", "_GRASS", "_MARSH", "_SWAMPY", "_MIXED")
+
+
+def _follow_custom_biomes():
+    """An author's biome paints in its own colour and otherwise draws as the
+    biome it behaves like, unless its map symbol asks for its own trees or
+    texture (world/custom_biomes.py)."""
+    from .biomes import BIOME_COLORS, BIOME_HOSTS
+    from .custom_biomes import slot_ids, spec_for
+    tables = globals()
+    for index in slot_ids():
+        host = int(BIOME_HOSTS[index])
+        spec = spec_for(index)
+        PAINT_COLORS[index] = BIOME_COLORS[index] if spec else PAINT_COLORS[host]
+        SNOWLINE_M[index] = SNOWLINE_M[host]
+        TREE_KIND_BY_BIOME[index] = TREE_KIND_BY_BIOME[host]
+        _TREELESS[index] = _TREELESS[host]
+        for name in _TEXTURE_TABLES:
+            tables[name][index] = tables[name][host]
+        symbol = (spec or {}).get("symbol", "none")
+        if symbol in _SYMBOL_TREE:
+            TREE_KIND_BY_BIOME[index] = _SYMBOL_TREE[symbol]
+            _TREELESS[index] = False
+        elif symbol in ("rock", "snow"):
+            _TREELESS[index] = True
+        if symbol in _SYMBOL_TEXTURE:
+            tables[_SYMBOL_TEXTURE[symbol]][index] = True
+
+
+from .custom_biomes import on_install as _on_custom_biomes  # noqa: E402
+_on_custom_biomes(_follow_custom_biomes)
 
 #: Fantasy region codes from fantasy.py: 0 is none, then the FANTASY_TYPES order.
 FANTASY_FIRELANDS = 6

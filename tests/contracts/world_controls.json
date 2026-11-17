@@ -362,6 +362,10 @@
     "btn-weather-year-save": "NESTED:btn-weather-year",
     "btn-weather-year-season-map": "NESTED:btn-weather-year",
     "btn-world-facts": "MODE:tools",
+    "btn-world-rules-apply": "NESTED:btn-climate-lab",
+    "btn-world-rules-code": "NESTED:btn-climate-lab",
+    "btn-world-rules-load": "NESTED:btn-climate-lab",
+    "btn-world-rules-share": "NESTED:btn-climate-lab",
     "btn-zoom-in": "PERSISTENT",
     "btn-zoom-out": "PERSISTENT",
     "btn-zoom-reset": "PERSISTENT",
@@ -832,6 +836,7 @@
     "weather-year-storms-toggle": "NESTED:btn-weather-year",
     "weather-year-variability": "NESTED:btn-weather-year",
     "weather-year-wind": "NESTED:btn-weather-year",
-    "world-rebuild-settings": "NESTED:world-task-rail"
+    "world-rebuild-settings": "NESTED:world-task-rail",
+    "world-rules-code": "NESTED:btn-climate-lab"
   }
 }

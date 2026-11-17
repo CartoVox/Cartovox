@@ -1764,7 +1764,20 @@
                       <input type="file" id="rules-preset-file" accept="application/json,.json"
                              aria-label="Choose a rules file to import" hidden data-i18n-attrs="aria-label">
                     </div>
+                    <div class="advanced-recipe-actions">
+                      <label class="brief-field" for="rules-code"><span data-i18n="Sharing code">Sharing code</span>
+                        <input type="text" id="rules-code" autocomplete="off" spellcheck="false"
+                               placeholder="CVXR1…" data-i18n-attrs="placeholder">
+                      </label>
+                      <button type="button" id="btn-rules-code-make" class="btn btn-ghost btn-sm" data-i18n="Make a code">Make a code</button>
+                      <button type="button" id="btn-rules-code-use" class="btn btn-ghost btn-sm" data-i18n="Use this code">Use this code</button>
+                    </div>
                     <p id="rules-preset-status" class="advanced-recipe-status" role="status" aria-live="polite"></p>
+                    <!-- Biomes of the author's own, saved and shared with the
+                         rules (web/custom-biomes.js, world/custom_biomes.py). -->
+                    <h5 class="custom-biomes-title" data-i18n="Your biomes">Your biomes</h5>
+                    <p class="advanced-link-note" data-i18n="Name a biome, give it a colour, a symbol and the climate it grows in; the world draws it there, on every map and key.">Name a biome, give it a colour, a symbol and the climate it grows in; the world draws it there, on every map and key.</p>
+                    <div id="custom-biomes-editor" class="custom-biomes-editor"></div>
                   </div>
                   <div class="settings-body" id="settings-body">
                     <div class="empty-state"><p data-i18n="Loading settings…">Loading settings…</p></div>
@@ -5270,6 +5283,30 @@
                           title="Rebuild this world with the change you compared; the world as it is now stays as a restore point"
                           data-i18n="Apply to this world" data-i18n-attrs="title">Apply to this world</button>
                   <p id="climate-lab-apply-status" class="side-note" role="status" aria-live="polite"></p>
+
+                  <!-- This world's rules and its own biomes, rebuilt under new
+                       ones (web/custom-biomes.js createWorldRules). -->
+                  <section id="world-rules" class="world-rules">
+                    <h5 data-i18n="Rules of the world">Rules of the world</h5>
+                    <p class="side-note" data-keep-note data-i18n="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.</p>
+                    <button type="button" id="btn-world-rules-load" class="btn btn-ghost btn-sm"
+                            data-i18n="Show this world’s rules">Show this world’s rules</button>
+                    <div id="world-rules-fields" class="world-rules-fields"></div>
+                    <div id="world-custom-biomes" class="custom-biomes-editor"></div>
+                    <div class="climate-lab-row">
+                      <button type="button" id="btn-world-rules-apply" class="btn btn-primary btn-sm"
+                              data-i18n="Apply and rebuild">Apply and rebuild</button>
+                      <button type="button" id="btn-world-rules-share" class="btn btn-ghost btn-sm"
+                              data-i18n="Make a code">Make a code</button>
+                    </div>
+                    <div class="climate-lab-row">
+                      <input type="text" id="world-rules-code" autocomplete="off" spellcheck="false"
+                             placeholder="CVXR1…" aria-label="Sharing code" data-i18n-attrs="placeholder aria-label">
+                      <button type="button" id="btn-world-rules-code" class="btn btn-ghost btn-sm"
+                              data-i18n="Use this code">Use this code</button>
+                    </div>
+                    <p id="world-rules-status" class="side-note" role="status" aria-live="polite"></p>
+                  </section>
 
                   <h5 data-i18n="Review bundle">Review bundle</h5>
                   <p class="side-note" data-i18n="Seed, settings and every check, written beside this world.">Seed, settings and every check, written beside this world.</p>
@@ -11093,6 +11130,7 @@
   <script src="map-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-view-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-exports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="custom-biomes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="advanced-settings.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="advanced-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="celestial-settings.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

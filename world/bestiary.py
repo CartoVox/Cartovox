@@ -283,7 +283,9 @@ def describe(world_dir: str) -> Dict[str, Any]:
     if value["creatures"] and os.path.exists(os.path.join(world_dir, "world_data.npz")):
         world = World(world_dir)
         value["creatures"] = [page(world, row) for row in value["creatures"]]
-    value["biomes"] = [{"id": key, "name": name} for key, name, _rgb in BIOMES]
+    from .custom_biomes import listed
+    value["biomes"] = [{"id": key, "name": name} for index, (key, name, _rgb) in enumerate(BIOMES)
+                       if listed(index)]
     value["lairs"] = list(LAIRS)
     return value
 

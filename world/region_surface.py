@@ -463,7 +463,7 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     """The surface fields ``names`` of procedural step ``sf`` over ``window``
     (``[r0, r1, c0, c1]`` of its cells), derived from the finest simulated
     step and the step's own ground and water (see the module's account)."""
-    from .biomes import BIOME_INDEX, ICE_CAP_WARMEST_C, WETLAND_CLASSES
+    from .biomes import BIOME_INDEX, WETLAND_CLASSES
     from .config import load_saved_config
     from .manifest import read_json
     from .regional_refinement_geometry import _neighbourhood
@@ -557,7 +557,9 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     polar_ice = (biome == idx["ice_cap"]) & ~parent_above
     lift = above & ~fixed & ~polar_ice
     biome = np.where(lift, idx["alpine"], biome)
-    biome = np.where(lift & (warmest < ICE_CAP_WARMEST_C), idx["ice_cap"], biome)
+    # The world's own ice line (Rules of the world; Köppen's 0 °C).
+    from .biomes import biome_lines
+    biome = np.where(lift & (warmest < biome_lines(cfg)["ice"]), idx["ice_cap"], biome)
     biome = np.where(lake, idx["lake"], biome)
     # Fine sea: the step above's sea class, or shelf and ocean by depth.
     sea_parent = ~land_c.ravel()[parent]

@@ -25,7 +25,8 @@
     const RULES_GROUP = 'RULES OF THE WORLD';
     const RULES_KEY = 'cartovox.worldRules.v1';
     const RULES_KIND = 'cartovox-world-rules';
-    const RULES_SCHEMA = 1;
+    // 2 carries an author's own biomes beside the rules (world/custom_biomes.py).
+    const RULES_SCHEMA = 2;
     const RULES_LIMIT = 40;
     const RULES_NAME_MAX = 60;
 
@@ -42,8 +43,9 @@
 
     /* A rules file as it is written: its kind, so Import can tell it from a
        recipe, a name, and each rule's value. */
-    function rulesDocument(name, rules) {
-      return { kind: RULES_KIND, schema: RULES_SCHEMA, name: cleanRulesName(name), rules: { ...rules } };
+    function rulesDocument(name, rules, biomes = null) {
+      return { kind: RULES_KIND, schema: RULES_SCHEMA, name: cleanRulesName(name), rules: { ...rules },
+        ...(Array.isArray(biomes) ? { biomes: biomes.map(biome => ({ ...biome })) } : {}) };
     }
 
     /* The rules a file or a saved set holds, read against the group the
@@ -70,7 +72,8 @@
         if (field.type === 'int') number = Math.round(number);
         rules[name] = number;
       });
-      return { name: cleanRulesName(source.name), rules, skipped };
+      const biomes = Array.isArray(source.biomes) ? source.biomes : null;
+      return { name: cleanRulesName(source.name), rules, skipped, biomes };
     }
 
     function create(context = {}) {
@@ -98,6 +101,14 @@
       /* What the sheet's starting values are composed from besides the
          preset: the brief and the planet type (world/composition.py). */
       const compositionInputs = context.compositionInputs || (() => ({}));
+      /* The author's own biomes (web/custom-biomes.js), kept beside the
+         sheet: ``get()`` the list, ``set(list)`` a new one. */
+      const customBiomes = context.customBiomes || { get: () => [], set: () => {} };
+      let biomeEditor = null;
+      function setBiomes(list) {
+        customBiomes.set(Array.isArray(list) ? list : []);
+        biomeEditor?.set(customBiomes.get());
+      }
       let settingsHelpTimer = null;
       let rebaseTimer = null;
       let loadedComposition = null;
@@ -332,6 +343,13 @@
                 state.settingsValues[key] = value;
               }
             });
+            // A recipe's own biomes come with it; one without has none.
+            const biomes = options.values.custom_biomes;
+            let list = biomes || [];
+            if (typeof biomes === 'string') {
+              try { list = JSON.parse(biomes || '[]'); } catch (_error) { list = []; }
+            }
+            setBiomes(list);
           }
           state.settingsPreset = preset;
           renderSettings();
@@ -764,7 +782,7 @@
           return null;
         }
         if (!rulesFields().length) return null;
-        const set = rulesDocument(clean, currentRules());
+        const set = rulesDocument(clean, currentRules(), customBiomes.get());
         const others = ruleSets().filter(item => item.name.toLowerCase() !== clean.toLowerCase());
         if (!writeRuleSets([set, ...others])) {
           setRulesStatus(t('This browser could not keep the rules.'));
@@ -781,6 +799,9 @@
         const read = readRulesDocument(source, rulesFields());
         read.skipped = [...alsoSkipped, ...read.skipped];
         const applied = applyValues(read.rules, label || t('using the rules “{name}”', { name: read.name }));
+        // A set saved with biomes of its own brings them; an older set keeps
+        // the biomes on the sheet.
+        if (read.biomes) setBiomes(read.biomes);
         const skipped = read.skipped.length
           ? ` ${t('Skipped {count} it does not know: {names}.', {
             count: read.skipped.length, names: read.skipped.join(', ') })}` : '';
@@ -812,7 +833,7 @@
         const BlobClass = context.Blob || globalThis.Blob;
         const urlApi = context.URL || globalThis.URL;
         try {
-          const text = JSON.stringify(rulesDocument(clean, currentRules()), null, 2);
+          const text = JSON.stringify(rulesDocument(clean, currentRules(), customBiomes.get()), null, 2);
           const url = urlApi.createObjectURL(new BlobClass([text], { type: 'application/json' }));
           const link = doc.createElement?.('a');
           link.href = url;
@@ -838,7 +859,7 @@
           return null;
         }
         const name = read.name || t('Imported rules');
-        const set = rulesDocument(name, read.rules);
+        const set = rulesDocument(name, read.rules, read.biomes);
         const others = ruleSets().filter(item => item.name.toLowerCase() !== name.toLowerCase());
         writeRuleSets([set, ...others]);
         renderRuleSets(name);
@@ -876,7 +897,52 @@
           importRules(await file.text());
           event.target.value = '';
         });
+        on('btn-rules-code-make', 'click', makeRulesCode);
+        on('btn-rules-code-use', 'click', () => useRulesCode(doc.getElementById?.('rules-code')?.value));
+        const Biomes = globalThis.AtlasCustomBiomes;
+        const host = doc.getElementById?.('custom-biomes-editor');
+        if (Biomes && host && !biomeEditor) {
+          biomeEditor = Biomes.createEditor({ host, escapeHtml, biomes: customBiomes.get(),
+            onChange: list => customBiomes.set(list) });
+        }
         renderRuleSets();
+      }
+
+      /* The sheet's rules and biomes as a code to paste into another copy
+         of CartoVox (web/custom-biomes.js). */
+      async function makeRulesCode() {
+        const Biomes = globalThis.AtlasCustomBiomes;
+        if (!Biomes || !rulesFields().length) return null;
+        const name = cleanRulesName(doc.getElementById?.('rules-preset-name')?.value)
+          || selectedRuleSet()?.name || t('My rules');
+        try {
+          const code = Biomes.encodeCode(rulesDocument(name, currentRules(), customBiomes.get()));
+          const field = doc.getElementById?.('rules-code');
+          if (field) {
+            field.value = code;
+            field.select?.();
+          }
+          await globalThis.navigator?.clipboard?.writeText?.(code);
+          setRulesStatus(t('The rules code is copied.'));
+          return code;
+        } catch (error) {
+          setRulesStatus(error.message || t('Select the code and copy it.'));
+          return null;
+        }
+      }
+
+      /* A pasted code: kept as a set and put on the sheet, like a file. */
+      function useRulesCode(code) {
+        const Biomes = globalThis.AtlasCustomBiomes;
+        if (!Biomes) return null;
+        let document;
+        try {
+          document = Biomes.decodeCode(code);
+        } catch (error) {
+          setRulesStatus(error.message);
+          return null;
+        }
+        return importRules(document);
       }
 
       /* One setting back to the preset's value, from the changed list. */
@@ -1611,6 +1677,8 @@
         deleteRules,
         exportRules,
         importRules,
+        makeRulesCode,
+        useRulesCode,
         revertSetting,
         changes,
         groupTitle,

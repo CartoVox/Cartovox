@@ -94,7 +94,8 @@ def _normal_palettes():
     from world.biomes import BIOMES
     from world.vegetation_types import VEGETATION_CLASSES
     return {
-        "biomes": [row[2] for row in BIOMES],
+        # An author's own biomes take the colour they choose.
+        "biomes": [row[2] for row in BIOMES if not row[0].startswith("custom_")],
         "vegetation types": [row[2] for row in VEGETATION_CLASSES],
     }
 

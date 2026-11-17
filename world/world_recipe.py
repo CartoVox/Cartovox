@@ -522,6 +522,12 @@ def _normalise_overrides(raw: Any, notes: List[str]) -> Dict[str, Any]:
         if key not in known or key in ("seed", "out_dir") or key.endswith("_path"):
             dropped.append(key)
             continue
+        if key == "custom_biomes":
+            # An author's biomes are records, not a scalar list
+            # (world/custom_biomes.py), checked whole here.
+            from .custom_biomes import normalise as _custom_biomes
+            overrides[key] = _custom_biomes(value)
+            continue
         if _scalar(value):
             overrides[key] = value
         elif isinstance(value, (list, tuple)) and all(_scalar(v) for v in value):

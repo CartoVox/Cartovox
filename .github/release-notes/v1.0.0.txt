@@ -47,6 +47,26 @@ since Delta V16.
 - The command palette's longer lists load the first time you open it, so
   CartoVox has a little less to load when it starts.
 
+## Create
+
+- Biomes of your own. Create › Advanced › Rules of the world has a Your
+  biomes list where you can add up to twelve: a name, a colour, a map symbol,
+  what grows there, a priority, which generated biomes it may replace, and
+  the climate it grows in (warmth, rain, how seasonal the rain is, height and
+  how wet the soil stays). The world draws each one wherever its climate
+  holds, and it appears on every biome map and key, in the cell inspector,
+  its dossier and Compendium entry, atlas plates, exports and Render Studio.
+  Travel, towns and city plans treat it as the ground it is like.
+- Eight more Rules of the world say where the biomes draw their lines: the
+  tundra, ice, boreal forest and tropical lines, the desert line and the line
+  between forest and grassland, the hot desert line and how warm a dry summer
+  must be for Mediterranean woodland. Each starts at Earth's value and has
+  plain help and search words in Advanced; at those values every world draws
+  the biomes it always did.
+- Saved, exported and imported rules now carry your own biomes, and a set of
+  rules can be shared as a short code: Make a code copies it, Use this code
+  reads one pasted from someone else.
+
 ## Maps and exports
 
 - Measure on a disc map now has Profile and Viewshed: the ground under the
@@ -166,6 +186,10 @@ since Delta V16.
 
 ## Editing a built world
 
+- The Climate Lab shows a built world's Rules of the world and its own
+  biomes, and rebuilds the world under changed ones, with a restore point.
+  When only the biomes' lines or biomes change, the terrain is kept exactly
+  as it was. The same panel makes and reads sharing codes for rules.
 - Regions of your own. Tools › Regions draws a region on the World map with
   a lasso, a polygon or a brush, names it, and says what kind it is
   (cultural, political, historical, informal or other) and what colour. A

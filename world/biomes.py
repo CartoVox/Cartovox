@@ -54,10 +54,18 @@ BIOMES = [
     # from the climate, only set where a built island stands.
     ("built_ground",        "Built ground",             (148, 140, 130)),
 ]
+# The slots an author's own biomes take (world/custom_biomes.py), last so
+# every generated biome keeps its saved number. A world's config says what
+# each holds; an empty slot keeps its placeholder and is never classified.
+from .custom_biomes import PLACEHOLDER_COLOUR as _SLOT_COLOUR, PLACEHOLDER_NAMES as _SLOT_NAMES, SLOT_KEYS as _SLOT_KEYS
+BIOMES += [(key, name, _SLOT_COLOUR) for key, name in zip(_SLOT_KEYS, _SLOT_NAMES)]
 
 BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}
 BIOME_COLORS = np.array([b[2] for b in BIOMES], dtype=np.uint8)
 BIOME_NAMES = [b[1] for b in BIOMES]
+#: The generated biome each biome behaves like: itself, except an author's,
+#: which reads as its kind's host wherever ground is asked what it is like.
+BIOME_HOSTS = np.arange(len(BIOMES), dtype=np.int16)
 
 # Open vegetation interpretations, not a fire, grazing or plant-height solve.
 GRASSLAND_CLASSES = ("cold_steppe", "temperate_grass", "savanna",
@@ -74,7 +82,7 @@ FLOODED_GRASS_DRY_WET_MAX_RATIO = 0.4
 
 
 def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
-                      seasonal_flood=None):
+                      seasonal_flood=None, polar_warmest_c=None):
     """Refine open hosts; retain mixed grass, cold steppe and dry savanna.
 
     Rain thresholds are authoring approximations within already open,
@@ -103,7 +111,8 @@ def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
                & (treeline_m > 300.0)
                & (elev >= treeline_m - MONTANE_TREE_MARGIN_M)
                & (elev <= treeline_m + MONTANE_TREE_MARGIN_M)
-               & (climate.temp_warmest >= POLAR_WARMEST_C)
+               & (climate.temp_warmest >= (POLAR_WARMEST_C if polar_warmest_c is None
+                                           else polar_warmest_c))
                & (climate.temp_warmest < MONTANE_MAX_WARMEST_C)
                & (slope < MONTANE_MAX_SLOPE) & (aridity >= 0.5))
     out[montane] = idx["montane_grassland"]
@@ -352,6 +361,40 @@ def dry_line(cfg, climate, temp=None):
     return line * float(getattr(cfg, "dry_line_scale", 1.0))
 
 
+#: Where the biomes draw their lines, as Advanced's Rules of the world name
+#: them (world/config.py), with the constant each one stands for at Earth's
+#: default: the module constants stay the reference the other readers use.
+BIOME_LINE_FIELDS = {
+    "tundra": ("tundra_line_c", POLAR_WARMEST_C),
+    "ice": ("ice_line_c", ICE_CAP_WARMEST_C),
+    "boreal": ("boreal_line_c", BOREAL_COLDEST_C),
+    "tropical": ("tropical_line_c", 17.0),
+    "hot_desert": ("hot_desert_line_c", 12.0),
+    "mediterranean": ("mediterranean_summer_c", 19.0),
+    "desert": ("desert_line_share", 0.5),
+    "grassland": ("grassland_line_share", 1.0),
+}
+
+
+def biome_lines(cfg):
+    """The classifier's boundary lines for ``cfg``, each at its Earth value
+    where the config does not say. Ice stays below the tundra line and the
+    desert line below the grassland one, whatever an author sets."""
+    lines = {
+        "tundra": float(getattr(cfg, "tundra_line_c", POLAR_WARMEST_C)),
+        "ice": float(getattr(cfg, "ice_line_c", ICE_CAP_WARMEST_C)),
+        "boreal": float(getattr(cfg, "boreal_line_c", BOREAL_COLDEST_C)),
+        "tropical": float(getattr(cfg, "tropical_line_c", 17.0)),
+        "hot_desert": float(getattr(cfg, "hot_desert_line_c", 12.0)),
+        "mediterranean": float(getattr(cfg, "mediterranean_summer_c", 19.0)),
+        "desert": float(getattr(cfg, "desert_line_share", 0.5)),
+        "grassland": float(getattr(cfg, "grassland_line_share", 1.0)),
+    }
+    lines["ice"] = min(lines["ice"], lines["tundra"])
+    lines["desert"] = min(lines["desert"], lines["grassland"])
+    return lines
+
+
 #: The map-reading classes a biome guide can set, and how much each one
 #: thickens (above 1) or thins (below 1) the canopy under it.
 PAINTED_WOODLAND = {"forest": 3.0, "wetland": 1.2, "grassland": 0.45,
@@ -383,9 +426,10 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
     """
     from .map_reading import cover_class
     raster = np.asarray(classes)
-    polar = t_hot < POLAR_WARMEST_C
-    boreal = ~polar & (t_cold < BOREAL_COLDEST_C)
-    tropical = t_cold >= 17.0
+    lines = biome_lines(cfg)
+    polar = t_hot < lines["tundra"]
+    boreal = ~polar & (t_cold < lines["boreal"])
+    tropical = t_cold >= lines["tropical"]
     temperate = ~polar & ~boreal & ~tropical
     idx = BIOME_INDEX
     for index, name in enumerate(class_ids or ()):
@@ -399,7 +443,7 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
         elif name == "tundra":
             chosen = np.where(p_ann < 150.0, idx["polar_desert"], idx["tundra"])
         elif name == "desert":
-            chosen = np.where(t_ann < 12.0, idx["cold_desert"], idx["hot_desert"])
+            chosen = np.where(t_ann < lines["hot_desert"], idx["cold_desert"], idx["hot_desert"])
         elif name == "grassland":
             cold = polar | boreal | cold_steppe_climate(t_cold, t_hot)
             chosen = np.where(tropical, idx["savanna"],
@@ -409,7 +453,7 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
                                        idx["monsoon_forest"], idx["tropical_rain"])
             temperate_forest = np.where(
                 p_ann > cfg.temperate_rain_mm, idx["temperate_rain"],
-                np.where(summer_dry & (t_hot > 19.0), idx["mediterranean"],
+                np.where(summer_dry & (t_hot > lines["mediterranean"]), idx["mediterranean"],
                          idx["temperate_forest"]))
             chosen = np.where(polar | boreal, idx["taiga"],
                               np.where(tropical, tropical_forest, temperate_forest))
@@ -830,22 +874,27 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
         wood = wood * np.asarray(woodland, dtype=float)
     wooded_aridity = aridity * wood
 
-    desert = aridity < 0.5
-    steppe = (aridity >= 0.5) & (wooded_aridity < 1.0)
+    # Where the biomes draw their lines (Advanced, Rules of the world; at
+    # their defaults Köppen's and Earth's). Rain under ``desert_line_share``
+    # of the dry line is desert, under ``grassland_line_share`` of it (as
+    # the woodland sees it) open steppe and grass rather than forest.
+    lines = biome_lines(cfg)
+    desert = aridity < lines["desert"]
+    steppe = (aridity >= lines["desert"]) & (wooded_aridity < lines["grassland"])
 
     seasonality = (p_wet - p_dry) / np.maximum(p_wet + p_dry, 1e-6)
 
     # ---- the tree ------------------------------------------------------
-    polar = t_hot < POLAR_WARMEST_C
-    boreal = ~polar & (t_cold < BOREAL_COLDEST_C)
-    tropical = t_cold >= 17.0
+    polar = t_hot < lines["tundra"]
+    boreal = ~polar & (t_cold < lines["boreal"])
+    tropical = t_cold >= lines["tropical"]
     temperate = ~polar & ~boreal & ~tropical
 
     L = land
     out = b
 
     # Polar
-    ice = L & polar & (t_hot < ICE_CAP_WARMEST_C)
+    ice = L & polar & (t_hot < lines["ice"])
     out = np.where(L & polar, BIOME_INDEX["tundra"], out)
     out = np.where(L & polar & desert, BIOME_INDEX["polar_desert"], out)
     out = np.where(ice, BIOME_INDEX["ice_cap"], out)
@@ -863,17 +912,19 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
                   & (soil_water.winter_storage >= MEDITERRANEAN_WINTER_STORAGE))
 
     # Temperate
-    med = temperate & summer_dry & (t_hot > 19.0)
+    med = temperate & summer_dry & (t_hot > lines["mediterranean"])
     wet_temp = temperate & (p_ann > cfg.temperate_rain_mm)
     out = np.where(L & temperate, BIOME_INDEX["temperate_forest"], out)
     out = np.where(L & wet_temp, BIOME_INDEX["temperate_rain"], out)
     out = np.where(L & med, BIOME_INDEX["mediterranean"], out)
     out = np.where(L & temperate & steppe, BIOME_INDEX["temperate_grass"], out)
     cold_open = temperate & cold_steppe_climate(t_cold, t_hot)
-    out = np.where(L & cold_open & steppe & (aridity < 1.0),
+    out = np.where(L & cold_open & steppe & (aridity < lines["grassland"]),
                    BIOME_INDEX["cold_steppe"], out)
-    out = np.where(L & temperate & desert & (t_ann < 12.0), BIOME_INDEX["cold_desert"], out)
-    out = np.where(L & temperate & desert & (t_ann >= 12.0), BIOME_INDEX["hot_desert"], out)
+    out = np.where(L & temperate & desert & (t_ann < lines["hot_desert"]),
+                   BIOME_INDEX["cold_desert"], out)
+    out = np.where(L & temperate & desert & (t_ann >= lines["hot_desert"]),
+                   BIOME_INDEX["hot_desert"], out)
 
     # Tropical, following Koeppen's A-group split. The distinction is absolute,
     # not proportional: rainforest survives because even its driest season stays
@@ -901,7 +952,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # polar branch above already has the right answer.
     alpine = L & (elev > treeline_m) & (treeline_m > 300.0)
     out = np.where(alpine, BIOME_INDEX["alpine"], out)
-    out = np.where(alpine & (t_hot < ICE_CAP_WARMEST_C), BIOME_INDEX["ice_cap"], out)
+    out = np.where(alpine & (t_hot < lines["ice"]), BIOME_INDEX["ice_cap"], out)
 
     # Wetlands: bogs where a cool climate's rain has nowhere to go, marshes
     # and swamps on floodplains, lake shores and deltas, salt marsh on the
@@ -969,7 +1020,21 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
                 seasonal_flood &= np.asarray(painted["classes"]) != code
     out = refine_grasslands(out, elev=elev, treeline_m=treeline_m, slope=slope,
                            climate=climate, aridity=aridity,
-                           seasonal_flood=seasonal_flood)
+                           seasonal_flood=seasonal_flood,
+                           polar_warmest_c=lines["tundra"])
+
+    # An author's own biomes, where their climate says (world/custom_biomes.py):
+    # after every generated refinement, so an envelope can take any of them,
+    # and before standing water, which no biome takes.
+    from .custom_biomes import assign as _assign_custom, from_config as _custom_specs, install as _install_custom
+    custom = _custom_specs(cfg)
+    _install_custom(custom)
+    custom_canopy = None
+    if custom:
+        out, custom_canopy = _assign_custom(out, L & ~hydro.lake & ~hydro.salt_pan, custom, {
+            "temp_mean_c": t_ann, "temp_warmest_c": t_hot, "temp_coldest_c": t_cold,
+            "rain_mm": p_ann, "seasonality": seasonality, "elevation_m": elev,
+            "wetness": soil_water.evaporative_fraction})
 
     # Standing water last, so it wins over whatever it sits in.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)
@@ -993,6 +1058,8 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     for key, factor in WETLAND_CANOPY.items():
         canopy = np.where(out == BIOME_INDEX[key], canopy * factor, canopy)
     canopy = np.where(out == BIOME_INDEX["flooded_grassland"], canopy * 0.15, canopy)
+    if custom_canopy is not None:
+        canopy = canopy * custom_canopy
 
     return out.astype(np.int16), canopy, aridity
 

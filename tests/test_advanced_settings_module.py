@@ -312,9 +312,11 @@ def test_the_rules_of_the_world_save_load_export_and_import_as_a_set():
     assert result["stored"][0]["rules"] == {"wind_strength": 2, "dry_line_scale": 1}
     # Using a set is one step of Undo and leaves every other setting alone.
     assert result["afterUse"] == [2, 7000, "using the rules “Windy world”"]
-    assert result["exported"] == {"kind": "cartovox-world-rules", "schema": 1,
+    # Schema 2 carries the author's own biomes beside the rules (none here).
+    assert result["exported"] == {"kind": "cartovox-world-rules", "schema": 2,
                                   "name": "Windy world",
-                                  "rules": {"wind_strength": 2, "dry_line_scale": 1}}
+                                  "rules": {"wind_strength": 2, "dry_line_scale": 1},
+                                  "biomes": []}
     assert result["downloads"] == 1
     # An imported file is clamped to each rule's range; what is not a rule,
     # or not a number, is named and skipped rather than applied.

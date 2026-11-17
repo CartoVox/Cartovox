@@ -514,7 +514,7 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     draws them (a World map window draws them on the world's lattice,
     world/downscale.py lattice_noise); otherwise they are drawn from ``rng``.
     """
-    from .biomes import BIOME_INDEX, POLAR_WARMEST_C, on_polar_side
+    from .biomes import BIOME_INDEX, biome_lines, on_polar_side
 
     factor = window["factor"]
     shape = z.shape
@@ -544,7 +544,9 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     home_col = np.broadcast_to(home_col[None, :], shape)
 
     warm, cold = climate.get("temp_warmest"), climate.get("temp_coldest")
-    polar = None if warm is None else np.asarray(warm) < POLAR_WARMEST_C
+    # The world's own tundra line (Rules of the world; Köppen's 10 °C).
+    lines = biome_lines(cfg)
+    polar = None if warm is None else np.asarray(warm) < lines["tundra"]
     best_cost = np.full(shape, np.inf)
     best = np.full(shape, -1, dtype=np.int64)
     # The closest analogue on either side of the polar line: what a fine
@@ -588,7 +590,7 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
                                     first_land, water_classes, None, polar=polar, reach=2)
             best = np.where(lost, wider, best)
             still = lost & (best < 0)
-            best = np.where(still, _polar_counterpart(any_best, polar, cold), best)
+            best = np.where(still, _polar_counterpart(any_best, polar, cold, lines["boreal"]), best)
 
     # The tree line is the one boundary the fine relief genuinely resolves.
     treeline = (float(getattr(cfg, "treeline_base_m", 4300.0))
@@ -609,7 +611,7 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     best = np.where(land & (best < 0), np.maximum(parent_block, first_land), best)
     if polar is not None:
         best = np.where(land & ~on_polar_side(best, polar),
-                        _polar_counterpart(best, polar, cold), best)
+                        _polar_counterpart(best, polar, cold, lines["boreal"]), best)
 
     # Water: the sea by depth, as the world's own classifier does it.
     out = np.where(land, best, BIOME_INDEX["ocean"])
@@ -630,7 +632,7 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     return out.astype(np.int16)
 
 
-def _polar_counterpart(biome, polar, coldest=None):
+def _polar_counterpart(biome, polar, coldest=None, boreal_c=None):
     """The class the world's classifier draws for the same kind of ground on
     the other side of the polar line: a desert is a polar desert where no
     month reaches 10 °C and a cold desert where one does; anything else is
@@ -639,9 +641,10 @@ def _polar_counterpart(biome, polar, coldest=None):
     above). Only for a fine cell with no class drawn on its own side within
     two parent cells."""
     from .biomes import BIOME_INDEX, BOREAL_COLDEST_C
+    boreal_c = BOREAL_COLDEST_C if boreal_c is None else boreal_c
     dry = np.isin(biome, [BIOME_INDEX[key] for key in ("hot_desert", "cold_desert", "polar_desert")])
     forest = (BIOME_INDEX["taiga"] if coldest is None else
-              np.where(np.asarray(coldest) < BOREAL_COLDEST_C,
+              np.where(np.asarray(coldest) < boreal_c,
                        BIOME_INDEX["taiga"], BIOME_INDEX["temperate_forest"]))
     return np.where(polar,
                     np.where(dry, BIOME_INDEX["polar_desert"], BIOME_INDEX["tundra"]),

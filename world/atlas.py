@@ -187,6 +187,14 @@ def _use_palette(key):
 
 
 def _paint_for(name):
+    if name not in LAND_PAINT:
+        # An author's own biome paints in its own colour, softened toward
+        # the plate's paper like the ramp beside it (world/custom_biomes.py).
+        from .custom_biomes import active, rgb
+        for row in active():
+            if row["name"] == name:
+                return tuple(int(round(0.75 * c + 0.25 * f))
+                             for c, f in zip(rgb(row["colour"]), _FALLBACK_PAINT))
     return LAND_PAINT.get(name, _FALLBACK_PAINT)
 
 

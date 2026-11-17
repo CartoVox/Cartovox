@@ -161,4 +161,12 @@ def resolve_world_directory(root: str, world_id: str, *,
         candidate = os.path.realpath(os.path.join(worlds_root, moved))
         if os.path.dirname(candidate) != worlds_root:
             return None, RequestPolicyError("Invalid world", 400)
+    if must_exist:
+        # Its own biomes in the biome table's slots before a route reads
+        # any of its maps, names or keys (world/custom_biomes.py).
+        from world.custom_biomes import use_world
+        try:
+            use_world(candidate)
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
     return candidate, None

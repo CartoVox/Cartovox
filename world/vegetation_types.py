@@ -128,7 +128,9 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
     """Vegetation class values (``VEGETATION_CLASSES``) for every cell; 0 at sea."""
     land = np.asarray(land, dtype=bool)
     shape = land.shape
-    biome = np.asarray(biome_id, dtype=np.int32)
+    # An author's own biome reads as what grows in it (world/custom_biomes.py).
+    from .custom_biomes import host_ids
+    biome = host_ids(np.asarray(biome_id, dtype=np.int32))
     cold = np.asarray(temp_coldest, dtype=float)
     warm = np.asarray(temp_warmest, dtype=float)
     rain = np.maximum(np.asarray(precip_annual, dtype=float), 0.0)

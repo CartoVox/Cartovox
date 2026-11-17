@@ -24,8 +24,9 @@ class BiomeDisplayTests(unittest.TestCase):
         self.assertLess(ordered.index("reef"), ordered.index("taiga"))
         self.assertLess(ordered.index("montane_grassland"), ordered.index("hot_desert"))
         self.assertGreater(ordered.index("ice_cap"), ordered.index("hot_desert"))
-        self.assertEqual(len(rows), len(BIOMES))
-        self.assertEqual({index for index, _ in rows}, set(range(len(BIOMES))))
+        # Every generated biome; the empty slots of an author's own are left out.
+        generated = [index for index, row in enumerate(BIOMES) if not row[0].startswith("custom_")]
+        self.assertEqual({index for index, _ in rows}, set(generated))
         for index, row in rows:
             self.assertEqual(index, BIOME_INDEX[row[0]])
             self.assertEqual(row, BIOMES[index])

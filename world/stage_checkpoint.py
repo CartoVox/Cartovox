@@ -1764,8 +1764,15 @@ RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
 #: test_climate_rebuild.py records every setting read up to the climate), so
 #: a change to one alone can keep the saved ground's terrain and solve the
 #: climate, water, life and peoples on it again (world/climate_rebuild.py).
-#: They have a key component of their own for that reason.
-CLIMATE_ONWARD_FIELDS = frozenset({"global_mean_precip_mm", "atmospheric_greenhouse_c"})
+#: They have a key component of their own for that reason. So do the lines
+#: the biomes draw and an author's own biomes (world/biomes.py
+#: biome_lines, world/custom_biomes.py), which only the classifier reads,
+#: after the climate.
+CLIMATE_ONWARD_FIELDS = frozenset({
+    "global_mean_precip_mm", "atmospheric_greenhouse_c",
+    "tundra_line_c", "ice_line_c", "boreal_line_c", "tropical_line_c",
+    "hot_desert_line_c", "mediterranean_summer_c", "desert_line_share",
+    "grassland_line_share", "custom_biomes"})
 #: Where a disc world's warm and cold rings fall (world/disc_shape.py
 #: ``climate_lat_deg``), with the globe's own belts as defaults: read only
 #: from the climate onward too (tests/test_climate_rebuild.py), so a built

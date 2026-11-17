@@ -150,8 +150,11 @@ def test_the_new_class_is_appended_and_painted_everywhere():
     from world.biomes import BIOMES, BIOME_INDEX
     from world.atlas import _ATLAS_PAINT, _PARCHMENT_PAINT
     from world.vegetation_types import VEGETATION_BY_KEY
-    assert BIOMES[-1][0] == "built_ground" and BIOMES[-1][1] == "Built ground"
-    assert BIOME_INDEX["montane_grassland"] == len(BIOMES) - 2   # nothing renumbered
+    # The last generated class; only an author's own biome slots follow it.
+    built = BIOME_INDEX["built_ground"]
+    assert BIOMES[built][1] == "Built ground"
+    assert all(key.startswith("custom_") for key, _name, _rgb in BIOMES[built + 1:])
+    assert BIOME_INDEX["montane_grassland"] == built - 1   # nothing renumbered
     assert "Built ground" in _ATLAS_PAINT and "Built ground" in _PARCHMENT_PAINT
     assert VEGETATION_BY_KEY["built"][1] == "Built ground"
 

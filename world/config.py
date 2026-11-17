@@ -632,6 +632,22 @@ class PlanetConfig:
     # Above 1 more ground counts as dry and steppe and desert spread; below 1
     # they shrink. The deserts, desert ground and dunes all read the one line.
     dry_line_scale: float = 1.0                # above 1 steppe and desert spread; below 1 they shrink
+    # Where the biomes draw their other lines (Rules of the world). Each
+    # default is Köppen's or Earth's own, so at the defaults every world
+    # draws the biomes it always did (world/biomes.py biome_lines).
+    tundra_line_c: float = 10.0                # warmest month below this = tundra
+    ice_line_c: float = 0.0                    # warmest month below this = ice
+    boreal_line_c: float = -8.0                # coldest month below this = boreal forest
+    tropical_line_c: float = 17.0              # coldest month at or above this = tropics
+    hot_desert_line_c: float = 12.0            # mean year at or above this = hot desert, below = cold
+    mediterranean_summer_c: float = 19.0       # dry summers warmer than this = Mediterranean woodland
+    desert_line_share: float = 0.5             # rain under this share of the dry line = desert
+    grassland_line_share: float = 1.0          # rain under this share of the dry line = open grass, not forest
+    # An author's own biomes (world/custom_biomes.py): a name, colour, map
+    # symbol, climate envelope, canopy kind and priority each, classified
+    # into the biome table's reserved slots. Edited in Advanced's Your
+    # biomes rather than as a field.
+    custom_biomes: tuple = ()
     reef_max_depth_m: float = 70.0
     reef_min_temp_c: float = 21.0
     shelf_sea_depth_m: float = 220.0
@@ -1184,6 +1200,14 @@ LIMITS = {
     "savanna_max_precip_mm": (900.0, 3000.0),
     "temperate_rain_mm": (900.0, 3200.0),
     "treeline_base_m": (2000.0, 6000.0),
+    "tundra_line_c": (4.0, 16.0),
+    "ice_line_c": (-6.0, 6.0),
+    "boreal_line_c": (-20.0, 0.0),
+    "tropical_line_c": (10.0, 24.0),
+    "hot_desert_line_c": (0.0, 24.0),
+    "mediterranean_summer_c": (14.0, 26.0),
+    "desert_line_share": (0.2, 0.9),
+    "grassland_line_share": (0.6, 2.0),
 
     # hydrology and biomes
     "erosion_passes": (0, 10),
@@ -1302,6 +1326,8 @@ _HIDDEN_IN_STUDIO = {
     # quietly degrade the next finished world's every map and numerical field.
     "width", "height", "moisture_iterations", "current_iterations",
     "use_domestication_hearths", "extensions_enabled", "biome_vocabulary", "generate_city_maps",
+    # An author's biomes have their own editor (web/custom-biomes.js).
+    "custom_biomes",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
     "sea_level_m", "terrain_source_sea_level_m", "rift_reach_km", "subduction_reach_km",
@@ -1331,6 +1357,9 @@ RULE_FIELDS = (
     "hillslope_diffusion_scale",
     "dry_line_scale", "tropical_wet_floor_mm", "savanna_max_precip_mm",
     "temperate_rain_mm", "treeline_base_m",
+    "tundra_line_c", "ice_line_c", "boreal_line_c", "tropical_line_c",
+    "desert_line_share", "grassland_line_share", "hot_desert_line_c",
+    "mediterranean_summer_c",
 )
 
 
@@ -1438,6 +1467,9 @@ def config_schema(cfg: PlanetConfig = None):
 
 def _coerce_config_value(name, raw, current):
     """One conversion contract for applied settings and migration evidence."""
+    if name == "custom_biomes":
+        from .custom_biomes import normalise
+        return tuple(normalise(raw))
     if isinstance(current, bool):
         if isinstance(raw, bool):
             return raw
@@ -1624,7 +1656,12 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    fields, so a saved value is never read on the wrong scale.
 #: 47 adds disc_cold_ring_deg, a cold ring placed on a disc between its
 #:    hub and rim (0 places none: every disc as before).
-CONFIG_SCHEMA_VERSION = 47
+#: 48 adds the biomes' boundary lines as rules (tundra_line_c, ice_line_c,
+#:    boreal_line_c, tropical_line_c, hot_desert_line_c,
+#:    mediterranean_summer_c, desert_line_share, grassland_line_share; each
+#:    default is the line every world was classified with) and
+#:    custom_biomes, an author's own biomes (empty keeps the generated ones).
+CONFIG_SCHEMA_VERSION = 48
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 
@@ -1727,6 +1764,10 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
         overrides[key] = value
 
     cfg = apply_dict_overrides(base, overrides)
+    # The world's own biomes go into the biome table's slots before anything
+    # reads its maps (world/custom_biomes.py).
+    from .custom_biomes import install_config
+    install_config(cfg)
     report["is_current"] = not (report["filled_defaults"]
                                 or report["unknown_fields"]
                                 or report["clamped"] or report["rejected"])

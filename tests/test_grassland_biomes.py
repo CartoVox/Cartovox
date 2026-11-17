@@ -132,7 +132,9 @@ def test_old_ids_and_model_migration_keep_legacy_archives_readable():
     assert [row[0] for row in biomes.BIOMES[27:31]] == [
         'tall_grass_prairie', 'short_grass_prairie', 'flooded_grassland', 'montane_grassland']
     # Appended after them, never inserted: a built island's paved ground.
-    assert [row[0] for row in biomes.BIOMES[31:]] == ['built_ground']
+    assert [row[0] for row in biomes.BIOMES[31:32]] == ['built_ground']
+    # Then the slots an author's own biomes take (world/custom_biomes.py).
+    assert [row[0] for row in biomes.BIOMES[32:]] == [f'custom_{n}' for n in range(1, 13)]
     assert I['temperate_grass'] == 14 and I['savanna'] == 18 and I['sand_dunes'] == 26
     cfg, report = load_saved_config({'biome_model_version': 3})
     assert cfg.biome_model_version == 4 and 'biome_model_version' in report['clamped']

@@ -3461,6 +3461,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # comes from the sculpted world rather than from the run before it.
     step("rendering maps and visualizations", phase="maps")
     o = out_dir
+    # The world's own biomes in the biome table again before its maps are
+    # drawn: another world's route may have put its own there meanwhile.
+    from .custom_biomes import install_config as _install_custom_biomes
+    _install_custom_biomes(cfg)
     from .publication_reuse import PublicationReuse, ground_inputs
     reuse = PublicationReuse(o, log=step)
     ground = ground_inputs(ctx, sim)

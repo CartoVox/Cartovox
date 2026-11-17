@@ -101,7 +101,7 @@ def _biome_set(*names):
 
 def _biome_tables():
     from .biomes import BIOME_INDEX, BIOMES
-    return {
+    tables = {
         "count": len(BIOMES),
         "treeless": _biome_set("ocean", "shelf", "reef", "lake", "salt_pan", "ice_cap", "polar_desert",
                                "hot_desert", "cold_desert", "sand_dunes", "built_ground"),
@@ -119,6 +119,36 @@ def _biome_tables():
         "ice": BIOME_INDEX.get("ice_cap", -1),
         "reef": BIOME_INDEX.get("reef", -1),
     }
+    _follow_custom_biomes(tables)
+    return tables
+
+
+#: The symbol set an author's map symbol draws its biome with.
+_CUSTOM_SYMBOL_SET = {"conifer": "conifer", "palm": "jungle", "reed": "reeds",
+                      "dune": "dunes", "shrub": "scrub", "grass": "grass"}
+
+
+def _follow_custom_biomes(tables) -> None:
+    """An author's biome carries its host's symbols, or the ones its map
+    symbol names (world/custom_biomes.py); rock and snow carry no trees."""
+    from .biomes import BIOME_HOSTS
+    from .custom_biomes import slot_ids, spec_for
+    sets = [name for name, value in tables.items() if isinstance(value, np.ndarray)]
+    for index in slot_ids():
+        host = int(BIOME_HOSTS[index])
+        for name in sets:
+            tables[name][index] = tables[name][host]
+        symbol = (spec_for(index) or {}).get("symbol", "none")
+        if symbol in _CUSTOM_SYMBOL_SET:
+            for name in ("treeless", "taiga", "conifer", "jungle", "marsh", "reeds",
+                         "dunes", "scrub", "grass"):
+                tables[name][index] = False
+            tables[_CUSTOM_SYMBOL_SET[symbol]][index] = True
+        elif symbol == "broadleaf":
+            for name in ("treeless", "taiga", "conifer", "jungle", "dunes"):
+                tables[name][index] = False
+        elif symbol in ("rock", "snow"):
+            tables["treeless"][index] = True
 
 
 # ---------------------------------------------------------------------------

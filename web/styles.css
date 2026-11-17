@@ -9219,6 +9219,24 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .climate-adjust-select[hidden] { display: none; }
 .climate-adjust-panel input[type="range"] { width: 100%; }
 .climate-adjust-review .cell-reading { padding: 2px 0; font-size: var(--text-base); }
+/* Your own biomes (web/custom-biomes.js): a card each, the climate it
+   grows in as a row of at-least and at-most figures. */
+.custom-biomes-editor { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.custom-biome { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--space-2); }
+.custom-biome summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-base); }
+.custom-biome-swatch { width: 14px; height: 14px; flex: none; border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.custom-biome-fields { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.custom-biome-fields fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.custom-biome-fields legend { padding: 0; font-size: var(--text-sm); font-weight: 600; }
+.custom-biome-check { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: var(--space-3); font-size: var(--text-sm); }
+.custom-biome-bound { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-1); align-items: center; font-size: var(--text-sm); }
+.custom-biome-bound input { width: 100%; min-width: 0; }
+.custom-biome-bound-head { font-size: var(--text-xs); }
+.custom-biome-fields textarea { width: 100%; min-width: 0; }
+.world-rules { margin-top: var(--space-3); }
+.world-rules-fields { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
+.world-rule-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
+.world-rule-field input { width: 100%; min-width: 0; }
 .climate-comparison-maps { margin: 10px 0; border: 1px solid var(--line); padding: var(--space-2); }
 .climate-comparison-maps summary { cursor: pointer; font-size: var(--text-base); font-weight: 600; }
 .climate-comparison-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

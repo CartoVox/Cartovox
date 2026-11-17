@@ -100,6 +100,9 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
     "flooded_grassland": {"waterlogged": 0.6, "fevered": 0.3},
     # Paved stone: dry underfoot, nothing grows, nothing to cross but streets.
     "built_ground": {},
+    # An author's own biomes take their host's traits when a world puts them
+    # in the table (world/custom_biomes.py); an empty slot has none.
+    **{f"custom_{number}": {} for number in range(1, 13)},
 }
 
 #: What a road out of each biome carries to market. Prose rather than physics,
@@ -218,6 +221,8 @@ def get_vocabulary(name: str = TERRAN_VOCABULARY) -> Vocabulary:
     if name == TERRAN_VOCABULARY:
         if TERRAN_VOCABULARY not in _REGISTRY:
             register(terran_vocabulary())
+            from .custom_biomes import _refresh_vocabulary
+            _refresh_vocabulary()
         return _REGISTRY[TERRAN_VOCABULARY]
     return _REGISTRY.get(name) or get_vocabulary(TERRAN_VOCABULARY)
 
