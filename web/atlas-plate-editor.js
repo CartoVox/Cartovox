@@ -663,7 +663,7 @@
         chosen.appendChild(el('p', 'atlas-label-name', t(STAMP_LABELS[edit.kind || row[1]] || row[1])));
         chosen.appendChild(el('p', 'atlas-label-hint',
           t('Drag to move. Arrow keys nudge it, + and − resize it, Delete hides it, Page Up and Page Down choose the next one.')));
-        const grid = el('div', 'atlas-label-grid');
+        const grid = el('div', 'atlas-label-grid atlas-stamp-grid');
         grid.append(
           field(t('Stamp'), selectInput('stamp-kind', catalogueOptions(), edit.kind || row[1],
             value => setStamp(row[0], { kind: value === row[1] ? null : value }))),

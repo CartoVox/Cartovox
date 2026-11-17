@@ -204,13 +204,13 @@
         ${missing.some(plain) ? `<p data-i18n="Framed from the saved world and waiting to be drawn.">Framed from the saved world and waiting to be drawn.</p>` : ''}
         <ul class="atlas-deferred-list">${missing.map(row => `<li>
           <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)}</strong>
-          ${plain(row) ? '' : `<span>${escapeHtml(row.reason)}</span>`}</li>`).join('')}</ul>
+          ${plain(row) ? '' : `<span>${escapeHtml(t(row.reason))}</span>`}</li>`).join('')}</ul>
         <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm" data-i18n="Choose sheets to draw">Choose sheets to draw</button>
       </div>` : '';
       if (!freshness || !['older', 'unknown'].includes(freshness.status)) return missingCard;
       return `<div class="atlas-deferred-card" role="status">
         <strong>${escapeHtml(freshness.status === 'older' ? t('Atlas labels need refreshing') : t('Saved atlas labels need checking'))}</strong>
-        <p>${escapeHtml(freshness.message || t('Refresh these sheets from the saved world.'))}</p>
+        <p>${escapeHtml(freshness.message ? t(freshness.message) : t('Refresh these sheets from the saved world.'))}</p>
         ${freshness.can_refresh ? `<button type="button" class="btn btn-primary btn-sm"
           id="btn-refresh-atlas-labels" data-i18n="Refresh atlas labels">Refresh atlas labels</button>` :
           '<p data-i18n="Rebuild this world once to enable atlas refreshing.">Rebuild this world once to enable atlas refreshing.</p>'}
@@ -352,7 +352,7 @@
     function sheetBadgeHtml(sheet) {
       const freshness = sheetFreshness(sheet);
       if (!REVIEW_STATUS.includes(freshness?.status)) return '';
-      return `<small class="atlas-sheet-badge" title="${escapeHtml(freshness.reason || '')}">${escapeHtml(t(FRESHNESS_LABEL[freshness.status]))}</small>`;
+      return `<small class="atlas-sheet-badge" title="${escapeHtml(freshness.reason ? t(freshness.reason) : '')}">${escapeHtml(t(FRESHNESS_LABEL[freshness.status]))}</small>`;
     }
 
     function showSheetStatus(sheet) {
@@ -366,7 +366,7 @@
         notice.dataset.freshness = freshness?.status || '';
       }
       if (text) text.textContent = status
-        ? `${sheetPlate(sheet).variant === 'unlabelled' ? t('No labels') : t('Labeled')} · ${t(status)}. ${freshness.reason || ''}` : '';
+        ? `${sheetPlate(sheet).variant === 'unlabelled' ? t('No labels') : t('Labeled')} · ${t(status)}. ${freshness.reason ? t(freshness.reason) : ''}` : '';
       if (refresh) {
         refresh.hidden = !sheetView.canRefresh || !sheet || !needsReview(sheet);
         refresh.textContent = sheet && sheetPlate(sheet).variant === 'unlabelled'

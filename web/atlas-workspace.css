@@ -229,10 +229,21 @@
 #app .atlas-frame-grip.ne { top: calc(var(--space-3) / -2); right: calc(var(--space-3) / -2); cursor: nesw-resize; }
 #app .atlas-frame-grip.sw { bottom: calc(var(--space-3) / -2); left: calc(var(--space-3) / -2); cursor: nesw-resize; }
 #app .atlas-frame-grip.se { bottom: calc(var(--space-3) / -2); right: calc(var(--space-3) / -2); cursor: nwse-resize; }
+/* The plate's actions wrap: with Edit plate and Edit labels beside them the
+   poster pages ran off a phone's edge. */
+#app #tab-atlas .atlas-stage .panel-head .btn-row { flex-wrap: wrap; }
 #app .atlas-plate-panel { right: auto; left: var(--space-2); }
+/* The stamp's kind ("Laubbäume · Wälder") takes the room; its size is a
+   short number. */
+#app .atlas-stamp-grid { grid-template-columns: minmax(0, 1fr) minmax(5rem, 30%); }
 #app .atlas-plate-modes { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #app .atlas-plate-modes > button { height: auto; min-height: var(--control-h-sm); white-space: normal; }
 #app .atlas-plate-modes > button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
 #app .atlas-plate-list li > span.current { font-weight: 600; }
+/* A long plate name keeps its words whole: the row's buttons drop under it
+   rather than "Khazshathurb / ar" breaking letter by letter. */
+#app .atlas-plate-list li { flex-wrap: wrap; }
+#app .atlas-plate-list li > span:not(.atlas-plate-tools) { flex: 1 1 0; min-width: min-content; overflow-wrap: break-word; }
+#app .atlas-plate-list .atlas-plate-tools { margin-left: auto; }
 #app .atlas-plate-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); flex: none; }
 #app .atlas-plate-tools > button { height: auto; min-height: var(--control-h-sm); white-space: normal; }
