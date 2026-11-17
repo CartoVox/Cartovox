@@ -2585,6 +2585,9 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
                  "mark": False}
         out.append(_candidate({"id": d["id"], "rank": 1}, d["name"].upper(), style, shape=shape,
                               count=1))
+    # The author's own regions over the region (world/own_region_maps.py).
+    from .own_region_maps import label_candidates
+    out.extend(label_candidates(record.get("own_regions") or [], shape))
     ruler = record.get("ruler")
     # The ruling realm's name across the region; a region no realm rules
     # (wild land on its planet) carries its own name, so the map seen whole
@@ -2627,7 +2630,7 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
         held = _CACHE.get(cache_key)
         if held is not None and held[0] == stamp:
             _CACHE.move_to_end(cache_key)
-            return _with_cities(world_dir, held[1])
+            return _with_own_regions(world_dir, _with_cities(world_dir, held[1]))
         building = _BUILDING.setdefault(path, threading.Lock())
     with building:
         from .manifest import read_json
@@ -2641,7 +2644,14 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
             _CACHE[cache_key] = (stamp, record)
             while len(_CACHE) > _KEPT:
                 _CACHE.popitem(last=False)
-    return _with_cities(world_dir, record)
+    return _with_own_regions(world_dir, _with_cities(world_dir, record))
+
+
+def _with_own_regions(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
+    """The record with the author's own regions drawn over the region laid
+    out among its names (world/own_region_maps.region_view)."""
+    from .own_region_maps import region_view
+    return region_view(world_dir, record)
 
 
 #: The class a world's town takes on a region map from the size of the city the

@@ -78,6 +78,9 @@ COASTAL_PLAIN, PLAIN, BASIN, PLATEAU, HILLS, MOUNTAINS = range(6)
 #: tie-breaks. ``group`` says which part of the focus panel a kind belongs to.
 KINDS = {
     "continent": "land", "realm": "peoples", "region": "land", "subregion": "land",
+    # A region the author drew (world/own_regions.py), laid in by the
+    # continent catalogue (world/continent_gazetteer.py), never found here.
+    "author_region": "land",
     "range": "relief", "spur": "relief", "peak": "relief", "pass": "relief",
     "plateau": "relief", "valley": "relief", "gorge": "relief",
     "forest": "life", "desert": "life", "dune_sea": "life", "heath": "life",

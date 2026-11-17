@@ -1187,6 +1187,14 @@
          lines   [{ points: [[lon, lat], ...], colour, width?, dash? }];
          picture { url, opacity? }, an equirectangular picture of the whole
                  globe, laid on the frame;
+         framePicture { canvas, rect, opacity? }, a picture already on this
+                 map's plane: `rect` the part of the frame it covers, in
+                 fractions of it ({ fx, fy, fw, fh });
+         pointer { down, move, up } (info) => boolean, a tool drawing on the
+                 map: each gets { x, y, place, event } (canvas pixels and the
+                 globe's degrees under them, null off the map); a `down`
+                 that answers true takes the press, so the map does not pan,
+                 and the `move`s and the `up` that follow;
          onPick  (id) => void, for a point clicked;
          onPlace (lat, lon) => void, while the tool places something (a
                  deposit being added or moved): the next click on the map
@@ -1234,6 +1242,16 @@
 
     function paintToolLayers(ctx, view) {
       for (const layer of toolLayers.values()) {
+        const own = layer.framePicture;
+        if (own?.canvas) {
+          const rect = own.rect || { fx: 0, fy: 0, fw: 1, fh: 1 };
+          ctx.save();
+          ctx.globalAlpha = Number(own.opacity ?? 1);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(own.canvas, view.frame.x + rect.fx * view.frame.width, view.frame.y + rect.fy * view.frame.height,
+            rect.fw * view.frame.width, rect.fh * view.frame.height);
+          ctx.restore();
+        }
         const laid = laidPicture(layer);
         if (laid) {
           ctx.save();
@@ -1297,6 +1315,50 @@
           ctx.fillText(point.label, x + 8, y);
         }
       }
+    }
+
+    /* A tool drawing on the map (a layer's `pointer`): the press it took,
+       and the place under the pointer for it. */
+    let toolPress = null;
+
+    function toolPointer(phase, event) {
+      if (!open || open.projection !== 'laea' || !canvas) return false;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const info = { x, y, place: placeAt(event.clientX, event.clientY), event };
+      if (phase === 'down') {
+        for (const layer of toolLayers.values()) {
+          if (layer.pointer?.down?.(info)) {
+            toolPress = layer;
+            return true;
+          }
+        }
+        return false;
+      }
+      const layer = toolPress || [...toolLayers.values()].find(row => row.pointer?.move);
+      if (!layer?.pointer) return false;
+      if (phase === 'up') {
+        toolPress = null;
+        return Boolean(layer.pointer.up?.(info));
+      }
+      return Boolean(layer.pointer.move?.(info)) && layer === toolPress;
+    }
+
+    /* The globe's degrees under a point of the screen (client pixels), on
+       the map's own frame; null off the map, past a disc's rim or on a
+       projection sheet. */
+    function placeAt(clientX, clientY) {
+      if (!open?.camera || open.projection !== 'laea' || !canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      const { width, height } = size();
+      const camera = open.camera;
+      const frame = open.info.frame;
+      const fx = (camera.cx + (clientX - rect.left - width / 2) / camera.scale) / frame.width;
+      const fy = (camera.cy + (clientY - rect.top - height / 2) / camera.scale) / frame.height;
+      if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) return null;
+      const place = laea()?.fromFraction(frame, fx, fy);
+      return place && onMap(place.lat, place.lon) ? place : null;
     }
 
     /* A click on a tool's point: the last drawn, nearest, within reach. */
@@ -4521,6 +4583,8 @@
       if (cell.bedrock) rows.push([t('Bedrock'), cell.bedrock]);
       if (cell.biome) rows.push([t('Biome'), cell.biome]);
       if (cell.soil) rows.push([t('Soil'), cell.soil]);
+      // The author's own regions that take in this cell (world/own_region_maps.py).
+      if (cell.own_regions?.length) rows.push([t('Your regions'), cell.own_regions.map(row => row.name).join(', ')]);
       const world = cell.world_cell || {};
       const worldRows = [
         [t('Height'), `${grouped(world.elevation_m)} m`],
@@ -5105,6 +5169,12 @@
       let drag = null;
       canvas.addEventListener('pointerdown', event => {
         if (event.button !== 0 || !open) return;
+        // A World tool drawing on the map (the Regions panel) takes the press.
+        if (toolPointer('down', event)) {
+          event.preventDefault();
+          canvas.setPointerCapture?.(event.pointerId);
+          return;
+        }
         // Sculpting paints or places with a plain drag; Shift-drag pans.
         if (sculptor?.pointerDown(event)) {
           canvas.setPointerCapture?.(event.pointerId);
@@ -5115,6 +5185,7 @@
         canvas.setPointerCapture?.(event.pointerId);
       });
       canvas.addEventListener('pointermove', event => {
+        if (toolPointer('move', event)) return;
         if (sculptor?.pointerMove(event)) return;
         if (!drag) showHoverPlace(event);
         if (!drag || !open) return;
@@ -5126,6 +5197,10 @@
         draw();
       });
       canvas.addEventListener('pointerup', event => {
+        if (toolPress) {
+          toolPointer('up', event);
+          return;
+        }
         if (sculptor?.pointerUp(event)) return;
         if (!drag) return;
         const moved = drag.moved;
@@ -5144,7 +5219,7 @@
           else readAt(x, y);
         }
       });
-      canvas.addEventListener('pointercancel', () => { drag = null; });
+      canvas.addEventListener('pointercancel', () => { drag = null; toolPress = null; });
       canvas.addEventListener('pointerleave', () => {
         const readout = el('map-mouse-coords');
         if (readout && open) readout.textContent = t('Hover for coordinates');
@@ -5510,6 +5585,28 @@
          at (1 their size at rest); null at rest. */
       heldScales: () => (heldNow ? { ...heldNow } : null),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace, setToolLayer,
+      /* The globe's degrees under a point of the screen (client pixels), and
+         a point of the globe on the screen; the km one screen pixel spans. */
+      placeAt,
+      screenAt: (lat, lon) => {
+        if (!open?.camera || open.projection !== 'laea' || !canvas) return null;
+        const at = screenView().project(lon, lat);
+        if (!at) return null;
+        const rect = canvas.getBoundingClientRect();
+        return { x: rect.left + at[0], y: rect.top + at[1] };
+      },
+      kmPerPixel: () => measureScale()?.kmPerPixel || null,
+      /* The open map's own frame, and which map it is for the World tools
+         that read it (``continent:3``, ``region:<id>:<level>``). */
+      frame: () => (open ? { ...open.info.frame } : null),
+      subjectKey: () => (open ? (open.region ? `region:${open.region}:${open.level || 'standard'}`
+        : `continent:${open.number}`) : null),
+      /* Its names read again: an author's regions changed under them. */
+      refreshNames: () => {
+        if (!open) return;
+        layer().reset(open.worldId, open.region ? { region: open.region, level: open.level } : open.number);
+        draw();
+      },
       /* The open disc's own record, or null when no disc is open. */
       disc: () => (open?.info.disc || null),
       focused: () => open?.focus?.id || null,

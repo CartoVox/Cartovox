@@ -19,6 +19,14 @@
    here from GET .../own-regions/field, warped to the sheet's projection
    when one is active, as the Nations panel draws its own.
 
+   On a continent's, a region's or a disc's own map (continent-maps.js) the
+   panel draws on that map, through its own plane: the shapes are read off
+   it in the world's degrees (a polygon's edges followed point by point, so
+   they are the plane's straight lines), saved with `map` so the server
+   reads them on the map's own cells, and the tint is that map's field
+   (?map=), laid on its frame as a tool layer. One set of regions serves
+   the whole world, whichever map drew them.
+
    Loads with the World workspace, not at Library start. */
 (function attachAtlasRegionsPanel(root, factory) {
   'use strict';
@@ -45,6 +53,9 @@
   const MIN_BRUSH_KM = 10;
   const MAX_BRUSH_KM = 2000;
   const DEFAULT_BRUSH_KM = 200;
+  // On a finer map: no smaller than this (world/own_regions.MIN_BRUSH_KM),
+  // and at most a quarter of the map across.
+  const FINEST_BRUSH_KM = 0.5;
   const MAX_POINTS = 2000;
   const NATURAL_RGB = Object.freeze([226, 196, 120]);
   const DEFAULT_RGB = Object.freeze([217, 164, 65]);
@@ -84,7 +95,9 @@
     }
     if (land.length !== size) throw new Error(t('The regions map is incomplete.'));
     return { width: header.width, height: header.height, radiusKm: Number(header.radius_km) || 6371,
-      revision: header.revision, natural, land, masks };
+      revision: header.revision, natural, land, masks,
+      // A finer map's own plane, the field's cells on it (?map=).
+      frame: header.frame || null, map: header.map || null };
   }
 
   function bit(mask, index) {
@@ -98,8 +111,12 @@
   }
 
   function kmText(km) {
-    const value = Math.max(0, Math.round(Number(km) || 0));
-    return root?.AtlasUnits?.format?.('distance-km', value, { digits: 0 }) || `${localeNumber(value)} km`;
+    // A small brush on a region world's own map is said to the half km.
+    const raw = Math.max(0, Number(km) || 0);
+    const digits = raw < 10 ? 1 : 0;
+    const value = digits ? Math.round(raw * 10) / 10 : Math.round(raw);
+    return root?.AtlasUnits?.format?.('distance-km', value, { digits })
+      || `${localeNumber(value, { maximumFractionDigits: digits })} km`;
   }
 
   function kindLabel(kind) {
@@ -129,9 +146,16 @@
     const geometry = () => win.AtlasMapGeometry || null;
     const projection = () => win.AtlasOverlayProjection || null;
     const node = id => doc.getElementById?.(id) || null;
+    // A continent's, region's or disc's own map open over the World map,
+    // on its own plane (not a projection sheet): the panel draws there.
+    const closer = () => {
+      const maps = win.AtlasContinentMaps?.instance;
+      return maps?.isOpen?.() && maps.current?.()?.projection === 'laea' ? maps : null;
+    };
+    const mapRef = () => closer()?.subjectKey?.() || null;
 
     const ui = {
-      world: null, data: null, field: null, loading: false, busy: false, error: '', status: '',
+      world: null, map: null, data: null, field: null, loading: false, busy: false, error: '', status: '',
       selected: null, filter: '', showNatural: false,
       // What the map is doing: drawing a new region, painting, or cutting.
       mode: null, tool: 'lasso', paint: 'add', radiusKm: DEFAULT_BRUSH_KM,
@@ -142,6 +166,11 @@
     let version = 0;
     let frame = 0;
     let watch = 0;
+    // The tint laid on a finer map, drawn again only when what it shows
+    // changes, and the finer map the panel's tool layer is on.
+    let fieldVersion = 0;
+    let tint = { key: '', canvas: null };
+    let onCloser = null;
     const listeners = [];
 
     function listen(target, type, handler, options) {
@@ -170,34 +199,43 @@
 
     /* ---- reading -------------------------------------------------------- */
 
+    /* The map the panel reads and draws on, as a query: ?map= names a
+       finer map, and none the World map. */
+    function mapQuery(map) {
+      return encodeURIComponent(map || '');
+    }
+
     async function load({ force = false } = {}) {
       const id = worldId();
+      const map = mapRef();
       if (!id) {
         ui.world = null; ui.data = null; ui.field = null;
         render();
         return;
       }
-      if (!force && ui.world === id && ui.data) return;
+      if (!force && ui.world === id && ui.map === map && ui.data) return;
       const mine = ++version;
       ui.loading = true;
       ui.error = '';
       render();
       try {
         const [listing, packed] = await Promise.all([
-          transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions`).then(async response => {
+          transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions?map=${mapQuery(map)}`).then(async response => {
             const data = await response.json();
             if (!response.ok) throw new Error(say(data, 'error') || t('The regions could not be read.'));
             return data;
           }),
-          transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions/field`).then(async response => {
+          transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions/field?map=${mapQuery(map)}`).then(async response => {
             if (!response.ok) throw new Error(t('The regions map could not be read.'));
             return response.arrayBuffer();
           }),
         ]);
-        if (mine !== version || worldId() !== id) return;
+        if (mine !== version || worldId() !== id || mapRef() !== map) return;
         ui.world = id;
+        ui.map = map;
         ui.data = listing;
         ui.field = parseField(packed);
+        fieldVersion += 1;
         if (ui.selected && !region(ui.selected)) ui.selected = null;
       } catch (error) {
         if (mine !== version) return;
@@ -214,12 +252,13 @@
     async function send(change) {
       const id = worldId();
       if (!id || ui.busy) return false;
+      const map = ui.map;
       ui.busy = true;
       render();
       try {
         const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ revision: ui.data?.revision, ...change }),
+          body: JSON.stringify({ revision: ui.data?.revision, ...(map ? { map } : {}), ...change }),
         });
         const data = await response.json();
         if (response.status === 409 && data.conflict) {
@@ -235,8 +274,12 @@
         context.announce?.('saved', t('Regions'), say(data, 'message'));
         // The names on the map and the gazetteer read the regions again.
         context.regionsChanged?.();
-        const packed = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions/field`);
-        if (packed.ok && worldId() === id) ui.field = parseField(await packed.arrayBuffer());
+        closer()?.refreshNames?.();
+        const packed = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/own-regions/field?map=${mapQuery(map)}`);
+        if (packed.ok && worldId() === id && ui.map === map) {
+          ui.field = parseField(await packed.arrayBuffer());
+          fieldVersion += 1;
+        }
         return true;
       } catch (error) {
         setStatus(error.message);
@@ -249,10 +292,24 @@
 
     /* ---- drawing on the map --------------------------------------------- */
 
+    /* The brush sizes the map open offers: the World map's, or on a finer
+       map from a cell or two up to a quarter of the map across. */
+    function brushRange() {
+      const frame = ui.map ? closer()?.frame?.() : null;
+      if (!frame) return { min: MIN_BRUSH_KM, max: MAX_BRUSH_KM, step: 10 };
+      const across = Math.max(Number(frame.width), Number(frame.height)) * Number(frame.cell_km);
+      const max = Math.max(5, Math.min(MAX_BRUSH_KM, Math.round(across / 4)));
+      const min = Math.max(FINEST_BRUSH_KM, Math.min(max / 10, Math.round(Number(frame.cell_km) * 3 * 2) / 2));
+      const step = Math.max(0.5, Math.round((max - min) / 200 * 2) / 2);
+      return { min, max, step };
+    }
+
     function startDraw(mode, extra = {}) {
       endMode();
       ui.mode = mode;
       Object.assign(ui, extra);
+      const range = brushRange();
+      ui.radiusKm = Math.max(range.min, Math.min(range.max, ui.radiusKm));
       setStatus(modeHint());
       render();
     }
@@ -288,7 +345,7 @@
     }
 
     function onPointerDown(event) {
-      if (!isOpen() || !wantsMap() || event.button !== 0) return;
+      if (!isOpen() || !wantsMap() || event.button !== 0 || closer()) return;
       if (!event.target?.closest?.('#map-container')) return;
       const point = mapPoint(event);
       if (!point) return;
@@ -319,7 +376,7 @@
     }
 
     function onPointerMove(event) {
-      if (!isOpen() || !ui.mode) return;
+      if (!isOpen() || !ui.mode || closer()) return;
       const point = mapPoint(event);
       const stroke = ui.stroke;
       if (stroke?.dragging && point && stroke.points.length < MAX_POINTS
@@ -337,7 +394,7 @@
     }
 
     function onPointerUp(event) {
-      if (!ui.stroke?.dragging) return;
+      if (!ui.stroke?.dragging || closer()) return;
       event.preventDefault();
       finishStroke();
     }
@@ -378,10 +435,68 @@
       }
     }
 
+    /* ---- drawing on a finer map (continent-maps.js setToolLayer) -------- */
+
+    function closerDown(info) {
+      if (!isOpen() || !wantsMap() || info.event?.button !== 0 || !info.place) return false;
+      ui.swallowClickUntil = Date.now() + 1000;
+      if (ui.tool === 'polygon') {
+        addCorner({ clientX: info.x, clientY: info.y }, info.place);
+        return true;
+      }
+      ui.stroke = { tool: ui.tool, points: [corner(info.place)], last: { x: info.x, y: info.y }, dragging: true };
+      scheduleOverlay();
+      return true;
+    }
+
+    function closerMove(info) {
+      if (!isOpen() || !ui.mode) return false;
+      const stroke = ui.stroke;
+      const point = info.place;
+      if (stroke?.dragging && point && stroke.points.length < MAX_POINTS
+          && Math.hypot(info.x - stroke.last.x, info.y - stroke.last.y) >= 3) {
+        stroke.last = { x: info.x, y: info.y };
+        stroke.points.push(corner(point));
+      }
+      if (stroke?.tool === 'polygon' && point) stroke.hover = corner(point);
+      ui.cursorAt = ui.tool === 'brush' && !ui.pending ? point : null;
+      scheduleOverlay();
+      return Boolean(stroke?.dragging);
+    }
+
+    function closerUp() {
+      if (ui.stroke?.dragging) finishStroke();
+      return true;
+    }
+
+    /* A polygon's corners on a finer map with a point every few screen
+       pixels along each edge between them, so its edges are the map's own
+       straight lines however its plane bends the globe's degrees. */
+    function followPlane(points) {
+      const maps = closer();
+      if (!maps?.screenAt || !maps.placeAt || points.length < 2) return points;
+      const out = [];
+      for (let index = 0; index < points.length; index += 1) {
+        const a = points[index];
+        const b = points[(index + 1) % points.length];
+        out.push(a);
+        const from = maps.screenAt(a.lat, a.lon);
+        const to = maps.screenAt(b.lat, b.lon);
+        if (!from || !to) continue;
+        const steps = Math.min(64, Math.floor(Math.hypot(to.x - from.x, to.y - from.y) / 8));
+        for (let step = 1; step < steps; step += 1) {
+          const place = maps.placeAt(from.x + (to.x - from.x) * step / steps, from.y + (to.y - from.y) * step / steps);
+          if (place) out.push(corner(place));
+        }
+      }
+      return out;
+    }
+
     async function finishStroke() {
       const stroke = ui.stroke;
       ui.stroke = null;
       if (!stroke) return;
+      if (stroke.tool === 'polygon' && ui.map) stroke.points = followPlane(stroke.points);
       const shape = shapeOf(stroke, ui.radiusKm);
       if (!shape) {
         setStatus(t('A drawn outline needs at least three points.'));
@@ -445,9 +560,77 @@
       });
     }
 
+    /* The tint, the shape being drawn and the brush laid on a finer map
+       as the panel's tool layer, in the map's own plane. */
+    function syncCloserOverlay(maps) {
+      const field = ui.field;
+      const show = isOpen() && field?.frame && ui.world === worldId() && ui.map && ui.map === mapRef();
+      if (!show) {
+        if (onCloser) onCloser.setToolLayer?.('regions', null);
+        onCloser = null;
+        return;
+      }
+      const key = `${fieldVersion}|${ui.selected || ''}|${own().map(row => `${row.id}${row.colour || ''}`).join(',')}`;
+      if (tint.key !== key && doc.createElement) {
+        const pixels = overlayPixels();
+        const canvas = doc.createElement('canvas');
+        canvas.width = field.width;
+        canvas.height = field.height;
+        const paint = canvas.getContext?.('2d');
+        if (paint && pixels) {
+          const image = paint.createImageData(field.width, field.height);
+          image.data.set(pixels);
+          paint.putImageData(image, 0, 0);
+        }
+        tint = { key, canvas };
+      }
+      // The field's cells on the open map's frame: the same plane, so a
+      // rectangle of it in fractions of the frame.
+      const open = maps.frame?.() || {};
+      const grid = field.frame;
+      const across = Number(open.width) * Number(open.cell_km);
+      const down = Number(open.height) * Number(open.cell_km);
+      const rect = across > 0 && down > 0 ? {
+        fx: (grid.x_min_km - open.x_min_km) / across, fy: (open.y_max_km - grid.y_max_km) / down,
+        fw: grid.width * grid.cell_km / across, fh: grid.height * grid.cell_km / down,
+      } : { fx: 0, fy: 0, fw: 1, fh: 1 };
+      const kmPerPixel = Number(maps.kmPerPixel?.()) || 0;
+      const brushPx = kmPerPixel > 0 ? ui.radiusKm / kmPerPixel : 6;
+      const stroke = ui.stroke || (ui.pending ? { tool: ui.pending.tool, points: ui.pending.points } : null);
+      const lines = [];
+      if (stroke?.points?.length) {
+        const points = [...stroke.points, ...(stroke.hover ? [stroke.hover] : [])].map(point => [point.lon, point.lat]);
+        if (stroke.tool === 'brush') {
+          lines.push({ points, colour: 'rgba(217, 164, 65, 0.45)', width: Math.max(2, brushPx * 2) });
+        } else {
+          if (!ui.stroke || stroke.tool === 'lasso') points.push(points[0]);
+          lines.push({ points, colour: 'rgba(250, 247, 238, 0.95)', width: 2.4 });
+          lines.push({ points, colour: 'rgba(120, 82, 44, 0.95)', width: 1.2, dash: [5, 4] });
+        }
+      }
+      const points = ui.cursorAt && wantsMap() && ui.tool === 'brush'
+        ? [{ id: 'regions-brush', lat: ui.cursorAt.lat, lon: ui.cursorAt.lon, radius: Math.max(2, brushPx),
+          colour: 'rgba(217, 164, 65, 0.25)' }] : [];
+      maps.setToolLayer?.('regions', {
+        framePicture: { canvas: tint.canvas, rect, opacity: 1 },
+        lines, points,
+        pointer: { down: closerDown, move: closerMove, up: closerUp },
+      });
+      onCloser = maps;
+    }
+
     function syncOverlay() {
       const canvas = node('regions-map-overlay');
       const img = node('active-map-img');
+      const maps = closer();
+      if (maps || onCloser) {
+        // On a finer map the World map's tint and outlines stand down.
+        canvas?.classList.add('hidden');
+        node('regions-draw-overlay')?.classList.add('hidden');
+        node('regions-brush-cursor')?.classList.add('hidden');
+        syncCloserOverlay(maps || onCloser);
+        if (maps) return;
+      }
       if (!canvas || !img) return;
       const show = isOpen() && ui.field && ui.world === worldId();
       if (!show) {
@@ -540,7 +723,7 @@
         aria-checked="${ui.tool === tool}" data-regions-action="tool" data-tool="${tool}">${escape(
         tool === 'lasso' ? t('Lasso') : tool === 'polygon' ? t('Polygon') : t('Brush'))}</button>`).join('');
       const brush = ui.tool === 'brush' ? `<label class="regions-brush">${escape(t('Brush size'))}
-          <input id="regions-brush-size" type="range" min="${MIN_BRUSH_KM}" max="${MAX_BRUSH_KM}" step="10" value="${ui.radiusKm}" data-regions-field="radius">
+          <input id="regions-brush-size" type="range" min="${brushRange().min}" max="${brushRange().max}" step="${brushRange().step}" value="${ui.radiusKm}" data-regions-field="radius">
           <output for="regions-brush-size">${escape(kmText(ui.radiusKm))}</output></label>` : '';
       return `<div class="regions-shape" role="radiogroup" aria-label="${escape(t('How to draw'))}">${tools}</div>${brush}`;
     }
@@ -606,7 +789,8 @@
       const selected = row.id === ui.selected;
       const share = Number(row.land_share);
       const sub = `${kindLabel(row.kind)} · ${areaText(row.area_km2)}${Number.isFinite(share) && share < 0.995
-        ? ` · ${t('{share}% land', { share: Math.round(share * 100) })}` : ''}`;
+        ? ` · ${t('{share}% land', { share: Math.round(share * 100) })}` : ''}${row.elsewhere
+        ? ` · ${t('not on this map')}` : ''}`;
       return `<li class="regions-row${selected ? ' is-selected' : ''}">
         <button type="button" class="regions-row-main" data-regions-action="select" data-id="${escape(row.id)}" aria-expanded="${selected}">
           ${swatch(row.colour || '#d9a441')}
@@ -781,8 +965,17 @@
       else if (action === 'show') {
         const row = region(id);
         const at = row?.anchor || row?.centroid;
-        if (at) context.focusMap?.(at.latitude_deg, at.longitude_deg, row.name);
-      } else if (action === 'dossier') context.openDossier?.(`lands:${id}`);
+        const maps = closer();
+        const frame = maps?.frame?.();
+        const fraction = at && frame ? win.AtlasLaea?.toFraction?.(frame, at.latitude_deg, at.longitude_deg) : null;
+        if (fraction && maps.flyTo) maps.flyTo(fraction.fx, fraction.fy);
+        else if (at) context.focusMap?.(at.latitude_deg, at.longitude_deg, row.name);
+      } else if (action === 'dossier') {
+        // On a finer map, that map's own card of the region.
+        const maps = closer();
+        if (maps?.openCard && !region(id)?.elsewhere) maps.openCard(id);
+        else context.openDossier?.(`lands:${id}`);
+      }
       else if (action === 'reload') load({ force: true });
     }
 
@@ -833,7 +1026,8 @@
       const field = event.target?.dataset?.regionsField;
       if (!field || !panel()?.contains(event.target)) return;
       if (field === 'radius') {
-        ui.radiusKm = Math.max(MIN_BRUSH_KM, Math.min(MAX_BRUSH_KM, Number(event.target.value) || DEFAULT_BRUSH_KM));
+        const range = brushRange();
+        ui.radiusKm = Math.max(range.min, Math.min(range.max, Number(event.target.value) || range.min));
         const output = event.target.parentElement?.querySelector?.('output');
         if (output) output.textContent = kmText(ui.radiusKm);
         if (ui.cursorAt) drawCursor(ui.cursorAt);
@@ -884,7 +1078,7 @@
         watch = win.setInterval(() => {
           if (!isOpen()) return;
           const now = state.activeWorldData?.active_revision;
-          if (ui.world !== worldId() || now !== seen) {
+          if (ui.world !== worldId() || ui.map !== mapRef() || now !== seen) {
             seen = now;
             load({ force: true });
           }
@@ -929,6 +1123,15 @@
       listen(win, 'pointercancel', onPointerUp);
       listen(doc, 'keydown', onKey, true);
       listen(doc, 'cartovox:map-turned', scheduleOverlay);
+      // A finer map opened or closed (continent-maps.js): the panel reads
+      // the regions on the map now showing and draws there.
+      listen(doc, 'cartovox:own-map', () => {
+        onCloser = null;
+        tint = { key: '', canvas: null };
+        if (ui.mode) endMode();
+        if (isOpen()) load({ force: true });
+        scheduleOverlay();
+      });
       listen(doc, 'cartovox:map-moved', () => { if (ui.cursorAt) drawCursor(ui.cursorAt); scheduleOverlay(); });
       listen(win, 'resize', scheduleOverlay);
       listen(node('active-map-img'), 'load', scheduleOverlay);

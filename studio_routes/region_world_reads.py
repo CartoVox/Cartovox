@@ -200,9 +200,11 @@ def get_region_cell(_world_id: str, world_dir: str, query: Query) -> RouteRespon
     of one of its projection sheets."""
     from world.large_maps import RegionSubject
     from world.region_views import read_cell
+    from world.own_region_maps import with_regions_here
     rid, level = _region(query)
     fx, fy = sheet_fractions(lambda: RegionSubject(world_dir, rid, level), query)
-    return JsonResponse(read_cell(world_dir, rid, level, fx, fy))
+    return JsonResponse(with_regions_here(world_dir, {"kind": "region", "region": rid, "level": level},
+                                          read_cell(world_dir, rid, level, fx, fy)))
 
 
 @_guarded

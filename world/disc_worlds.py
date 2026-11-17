@@ -587,8 +587,9 @@ RIM_POINTS = 360
 
 def geojson(world_dir: str) -> Dict[str, Any]:
     """A disc world's features as GeoJSON on the disc's own plane (km from
-    the hub, :data:`PLANE_CRS`): its rim, divisions, places, roads and
-    rivers, each place with its distance from the hub and its bearing.
+    the hub, :data:`PLANE_CRS`): its rim, divisions, places, roads,
+    rivers and the author's own regions, each place with its distance from
+    the hub and its bearing.
     Raises ``FileNotFoundError`` for a world that is not a disc or whose
     region is not built, and the peoples' own errors when they are not
     settled."""
@@ -672,6 +673,9 @@ def geojson(world_dir: str) -> Dict[str, Any]:
                 "properties": {"kind": "river", "stream_order": int(order),
                                "discharge_m3s": round(float(flow), 2)},
             })
+    # The author's own regions, on the disc's plane (world/own_region_maps.py).
+    from .own_region_maps import disc_features
+    features.extend(disc_features(world_dir, rid, level))
     return {"type": "FeatureCollection", "name": peoples.get("name") or "Disc world",
             "coordinate_system": dict(PLANE_CRS, rim_km=rim), "features": features}
 

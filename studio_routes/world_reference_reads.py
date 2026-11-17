@@ -1021,26 +1021,37 @@ def get_nations_field(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": error_text(exc)}, 422)
 
 
-def get_own_regions(_world_id: str, world_dir: str, _query: Query,
+def _own_regions_map(query: Query) -> str | None:
+    """The finer map the Regions panel is open on (``?map=continent:3`` or
+    ``region:<id>:<level>``, world/own_region_maps.py), or None on the World map."""
+    value = (query or {}).get("map")
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    return str(value) if value else None
+
+
+def get_own_regions(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> JsonResponse:
     """The Regions panel's list: the author's own regions and the natural
-    ones with what was done to each (world/own_regions.py)."""
+    ones with what was done to each (world/own_regions.py), measured on a
+    continent's, region's or disc's own map with ``?map=``."""
     from world.own_regions import listing_for
     try:
-        return JsonResponse(sidecars(listing_for(world_dir)))
+        return JsonResponse(sidecars(listing_for(world_dir, _own_regions_map(query))))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse(error_body(exc), 422)
 
 
-def get_own_regions_field(_world_id: str, world_dir: str, _query: Query,
+def get_own_regions_field(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> RouteResponse:
     """The natural regions as edited, the land and each own region's cells,
-    packed for the Regions panel's map tint."""
+    packed for the Regions panel's map tint (on a finer map's own cells with
+    ``?map=``)."""
     from world.own_regions import FIELD_CONTENT_TYPE, field_payload
     try:
-        return BinaryResponse(field_payload(world_dir), FIELD_CONTENT_TYPE,
+        return BinaryResponse(field_payload(world_dir, _own_regions_map(query)), FIELD_CONTENT_TYPE,
                               body_etag=True,
                               cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:

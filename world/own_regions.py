@@ -28,7 +28,21 @@ cells: a lasso is its own outline, and painted cells are traced round their
 edges. The rings are rasterised again whenever the world is read, at
 whatever resolution it now has, so a resolution upgrade or a rebuild of a
 different size keeps every region where it was drawn. At the resolution the
-cells were painted at the trace gives back exactly the cells painted.
+cells were painted at the trace gives back exactly the cells painted. A ring
+drawn round a pole (a disc's hub) takes in the pole.
+
+An own region is one or more **parts** (a merge joins two regions' parts),
+each an outline and the changes made to it since, in order: ground added,
+taken away, or all but a cut kept (a split). Nothing is traced again when
+a region changes, so ground painted on a continent's or a disc's own finer
+map keeps its fine edges however the region is changed later on the World
+map; only a region past :data:`MAX_REGION_EDITS` changes is traced once
+into a single outline, on the map being worked on.
+
+The same regions are read on every map of the world: the World map's grid
+(:class:`Ground`) and the continent, region and disc maps' own frames
+(:class:`FrameGround`, world/own_region_maps.py), each rasterising the
+rings on its own cells.
 
 Nothing here is simulated and nothing is written to the world's fields:
 readers ask :func:`natural_map` for the natural regions as edited and
@@ -67,12 +81,19 @@ COLOURS = ("#d9a441", "#5f8fcf", "#c4665a", "#6aa86b", "#9a72c4", "#d98a3d",
            "#4fa8a0", "#c46a92")
 MAX_REGIONS = 200
 MAX_EDITS = 400
+#: Changes one own region keeps before it is traced into one outline again.
+MAX_REGION_EDITS = 120
+#: What a change does to a part: ground added, taken away, or kept only
+#: inside a cut.
+SHAPE_OPS = ("add", "remove", "keep")
 MAX_RINGS = 800
 #: Vertices in one region's rings together, and in one drawn outline.
 MAX_POINTS = 80_000
 MAX_DRAWN_POINTS = 2_000
 MAX_BYTES = 8 * 1024 * 1024
-MIN_BRUSH_KM = 10.0
+#: A brush's radius: down to half a kilometre for a region world's own
+#: small map, whose cells are tens of metres across.
+MIN_BRUSH_KM = 0.5
 MAX_BRUSH_KM = 2_000.0
 MAX_NAME = 120
 MAX_NOTES = 4_000
@@ -148,16 +169,62 @@ def clean_rings(value: Any) -> List[List[List[float]]]:
     return rings
 
 
+def _clean_part(value: Any) -> Optional[Dict[str, Any]]:
+    """One part of an own region: its outline and its changes in order."""
+    if not isinstance(value, Mapping):
+        return None
+    rings = clean_rings(value.get("rings"))
+    if not rings:
+        return None
+    out: Dict[str, Any] = {"rings": rings}
+    edits = []
+    for edit in value.get("edits") if isinstance(value.get("edits"), list) else []:
+        if not isinstance(edit, Mapping) or edit.get("op") not in SHAPE_OPS:
+            continue
+        edit_rings = clean_rings(edit.get("rings"))
+        if edit_rings:
+            edits.append({"op": edit["op"], "rings": edit_rings})
+    if edits:
+        out["edits"] = edits[:MAX_REGION_EDITS]
+    return out
+
+
+def _clean_parts(value: Any) -> List[Dict[str, Any]]:
+    parts = []
+    for part in map(_clean_part, value if isinstance(value, list) else []):
+        if part is None:
+            continue
+        parts.append(part)
+        if part_points(parts) > MAX_POINTS:
+            parts.pop()
+            break
+    return parts
+
+
+def part_points(parts: Sequence[Mapping[str, Any]]) -> int:
+    """Vertices in a region's parts and their changes together."""
+    total = 0
+    for part in parts:
+        total += sum(len(ring) for ring in part["rings"])
+        for edit in part.get("edits") or ():
+            total += sum(len(ring) for ring in edit["rings"])
+    return total
+
+
+def part_edits(parts: Sequence[Mapping[str, Any]]) -> int:
+    return sum(len(part.get("edits") or ()) for part in parts)
+
+
 def _clean_region(row: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(row, Mapping) or not isinstance(row.get("id"), str) \
             or not _OWN_ID.fullmatch(row["id"]):
         return None
-    rings = clean_rings(row.get("rings"))
+    parts = _clean_parts(row.get("parts"))
     name = _text(row.get("name"), MAX_NAME)
-    if not rings or not name:
+    if not parts or not name:
         return None
     kind = row.get("kind") if row.get("kind") in KINDS else "other"
-    out = {"id": row["id"], "name": name, "kind": kind, "rings": rings}
+    out = {"id": row["id"], "name": name, "kind": kind, "parts": parts}
     colour = row.get("colour")
     if isinstance(colour, str) and _COLOUR.fullmatch(colour):
         out["colour"] = colour.lower()
@@ -244,14 +311,32 @@ def _unwrap(ring: Sequence[Sequence[float]]) -> np.ndarray:
     return np.stack([lons, points[:, 1]], axis=1)
 
 
-def ring_mask(ring: Sequence[Sequence[float]], width: int, height: int) -> np.ndarray:
-    """The cells whose centres lie inside one ring, wrapped in longitude."""
+def closed_round_pole(points: np.ndarray) -> np.ndarray:
+    """An unwrapped ring that winds round a pole, closed over that pole.
+
+    A ring drawn round a disc's hub, or round a pole on a globe, runs once
+    round in longitude: unwrapped it does not meet itself. It is closed
+    along the pole it goes round -- the north when most of it lies north of
+    the equator -- so it takes in the cap it encircles.
+    """
+    lons = points[:, 0]
+    closing = (lons[0] - lons[-1] + 180.0) % 360.0 - 180.0
+    turns = int(round((lons[-1] + closing - lons[0]) / 360.0))
+    if not turns:
+        return points
+    pole = 90.0 if float(np.mean(points[:, 1])) >= 0.0 else -90.0
+    back = lons[0] + 360.0 * turns
+    return np.concatenate([points, [[back, points[0, 1]], [back, pole], [lons[0], pole]]])
+
+
+def fill(xs: np.ndarray, ys: np.ndarray, width: int, height: int, *, wrap: bool) -> np.ndarray:
+    """The cells whose centres lie inside one polygon given in cell units
+    (x across, y down, a cell's centre at +0.5), read even-odd. ``wrap``
+    carries spans past the right edge round to the left, as longitude does;
+    without it they stop at the edges."""
     mask = np.zeros((height, width), dtype=bool)
-    if len(ring) < 3:
+    if len(xs) < 3:
         return mask
-    points = _unwrap(ring)
-    xs = (points[:, 0] + 180.0) / 360.0 * width
-    ys = (90.0 - points[:, 1]) / 180.0 * height
     x0, y0 = xs, ys
     x1, y1 = np.roll(xs, -1), np.roll(ys, -1)
     low, high = np.minimum(y0, y1), np.maximum(y0, y1)
@@ -281,11 +366,14 @@ def ring_mask(ring: Sequence[Sequence[float]], width: int, height: int) -> np.nd
     span_rows = rows[starts_at]
     first_col = np.floor(x[starts_at] + 0.5).astype(np.int64)
     last_col = np.floor(x[starts_at + 1] - 0.5).astype(np.int64)
+    if not wrap:
+        first_col = np.maximum(first_col, 0)
+        last_col = np.minimum(last_col, width - 1)
     length = last_col - first_col + 1
     keep = length > 0
     span_rows, first_col, length = span_rows[keep], first_col[keep], length[keep]
     length = np.minimum(length, width)
-    begin = np.mod(first_col, width)
+    begin = np.mod(first_col, width) if wrap else first_col
     end = begin + length
     diff = np.zeros((height, width + 1), dtype=np.int32)
     np.add.at(diff, (span_rows, begin), 1)
@@ -294,6 +382,16 @@ def ring_mask(ring: Sequence[Sequence[float]], width: int, height: int) -> np.nd
     np.add.at(diff, (span_rows[wrapped], 0), 1)
     np.add.at(diff, (span_rows[wrapped], end[wrapped] - width), -1)
     return np.cumsum(diff[:, :width], axis=1) > 0
+
+
+def ring_mask(ring: Sequence[Sequence[float]], width: int, height: int) -> np.ndarray:
+    """The cells whose centres lie inside one ring, wrapped in longitude."""
+    if len(ring) < 3:
+        return np.zeros((height, width), dtype=bool)
+    points = closed_round_pole(_unwrap(ring))
+    xs = (points[:, 0] + 180.0) / 360.0 * width
+    ys = (90.0 - points[:, 1]) / 180.0 * height
+    return fill(xs, ys, width, height, wrap=True)
 
 
 def rings_mask(rings: Iterable[Sequence[Sequence[float]]], width: int, height: int) -> np.ndarray:
@@ -305,14 +403,25 @@ def rings_mask(rings: Iterable[Sequence[Sequence[float]]], width: int, height: i
 
 
 def trace(mask: np.ndarray) -> List[List[List[float]]]:
-    """The edges of a set of cells as longitude and latitude rings.
+    """The edges of a set of World map cells as longitude and latitude
+    rings (:func:`trace_corners`)."""
+    mask = np.asarray(mask, dtype=bool)
+    height, width = mask.shape
+    longest = max(2, int(width * LONGEST_EDGE_SHARE))
+    return [[[round(x / width * 360.0 - 180.0, 5), round(90.0 - y / height * 180.0, 5)]
+             for x, y in ring] for ring in trace_corners(mask, longest)]
+
+
+def trace_corners(mask: np.ndarray, longest: int) -> List[List[Tuple[int, int]]]:
+    """The edges of a set of cells as rings of cell corners (x across, y
+    down), on whichever grid the cells are.
 
     Every cell side between a cell in the set and one outside it is an edge;
     the edges are joined into closed rings, straight runs are kept as one
-    edge (never longer than :data:`LONGEST_EDGE_SHARE` of the world), and the
-    map's left and right edges are edges too, so a set across the date line
-    is two rings that meet there. Read back even-odd at the same size the
-    rings give exactly these cells.
+    edge (never longer than ``longest`` cells), and the grid's left and
+    right edges are edges too, so on the World map a set across the date
+    line is two rings that meet there. Read back even-odd at the same size
+    the rings give exactly these cells.
     """
     mask = np.asarray(mask, dtype=bool)
     height, width = mask.shape
@@ -341,7 +450,6 @@ def trace(mask: np.ndarray) -> List[List[List[float]]]:
         outgoing.setdefault(key, []).append(index)
     used = np.zeros(len(edges), dtype=bool)
     finish_list = finish.tolist()
-    longest = max(2, int(width * LONGEST_EDGE_SHARE))
     rings = []
     for seed in range(len(edges)):
         if used[seed]:
@@ -357,12 +465,11 @@ def trace(mask: np.ndarray) -> List[List[List[float]]]:
                 break
             current = following
         vertices = [(int(edges[index, 0]), int(edges[index, 1])) for index in loop]
-        rings.append(_simplified(vertices, longest, width, height))
+        rings.append(_simplified(vertices, longest))
     return [ring for ring in rings if len(ring) >= 3]
 
 
-def _simplified(vertices: List[Tuple[int, int]], longest: int, width: int,
-                height: int) -> List[List[float]]:
+def _simplified(vertices: List[Tuple[int, int]], longest: int) -> List[Tuple[int, int]]:
     """Corners only, with a vertex at least every ``longest`` cells."""
     count = len(vertices)
     kept = []
@@ -373,8 +480,7 @@ def _simplified(vertices: List[Tuple[int, int]], longest: int, width: int,
         turn = (here[0] - before[0], here[1] - before[1]) != (after[0] - here[0], after[1] - here[1])
         if turn or not kept or abs(here[0] - kept[-1][0]) + abs(here[1] - kept[-1][1]) >= longest:
             kept.append(here)
-    return [[round(x / width * 360.0 - 180.0, 5), round(90.0 - y / height * 180.0, 5)]
-            for x, y in kept]
+    return kept
 
 
 def cell_areas_km2(height: int, width: int, radius_km: float) -> np.ndarray:
@@ -420,8 +526,12 @@ def brush_mask(path: Sequence[Sequence[float]], radius_km: float, width: int, he
 # ---------------------------------------------------------------------------
 
 class Ground:
-    """What the regions are rasterised against: the grid, the land and the
-    generated natural regions."""
+    """The World map's grid the regions are rasterised against: its land
+    and its generated natural regions, cells in equal steps of latitude and
+    longitude that wrap round the date line."""
+
+    #: A region on this grid may run on round the world.
+    bounded = False
 
     def __init__(self, land: np.ndarray, natural: np.ndarray, radius_km: float):
         self.land = np.asarray(land, dtype=bool)
@@ -431,6 +541,164 @@ class Ground:
 
     def mask(self, rings) -> np.ndarray:
         return rings_mask(rings, self.width, self.height)
+
+    def trace(self, mask: np.ndarray) -> List[List[List[float]]]:
+        return trace(mask)
+
+    def brush(self, path: Sequence[Sequence[float]], radius_km: float) -> np.ndarray:
+        return brush_mask(path, radius_km, self.width, self.height, self.radius_km)
+
+    def areas(self) -> np.ndarray:
+        """Each cell's area, km², broadcast to the grid."""
+        return np.broadcast_to(cell_areas_km2(self.height, self.width, self.radius_km),
+                               (self.height, self.width))
+
+    def centres(self, rows: np.ndarray, cols: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """Latitude and longitude (degrees) of cells' centres."""
+        return (90.0 - (np.asarray(rows) + 0.5) * 180.0 / self.height,
+                -180.0 + (np.asarray(cols) + 0.5) * 360.0 / self.width)
+
+
+class FrameGround:
+    """A continent's, region's or disc's own map the regions are rasterised
+    against: the cells of an equal-area plane (``frames.LAEAFrame``: a
+    disc's is centred on its hub), its land and its natural regions.
+
+    A ring is read on the plane: its points, closer together than a cell
+    wherever its edges run long, are carried onto the plane and filled
+    there, so a shape drawn on this map comes back as drawn, and one drawn
+    on the World map is bent as the plane bends it. Cells painted here are
+    traced round on the plane and their corners read back to degrees. A
+    brush reaches its radius on the plane, which on a disc is the disc's
+    own distance.
+    """
+
+    #: A region on a frame may reach past it.
+    bounded = True
+    #: Traced edges are kept short, so a ring read back as straight runs of
+    #: latitude and longitude still follows the plane's straight edges.
+    LONGEST_CELLS = 4
+
+    def __init__(self, frame, land: np.ndarray, natural: np.ndarray):
+        self.frame = frame
+        self.land = np.asarray(land, dtype=bool)
+        self.natural = np.asarray(natural, dtype=np.int32)
+        self.height, self.width = self.land.shape
+        self.radius_km = float(frame.radius_km)
+        self.cell_km = float(frame.cell_km)
+
+    def _cells(self, ring: Sequence[Sequence[float]]) -> Tuple[np.ndarray, np.ndarray]:
+        """A ring's points in this grid's cell units, densified."""
+        points = closed_round_pole(_unwrap(ring)) if len(ring) >= 3 else np.asarray(ring, float)
+        step = math.degrees(self.cell_km / self.radius_km)
+        points = densified(points, step)
+        x, y = self.frame.forward_km(points[:, 1], points[:, 0])
+        xs = (np.asarray(x) - self.frame.x_min_km) / self.cell_km
+        ys = (self.frame.y_max_km - np.asarray(y)) / self.cell_km
+        finite = np.isfinite(xs) & np.isfinite(ys)
+        return xs[finite], ys[finite]
+
+    def mask(self, rings) -> np.ndarray:
+        mask = np.zeros((self.height, self.width), dtype=bool)
+        for ring in rings:
+            if len(ring) >= 3:
+                xs, ys = self._cells(ring)
+                mask ^= fill(xs, ys, self.width, self.height, wrap=False)
+        return mask
+
+    def trace(self, mask: np.ndarray) -> List[List[List[float]]]:
+        out = []
+        for ring in trace_corners(mask, self.LONGEST_CELLS):
+            corners = np.asarray(ring, dtype=np.float64)
+            lat, lon = self.frame.inverse_km(self.frame.x_min_km + corners[:, 0] * self.cell_km,
+                                             self.frame.y_max_km - corners[:, 1] * self.cell_km)
+            lat, lon = np.asarray(lat), np.asarray(lon)
+            if not (np.isfinite(lat).all() and np.isfinite(lon).all()):
+                continue
+            out.append([[round(float(a), 5), round(float(b), 5)] for a, b in zip(lon, lat)])
+        return [ring for ring in out if len(ring) >= 3]
+
+    def brush(self, path: Sequence[Sequence[float]], radius_km: float) -> np.ndarray:
+        mask = np.zeros((self.height, self.width), dtype=bool)
+        points = np.asarray(path, dtype=np.float64)
+        if not len(points):
+            return mask
+        x, y = self.frame.forward_km(points[:, 1], points[:, 0])
+        xs = (np.asarray(x) - self.frame.x_min_km) / self.cell_km
+        ys = (self.frame.y_max_km - np.asarray(y)) / self.cell_km
+        finite = np.isfinite(xs) & np.isfinite(ys)
+        xs, ys = xs[finite], ys[finite]
+        if not len(xs):
+            return mask
+        reach = float(radius_km) / self.cell_km
+        # A dab at least every half brush along the path.
+        dabs_x, dabs_y = [xs[:1]], [ys[:1]]
+        for x0, y0, x1, y1 in zip(xs[:-1], ys[:-1], xs[1:], ys[1:]):
+            steps = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / max(reach / 2.0, 0.5))))
+            share = np.arange(1, steps + 1) / steps
+            dabs_x.append(x0 + (x1 - x0) * share)
+            dabs_y.append(y0 + (y1 - y0) * share)
+        for cx, cy in zip(np.concatenate(dabs_x), np.concatenate(dabs_y)):
+            r0, r1 = max(0, int(cy - reach - 1)), min(self.height, int(cy + reach + 2))
+            c0, c1 = max(0, int(cx - reach - 1)), min(self.width, int(cx + reach + 2))
+            if r0 >= r1 or c0 >= c1:
+                continue
+            rows = np.arange(r0, r1)[:, None] + 0.5
+            cols = np.arange(c0, c1)[None, :] + 0.5
+            mask[r0:r1, c0:c1] |= (rows - cy) ** 2 + (cols - cx) ** 2 <= reach * reach
+        return mask
+
+    def areas(self) -> np.ndarray:
+        """Each cell's area, km²: the plane is equal-area."""
+        return np.broadcast_to(np.float64(self.cell_km * self.cell_km), (self.height, self.width))
+
+    def centres(self, rows: np.ndarray, cols: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        lat, lon = self.frame.inverse_km(
+            self.frame.x_min_km + (np.asarray(cols) + 0.5) * self.cell_km,
+            self.frame.y_max_km - (np.asarray(rows) + 0.5) * self.cell_km)
+        return np.asarray(lat), np.asarray(lon)
+
+
+def densified(points: np.ndarray, step_deg: float, limit: int = 2_000_000) -> np.ndarray:
+    """A closed ring's (or a path's) points with more between them wherever
+    two are further apart than ``step_deg`` degrees, so each straight run of
+    latitude and longitude is carried onto a plane as a curve; never more
+    than ``limit`` points, the step growing to keep under it."""
+    points = np.asarray(points, dtype=np.float64)
+    if len(points) < 2:
+        return points
+    following = np.roll(points, -1, axis=0)
+    span = np.abs(following - points).max(axis=1)
+    step = max(float(step_deg), float(span.sum()) / limit, 1e-6)
+    counts = np.maximum(1, np.ceil(span / step).astype(np.int64))
+    start = np.repeat(points, counts, axis=0)
+    end = np.repeat(following, counts, axis=0)
+    share = (np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)) \
+        / np.repeat(counts, counts)
+    return start + (end - start) * share[:, None]
+
+
+def shape_mask(row: Mapping[str, Any], rasterise) -> np.ndarray:
+    """An own region's cells, its parts and their changes replayed through
+    ``rasterise`` (rings -> cells) on one grid."""
+    mask = None
+    for part in row["parts"]:
+        cells = rasterise(part["rings"])
+        for edit in part.get("edits") or ():
+            cut = rasterise(edit["rings"])
+            if edit["op"] == "add":
+                cells = cells | cut
+            elif edit["op"] == "remove":
+                cells = cells & ~cut
+            else:
+                cells = cells & cut
+        mask = cells if mask is None else mask | cells
+    return mask
+
+
+def region_mask(row: Mapping[str, Any], width: int, height: int) -> np.ndarray:
+    """An own region's cells on a World map grid of ``width`` by ``height``."""
+    return shape_mask(row, lambda rings: rings_mask(rings, width, height))
 
 
 def read_ground(world_dir: str) -> Ground:
@@ -456,8 +724,11 @@ def natural_id(value: int) -> str:
 
 def apply_natural_edits(natural: np.ndarray, land: np.ndarray,
                         edits: Sequence[Mapping[str, Any]],
-                        known: Optional[Iterable[str]] = None) -> np.ndarray:
-    """The generated natural-region map with the author's edits replayed.
+                        known: Optional[Iterable[str]] = None,
+                        rasterise=None) -> np.ndarray:
+    """The generated natural-region map with the author's edits replayed,
+    their rings read on the World map's grid or through ``rasterise``
+    (rings -> cells) on another map's.
 
     An edit for a region this world does not have (``known``) is skipped:
     it waits, reported, rather than landing on another region's number.
@@ -465,6 +736,9 @@ def apply_natural_edits(natural: np.ndarray, land: np.ndarray,
     out = np.array(natural, dtype=np.int32, copy=True)
     land = np.asarray(land, dtype=bool)
     height, width = out.shape
+    if rasterise is None:
+        def rasterise(rings):
+            return rings_mask(rings, width, height)
     have = None if known is None else set(known)
     for edit in edits:
         region = edit["region"]
@@ -472,9 +746,9 @@ def apply_natural_edits(natural: np.ndarray, land: np.ndarray,
             continue
         value = _number(region)
         if edit["op"] == "add":
-            out[rings_mask(edit["rings"], width, height) & land] = value
+            out[rasterise(edit["rings"]) & land] = value
         elif edit["op"] == "remove":
-            out[rings_mask(edit["rings"], width, height) & (out == value)] = -1
+            out[rasterise(edit["rings"]) & (out == value)] = -1
         elif edit["op"] == "merge":
             if have is not None and edit["into"] not in have:
                 continue
@@ -524,15 +798,24 @@ def state(world_dir: str) -> Dict[str, Any]:
     report = _report_regions(world_dir)
     known = {row["id"] for row in report} | {natural_id(value) for value in np.unique(ground.natural)
                                              if value >= 0}
-    natural = apply_natural_edits(ground.natural, ground.land, document["natural"], known)
-    masks = {row["id"]: ground.mask(row["rings"]) for row in document["regions"]}
-    held = {"document": document, "ground": ground, "natural": natural, "masks": masks,
-            "report": report, "known": known}
+    held = read_on(ground, document, known)
+    held["report"] = report
     with _LOCK:
         _HELD[key] = held
         while len(_HELD) > _HOLD:
             _HELD.popitem(last=False)
     return held
+
+
+def read_on(ground, document: Mapping[str, Any], known: Iterable[str]) -> Dict[str, Any]:
+    """The regions read on one grid: the natural regions as edited and each
+    own region's cells."""
+    known = set(known)
+    natural = apply_natural_edits(ground.natural, ground.land, document["natural"], known,
+                                  rasterise=ground.mask)
+    masks = {row["id"]: shape_mask(row, ground.mask) for row in document["regions"]}
+    return {"document": document, "ground": ground, "natural": natural, "masks": masks,
+            "known": known}
 
 
 def natural_map(world_dir: str) -> np.ndarray:
@@ -550,31 +833,36 @@ def own_regions(world_dir: str) -> List[Dict[str, Any]]:
         held = state(world_dir)
     except (OSError, ValueError, KeyError):
         return []
+    return measured_regions(held)
+
+
+def measured_regions(held: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Each own region of a read (:func:`read_on`), measured on its grid."""
     ground = held["ground"]
-    areas = cell_areas_km2(ground.height, ground.width, ground.radius_km)
     out = []
     for row in held["document"]["regions"]:
         mask = held["masks"].get(row["id"])
         if mask is None or not mask.any():
             out.append({**_public(row), "area_km2": 0.0, "land_share": 0.0, "centroid": None})
             continue
-        out.append({**_public(row), **extent(mask, ground.land, areas)})
+        out.append({**_public(row), **extent(mask, ground)})
     return out
 
 
 def _public(row: Mapping[str, Any]) -> Dict[str, Any]:
-    return {key: value for key, value in row.items() if key != "rings"}
+    return {key: value for key, value in row.items() if key != "parts"}
 
 
-def extent(mask: np.ndarray, land: np.ndarray, areas: np.ndarray) -> Dict[str, Any]:
-    """A set of cells' area, its land share and an anchor inside it."""
-    weights = np.broadcast_to(areas, mask.shape)
+def extent(mask: np.ndarray, ground) -> Dict[str, Any]:
+    """A set of cells' area, its land share and an anchor inside it, on the
+    grid ``ground`` (:class:`Ground` or :class:`FrameGround`)."""
+    weights = ground.areas()
     total = float(weights[mask].sum())
-    on_land = float(weights[mask & land].sum())
+    on_land = float(weights[mask & ground.land].sum())
     rows, cols = np.nonzero(mask)
-    height, width = mask.shape
-    lat = np.radians(90.0 - (rows + 0.5) * 180.0 / height)
-    lon = np.radians(-180.0 + (cols + 0.5) * 360.0 / width)
+    lat_deg, lon_deg = ground.centres(rows, cols)
+    lat = np.radians(lat_deg)
+    lon = np.radians(lon_deg)
     w = weights[rows, cols]
     vector = np.array([np.sum(w * np.cos(lat) * np.cos(lon)), np.sum(w * np.cos(lat) * np.sin(lon)),
                        np.sum(w * np.sin(lat))])
@@ -610,7 +898,6 @@ def effective_natural_regions(world_dir: str) -> List[Dict[str, Any]]:
         return rows
     touched = {edit["region"] for edit in edits} | {edit["into"] for edit in edits if edit.get("into")}
     ground = held["ground"]
-    areas = cell_areas_km2(ground.height, ground.width, ground.radius_km)
     natural = held["natural"]
     out = []
     for row in rows:
@@ -620,7 +907,7 @@ def effective_natural_regions(world_dir: str) -> List[Dict[str, Any]]:
         mask = natural == _number(row["id"])
         if not mask.any():
             continue
-        measured = extent(mask, ground.land, areas)
+        measured = extent(mask, ground)
         out.append({**row, "area_km2": measured["area_km2"], "centroid": measured["centroid"],
                     "anchor": measured["anchor"], "edited": True})
     return out
@@ -646,8 +933,10 @@ def natural_status(world_dir: str) -> Dict[str, Dict[str, Any]]:
 # Changing them
 # ---------------------------------------------------------------------------
 
-def _shape_mask(ground: Ground, shape: Any) -> Tuple[np.ndarray, Optional[List[List[float]]]]:
-    """The cells a drawn shape covers, and its outline when it is one.
+def _shape_mask(ground, shape: Any) -> Tuple[np.ndarray, List[List[List[float]]]]:
+    """The cells a drawn shape covers on the grid it was drawn on, and the
+    rings it is kept as: a lasso's or a polygon's own outline, a brush
+    stroke's cells traced round.
 
     A shape is ``{"ring": [[lon, lat], ...]}`` (a lasso or a polygon) or
     ``{"path": [...], "radius_km": r}`` (a brush stroke).
@@ -658,7 +947,7 @@ def _shape_mask(ground: Ground, shape: Any) -> Tuple[np.ndarray, Optional[List[L
         ring = clean_ring(shape.get("ring"), limit=MAX_DRAWN_POINTS)
         if ring is None:
             raise ValueError(Text("A drawn outline needs at least three points."))
-        return ground.mask([ring]), ring
+        return ground.mask([ring]), [ring]
     raw = shape.get("path")
     path = [point for point in map(_point, raw if isinstance(raw, list) else [])
             if point is not None][:MAX_DRAWN_POINTS]
@@ -670,8 +959,9 @@ def _shape_mask(ground: Ground, shape: Any) -> Tuple[np.ndarray, Optional[List[L
         radius = float("nan")
     if not (math.isfinite(radius) and MIN_BRUSH_KM <= radius <= MAX_BRUSH_KM):
         raise ValueError(Text("A brush is {low} to {high} km across.",
-                              low=int(MIN_BRUSH_KM), high=int(MAX_BRUSH_KM)))
-    return brush_mask(path, radius, ground.width, ground.height, ground.radius_km), None
+                              low=MIN_BRUSH_KM, high=int(MAX_BRUSH_KM)))
+    mask = ground.brush(path, radius)
+    return mask, ground.trace(mask)
 
 
 def _find(document: Mapping[str, Any], region_id: Any) -> Dict[str, Any]:
@@ -738,6 +1028,11 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     * ``hide`` / ``show`` / ``reset`` -- ``id`` of a natural region; reset
       takes back every edit made to it;
     * ``forget`` -- drop the edits waiting for regions the world no longer has.
+
+    A ``map`` (world/own_region_maps.py ``parse_map``: a continent's, a
+    region's or a disc's own map) says which map the shape was drawn on:
+    the shape is read on that map's cells, and a split is measured there.
+    The regions saved are the world's, in degrees, whichever map drew them.
     """
     from .document_lock import document_lock
 
@@ -748,17 +1043,20 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         expected = body.get("revision")
         if expected is not None and expected != document["revision"]:
             raise RegionConflict(Text("Your regions changed in another window. They have been read again."))
-        ground = held["ground"]
+        on = held
+        if body.get("map"):
+            from .own_region_maps import read_map
+            on = read_map(world_dir, body.get("map"))
+        ground = on["ground"]
         region_id = body.get("id")
         message = None
         if action == "create":
-            mask, ring = _shape_mask(ground, body.get("shape"))
+            mask, rings = _shape_mask(ground, body.get("shape"))
             _require_cells(mask)
             if len(document["regions"]) >= MAX_REGIONS:
                 raise ValueError(Text("A world holds at most {count} regions of your own.", count=MAX_REGIONS))
             row = {"id": _new_id(document), "name": _name(body.get("name")),
-                   "kind": _kind(body.get("kind")),
-                   "rings": [ring] if ring is not None else trace(mask)}
+                   "kind": _kind(body.get("kind")), "parts": [{"rings": rings}]}
             colour = _colour(body.get("colour")) or COLOURS[(len(document["regions"])) % len(COLOURS)]
             row["colour"] = colour
             document["regions"].append(row)
@@ -792,23 +1090,25 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
             mode = body.get("mode")
             if mode not in ("add", "remove"):
                 raise ValueError(Text("Paint adds ground or takes it away."))
-            mask, ring = _shape_mask(ground, body.get("shape"))
+            mask, rings = _shape_mask(ground, body.get("shape"))
             _require_cells(mask)
             if isinstance(region_id, str) and _OWN_ID.fullmatch(region_id):
                 row = _find(document, region_id)
-                current = held["masks"].get(region_id)
-                current = current if current is not None else ground.mask(row["rings"])
-                after = current | mask if mode == "add" else current & ~mask
-                if not after.any():
-                    raise ValueError(Text("That would take away all of {name}. Delete it instead.", name=row["name"]))
-                row["rings"] = trace(after)
+                if mode == "add":
+                    row["parts"][-1].setdefault("edits", []).append({"op": "add", "rings": rings})
+                else:
+                    for part in row["parts"]:
+                        part.setdefault("edits", []).append({"op": "remove", "rings": rings})
+                    if not _has_ground(row, on, held):
+                        raise ValueError(Text("That would take away all of {name}. Delete it instead.",
+                                              name=row["name"]))
+                _compact(row, on, held)
                 message = Text("Changed {name}.", name=row["name"])
             else:
                 natural = _natural(held, region_id)
                 if len(document["natural"]) >= MAX_EDITS:
                     raise ValueError(Text("The natural regions hold at most {count} edits.", count=MAX_EDITS))
-                document["natural"].append({"op": mode, "region": natural,
-                                            "rings": [ring] if ring is not None else trace(mask)})
+                document["natural"].append({"op": mode, "region": natural, "rings": rings})
                 message = Text("Changed a natural region.")
         elif action == "delete":
             row = _find(document, region_id)
@@ -821,9 +1121,10 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 raise ValueError(Text("Choose two different regions to merge."))
             if isinstance(region_id, str) and _OWN_ID.fullmatch(region_id):
                 row, target = _find(document, region_id), _find(document, into)
-                union = held["masks"][region_id] | held["masks"][into]
-                target["rings"] = trace(union)
+                # Both regions' parts, each as it was drawn and changed.
+                target["parts"].extend(row["parts"])
                 document["regions"].remove(row)
+                _compact(target, on, held)
                 message = Text("{name} merged into {into}.", name=row["name"], into=target["name"])
                 region_id = into
             else:
@@ -832,28 +1133,38 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 message = Text("Merged two natural regions.")
                 region_id = target
         elif action == "split":
-            mask, _ring = _shape_mask(ground, body.get("shape"))
+            mask, rings = _shape_mask(ground, body.get("shape"))
             name = _name(body.get("name"))
             if isinstance(region_id, str) and _OWN_ID.fullmatch(region_id):
                 row = _find(document, region_id)
-                current = held["masks"][region_id]
-                part, rest = current & mask, current & ~mask
-                if not part.any() or not rest.any():
+                current = on["masks"][region_id]
+                if not (current & mask).any() or not (current & ~mask).any() and on is held:
                     raise ValueError(Text("Draw across {name} so that some of it is on each side.", name=row["name"]))
-                row["rings"] = trace(rest)
-                document["regions"].append({"id": _new_id(document), "name": name, "kind": row["kind"],
-                                            "rings": trace(part),
-                                            **({"colour": row["colour"]} if row.get("colour") else {})})
+                # The cut kept from every part is the new region, and taken
+                # from every part what is left: the two meet exactly on the
+                # cut, at every map's detail.
+                cut = [{**json.loads(json.dumps(part)),
+                        "edits": [*(part.get("edits") or []), {"op": "keep", "rings": rings}]}
+                       for part in row["parts"]]
+                for part in row["parts"]:
+                    part.setdefault("edits", []).append({"op": "remove", "rings": rings})
+                if not _has_ground(row, on, held):
+                    raise ValueError(Text("Draw across {name} so that some of it is on each side.", name=row["name"]))
+                _compact(row, on, held)
+                new_row = {"id": _new_id(document), "name": name, "kind": row["kind"], "parts": cut,
+                           **({"colour": row["colour"]} if row.get("colour") else {})}
+                _compact(new_row, on, held)
+                document["regions"].append(new_row)
             else:
                 natural = _natural(held, region_id)
-                current = held["natural"] == _number(natural)
+                current = on["natural"] == _number(natural)
                 part, rest = current & mask, current & ~mask
-                if not part.any() or not rest.any():
+                if not part.any() or not rest.any() and on is held:
                     raise ValueError(Text("Draw across the region so that some of it is on each side."))
-                rings = trace(part)
+                rings = ground.trace(part)
                 document["natural"].append({"op": "remove", "region": natural, "rings": rings})
                 document["regions"].append({"id": _new_id(document), "name": name, "kind": "natural",
-                                            "rings": rings, "from": natural,
+                                            "parts": [{"rings": rings}], "from": natural,
                                             "colour": COLOURS[len(document["regions"]) % len(COLOURS)]})
             message = Text("Split off {name}.", name=name)
             region_id = document["regions"][-1]["id"]
@@ -882,10 +1193,35 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         document = clean(document)
         _write(world_dir, document)
     _invalidate(world_dir)
-    listing = listing_for(world_dir)
+    listing = listing_for(world_dir, body.get("map") if on is not held else None)
     listing["message"] = message
     listing["selected"] = region_id
     return listing
+
+
+def _has_ground(row: Mapping[str, Any], on: Mapping[str, Any], held: Mapping[str, Any]) -> bool:
+    """Whether a changed own region still holds ground: on the map it was
+    changed on, or, from a continent's or a disc's own map, anywhere on the
+    World map past it."""
+    if shape_mask(row, on["ground"].mask).any():
+        return True
+    return on is not held and bool(shape_mask(row, held["ground"].mask).any())
+
+
+def _compact(row: Dict[str, Any], on: Mapping[str, Any], held: Mapping[str, Any]) -> None:
+    """A region past :data:`MAX_REGION_EDITS` changes, or holding too many
+    points, traced into one outline: on the map it is being changed on when
+    it lies wholly inside it, else on the World map."""
+    if part_edits(row["parts"]) <= MAX_REGION_EDITS and part_points(row["parts"]) <= MAX_POINTS:
+        return
+    ground = on["ground"]
+    mask = shape_mask(row, ground.mask)
+    if ground.bounded and (mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()):
+        ground = held["ground"]
+        mask = shape_mask(row, ground.mask)
+    rings = ground.trace(mask)
+    if rings:
+        row["parts"] = [{"rings": rings}]
 
 
 def _invalidate(world_dir: str) -> None:
@@ -901,23 +1237,47 @@ def _invalidate(world_dir: str) -> None:
 # What the panel, the map and the exports read
 # ---------------------------------------------------------------------------
 
-def listing_for(world_dir: str) -> Dict[str, Any]:
+def listing_for(world_dir: str, map_ref: Any = None) -> Dict[str, Any]:
     """The Regions panel's list: the author's regions and the natural ones,
-    with what was done to each, and the edits waiting for a lost region."""
+    with what was done to each, and the edits waiting for a lost region.
+
+    On a continent's, a region's or a disc's own map (``map_ref``,
+    world/own_region_maps.py) each region is measured on that map's cells,
+    a region with no ground there is marked ``elsewhere`` with its World
+    map measure, and only the natural regions the map holds are listed."""
     held = state(world_dir)
     document = held["document"]
+    on = held
+    if map_ref:
+        from .own_region_maps import read_map
+        on = read_map(world_dir, map_ref)
     status = natural_status(world_dir)
     try:
         from .lore_override import GENERATED_REGION_NAME
     except ImportError:  # pragma: no cover
         GENERATED_REGION_NAME = "generated_name"
     effective = {row["id"]: row for row in effective_natural_regions(world_dir)}
+    present = None
+    measured_here: Dict[str, Dict[str, Any]] = {}
+    if on is not held:
+        values = np.unique(np.concatenate([on["ground"].natural.ravel(), on["natural"].ravel()]))
+        present = {natural_id(value) for value in values if value >= 0}
+        for value in np.unique(on["natural"]):
+            if value >= 0:
+                measured_here[natural_id(value)] = extent(on["natural"] == value, on["ground"])
     natural = []
     for row in held["report"]:
-        current = effective.get(row["id"])
+        if present is not None and row["id"] not in present:
+            continue
+        current = measured_here.get(row["id"]) if present is not None else effective.get(row["id"])
+        if present is not None and current is None:
+            # Hidden or merged away on this map: its own measure stands.
+            current = effective.get(row["id"]) or row
         entry = {"id": row["id"], "name": row.get("name") or row.get("label") or row["id"],
                  "label": row.get("label") or "", "area_km2": float((current or row).get("area_km2") or 0.0),
                  "centroid": (current or row).get("centroid")}
+        if (current or {}).get("anchor"):
+            entry["anchor"] = current["anchor"]
         if row.get(GENERATED_REGION_NAME):
             entry["generated_name"] = row[GENERATED_REGION_NAME]
         entry.update(status.get(row["id"], {}))
@@ -925,38 +1285,59 @@ def listing_for(world_dir: str) -> Dict[str, Any]:
     natural.sort(key=lambda row: (-row["area_km2"], row["id"]))
     stale = [edit for edit in document["natural"]
              if edit["region"] not in held["known"] or (edit.get("into") and edit["into"] not in held["known"])]
-    ground = held["ground"]
-    return {
+    regions = own_regions(world_dir)
+    if on is not held:
+        here = {row["id"]: row for row in measured_regions(on)}
+        regions = [here[row["id"]] if here.get(row["id"], {}).get("area_km2")
+                   else {**row, "elsewhere": True} for row in regions]
+    ground = on["ground"]
+    out = {
         "revision": document["revision"],
-        "regions": own_regions(world_dir),
+        "regions": regions,
         "natural": natural,
         "kinds": [{"id": kind, "label": Text(KIND_LABELS[kind])} for kind in KINDS],
         "waiting": len(stale),
         "brush_km": {"min": MIN_BRUSH_KM, "max": MAX_BRUSH_KM},
         "width": ground.width, "height": ground.height, "radius_km": ground.radius_km,
     }
+    if on is not held:
+        out["map"] = on["ref"]
+    return out
 
 
-def field_payload(world_dir: str) -> bytes:
+def field_payload(world_dir: str, map_ref: Any = None) -> bytes:
     """The natural regions as edited, the land and each own region's cells,
-    packed for the Regions panel's map tint.
+    packed for the Regions panel's map tint, on the World map's grid or on
+    a continent's, region's or disc's own map (``map_ref``), whose plane the
+    header's ``frame`` gives.
 
     ``CVRF``, a little-endian header length, the JSON header, the natural
     map (int16), the land (uint8) and one packed bit mask per own region in
     the header's ``regions`` order."""
     held = state(world_dir)
-    ground = held["ground"]
+    on = held
+    if map_ref:
+        from .own_region_maps import read_map
+        on = read_map(world_dir, map_ref)
+    ground = on["ground"]
     order = [row["id"] for row in held["document"]["regions"]]
-    header = json.dumps({
+    header = {
         "version": VERSION, "width": ground.width, "height": ground.height,
         "radius_km": ground.radius_km, "revision": held["document"]["revision"],
         "regions": order,
-    }, separators=(",", ":")).encode("utf-8")
+    }
+    if on is not held:
+        frame = ground.frame
+        header["frame"] = {"lat0": frame.lat0, "lon0": frame.lon0, "radius_km": frame.radius_km,
+                           "cell_km": frame.cell_km, "width": frame.w, "height": frame.h,
+                           "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km}
+        header["map"] = on["ref"]
+    header = json.dumps(header, separators=(",", ":")).encode("utf-8")
     parts = [FIELD_MAGIC, struct.pack("<I", len(header)), header,
-             np.ascontiguousarray(held["natural"].astype("<i2")).tobytes(),
+             np.ascontiguousarray(on["natural"].astype("<i2")).tobytes(),
              np.ascontiguousarray(ground.land.astype(np.uint8)).tobytes()]
     for region_id in order:
-        parts.append(np.packbits(held["masks"][region_id].reshape(-1)).tobytes())
+        parts.append(np.packbits(on["masks"][region_id].reshape(-1)).tobytes())
     return b"".join(parts)
 
 
@@ -1016,6 +1397,10 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
     except (OSError, ValueError):
         return []
     rows = {row["id"]: row for row in own_regions(world_dir)}
+    try:
+        ground = state(world_dir)["ground"]
+    except (OSError, ValueError, KeyError):
+        return []
     out = []
     for region in document["regions"]:
         measured = rows.get(region["id"]) or {}
@@ -1028,8 +1413,17 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
         if region.get("notes"):
             properties["notes"] = region["notes"]
         out.append({"type": "Feature", "properties": properties,
-                    "geometry": {"type": "MultiPolygon", "coordinates": polygons(region["rings"])}})
+                    "geometry": {"type": "MultiPolygon", "coordinates": polygons(outline(region, ground))}})
     return out
+
+
+def outline(region: Mapping[str, Any], ground) -> List[List[List[float]]]:
+    """An own region's rings as one outline: its own when it is one part
+    never changed, else its cells on ``ground`` traced round."""
+    parts = region["parts"]
+    if len(parts) == 1 and not parts[0].get("edits"):
+        return parts[0]["rings"]
+    return ground.trace(shape_mask(region, ground.mask))
 
 
 def write_vault_pages(world_dir: str) -> int:
@@ -1099,7 +1493,7 @@ def subject_mask(world_dir: str, region_id: str, shape: Tuple[int, int]) -> Opti
     row = next((row for row in document["regions"] if row["id"] == region_id), None)
     if row is None:
         return None
-    mask = rings_mask(row["rings"], int(shape[1]), int(shape[0]))
+    mask = region_mask(row, int(shape[1]), int(shape[0]))
     return mask if mask.any() else None
 
 
@@ -1119,8 +1513,9 @@ def regions_at(world_dir: str, row: int, col: int) -> List[Dict[str, Any]]:
 
 
 __all__ = [
-    "FILE", "KINDS", "KIND_LABELS", "RegionConflict", "apply_natural_edits", "brush_mask",
-    "change", "clean", "effective_natural_regions", "field_payload", "geojson_features",
-    "listing_for", "load", "natural_map", "own_masks", "own_regions", "polygons",
-    "regions_at", "ring_mask", "rings_mask", "subject_mask", "trace",
+    "FILE", "FrameGround", "Ground", "KINDS", "KIND_LABELS", "RegionConflict",
+    "apply_natural_edits", "brush_mask", "change", "clean", "effective_natural_regions",
+    "field_payload", "geojson_features", "listing_for", "load", "natural_map", "outline",
+    "own_masks", "own_regions", "polygons", "read_on", "region_mask", "regions_at",
+    "ring_mask", "rings_mask", "shape_mask", "subject_mask", "trace",
 ]

@@ -90,10 +90,10 @@ def test_a_brush_covers_the_cells_near_its_path():
 
 def test_one_bad_record_never_takes_the_others_with_it():
     document = own.clean({"revision": 3, "regions": [
-        {"id": "own_0001", "name": "West Coast", "kind": "cultural", "rings": [_box(6, 12, 10, 14)]},
-        {"id": "own_0002", "name": "", "kind": "cultural", "rings": [_box(6, 12, 10, 14)]},
-        {"id": "bad", "name": "Nope", "rings": [_box(6, 12, 10, 14)]},
-        {"id": "own_0003", "name": "No shape", "rings": [[[0, 0]]]},
+        {"id": "own_0001", "name": "West Coast", "kind": "cultural", "parts": [{"rings": [_box(6, 12, 10, 14)]}]},
+        {"id": "own_0002", "name": "", "kind": "cultural", "parts": [{"rings": [_box(6, 12, 10, 14)]}]},
+        {"id": "bad", "name": "Nope", "parts": [{"rings": [_box(6, 12, 10, 14)]}]},
+        {"id": "own_0003", "name": "No shape", "parts": [{"rings": [[[0, 0]]]}]},
     ], "natural": [{"op": "hide", "region": "phys_0001"}, {"op": "merge", "region": "phys_0001"}]})
     assert [row["id"] for row in document["regions"]] == ["own_0001"]
     assert document["natural"] == [{"op": "hide", "region": "phys_0001"}]
@@ -110,7 +110,7 @@ def test_a_region_is_drawn_named_and_kept_beside_the_world(world: Path):
     assert row["id"] == "own_0001" and row["name"] == "West Coast" and row["colour"] == "#5f8fcf"
     assert row["area_km2"] > 0 and row["land_share"] == pytest.approx(1.0)
     saved = json.loads((world / own.FILE).read_text())
-    assert saved["revision"] == 1 and saved["regions"][0]["rings"]
+    assert saved["revision"] == 1 and saved["regions"][0]["parts"][0]["rings"]
 
 
 def test_it_may_take_in_the_sea(world: Path):

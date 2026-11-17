@@ -2090,13 +2090,13 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             return
         if not (budget["limits"]["realm"] or phase[0] == "pinned"):
             return
-        from .own_regions import load as load_own_regions, rings_mask
+        from .own_regions import load as load_own_regions, region_mask
         try:
             own_rows = load_own_regions(own_dir)["regions"]
         except (OSError, ValueError):
             return
         for own in own_rows:
-            m = crop(rings_mask(own["rings"], grid.w, grid.h))
+            m = crop(region_mask(own, grid.w, grid.h))
             if m.sum() < 60:
                 continue
             cands = [xy(y + r0, x + c0) for y, x, _ in interior_points(m, n=3)]

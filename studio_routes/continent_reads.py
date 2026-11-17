@@ -171,9 +171,11 @@ def get_continent_cell(world_dir: str, query: Query) -> RouteResponse:
     point of one of its projection sheets."""
     from world.continent_views import read_cell
     from world.large_maps import ContinentSubject
+    from world.own_region_maps import with_regions_here
     number = _number(query)
     fx, fy = sheet_fractions(lambda: ContinentSubject(world_dir, number), query)
-    return JsonResponse(read_cell(world_dir, number, fx, fy))
+    return JsonResponse(with_regions_here(world_dir, {"kind": "continent", "number": number},
+                                          read_cell(world_dir, number, fx, fy)))
 
 
 @_guarded

@@ -121,7 +121,19 @@ def feature_list(world_dir: str, rid: str, *, kind: Optional[str] = None,
         if needle and needle not in place["name"].casefold():
             continue
         found.append({key: place[key] for key in ("id", "name", "class", "rank", "at", "lat", "lon")})
+    # The author's own regions over the region (world/own_region_maps.py).
+    from .own_region_maps import region_brief
+    shape = (record["frame"]["height"], record["frame"]["width"])
+    own = record.get("own_regions") or []
+    for row in own:
+        if kind and kind != "author_region":
+            continue
+        if needle and needle not in row["name"].casefold():
+            continue
+        rows.append(region_brief(row, shape))
     counts: Dict[str, int] = {"division": len(record["divisions"])}
+    if own:
+        counts["author_region"] = len(own)
     for place in record["places"]:
         counts[place["class"]] = counts.get(place["class"], 0) + 1
     return {"region": rid, "level": level, "algorithm": rp.PEOPLES_ALGORITHM, "water": "region",
@@ -241,6 +253,11 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
     division = next((d for d in record["divisions"] if d["id"] == str(feature_id)), None)
     if division is not None:
         card = _division_dossier(world_dir, record, division)
+        return _on_disc(world_dir, rid, record, card, *(card["latlon"] or (None, None)))
+    if any(row["id"] == str(feature_id) for row in record.get("own_regions") or []):
+        # A region the author drew over this map (world/own_region_maps.py).
+        from .own_region_maps import region_dossier
+        card = region_dossier(world_dir, record, str(feature_id))
         return _on_disc(world_dir, rid, record, card, *(card["latlon"] or (None, None)))
     ruler = record.get("ruler")
     if ruler and str(feature_id) == f"realm-{ruler['id']}":

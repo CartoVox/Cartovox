@@ -91,6 +91,14 @@ def series(catalogue: Mapping[str, Any], name: str) -> List[Dict[str, Any]]:
                        "subtitle": Text("A realm of {name}", name=name),
                        "realm": int(feature["realm_index"]),
                        "window": list(realm_window(feature["cells"], width, height))})
+    # A plate for each region of the author's own they marked for one
+    # (world/own_regions.py), framed on its ground here and outlined.
+    for feature in catalogue.get("features") or []:
+        if feature.get("kind") == "author_region" and feature.get("plate"):
+            plates.append({"id": str(feature["id"]), "kind": "own_region", "title": _name(feature),
+                           "subtitle": Text("A region of your own on {name}", name=name),
+                           "shape": feature.get("digest"),
+                           "window": list(realm_window(feature["cells"], width, height))})
     return plates
 
 
@@ -177,11 +185,35 @@ def realm_outline(world_dir: str, number: int, realm: int) -> List[np.ndarray]:
     return rings
 
 
-def _outline_layer(world_dir: str, number: int, realm: int, subject: ContinentWindow
+def own_outline(world_dir: str, number: int, region_id: str) -> List[np.ndarray]:
+    """An own region's outline on the continent, as rings in fractions of
+    its frame: the edge of its cells there."""
+    import contourpy
+    from .continent_gazetteer import catalogue
+    cat = catalogue(world_dir, number)
+    feature = cat["by_id"].get(region_id)
+    if feature is None:
+        return []
+    height, width = cat["shape"]
+    grid = np.zeros(height * width, dtype=float)
+    grid[feature["cells"]] = 1.0
+    mask = np.pad(grid.reshape(height, width), 1)
+    rings = []
+    for points in contourpy.contour_generator(z=mask).lines(0.5):
+        if len(points) < 4:
+            continue
+        xy = np.asarray(points, dtype=float) - 1.0
+        rings.append(np.stack([(xy[:, 0] + 0.5) / width, (xy[:, 1] + 0.5) / height], axis=1))
+    return rings
+
+
+def _outline_layer(world_dir: str, number: int, plate: Mapping[str, Any], subject: ContinentWindow
                    ) -> Callable[[Any, Any], None]:
-    """Adds a realm's outline to a plate's scene, under its names."""
+    """Adds a realm's or an own region's outline to a plate's scene, under
+    its names."""
     from .large_map_draw import Line, rgba
-    rings = realm_outline(world_dir, number, realm)
+    rings = (realm_outline(world_dir, number, plate["realm"]) if plate["kind"] == "realm"
+             else own_outline(world_dir, number, plate["id"]))
 
     def decorate(scene, layout):
         width = SUBJECT_WIDTH * layout.long_px / 1000.0
@@ -285,7 +317,7 @@ def _draw(world_dir: str, number: int, plate: Mapping[str, Any], target: str, pr
     request["subtitle"] = say(plate["subtitle"], code)
     # The cartouche's own words (projection, scale units) in that language.
     request["language"] = code
-    decorate = (_outline_layer(world_dir, number, plate["realm"], subject)
-                if plate["kind"] == "realm" else None)
+    decorate = (_outline_layer(world_dir, number, plate, subject)
+                if plate["kind"] in ("realm", "own_region") else None)
     return lm.export(world_dir, request, target, subject=subject, decorate=decorate,
                      progress=progress)

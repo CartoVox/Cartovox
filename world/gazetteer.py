@@ -607,6 +607,19 @@ class _World:
         if not os.path.isfile(os.path.join(self.dir, "own_regions.json")):
             return []
         from .own_regions import own_regions
+        home = _region_home(self.dir)
+        if home:
+            # A region world's regions are measured on its own map, whose
+            # cells are far finer than its host planet's
+            # (world/own_region_maps.py).
+            from .own_region_maps import read_map
+            from .own_regions import measured_regions
+            try:
+                rows = measured_regions(read_map(self.dir, {"kind": "region", "region": home[0],
+                                                            "level": home[1]}))
+                return [row for row in rows if row.get("area_km2")]
+            except (OSError, ValueError, KeyError):
+                pass
         return [row for row in own_regions(self.dir) if row.get("area_km2")]
 
     @cached_property
@@ -5239,6 +5252,18 @@ def _own_region_dossier(world: _World, fid: str) -> Dict[str, Any]:
             if int(value) >= 0 and other and other.get("name"):
                 natural_rows.append({"id": f"lands:{other['id']}", "name": other["name"], "kind": "lands",
                                      "relation": Text("{share} of its land", share=_pct(total / weights.sum()))})
+    found = _region_record(world.dir)
+    if found is not None:
+        # A region world's places inside it, on its own map.
+        from .own_region_maps import region_dossier
+        try:
+            card = region_dossier(world.dir, found[2], fid)
+        except (KeyError, OSError, ValueError):
+            card = {}
+        for place in card.get("holds") or []:
+            settlement_rows.append({"id": f"regionplaces:{place['id']}", "name": place["name"],
+                                    "kind": "regionplaces",
+                                    "relation": _said(REGION_CLASS_LABELS.get(place.get("class"), "Town"))})
     if mask is not None:
         for row in world.settlements:
             try:

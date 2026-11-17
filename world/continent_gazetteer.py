@@ -72,9 +72,13 @@ def _key(world_dir: str, number: int, level: str, record: Mapping[str, Any]) -> 
                   for t in ((record.get("levels") or {}).get(level) or {}).get("tiles") or [])
     # The realms settled on the fine ground name and hold the features.
     places = ((record.get("generation") or {}).get("places") or {}).get("digest")
+    # The author's edits to the natural regions name them again; their own
+    # regions are laid in without it (_with_own_regions).
+    from .own_region_maps import natural_digest
     return (os.path.realpath(world_dir), int(number), level, ALGORITHM,
             (record.get("generation") or {}).get("inputs"), tiles, places,
-            input_stamp(world_dir, DEPENDENCIES), cf.hydrology_stored(record))
+            input_stamp(world_dir, DEPENDENCIES), cf.hydrology_stored(record),
+            natural_digest(world_dir))
 
 
 def catalogue(world_dir: str, number: int, level: str = "standard") -> Dict[str, Any]:
@@ -84,22 +88,28 @@ def catalogue(world_dir: str, number: int, level: str = "standard") -> Dict[str,
     if record.get("status") not in ("generated", "partial"):
         raise cf.ContinentNotGenerated("Generate this continent's map first")
     key = _key(world_dir, number, level, record)
+    # The catalogue is followed to the cities and the author's regions
+    # outside the lock, which each takes while it lays the labels out again.
     with _LOCK:
-        if key in _CACHE:
+        held = _CACHE.get(key)
+        if held is not None:
             _CACHE.move_to_end(key)
-            return _with_cities(world_dir, _CACHE[key])
-        building = _BUILDING.setdefault(key, threading.Lock())
+        else:
+            building = _BUILDING.setdefault(key, threading.Lock())
+    if held is not None:
+        return _with_own_regions(world_dir, _with_cities(world_dir, held))
     with building:
         with _LOCK:
-            if key in _CACHE:
-                return _with_cities(world_dir, _CACHE[key])
+            held = _CACHE.get(key)
+        if held is not None:
+            return _with_own_regions(world_dir, _with_cities(world_dir, held))
         result = _build(world_dir, number, level)
         with _LOCK:
             _CACHE[key] = result
             _BUILDING.pop(key, None)
             while len(_CACHE) > _KEPT:
                 _CACHE.popitem(last=False)
-    return result
+    return _with_own_regions(world_dir, result)
 
 
 def _settle_places(world_dir: str, cat: Dict[str, Any], overlay: Mapping[str, Any]) -> None:
@@ -136,6 +146,34 @@ def _with_cities(world_dir: str, cat: Dict[str, Any]) -> Dict[str, Any]:
     except (FileNotFoundError, OSError, ValueError):
         overlay = {"features": [], "routes": []}
     with _LOCK:
+        _settle_places(world_dir, cat, overlay)
+    return cat
+
+
+def _with_own_regions(world_dir: str, cat: Dict[str, Any]) -> Dict[str, Any]:
+    """A built catalogue with the author's own regions (world/own_regions.py)
+    among its features, named as the author named them and laid out with
+    the rest: a region drawn, changed or renamed since lays the labels out
+    again; the named ground is kept."""
+    from .own_region_maps import author_features, masks_on, regions_digest
+    digest = regions_digest(world_dir)
+    if cat.get("own_regions", "") == digest:
+        return cat
+    sheet = cat["sheet"]
+    rows, masks = masks_on(world_dir, sheet["frame"], cat["shape"])
+    from .lore_map import build_lore_overlay
+    try:
+        overlay = build_lore_overlay(world_dir, prepare=False)
+    except (FileNotFoundError, OSError, ValueError):
+        overlay = {"features": [], "routes": []}
+    with _LOCK:
+        features = [f for f in cat["features"] if f["kind"] != "author_region"]
+        features += author_features(rows, masks, cat["shape"])
+        width = cat["shape"][1]
+        cat.update({"features": features, "by_id": {f["id"]: f for f in features},
+                    "anchors": np.array([f["anchor"][0] * width + f["anchor"][1] for f in features],
+                                        dtype=np.int64),
+                    "own_regions": digest})
         _settle_places(world_dir, cat, overlay)
     return cat
 
@@ -179,6 +217,13 @@ def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
     shape = (frame.h, frame.w)
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     physiography = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
+    if "physiographic_region" in fields:
+        # The natural regions as the author edited them (world/own_regions.py):
+        # painted on or off, merged, hidden, on the frame's own cells.
+        from .own_region_maps import natural_on
+        land = np.asarray(fields["land"], dtype=bool) & sheet["inside"]
+        fields["physiographic_region"] = natural_on(world_dir, frame, land,
+                                                    np.asarray(fields["physiographic_region"]))
     features = cf.extract(fields, frame.cell_km, level=level, inside=sheet["inside"],
                           hydrology=sheet["hydrology"])
     analysis = sheet["analysis"]
@@ -368,7 +413,8 @@ def dossier(world_dir: str, number: int, feature_id: str, level: str = "standard
     out = {"continent": cat["number"], "type": "feature", **_brief(cat, feature),
            "naming": feature.get("name"), "data": data,
            "nearest_places": nearest(cat["places"], lat, lon, radius)}
-    for key in ("prominence_m", "depth_m", "peaks", "wetland", "order", "landform", "character"):
+    for key in ("prominence_m", "depth_m", "peaks", "wetland", "order", "landform", "character",
+                "own_kind", "kind_label", "notes"):
         if feature.get(key) is not None:
             out[key] = feature[key]
     if feature.get("path"):

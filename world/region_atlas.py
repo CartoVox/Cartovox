@@ -156,6 +156,15 @@ def series(record: Mapping[str, Any], name: str) -> List[Dict[str, Any]]:
                        "subtitle": _division_subtitle(term, name, division.get("seat_name")),
                        "feature": division["id"],
                        "window": list(division_window(division, width, height))})
+    # A plate for each region of the author's own they marked for one
+    # (world/own_region_maps.py), framed on its ground here and outlined.
+    for row in record.get("own_regions") or []:
+        if not row.get("plate") or not row.get("outline"):
+            continue
+        plates.append({"id": f"own-{row['id']}", "kind": "own_region", "title": row["name"],
+                       "subtitle": Text("A region of your own in {name}", name=name),
+                       "feature": row["id"], "shape": row.get("digest"),
+                       "window": list(division_window(row, width, height))})
     towns = sorted((p for p in record.get("places") or [] if p.get("class") in MAJOR_CLASSES),
                    key=lambda p: (MAJOR_CLASSES.index(p["class"]), int(p.get("rank") or 0), p["id"]))
     for place in towns[:MAX_TOWNS]:
@@ -227,9 +236,11 @@ def _view(subject: lm.Subject) -> str:
 
 def _outline_layer(record: Mapping[str, Any], division_id: str, subject: RegionWindow
                    ) -> Callable[[Any, Any], None]:
-    """Adds a division's outline to a plate's scene, under its names."""
+    """Adds a division's or an own region's outline to a plate's scene,
+    under its names."""
     from .large_map_draw import Line, rgba
-    division = next(d for d in record["divisions"] if d["id"] == division_id)
+    division = next(d for d in [*record["divisions"], *(record.get("own_regions") or [])]
+                    if d["id"] == division_id)
 
     def decorate(scene, layout):
         width = SUBJECT_WIDTH * layout.long_px / 1000.0
@@ -339,7 +350,7 @@ def _draw(world_dir: str, rid: str, level: str, record: Mapping[str, Any],
     # The cartouche's own words (projection, scale units) in that language.
     request["language"] = code
     decorate = (_outline_layer(record, plate["feature"], subject)
-                if plate["kind"] == "division" else None)
+                if plate["kind"] in ("division", "own_region") else None)
     return lm.export(world_dir, request, target, subject=subject, decorate=decorate,
                      progress=progress)
 

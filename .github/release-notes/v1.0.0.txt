@@ -121,7 +121,15 @@ since Delta V16.
   ground onto or off one, merges two, splits one or hides one. Everything is
   saved at once, nothing is simulated, and a rebuild or a finer resolution
   keeps every region where you drew it. Regions, beside Geographic names
-  under Text and symbols, turns their names on the map on and off.
+  under Text and symbols, turns their names on the map on and off. The
+  panel works the same on a continent, region or disc map and on a region
+  world's own map: you draw on that map as you see it (round a disc's hub
+  too), with a brush down to half a kilometre, and the region is the
+  world's, shown on every map. There its name is set along it, Find places
+  finds it, its card lists the places inside it, the disc's GeoJSON carries
+  it and the map's atlas gives it a plate; a natural region you hid,
+  merged or repainted is named as you left it. Ground painted on a finer
+  map keeps its fine edges when you change the region again elsewhere.
 - On continent, region and disc maps the Built island tool keeps its own
   height, starting at 4 m as on the World map, and its box says it runs from
   1 to 120 m. It used to show the shared 300 m and quietly build 120 m.

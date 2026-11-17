@@ -83,7 +83,7 @@ def own_plate_regions(world_dir: str) -> List[Dict[str, Any]]:
         rows = load(world_dir)["regions"]
     except (OSError, ValueError):
         return []
-    return [{"kind": "own", "id": row["id"], "title": row["name"], "rings": row["rings"]}
+    return [{"kind": "own", "id": row["id"], "title": row["name"], "region": row}
             for row in rows if row.get("plate")][:MAX_AUTHOR_PLATES]
 
 
@@ -99,10 +99,10 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
     from .plates import _bbox_window, _slugify, _window_from_km
 
     plates: List[Dict[str, Any]] = []
-    from .own_regions import rings_mask
+    from .own_regions import region_mask
     for region in regions:
         if region["kind"] == "own":
-            mask = rings_mask(region["rings"], grid.w, grid.h)
+            mask = region_mask(region["region"], grid.w, grid.h)
             cells = np.argwhere(mask)
             if not len(cells):
                 continue

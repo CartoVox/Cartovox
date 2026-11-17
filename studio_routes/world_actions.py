@@ -1053,7 +1053,8 @@ def post_own_regions(_world_id: str, world_dir: str, body: Body,
     try:
         return JsonResponse(sidecars(change(world_dir, body or {})))
     except RegionConflict as exc:
-        return JsonResponse({**error_body(exc), "conflict": sidecars(listing_for(world_dir))}, 409)
+        conflict = listing_for(world_dir, (body or {}).get("map") or None)
+        return JsonResponse({**error_body(exc), "conflict": sidecars(conflict)}, 409)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except KeyError as exc:

@@ -36,6 +36,13 @@
     river: 'River', tributary: 'Tributary', lake: 'Lake', division: 'Division',
     // A region map no realm rules, by its own name (world/region_gazetteer.py).
     wild_land: 'Wild land', unruled_land: 'Unruled land',
+    // A region the author drew (world/own_regions.py), on any map.
+    author_region: 'Region of your own',
+  });
+  /* An author's region by its kind (world/own_regions.KIND_LABELS). */
+  const OWN_KIND_LABELS = Object.freeze({
+    cultural: 'Cultural region', political: 'Political region', historical: 'Historical region',
+    informal: 'Informal region', other: 'Region', natural: 'Natural region',
   });
   const UNRULED_KINDS = new Set(['wild_land', 'unruled_land']);
   const PLACE_LABELS = Object.freeze({
@@ -50,7 +57,7 @@
      (a city's surroundings). */
   const FOCUS_KINDS = new Set(['realm', 'region', 'subregion', 'range', 'spur', 'valley', 'gorge',
     'plateau', 'forest', 'desert', 'dune_sea', 'heath', 'moor', 'marsh', 'peninsula', 'island',
-    'peak', 'pass']);
+    'peak', 'pass', 'author_region']);
   const FOCUS_PLACES = new Set(['capital', 'city', 'town', 'fort', 'ruin', 'power']);
   const SEASONS = Object.freeze({
     midwinter: 'Midwinter', spring: 'Spring', midsummer: 'Midsummer', autumn: 'Autumn',
@@ -181,7 +188,8 @@
     const name = place ? place.name : dossier.name;
     const kind = place ? kindLabel('place', place.class)
       : dossier.kind === 'division' && DIVISION_TERMS[dossier.term] ? t(DIVISION_TERMS[dossier.term])
-        : kindLabel(dossier.kind);
+        : dossier.kind === 'author_region' && OWN_KIND_LABELS[dossier.own_kind] ? t(OWN_KIND_LABELS[dossier.own_kind])
+          : kindLabel(dossier.kind);
     const id = place ? place.id : dossier.id;
     let rows = [];
     let lists = '';
@@ -233,9 +241,15 @@
         // A region no realm rules: its few people, and a wild land says so.
         [t('Population'), UNRULED_KINDS.has(dossier.kind) && data.population ? grouped(data.population) : null],
         [t('Realm'), data.wild ? t('None: no realm rules wild land') : data.realm?.dominant || null],
+        // A region the author drew may take in the sea as well as the land.
+        [t('Land'), dossier.kind === 'author_region' && Number.isFinite(Number(data.land_share))
+          && data.land_share !== null ? share(data.land_share) : null],
       ];
       lists = things(t('Nearest places'), dossier.nearest_places, nearestExtra)
         + things(t('What it holds'), (dossier.holds || []).slice(0, 12));
+      // The author's notes on a region of their own.
+      lore = dossier.kind === 'author_region' && dossier.notes
+        ? `<p class="continent-dossier-lore">${escapeHtml(dossier.notes)}</p>` : '';
     }
     // On a disc a place is so far from the hub, on a bearing, as the map's
     // own readings say it (world/region_gazetteer.py _on_disc).
