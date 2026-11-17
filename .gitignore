@@ -54,6 +54,7 @@ outputs/
 !/docs/settlement-engine.md
 !/docs/design/city-builder-v15.md
 !/docs/design/disc-worlds.md
+!/docs/design/flat-worlds.md
 !/docs/design/one-map-shell.md
 # Players joining a table over the local network: design and security review.
 !/docs/online-tabletop.md
