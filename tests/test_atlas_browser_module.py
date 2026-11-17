@@ -67,10 +67,17 @@ def test_atlas_browser_lifecycle_registers_once_and_disposes_in_reverse_order():
         ["add", "atlas-zoom-in", "click"],
         ["add", "atlas-zoom-out", "click"],
         ["add", "atlas-zoom-fit", "click"],
+        ["add", "atlas-zoom-actual", "click"],
         ["add", "atlas-collections", "click"],
         ["add", "atlas-collections", "keydown"],
         ["add", "atlas-pack-list", "click"],
         ["add", "atlas-viewport", "wheel"],
+        ["add", "atlas-plate-scroll", "keydown"],
+        ["add", "atlas-plate-scroll", "pointerdown"],
+        ["add", "atlas-plate-scroll", "pointermove"],
+        ["add", "atlas-plate-scroll", "pointerup"],
+        ["add", "atlas-plate-scroll", "pointercancel"],
+        ["add", "atlas-plate-scroll", "scroll"],
         ["add", "window", "resize"],
     ]
     assert result["removed"] == [

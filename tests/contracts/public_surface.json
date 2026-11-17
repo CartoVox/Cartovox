@@ -375,6 +375,7 @@
     "id:atlas-sheet-review": "button",
     "id:atlas-sheet-search": "input",
     "id:atlas-startup-reload": "button",
+    "id:atlas-zoom-actual": "button",
     "id:atlas-zoom-fit": "button",
     "id:atlas-zoom-in": "button",
     "id:atlas-zoom-out": "button",

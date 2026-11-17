@@ -1121,11 +1121,15 @@
       const kindNode = doc.getElementById('atlas-plate-kind');
       const fullLink = doc.getElementById('atlas-open-full');
       if (image) {
+        detailLayer()?.clear();
         image.onload = () => {
           atlasView.naturalW = image.naturalWidth || 0;
           atlasView.naturalH = image.naturalHeight || 0;
           fitAtlasPlate();
           updatePoster();
+          // Its closer levels, read once the plate's own size is known.
+          detailLayer()?.show(url, atlasView.naturalW, atlasView.naturalH)
+            .then(() => applyAtlasZoom());
         };
         image.src = url;
       }
@@ -1172,14 +1176,35 @@
 
     /* Fit fills the stage. It used to stop at the plate's own size, so a
        small plate -- a quick or half-resolution world -- sat as a stamp in
-       the middle of a dark stage. It may now enlarge, up to the same 3x the
-       zoom buttons allow; past that a raster only gets softer. */
-    const MAX_ZOOM = 3;
+       the middle of a dark stage. It may now enlarge, up to 3x; zoomed past
+       that a plate without closer looks only gets softer. */
+    const MAX_FIT = 3;
+
+    /* The closer looks laid over the plate (atlas-plate-zoom.js); none in
+       the unit tests, which run without it. */
+    let detail = null;
+    function detailLayer() {
+      if (!detail && globalThis.AtlasPlateZoom?.create) {
+        detail = globalThis.AtlasPlateZoom.create({ document: doc, window: win, fetch: request, t });
+      }
+      return detail;
+    }
+
+    function deviceRatio() {
+      return Number(win.devicePixelRatio) > 0 ? Number(win.devicePixelRatio) : 1;
+    }
+
+    /* As far in as the plate's deepest closer level, shown at twice its
+       pixels; a plate with none stops at 3x. */
+    function maxZoom() {
+      const levels = detail?.levels?.() || 0;
+      return levels ? Math.max(MAX_FIT, 2 ** (levels + 1) / deviceRatio()) : MAX_FIT;
+    }
 
     function fitZoomForPlate() {
       if (!atlasView.naturalW || !atlasView.naturalH) return 1;
       const { w, h } = atlasViewportSize();
-      return Math.min(MAX_ZOOM, w / atlasView.naturalW, h / atlasView.naturalH);
+      return Math.min(MAX_FIT, w / atlasView.naturalW, h / atlasView.naturalH);
     }
 
     function applyAtlasZoom() {
@@ -1194,6 +1219,7 @@
         label.textContent = Math.abs(zoom - fit) < 0.012
           ? t('Fit') : `${Math.round(zoom * 100)}%`;
       }
+      detail?.layout(zoom, fit);
     }
 
     function fitAtlasPlate() {
@@ -1218,11 +1244,98 @@
       });
     }
 
-    function nudgeAtlasZoom(factor) {
+    /* Zoom to `zoom` css pixels a plate pixel, keeping the plate's point
+       under (clientX, clientY) where it is: the middle of the stage unless
+       a pointer says otherwise. */
+    function zoomAtlasTo(zoom, clientX, clientY) {
+      const image = doc.getElementById('atlas-plate-img');
+      const scroll = doc.getElementById('atlas-plate-scroll');
       const fit = fitZoomForPlate();
       const current = atlasView.zoom || fit;
-      atlasView.zoom = Math.max(0.15, Math.min(MAX_ZOOM, current * factor));
+      const next = Math.max(Math.min(0.15, fit), Math.min(maxZoom(), zoom));
+      const box = scroll?.getBoundingClientRect?.();
+      const before = image?.getBoundingClientRect?.();
+      const x = clientX ?? (box ? box.left + box.width / 2 : 0);
+      const y = clientY ?? (box ? box.top + box.height / 2 : 0);
+      // Back at Fit's size, it is Fit: the plate as drawn, following the stage.
+      atlasView.zoom = Math.abs(next - fit) < 0.004 ? 0 : next;
       applyAtlasZoom();
+      const after = image?.getBoundingClientRect?.();
+      if (scroll && before && after && before.width) {
+        const across = (x - before.left) / current, down = (y - before.top) / current;
+        const zoomed = atlasView.zoom || fit;
+        scroll.scrollLeft += after.left + across * zoomed - x;
+        scroll.scrollTop += after.top + down * zoomed - y;
+      }
+    }
+
+    function nudgeAtlasZoom(factor, clientX, clientY) {
+      zoomAtlasTo((atlasView.zoom || fitZoomForPlate()) * factor, clientX, clientY);
+    }
+
+    /* One plate pixel to each of the screen's own pixels. */
+    function actualAtlasSize() {
+      zoomAtlasTo(1 / deviceRatio());
+    }
+
+    /* The stage's keys, while it has focus: the arrows move the plate an
+       eighth of the stage (Shift, half), + and − zoom, 0 fits it and 1
+       shows its actual pixels. */
+    function atlasStageKey(event) {
+      const scroll = doc.getElementById('atlas-plate-scroll');
+      // A name being edited on the plate (atlas-label-editor.js) has keys
+      // of its own: only the stage's own focus moves the plate.
+      if (event.target !== scroll || event.ctrlKey || event.metaKey || event.altKey) return;
+      const pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (event.key === '+' || event.key === '=') nudgeAtlasZoom(1.5);
+      else if (event.key === '-' || event.key === '_') nudgeAtlasZoom(1 / 1.5);
+      else if (event.key === '0') fitAtlasPlate();
+      else if (event.key === '1') actualAtlasSize();
+      else if (pan && scroll) {
+        const share = event.shiftKey ? 0.5 : 0.125;
+        scroll.scrollLeft += pan[0] * scroll.clientWidth * share;
+        scroll.scrollTop += pan[1] * scroll.clientHeight * share;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+
+    /* Drag to move a zoomed plate; two fingers pinch it. */
+    const pointers = new Map();
+    let pinch = null;
+    function atlasPointerDown(event) {
+      // A name's box (atlas-label-editor.js) is dragged by its own hand.
+      if (event.button !== 0 || event.target?.closest?.(
+        '.map-view-controls, .atlas-label-hit, .atlas-label-panel, button, a, select, input')) return;
+      const scroll = doc.getElementById('atlas-plate-scroll');
+      if (!scroll) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      scroll.setPointerCapture?.(event.pointerId);
+      scroll.classList.add('is-panning');
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: atlasView.zoom || fitZoomForPlate() };
+      }
+    }
+    function atlasPointerMove(event) {
+      const last = pointers.get(event.pointerId);
+      const scroll = doc.getElementById('atlas-plate-scroll');
+      if (!last || !scroll) return;
+      const now = { x: event.clientX, y: event.clientY };
+      pointers.set(event.pointerId, now);
+      if (pinch && pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        zoomAtlasTo(pinch.zoom * distance / pinch.distance, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        return;
+      }
+      scroll.scrollLeft -= now.x - last.x;
+      scroll.scrollTop -= now.y - last.y;
+    }
+    function atlasPointerUp(event) {
+      pointers.delete(event.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (!pointers.size) doc.getElementById('atlas-plate-scroll')?.classList.remove('is-panning');
     }
 
     let stageObserver = null;
@@ -1291,6 +1404,7 @@
       listen(zoomIn, 'click', () => nudgeAtlasZoom(1.25));
       listen(zoomOut, 'click', () => nudgeAtlasZoom(0.8));
       listen(zoomFit, 'click', fitAtlasPlate);
+      listen(doc.getElementById('atlas-zoom-actual'), 'click', actualAtlasSize);
       const collections = doc.getElementById('atlas-collections');
       listen(collections, 'click', event => {
         const tab = event.target.closest('[data-atlas-collection]');
@@ -1316,11 +1430,25 @@
         const apply = event.target.closest('[data-pack-apply]');
         if (apply) applyCartographerPack(apply.dataset.packApply);
       });
+      // The wheel zooms about the pointer, as the World map's does; a
+      // trackpad pinch arrives as a wheel with Ctrl held, finer grained.
       listen(viewport, 'wheel', event => {
-        if (!event.ctrlKey && !event.metaKey) return;
+        if (!atlasView.naturalW) return;
         event.preventDefault();
-        nudgeAtlasZoom(event.deltaY < 0 ? 1.15 : 0.87);
+        const rate = event.ctrlKey ? 0.01 : 0.0022;
+        const lines = event.deltaMode === 1 ? 16 : 1;
+        nudgeAtlasZoom(Math.exp(-event.deltaY * lines * rate), event.clientX, event.clientY);
       }, { passive: false });
+      const stage = doc.getElementById('atlas-plate-scroll');
+      listen(stage, 'keydown', atlasStageKey);
+      listen(stage, 'pointerdown', atlasPointerDown);
+      listen(stage, 'pointermove', atlasPointerMove);
+      listen(stage, 'pointerup', atlasPointerUp);
+      listen(stage, 'pointercancel', atlasPointerUp);
+      // A pan moves the view: its closer look follows once it rests.
+      listen(stage, 'scroll', () => {
+        if (atlasView.zoom) detail?.layout(atlasView.zoom, fitZoomForPlate());
+      }, { passive: true });
       listen(win, 'resize', () => {
         if (doc.getElementById('tab-atlas')?.classList.contains('active')) {
           if (!atlasView.zoom) applyAtlasZoom();
@@ -1346,6 +1474,10 @@
       loadVersion += 1;
       removeListeners(renderListeners);
       removeListeners(ownedListeners);
+      detail?.dispose();
+      detail = null;
+      pointers.clear();
+      pinch = null;
       const image = doc.getElementById?.('atlas-plate-img');
       if (image) image.onload = null;
       initialized = false;

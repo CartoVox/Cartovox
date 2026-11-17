@@ -1184,7 +1184,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
                  progress=None, budget_bytes=None, veil=None, projection=None,
-                 subject=None, source_grid_limit=True, label_edits=None):
+                 subject=None, source_grid_limit=True, label_edits=None,
+                 furniture=True):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1235,6 +1236,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     (world/atlas_label_edits.py), as the saved document. Omitted, they are
     read from the world folder (``cfg.out_dir``), so every redraw -- the
     Atlas screen's, an export's, the bound atlas's -- honours them.
+
+    furniture: False draws the map and its names alone -- no frame, key,
+    locator or cartouche -- and writes no file: a closer look at part of a
+    plate (world/plate_zoom.py) lies inside the plate's own frame. Use it
+    with ``cfg.atlas_margin`` off.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1468,6 +1474,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                                    90.0 - r1 * 180.0 / grid.h,
                                    90.0 - r0 * 180.0 / grid.h,
                                    background=(238, 228, 202))
+
+        if not furniture:
+            return img
 
         # ---- lay the plate onto a sheet with a margin ------------------
         sheet_height = H

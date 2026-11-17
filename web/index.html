@@ -6487,14 +6487,20 @@
             </div>
             <div class="atlas-viewport" id="atlas-viewport" data-map-surface
                  data-map-label="Atlas plate">
-              <div id="atlas-plate-scroll" class="atlas-plate-scroll">
+              <!-- Focusable so its keys work: arrows move, + and − zoom, 0 fits
+                   and 1 shows the plate's own pixels (atlas-browser.js). -->
+              <div id="atlas-plate-scroll" class="atlas-plate-scroll" tabindex="0"
+                   aria-label="Atlas plate: drag or use the arrow keys to move, + and − to zoom, 0 to fit, 1 for actual pixels"
+                   data-i18n-attrs="aria-label">
               <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
-                <img id="atlas-plate-img" alt="Atlas plate" data-i18n-attrs="alt">
+                <img id="atlas-plate-img" alt="Atlas plate" data-i18n-attrs="alt" draggable="false">
               </div>
               </div>
+              <p id="atlas-zoom-status" class="atlas-zoom-status" role="status" aria-live="polite" hidden></p>
               <div class="map-view-controls" role="group" aria-label="Atlas map view" data-i18n-attrs="aria-label">
                 <button type="button" id="atlas-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="atlas-zoom-fit" title="Fit the whole plate" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
+                <button type="button" id="atlas-zoom-actual" title="Actual pixels: one plate pixel to each screen pixel" aria-label="Actual pixels" data-i18n-attrs="title aria-label">1:1</button>
                 <button type="button" id="atlas-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                 <span id="atlas-zoom-label" class="map-view-scale" aria-live="polite" data-i18n="Fit">Fit</span>
               </div>
@@ -11018,6 +11024,7 @@
   <script src="map-names.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-political-layers.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-hotspots.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="atlas-plate-zoom.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="atlas-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="atlas-label-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-geometry.js" defer></script>

@@ -78,6 +78,15 @@ since Delta V16.
   Edits are saved with the world, follow their places through a rebuild,
   can be reset for one name, one plate or every category, and appear on the
   plate, its exports and the bound atlas once you redraw the labels.
+- Atlas plates can be zoomed into properly: the wheel or a trackpad pinch
+  zooms about the pointer, dragging moves the plate, and the keyboard works
+  too (arrows move, + and − zoom, 0 fits, 1 shows actual pixels), with a new
+  1:1 button beside Fit. Zoomed in past the plate's own pixels, the part on
+  screen is drawn again in finer detail from the world itself, up to sixteen
+  times closer: forests, foothills and towns are stamped afresh at their
+  size on screen, and names that had no room on the whole plate appear. A
+  region world's plates zoom the same way, with the region's own finer
+  ground, symbols and names. At Fit a plate shows exactly as it was drawn.
 - Large mountains, volcanoes, cities, ports and forts on atlas plates are
   now sharp. They were scaled up from small drawings and looked soft beside
   the coasts and rivers; they are now drawn from finer artwork, on the

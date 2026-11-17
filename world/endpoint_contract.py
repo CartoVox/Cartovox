@@ -253,6 +253,7 @@ SERVICE_OWNER_RULES = (
     ("/region-maps/{path}/feature", "world.region_gazetteer"),
     ("/region-maps/{path}/focus", "world.region_gazetteer"),
     ("/region-atlas", "world.region_atlas"),
+    ("/plate-zoom", "world.plate_zoom"),
     # A stroke painted on a region map, made into the world's edit.
     ("/region-sculpt", "world.region_sculpt"),
     ("/region-maps", "world.region_maps"),
@@ -394,6 +395,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif pattern.startswith("/api/cities/") and pattern.endswith(("/terrain", "/chunks/{district_id}")):
         media_type, shape = "application/gzip", "binary"
+    elif pattern.endswith("/plate-zoom/block"):
+        media_type, shape = "image/webp", "binary"
     elif pattern.endswith(("/map-tile", "/downscale/sharpen")):
         media_type, shape = "negotiated file type", "binary"
     elif pattern.endswith(("/nations/field", "/nations/preview")):
@@ -512,7 +515,8 @@ def _side_effect(method: str, pattern: str) -> str:
             # atlas plates, drawn when missing (world/region_atlas.py).
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
-                             "/coast-lab/image", "/coast-lab/section")):
+                             "/coast-lab/image", "/coast-lab/section",
+                             "/plate-zoom", "/plate-zoom/block")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):

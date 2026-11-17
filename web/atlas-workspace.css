@@ -79,7 +79,27 @@
 #app .atlas-plate-scroll {
   flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; padding: var(--space-4);
   display: flex; overscroll-behavior: contain;
+  /* The plate is dragged and pinched here (atlas-browser.js), not scrolled
+     by the page or picked up as an image. */
+  touch-action: none; user-select: none; cursor: grab;
 }
+#app .atlas-plate-scroll.is-panning { cursor: grabbing; }
+#app .atlas-plate-scroll:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: -2px; }
+/* Closer looks lie over the plate, inside its frame (atlas-plate-zoom.js). */
+#app .atlas-zoom-wrap { position: relative; }
+#app .atlas-plate-detail { position: absolute; left: 0; top: 0; pointer-events: none; overflow: hidden; }
+#app .atlas-plate-detail[hidden] { display: none; }
+/* While names are edited on the plate, the plate's own lettering shows. */
+#app .atlas-zoom-wrap:has(.atlas-label-hit) .atlas-plate-detail { visibility: hidden; }
+#app .atlas-plate-block { position: absolute; display: block; max-width: none; opacity: 0; transition: opacity 0.2s ease-out; }
+#app .atlas-plate-block.is-shown { opacity: 1; }
+#app .atlas-zoom-status {
+  position: absolute; top: var(--space-2); right: var(--space-2); z-index: 3; margin: 0;
+  max-width: calc(100% - var(--space-4)); padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--dock-line-strong); border-radius: var(--r); background: var(--bg-panel);
+  color: var(--ink-2); font-size: var(--text-xs); box-shadow: var(--shadow-2);
+}
+#app .atlas-zoom-status[hidden] { display: none; }
 #app .atlas-collections {
   /* One column per shown tab: a region world's Region tab makes four. */
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
