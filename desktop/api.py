@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from desktop import app_menu
+from desktop.licence_gate import signature_summary
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
 from desktop.shell import OpenedFiles
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
@@ -167,6 +168,14 @@ class DesktopApi:
                 getattr(sys, "frozen", False)
                 and folders["data"].resolve() != user_data_root().resolve()),
         }
+
+    def licence_signature(self) -> dict:
+        """Settings › Licence: who signed the licence, when, and which version.
+
+        Its own method rather than a field of get_app_info, so the signed
+        name never reaches Copy app info or a diagnostics bundle.
+        """
+        return {"ok": True, **signature_summary(self._session.app_data_dir)}
 
     def change_data_folder(self) -> dict:
         """Choose a new installed-app library root and copy worlds and scenes."""

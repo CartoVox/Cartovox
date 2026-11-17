@@ -2708,6 +2708,7 @@
     "create_diagnostics_bundle",
     "download_settings",
     "get_app_info",
+    "licence_signature",
     "menu_labels",
     "open_feedback_page",
     "open_folder",

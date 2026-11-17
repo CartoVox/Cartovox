@@ -393,19 +393,36 @@ class WindowApi(DesktopApi):
         """True while the licence page, not the dashboard, should be shown."""
         return licence_gate_required() and not licence_accepted(self._session.app_data_dir)
 
-    def accept_licence(self) -> dict:
-        """Record acceptance of the licence this build ships (desktop/licence_gate.py).
+    def accept_licence(self, signed_name: str = "") -> dict:
+        """Record the signed acceptance of the licence this build ships
+        (desktop/licence_gate.py).
 
-        The version is taken from this build rather than from the page, so a
-        modified or replayed request cannot record acceptance of terms that
-        were never displayed.
+        The version and the agreement's hash are taken from this build rather
+        than from the page, so a modified or replayed request cannot record
+        acceptance of terms that were never displayed. The name is never
+        logged: it stays in the acceptance file on this computer.
         """
         try:
-            record_acceptance(self._session.app_data_dir)
+            record_acceptance(self._session.app_data_dir, signed_name)
+        except ValueError:
+            return {"ok": False, "error": "Type your full name to sign the licence."}
         except OSError:
             logging.getLogger(LOGGER_NAME).exception("Could not record the licence acceptance")
             return {"ok": False, "error": "CartoVox could not save your acceptance on this computer."}
         return {"ok": True}
+
+    def decline_licence(self) -> dict:
+        """The licence page's Decline: close CartoVox without starting anything.
+
+        The close takes the window's own road (_close_with_saved_tracing),
+        which hands the work to a thread of its own and returns at once, so
+        this bridge call never waits on the UI thread (WebView2 deadlocks a
+        bridge call that does; see desktop/app_menu.py).
+        """
+        if not self._licence_is_due():
+            return {"ok": False, "error": "The licence has already been accepted."}
+        logging.getLogger(LOGGER_NAME).info("Licence declined; closing")
+        return self.quit_app()
 
     def start_app(self) -> dict:
         """The licence page's Open CartoVox: start the local service."""

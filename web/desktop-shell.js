@@ -2,7 +2,7 @@
 
    Loaded only in the installed app, once the native bridge has answered
    (desktop-integration.js), so a browser and the Library's first paint
-   never carry it. It does six things, each through controls that exist:
+   never carry it. It does these things, each through controls that exist:
 
      * tells the shell what the page shows -- the open world, any build in
        it, the recent worlds and the menu bar's words in the reader's
@@ -20,7 +20,8 @@
      * runs Settings' Where downloads go and says where each download
        was saved;
      * runs Settings' anonymous usage and crash reports switch, off until
-       the author ticks it (desktop/usage_report.py). */
+       the author ticks it (desktop/usage_report.py);
+     * shows who signed the licence, and when, in Settings' Licence. */
 (function attachDesktopShell(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -402,9 +403,37 @@
       box.addEventListener('click', onUsageReportClick);
       showUsageReport(answer);
     }
+
+    /* --- the signed licence ----------------------------------------------- */
+    /* Settings › Licence: "Signed by … on …, EULA 3.0" under the licence's
+       own summary, beside Read the licence. It comes from the acceptance
+       file on this computer (desktop/licence_gate.py) and goes nowhere else.
+       A build that never asked (a source checkout) shows nothing. */
+    function signedOn(stamp) {
+      const when = new Date(String(stamp || ''));
+      if (Number.isNaN(when.getTime())) return String(stamp || '');
+      try {
+        return new Intl.DateTimeFormat(win.AtlasInterfaceLanguage?.language?.() || undefined,
+          { dateStyle: 'long' }).format(when);
+      } catch (_error) {
+        return when.toDateString();
+      }
+    }
+    async function mountLicenceSignature() {
+      const line = doc.getElementById('legal-signature');
+      if (!line || line.dataset.bound) return;
+      const answer = await call('licence_signature');
+      if (!answer?.ok) return;
+      line.dataset.bound = 'true';
+      line.hidden = !answer.signed;
+      if (!answer.signed) return;
+      line.textContent = fill(t('Signed by {name} on {date}, EULA {version}'), {
+        name: answer.name, date: signedOn(answer.accepted_utc), version: answer.eula_version });
+    }
     function mountSettings() {
       mountDownloads();
       mountUsageReport();
+      mountLicenceSignature();
     }
 
     async function start() {
