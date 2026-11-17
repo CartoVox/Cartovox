@@ -68,6 +68,7 @@ const SURFACE_FRAGMENT = `
   uniform sampler2D snow;
   uniform float hasSnow;
   uniform float printed;
+  uniform float cityLights;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorld;
@@ -137,6 +138,18 @@ const SURFACE_FRAGMENT = `
     float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
     float spark = pow(nh, 1400.0) * 1.1 + pow(nh, 90.0) * 0.16 + pow(nh, 12.0) * 0.03;
     photo += vec3(1.0, 0.95, 0.86) * water * spark * (0.55 + fresnel) * smoothstep(0.0, 0.15, sun) * glint;
+    // Lights on the night side's land, for a planet with no night picture of
+    // its own (the title screen's): warm clusters with brighter specks in
+    // them, fading in past the terminator. Off (0) everywhere else.
+    if (cityLights > 0.0 && hasNight < 0.5) {
+      vec3 p = normalize(vObject);
+      float ice = smoothstep(0.72, 0.9, min(s.r, min(s.g, s.b)));
+      float land = (1.0 - water) * (1.0 - ice);
+      float towns = smoothstep(0.58, 0.86, noise3(p * 16.0)) * smoothstep(0.35, 0.7, noise3(p * 5.0 + 7.0));
+      float specks = smoothstep(0.74, 0.97, noise3(p * 150.0));
+      float dark = smoothstep(0.02, -0.22, sun);
+      photo += vec3(1.0, 0.7, 0.36) * (towns * 0.16 + towns * specks * 0.9) * land * dark * cityLights;
+    }
     // Looking through more air toward the limb: blue on the day side,
     // a warm band at the terminator, nothing on the night side.
     float day = smoothstep(-0.2, 0.35, sun);
@@ -405,6 +418,7 @@ class PlanetGlobe {
         snow: { value: null },
         hasSnow: { value: 0 },
         printed: { value: 0 },
+        cityLights: { value: this.options.cityLights ? 1 : 0 },
       },
       vertexShader: SURFACE_VERTEX,
       fragmentShader: SURFACE_FRAGMENT,
@@ -1161,8 +1175,11 @@ class PlanetGlobe {
       texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.colorSpace = THREE.SRGBColorSpace;
       // Toward the limb the ground is seen edge on: without anisotropic
-      // filtering the coasts there smear into the sea.
-      texture.anisotropy = Math.min(8, this.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+      // filtering the coasts there smear into the sea. A planet that is
+      // the whole picture (the title screen's) takes all the device has.
+      texture.anisotropy = Math.min(this.options.anisotropy || 8,
+        this.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+      if (this.options.spinEase && !this.spinFrom) this.spinFrom = performance.now();
       const previous = this.material.map;
       this.material.map = texture;
       this.material.uniforms.map.value = texture;
@@ -1313,6 +1330,18 @@ class PlanetGlobe {
     this.placeHeld = null;
   }
 
+  /* Lean the view toward a pointer at (x, y), each -1..1 across the
+     screen: at most `reach` of the camera's distance, eased in animate.
+     (0, 0) settles back to straight on. */
+  setParallax(x, y, reach = 0.06) {
+    if (!this.camera) return;
+    const distance = this.camera.position.z;
+    this.parallax = {
+      x: Math.max(-1, Math.min(1, Number(x) || 0)) * reach * distance,
+      y: Math.max(-1, Math.min(1, Number(y) || 0)) * -reach * distance,
+    };
+  }
+
   dispose() {
     this.disposed = true;
     this.renderer?.dispose();
@@ -1333,6 +1362,7 @@ class PlanetGlobe {
     return [
       this.mode, this.lightBackground, this.canvas?.width, this.canvas?.height,
       this.renderer?.getPixelRatio?.(), this.camera?.position.z, this.camera?.aspect,
+      this.camera?.position.x, this.camera?.position.y,
       q && q.x, q && q.y, q && q.z, q && q.w, d && d.x, d && d.y, d && d.z, d && d.w,
       sun && sun.x, sun && sun.y, sun && sun.z,
       u?.map?.value?.uuid, u?.night?.value?.uuid, u?.snow?.value?.uuid, clouds?.uuid,
@@ -1349,7 +1379,7 @@ class PlanetGlobe {
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
        WebGL scene sixty times a second whether or not anyone can see it.
        When the planet is put away, stop. */
-    if (!this.canvas?.offsetParent) {
+    if (!this.canvas?.offsetParent || document.hidden) {
       this._drawnKey = '';
       return;
     }
@@ -1359,7 +1389,8 @@ class PlanetGlobe {
     // rest of the frame. A drag, a fling and a zoom are drawn every frame.
     const handled = this.isDragging || this.fling || this.zoomTarget != null;
     const step = Math.min(100, now - (this._turnedAt ?? now - 100));
-    if (!handled && (this.isRotating || this.placeTarget) && step < 1000 / SPIN_FPS - 2) return;
+    const fps = this.options.fps || SPIN_FPS;
+    if (!handled && (this.isRotating || this.placeTarget || this.parallax) && step < 1000 / fps - 2) return;
     this._turnedAt = now;
     const frames = step / (1000 / 60);
     if (this.deferredTexture) this.updateTexture(...this.deferredTexture);
@@ -1396,10 +1427,17 @@ class PlanetGlobe {
       this._updateHud();
     }
     if (this.isRotating && this.sphere && !this.isDragging) {
-      // The same turn a second at any frame rate.
-      if (this.mode === 'disks') this._spinDisks(-0.0016 * frames);
+      // The same turn a second at any frame rate. A planet asked to ease
+      // (the title screen's) gathers its turn over a few seconds once it
+      // wears its map, rather than starting at full speed.
+      let turn = (this.options.spinSpeed || 0.0016) * frames;
+      if (this.options.spinEase) {
+        const along = this.spinFrom ? Math.min(1, (now - this.spinFrom) / 3200) : 0;
+        turn *= along * along * (3 - 2 * along);
+      }
+      if (this.mode === 'disks') this._spinDisks(-turn);
       // About the planet's own axis, wherever a drag has left it pointing.
-      else this.sphere.rotateY(0.0016 * frames);
+      else this.sphere.rotateY(turn);
       // The spin moves the centre a tenth of a degree a frame, so the readout
       // changed every frame, and each change of text restyles the page under
       // the map beside it. Four times a second is as often as anyone reads it.
@@ -1407,6 +1445,22 @@ class PlanetGlobe {
         this._hudAt = now;
         this._updateHud();
       }
+    }
+    // The pointer's gentle parallax (setParallax): the camera drifts a
+    // little toward it, eased, always looking at the planet's centre.
+    if (this.parallax && this.camera) {
+      const camera = this.camera.position;
+      const dx = this.parallax.x - camera.x;
+      const dy = this.parallax.y - camera.y;
+      if (Math.abs(dx) + Math.abs(dy) < 0.0004) {
+        camera.x = this.parallax.x;
+        camera.y = this.parallax.y;
+        if (!this.parallax.x && !this.parallax.y) this.parallax = null;
+      } else {
+        camera.x += dx * 0.06 * frames;
+        camera.y += dy * 0.06 * frames;
+      }
+      this.camera.lookAt(0, 0, 0);
     }
     if (!this.renderer) return;
     // A sun over the planet's own ground turns with it.

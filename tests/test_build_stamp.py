@@ -44,7 +44,7 @@ def test_a_world_saved_before_worlds_were_stamped_is_an_earlier_build():
                   {STAMP_FIELD: {"release": "Delta V2"}}):
         notice = generator_notice(saved)
         assert notice["status"] == "missing"
-        assert notice["title"] == "Made with an earlier Delta build"
+        assert notice["title"] == "Made with an earlier CartoVox build"
         assert notice["made_with"] is None
 
 
@@ -85,7 +85,7 @@ def test_a_notice_carries_its_title_and_detail_as_messages(monkeypatch):
 def test_the_build_log_line_is_empty_without_a_notice():
     assert build_stamp.log_line(None) == ""
     line = build_stamp.log_line(generator_notice({}))
-    assert line.startswith("Made with an earlier Delta build: ")
+    assert line.startswith("Made with an earlier CartoVox build: ")
     assert "replayed onto the new ground" in line
 
 
@@ -266,7 +266,7 @@ def test_a_new_world_and_its_rebuild_are_stamped(built):
     _strip_stamp(world)
     assert generator_notice(_config(world))["status"] == "missing"
     log = _rebuild(world, PIN, keep_checkpoint=False)
-    assert "Made with an earlier Delta build: " in log
+    assert "Made with an earlier CartoVox build: " in log
     assert _config(world)[STAMP_FIELD] == current_stamp()
 
 

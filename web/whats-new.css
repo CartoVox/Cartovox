@@ -1,0 +1,181 @@
+/* What's new in 1.0 (whats-new.js) and the empty states of the panels 1.0
+   added (Regions, Edit constellations, Edit labels, Edit plate, Your
+   biomes). The What's new card follows the welcome's rule: a card on the
+   desk, never a sheet over it, with its close in its own corner. */
+
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
+
+/* --- the card ------------------------------------------------------------ */
+
+#whats-new-modal .whats-new-content {
+  width: min(900px, 94vw);
+  max-width: none;
+  max-height: 90vh;
+  background: var(--sheet-3);
+  border-color: var(--accent-line);
+}
+#whats-new-modal .modal-head { align-items: flex-start; gap: var(--space-3); }
+#whats-new-modal .modal-head > div { min-width: 0; }
+#whats-new-modal .modal-head .eyebrow { display: block; margin-bottom: var(--space-1); }
+#whats-new-modal .whats-new-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+}
+#whats-new-modal .close-modal { position: static; flex: none; }
+#whats-new-modal .whats-new-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  gap: var(--space-5);
+  min-height: 0;
+}
+
+/* The list of what came: every title whole, wrapping rather than cut. */
+.whats-new-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  border-right: 1px solid var(--rule);
+  padding-right: var(--space-3);
+}
+.whats-new-item {
+  position: relative;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.whats-new-item:hover { background: var(--well); color: var(--ink); }
+.whats-new-item:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: calc(-1 * var(--focus-width)); }
+.whats-new-item.is-current { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); }
+.whats-new-item.is-current::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  background: var(--accent);
+}
+
+.whats-new-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.whats-new-figure {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 42vh;
+  overflow: hidden;
+  border: 1px solid var(--rule-2);
+  background: var(--well);
+}
+.whats-new-figure > img,
+.whats-new-figure > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.whats-new-figure > img { animation: whats-new-arrive 420ms ease-out both; }
+.whats-new-text {
+  margin: 0;
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.whats-new-note:empty { display: none; }
+.whats-new-note { margin: 0; }
+#whats-new-modal .whats-new-foot { align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.whats-new-count { color: var(--ink-3); font-family: var(--mono); font-size: var(--text-xs); letter-spacing: .08em; }
+.whats-new-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.whats-new-actions .hidden { display: none; }
+
+/* --- the pictures' overlays --------------------------------------------- */
+/* Drawn in the theme's accent over real renders; the night sky is drawn
+   whole. Strokes keep their width on screen as the picture scales. */
+.whats-new-figure svg * { vector-effect: non-scaling-stroke; }
+.whats-new-figure .wn-night { fill: var(--map-scrim); }
+.whats-new-figure .wn-well { fill: var(--well); }
+.whats-new-figure .wn-star { fill: var(--dock-ink); opacity: .75; }
+.whats-new-figure .wn-bright { fill: var(--dock-ink); }
+.whats-new-figure .wn-chart { fill: none; stroke: var(--dock-ink); stroke-width: 1; opacity: .28; }
+.whats-new-figure .wn-faint { opacity: .14; }
+.whats-new-figure .wn-line { fill: none; stroke: var(--accent); stroke-width: 1.6; opacity: .9; }
+.whats-new-figure .wn-ring { fill: none; stroke: var(--accent); stroke-width: 2; }
+.whats-new-figure .wn-warm { stroke-dasharray: 6 5; }
+.whats-new-figure .wn-cold { stroke: var(--dock-ink); stroke-dasharray: 2 6; }
+.whats-new-figure .wn-ink { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.whats-new-figure .wn-thick { stroke-width: 5; }
+.whats-new-figure .wn-dash { stroke-dasharray: 4 5; }
+.whats-new-figure .wn-select { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.whats-new-figure .wn-handle { fill: var(--sheet); stroke: var(--accent); stroke-width: 2; }
+.whats-new-figure .wn-loupe { fill: color-mix(in srgb, var(--dock-ink) 6%, transparent); stroke: var(--accent); stroke-width: 3; }
+.whats-new-figure .wn-region { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 7 5; }
+.whats-new-figure .wn-second { fill: color-mix(in srgb, var(--dock-ink) 14%, transparent); stroke: var(--dock-ink); }
+.whats-new-figure .wn-card { fill: color-mix(in srgb, var(--sheet) 88%, transparent); stroke: var(--rule-2); stroke-width: 1; }
+.whats-new-figure .wn-swatch { stroke: var(--rule-2); stroke-width: 1; }
+.whats-new-figure .wn-s1 { fill: var(--accent); }
+.whats-new-figure .wn-s2 { fill: color-mix(in srgb, var(--accent) 45%, var(--dock-ink)); }
+.whats-new-figure .wn-s3 { fill: color-mix(in srgb, var(--accent) 30%, var(--map-scrim)); }
+.whats-new-figure .wn-rule { stroke: var(--ink-3); stroke-width: 3; stroke-linecap: round; opacity: .6; }
+.whats-new-figure .wn-code { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.whats-new-figure .wn-box { fill: none; stroke: var(--ink-2); stroke-width: 2; }
+.whats-new-figure .wn-shield { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 2; }
+.whats-new-figure .wn-sun { fill: color-mix(in srgb, var(--accent) 70%, var(--dock-ink)); opacity: .9; }
+.whats-new-figure .wn-horizon { fill: color-mix(in srgb, var(--map-scrim) 22%, transparent); }
+.whats-new-figure .wn-edge { fill: none; stroke: var(--dock-ink); stroke-width: 2; stroke-dasharray: 2 4; opacity: .7; }
+.whats-new-figure .wn-scale { fill: none; stroke: var(--dock-ink); stroke-width: 2; }
+.whats-new-figure .wn-terminator { stroke: var(--dock-ink); stroke-width: 1; opacity: .2; }
+.whats-new-figure .wn-night-side { fill: color-mix(in srgb, var(--map-scrim) 38%, transparent); }
+
+@keyframes whats-new-arrive { from { opacity: 0; transform: scale(1.02); } }
+:root[data-motion="reduced"] .whats-new-figure > img { animation: none; }
+
+/* A narrow window: the list becomes a wrapping row above the card. */
+@media (max-width: 899px) {
+  #whats-new-modal .whats-new-body { grid-template-columns: minmax(0, 1fr); }
+  .whats-new-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+    padding: 0 0 var(--space-2);
+  }
+  .whats-new-item.is-current::before { display: none; }
+}
+
+/* --- the empty states of the 1.0 panels --------------------------------- */
+/* One shape for "nothing here yet": what this panel holds, and what to do
+   first, beside the control that does it. */
+.panel-empty {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--rule-2);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--well) 60%, transparent);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.panel-empty > strong { color: var(--ink); font-weight: 600; }
+.panel-empty > p { margin: 0; }
+.panel-empty > .btn { justify-self: start; margin-top: var(--space-1); }
+
+}

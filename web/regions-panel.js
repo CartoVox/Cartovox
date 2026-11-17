@@ -1020,7 +1020,8 @@
         ? `<input type="search" class="regions-filter" data-regions-field="filter" value="${escape(ui.filter)}" placeholder="${escape(t('Find a region'))}" aria-label="${escape(t('Find a region'))}">` : '';
       const ownList = own().length
         ? `<ul class="regions-list" aria-label="${escape(t('Your regions'))}">${mine.map(ownRowMarkup).join('')}</ul>`
-        : `<p class="side-note">${escape(t('No regions of your own yet. Draw one: a West Coast, an old kingdom’s bounds, the lands a people calls home.'))}</p>`;
+        : `<div class="panel-empty"><strong>${escape(t('No regions of your own yet'))}</strong>
+            <p>${escape(t('Choose Draw a region, pick a lasso, a polygon or a brush, and draw it on the map: a West Coast, an old kingdom’s bounds, the lands a people calls home. Name it and it is saved at once.'))}</p></div>`;
       const waiting = Number(ui.data?.waiting) || 0;
       return `${search}
         <section class="regions-section" aria-label="${escape(t('Your regions'))}">

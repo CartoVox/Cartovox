@@ -286,6 +286,18 @@
       }
 
       function setupGuidedTutorials() {
+        // What's new in 1.0 (whats-new.js, on demand): Help, the palette,
+        // the desktop Help menu and the title screen ask for it this way.
+        document.addEventListener('click', event => {
+          const control = event.target.closest?.('[data-open-whats-new]');
+          if (!control) return;
+          event.preventDefault();
+          actions.setManualOpen(false);
+          actions.openWhatsNew().catch(error => {
+            InteractionState?.notify?.(document, {
+              kind: 'failed', title: t('What’s new could not open'), detail: error.message });
+          });
+        });
         document.addEventListener('click', event => {
           const control = event.target.closest?.('[data-start-tutorial]');
           if (!control) return;

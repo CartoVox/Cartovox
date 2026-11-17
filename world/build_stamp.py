@@ -684,13 +684,13 @@ def generator_notice(saved_config: Any) -> Optional[Dict[str, Any]]:
     if stamp is not None and stamp["generator_epoch"] == GENERATOR_EPOCH:
         return None
     if stamp is None:
-        status, title = "missing", Text("Made with an earlier Delta build")
+        status, title = "missing", Text("Made with an earlier CartoVox build")
     else:
         status = "older" if stamp["generator_epoch"] < GENERATOR_EPOCH else "newer"
         made = stamp["release"] or stamp["app_version"]
         if not made:
-            title = Text("Made with an earlier Delta build") if status == "older" \
-                else Text("Made with a later Delta build")
+            title = Text("Made with an earlier CartoVox build") if status == "older" \
+                else Text("Made with a later CartoVox build")
         elif made == running:
             title = (Text("Made with an earlier {made} build", made=made) if status == "older"
                      else Text("Made with a later {made} build", made=made))

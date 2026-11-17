@@ -246,6 +246,8 @@
   <link rel="stylesheet" href="rock-editor.css">
   <!-- The title screen: shown over the Library at launch (title-screen.js). -->
   <link rel="stylesheet" href="title-screen.css">
+  <!-- What's new in 1.0 and the empty states of the 1.0 panels. -->
+  <link rel="stylesheet" href="whats-new.css">
   <!-- No remote stylesheet or webfont request. Archivo, DM Mono, Newsreader
        and Cinzel are bundled under web/vendor/fonts with their SIL OFL license texts, so
        the intended hierarchy is identical online, offline and in every
@@ -448,6 +450,7 @@
       <button type="button" class="title-close" data-panel-close aria-label="Close title screen" data-i18n-attrs="aria-label">×</button>
     </header>
     <div class="title-stage" aria-hidden="true">
+      <div class="title-stars"></div>
       <div class="title-pan"><div class="title-map"></div></div>
       <div class="title-planet" id="title-planet">
         <div class="title-planet-still"></div>
@@ -497,11 +500,24 @@
       </nav>
     </div>
     <footer class="title-foot">
-      <p class="title-tip" id="title-tip" hidden>
-        <span class="title-tip-kind" id="title-tip-kind"></span>
-        <span class="title-tip-text" id="title-tip-text"></span>
-        <button type="button" class="title-tip-next" id="title-tip-next" aria-label="Next tip" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-      </p>
+      <!-- Two small chips on the menu's side, never over the planet: What's
+           new in 1.0 (whats-new.js), and the tips, closed until asked for
+           and then one line at a time (title-backdrop.js). Open or closed,
+           the choice is remembered. -->
+      <div class="title-chips">
+        <button type="button" class="title-chip title-chip-new" data-open-whats-new
+                data-i18n="What’s new in 1.0">What’s new in 1.0</button>
+        <div class="title-tip" id="title-tip" hidden>
+          <button type="button" class="title-chip title-tip-toggle" id="title-tip-toggle"
+                  aria-expanded="false" aria-controls="title-tip-line" data-i18n="Tips">Tips</button>
+          <p class="title-tip-line" id="title-tip-line" hidden>
+            <span class="title-tip-kind" id="title-tip-kind"></span>
+            <span class="title-tip-text" id="title-tip-text" aria-live="polite"></span>
+            <button type="button" class="title-tip-next" id="title-tip-next" aria-label="Next tip" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            <button type="button" class="title-tip-hide" id="title-tip-hide" aria-label="Close tips" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </p>
+        </div>
+      </div>
       <div class="title-foot-end">
         <p class="title-keys" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="Choose">Choose</span></span>
@@ -10289,7 +10305,7 @@
       </div>
     </div>
 
-    <!-- ============================================== Tester report ==== -->
+    <!-- ============================================= Problem report ==== -->
     <!-- Feedback in minutes: the tester points at the place, says what they
          expected, and everything reproducible is collected for them. Nothing
          is sent anywhere — the report is written beside the world. -->
@@ -10298,11 +10314,11 @@
       <div class="modal-content report-content">
         <div class="modal-head">
           <div>
-            <span class="eyebrow" data-i18n="Tester report">Tester report</span>
+            <span class="eyebrow" data-i18n="Problem report">Problem report</span>
             <h2 id="report-title" data-i18n="Report this place">Report this place</h2>
           </div>
           <button type="button" class="close-modal" id="btn-close-report" data-panel-close
-                  aria-label="Close tester report" data-i18n-attrs="aria-label">&times;</button>
+                  aria-label="Close problem report" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body report-body">
           <p id="report-place" class="report-place"></p>
@@ -10416,6 +10432,47 @@
       </div>
     </div>
 
+    <!-- ============================================== What's new ==== -->
+    <!-- What came in 1.0 (whats-new.js, loaded on demand): shown once to an
+         author who used an earlier build, and from Help at any time. A card
+         like the welcome: the list at left, one picture and a few sentences
+         for the one chosen, Show me to open it on the open world, and three
+         ways out (the close, Skip, and the author's own worlds). -->
+    <div id="whats-new-modal" class="modal hidden" role="dialog" aria-modal="true" data-modal-escape="own"
+         aria-labelledby="whats-new-title" aria-hidden="true">
+      <div class="modal-content whats-new-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow" data-i18n="What’s new in CartoVox 1.0">What’s new in CartoVox 1.0</span>
+            <h2 id="whats-new-title" class="whats-new-title"></h2>
+          </div>
+          <button type="button" class="close-modal" data-close-whats-new data-panel-close
+                  aria-label="Close What’s new" data-i18n-attrs="aria-label">&times;</button>
+        </div>
+        <div class="modal-body whats-new-body">
+          <div class="whats-new-list" id="whats-new-list" role="tablist"
+               aria-label="What’s new in CartoVox 1.0" data-i18n-attrs="aria-label"></div>
+          <div class="whats-new-card" id="whats-new-card" role="tabpanel" aria-labelledby="whats-new-title">
+            <div class="whats-new-figure" id="whats-new-figure" aria-hidden="true"></div>
+            <p class="whats-new-text" id="whats-new-text"></p>
+            <p class="side-note whats-new-note" id="whats-new-note" aria-live="polite"></p>
+            <button type="button" id="whats-new-show" class="btn btn-primary btn-sm" data-i18n="Show me">Show me</button>
+          </div>
+        </div>
+        <div class="modal-foot whats-new-foot">
+          <span class="whats-new-count" id="whats-new-count" aria-live="polite"></span>
+          <div class="whats-new-actions">
+            <button type="button" id="whats-new-notes" class="btn btn-ghost btn-sm" data-open-app-settings-section="releases"
+                    data-i18n="Full release notes">Full release notes</button>
+            <button type="button" id="whats-new-skip" class="btn btn-ghost btn-sm" data-i18n="Skip">Skip</button>
+            <button type="button" id="whats-new-back" class="btn btn-ghost btn-sm" data-i18n="Back">Back</button>
+            <button type="button" id="whats-new-next" class="btn btn-primary btn-sm" data-i18n="Next">Next</button>
+            <button type="button" id="whats-new-own" class="btn btn-primary btn-sm hidden" data-i18n="Go to my worlds">Go to my worlds</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="manual-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="manual-title" aria-hidden="true">
       <div class="modal-content manual-content">
@@ -10448,6 +10505,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="game-master" data-i18n="For game masters">For game masters</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="novelist" data-i18n="For novelists">For novelists</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="map-maker" data-i18n="For map-makers">For map-makers</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-open-whats-new data-i18n="What’s new in 1.0">What’s new in 1.0</button>
             </div>
           </section>
 
@@ -11304,6 +11362,7 @@
   <script src="example-world.js" defer></script>
   <script src="first-run-tour.js" defer></script>
   <script src="guided-tutorial.js" defer type="application/x-cartovox-workspace" data-workspace-asset="tutorial"></script>
+  <script src="whats-new.js" defer type="application/x-cartovox-workspace" data-workspace-asset="whats-new"></script>
   <script src="generation-runner.js" defer></script>
   <script src="storage-manager.js" defer></script>
   <script src="layout-presets.js" defer></script>

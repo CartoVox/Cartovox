@@ -956,6 +956,13 @@
         tabs.appendChild(tab);
       });
       target.appendChild(tabs);
+      // Nothing changed on this plate yet: where to start.
+      if (!Object.keys(plateRow()).length && !view.dirty) {
+        const box = el('div', 'panel-empty');
+        box.append(el('strong', '', t('No edits on this plate yet')),
+          el('p', '', t('Select a mountain, forest, town or landmark on the plate to move, resize, hide or swap it, or add a stamp from the catalogue. Frame, Layers and Plates change the rest. Redraw this plate puts your edits on it.')));
+        target.appendChild(box);
+      }
       if (view.mode === 'stamps') stampsPanel(target);
       else if (view.mode === 'frame') framePanel(target);
       else if (view.mode === 'layers') layersPanel(target);

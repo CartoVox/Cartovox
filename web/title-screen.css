@@ -36,6 +36,45 @@
 
 /* Behind everything else on the screen, in its own stacking context. */
 .title-stage { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+/* A faint starfield behind the planet on the dark themes: two layers of
+   points drawn by gradients (nothing to fetch), drifting a little with the
+   pointer and breathing slowly out of step. */
+.title-stars {
+  position: absolute;
+  inset: calc(-1 * var(--space-5));
+  transform: translate3d(calc(var(--title-px, 0) * -4px), calc(var(--title-py, 0) * -3px), 0);
+  transition: transform 1200ms cubic-bezier(.2, .7, .2, 1);
+  animation: title-fade 2400ms ease-out 300ms both;
+}
+.title-stars::before,
+.title-stars::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+}
+.title-stars::before {
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, color-mix(in srgb, var(--ink) 70%, transparent) 50%, transparent 100%),
+    radial-gradient(1px 1px at 68% 42%, color-mix(in srgb, var(--ink) 55%, transparent) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 38% 74%, color-mix(in srgb, var(--ink) 80%, transparent) 50%, transparent 100%),
+    radial-gradient(1px 1px at 86% 86%, color-mix(in srgb, var(--ink) 50%, transparent) 50%, transparent 100%),
+    radial-gradient(1px 1px at 52% 8%, color-mix(in srgb, var(--ink) 60%, transparent) 50%, transparent 100%);
+  background-size: 230px 190px;
+  opacity: .5;
+  animation: title-twinkle 7s ease-in-out infinite alternate;
+}
+.title-stars::after {
+  background-image:
+    radial-gradient(1.5px 1.5px at 22% 62%, color-mix(in srgb, var(--ink) 75%, transparent) 50%, transparent 100%),
+    radial-gradient(1px 1px at 74% 16%, color-mix(in srgb, var(--ink) 60%, transparent) 50%, transparent 100%),
+    radial-gradient(2px 2px at 58% 88%, color-mix(in srgb, var(--accent) 60%, transparent) 50%, transparent 100%),
+    radial-gradient(1px 1px at 92% 52%, color-mix(in srgb, var(--ink) 55%, transparent) 50%, transparent 100%);
+  background-size: 410px 330px;
+  opacity: .35;
+  animation: title-twinkle 11s ease-in-out 2s infinite alternate-reverse;
+}
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .title-stars { display: none; }
 /* Two depths of parallax, set from the pointer by title-backdrop.js. */
 .title-pan {
   position: absolute;
@@ -61,7 +100,7 @@
   aspect-ratio: 1;
   transform: translate3d(calc(var(--title-px, 0) * -22px), calc(-50% + var(--title-py, 0) * -16px), 0);
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
-  animation: title-rise 1100ms cubic-bezier(.2, .7, .2, 1) 120ms both;
+  animation: title-planet-in 1500ms cubic-bezier(.16, .8, .24, 1) 120ms both;
 }
 /* A halo, so the planet reads as lit against either theme's paper. */
 .title-planet::before {
@@ -70,6 +109,7 @@
   inset: -9%;
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 24%, transparent) 72%, transparent);
+  animation: title-glow 2600ms ease-out 400ms both;
 }
 /* The planet before (or without) WebGL: the same map turning round a
    shaded disc. It turns by transform, so the compositor moves it and the
@@ -80,6 +120,11 @@
   inset: 4.5%;
   border-radius: 50%;
   overflow: hidden;
+  /* A thin rim of air round the still planet too (no WebGL, or safe
+     graphics): lit on the day side, gone on the night side. */
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+    calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 28px color-mix(in srgb, var(--accent) 34%, transparent);
   transition: opacity 900ms ease;
 }
 /* Four discs wide, a map every two: one turn is one map's width. */
@@ -103,9 +148,13 @@
      The night side is the map scrim's dark in every theme: the planet is
      the map, as the WebGL planet's is. */
   background:
-    radial-gradient(circle at 36% 32%, color-mix(in srgb, var(--ink) 16%, transparent), transparent 38%),
+    radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--ink) 20%, transparent), transparent 30%),
+    radial-gradient(circle at 30% 28%, color-mix(in srgb, var(--ink) 10%, transparent), transparent 12%),
     radial-gradient(circle at 40% 36%, transparent 46%, color-mix(in srgb, var(--map-scrim) 34%, transparent) 70%,
-      color-mix(in srgb, var(--map-scrim) 72%, transparent) 100%);
+      color-mix(in srgb, var(--map-scrim) 72%, transparent) 100%),
+    /* A soft terminator: the night crescent at the right-hand limb. */
+    linear-gradient(105deg, transparent 58%, color-mix(in srgb, var(--map-scrim) 55%, transparent) 82%,
+      color-mix(in srgb, var(--map-scrim) 85%, transparent));
   box-shadow: inset calc(-1 * var(--space-5)) calc(-1 * var(--space-4)) 48px color-mix(in srgb, var(--map-scrim) 60%, transparent);
 }
 #title-globe-canvas {
@@ -165,7 +214,7 @@
   flex-direction: column;
   padding: 0 var(--space-5) var(--space-5) clamp(32px, 6vw, 112px);
 }
-.title-wordmark { margin: 0; animation: title-rise 700ms cubic-bezier(.2, .7, .2, 1) both; }
+.title-wordmark { margin: 0; animation: title-arrive 900ms cubic-bezier(.16, .8, .24, 1) both; }
 .title-wordmark img {
   display: block;
   width: clamp(240px, 24vw, 380px);
@@ -182,7 +231,7 @@
   font-size: var(--text-xs);
   letter-spacing: .18em;
   text-transform: uppercase;
-  animation: title-fade 700ms ease-out 200ms both;
+  animation: title-spread 1100ms cubic-bezier(.16, .8, .24, 1) 260ms both;
 }
 .title-menu {
   display: flex;
@@ -207,8 +256,10 @@
   text-decoration: none;
   cursor: pointer;
   counter-increment: title-item;
-  animation: title-enter 520ms cubic-bezier(.2, .7, .2, 1) both;
+  animation: title-enter 640ms cubic-bezier(.16, .8, .24, 1) both;
+  transition: background-color 220ms ease, color 160ms ease;
 }
+.title-item:active .title-item-label { transform: translateX(var(--space-2)) scale(.985); transition-duration: 80ms; }
 .title-item[hidden] { display: none; }
 .title-item:nth-child(2) { animation-delay: 260ms; }
 .title-item:nth-child(3) { animation-delay: 300ms; }
@@ -301,18 +352,61 @@
   padding: var(--space-3) var(--space-5) var(--space-4) clamp(32px, 6vw, 112px);
   color: var(--ink-3);
   font-size: var(--text-sm);
-  animation: title-fade 800ms ease-out 600ms both;
+  animation: title-rise 800ms cubic-bezier(.16, .8, .24, 1) 640ms both;
 }
-.title-tip {
+.title-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  /* The menu's side of the screen only: the planet stands to the right. */
+  flex: 0 1 auto;
+  max-width: min(560px, 44vw);
+  min-width: 0;
+}
+.title-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+.title-chip:hover { color: var(--ink); border-color: var(--line-strong); }
+.title-chip:active { transform: translateY(1px); }
+.title-chip:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.title-chip-new { border-color: var(--accent-line); color: var(--ink); }
+.title-chip-new::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.title-tip { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.title-tip[hidden] { display: none; }
+.title-tip.is-open .title-tip-toggle { color: var(--ink); border-color: var(--accent-line); }
+/* One tip at a time, wrapping rather than cut, beside its chip. */
+.title-tip-line {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-  flex: 1 1 360px;
-  max-width: 760px;
-  margin: 0;
+  flex: 1 1 260px;
+  max-width: 540px;
   min-width: 0;
+  margin: 0;
 }
-.title-tip[hidden] { display: none; }
+.title-tip-line[hidden] { display: none; }
 .title-tip-kind {
   flex: none;
   color: var(--accent);
@@ -321,9 +415,10 @@
   letter-spacing: .12em;
   text-transform: uppercase;
 }
-.title-tip-text { color: var(--ink-2); line-height: 1.45; }
-.title-tip.is-changing .title-tip-text { animation: title-fade 500ms ease-out both; }
-.title-tip-next {
+.title-tip-text { min-width: 0; color: var(--ink-2); line-height: 1.45; }
+.title-tip-line.is-changing .title-tip-text { animation: title-tip-in 420ms ease-out both; }
+.title-tip-next,
+.title-tip-hide {
   flex: none;
   align-self: center;
   display: inline-grid;
@@ -336,9 +431,13 @@
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease;
 }
-.title-tip-next:hover { color: var(--ink); border-color: var(--line-strong); }
-.title-tip-next .icon { width: 14px; height: 14px; }
+.title-tip-hide { border-color: transparent; }
+.title-tip-next:hover,
+.title-tip-hide:hover { color: var(--ink); border-color: var(--line-strong); }
+.title-tip-next .icon,
+.title-tip-hide .icon { width: 14px; height: 14px; }
 .title-foot-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
 .title-keys { display: flex; gap: var(--space-4); margin: 0; font-family: var(--mono); font-size: var(--text-xs); }
 .title-keys kbd {
@@ -380,11 +479,22 @@
 @keyframes title-leave { to { opacity: 0; } }
 @keyframes title-drift { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
 @keyframes title-turn { to { transform: translateX(-50%); } }
+@keyframes title-arrive { from { opacity: 0; translate: 0 var(--space-4); filter: blur(6px); } }
+@keyframes title-spread { from { opacity: 0; letter-spacing: .34em; } }
+@keyframes title-planet-in { from { opacity: 0; scale: .92; } }
+@keyframes title-glow { from { opacity: 0; scale: .9; } }
+@keyframes title-twinkle { from { opacity: .2; } }
+@keyframes title-tip-in { from { opacity: 0; translate: 0 var(--space-1); } }
 /* A key or click during the entrance finishes it at once. */
-#title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close) { animation: none; }
+#title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close, .title-stars) { animation: none; }
+#title-screen.is-settled .title-planet::before { animation: none; }
 #title-screen.is-settled .title-map { animation: title-drift 90s ease-in-out infinite alternate; }
 /* Reduced motion (the app's setting or the system's): a still frame. */
-:root[data-motion="reduced"] #title-screen :is(.title-map, .title-planet, .title-wordmark, .title-tagline, .title-item, .title-foot, .title-close) { animation: none; }
+:root[data-motion="reduced"] #title-screen :is(.title-map, .title-planet, .title-wordmark, .title-tagline, .title-item, .title-foot, .title-close, .title-stars, .title-tip-text) { animation: none; }
+:root[data-motion="reduced"] #title-screen .title-planet::before,
+:root[data-motion="reduced"] #title-screen .title-stars::before,
+:root[data-motion="reduced"] #title-screen .title-stars::after { animation: none; }
+:root[data-motion="reduced"] #title-screen .title-stars { transition: none; }
 :root[data-motion="reduced"] #title-screen .title-planet-still::before { animation: none; }
 :root[data-motion="reduced"] #title-screen :is(.title-pan, .title-planet) { transition: none; }
 

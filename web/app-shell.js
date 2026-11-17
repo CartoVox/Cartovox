@@ -89,6 +89,46 @@
         }).init();
       }
 
+      /* Whatever opens over the app at launch waits for the title screen
+         (title-screen.js) to go: it is the first thing seen, and a card
+         over it hid the very screen it was showing. */
+      function whenTitleScreenClear(open) {
+        const root = document.documentElement;
+        if (root.getAttribute('data-title-screen') !== 'shown') {
+          open();
+          return;
+        }
+        const observer = new MutationObserver(() => {
+          if (root.getAttribute('data-title-screen') === 'shown') return;
+          observer.disconnect();
+          // After its fade, so the card does not arrive under it.
+          window.setTimeout(open, 280);
+        });
+        observer.observe(root, { attributes: true, attributeFilter: ['data-title-screen'] });
+      }
+
+      /* What's new (whats-new.js): loaded the first time it is asked for. */
+      let whatsNew = null;
+      // The version What's new is shown for, as the server or desktop said it.
+      let appVersion = '';
+      async function openWhatsNew(position = 0) {
+        await services.workspaceAssets.ensure('whats-new');
+        whatsNew ||= window.CartoVoxWhatsNew.create({
+          document,
+          window,
+          state: () => state,
+          switchTab,
+          openAdvancedSettings: options => actions.openAdvancedSettings(options),
+          // The city builder opens in its own tab, as its links do.
+          openPage: href => actions.trackWork(() => services.embeddedPagesDomain.open(href), { notice: false }),
+          onOwnWorlds: () => switchTab('archive'),
+          markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage, appVersion || '1.0'),
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+        }).init();
+        whatsNew.open(position);
+        return whatsNew;
+      }
+
       function composeFirstRunTourDomain() {
         return window.CartoVoxFirstRunTour.create({
           document,
@@ -96,6 +136,12 @@
           storage: localStorage,
           /* "Start my own world" on the last panel: the brief is where that begins. */
           onOwnWorld: () => switchTab('explorer'),
+          /* A returning author's first launch of a release with a What's new. */
+          onWhatsNew: version => {
+            appVersion = version;
+            openWhatsNew().catch(() => { /* Help still offers it */ });
+          },
+          whenClear: whenTitleScreenClear,
           /* The last panel offers Tools shown once; it is the preferences record's
              setting, the same one Layout and App settings carry. */
           toolsShown: () => window.atlasAppSettings?.get?.()?.workspace?.surface || 'everything',
@@ -178,6 +224,7 @@
           const response = await fetch('/api/app-info');
           if (!response.ok) return;
           const info = await response.json();
+          appVersion = info.version || '';
           services.firstRunTourDomain.offer(info.version || 'unknown');
         } catch (_error) {
           /* No version, no tour: showing it every launch would be worse than
@@ -523,6 +570,7 @@
         composeEmbeddedPagesDomain,
         composeFirstRunTourDomain,
         composeDesktopIntegrationDomain,
+        openWhatsNew,
         setupWorkspaceNavigation,
         setWorldPanelCollapsed,
         setupWorldPanel,

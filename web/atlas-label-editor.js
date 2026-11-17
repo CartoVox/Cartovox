@@ -486,6 +486,12 @@
       return label;
     }
 
+    function emptyNote(title, text) {
+      const box = el('div', 'panel-empty');
+      box.append(el('strong', '', title), el('p', '', text));
+      return box;
+    }
+
     function selectedSection() {
       const section = el('section', 'atlas-label-section');
       section.appendChild(el('h3', '', t('Selected name')));
@@ -600,6 +606,12 @@
       close.addEventListener('click', () => setEditing(false));
       head.appendChild(close);
       target.appendChild(head);
+      // Nothing changed yet on this plate or for the whole atlas: where to start.
+      const plateLabels = edits().plates?.[view.plate.stem]?.labels || {};
+      if (!Object.keys(plateLabels).length && !Object.keys(edits().categories || {}).length && !view.selected) {
+        target.appendChild(emptyNote(t('No label edits yet'),
+          t('Click a name on the plate to drag, turn, resize or hide it. Names with no room, below, can be brought back, and a category changes every name of its kind. Redraw labels puts your edits on the plate and its exports.')));
+      }
       target.appendChild(selectedSection());
       const hidden = offList(t('Hidden names'), offRows('hidden_labels'),
         row => row.ref && setLabel(row.ref, { hidden: null }), t('Show'));

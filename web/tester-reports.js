@@ -422,7 +422,7 @@
         listen(doc.getElementById?.('report-checklist'), 'change', renderChecklist);
         listen(doc.getElementById?.('btn-report-shot-capture'), 'click', captureShot);
         listen(doc.getElementById?.('btn-report-shot-clear'), 'click', () => confirmThen({
-          eyebrow: 'Tester report',
+          eyebrow: 'Problem report',
           title: 'Clear the marks on this capture?',
           description: 'The map is captured again without your marks.',
           confirmLabel: 'Clear marks',

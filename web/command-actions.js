@@ -170,6 +170,11 @@
         hint: 'A guided tutorial on the real controls',
         keywords: 'tutorial guide learn onboarding beginner start walkthrough',
         run: () => doc.querySelector('[data-start-tutorial="first-world"]')?.click() },
+      /* What came in 1.0 (whats-new.js); Help's button opens it. */
+      { id: 'act:whats-new', group: 'Action', label: 'What’s new in 1.0',
+        hint: 'The features this release brings, each with Show me',
+        keywords: 'whats new release notes changes features 1.0 update',
+        run: () => doc.querySelector('[data-open-whats-new]')?.click() },
       { id: 'act:tutorial-resume', group: 'Action', label: 'Resume the tutorial',
         keywords: 'tutorial guide continue',
         run: () => doc.querySelector('[data-start-tutorial="resume"]')?.click() },

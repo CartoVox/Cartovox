@@ -110,6 +110,14 @@ STATE_OWNERSHIP = {
         "first-run-tour.js", CLEAR,
         "which version's welcome tour has been dismissed. A preference reset "
         "is a request to be shown the introduction again"),
+    "cartovox.whatsNewSeen.v1": (
+        "first-run-tour.js", CLEAR,
+        "which release's What's new has been shown, so it shows once. A "
+        "preference reset is a request to be shown the introduction again"),
+    "cartovox.titleTipsOpen.v1": (
+        "title-backdrop.js", CLEAR,
+        "whether the title screen's tips were left open. A preference reset "
+        "closes them again, as a first launch has them"),
     "cartovox.tutorialProgress.v1": (
         "guided-tutorial.js", CLEAR,
         "which guided tutorial is unfinished and the step it was closed on, "

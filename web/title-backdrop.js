@@ -2,8 +2,8 @@
 
    Loaded after the menu works, and only while the title screen is up: the
    world's map and planet, the pointer's parallax, a gamepad, the menu's
-   sounds (off unless the author turns them on) and a line of tips and
-   what is new in this release. Reduced motion, the app's or the system's,
+   sounds (off unless the author turns them on) and the tips chip, with
+   what is new in this release among the tips. Reduced motion, the app's or the system's,
    keeps the still frame: no planet turning, no drift, no parallax, and
    tips that change only when asked. */
 (function attach(root, factory) {
@@ -15,7 +15,33 @@
   'use strict';
   const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t(key, values) ?? key;
   const STARTER = 'title/starter-world.webp';
-  const TIP_MS = 9000;
+  const TIP_MS = 12000;
+  /* Whether the tips were left open: "open", or closed (the default). */
+  const TIPS_KEY = 'cartovox.titleTipsOpen.v1';
+
+  /* A computer that should not be asked for sixty frames a second: little
+     memory or few cores, as the browser reports them. */
+  function lightweight(win) {
+    const nav = win.navigator || {};
+    if (Number(nav.deviceMemory) && nav.deviceMemory <= 4) return true;
+    return Boolean(Number(nav.hardwareConcurrency) && nav.hardwareConcurrency <= 4);
+  }
+
+  function safeStorage(win) {
+    try { return win.localStorage || null; } catch (_error) { return null; }
+  }
+  function readTipsOpen(storage) {
+    try { return Boolean(storage) && storage.getItem(TIPS_KEY) === 'open'; } catch (_error) { return false; }
+  }
+  /* Written without optional chaining on the receiver, for the storage-key
+     contract in tests/test_app_settings.py. */
+  function writeTipsOpen(storage, open) {
+    if (!storage) return;
+    try {
+      if (open) storage.setItem(TIPS_KEY, 'open');
+      else storage.removeItem(TIPS_KEY);
+    } catch (_error) { /* a blocked store only forgets the choice */ }
+  }
   /* Said in the reader's language; the release's own notes are English. */
   const TIPS = Object.freeze([
     'Press ⌘K, or Ctrl+K, anywhere to find a world, a place or a tool.',
@@ -97,6 +123,18 @@
             postcard: 'title-postcard' },
           wheel: false,
           postcardName: () => title.world()?.name || '',
+          // Lit as a photograph from orbit: one sun from the upper left, a
+          // soft terminator, sun glint on the sea, air glowing at the limb,
+          // and town lights on the night crescent.
+          sky: { realistic: true },
+          cityLights: true,
+          // The whole picture, so the sharpest filtering the device has,
+          // a turn that gathers slowly, and as smooth as a small or busy
+          // computer can keep it.
+          anisotropy: 16,
+          spinEase: true,
+          spinSpeed: 0.0011,
+          fps: lightweight(win) ? 30 : 60,
         });
       } catch (_error) {
         globe = null;
@@ -105,21 +143,23 @@
       // Back a little from the World map's framing, so the planet's
       // atmosphere fits inside the canvas instead of being cut square.
       globe.camera.position.z = 2.62;
-      globe.scene.children.forEach(child => {
-        if (child !== globe.sphere && child.material?.transparent) child.material.opacity = 0.07;
-      });
       wrap(texture(title.world()));
     }
 
     /* --- parallax --------------------------------------------------------- */
     let frame = 0;
+    screen.addEventListener('pointerleave', () => globe?.setParallax?.(0, 0));
     screen.addEventListener('pointermove', event => {
       if (reduced() || frame) return;
       frame = win.requestAnimationFrame(() => {
         frame = 0;
         const box = screen.getBoundingClientRect();
-        screen.style.setProperty('--title-px', ((event.clientX - box.left) / box.width * 2 - 1).toFixed(3));
-        screen.style.setProperty('--title-py', ((event.clientY - box.top) / box.height * 2 - 1).toFixed(3));
+        const px = (event.clientX - box.left) / box.width * 2 - 1;
+        const py = (event.clientY - box.top) / box.height * 2 - 1;
+        screen.style.setProperty('--title-px', px.toFixed(3));
+        screen.style.setProperty('--title-py', py.toFixed(3));
+        // The planet leans a little toward the pointer, as the map drifts.
+        globe?.setParallax?.(px, py, 0.05);
       });
     });
 
@@ -182,26 +222,47 @@
     if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) listen();
 
     /* --- tips, and what is new in this release ---------------------------- */
+    /* A chip, closed until asked for: the line of tips used to run along
+       the foot under the planet, changing every few seconds, and covered
+       the screen it was meant to decorate. Opened, it shows one tip at a
+       time and moves on slowly; closed again, it stays closed next time. */
     const tip = doc.getElementById('title-tip');
+    const line = doc.getElementById('title-tip-line');
+    const toggle = doc.getElementById('title-tip-toggle');
     let tips = TIPS.map(text => ({ kind: t('Tip'), text: t(text) }));
     let shownTip = -1;
     let paused = false;
+    const storage = context.storage === undefined ? safeStorage(win) : context.storage;
+    let tipsOpen = readTipsOpen(storage);
+
     function nextTip() {
       if (!tips.length) return;
       shownTip = (shownTip + 1) % tips.length;
       doc.getElementById('title-tip-kind').textContent = tips[shownTip].kind;
       doc.getElementById('title-tip-text').textContent = tips[shownTip].text;
-      tip.classList.remove('is-changing');
-      void tip.offsetWidth;
-      tip.classList.add('is-changing');
-      tip.hidden = false;
+      line?.classList.remove('is-changing');
+      void line?.offsetWidth;
+      line?.classList.add('is-changing');
     }
+    function setTipsOpen(open, remember = true) {
+      tipsOpen = Boolean(open);
+      if (line) line.hidden = !tipsOpen;
+      toggle?.setAttribute('aria-expanded', String(tipsOpen));
+      tip?.classList.toggle('is-open', tipsOpen);
+      if (tipsOpen && shownTip < 0) nextTip();
+      if (remember) writeTipsOpen(storage, tipsOpen);
+    }
+    toggle?.addEventListener('click', () => setTipsOpen(!tipsOpen));
     doc.getElementById('title-tip-next')?.addEventListener('click', nextTip);
-    tip.addEventListener('pointerenter', () => { paused = true; });
-    tip.addEventListener('pointerleave', () => { paused = false; });
+    doc.getElementById('title-tip-hide')?.addEventListener('click', () => {
+      setTipsOpen(false);
+      toggle?.focus();
+    });
+    tip?.addEventListener('pointerenter', () => { paused = true; });
+    tip?.addEventListener('pointerleave', () => { paused = false; });
     const timer = win.setInterval(() => {
       if (!title.isShown()) win.clearInterval(timer);
-      else if (!paused && !reduced() && !tip.contains(doc.activeElement)) nextTip();
+      else if (tipsOpen && !paused && !reduced() && !tip.contains(doc.activeElement)) nextTip();
     }, TIP_MS);
 
     fetchJson('/api/release-notes').then(notes => {
@@ -222,7 +283,10 @@
         if (tips[index]) mixed.push(tips[index]);
       }
       tips = mixed;
-    }).catch(() => {}).finally(() => { if (shownTip < 0) nextTip(); });
+    }).catch(() => {}).finally(() => {
+      if (tip) tip.hidden = false;
+      setTipsOpen(tipsOpen, false);
+    });
 
     /* --- the menu's own events -------------------------------------------- */
     title.on((type, detail) => {
@@ -243,5 +307,5 @@
     if (title.world() !== undefined) planet().catch(() => {});
   }
 
-  return { attach, releaseLines, TIPS };
+  return { attach, releaseLines, TIPS, TIPS_KEY };
 }));

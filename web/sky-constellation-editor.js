@@ -487,9 +487,26 @@
       }[tool];
       node('sky-cons-tool-hint').textContent = t(hint);
     }
+    /* Before the author has changed anything: what the editor is for and
+       where to start. The sky as the world made it is the editor's own
+       `generated` copy; any edit, even one undone and saved, is not. */
+    function untouched() {
+      const made = loaded?.generated;
+      return Boolean(made && sky) && JSON.stringify({stars: made.stars, figures: made.figures}) === snapshot();
+    }
+    function firstPanel() {
+      const holder = node('sky-cons-first');
+      if (!holder) return;
+      const fresh = untouched();
+      if (holder.hidden === !fresh && holder.childElementCount === Number(fresh)) return;
+      holder.hidden = !fresh;
+      holder.innerHTML = fresh ? `<div class="panel-empty"><strong>${escape(t('No constellations edited yet'))}</strong>
+          <p>${escape(t('This is the sky the world made. Drag a star to move it, choose Draw lines and click two stars to join them, or choose New constellation to start a figure of your own.'))}</p></div>` : '';
+    }
     function render() {
       if (!host || !sky) return;
       toolbar();
+      firstPanel();
       starPanel();
       figurePanel();
       draw();
@@ -849,6 +866,7 @@
             <p id="sky-cons-keys" class="sky-hint">${escape(t('Keys: [ and ] choose a star, arrow keys move it (Shift for larger steps), Delete removes it or the chosen line, Enter joins stars while drawing lines.'))}</p>
           </div>
           <div class="sky-cons-side">
+            <div id="sky-cons-first" hidden></div>
             <section id="sky-cons-star" class="sky-cons-section" aria-label="${escape(t('Chosen star'))}"></section>
             <label class="sky-field"><span>${escape(t('Brightness of new stars (magnitude)'))}</span><input id="sky-cons-new-magnitude" type="number" step="0.1" value="${escape(newMagnitude)}"></label>
             <section id="sky-cons-figure-panel" class="sky-cons-section" aria-label="${escape(t('Constellations'))}"></section>

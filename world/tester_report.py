@@ -523,7 +523,7 @@ def to_markdown(report: Mapping[str, Any]) -> str:
     account = report.get("account") or {}
     place = report.get("place") or {}
 
-    lines: List[str] = ["# CartoVox tester report", ""]
+    lines: List[str] = ["# CartoVox problem report", ""]
 
     lines += ["## CartoVox version", "", str(application.get("version", "")), ""]
     lines += ["## Platform", "", str(application.get("platform", "")), ""]

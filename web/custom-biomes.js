@@ -218,7 +218,8 @@
         if (!host) return;
         const full = biomes.length >= MAX_BIOMES;
         host.innerHTML = `${biomes.length ? biomes.map(card).join('')
-          : `<p class="advanced-link-note">${escapeHtml(t('No biomes of your own yet. A biome you add is drawn wherever its climate holds, over the biomes the world grows.'))}</p>`}
+          : `<div class="panel-empty"><strong>${escapeHtml(t('No biomes of your own yet'))}</strong>
+              <p>${escapeHtml(t('Choose Add a biome, name it and say the climate it grows in: the world draws it wherever that climate holds, over the biomes it grows. A sharing code from someone else, pasted above, brings theirs.'))}</p></div>`}
           <button type="button" class="btn btn-ghost btn-sm" data-biome-add${full ? ' disabled' : ''}>${escapeHtml(t('Add a biome'))}</button>
           <span class="advanced-link-note">${escapeHtml(t('{count} of {max}', { count: biomes.length, max: MAX_BIOMES }))}</span>`;
       }

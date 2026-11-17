@@ -46,6 +46,35 @@ since Delta V16.
   box and the polyhedral map and terrain kit exports.
 - The command palette's longer lists load the first time you open it, so
   CartoVox has a little less to load when it starts.
+- What's new in CartoVox 1.0. If you used a Delta build, the first time 1.0
+  opens it shows a card for each of 1.0's headline features instead of the
+  welcome: shaping the night sky, editing and zooming into atlas plates,
+  regions of your own, your own biomes and rules, the city builder's skies
+  and heights, disc and flat worlds, every town's streets and the optional
+  usage report. Each card has Show me, which opens that feature on the
+  world you have open, or says it needs one and takes you to the Library.
+  It shows once; Help, the command palette, the title screen and the
+  desktop Help menu open it again.
+- The new panels say what to do when they are empty: Regions before you
+  draw a region, Your biomes before you add one, Edit constellations
+  before you change a star, and Edit labels and Edit plate before a plate
+  has an edit. The report you write from the map is now called a problem
+  report, and a world made by an older build says it was made with an
+  earlier CartoVox build.
+- The title screen's tips are a small Tips chip beside What's new, closed
+  until you open it. Open, it shows one tip at a time beside the menu, and
+  it remembers whether you left it open; the tips used to run along the
+  bottom of the screen under the planet. The welcome and What's new now
+  wait until you leave the title screen instead of covering it.
+- The title screen's planet is lit by a sun: a soft line between day and
+  night, sun glint on the sea, a glowing rim of air and the lights of towns
+  on the night side. It gathers its turn slowly, leans a little toward the
+  pointer and stands in front of a faint starfield on the dark themes, and
+  the wordmark, menu and planet arrive one after another. It is drawn as
+  smoothly as the computer can keep up with and not at all while the
+  window is hidden. Reduced motion keeps the whole screen still, and a
+  computer that cannot draw the planet, or one started with
+  --safe-graphics, shows a still planet with the same rim and night side.
 
 ## Create
 

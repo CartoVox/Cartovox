@@ -89,6 +89,47 @@
        Everything). Offered once, ever: a later version's welcome does not
        ask again, because the answer is already in Layout. */
     const TOOLS_OFFERED_KEY = 'cartovox.toolsShownOffered.v1';
+    /* The release whose What's new (whats-new.js) has been shown, so it is
+       shown once. Releases that have one are listed here: an author who
+       used an earlier build gets it in place of the welcome the first time
+       that release opens. */
+    const WHATS_NEW_KEY = 'cartovox.whatsNewSeen.v1';
+    const WHATS_NEW_RELEASES = Object.freeze(['1.0']);
+
+    /* "1.0.0", "1.0.3" and "1.0" are all release 1.0. */
+    function releaseOf(version) {
+      const match = /^(\d+)\.(\d+)/.exec(String(version || '').trim());
+      return match ? `${Number(match[1])}.${Number(match[2])}` : '';
+    }
+
+    /* What a launch of `version` opens with: the welcome tour for someone
+       new (or a release without a What's new), What's new for an author
+       who has opened an earlier build and has not seen this release's, or
+       nothing when this version's welcome has been seen. */
+    function welcomeFor(version, storage) {
+      const name = String(version || '').trim();
+      if (!name) return null;
+      let seen = null;
+      let whatsNew = null;
+      try {
+        seen = storage ? storage.getItem(SEEN_KEY) : null;
+        whatsNew = storage ? storage.getItem(WHATS_NEW_KEY) : null;
+      } catch (_error) { seen = null; }
+      if (seen === name) return null;
+      const release = releaseOf(name);
+      if (seen && WHATS_NEW_RELEASES.includes(release) && whatsNew !== release) return 'whats-new';
+      return 'tour';
+    }
+
+    /* Written without optional chaining on the receiver, for the
+       storage-key contract (see markSeen below). */
+    function markWhatsNewSeen(storage, version) {
+      const release = releaseOf(version);
+      if (!storage || !release) return;
+      try {
+        storage.setItem(WHATS_NEW_KEY, release);
+      } catch (_error) { /* a blocked store only means it shows again */ }
+    }
 
     /* A real plate for every panel: four map renders and two captures of
        the interface, built by tools/build_tour_art.py from docs/screenshots
@@ -168,6 +209,13 @@
       /* Where "Start my own world" leads. The tour does not know the tabs;
          app.js does, and hands over a function that opens Create. */
       const onOwnWorld = context.onOwnWorld || (() => {});
+      /* A returning author's What's new (whats-new.js, loaded on demand);
+         without it they get the welcome as before. */
+      const onWhatsNew = context.onWhatsNew || null;
+      /* Holds the welcome back while something it would cover is up (the
+         title screen): called with the opening, it opens when that has
+         gone. Without it the welcome opens at once. */
+      const whenClear = context.whenClear || (open => open());
       /* Tools shown is the preferences record's; the tour only reads and
          writes it through these. Without them the offer is never made. */
       const toolsShown = context.toolsShown || null;
@@ -462,8 +510,18 @@
         /* Without a version there is nothing to remember having seen, and a
            tour that cannot be dismissed for good is worse than no tour. */
         if (!name || hasSeen(name)) return false;
+        const welcome = welcomeFor(name, storage);
+        if (!welcome) return false;
         version = name;
-        setOpen(true);
+        if (welcome === 'whats-new' && typeof onWhatsNew === 'function') {
+          // The welcome for this version is answered by What's new: seen
+          // once it is offered, so the next launch opens on neither.
+          markSeen();
+          markWhatsNewSeen(storage, name);
+          whenClear(() => onWhatsNew(name));
+          return true;
+        }
+        whenClear(() => { if (!open && !hasSeen(name)) setOpen(true); });
         return true;
       }
 
@@ -519,5 +577,6 @@
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, PANELS, SEEN_KEY, TOOLS_OFFERED_KEY, WHY_URL, whyLines };
+    return { create, PANELS, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_RELEASES,
+             WHY_URL, whyLines, releaseOf, welcomeFor, markWhatsNewSeen };
   }));
