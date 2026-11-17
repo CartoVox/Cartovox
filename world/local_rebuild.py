@@ -1603,10 +1603,15 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # readings and the peoples beside them are read again.
     # The resumed terrain already holds these arrays. Reading the archive
     # again inflated both whole-world fields for a second copy of them.
+    # The held channels are kept flat (one entry per cell); read them on the
+    # grid, and fall back to the archive when the held copy does not fit.
     saved_receiver = np.asarray(hyd_saved.channel_downstream)
     saved_lakes = np.asarray(hyd_saved.lake_id)
-    if saved_receiver.shape != land.shape or saved_lakes.shape != land.shape:
-        raise LocalUnavailable("the saved channels are on a different grid")
+    if saved_receiver.size == land.size and saved_lakes.size == land.size:
+        saved_receiver = saved_receiver.reshape(land.shape)
+        saved_lakes = saved_lakes.reshape(land.shape)
+    else:
+        saved_receiver, saved_lakes = _saved_routing(ctx.out_dir, land.shape)
     reaches = (getattr(hyd_saved, "river_reaches", None), hyd.river_reaches)
     widened = influence.widen(ctx.out_dir, grid, land, captured_courses(
         saved_receiver, hyd.channel_downstream, (saved_lakes, hyd.lake_id), reaches))
