@@ -807,6 +807,11 @@ window.AtlasEditorBridge = Object.freeze({
   // The Atlas plate's label editor redraws the named sheets with its edits
   // (atlas-label-editor.js).
   refreshAtlasLabels: () => atlasPlateBrowserDomain.refreshLabels(),
+  // And the plate editor redraws the plates it changed, reads the plates
+  // list again, and frames a new plate on the World map (atlas-plate-editor.js).
+  redrawAtlasPlates: stems => atlasPlateBrowserDomain.redrawPlates(stems),
+  reloadAtlasPlates: () => atlasPlateBrowserDomain.load(),
+  armAtlasPlateRectangle: () => atlasPlateBrowserDomain.armPlateRectangle(),
   // The Realm tool's founding rebuild runs in the job dock like any other.
   followJob: () => restoreGenerationState(),
   pollGenerationLogs,

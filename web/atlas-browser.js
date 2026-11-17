@@ -49,6 +49,9 @@
     let labelRefreshWorld = null;
     let pendingLabelRefresh = null;
     let rectangleWorld = null,rectangleFirst = null;
+    // What the rectangle drawn on the World map is for: the generate form's
+    // region, or a new plate (atlas-plate-editor.js).
+    let rectangleTarget = 'form';
     function syncSubjectControls() {
       const subject = doc.getElementById('atlas-generate-subject')?.value || 'hearths';
       const regional = doc.getElementById('atlas-generate-regions')?.checked;
@@ -81,14 +84,15 @@
     }
     function cancelRectangle(){
       const active = state.atlasRectangleArmed;
-      state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;
+      state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;rectangleTarget='form';
       if (active) { rectangleButton(); rectangleHint(); }
     }
 
-    function armRectangle() {
+    function armRectangle(target = 'form') {
       if (!state.activeWorldId) return;
       if (state.atlasRectangleArmed) { cancelRectangle(); return; }
       context.prepareRectangle?.();
+      rectangleTarget = target === 'plate' ? 'plate' : 'form';
       rectangleWorld=state.activeWorldId;rectangleFirst=null;
       state.atlasRectangleArmed=true;
       state.regionLensArmed=false;state.mapMeasureEnabled=false;state.climateExplainArmed=false;
@@ -110,6 +114,15 @@
       if(east-west>180)[west,east]=[east,west];
       if (north.toFixed(4) === south.toFixed(4) || east.toFixed(4) === west.toFixed(4)) {
         rectangleHint('The region needs width and height.');
+        return;
+      }
+      if (rectangleTarget === 'plate') {
+        cancelRectangle();
+        switchTab('atlas');
+        const Event = doc.defaultView?.CustomEvent;
+        if (typeof Event === 'function') {
+          doc.dispatchEvent(new Event('atlas-plate-rectangle', { detail: { south, north, west, east } }));
+        }
         return;
       }
       for(const [key,value] of Object.entries({south,north,west,east}))doc.getElementById('atlas-region-'+key).value=value.toFixed(4);
@@ -954,7 +967,7 @@
 
     async function renderSavedAtlasVariants({
       labelOutput = 'both', missingOnly = false, refreshLabels = false,
-      quality = '', background = false, atlasOptions = null,
+      quality = '', background = false, atlasOptions = null, plates = null,
     } = {}) {
       if (!state.activeWorldId || state.isGenerating) return;
       const worldId = state.activeWorldId;
@@ -998,6 +1011,7 @@
               label_output: labelOutput, missing_only: missingOnly,
               refresh_labels: refreshLabels, quality,
               ...(atlasOptions ? { atlas_options: atlasOptions } : {}),
+              ...(plates ? { plates } : {}),
             }) });
         const result = await response.json();
         if (!response.ok) {
@@ -1045,6 +1059,14 @@
             String(error.message), 'Retry Refresh atlas labels in Atlas.');
         }
       }
+    }
+
+    /* The plates an author's plate edits changed, both letterings
+       (atlas-plate-editor.js). */
+    function redrawAtlasPlates(stems) {
+      const plates = (stems || []).filter(stem => typeof stem === 'string' && stem);
+      if (!plates.length) return undefined;
+      return renderSavedAtlasVariants({ labelOutput: 'both', plates });
     }
 
     function refreshAtlasLabels({ background = false } = {}) {
@@ -1306,7 +1328,7 @@
     function atlasPointerDown(event) {
       // A name's box (atlas-label-editor.js) is dragged by its own hand.
       if (event.button !== 0 || event.target?.closest?.(
-        '.map-view-controls, .atlas-label-hit, .atlas-label-panel, button, a, select, input')) return;
+        '.map-view-controls, .atlas-label-hit, .atlas-label-panel, .atlas-frame-box, .atlas-plate-layer.placing, button, a, select, input')) return;
       const scroll = doc.getElementById('atlas-plate-scroll');
       if (!scroll) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1511,6 +1533,8 @@
       load: loadAtlasPlates,
       openReview,
       refreshLabels: refreshAtlasLabels,
+      redrawPlates: redrawAtlasPlates,
+      armPlateRectangle: () => armRectangle('plate'),
       fit: fitAtlasPlate,
       show: showAtlasPlate,
       renderDeferredCard: renderAtlasDeferredCard,

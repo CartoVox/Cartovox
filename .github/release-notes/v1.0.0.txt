@@ -83,6 +83,21 @@ since Delta V16.
   Edits are saved with the world, follow their places through a rebuild,
   can be reset for one name, one plate or every category, and appear on the
   plate, its exports and the bound atlas once you redraw the labels.
+- Edit plate on an Atlas plate lets you change the rest of a plate after it
+  is drawn. Select any mountain, forest, settlement or landmark stamp to
+  drag it, resize it, hide it or swap it for another stamp, and add stamps
+  anywhere from the stamp catalogue, optionally tied to a town or realm so
+  they move with it. Drag or type a plate's frame (its centre, size and,
+  on continent and regional plates, a turn), give it your own title and
+  subtitle, and choose which layers it shows: realm colours, borders,
+  roads, rivers, the grid, magic areas and your own regions. The plates
+  list can be reordered, and plates copied, deleted or brought back; add a
+  new plate from a rectangle drawn on the World map or framed on a
+  continent, realm, region of your own, natural region or city. Every edit
+  is saved with the world, follows its place through a rebuild, can be
+  reset one at a time or for the whole plate, and appears on the plate,
+  its exports and the bound atlas once you redraw the plate. A turned
+  plate has no closer looks yet.
 - Atlas plates can be zoomed into properly: the wheel or a trackpad pinch
   zooms about the pointer, dragging moves the plate, and the keyboard works
   too (arrows move, + and − zoom, 0 fits, 1 shows actual pixels), with a new
