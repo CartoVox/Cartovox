@@ -256,8 +256,12 @@ class MapEditor {
     this.featureClassPending = false;
     this.featureCivilizationPending = false;
     this.relocatingFeature = null;
-    this.featureActionOverlay = null;
+    // The staged edit whose server picture is shown (its id, not the picture:
+    // the picture goes when the edit does), and the pictures by edit id.
+    this.featureActionId = null;
     this.featurePreviewOverlays = new Map();
+    // The town a marker drag selected, and the move it staged.
+    this.dragSelection = null;
     // The Landmarks overlay as the Sculptor's targets (sculpt-landmarks.js):
     // the marker under the pointer, and a settlement being dragged.
     this.landmarkHover = null;
@@ -490,7 +494,11 @@ class MapEditor {
         toolbar.classList.toggle('is-minimized', folded);
         this.updateToolControls();
       }
-      if (!toolbar.open) this.standDown();
+      if (!toolbar.open) {
+        this.markerDrag = null;
+        this.landmarkHover = null;
+        this.standDown();
+      }
       // Opening the Sculptor starts loading the saved terrain, so the first
       // brush stroke finds it ready rather than waiting on the network.
       else if (this.currentWorldId) this.ensureLive();
@@ -951,15 +959,21 @@ class MapEditor {
         };
         this.appliedEdits = structuredClone(this.appliedBaseline);
         this.selectedAppliedEditId = null;
-        this.featureActionOverlay = null;
+        this.featureActionId = null;
         this.featurePreviewOverlays.clear();
         this.relocatingFeature = null;
+        this.markerDrag = null;
+        this.landmarkHover = null;
         this.history = [];
         this.redoStack = [];
         this.clearPersisted();
         this.renderAppliedEdits();
         this.updateEditsBadge();
-        this.renderFeatureSelection();
+        // Back to the saved world's picture: the town a drag or a Move
+        // picked up is let go with its move, so no selection cross or
+        // highlight stays where it stands (a V16.1 tester).
+        this.clearFeatureSelection();
+        this.refreshLandmarks();
       });
     }
 
@@ -5115,6 +5129,8 @@ class MapEditor {
     if (this.selectedOperationIndex === index) this.selectedOperationIndex = null;
     // A river line's valley keep goes with it.
     if (this.riverLineApi()?.isLine(value)) this.removeRiverLineKeep(value.id);
+    this.releaseDragSelection();
+    this.renderFeatureSelection();
     this.updateEditsBadge();
     this.flashFeedback(editorText('Removed the edit — Undo brings it back'));
   }
@@ -5730,7 +5746,7 @@ class MapEditor {
     this.featureSelectionCell = null;
     this.featureSelectionGrid = null;
     this.selectedFeatureOverlay = null;
-    this.featureActionOverlay = null;
+    this.featureActionId = null;
     this._featureSelectionSequence += 1;
     this._featureTerrainSequence += 1;
     this._featureClassSequence += 1;
@@ -5739,10 +5755,11 @@ class MapEditor {
     this.featureClassPending = false;
     this.featureCivilizationPending = false;
     this.relocatingFeature = null;
-    this.featureActionOverlay = null;
+    this.featureActionId = null;
     this.featurePreviewOverlays.clear();
     this.landmarkHover = null;
     this.markerDrag = null;
+    this.dragSelection = null;
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -5828,10 +5845,13 @@ class MapEditor {
       return null;
     }
     this.workspace?.showSettings?.();
+    // A selection the author makes is theirs (stageLandmarkMove claims its
+    // own again once the move is staged).
+    this.dragSelection = null;
     const worldId = this.currentWorldId;
     const sequence = ++this._featureSelectionSequence;
     this.selectedFeatureOverlay = null;
-    this.featureActionOverlay = null;
+    this.featureActionId = null;
     this.syncPreviewOverlay();
     const panel = document.getElementById('feature-selection-panel');
     const name = document.getElementById('feature-selection-name');
@@ -5885,7 +5905,7 @@ class MapEditor {
       this.featureSelectionCell = null;
       this.featureSelectionGrid = null;
       this.selectedFeatureOverlay = null;
-      this.featureActionOverlay = null;
+      this.featureActionId = null;
       this._featureSelectionSequence += 1;
       this.syncPreviewOverlay();
       this.updateToolControls();
@@ -5915,10 +5935,11 @@ class MapEditor {
   }
 
   chooseFeature(featureId) {
+    this.dragSelection = null;
     this.relocatingFeature = null;
     this.selectedFeature = this.featureCandidates.find(
       feature => String(feature.id) === featureId) || null;
-    this.featureActionOverlay = null;
+    this.featureActionId = null;
     this.renderFeatureSelection();
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -5958,12 +5979,13 @@ class MapEditor {
   }
 
   clearFeatureSelection() {
+    this.dragSelection = null;
     this.featureCandidates = [];
     this.selectedFeature = null;
     this.featureSelectionCell = null;
     this.featureSelectionGrid = null;
     this.selectedFeatureOverlay = null;
-    this.featureActionOverlay = null;
+    this.featureActionId = null;
     this.relocatingFeature = null;
     this._featureSelectionSequence += 1;
     this._featureCivilizationSequence += 1;
@@ -6023,9 +6045,7 @@ class MapEditor {
         && operation.mode === 'protect');
     const stagedPreviewOperation = stagedClassOperation
       || stagedCivilizationOperation || stagedRouteOperation || stagedKeptValley;
-    this.featureActionOverlay = stagedPreviewOperation
-      ? (this.featurePreviewOverlays.get(stagedPreviewOperation.id) || null)
-      : null;
+    this.featureActionId = stagedPreviewOperation?.id ?? null;
     panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
     if (!this.selectedFeature) {
       name.textContent = editorText('Choose a feature');
@@ -6600,7 +6620,7 @@ class MapEditor {
         'feature_removals', data.operation);
       if (operation?.id && data.preview_overlay) {
         this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
-        this.featureActionOverlay = data.preview_overlay;
+        this.featureActionId = operation.id;
         this.syncPreviewOverlay();
       }
       this.flashFeedback(editorText('Staged {action} across {cells} cells', {
@@ -6663,7 +6683,7 @@ class MapEditor {
       const operation = this.recordOperation('feature_removals', data.operation);
       if (operation?.id && data.preview_overlay) {
         this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
-        this.featureActionOverlay = data.preview_overlay;
+        this.featureActionId = operation.id;
         this.syncPreviewOverlay();
       }
       this.flashFeedback(editorText('Staged {action}', { action: data.operation.feature_action_label }));
@@ -6723,7 +6743,7 @@ class MapEditor {
       }
       if (operation?.id && data.preview_overlay) {
         this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
-        this.featureActionOverlay = data.preview_overlay;
+        this.featureActionId = operation.id;
         this.syncPreviewOverlay();
       }
       this.flashFeedback(editorText('Staged {action}', { action: data.operation.feature_action_label }));
@@ -6799,7 +6819,7 @@ class MapEditor {
         'feature_removals', data.operation);
       if (operation?.id && data.preview_overlay) {
         this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
-        this.featureActionOverlay = data.preview_overlay;
+        this.featureActionId = operation.id;
         this.syncPreviewOverlay();
       }
       this.relocatingFeature = null;
@@ -6915,7 +6935,7 @@ class MapEditor {
       const operation = this.recordOperation('feature_removals', data.operation);
       if (operation?.id && data.preview_overlay) {
         this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
-        this.featureActionOverlay = data.preview_overlay;
+        this.featureActionId = operation.id;
         this.syncPreviewOverlay();
       }
       const score = Math.round(Number(data.summary?.target_suitability || 0) * 100);
@@ -7242,6 +7262,12 @@ class MapEditor {
   async stageLandmarkMove(target, to) {
     const lifecycle = this._lifecycleEpoch;
     if (this._disposed) return;
+    // Whether the author had this town selected before the drag: if not,
+    // the selection is the drag's and goes when its move does.
+    const claimed = this.dragSelection;
+    const authorSelected = !claimed && Boolean(this.selectedFeature?.id)
+      && String(this.selectedFeature.id) === String(target.featureId || '');
+    this.dragSelection = null;
     let restore = null;
     if (target.staged) {
       // Moving a staged move again replaces it.
@@ -7259,18 +7285,40 @@ class MapEditor {
       this.relocatingFeature = { ...feature };
       staged = await this.stageSettlementFeatureAction('move', to.lat, to.lon);
       if (!this.isCurrent(lifecycle)) return;
+      if (staged?.id && !authorSelected) {
+        this.dragSelection = { featureId: feature.id, operationId: staged.id };
+      }
     } else {
       this.flashProblem(editorText('Could not find {name} to move', { name: target.name }));
     }
     if (!staged) {
       this.relocatingFeature = null;
-      if (restore) this.restorePendingOperation(
-        'feature_removals', restore.index, restore.value);
+      if (restore) {
+        this.restorePendingOperation('feature_removals', restore.index, restore.value);
+        // The move kept is still the drag's.
+        if (claimed?.operationId === restore.value.id) this.dragSelection = claimed;
+      }
       this.renderFeatureSelection();
       this.updateToolControls();
     }
     this.syncPreviewOverlay();
     return staged;
+  }
+
+  /** Let go of the town a drag selected once its move is undone, removed
+      or discarded (sculpt-landmarks.js dragSelectionLapsed). */
+  releaseDragSelection() {
+    if (!window.AtlasSculptLandmarks?.dragSelectionLapsed?.(
+      this.dragSelection, this.pendingEdits, this.selectedFeature?.id)) {
+      // A selection the drag no longer holds is the author's now.
+      if (this.dragSelection
+          && String(this.selectedFeature?.id ?? '') !== String(this.dragSelection.featureId)) {
+        this.dragSelection = null;
+      }
+      return false;
+    }
+    this.clearFeatureSelection();
+    return true;
   }
 
   /** Put back a pending edit this code removed a moment ago, as though it
@@ -7866,6 +7914,7 @@ class MapEditor {
       if (index >= 0) bucket.splice(index, 1);
     }
     this.redoStack.push(operation);
+    this.releaseDragSelection();
     this.updateEditsBadge();
     this.renderFeatureSelection();
     this.syncPreviewOverlay();
@@ -7931,6 +7980,7 @@ class MapEditor {
       this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
     }
     this.history.push(operation);
+    this.releaseDragSelection();
     this.updateEditsBadge();
     this.renderFeatureSelection();
     this.syncPreviewOverlay();
@@ -8705,7 +8755,11 @@ class MapEditor {
     const prospective = proposed
       ? this.operationMarkup(proposed, -1, plate, { prospective: true })
         + this.gestureReadoutMarkup(plate) : '';
-    const selectedFeature = this.featureSelectionMarkup(plate);
+    // The selected feature's cross and pictures are the Sculptor's: they go
+    // when it closes, as the live terrain and the staged places do.
+    const open = Boolean(this.currentWorldId
+      && document.getElementById('editor-toolbar')?.open);
+    const selectedFeature = open ? this.featureSelectionMarkup(plate) : '';
     // These rasters come in degrees (equirectangular). Laid over the sheet
     // as they came they matched only the Stretched view; on any other
     // projection, or a turned sheet, the settlements' "fits here" land sat
@@ -8725,7 +8779,9 @@ class MapEditor {
         fitOverlay.classList.add('hidden');
       }
     }
-    const featureRaster = this.featureActionOverlay || this.selectedFeatureOverlay;
+    const staged = window.AtlasSculptLandmarks?.stagedPreview?.(
+      this.pendingEdits, this.featurePreviewOverlays, this.featureActionId, { open });
+    const featureRaster = staged || (open ? this.selectedFeatureOverlay : null);
     if (featureRaster) {
       showRaster(featureOverlay, featureRaster);
     } else if (overlays) {

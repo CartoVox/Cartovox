@@ -228,6 +228,40 @@
     return away;
   }
 
+  /* A staged edit's own picture from the server (the coral old place and
+     green new place of a moved town, a reshaped boundary's cells) is kept
+     by the edit's id and shown only while that edit is still waiting. It
+     used to be a copy held beside the edit: removing the edit from the
+     Edits list, switching it off or closing the Sculptor left the town's
+     old and new cells painted on the map in any map mode (a V16.1 tester). */
+  const PREVIEW_BUCKETS = ['feature_removals', 'elevation_nudges', 'custom_pois'];
+
+  function isWaiting(pendingEdits, id) {
+    if (id === null || id === undefined) return false;
+    return PREVIEW_BUCKETS.some(bucket => (pendingEdits?.[bucket] || []).some(
+      row => row && String(row.id) === String(id) && row.enabled !== false));
+  }
+
+  /** The picture to draw for the staged edit `id`, or null when the
+      Sculptor is closed or the edit is gone or switched off. `previews` is
+      a Map of edit id to picture. */
+  function stagedPreview(pendingEdits, previews, id, { open = true } = {}) {
+    if (!open || !previews?.get || !isWaiting(pendingEdits, id)) return null;
+    return previews.get(id) || null;
+  }
+
+  /* Dragging a town selects it so the move goes through the panel's own
+     check. That selection was the drag's, not the author's: once its move
+     is undone, removed or discarded, the town is let go again, so the map
+     goes back to the picture it showed before the drag (no selection cross
+     where the town stands). `drag` is {featureId, operationId}. */
+  function dragSelectionLapsed(drag, pendingEdits, selectedId) {
+    if (!drag) return false;
+    if (String(selectedId ?? '') !== String(drag.featureId ?? '')) return false;
+    return !(pendingEdits?.feature_removals || []).some(
+      row => row && String(row.id) === String(drag.operationId));
+  }
+
   /** Where settlements fit, read from the fit picture the server paints
       (world/feature_civilization.py: green passes, dark fails, clear is sea
       or an occupied cell). `pixels` is an ImageData-like {data,width,height}
@@ -419,6 +453,8 @@
     reachPx,
     pendingMarks,
     ghostedTargets,
+    stagedPreview,
+    dragSelectionLapsed,
     fitAt,
     markup,
   };

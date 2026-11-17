@@ -96,6 +96,11 @@ since Delta V16.
   it now updates on screen piece by piece as each part is finished, instead
   of keeping the old picture until the whole update is done and then
   changing all at once.
+- Taking back a town's move in Sculpt now clears the map completely. Before,
+  removing the move from the edits list, undoing it or discarding your edits
+  could leave the town's old and new places painted as coloured squares,
+  with a selection cross on the town, and closing Sculpt left them too. A
+  town you picked up by dragging it is also let go once its move is gone.
 
 ## Render Studio
 
