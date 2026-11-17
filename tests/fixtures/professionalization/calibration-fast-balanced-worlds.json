@@ -19,9 +19,9 @@
       "robust_low": 0.0
     },
     "basin_count": {
-      "material_tolerance": 134.225,
-      "median": 961.0,
-      "robust_high": 1146.5,
+      "material_tolerance": 134.575,
+      "median": 961.5,
+      "robust_high": 1147.5,
       "robust_low": 763.0
     },
     "bifurcation_ratio_basin_median": {
@@ -31,26 +31,26 @@
       "robust_low": 2.0
     },
     "bifurcation_ratio_mean": {
-      "material_tolerance": 2.576655,
+      "material_tolerance": 2.58603,
       "median": 9.60119,
-      "robust_high": 15.133929,
-      "robust_low": 7.772059
+      "robust_high": 15.196429,
+      "robust_low": 7.807773
     },
     "build_seconds": {
-      "material_tolerance": 0.608487,
-      "median": 12.986005,
-      "robust_high": 13.795636,
-      "robust_low": 12.057103
+      "material_tolerance": 0.72322,
+      "median": 9.73413,
+      "robust_high": 11.455246,
+      "robust_low": 9.388904
     },
     "canonical_bytes": {
-      "material_tolerance": 1127378.7,
-      "median": 36443908.0,
-      "robust_high": 38380097.0,
-      "robust_low": 35159015.0
+      "material_tolerance": 1336851.25,
+      "median": 35834903.0,
+      "robust_high": 38440221.0,
+      "robust_low": 34620646.0
     },
     "closed_basin_share": {
       "material_tolerance": 0.001632,
-      "median": 0.015693,
+      "median": 0.015672,
       "robust_high": 0.018167,
       "robust_low": 0.013505
     },
@@ -61,10 +61,10 @@
       "robust_low": 14.837403
     },
     "cold_share": {
-      "material_tolerance": 0.005368,
-      "median": 0.009152,
-      "robust_high": 0.018835,
-      "robust_low": 0.003497
+      "material_tolerance": 0.00537,
+      "median": 0.009146,
+      "robust_high": 0.018807,
+      "robust_low": 0.003464
     },
     "convergent_boundary_share": {
       "material_tolerance": 0.036169,
@@ -73,10 +73,10 @@
       "robust_low": 0.184637
     },
     "convergent_elevation_response_m": {
-      "material_tolerance": 246.319103,
-      "median": 463.615311,
-      "robust_high": 813.950933,
-      "robust_low": 110.182066
+      "material_tolerance": 246.292837,
+      "median": 463.758443,
+      "robust_high": 813.955562,
+      "robust_low": 110.261741
     },
     "cradle_count": {
       "material_tolerance": 0.21,
@@ -85,16 +85,16 @@
       "robust_low": 7.0
     },
     "current_neighbor_opposition_share": {
-      "material_tolerance": 0.002725,
-      "median": 0.027784,
-      "robust_high": 0.032723,
-      "robust_low": 0.024937
+      "material_tolerance": 0.002702,
+      "median": 0.030458,
+      "robust_high": 0.034916,
+      "robust_low": 0.027196
     },
     "current_speed_p98": {
-      "material_tolerance": 0.029808,
-      "median": 0.993612,
-      "robust_high": 0.994558,
-      "robust_low": 0.990815
+      "material_tolerance": 0.029824,
+      "median": 0.994147,
+      "robust_high": 0.997428,
+      "robust_low": 0.990454
     },
     "deferred_plate_count": {
       "material_tolerance": 0.0,
@@ -115,10 +115,10 @@
       "robust_low": 6.5
     },
     "desert_share": {
-      "material_tolerance": 0.006592,
-      "median": 0.053948,
-      "robust_high": 0.060937,
-      "robust_low": 0.042102
+      "material_tolerance": 0.006546,
+      "median": 0.054522,
+      "robust_high": 0.061024,
+      "robust_low": 0.04232
     },
     "divergent_boundary_share": {
       "material_tolerance": 0.013259,
@@ -127,34 +127,34 @@
       "robust_low": 0.140865
     },
     "drainage_density_km_per_km2": {
-      "material_tolerance": 4.2e-05,
-      "median": 0.00042,
+      "material_tolerance": 4.1e-05,
+      "median": 0.000421,
       "robust_high": 0.00049,
-      "robust_low": 0.000371
+      "robust_low": 0.000372
     },
     "forest_share": {
-      "material_tolerance": 0.010212,
-      "median": 0.123064,
-      "robust_high": 0.138387,
-      "robust_low": 0.10921
+      "material_tolerance": 0.010253,
+      "median": 0.122571,
+      "robust_high": 0.138604,
+      "robust_low": 0.109309
     },
     "glacial_land_share": {
-      "material_tolerance": 0.022606,
-      "median": 0.117593,
-      "robust_high": 0.147564,
-      "robust_low": 0.082974
+      "material_tolerance": 0.022774,
+      "median": 0.117296,
+      "robust_high": 0.14749,
+      "robust_low": 0.082422
     },
     "grass_share": {
-      "material_tolerance": 0.006657,
-      "median": 0.080566,
-      "robust_high": 0.090985,
-      "robust_low": 0.071966
+      "material_tolerance": 0.006555,
+      "median": 0.08003,
+      "robust_high": 0.090986,
+      "robust_low": 0.072258
     },
     "hack_exponent": {
-      "material_tolerance": 0.034712,
+      "material_tolerance": 0.035886,
       "median": 0.816373,
-      "robust_high": 0.854272,
-      "robust_low": 0.755094
+      "robust_high": 0.854147,
+      "robust_low": 0.751617
     },
     "health_error_count": {
       "material_tolerance": 0.0,
@@ -175,15 +175,15 @@
       "robust_low": 2.0
     },
     "hypsometric_integral_mean": {
-      "material_tolerance": 0.014442,
-      "median": 0.307317,
-      "robust_high": 0.336104,
+      "material_tolerance": 0.014426,
+      "median": 0.307307,
+      "robust_high": 0.336058,
       "robust_low": 0.29484
     },
     "lake_area_km2": {
-      "material_tolerance": 650618.334521,
+      "material_tolerance": 658552.704454,
       "median": 1246829.560929,
-      "robust_high": 2470989.493477,
+      "robust_high": 2493659.121858,
       "robust_low": 612079.966274
     },
     "lake_count": {
@@ -193,10 +193,10 @@
       "robust_low": 10.5
     },
     "land_aridity_mean": {
-      "material_tolerance": 0.241003,
-      "median": 2.509943,
-      "robust_high": 2.849559,
-      "robust_low": 2.160979
+      "material_tolerance": 0.240409,
+      "median": 2.506281,
+      "robust_high": 2.8489,
+      "robust_low": 2.162016
     },
     "land_component_count": {
       "material_tolerance": 14.7,
@@ -205,16 +205,16 @@
       "robust_low": 23.5
     },
     "land_elevation_p50_m": {
-      "material_tolerance": 35.919257,
-      "median": 618.634369,
+      "material_tolerance": 35.979542,
+      "median": 618.634674,
       "robust_high": 650.574219,
-      "robust_low": 547.947769
+      "robust_low": 547.775528
     },
     "land_elevation_p90_m": {
-      "material_tolerance": 324.597806,
-      "median": 2355.008667,
-      "robust_high": 2718.11731,
-      "robust_low": 1790.695007
+      "material_tolerance": 324.613571,
+      "median": 2354.784912,
+      "robust_high": 2718.160522,
+      "robust_low": 1790.693176
     },
     "land_fraction": {
       "material_tolerance": 0.009045,
@@ -223,34 +223,34 @@
       "robust_low": 0.300848
     },
     "land_precipitation_mean_mm": {
-      "material_tolerance": 45.608951,
-      "median": 961.750458,
-      "robust_high": 1024.093967,
-      "robust_low": 893.782677
+      "material_tolerance": 45.552243,
+      "median": 959.996229,
+      "robust_high": 1023.819819,
+      "robust_low": 893.670553
     },
     "land_relief_p90_p10_m": {
-      "material_tolerance": 326.990085,
-      "median": 2245.552734,
-      "robust_high": 2624.713135,
-      "robust_low": 1690.45575
+      "material_tolerance": 327.006406,
+      "median": 2245.328979,
+      "robust_high": 2624.752075,
+      "robust_low": 1690.448059
     },
     "land_runoff_mean_mm": {
-      "material_tolerance": 29.227073,
-      "median": 345.794266,
-      "robust_high": 386.131369,
-      "robust_low": 302.625446
+      "material_tolerance": 29.056107,
+      "median": 345.112332,
+      "robust_high": 385.500567,
+      "robust_low": 302.483117
     },
     "land_seasonality_mean_c": {
-      "material_tolerance": 1.512652,
-      "median": 15.3495,
-      "robust_high": 18.653815,
-      "robust_low": 14.331952
+      "material_tolerance": 1.512658,
+      "median": 15.349488,
+      "robust_high": 18.653824,
+      "robust_low": 14.331943
     },
     "land_temperature_mean_c": {
-      "material_tolerance": 0.99245,
-      "median": 14.650855,
-      "robust_high": 16.870501,
-      "robust_low": 14.03493
+      "material_tolerance": 0.992505,
+      "median": 14.648167,
+      "robust_high": 16.87056,
+      "robust_low": 14.034831
     },
     "lore_open_question_count": {
       "material_tolerance": 2.45,
@@ -265,10 +265,10 @@
       "robust_low": 2.0
     },
     "mean_basin_area_km2": {
-      "material_tolerance": 22881.849564,
-      "median": 146837.920812,
+      "material_tolerance": 22913.170338,
+      "median": 146761.033834,
       "robust_high": 189219.772074,
-      "robust_low": 123843.059033
+      "robust_low": 123753.571107
     },
     "mean_crust_age_myr": {
       "material_tolerance": 37.152687,
@@ -277,10 +277,10 @@
       "robust_low": 473.257066
     },
     "mean_land_slope_m_per_km": {
-      "material_tolerance": 0.357177,
-      "median": 3.081068,
-      "robust_high": 3.326755,
-      "robust_low": 2.306249
+      "material_tolerance": 0.357215,
+      "median": 3.081109,
+      "robust_high": 3.326854,
+      "robust_low": 2.306239
     },
     "mean_plate_speed": {
       "material_tolerance": 0.003303,
@@ -289,9 +289,9 @@
       "robust_low": 0.028248
     },
     "mean_river_length_km": {
-      "material_tolerance": 32.26456,
-      "median": 584.110128,
-      "robust_high": 629.527093,
+      "material_tolerance": 31.92106,
+      "median": 582.871828,
+      "robust_high": 628.545666,
       "robust_low": 537.342637
     },
     "moisture_closure_relative": {
@@ -301,16 +301,16 @@
       "robust_low": 0.0
     },
     "moisture_ocean_share": {
-      "material_tolerance": 0.024722,
-      "median": 0.824055,
-      "robust_high": 0.840067,
-      "robust_low": 0.815643
+      "material_tolerance": 0.024724,
+      "median": 0.824134,
+      "robust_high": 0.84028,
+      "robust_low": 0.815683
     },
     "moisture_recycled_share": {
-      "material_tolerance": 0.008548,
-      "median": 0.175945,
-      "robust_high": 0.184357,
-      "robust_low": 0.159933
+      "material_tolerance": 0.008609,
+      "median": 0.175866,
+      "robust_high": 0.184317,
+      "robust_low": 0.15972
     },
     "moisture_unresolved_share": {
       "material_tolerance": 0.0,
@@ -325,10 +325,10 @@
       "robust_low": 0.160278
     },
     "mountain_neighbour_relief_p90_m": {
-      "material_tolerance": 837.262762,
-      "median": 4810.178955,
-      "robust_high": 5853.257812,
-      "robust_low": 3461.078491
+      "material_tolerance": 837.289722,
+      "median": 4810.350342,
+      "robust_high": 5853.319336,
+      "robust_low": 3461.062988
     },
     "naming_uniqueness": {
       "material_tolerance": 0.03,
@@ -343,22 +343,22 @@
       "robust_low": 0.8905
     },
     "ocean_temperature_mean_c": {
-      "material_tolerance": 0.585522,
-      "median": 16.716072,
-      "robust_high": 17.378506,
-      "robust_low": 15.705586
+      "material_tolerance": 0.58559,
+      "median": 16.717074,
+      "robust_high": 17.378627,
+      "robust_low": 15.705513
     },
     "output_bytes": {
-      "material_tolerance": 2422536.2,
-      "median": 73483341.5,
-      "robust_high": 77942286.0,
-      "robust_low": 71020754.0
+      "material_tolerance": 3069237.675,
+      "median": 73204207.5,
+      "robust_high": 78477503.0,
+      "robust_low": 69708252.5
     },
     "peak_rss_mb": {
-      "material_tolerance": 22.122891,
-      "median": 737.429688,
-      "robust_high": 747.96875,
-      "robust_low": 717.921875
+      "material_tolerance": 20.729062,
+      "median": 690.96875,
+      "robust_high": 704.375,
+      "robust_low": 670.53125
     },
     "plate_count": {
       "material_tolerance": 0.45,
@@ -379,34 +379,34 @@
       "robust_low": 0.0
     },
     "realm_balance": {
-      "material_tolerance": 0.036765,
-      "median": 0.452004,
-      "robust_high": 0.518342,
-      "robust_low": 0.413299
+      "material_tolerance": 0.028034,
+      "median": 0.452486,
+      "robust_high": 0.504415,
+      "robust_low": 0.424318
     },
     "realm_count": {
-      "material_tolerance": 7.35,
-      "median": 38.5,
-      "robust_high": 51.5,
-      "robust_low": 30.5
+      "material_tolerance": 8.575,
+      "median": 35.5,
+      "robust_high": 52.0,
+      "robust_low": 27.5
     },
     "resource_prospectivity_mean": {
-      "material_tolerance": 0.015857,
-      "median": 0.52752,
-      "robust_high": 0.552825,
-      "robust_low": 0.50752
+      "material_tolerance": 0.015829,
+      "median": 0.527634,
+      "robust_high": 0.552726,
+      "robust_low": 0.507634
     },
     "river_cell_share": {
-      "material_tolerance": 0.008881,
-      "median": 0.089471,
-      "robust_high": 0.104435,
-      "robust_low": 0.07906
+      "material_tolerance": 0.008796,
+      "median": 0.089744,
+      "robust_high": 0.104315,
+      "robust_low": 0.079184
     },
     "route_reachability": {
-      "material_tolerance": 0.197131,
-      "median": 0.516393,
-      "robust_high": 0.960187,
-      "robust_low": 0.396956
+      "material_tolerance": 0.195902,
+      "median": 0.517564,
+      "robust_high": 0.959016,
+      "robust_low": 0.399297
     },
     "seasonal_flow_closure": {
       "material_tolerance": 0.0,
@@ -415,28 +415,28 @@
       "robust_low": 0.0
     },
     "settlement_spacing_km": {
-      "material_tolerance": 6.774368,
-      "median": 225.812254,
-      "robust_high": 229.39387,
-      "robust_low": 224.190669
+      "material_tolerance": 6.824245,
+      "median": 227.474843,
+      "robust_high": 232.698061,
+      "robust_low": 225.163095
     },
     "soil_fertility_mean": {
-      "material_tolerance": 0.022504,
-      "median": 0.337324,
-      "robust_high": 0.360726,
-      "robust_low": 0.29643
+      "material_tolerance": 0.022682,
+      "median": 0.337256,
+      "robust_high": 0.361084,
+      "robust_low": 0.296279
     },
     "sst_anomaly_abs_p97_c": {
-      "material_tolerance": 0.299637,
-      "median": 2.371702,
-      "robust_high": 2.683971,
-      "robust_low": 1.827865
+      "material_tolerance": 0.295537,
+      "median": 2.321345,
+      "robust_high": 2.744704,
+      "robust_low": 1.900313
     },
     "sst_anomaly_zonal_mean_max_c": {
-      "material_tolerance": 0.24063,
-      "median": 1.283992,
-      "robust_high": 1.656121,
-      "robust_low": 0.968606
+      "material_tolerance": 0.24052,
+      "median": 1.283919,
+      "robust_high": 1.656041,
+      "robust_low": 0.968841
     },
     "town_count": {
       "material_tolerance": 12.6,
@@ -445,16 +445,16 @@
       "robust_low": 420.0
     },
     "water_balance_ratio": {
-      "material_tolerance": 0.02945,
-      "median": 0.981664,
-      "robust_high": 0.986111,
-      "robust_low": 0.959054
+      "material_tolerance": 0.029449,
+      "median": 0.98164,
+      "robust_high": 0.986065,
+      "robust_low": 0.959039
     },
     "wild_crop_mean": {
-      "material_tolerance": 0.091164,
-      "median": 0.698328,
-      "robust_high": 0.844531,
-      "robust_low": 0.584063
+      "material_tolerance": 0.092268,
+      "median": 0.696948,
+      "robust_high": 0.844398,
+      "robust_low": 0.580775
     }
   },
   "preset": "balanced",
@@ -468,18 +468,18 @@
     999983
   ],
   "source": {
-    "branch": "climate/v1-sea-seasons",
+    "branch": "main",
     "changes": [],
     "changes_policy": "World collection authoring paths omitted; original dirty flag retained.",
-    "commit": "906927a00a7546fdce3d1fe715c769d53fb16393",
+    "commit": "a2a7612e54b37fe04d48bb2e4e508d0692fa800a",
     "dirty": false,
     "omitted_user_data_change_count": 0,
     "runtime": {
-      "numpy": "2.5.4",
-      "python": "3.14.8",
+      "numpy": "2.4.4",
+      "python": "3.14.3",
       "transport_library_sha256": "9f3770a1022289501d9ac5a3b133fd376ed8d0c1b203538c3eaee62113a084f4"
     },
-    "source_code_sha256": "2bf7109bf544ea63cf499abbb08e2fa3799ff1d12e475c1015c6ea58d2899705",
+    "source_code_sha256": "af449838f3f52f33d1a4598dcfd04307350349273f98ce277de0539b4f8f63d0",
     "source_hashes": {
       "generate.py": "0e96cd092f71c488127cb95918c59b6a21b061932c4d9367c4fb774a4c6f7e8f",
       "native/atlas_alloc/atlas_alloc.c": "7496c05f24ed2ce5e590b05303e04dc839fd24347a3942f327cf329c59bd8142",
@@ -495,44 +495,47 @@
       "world/app_memory.py": "8b93f83b96a44c928948a738e7309c4f70b1761ac0816aacf179b9238c30acbf",
       "world/aquifers.py": "9131952e06f8bddb42c01457be5f2080983b7f96ee54d4399001eb2c324a889b",
       "world/artwork_library.py": "8349c843b5c2ce31e52beb9cda93b2c3b0ddd4d2eb754801ba616a73d34cdf21",
-      "world/atlas.py": "1c595ebb72c44c7566066ba75e7ce27b8d4fc7fbf87c61d8e58728b77cb615f8",
+      "world/atlas.py": "bd6a36370beda1e97519bce0bedd35ff261f8879aaf9a1df5b1b8171e6024435",
       "world/atlas_edition.py": "f6241b5e9b86a4b17b8da248d61b4e87e0f5d51d3c2d63b27f2bf0d84ada3d04",
-      "world/atlas_freshness.py": "9eac5369bb49d77bdc588aee56711c17758259d450c5d0f066edea682e38fc37",
-      "world/atlas_job_runners.py": "0e148f985a5cd554e2a78b7781cec0509d299a734b1d3857b294836287f1cd62",
-      "world/atlas_legend.py": "8baddf7958d9058d4f779caa5838364401e70219d05948d05f1f5819aebf5c49",
+      "world/atlas_freshness.py": "9fd34161ad30154ea07cd930242c96b3abb9028656f8d283cbfd11ac428d24c8",
+      "world/atlas_job_runners.py": "a082468c48588f1adb0761bb580f93e2a2cac3705b2fc0212b50046d2acc9bfe",
+      "world/atlas_key.py": "0b95265db5dc5f1b1f42a4f17e8d5734f1adaee733affd7b760e1fe4bdb584e1",
+      "world/atlas_label_edits.py": "267ad7be8fff0d80caa3983b57f7445d9778ffb46719d96694b5a78239528f5d",
+      "world/atlas_legend.py": "bf9c5165913c75cc6ca943db37854537f3038a6853bf5af24ed7cc868b75f4bb",
+      "world/atlas_plate_edits.py": "8ce92ad7fe57d1dbc8536159659d791769bafa932b9ef96532bf0dad1584e536",
       "world/atlas_scenarios.py": "6c1a2b0e1f3b29bdffe9f99dfa99c335e4402b9e88b5deffbc34e1a209e217ba",
-      "world/atlas_stages.py": "11fa5802479747706f13b1a3dc0b041d79cc455ea4e4db64e6670a15df3e7ab8",
-      "world/atlas_subjects.py": "8a91cbcdcfb4d2a6c7cc9309e840cc1f46d606039996683e5a15970bd6521daa",
+      "world/atlas_stages.py": "3d76fceb90c9cbca11bb807f19c385618b5ec61594a319ab934fb785c2f2ef39",
+      "world/atlas_subjects.py": "3cf19a5d15ae77c07db3ab6a456566cd8f8f11fc95533fa83503c4c1fdc4af13",
       "world/atlas_vtt.py": "fdc984b9ab516a841bf848ffbb17bcb2d562113057d5efcef2629e8aedff4cf0",
       "world/atlas_vtt_import.py": "e96309cf9ba2b23eab307b853afd570ec34cf54164c2fe4d201212e26d98aaf9",
       "world/atlas_world.py": "3b1f3642d8b7df20cab3872dbf45c54f0b374adb4f446413f9f06ac9c0ade058",
       "world/audit.py": "f143c2ea67317b3f3b0a5a42212e20d2eb02e036a2b0b77a58c10cfb550980a4",
-      "world/author_plates.py": "035e94b19f657456f61bd741e5ffc78c74b323ad371d79b3b277f9c291fcbbf1",
+      "world/author_plates.py": "145b83d3a4e8d88db19b617eabfe4e441cc2eb3d2da90e91bf2a9db0326edbf3",
       "world/author_relations.py": "6667954d29bc6c4d76e38e7072118a291818380007b58e33eb0312f801fbd3d5",
       "world/azgaar_geometry.py": "6c747069c442d63fa2c8d09831e61b8e4006216bcf2b6b423ab6af16231765fa",
       "world/basin_outlets.py": "c6f2c74efddc2c4613c522b3ee3a70d613e48b1e85c46eb4ff0304c3a129f48f",
       "world/battle_ground.py": "c7db5a94d4ad504583cb5b143d95c4815671ac40f20b5b014b9bf2d28d332029",
       "world/battle_sim.py": "6481f3d618fb11fc9ed2aea5191e4a23162b33563f911e92de7bca50267ca6df",
-      "world/bestiary.py": "11444e41b511ae467249c2575749467bdd58e89a6e051b630ddf0714001ab03f",
+      "world/bestiary.py": "dbdb7f4d05096cbaa8eb2afeca31065a2db37c5bf323e3b77f42e3fa660f9b3e",
       "world/biodiversity.py": "f9e107d15a85c6828f9da439db223e298c932b6941253c09bc2941d9c44e9893",
       "world/biogeography.py": "e26f7a274d422de761527f8eef4d7b4f4c8a1d577743cd637dceb7c04a175a99",
-      "world/biome_display.py": "8b0164c95b5805bb466b6d906fc554a9d359431870b4ac2606808e1f0b6dec8a",
-      "world/biome_traits.py": "29cbcdb249e59b0f39ab5cde3401592154bca8b105eb2e32aa2acfd9805a5b4c",
-      "world/biomes.py": "3cbdb1925d6b526551edffa8c0d8036267f72fce35dc1b8292d831b37c4604d1",
+      "world/biome_display.py": "3f326875fdeba8ae5d421bb3bb485f5b088a564b6ac71b1998dc8a516323c6ed",
+      "world/biome_traits.py": "e630c1a6c32327957ae68935df2df7756d1d7cec4e697f7e674a7edaa54a4b24",
+      "world/biomes.py": "e676ce075e685c5a8b1df0fac7c0b7fc42825de10bc2b75302d9ef01cc453c05",
       "world/book_map.py": "0db45478aafe77e7c4fc4362f3c565e288798a05209130de3f586f4713fa6096",
       "world/brief.py": "9f67437320e70a01d6579c353a4642ecc2415ca5a056480e624ec8df110dcac1",
       "world/brief_limits.py": "0aa8be95eac3999736938ecaf4f363ff9413eb35e79c88ea099269b0dcf10b69",
       "world/brief_placement.py": "d46658966ba2ba79c6349606e2e13413f5e5f108e1e99bbb88ba3000d2923769",
       "world/brief_sizing.py": "75f684c2246a88503be765ea21349b1e34cbfec30b9205fcd96e0ebc749ebaf9",
       "world/brief_units.py": "8262c3687feef70d31daee71f065fee7b18b72c8adf05fd139c06735b7b032dc",
-      "world/brushes.py": "2fdb04e43c63a6262da30725718d0abcc332145d8073a9e49f9c525557b7ca6c",
+      "world/brushes.py": "2c10a4b73cb7006cf63df05d089f594fd84d21a929571fa2d2f791960cd7960a",
       "world/build_estimate.py": "d10ed6d8637b94c2f2e418a3bf4d78b0810218bb48cbb9e719c291162fe08da2",
       "world/build_history.py": "ef96ee4debb4a5ab2e9588c9edc5c2e708c31f5c4d7dc97986b491fa92e1cfcd",
-      "world/build_stamp.py": "66516d3f3501cfdf09ec8337e6c1b47ce72881c46cb91b1ed29e99bc18d098fb",
+      "world/build_stamp.py": "8435809aa5128ab5e5551771069ac65cd804184145f1d61113cf445f91165427",
       "world/built_ground.py": "82ce6a51ffe37003b230873a367e84859fab2846301eff95f754cbc553943e62",
       "world/built_islands.py": "ce6dfb30976aa4cbe469a90bc5f9edc9bd4e691552b6359834fefe46f9ffa318",
       "world/calendar.py": "9d94d29e4c166cd14ee700e429dcd18267907f501cb3b4f893cd420bb58a4e4a",
-      "world/calendar_designer.py": "d5cc31a08836cecd49d228774a3f3cbdeab04ad3c6e610d2def0255bcb11d80c",
+      "world/calendar_designer.py": "f294fc1aab6acca613c41e6cba37ffec51429a035ea0afa397cb3e1fa3e7bbe6",
       "world/calendar_export.py": "b8e3c801a96f76d5bdb7cba623f730a79d8f9b54959a7ab0e060ba158fafa610",
       "world/calibration.py": "6109f3b11e3367865d65aeaed1f5f3f6db3bfd0a47907978f359b934853b028f",
       "world/calibration_world.py": "238f3722ff196a6aa6a090267b8b536415e4786c115bb20251c1ec9fe4734752",
@@ -553,7 +556,7 @@
       "world/cave_scenes.py": "e609a8fc5baf50b027637a4525a67760b99c38692423707d7486d42b43a83af6",
       "world/celestial.py": "692c06e42faaccbff046715df6576f9d48ea0061df7d8659b9434cc30531ac5a",
       "world/cell_data.py": "f35d0b46509639e2f2bb266cd660cb0d312d18a8ffd4eac3a275f3e32d709a69",
-      "world/cell_inspector.py": "e06c0c27bb6b0072681c385bca9766aacb2356ad277bb57c3e07738c35831975",
+      "world/cell_inspector.py": "a31e3887d375e22d004637d2b37a633b4eb0f8f1bc1a9bd90ebb0b8a007b7e6c",
       "world/cell_scope.py": "a130117251e34256f87f55e83840b9d050d4ad439d13ffc2cb36bb321cc53ef3",
       "world/channel_validation.py": "18b05dc024889b3d797799f03f4083f58af0491161fbd94cafa893a130bb781e",
       "world/channel_wander.py": "0ac9d0c6778263a078ac73f2ddfaa4bd446998c8550ca1f2f53e068db9ea5f1a",
@@ -563,67 +566,68 @@
       "world/city_fabric.py": "704f8d675c3df815fda99b0a1b0515a9aa02df6f8c9053beab0272bf43b41116",
       "world/city_illustration.py": "f35644df0aa257cd28240515a87b13c6c41c03b2faacaca3149f533429bee19f",
       "world/city_names.py": "912283a1396ba0394ad95674d5628d8b283ec98f271fe36391c58b411822b67a",
-      "world/city_plans.py": "194e04bc33df07445e88489edff33238639d009470914bf4810461f30f4a0eed",
+      "world/city_plans.py": "cc9c889a012be8bfb0b6b0231f9169fe835c1f0ff039ed19611aebe404a48b65",
       "world/city_site.py": "c0330a119407de0afeeab75515bd1db176b9a4a89ed4c32035536004303eb510",
-      "world/city_world.py": "11ecb06660f2e65351daef32190088e47246b21bbeaba613bd2210e69636464e",
+      "world/city_world.py": "bd16e549c181d72fec0c9dc587b8a4db72688422799edda2326a7c170b05945a",
       "world/civilization.py": "6b6fd1ddca44b49f0d618fabef707ae03991b5fdbaa710dde324f3162352b0dd",
-      "world/climate.py": "2262e93a9ef0fd958de6395c1d6559f0862bd8bb64ff96c2e7580a07f8762776",
+      "world/climate.py": "c68fde1bdb1fb67b6b2c5e4d2da1f5ff1d9017e314d899170775fb1c7fe426a8",
       "world/climate_coupling.py": "62ae22cd4648694c87b99aee2f673788df94e627bb84399d95f3029b69226109",
-      "world/climate_explain.py": "320015a0ee7ef83f8bd7216f69e523f23dbcf6b77cb061515228a079ae9ce9dd",
-      "world/climate_lab.py": "a60fd399fbaa7bdcaaceda0455417e76d8af924fc80dd79320f6105528fd5171",
+      "world/climate_explain.py": "b655189d3edf1dd54ae93f7d610c1f8dad7e3d08ee37dfdf060087afd76a602a",
+      "world/climate_lab.py": "1f52f6c5176be488d2b40613ef7106235ca5b45cfc631643d1fbf93d14c32989",
       "world/climate_rebuild.py": "85a4a464ab6565ed633ef733ccba97a4dc24b3ecdd6503de475bed04150773e9",
       "world/climate_window.py": "9018cef47331295cf9d9f4034a9494202d00e2e175feb9562920c29fdf7db36b",
       "world/climate_zones.py": "18a11318b02364fa7fed9f474deb6e5400c83c73e26222c7272adf945c46e3f8",
-      "world/climograph.py": "a275b2abaf6a889a17e15af879a67eec810d07abc06cb099ca5a3bb771a5e6fd",
-      "world/closer_sheet.py": "8908ee4684f0bab09c3c3dd77d21c47a823e903b674bb296796c36c7be4af3e8",
-      "world/coast_lab.py": "e868a052269f8f38818dbf2dff992798c578de6c3add1a64c1a74d84bddb6e30",
+      "world/climograph.py": "9eb883891cffdab4bc12a2a25e2d17ef8bda4a4c14600f4773356368b37f2ac1",
+      "world/closer_sheet.py": "86f31b08d2d26a7e9f52c06d21fc9db06345b661cab92732d987d26a2d84a46d",
+      "world/coast_lab.py": "eedb1fae7a9d8c6eb4fa29e1eec1c800c3a7d7f1eec5a8bb3c06742b7131d0e7",
       "world/coast_metrics.py": "4401b28388094c452cbc5d6544ea3009dd6522875e643d13f0139f603f15b4df",
       "world/coast_reading.py": "684c6297e38eae3b25e61d3dd89af649cc3b3b1ccc798bec9aa369bd153bdb03",
       "world/coastal_deposits.py": "9b6a4c870b9d211e649b286516d2d6ab476ed81bbb21e91d50070daef8077cfc",
       "world/coastal_erosion.py": "fcbdf42a17967104f8069df5d8bd750f67712c4ae10bee65ca0a1724172b8527",
       "world/coastal_forms.py": "c2765cdac4545f43a6543da2f8ecf6014fd9c9e3ff2e52dae7722484d92579f5",
       "world/coastline.py": "2b09a6f891d504979a709d63dd46edba523bb891d29aa42b27d128cff46bb1d9",
-      "world/codex.py": "216272c885e782843f27eb93dbb2caead2716ee78222228ed23179c9a12d2677",
+      "world/codex.py": "f5408d696cd06fbdbd0649dd0e781e02d25559e47c7e5988bb3f379a94c8d237",
       "world/coinage.py": "a02f225d7924eafda00b9a92b9eaa544198f8eb476891849d898f23325af716d",
       "world/collection_artwork.py": "abc3cb80f80a31ee86582df9af2c39f1c0f9b0537d17dab0767ace0abba853b5",
       "world/composition.py": "01a84ebf0934d11d4a857fc8f0fab70a3f7eb47b619964bb37e7a3fe2088ad8a",
       "world/conditioning_validation.py": "8b759d9e5328cd96757167ca95db7a933d05c7247de8b4e3c6459962f2e819e2",
-      "world/config.py": "a297503a733922d0bd6437b643b75584f0c214a86666beea7ab685477b1218a2",
+      "world/config.py": "a73a8917c58a74f17017fa9073e9da4bb47fabe4debf771412aa64d00d6ed16a",
       "world/contact.py": "db40e72ffb58f56368d09104b53d5915909c26a34fb1f73814efc4da8b175619",
       "world/contextual_lettering.py": "a2d9914b2dc60447edbbb4b873b94ab90a8274d260ebc30f34d1b07ed57bec0d",
-      "world/continent_atlas.py": "3bcaa2b93bc4f2f3aa2e16aa05b273e3011a0428fac9f59a4b83c1a263befaa5",
+      "world/continent_atlas.py": "760f65e459b9a091a34309d3d9c0f9550c21501bc4984d2c90e334090096ac26",
       "world/continent_catalog.py": "619eeac30ff0b2d17a53744b101e17c9f7ce6e55a87ba832050b684535a7f38f",
       "world/continent_climate.py": "c49bc5c8de53f7aea5b31a90165a8c949b4871f451748bb3c0041d9e235cc918",
       "world/continent_detail.py": "58053d8c6d151bb6d7d190b2e922eaabbdf459c13a821c7c81a7103f98b9717c",
-      "world/continent_features.py": "19ed0ed7603014db62dcc54de36ecb2d5abf86c6f2b26c14275a861974e0354a",
-      "world/continent_gazetteer.py": "b7194658cac0e332a4958d001b1103f5bf8c11ba7d4f061eab0b07dd3c89f793",
+      "world/continent_features.py": "1bd725ad282c3dae3ae324be246d4fc0f212809666bb48c34aa524ad0dce4552",
+      "world/continent_gazetteer.py": "f281d918aa0ed564826ad762c14994d01f0c5c635c07ea904666605bd4f52615",
       "world/continent_generation.py": "b7ff01aa99889fa698546cce1fd16100984500b05a9dcb4eacdfd58b80a14a55",
       "world/continent_geology.py": "70794d4b68982ae162d03e1d82a66a3cc883706be10e851760706205fba828db",
       "world/continent_hydrology.py": "b838bca6c35f91edc6f98013a30e9e306c1572e25c476536355018d7eb420332",
       "world/continent_island_moves.py": "cc6ae0affcc621794c8ee40eb49ab38386e1a12d7166c9d3af368772ea5baec8",
-      "world/continent_labels.py": "99618ae912d82ecbf978bb8253c4296b0facc240aed0ecd2af55136d250eb66c",
+      "world/continent_labels.py": "cff955187c0d132600d2d0ebfc1b2f8d86f65c4e14fd3b616ca825df38d7e50d",
       "world/continent_names.py": "27663e57bd9165bdc2234b6001e1b3ef59fc20cb71d29de3da2106c8b1a77761",
       "world/continent_peoples.py": "8cc7899e1c192ce5dcfeb72eeb84a985ac7368836c7daab1cd843fe4f55ddca1",
       "world/continent_places.py": "de058052f6485e9c96fb59aee0ddc20e9af8939b981947b1789bb13495d3922f",
-      "world/continent_projections.py": "6cf94d8d517b1b255b1cd39d984cf90314fa81f65113bbef00a8e6275c6622f6",
+      "world/continent_projections.py": "b5b632431feaf5d61661dba54a9dba1c2181747c51237be676c23bb4cf9fd0c7",
       "world/continent_sculpt.py": "6b6e3dc916ad93a9711c0336bfeea6717a4d81a9740b5f3f1dfc59b8acd5da17",
       "world/continent_surface.py": "e316a91c92c81d45a33f9f4870e0f928a764a3a41d2ebed207a10ab288a19cd7",
-      "world/continent_terrain.py": "bcd0dd282b21512d0ecba09acc2a5d29242f838a1974f60c2ce82d4315d3295f",
+      "world/continent_terrain.py": "742f5c4a4a3edbc81992f882c18d5895b40fd030f5f8706a285a07b3c6011f22",
       "world/continent_tiles.py": "2062a284537bb5ec520956d3315b264bafbfcff0081028f756b2d4a36fb783b0",
-      "world/continent_views.py": "2edccf2bd95f4568bfb994430cf93beab8485a76976c3256760c29905f6a23bc",
+      "world/continent_views.py": "7d7b741c91d5e4f53b1df410fb35dbe5ba3b9b72f711dc645319bf258a82462e",
       "world/continents.py": "2a925e6b0e25547a804662792a18987f69bed0ac9648ce067579b012dcff8afd",
       "world/coupled_lake_storage.py": "f6c9ff32dc7ae9cc3279c560aa0a5f722ace6634b34e95eb73b48caf41984d02",
       "world/craters.py": "8f26677d03eba9a8bb00f1e7f7cad30a4643f349a384be248566afd9d9b71f1f",
       "world/create_setup_checks.py": "a45522b35b94e39a83fd0969252b196fb4c5ea524217d4deb0871225b8323073",
       "world/creation_checklist.py": "a1d566a563d18c3ee29e0343a0163e3306f2536ab574cc9c19488676adc4eaa4",
-      "world/creation_names.py": "ae5ad19430835824fa66268e4fcf68fb93c7368bdf92e11a4081a014e962963c",
+      "world/creation_names.py": "0e10dd44cbd12ba3e8d470e4cdede60138753b431a7d176d95473dd26267017f",
       "world/crisp_coasts.py": "8415e2637340e57f9ba680f7cbcb42bf2f2fe38fce40cf275f74f6a96ec4a258",
       "world/crs.py": "799f2aa0df539e20c45228dc0a669254b70590d7f85a403e7c5a3c77556353c3",
       "world/culture_maps.py": "e3cc87e09dc736f9da28e5f7517f3cb0420201ecae7adad9c979f8556a640a86",
+      "world/custom_biomes.py": "e744da6b25f12bea485977ffe860ee4c8f4e0b5b014ec0f22e13e96f1f4db2bb",
       "world/datum_migration_validation.py": "4fdb79909a2228cc77927ec55b1f0e3bd468aa6d1c65bc8ab79bff6e01bd4c5d",
       "world/decision_maps.py": "dacf1178f870b402893b9826b61aac96186940013e186562dbbf137a2e88130b",
       "world/decision_routing.py": "c9571f3910fdf5589f087f99b41169c9835cd4cad07d23511f286c7ebfa52497",
-      "world/deferred_atlas.py": "c97f005ab46df1fc97e83cfec834c8b2161d06e1280e289833f0bf15c5699411",
+      "world/deferred_atlas.py": "d6679045b1af2f151cdad36ce500aa379dcf2753e46851bc0caf9cb9c267f8f4",
       "world/delta_building.py": "433a90919121582b2f283ab2949a5529ade5f68587ffb62805e1e5d1f662277e",
       "world/deltas.py": "679c5eebadb5e770b71685bea77a3750f44b9997b12e2123f706a7fa1a59c4a5",
       "world/deposit_edits.py": "0c612a4127f9e9f2824774cc0619ba208be90f3de543013c77b2b4df1fee5c16",
@@ -634,8 +638,8 @@
       "world/desert_ground.py": "f80f225c83a381d679e2e310a533109751c752628792dd597e6009fe41cabef3",
       "world/diff.py": "9e2fa53ce230a48a40572ca949e3a5b21c4d1ffbb3bca36eaa5dac359b5f847e",
       "world/diplomacy.py": "e5007519d723de0c814d1af086df43a05b16f35d1e9dce70e45749b60dd2eb3f",
-      "world/disc_shape.py": "2c794f3b2654f527512aad1832fc5607e6fa0fdb90804abd3d378bd6f631e71c",
-      "world/disc_worlds.py": "160f8e05e35e65df35527589079aec6e316253cae720a1ec005188d3f4a7e04e",
+      "world/disc_shape.py": "e9b0bae30c43102d25e92d4ec9938f922b3c10cd9993fece2f318515d50db0cb",
+      "world/disc_worlds.py": "b9e4092a2d731a15b79f455cc073abda1b5334138bde732c8a8bb6c0071260f1",
       "world/discovery.py": "339018dfe84e1191f12c8f8f1a79e6f80ca916cb6578fcc0c2ccd2678c8450c7",
       "world/distance_chart.py": "1f70bc92fe5d8c0bde646855f4d50edda77153ead7a3fc5428a141440c2dd49c",
       "world/division_pages.py": "c5e4963e1c6c5b7ba7e2a6e3d025248c40b3dce1d1e93502c29e8666e3ec5e94",
@@ -643,14 +647,14 @@
       "world/document_lock.py": "d7b1d84bea479a72f35cc694a347c8c8e7ee1a08495477a89160d5a8a04ee69e",
       "world/domestication.py": "e5c916cf904cf8240ba2b20d01d89f72c12ffb865d7c59573c32263379e8d9be",
       "world/download_names.py": "517d987144018f84d3fcf0a68411a857e123bd84546f19ad4d661012824466af",
-      "world/downscale.py": "dc1eb88a5f25efc11124a29a3dceee14a2dddda54d5a9d42ac12dd6c89000dfb",
+      "world/downscale.py": "826ad71eda1bf84b9dd451ef5e211580c30e8008f7a898b2e97167b81781e182",
       "world/drainage_escape.py": "54ebb7ae28940cf9730e28b927804aa70992adbc414b3d1979d03160001bcf4f",
       "world/drainage_terrain.py": "61b2965bad4968aac4658739273743dd0c494a33defd8996d5de38f777ca8bde",
       "world/drainage_validation.py": "bb8f9ed0a1b89d5f29b9b45d7bda59791b3ae22352d50737360dd0af1d6c9a5c",
       "world/drawing_drafts.py": "38b5442d66ddb8d7c40ce5b6319c0819ac068074a79b67e1c24efe9460a7147d",
       "world/drawn_outline.py": "0d9e3655c1a9aae4b8f3ba7183b7dc28b25d288bff6653e38e0558a5b573c91a",
       "world/drawn_rivers.py": "276652040101e42a6844dcbe3a143ae611c1146310b6880c38441ad03807138c",
-      "world/dune_fields.py": "b0432a37b6a05fe1dcf5cedf9f221ff3f5fe7f51e4c9b251604065f13bda4fe7",
+      "world/dune_fields.py": "152ffb2a2b8a3178dcfbaf643fdadf25da74bd4bfddcd4f79d49ab037f5b223a",
       "world/dynamic_map_controls.py": "3cc9a28468916efd3f64a519070581aac3a7ddc7056585f0b2d473caa0b20f4c",
       "world/dynamic_map_fields.py": "4ad35e004443ca9c5ce31a070273025a56a0ce9fe27147881a8d46d38e150f50",
       "world/dynamic_map_paint.py": "0765faebc18361601d8515f31216e65af8e43fd5272627b4fc47de70c686d66f",
@@ -664,7 +668,7 @@
       "world/edit_schema.py": "ea9f3cab5e6f69d2f04008249107a7ff0068b10bd92c932ae522afbdea0708cd",
       "world/edit_session.py": "ee1cd5d39254f508df5e8b2c4a3847286d178777503d513b362a8c6204b4b210",
       "world/editable_terrain.py": "829b3539c146dd308180f1c71712fbc48010fe40139613c2f4fc269ead61c7af",
-      "world/endpoint_contract.py": "95440a6397c7c6f3deee112b52bf4fe61203c67c6da3f35397e9b6ca319c7040",
+      "world/endpoint_contract.py": "b4ac64ff394d88b2fa670defbc8a4dd94e6224fd85452590c46df946077ccc36",
       "world/engine_pack.py": "5a9aadc157664b4494727b97edf06f5652fe15c762cc1a0b8fd1396c0af9a228",
       "world/environment_maps.py": "d36c6adc39dc3958a45bcb7695f96fac57830892a2cda3629e0b760f5e494985",
       "world/erosion_flow.py": "be9ce01ad3515cbaaf5f37a6ff24c79bee8e6a355a262f2fb2368f8201db25ab",
@@ -678,10 +682,10 @@
       "world/fantasy.py": "6b21b74e391a7525398a0ffe0fcd87839b025e81d891f3008cddcf079ba9bd0b",
       "world/feature_civilization.py": "caeb68cb738f62903293669431193ac5ed6973a4b20b94ae5fefe29120996eba",
       "world/feature_classification.py": "0909d25fb6f1ee1b32e7f3864bc8f772548fb4c50c1cda443f21e1f1b1781305",
-      "world/feature_edits.py": "8a21b38249950fe93a28ecb0f5a013ba322e0ace2f9ce8109ae6e239788274f6",
+      "world/feature_edits.py": "5d603847fb326f39106eee680e9769a52cbb21c99433aada6596a219ce88bb32",
       "world/feature_fantasy.py": "191ecf78095d68bb83ff34b1276d44f237dc9386522c84de53e442989d889477",
       "world/feature_keeps.py": "a56de6b8af1a478aebec5564eff2398258a92eba23fdfdecf6d15709569f74c9",
-      "world/feature_lettering.py": "abdf0179432c5acc1e6a9880e9c19e6b0f51e1f3946736d14745e32f95eec381",
+      "world/feature_lettering.py": "17b854ae32ec9fd873aae2886ec60cba105a214c921271e1568fa3531b896de5",
       "world/feature_realm.py": "be078ea94070c658f59fba34b4eadaa51e82f6e89ef8c5aacdc82901ea32b39d",
       "world/feature_routes.py": "633d567dc7f642eb3e68a82a760c1df29712b1804cd5cbfdf5b246d51add24b6",
       "world/feature_selection.py": "0f9e2a4e305f2081169bd21a908efd769f3d3085e61c786d023e1c0d4837f2c8",
@@ -703,12 +707,12 @@
       "world/force_quality.py": "6e73f02d1330fd7e73a035abbbd15610ba7c07ae284b769265f36987511820e9",
       "world/foundry_module.py": "7364933264937ebdbbb36043c35d9564b5ba2c79ca3eb1ddf8402bf7dec4292c",
       "world/frame.py": "d860e62fc7294cb1181f0ccc8f1a2606fac5f275a6d7e79cb4f5ba0ff0646bc2",
-      "world/frame_weather.py": "7cb970d1f8cf6c9c9766861020300a9cffbae90ed5aed30302b7fb08e2ea658e",
+      "world/frame_weather.py": "6b4e9a806d615a83bac36841e86232bef814eb2934f2bc3cd93ba9103bf01987",
       "world/frames.py": "fbe66c083a1d90aade2b61212f2db200e55dc5d047285e5a5f2372e58811a1cb",
       "world/free_reader.py": "764e7803c22fd65e7e366c8b188be9af6ea7e702518e32d40a35a5d161b16657",
       "world/freshness.py": "c6dbad7391b63f56fcf17efe2eaec111776e4cbbac907d0cec82b43ef7431187",
       "world/gallery.py": "9b21654acd74b66e3e08c4b27a872113a4facc4cc00b925b90815cf709c5a725",
-      "world/gazetteer.py": "d737fdd272bfde830e49777d04c951dbbced2ddbc583fb3d8cf834c63ca41e32",
+      "world/gazetteer.py": "fe4bf98d248fcaf3b7f705c139dec757349f27206083b62184ac359dc297a8c3",
       "world/gedcom.py": "e3b9554c74688daa6b65065b72c1c0ec44f14f8394ecde472ae0bc23c1ee21ca",
       "world/generation_inputs.py": "7edc535b0c2a1361c4dfb1160d759f3256264ad79bac57e1785fc168742b05c4",
       "world/generation_performance.py": "e669a2d6284ce7a0d9c182746ce338e0967535251c6ec574d8f5ccd6cf14ccbe",
@@ -762,7 +766,7 @@
       "world/hexcrawl.py": "840578956c654b71d666c46afed29e49b46f8189154ac69823ad5179fc749f1c",
       "world/historical_cache.py": "83c66f4eca38daebad434983fc44aefe42d92062634c740c72cc8130d96b9277",
       "world/historical_maps.py": "1a79fdf1b07390b84c4a9090a3b7d07d7fcba495a09754e554f18d3fb4c3bc77",
-      "world/historical_state.py": "44f9fe4a080f70efbee88a3548e06a21dbfc24393f7490dd14e700d456b4962f",
+      "world/historical_state.py": "c4e9bb566dc412712cb6810d96213b125db8f06ee6dc0c778b9cc37614a4fd07",
       "world/history_booklet.py": "b312c1474e698b554f95e492c972365493a1f01efbe1b3cdb6c807d50c2b18e4",
       "world/history_capacity.py": "6067038db3defb2c2c5ec3c255b699809a9363451295a819f1bc00ee2a7433d7",
       "world/history_engine.py": "904847971e5dc045087e73fa2ff87249b102a927becde1bc473d162843de68f9",
@@ -778,7 +782,7 @@
       "world/history_wild.py": "0b105e5d6ae6eb2212cf9434bab5c018a13e51e5a73c439cb0f1af5906e0f8e5",
       "world/hover_reading.py": "e64adcea96f0903aecfc23328613840b58fbc0f98f17165821180cb7177db981",
       "world/hydrography.py": "288844f1adf56ac5b54bf936b1ce42ea3e0f5fb0f9fa48708472951b1c381048",
-      "world/hydrology.py": "586ef2c0658c66ed5613a5cffaea8254e21562412d33f3d4bf42a1ffbe6b2b61",
+      "world/hydrology.py": "91ca4380b7ec656855cb427bd5f832b9e0e5ee61d12462acc9419d1c9647c180",
       "world/hydrology_export.py": "324aa0ab049a9456d086a8256cf976222ac9fcc37c7eafebad1b0a314dc5513a",
       "world/hydrology_metrics.py": "c1c4d596c6423ee18f7a71fa69c7cb46af88e152925c24aecd874d206063ff9a",
       "world/hypsometry.py": "6c41635cfe84f9d3ffddd16c3f080b29939fa9e3973665d83460ea03ef7c753f",
@@ -806,10 +810,10 @@
       "world/kml_export.py": "0d283d2ca93cff8ad070259a3dcdb70c06d1809e4f745929ecccb271b1419835",
       "world/koppen.py": "83722ca022eb612fa34923a8a974a822a9d888a95079ed2e56b1643e7fa1bfda",
       "world/koppen_guide.py": "d1695380e9c32fd14a068a2a12a3b7e924ac3244e070b0b3ae070d8760bbd96c",
-      "world/labels.py": "e2003253c6010480c35ca262fc7d22c04b77fdca6d0adfd6dadd8663d9ca5d68",
+      "world/labels.py": "65089ed0a614c7b39c369893d752b8035dc218a6292197bfee7b4da5ba085f15",
       "world/lake_channel_flow.py": "e8b9699019155de15656a7da4c056f01cfeb01f6ef0ede07fef3117be2480127",
       "world/lake_display.py": "aab5e8bc94ef360d9edae1cebaedce4149f21bedc8f4369e553f3b46ce55369f",
-      "world/lake_equilibrium.py": "b1e5d73afcc967dfdaf65bcc30c8293e4aa062fb6d58855666e3184f7f409d55",
+      "world/lake_equilibrium.py": "6f38e97c1d8f79f48cc75369cf56280a47a06a29ad28b6b14e2ea10a77f9a338",
       "world/lake_facts.py": "433d2d7ff1f24e3e139e5c030c56f99cec8321c5c81cda30eba3acd3878cbc4d",
       "world/lake_forcing.py": "caf15427d3274475dd9ca7d21c31ac5678c1499819f3e2d8a3c5baf6184296bf",
       "world/lake_losses.py": "37f9602d3182876eb7701c463c4f897edbb7581a67cca074e80e35b21b9775dd",
@@ -830,10 +834,11 @@
       "world/live_preview.py": "68abaec8dadd0220d17df0fae1e0348c96a39441b726ebafcb1559119fa705e6",
       "world/living_history.py": "67c56929e81ed70531e414ffa9f08fa9963ef8b55d46dfdfbb449b48d23ec235",
       "world/living_world.py": "4844056111e9bd00bfe7e94bc33d4a12bb91c472d3fef750bbdc2167eae59d7b",
-      "world/local_climate.py": "711551cea6019a214e37b98592bb57d3e0d925ea49bd8320052620670e20c4e1",
+      "world/local_climate.py": "0a6824dd07247694842fd6c5f54352ba12e0256a3addd833102cd1a437ffc6c5",
       "world/local_peoples.py": "8484d33f0e222c22c1ea7702fe5c114b2193fd1094c12219febc544f0f115870",
-      "world/local_rebuild.py": "ed78731b3d2c8ac3f353ca12e7422bfe4b325f698356946345432acb8269cc05",
+      "world/local_rebuild.py": "a3a61658f00c4d8dc0ac14d16275f5d74f846a2c28b1e252735a68c41c0f73aa",
       "world/local_regeneration.py": "a4baac307ea97f7e96a93bf85d450e065a1d2ec530540975a988a89348a073f2",
+      "world/local_routing.py": "197e1c92a1f218936a6217dec1caf935abd8bd06f39f5c2c0c47da828245559d",
       "world/lore.py": "0c70b2783dd7ed1508bd58489fd975203e787f1c0819eccbe8088834047838c9",
       "world/lore_adapters.py": "c2d0753e0ccbdf074e3a366e2b8dcfaeb48ea9c8d532aac4f0bbc1f582088eb0",
       "world/lore_attachments.py": "cb2f219cdec629c154c8cac07731be578fc69421af43bd58161c33d1984184ea",
@@ -841,9 +846,9 @@
       "world/lore_entry_history.py": "4ce87b5451c9b599f70627f6542cfdb740fb373cdcbf1b1541cb73e0a47d6219",
       "world/lore_evidence.py": "07a1523b47440cc63a3d305adcac95ebec6d0e76e91712222a6f1cc5d7ba3ae0",
       "world/lore_import.py": "32c29c519058d5beab765bd91607353ceb2c2b01121ee695785c8c6ab62954b3",
-      "world/lore_map.py": "7f5b3637161eae24b579ea439eb99b6b64dd0973949023e1c5bf033d1a82d915",
+      "world/lore_map.py": "c763b8f1466fc14053636c85b2f7630e1fc802d296dc93d7cae778d306c88f54",
       "world/lore_merges.py": "0305e8fd3423087d21480c69550a01fe4ea9efc0d21933c3e9c478bc41d10136",
-      "world/lore_override.py": "4e113623e3306300976510db1490e00314b58619fb96745f161be5f37e6ab14c",
+      "world/lore_override.py": "b283a4bdfedd5a6e70634cc4b64e939ee091da38b4043cf74b1bba4122ac5a0d",
       "world/lore_records.py": "cd032e0ac6f28966ab2cf4e486c367b3364c94bc398656aae33d5984710f40f9",
       "world/lore_relationships.py": "2aa7ae5b64b1784aef238b1d57525af75714162c4d0469ca7118ba9ab795d5cb",
       "world/lore_scope.py": "61dffc6d46c9f9f171be2e3730db033db3592ea6a0934226b355abf73df7a40a",
@@ -853,7 +858,7 @@
       "world/lore_templates.py": "56c9064557102abb71f0d669e0ffba1462463c8f4f466b6d37bb8019271b5e18",
       "world/low_memory.py": "e10d509f992a23d2fc2e708cdbdddfefec44317077a93420a24876b4736ab792",
       "world/manager.py": "6edb43f66e3855e07c0577b43ec0d05b5bc3073dad7451e83d96b722f2064424",
-      "world/manifest.py": "963a0137ba0e8be78b185da79cd8d8e53c36e5b4a74f89a9afd6e862e1326f92",
+      "world/manifest.py": "1cd2bbac1c4b42c846c8892db3cbdbead6da4356057b696e1ae7764020faeda5",
       "world/map_appearance.py": "5f6e1d8081a80e31b3f57f7942915f945a442a3f71b09ea745a75f944c8c0639",
       "world/map_art.py": "e914095f3c862440fc47a0ac0e7ba172b42cc0970debe5cf3819586ea732c1f4",
       "world/map_catalog.py": "683eac2479cb99ce1a89676f9204e46d9ccf727513eadc4c7a4086eeddd10ee5",
@@ -863,7 +868,7 @@
       "world/map_documents.py": "39b8933a0bd52c1d25d1f3836237af37f49600e907119a18553109de55fb42fe",
       "world/map_frame.py": "06334f63eb92a1f476546a6fb3b1cebd4256774129521669bb9836a38bb037b3",
       "world/map_furniture.py": "0b2ce45c64382dcd5a7cb04bf23624cf92381bf19237b3446a817cec9abaa454",
-      "world/map_illustration.py": "f0e7aa1285a30def6b3bf5ef1446cc1c8a1bd456770bae20418870fd2da9c224",
+      "world/map_illustration.py": "a4c0a1f155cea70ce04513bf77d4fcbfff1294df44b8ca14c5829b29f437b821",
       "world/map_ink.py": "fee30e2a0727d9ce58f62358fee97811f13bf6bc9770c819596ede99f6afddd1",
       "world/map_intent.py": "fc2781eee38f2e303af1a6adea61869837bf5ad2fb8d4a37c362e26b886ea9e4",
       "world/map_key.py": "35a9dbdbb08cb95032a08bf1381042201c9894c65282d49534328213d620744f",
@@ -901,7 +906,7 @@
       "world/mountain_guide.py": "528ecb692113be08466e8a24133544710ec7226e31275d0b2de36d62ed937d34",
       "world/name_baseline.py": "bca08e18f3ea46442100aefacb67a135324030c5519b8057b47ea1ca93325b47",
       "world/name_by_meaning.py": "561373b9ffeef14d15db91cf1916355fc67d36f8c87a20575cdb0550755673b3",
-      "world/name_continuity.py": "2bf03800c8a29117d78b3f167157ed457b0ea7030b21dffd486866e7ee23723e",
+      "world/name_continuity.py": "682aa6dc3317e328cd44c5e94aafbfe51abd7954c6f80920ca52f211ac593f08",
       "world/name_explainer.py": "2d2e232f1828385fa95ce60db85766d82e89cd0f8992af9ed19e87993275f8c6",
       "world/name_forge.py": "211122e24a2e4d04356e8bb0d4d3e9f26c75db678854bfd84a7690918641f42b",
       "world/name_kernel.py": "45e6b7a55811e7af1b67c0755127cbad785ecc6cf74b9712bf486a99324b613f",
@@ -919,23 +924,27 @@
       "world/ocean_blooms.py": "b8824c5837aeb9595e180abf4b564e896813ae633f1cf68b18fd83a3b4b6fb94",
       "world/orbit.py": "5a1f53c8e6302c81e2722b68ff0eeab7c820b1159277689872b1d051f003c7ff",
       "world/outline_detection.py": "1061cba796db23f040fa0a0ac4b8874831f336a8666cdc41d1ea6be43e753635",
-      "world/override.py": "c53a902aac20511087964f4fa28e241bc4b6d12ec03d97dba1aa1e6f2f16cf5b",
+      "world/override.py": "fb484a834a97370425204d8e8f91fb1dff0d77c147536d1b35fc3630fb2496fd",
+      "world/own_region_maps.py": "4000ed1c59ddc3a446419b470516899e2c421761ff6ad3d26d6f05cced15a4db",
+      "world/own_regions.py": "0ae7b0933acb8812a039f3e8669f21dbf0c021fddec61a888f6b6bf4a8f621af",
       "world/paper_texture.py": "cdbbd25c3fdedb42e6bc56e9977640819d34c5a0dedfa0813e96e9773968f871",
       "world/paths.py": "7425095fb79bafec74e055c73d152d8ea75d6497cb7919333c1b9c42c667ba25",
-      "world/pdf_atlas.py": "5c315220fe6c0cdbfead66060c2eb3c4a6c158f4dc8b3a00399e7d07bc173697",
+      "world/pdf_atlas.py": "fe06c18daf867c0845b53492a0ae42e01425f497173d85c8f1249fa17ea55be1",
       "world/pdf_cmyk.py": "395c11878b161291b998b42e8b2a9f266f80f06d396dcaca1535b8920e14c3e2",
       "world/performance.py": "580443fddf4b0a559cf7d93c8f57ccea39b5e9a3d82aa486bccba110c65f2664",
       "world/phrasebook.py": "3a492989e1721dd3310317c5cb6495ac8039202d00fc42bf4a64a3726031739b",
       "world/physiography.py": "22ddaf978cbaea9af780ab6cbbdbf65c1e3e0b21e8cfb74410f8ac7b4822ef42",
       "world/pin_icons.py": "5d64e7a9f9362a4a4173acc7ae5bdfd164886a17d9c68651b0fdd729c4630ac8",
-      "world/place_almanac.py": "7adc401b932e6689d27800e000f29dc1f0ba27460fc3789ca447a036bcd0af1c",
+      "world/place_almanac.py": "d2719270919c70662e6de0f0f568a93768b379701bd7b5804da7504a614219ba",
       "world/place_finder.py": "c219694a725c898f62e6831a8ffeebc10ae6ca1b97b8aaf1b314127b48b715b6",
       "world/place_shortlists.py": "270e142e998212f9233490843ea1112edfea719f3eea277b344d43a1e1d63b28",
       "world/planet_classes.py": "5f18cdcbc5216671d94cc79bc65690f61aadba4321e5ab318ebeda8cbeb37048",
       "world/planet_comparison.py": "2dfc159671869db3a169f354f7afb8536176d779689d945619bc65d516a1d4be",
-      "world/plate_memory.py": "47893c1f6b66dcffa6f025f977ff0d6996951c2336a279d12982fa96432b90e4",
+      "world/plate_memory.py": "6f91a09e6a06fe45204d4e469c948d8c83bac8289160ef1ef466155227e83d33",
       "world/plate_motion.py": "ae2e92d28517141d58328174b61d0f6d8cbb694b1a5cf07953a3c573acc5704a",
-      "world/plates.py": "70d8ad8cf5c04eed6723c67dcf3e8029a7ccabe72299fd3843edede6f608bd94",
+      "world/plate_zoom.py": "e5144a929b6769ee55f20f0a802c27d2dd4d0a9137961e91585d1b487b21c147",
+      "world/plate_zoom_finer.py": "5755889e5b0b4d074f06d7abe16e42c7f3376c509d83f584ff5118e36d09d6ad",
+      "world/plates.py": "8076a96e463611b88e73837d54387b9d5fe180e8fefeeb52b7efe3cafc351be3",
       "world/play_chronicle.py": "a32a140e8b945d0009cf01d9dddb12ceca496965a924a624c8dfa96b7e82f856",
       "world/player_atlas.py": "ed510534f78cefe68111901d3eab2cf478ece1ed1d76bf93c291972f2e9d89e3",
       "world/player_handout.py": "7b9fd727075d7347ee65245cac4250c3adba85f1951b851014a48c5c3616cb32",
@@ -947,7 +956,7 @@
       "world/polyhedral_map.py": "82eb48f994cb3297da8b1ddfb8ec4875dbe79ec50cff8e39f4aafc945286b40a",
       "world/population.py": "977f78cc86cbf4d3839ab5d816b0c768ca4c1fb5174df3dcfa7b4bf95efb2715",
       "world/poster_print.py": "441ff24d57ba15c73a57907b274b0c4afd42a5411e9f0745af3ea9c222e25e3b",
-      "world/precommit_hold.py": "01506cf7a06532b4d8da1eacdadef5bec6718be3baa96f2ccd70ed4cc82997b4",
+      "world/precommit_hold.py": "f8a5227e9df746daf1d77e5e4d0db6ecef6c5acef7d9c1387acf2bf72b0de86e",
       "world/presentation.py": "4e9b4003cecd6c1c97c53c5e62bc402248304f368cccab84d3cae0b72d7b2e3d",
       "world/presets.py": "78c1cc9f2dd343429870a8b4df64df3c84d4e11d1bdac6c20708e3cce033fc34",
       "world/preview.py": "85b8821d850da1e4090a78624373934c98b54cec6f6471289594a6d715d9db04",
@@ -961,10 +970,10 @@
       "world/prominence.py": "da0e2ba3307c4c2096cd4e6c6abed71211a6af9c5fe492fa435538090be80dfa",
       "world/provinces.py": "d1e6698be57ecdbbcd062cb134340a3beffd5b27a22fcadaad713d1e76cd3c35",
       "world/publication.py": "4e483d70a3a0aa032def6fb0c5bfc661baa9446047798d1e7415fff68b9c7b8a",
-      "world/publication_reuse.py": "49ab65eef786dfcfa1b8fed0f5e8abd7c83cfa70597162b00009497f4a66d2bf",
+      "world/publication_reuse.py": "3e371e09974ff1c503dd9f9366de892a4cffe26a02af039284cccd12ec256146",
       "world/publication_rollback.py": "6f526991434b86191a46e03d6fa6e52e24aa0caf27f1378beaf8b53c8762dd5d",
       "world/quick_look.py": "a1888933671ac711dfaf9caf67f7bd23507a19bd06178674256bfa4fb5776fd2",
-      "world/quick_npc.py": "f6f05f3024477aef578dc3764f4a4e941711cab6a817e24428f38c6ff2a0f338",
+      "world/quick_npc.py": "547b98a099b10e0fa9032f18fd95a386e32d9755f9c2f42c03ca46dc5eb404c3",
       "world/quiet_base_map.py": "9731f5bd463ecd2a9c4e98577b3da24185b082b7cdb100ac0dec8a317c66fd1a",
       "world/rain_kernel.py": "749286a2ecf3a1e1bd8c3e64571c3c9b9e904a88274ecf23cdf60960affd1a7c",
       "world/range_brush.py": "627e6abd4a933a92fcb7fcfd1fd7dd5c05e0a25d2350b5caa7a45188cd43ae1b",
@@ -998,23 +1007,23 @@
       "world/reference_warp.py": "5701aa2358b9d9945568379a4d70160ff4c1862676ccbcc132c3bb0be10220d8",
       "world/reference_worlds.py": "3d5b818789255cb29ea47804f413ee953c8d8c141059fc1a2488ad24ed5fbf0e",
       "world/regiments.py": "87ee43c5489ab3649a0dca1ac6b969dc63441f93be7f419f33a8cfeabd257425",
-      "world/region_atlas.py": "829909bae93d6f60cb89407677bfa87913a6673954668bdf64a28509346896bf",
+      "world/region_atlas.py": "566a0ebdc58c9162e95b5d37e3c3683511d6e88b68c366e14a3adaf2c31f8749",
       "world/region_briefs.py": "1873f9fdd07dd025d444395eb3f3fe4084550b0c30d887cfef86296938657525",
       "world/region_confine.py": "261238288bf6abc1f1f04c59f17a655b9500571e288604baeba25f273000adfe",
       "world/region_drawing.py": "084283b572d20053424848a59975ba6093b1af11f9703b7b8afa30d5bda4f4ae",
       "world/region_effects.py": "8bbc22266004f789532088b569f581fabf4a9e36aab74d3c0225071b95059e5c",
-      "world/region_gazetteer.py": "86e4ad5157cd9c262a315b71af2485effb9c6c68deea493fa5f58d9826f6e348",
-      "world/region_generation.py": "2a0579624cfd506b93961169b6d4a75bd5b2be3bc9a7d05a793b375364a8e0de",
+      "world/region_gazetteer.py": "c714f8fad54855292e07980cd51c1d76b12af6d2922d097c2dc04c536311d32e",
+      "world/region_generation.py": "7d8b598a76ec655c3eb571db8eb26dee591918f2ab6ef2ddfd78e9c7f5d36f0d",
       "world/region_island_moves.py": "c5303e476b78958c3775a3526a7a6b69e4fc847235f09895d9c4d92a57a29068",
       "world/region_maps.py": "db0e8bf7d422c9f735aeec3af162bb53c24172d8c4d561a23617e3053572be21",
-      "world/region_peoples.py": "83553e75931d4c333897ad5b6a8658197ca4d72e0d0a7e10af234ddfe0da81d3",
+      "world/region_peoples.py": "9bb1f6fcdb60aff73d1f69d3339a6a2f7acc9fc6cc4dcfe687281464ebbd1698",
       "world/region_sculpt.py": "905a0797130d257abc893ed8c92b619ec535eee999e46cd35cd4548d337edfc3",
       "world/region_sheet.py": "33a614bf078ac89ec04ec9e965276893a45435d7d80f26905ed1b417417f19e2",
-      "world/region_steps.py": "39c9f1f279b150d681382661fe734a2cc47f0a8a4b6958e9dc166085752a81a0",
-      "world/region_surface.py": "2f0d2e69d2ff010a2c1852dfee3753cd481871bd0cf940a875656b48ddc5ac32",
+      "world/region_steps.py": "19fa7c161ff52644e753bdc7ff762b040d6883d0d2fad9dc51a2e77c230185a4",
+      "world/region_surface.py": "e5122c5387d0dcb270974e6873f896e7e3a8b497195fa11c902ecf3ed5669dcd",
       "world/region_table.py": "75aa0dc6a8368551bb7335f51794034f3a0d919afb31f4a3fc4472b91266fd4c",
       "world/region_travel.py": "35ae42044cd70daadf7a582e5c1bfd27df81f1c061596c3edb1c255fffafa524",
-      "world/region_views.py": "d02383d5a272a37669c9df22ef1992bc27280eb86662fb5b2d8f283614ea6b17",
+      "world/region_views.py": "df3e5680fb7e04719963c1432ae6b1097ae5077b7214c83fa27370c01cff89b7",
       "world/region_worlds.py": "d00a17bb6e48d0249815351b9adfdfb5565e87d35a1800581872a9f514a695a6",
       "world/regional_art.py": "8bc7394b6ee6d6ce7f2ed773dc99c35c609ed4552c7d3c716c8f1cb0c4ce06d1",
       "world/regional_coasts.py": "e50fda18fc04479cce80a9fc0c8c955ca3ef94a0e1d85310f6403fba24bd606a",
@@ -1028,7 +1037,7 @@
       "world/regional_refinement_places.py": "b747ea83b8c47dce304797570f9c7186afaa4e820d6c6e047b1e6fa0ecfb7e11",
       "world/regional_refinement_render.py": "20403f0a87db54a4afd90ecc45e7f8b51ce95dc51663f2ca5f84c52dbc1650ea",
       "world/regional_refinement_settings.py": "8a403a9be20f3c8894666496b00ab1bb33c811ed4fa454324312209829d575b5",
-      "world/regional_refinement_simulation.py": "1764532c9f509c687ac5a3a27a5c1ca994640f86111b3ca90200bcd3c96d8628",
+      "world/regional_refinement_simulation.py": "6fb91511daebd774f9a1175828a4ae3306bbab9ea61fb2dc3395bae41c60ee14",
       "world/regional_sculpt.py": "cf324e4c16d995ebd535fe3199cbd66886678a85983d10b32b21df93a949122c",
       "world/regions.py": "6168656e170215bc8466204e0a6dc6105ea61b558daee5d832dfbc6f67098463",
       "world/relations_graph.py": "3b19a048514375520ec5b9735cd8650cb544271b8208787642a9aae1d3efc49e",
@@ -1046,7 +1055,7 @@
       "world/resources.py": "cc7ec7b9bae9eefd5e18c1f529f9f1f0a249eea4c117cc6d8c14d8157eff9a79",
       "world/ridge_skeleton.py": "a28118325f2c73c1a17d161b0d61781487f12fcad79412edc27d66bc308d87cf",
       "world/river_branches.py": "87ce1e245e157f7585e3a9506d04c8fec601b430c8b37f4608ad07e443558bf3",
-      "world/river_course.py": "188fcba7c2c936447d990a1ec3fd4e9effb979529a58e450fedfb95ed457e068",
+      "world/river_course.py": "b5bd8e2891ac217b8b6aeb6eeb24f174424c6fd4033dded95cf362e12e0f2316",
       "world/river_courses.py": "7dfc780de8a568b46557826f5100503b7ea6ffa081d3c4f56dcb9544e0e3eecd",
       "world/river_display.py": "4968dd053b53491837557d33745812e6dfdd438875db0aa1ebccc9828e12e628",
       "world/river_guide.py": "9096be44601c44d03a6ace017c8bcbcf629b76250f491b1e0444074ab2752788",
@@ -1054,7 +1063,7 @@
       "world/river_kernel.py": "c560e3a38248b72acb2b1d1f16a6ef2065f1860dd1c85ebf49e86f4df265e29c",
       "world/river_lines.py": "473420a0f1936f10c68c3f3eee59c4d200263028ce0a5d875c7d47164a628d0b",
       "world/road_network.py": "a1bd663d8d2b96a8c97bdde5a23aea39780b254cd3d4e6bbb79c801e4d933143",
-      "world/roll_table_templates.py": "c2e25cd499372720a4118be6e57218502348991b2c65c53b23038d81907d2663",
+      "world/roll_table_templates.py": "b304ac19852aef4852649c7690b9130bb50629013255de341d2dbb98675b37c8",
       "world/roll_tables.py": "b0ee51f203e4d3f371b352a335f1c21431c5a2f5da7e2812bb4864b4736aa698",
       "world/room_key.py": "84cd7d5a533a8f4705d569279e06abf1b59b7f28b2ded63488a78e4f33eea785",
       "world/route_kernel.py": "0f0f77118ec859f2f6c04fe48b8924e8872e74c7c4ad9bc8dac785bce0dd90ad",
@@ -1063,7 +1072,7 @@
       "world/sailing_chart.py": "6eef7b468fc5a15c43b7b6345808cf4471a540f296ade47bd86d1b157d69ba99",
       "world/satellite.py": "ce4cb62afb3813f17fea133b34b36d83fd182d05f847f2fe5260a7187574a29b",
       "world/satellite_clouds.py": "8f98a8e8658e66a8755df56c14badfbe78235677fc6e8a9fe2ebc758a7ac6210",
-      "world/satellite_overlays.py": "af6dc2da748c225a52e742f6e67bfcfcd4c8a2fcb797e4b1a5fb64ee05a1cf10",
+      "world/satellite_overlays.py": "6a3926077db4be4144fc7a745307ad606f5f789631093c5e95214d0d3057cc22",
       "world/scene_fog.py": "d872f919fcdfe1f984f0c54f5c04434759bfee9008e097f7815b5087e81ac6a9",
       "world/scene_height.py": "70c2b458be499064c998a85e084cf5ba3fbcbd1dbcf84803ddef84d0181dda10",
       "world/scene_hierarchy.py": "5492a9f96d7a162fffef64e10a83d1ca255e47ce66b845cd0aa14a6551a39a55",
@@ -1089,18 +1098,19 @@
       "world/sea_level_scenario.py": "99f729a4bcd26ea5554fefa748b5fa94d0e8b4405be83f2e2f5550578c741e4e",
       "world/sea_ornaments.py": "fc302fafed67c4654b7f4ad3198c25a9850e28f3d54b06a8d7cc64f291eef4ab",
       "world/search.py": "964e1651e7dbd9055b857d30e66b93817883902024e71cbd96be5411ee1e28db",
-      "world/search_index.py": "e699b8f2686e09a69e2a7f3ad1edbe98e11c1d1150b7ca5ec778c4d8535366ed",
+      "world/search_index.py": "47d496506d3f234ed68c6d68889cbd96ba63c60d594988ec9dd2be6f02db20b5",
       "world/search_jobs.py": "e3d34d61a043c3bf7dc877135908efe53728982c0e4f4ddc49766a4b3606fe8a",
       "world/search_seed_plan.py": "64c0f91fd05685bc05e95c8a8201b61bc4331454d248e0b41d8f6d7d87af8961",
       "world/seasonal_inputs.py": "6d46032a6f115ba9c41b2a416f4ff291d674edd0d23d86f4e6f3fb4550bc1774",
       "world/seasonal_rainfall.py": "b95f52ec402f5363799cae467bcf5296341761c26a8c73a39df768411dd8d76b",
       "world/seasonal_temperature.py": "6647dc469d742cf98d8af3be2145d61b20846a5619eed1d37831a2aa103fb6f3",
       "world/session_sheet.py": "10afc8f308981546519f6ac87b825e62d91aa1b82d2575497d3cd82065c73203",
-      "world/setting_help.py": "7f882a4b4a04c6704fd65b547d015ecaad4ca148de56c11182359a3594bd8178",
+      "world/setting_help.py": "cf115d3a29dd6328221abad4833de70469b51c17f1bea407003aa0f65822dd58",
       "world/setting_preview.py": "f99e10fe3e7ad289342d0153771948465c23061c6eb76ee5be9cef8cf0aad1d2",
-      "world/settled_water.py": "72070f8704817bcec0be78f7779e87d9dfc678800092807c79733f1eb7b73840",
+      "world/settled_water.py": "ef46c22191cb53c5253e47329bb6136cde4b7846a0aebf1fc259502e37c70e0a",
       "world/settlement.py": "00e7a52745c92835e225bcd7e88ecf3f02ebc311f144c6bd1c1c8724c30a685d",
       "world/settlement_context.py": "4bab5d4f4223b1a9b39001e63276ffee21ed05eaf34f557f477645976222d3d7",
+      "world/settlement_faith.py": "213864766fa0e11dc3f51a6e0618b6b145eea2b1aeb3b2a28533947d65f8bae8",
       "world/settlement_population.py": "cbbd9824a8a1ad3693b555ee1b92ad5db439efe9de371e553628e05a12bf56a9",
       "world/settlement_site.py": "52993487a7da5faf2f26f1575467cf401eaed9724619ebe46ff0cf319016f782",
       "world/settlement_source.py": "3888b8188235a7115679b6bfabfa4c1181c35744d570a5f4f6a6ea8c25dd366f",
@@ -1111,34 +1121,36 @@
       "world/sheet_density.py": "d46b5f189f13f45430be903720d55edf965f9958e4dc2f1f8287969d0e4e4fde",
       "world/sheet_files.py": "d78d71bfb759d84be12b401928699ed7fea817d264a3d02a4e63d300def56077",
       "world/showcase_cohort.py": "7f5dbe162a2a005bfdf5dc01983813a657df9c0cab65f47dc753d27d4aa24749",
-      "world/sky_observatory.py": "54b0bb93241663baa6bc2ddbe4b5e61f384a1f1e754d80465e41f663c5b6c9e8",
+      "world/sky_constellations.py": "306dac316f4e1a42a9f65da8c77e284ec2bc11f4e34950ec083e613c18bc508d",
+      "world/sky_lore.py": "666eef2cb5a8228d30132f3316c41a807dbd795333f2c5187cfa1e15714142fb",
+      "world/sky_observatory.py": "6fb316be4e0d49f7e472f7eff8c7fdd5cd781ab38171ce0da06667de94bbb32b",
       "world/snow_cycle.py": "bf1935d6f523a751b71a23037632b6568e714ceb86fb61d90df316eee810d61e",
       "world/snow_reflection.py": "976ed1be54eed17ca5c49c49836ba5f0cae13b5aa38cbdeaed2860553de375ee",
-      "world/soil_water.py": "8e3a0655f0f43b31d12d78a1282cf1cbbd622f2bab7fb58cfff5ae34aeed32a0",
+      "world/soil_water.py": "8da7835219eb486254b2d7ceddbd100356acbd835763f7124de68ce5ec30074c",
       "world/sound_changes.py": "34df7dd5f5062d7071e784b7d11c753a162d5f4ea4346a9a1ffb39c62e9d457e",
       "world/source_facts.py": "b40c755c20dc624ea470879a33984b87c2151ba151c97e88704be01b38382935",
       "world/species_catalog.py": "1506c2bf6e78b76f0c913ebdec904cdc8a737c1a289c51b96a0ac36a4883bd9e",
       "world/species_ranges.py": "62dbe67f4aece614063303453b0beccece4218d922c9da495da880677fd3ea85",
       "world/sphere.py": "bec1cf900bbd9895f9688c33e20574c59ffabb8d16d6911ce98a672f36523fad",
-      "world/stage_checkpoint.py": "43796a75fb93c1bafa75fef5a274661c6efaabaa8953e56bda0b6e04db62e16c",
-      "world/star_chart.py": "355ab3a46e6bcf51a56839d36bbf655a3b06ba011dfd5c118820d9eeafd2ed4e",
-      "world/storage.py": "ed6cddcd0496a800dcba76ff1878cc8322b4e05c18c78a5366e2580c9aa05c4f",
+      "world/stage_checkpoint.py": "7f3e39e7f5faa45be0aab9b97b40784277523e3a6a1e244070f40bbd11ca14ed",
+      "world/star_chart.py": "92a9c48bfedd04d8c27497b29b2d5e5b48f1360e89b636b6649f3cac8caff52a",
+      "world/storage.py": "f6eb702422d4506eb78f90a2a59eba7b794e37257fb05e2df96bce0b96ce7ab0",
       "world/story_contract.py": "70008cc8eee878c9fd313096b98dcc0b1cb709f7ded35096c76974b9a2541379",
       "world/structure_library.py": "9c1bb9f195cfda133ad024c3a5d8553b2cae70f074844590b9d259ae5528133e",
       "world/structure_links.py": "0ac872b3ae3cc5b847b93555cfed4cd1d49c181643b52b8429e751e6c0517691",
       "world/style_library.py": "2c7a95c9ef3ce9ed15dbabb9d7c1a669fe8888d3c6ca07d18e9a71169d8139a0",
       "world/styles.py": "2e01bbad5085c889b1f604dcad1603a4d1a05d007db002d259e0890c6d8338fd",
       "world/subcell.py": "0cf7c63de6c9a9be3a36d1976a161b6a30c5fa218308453787fab50c907763f7",
-      "world/surface.py": "26fa361c71f51d66d036ae250d852e00bd8cea66d2551df46149d2c69dd6818c",
+      "world/surface.py": "d3f9e4a9d3324b601db46041651cff53d9bcdaa5fa50361f01ce9f3793ecd322",
       "world/surface_energy.py": "0811050902238bce30962fee47d0151400d2747b68fa969c20338592bf591bcc",
-      "world/surface_flow.py": "98c01289b1185727b09d4fd578b1549b98a70835a84beb69ef5e1ff5fa2ec153",
+      "world/surface_flow.py": "6894ca6ddf58c3a59073a3508ffe89e306a0f43152fa6096065d3761d0091ca2",
       "world/surface_liquid_validation.py": "86f1acd6ddae5196a1298c3ba3df035f9ee0805dd26c58e303f2ed9e498b893a",
       "world/surface_topology.py": "551940f2e483b10b4a86a1839cc64332ca9fa26dbb136cbe090996f51c2804ed",
       "world/surface_water_boundary.py": "99a08cea757df7af2c6a18e5cfe11b646f0170edd08f68bb61fa0a3349354776",
       "world/svg_path.py": "6cde86c7bc9b2e8a889c21a489fb43af68c7fcce093e2a9097f6ebf4686d2386",
       "world/symbol_packs.py": "9aee936c39de55d52df2ad5e6c32510e06860f446bd4fad3f733f6d6bda25763",
       "world/symbol_paths.py": "bbf6659158ce93bf69482d78731af29424713b938d643f2c326a50474f8977d3",
-      "world/symbol_placement.py": "8abd423d58b471ebacb3868b8cc737b88035d97c4ea3f711c542d00c210100a2",
+      "world/symbol_placement.py": "07e80dcb682fa85454f2e5d8163b11222523ff4e6c6d6e0e0d60e870f419ea8b",
       "world/sync_conflicts.py": "d86be73e1c1119439a7318caa45fccf780e7faf6082e3f1853e2837ab38aaccb",
       "world/tabletop.py": "20e75299efabbeb35a5b4e6a94a41fac70c744318323cebec55dbdce93e98e6c",
       "world/tabletop_invite.py": "5150515e29f66d08c0cdf39927c85bcf551c97fb89d1161200652494690d888c",
@@ -1157,7 +1169,7 @@
       "world/terrain_interchange.py": "6809adae4cf1d3df5225d7e6276ed52b674c349ae58e27dceb30a3238f549a21",
       "world/terrain_kit.py": "8900bb65ca3dac561ea4409052bb24ed660883a45755ef81a58a86745bf93b32",
       "world/terrain_metrics.py": "8c1f1656e6e4b08c01fe7ff20733222637cc519cd631904b8db1c66005a681da",
-      "world/terrain_profile.py": "7c5ef9c11c56c5892565076908a781f877d1e32a27e000002b4895762ed22220",
+      "world/terrain_profile.py": "6e9c5dfec6df92d0954baf55c208db4331371970fb197ffe69755e07a9527ecf",
       "world/terrain_protection.py": "0442cde6ed680f049a91093fb386e8d0899bfa532a99eccf5147fa937482ebe1",
       "world/terrain_snapshot.py": "5496c304b4dc0197b302bdcf747e2962d2a2cc7aa6fe1899d9da37e1035540c2",
       "world/tester_report.py": "06c4654255b28da3da8eeab397181b5afd52c58b0439c79ddf125172279fbad0",
@@ -1186,26 +1198,26 @@
       "world/transport_kernel.py": "dc704644b688f7d134de27c612b15474cb8f8c9201cb2dbe621ebb876d78c72d",
       "world/transport_routing.py": "5e42a0b8298ba59f59b5da858ba3841f3da875c3f6ffefdb2247279d7c3657d4",
       "world/trash.py": "da508aa2d4da50389f7f3538afa65c01bdc13d0f04a1ac8149ef4e57d90a42ff",
-      "world/travel.py": "13aeb0bd2319b28611fc60fa730598e7e4ef0dfb725ef4964e0684eb012f38eb",
+      "world/travel.py": "59891c013249fe4cc9edc66fffe558c03603c1ea5538ab357dc8ff433ce82e06",
       "world/travel_geometry.py": "13e6fd99ddd4d84b02e07ced3af377a99591ac44dd8292e3ed706d3d188347dd",
       "world/travel_ground.py": "0975fc0a984c2ffac24bd222729483c76d43c34b17104a4ddc0fd9ec25ec9025",
-      "world/travel_inputs.py": "01c1e260a0b282490fe52ad12e090a52425a56b023ded70dacd6f4f1e544b1fc",
+      "world/travel_inputs.py": "268065abccfb5d78a75801e6b60b7d5585c46212bc0874227132e9f9688782b3",
       "world/travel_reach.py": "2077294abd1209ee4b05a818251b3e411c56554cdc5b9a16eab47f970ede8a8a",
       "world/travel_reading.py": "653bb62406c102e844fb6a684d0a27d972b522c6e423d8e960caaa77d0ac57e5",
       "world/travel_settings.py": "6c9f994c2c5c8258c4647a86031f9560daa0519f52df3e3dc889d2b877db4cd6",
       "world/treasure_map.py": "c517d7ffb417a6f5f260cf75a3a27e30b02ed28a8371b8591b359c271247e52d",
       "world/ui_text.py": "dd22d5b02ec0aa32cc36e49f6399dcca5f17515b20fb5e34012019248c534e0d",
-      "world/upsample.py": "5482a55e303866daf2552cf25a0e0a8ebacbd1d8fedc3a2ccd4bf176e7a57866",
+      "world/upsample.py": "f653d6160b92fcd303f4a9e58b86b872c1d8189ecc4c02f7acb222be9ff49767",
       "world/usage.py": "e1dbaffe3d642f4105247161257ea16e0fcda24d68477b12d304d6b19f2062b4",
       "world/uv_exposure.py": "07ae993fa9d10e8cf135622ffb465bb3379ed223fd3157f554e7332c1ee3a0a7",
       "world/variation_controls.py": "f16b20e9e8aca696cc19098f998268fe5445d9fcd5f3b9c8c2849d9cd3146f24",
-      "world/vault_sync.py": "f45c7c1da73006195ea351bc36230d314aa42e2620027cfe5b594145ab63c754",
+      "world/vault_sync.py": "54a602f60912df856a9eb1bfd3ebc09cab409ba9bc01f84d4ff9998dfd370505",
       "world/vector_map.py": "98d4ddc9efd37941cb8fb380e11d00de4d296369af10f335edd6e9ad4d90eac2",
       "world/vector_merge.py": "ba1810738ecf815db71a103025a21977a1ef6f1f23e7c5da1e7ba65a6cf87aa1",
-      "world/vegetation_types.py": "de67599647cd7eb0a92f873b9049db660da87859592973593987d37c4a7885f3",
+      "world/vegetation_types.py": "ef3efec0d98a5b9b01cb9025acdfc9eb3def3c9cc94311ff43728e4d82ee49ba",
       "world/version_update.py": "e8dfdd3eeab141dc752dd5e1cd365aee0533492b8ace587eab44da1b9ab01abe",
-      "world/viewshed.py": "ea44c4a0d1d3791813767725a05851da40419f5813f0ba7ac9b61aeb9cc0e071",
-      "world/voxels.py": "2d99ac5f5eda8742245f9b1a25cb7b496286c8d9c6146c965fa6e3bd5e730596",
+      "world/viewshed.py": "3cd2c326c91e196e76502eb3e14d8829327a061a517221dac946b272cf9fec63",
+      "world/voxels.py": "970326ca366a46e65baf8c20047c3e71ea110b5d882a0d3623325d6f1931fd15",
       "world/vtt_export.py": "699f9017941dd2f91cff7aa717877102eafca939c9192c18ebf205dba6e30cb6",
       "world/vtt_maps.py": "d8aeaceb7b4435506760220c643af5716aeacb9b44256974659f14b9824fc330",
       "world/walls.py": "ad642031496fcf10388d08090315c1bd137587cdf4c6681d076f1bda82c83e20",
@@ -1223,12 +1235,12 @@
       "world/world_facts.py": "ef71f92b4cddd9f0b49c79e00c2cf5dd451e20aa6ea26c90db6fce06b28aa3ed",
       "world/world_hotspots.py": "24e24715046712a67f3ae40bf5f98da775095b0512641a81e0b69d172eed92a3",
       "world/world_ids.py": "084636f02452a513b85cd99a12cffadde13cc39cddc0c461d1a389939c40648a",
-      "world/world_labels.py": "b73a75888cd26275f9fda992bddb5f64f051eb5a8df38a35a50f16fbfe916f2b",
+      "world/world_labels.py": "23bb1bc96b0b5f7d7db571ef3c6902c3d2dc1355ac03b2299bbcff3ebc1572c6",
       "world/world_large_map.py": "2971427b3af99b7f73c6fb150d501cc99e6c957b50b49e66ed9433114c777378",
       "world/world_meaning.py": "3870804b8c38d4f63c6c086d1138762d65274367fc3680925439f6acc6b1e9c6",
       "world/world_move.py": "c8813b04a13e4705b31c8e03bef8f5355827a9be8e7f2294d284e9b4e26b2cea",
       "world/world_move_references.py": "7b7c968aff62e470e356b10cb09fe5a5cde7b125648031246a284cee565542e6",
-      "world/world_recipe.py": "d4dfa4a7ddcf5d53b04ed1c2f537c4814a2faea58da8366327d99f3dfcf19b29",
+      "world/world_recipe.py": "420d6a8ce905554e813a80349d4a1e41bf9b13bd19537d54f20fbb7e638bea92",
       "world/world_reproduction.py": "93ab064d45437f8bbac1a485ad5e57e15d2f64def4d2467f4e9330f2130d8f84",
       "world/world_scene_import.py": "6e4e13987d3583ecfb642c6ab976a7324e8d54f862fd15ce9ff86266df1bbf41",
       "world/world_tour.py": "f6fef6f54307a4ac19a0a3f61359b6ee93ff8e8aab1731b97acf93ac4a78b4b0",
@@ -1239,7 +1251,7 @@
     "tag": null,
     "tag_commit": null,
     "tag_object_type": null,
-    "tree": "e5c3a8827322766bd528b5ee5a0de2cbbff5997a",
+    "tree": "c7e374afa6c58c1ea2621c8931f1881f68f00973",
     "upstream": null,
     "upstream_commit": null
   }
