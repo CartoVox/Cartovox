@@ -828,12 +828,20 @@ def own_masks(world_dir: str) -> Dict[str, np.ndarray]:
 
 
 def own_regions(world_dir: str) -> List[Dict[str, Any]]:
-    """The author's regions, without their rings, with their extent."""
+    """The author's regions, without their rings, with their extent.
+
+    A region world's are measured on its home map, whose cells are far
+    finer than its host planet's World map (world/own_region_maps.py
+    home_measured): a region drawn there may cover no whole cell of the
+    planet. Their anchors' rows and columns stay the World map grid's."""
     try:
         held = state(world_dir)
     except (OSError, ValueError, KeyError):
         return []
-    return measured_regions(held)
+    rows = measured_regions(held)
+    from .own_region_maps import home_measured
+    home = home_measured(world_dir, (held["ground"].height, held["ground"].width))
+    return [home.get(row["id"]) or row for row in rows] if home else rows
 
 
 def measured_regions(held: Mapping[str, Any]) -> List[Dict[str, Any]]:

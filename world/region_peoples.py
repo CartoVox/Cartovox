@@ -2585,8 +2585,10 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
                  "mark": False}
         out.append(_candidate({"id": d["id"], "rank": 1}, d["name"].upper(), style, shape=shape,
                               count=1))
-    # The author's own regions over the region (world/own_region_maps.py).
+    # The world's natural regions on the region, as the author edited them,
+    # and the author's own regions over it (world/own_region_maps.py).
     from .own_region_maps import label_candidates
+    out.extend(label_candidates(record.get("natural_regions") or [], shape, kind="region"))
     out.extend(label_candidates(record.get("own_regions") or [], shape))
     ruler = record.get("ruler")
     # The ruling realm's name across the region; a region no realm rules
@@ -2648,7 +2650,8 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
 
 
 def _with_own_regions(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
-    """The record with the author's own regions drawn over the region laid
+    """The record with the world's natural regions on the region, as the
+    author edited them, and the author's own regions drawn over it, laid
     out among its names (world/own_region_maps.region_view)."""
     from .own_region_maps import region_view
     return region_view(world_dir, record)

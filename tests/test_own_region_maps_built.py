@@ -89,3 +89,25 @@ def test_a_region_drawn_on_a_region_map_is_lettered_found_carded_and_plated(sett
     own_plate = next(plate for plate in plates if plate["kind"] == "own_region")
     r0, r1, c0, c1 = own_plate["window"]
     assert 0 <= r0 < r1 <= record["frame"]["height"] and 0 <= c0 < c1 <= record["frame"]["width"]
+
+
+def test_a_built_region_map_names_the_worlds_natural_region(settled):  # noqa: F811
+    """The world's natural region under a built region map is lettered
+    there, found and carded; hidden, it leaves the map's names."""
+    from world import region_gazetteer as rgz
+    from world import region_peoples as rp
+    world, rid, _record, _before = settled
+    path = str(world)
+    (world / "physiography.json").write_text(json.dumps({"schema_version": 1, "regions": [
+        {"id": "phys_0001", "name": "The Kerrow Uplands", "label": "cool hills", "landform": "hills",
+         "character": "cool"}]}))
+    record = rp.read(path, rid, "standard")
+    assert [row["id"] for row in record["natural_regions"]] == ["phys_0001"]
+    assert any(label.get("feature") == "phys_0001" for label in record["labels"]["labels"])
+    assert [row["id"] for row in rgz.feature_list(path, rid, kind="region")["features"]] == ["phys_0001"]
+    card = rgz.dossier(path, rid, "phys_0001")
+    assert card["name"] == "The Kerrow Uplands" and card["kind"] == "region" and card["data"]["area_km2"] > 0
+    own.change(path, {"action": "hide", "revision": 0, "id": "phys_0001"})
+    record = rp.read(path, rid, "standard")
+    assert not record.get("natural_regions")
+    assert not any(label.get("feature") == "phys_0001" for label in record["labels"]["labels"])

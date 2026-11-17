@@ -24,8 +24,16 @@
    it in the world's degrees (a polygon's edges followed point by point, so
    they are the plane's straight lines), saved with `map` so the server
    reads them on the map's own cells, and the tint is that map's field
-   (?map=), laid on its frame as a tool layer. One set of regions serves
-   the whole world, whichever map drew them.
+   (?map=), laid on its frame as a tool layer. Shown in another projection
+   (Albers, a globe) the map carries the pointer and the tint through that
+   projection. One set of regions serves the whole world, whichever map
+   drew them.
+
+   Drawing needs no mouse: with a drawing tool chosen the arrow keys move a
+   cursor over the map (Shift for longer steps), Space sets a polygon's
+   corner or puts the lasso or the brush down and lifts it, Enter closes
+   the shape and Escape stops; each step is said in the panel's status
+   line, which screen readers announce.
 
    Loads with the World workspace, not at Library start. */
 (function attachAtlasRegionsPanel(root, factory) {
@@ -57,6 +65,13 @@
   // and at most a quarter of the map across.
   const FINEST_BRUSH_KM = 0.5;
   const MAX_POINTS = 2000;
+  // The keyboard cursor's step across the map, screen pixels: an arrow
+  // key, and with Shift held.
+  const KEY_STEP_PX = 8;
+  const KEY_LONG_STEP_PX = 48;
+  const KEY_ARROWS = Object.freeze({
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+  });
   const NATURAL_RGB = Object.freeze([226, 196, 120]);
   const DEFAULT_RGB = Object.freeze([217, 164, 65]);
 
@@ -147,10 +162,11 @@
     const projection = () => win.AtlasOverlayProjection || null;
     const node = id => doc.getElementById?.(id) || null;
     // A continent's, region's or disc's own map open over the World map,
-    // on its own plane (not a projection sheet): the panel draws there.
+    // on its own plane or shown in another projection (Albers, a globe):
+    // the panel draws there, the map reading the pointer back to degrees.
     const closer = () => {
       const maps = win.AtlasContinentMaps?.instance;
-      return maps?.isOpen?.() && maps.current?.()?.projection === 'laea' ? maps : null;
+      return maps?.isOpen?.() && maps.current?.() ? maps : null;
     };
     const mapRef = () => closer()?.subjectKey?.() || null;
 
@@ -161,6 +177,9 @@
       mode: null, tool: 'lasso', paint: 'add', radiusKm: DEFAULT_BRUSH_KM,
       stroke: null, pending: null, draft: { name: '', kind: 'cultural', colour: '' },
       swallowClickUntil: 0, cursorAt: null,
+      // The keyboard's cursor over the map (client pixels, the place under
+      // it) and whether its pen is down; null until an arrow key moves it.
+      keys: null,
     };
     let initialized = false;
     let version = 0;
@@ -324,6 +343,7 @@
       ui.stroke = null;
       ui.mode = null;
       ui.pending = null;
+      ui.keys = null;
       hideCursor();
       scheduleOverlay();
     }
@@ -333,11 +353,15 @@
     }
 
     function mapPoint(event) {
+      return worldPointAt(event.clientX, event.clientY);
+    }
+
+    function worldPointAt(clientX, clientY) {
       const img = node('active-map-img');
       const geo = geometry();
       if (!img || !geo) return null;
       const rect = geo.geoRectForImage(img, context.currentGeoFrame?.() || null);
-      return geo.pointToLatLon(rect, event.clientX, event.clientY, { slack: 1 });
+      return geo.pointToLatLon(rect, clientX, clientY, { slack: 1 });
     }
 
     function corner(point) {
@@ -418,6 +442,7 @@
     function onKey(event) {
       if (!isOpen() || !ui.mode) return;
       if (event.target?.closest?.('input, textarea, select')) return;
+      if (onDrawingKey(event)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -433,6 +458,140 @@
         if (!ui.stroke.points.length) ui.stroke = null;
         scheduleOverlay();
       }
+    }
+
+    /* ---- drawing with the keyboard --------------------------------------- */
+
+    /* Where the keyboard's cursor may go: the open map's own canvas, or
+       the World map's frame, in client pixels. */
+    function keyBounds() {
+      const maps = closer();
+      const box = (maps ? maps.canvas?.() : node('map-container'))?.getBoundingClientRect?.();
+      return box && box.width > 0 && box.height > 0 ? box : null;
+    }
+
+    function placeAtClient(x, y) {
+      const maps = closer();
+      return maps ? maps.placeAt?.(x, y) || null : worldPointAt(x, y);
+    }
+
+    function placeText(point) {
+      const decimal = value => root?.AtlasFormatting?.localDecimal?.(value) ?? value;
+      return `${decimal(Math.abs(point.lat).toFixed(2))}°${point.lat >= 0 ? 'N' : 'S'}, ${decimal(Math.abs(point.lon).toFixed(2))}°${point.lon >= 0 ? 'E' : 'W'}`;
+    }
+
+    /* The keys that draw: the arrows move the cursor, Space sets a corner
+       or puts the pen down and lifts it, Enter closes the shape. Whether
+       the key was taken. Keys in the panel's own controls are theirs, but
+       on the panel's map pad (#regions-keypad) and over the map. */
+    function onDrawingKey(event) {
+      if (!wantsMap() || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const onPad = event.target?.id === 'regions-keypad';
+      if (!onPad && panel()?.contains?.(event.target) && event.target?.closest?.('button, a, summary, [tabindex]')) return false;
+      const arrow = KEY_ARROWS[event.key];
+      if (arrow) {
+        event.preventDefault();
+        event.stopPropagation();
+        const step = event.shiftKey ? KEY_LONG_STEP_PX : KEY_STEP_PX;
+        moveKeys(arrow[0] * step, arrow[1] * step);
+        return true;
+      }
+      if (!ui.keys) return false;
+      if (event.key === ' ' || event.key === 'Spacebar') {
+        event.preventDefault();
+        event.stopPropagation();
+        pressKeys();
+        return true;
+      }
+      if (event.key === 'Enter' && ui.stroke && ui.stroke.tool !== 'polygon') {
+        event.preventDefault();
+        event.stopPropagation();
+        ui.keys.down = false;
+        finishStroke();
+        return true;
+      }
+      return false;
+    }
+
+    /* The cursor moved by (dx, dy) screen pixels, kept on the map's frame;
+       first shown at its middle. With the pen down the shape follows it. */
+    function moveKeys(dx, dy) {
+      const box = keyBounds();
+      if (!box) return;
+      if (!ui.keys) {
+        ui.keys = { x: box.left + box.width / 2, y: box.top + box.height / 2, place: null, down: false };
+        dx = 0;
+        dy = 0;
+      }
+      const keys = ui.keys;
+      keys.x = Math.max(box.left + 1, Math.min(box.right - 1, keys.x + dx));
+      keys.y = Math.max(box.top + 1, Math.min(box.bottom - 1, keys.y + dy));
+      keys.place = placeAtClient(keys.x, keys.y);
+      const stroke = ui.stroke;
+      if (keys.place && keys.down && stroke && stroke.tool !== 'polygon' && stroke.points.length < MAX_POINTS) {
+        stroke.points.push(corner(keys.place));
+      }
+      if (stroke?.tool === 'polygon') stroke.hover = keys.place ? corner(keys.place) : null;
+      ui.cursorAt = ui.tool === 'brush' && keys.place ? keys.place : ui.cursorAt;
+      setStatus(keys.place ? t('Cursor at {place}.', { place: placeText(keys.place) })
+        : t('The cursor is off the map.'));
+      showKeyCursor();
+      scheduleOverlay();
+    }
+
+    /* Space: a polygon's corner at the cursor, or the lasso's or the
+       brush's pen put down or lifted (a lifted brush saves its stroke). */
+    function pressKeys() {
+      const keys = ui.keys;
+      if (!keys.place) {
+        setStatus(t('The cursor is off the map.'));
+        return;
+      }
+      if (ui.tool === 'polygon') {
+        addCorner({ clientX: keys.x, clientY: keys.y }, keys.place);
+        return;
+      }
+      if (!keys.down) {
+        keys.down = true;
+        const stroke = ui.stroke?.tool === ui.tool ? ui.stroke : null;
+        if (stroke) stroke.points.push(corner(keys.place));
+        else ui.stroke = { tool: ui.tool, points: [corner(keys.place)], last: { x: keys.x, y: keys.y }, dragging: false };
+        setStatus(ui.tool === 'brush'
+          ? t('Brush down: the arrow keys paint. Space lifts it and saves the stroke.')
+          : t('Pen down: the arrow keys draw. Space lifts it; Enter closes the shape.'));
+        scheduleOverlay();
+        return;
+      }
+      keys.down = false;
+      if (ui.tool === 'brush') {
+        finishStroke();
+        return;
+      }
+      setStatus(t('Pen lifted: move the cursor, then Space to go on drawing or Enter to close the shape.'));
+    }
+
+    function showKeyCursor() {
+      if (closer()) return;
+      if (ui.tool === 'brush') drawCursor(ui.keys?.place || null);
+      else drawCross(ui.keys?.place || null);
+    }
+
+    /* The keyboard's cursor on the World map, for a lasso or a polygon: a
+       small cross over the place. */
+    function drawCross(point) {
+      const svg = node('regions-brush-cursor');
+      const img = node('active-map-img');
+      if (!svg || !img || !point || !wantsMap()) { hideCursor(); return; }
+      const plate = geometry()?.geoRectInLayout?.(img, context.currentGeoFrame?.() || null);
+      const fraction = geometry()?.latLonToFraction?.(point.lat, point.lon);
+      if (!plate || !fraction) { hideCursor(); return; }
+      geometry().fitPlateOverlay?.(svg, plate, state.mapZoom || 1);
+      svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(2)} ${plate.height.toFixed(2)}`);
+      const x = fraction.x * plate.width;
+      const y = fraction.y * plate.height;
+      const arm = 9 / Math.max(0.25, Number(state.mapZoom) || 1);
+      svg.innerHTML = `<path d="M${(x - arm).toFixed(2)} ${y.toFixed(2)}H${(x + arm).toFixed(2)}M${x.toFixed(2)} ${(y - arm).toFixed(2)}V${(y + arm).toFixed(2)}"></path>`;
+      svg.classList.remove('hidden');
     }
 
     /* ---- drawing on a finer map (continent-maps.js setToolLayer) -------- */
@@ -495,6 +654,7 @@
     async function finishStroke() {
       const stroke = ui.stroke;
       ui.stroke = null;
+      if (ui.keys) ui.keys.down = false;
       if (!stroke) return;
       if (stroke.tool === 'polygon' && ui.map) stroke.points = followPlane(stroke.points);
       const shape = shapeOf(stroke, ui.radiusKm);
@@ -611,6 +771,12 @@
       const points = ui.cursorAt && wantsMap() && ui.tool === 'brush'
         ? [{ id: 'regions-brush', lat: ui.cursorAt.lat, lon: ui.cursorAt.lon, radius: Math.max(2, brushPx),
           colour: 'rgba(217, 164, 65, 0.25)' }] : [];
+      // The keyboard's cursor, a cross over its place.
+      const keyed = ui.keys?.place;
+      if (keyed && wantsMap() && ui.tool !== 'brush') {
+        points.push({ id: 'regions-keys', lat: keyed.lat, lon: keyed.lon, colour: 'rgba(120, 82, 44, 0.95)',
+          shape: 'M-9 0H9M0-9V9' });
+      }
       maps.setToolLayer?.('regions', {
         framePicture: { canvas: tint.canvas, rect, opacity: 1 },
         lines, points,
@@ -759,6 +925,9 @@
       return `<div class="regions-mode" role="group" aria-label="${escape(t('Drawing on the map'))}">
         <p>${escape(heading)}</p>${paintSwitch}${toolMarkup()}
         <p class="side-note">${escape(modeHint())}</p>
+        <div id="regions-keypad" class="regions-keypad" tabindex="0" role="application"
+          aria-label="${escape(t('Draw with the keyboard'))}"
+          aria-describedby="regions-keypad-hint"><span id="regions-keypad-hint">${escape(t('Draw with the keyboard: focus here, then the arrow keys move a cursor over the map (Shift for longer steps), Space sets a corner or puts the pen down and lifts it, Enter closes the shape and Escape stops.'))}</span></div>
         ${ui.stroke?.tool === 'polygon' ? `<button type="button" class="btn btn-ghost btn-sm" data-regions-action="close-polygon">${escape(t('Close the shape'))}</button>` : ''}
         <button type="button" class="btn btn-primary btn-sm" data-regions-action="cancel">${escape(ui.mode === 'paint' ? t('Done painting') : t('Stop drawing'))}</button></div>`;
     }

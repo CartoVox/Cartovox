@@ -133,8 +133,18 @@ since Delta V16.
   world's, shown on every map. There its name is set along it, Find places
   finds it, its card lists the places inside it, the disc's GeoJSON carries
   it and the map's atlas gives it a plate; a natural region you hid,
-  merged or repainted is named as you left it. Ground painted on a finer
-  map keeps its fine edges when you change the region again elsewhere.
+  merged or repainted is named as you left it, on region and disc maps as
+  on continent maps, in the map's names, Find places, cards and atlas
+  plates. Ground painted on a finer map keeps its fine edges when you
+  change the region again elsewhere. A region world's World map names,
+  search and cell readings measure your regions on its own map, so one
+  drawn there is named and found even where it fits inside a single cell
+  of the planet. You can draw while a continent or region map is shown as
+  an Albers map or a globe, and without a mouse: with a drawing tool
+  chosen, the arrow keys move a cursor over the map (Shift for longer
+  steps), Space sets a corner or puts the pen or brush down and lifts it,
+  Enter closes the shape and Escape stops, each step read out by screen
+  readers.
 - On continent, region and disc maps the Built island tool keeps its own
   height, starting at 4 m as on the World map, and its box says it runs from
   1 to 120 m. It used to show the shared 300 m and quietly build 120 m.

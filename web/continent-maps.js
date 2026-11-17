@@ -177,6 +177,9 @@
   /* Resting this long, the map fetches ahead: the tiles round the view and
      the next level's under its middle, this many at most. */
   const AHEAD_AFTER_MS = 260;
+  // A tool's picture warped onto a projection sheet: this many pixels along
+  // its longer side, drawn once and scaled with the sheet.
+  const SHEET_WARP_PX = 720;
   const AHEAD_TILES = 12;
   // Tiles fetched ahead take at most this many of the fetches at once, and
   // are asked for at priorities from AHEAD_PRIORITY (after every tile in view).
@@ -723,6 +726,64 @@
     return best ? best.row : null;
   }
 
+  /* A projection sheet's projection about the map, forward and inverse on a
+     unit sphere, from what the server says of it
+     (world/continent_projections.py sheet_geometry, the same Projection):
+     `forward(lat, lon)` the sheet's projected [x, y] (y up), null on a
+     globe's far side; `inverse(x, y)` the globe's { lat, lon }, null where
+     the projection does not reach; `box` the projected [x0, x1, y0, y1]
+     the sheet shows. */
+  function sheetProjection(spec) {
+    if (!spec || !Array.isArray(spec.box) || spec.box.length !== 4) return null;
+    const rad = Math.PI / 180;
+    const kind = spec.projection;
+    const lat0 = Number(spec.lat0) * rad;
+    const lon0 = Number(spec.lon0) * rad;
+    const n = Number(spec.n);
+    const c = Number(spec.c);
+    const rho0 = Number(spec.rho0);
+    const k = Number(spec.k);
+    const turn = 2 * Math.PI;
+    const dlon = lon => ((lon - lon0 + Math.PI) % turn + turn) % turn - Math.PI;
+    const place = (lat, lon) => ({ lat: lat / rad, lon: ((lon / rad + 180) % 360 + 360) % 360 - 180 });
+    function forward(latDeg, lonDeg) {
+      const lat = latDeg * rad;
+      const d = dlon(lonDeg * rad);
+      if (kind === 'equirectangular') return [d * k, lat];
+      if (kind === 'albers') {
+        const rho = Math.sqrt(Math.max(c - 2 * n * Math.sin(lat), 0)) / n;
+        return [rho * Math.sin(n * d), rho0 - rho * Math.cos(n * d)];
+      }
+      // A globe: the far side is not on the sheet.
+      if (Math.sin(lat0) * Math.sin(lat) + Math.cos(lat0) * Math.cos(lat) * Math.cos(d) < 0) return null;
+      return [Math.cos(lat) * Math.sin(d), Math.cos(lat0) * Math.sin(lat) - Math.sin(lat0) * Math.cos(lat) * Math.cos(d)];
+    }
+    function inverse(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      if (kind === 'equirectangular') {
+        if (Math.abs(y) > Math.PI / 2 || Math.abs(x / k) > Math.PI) return null;
+        return place(y, x / k + lon0);
+      }
+      if (kind === 'albers') {
+        const sign = n > 0 ? 1 : -1;
+        const rho = sign * Math.hypot(x, rho0 - y);
+        const theta = Math.atan2(sign * x, sign * (rho0 - y));
+        const value = (c - (rho * n) ** 2) / (2 * n);
+        if (Math.abs(value) > 1 || Math.abs(theta / n) > Math.PI) return null;
+        return place(Math.asin(value), lon0 + theta / n);
+      }
+      const rho = Math.hypot(x, y);
+      if (rho > 1) return null;
+      if (rho === 0) return place(lat0, lon0);
+      const arc = Math.asin(rho);
+      const lat = Math.asin(Math.max(-1, Math.min(1, Math.cos(arc) * Math.sin(lat0)
+        + y * Math.sin(arc) * Math.cos(lat0) / rho)));
+      return place(lat, lon0 + Math.atan2(x * Math.sin(arc),
+        rho * Math.cos(arc) * Math.cos(lat0) - y * Math.sin(arc) * Math.sin(lat0)));
+    }
+    return { kind, forward, inverse, box: spec.box.map(Number), aspect: Number(spec.aspect) || 1 };
+  }
+
   function create(doc, win) {
     const el = id => doc.getElementById(id);
     const appState = () => globalThis.AtlasHelpers?.appState?.() || win.state || {};
@@ -1243,7 +1304,17 @@
     function paintToolLayers(ctx, view) {
       for (const layer of toolLayers.values()) {
         const own = layer.framePicture;
-        if (own?.canvas) {
+        if (own?.canvas && view.sheet) {
+          // On a projection sheet the picture is warped onto it once.
+          const warped = sheetPicture(own, view.sheet);
+          if (warped) {
+            ctx.save();
+            ctx.globalAlpha = Number(own.opacity ?? 1);
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(warped, view.sheet.box.x, view.sheet.box.y, view.sheet.box.width, view.sheet.box.height);
+            ctx.restore();
+          }
+        } else if (own?.canvas) {
           const rect = own.rect || { fx: 0, fy: 0, fw: 1, fh: 1 };
           ctx.save();
           ctx.globalAlpha = Number(own.opacity ?? 1);
@@ -1252,7 +1323,7 @@
             rect.fw * view.frame.width, rect.fh * view.frame.height);
           ctx.restore();
         }
-        const laid = laidPicture(layer);
+        const laid = view.sheet ? null : laidPicture(layer);
         if (laid) {
           ctx.save();
           ctx.globalAlpha = Number(layer.picture.opacity ?? 0.75);
@@ -1322,7 +1393,7 @@
     let toolPress = null;
 
     function toolPointer(phase, event) {
-      if (!open || open.projection !== 'laea' || !canvas) return false;
+      if (!open || !canvas || (open.projection !== 'laea' && !sheetGeometry())) return false;
       const rect = canvas.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
@@ -1346,11 +1417,12 @@
     }
 
     /* The globe's degrees under a point of the screen (client pixels), on
-       the map's own frame; null off the map, past a disc's rim or on a
-       projection sheet. */
+       the map's own frame or the projection sheet shown; null off the map,
+       past a disc's rim or past the map on a sheet. */
     function placeAt(clientX, clientY) {
-      if (!open?.camera || open.projection !== 'laea' || !canvas) return null;
+      if (!open?.camera || !canvas) return null;
       const rect = canvas.getBoundingClientRect();
+      if (open.projection !== 'laea') return sheetPlaceAt(clientX - rect.left, clientY - rect.top);
       const { width, height } = size();
       const camera = open.camera;
       const frame = open.info.frame;
@@ -1359,6 +1431,126 @@
       if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) return null;
       const place = laea()?.fromFraction(frame, fx, fy);
       return place && onMap(place.lat, place.lon) ? place : null;
+    }
+
+    /* How the open projection sheet carries points to and from the globe
+       (world/continent_projections.py sheet_geometry, sheetProjection),
+       fetched once per projection; null until it has come, and on the
+       map's own frame. */
+    function sheetGeometry() {
+      if (!open || open.projection === 'laea') return null;
+      const held = open.sheetGeometry;
+      if (held?.projection === open.projection) return held.value;
+      const current = open;
+      const entry = { projection: open.projection, value: null };
+      open.sheetGeometry = entry;
+      void getJson(`${subjectRoute(open, 'tile')}&kind=projection-geometry&projection=${encodeURIComponent(open.projection)}`
+        + `&rev=${open.info.revision}`).then(({ ok, body }) => {
+        if (!ok || open !== current || current.sheetGeometry !== entry) return;
+        entry.value = sheetProjection(body);
+        draw();
+      });
+      return null;
+    }
+
+    /* The globe's degrees under a point of the canvas (CSS pixels) on the
+       projection sheet; null past the map or before the sheet is drawn. */
+    function sheetPlaceAt(x, y) {
+      const geometry = sheetGeometry();
+      const box = open?.sheetBox;
+      if (!geometry || !box || !(box.width > 0) || !(box.height > 0)) return null;
+      const sx = (x - box.x) / box.width;
+      const sy = (y - box.y) / box.height;
+      if (!(sx >= 0 && sx <= 1 && sy >= 0 && sy <= 1)) return null;
+      const [x0, x1, y0, y1] = geometry.box;
+      const place = geometry.inverse(x0 + sx * (x1 - x0), y1 - sy * (y1 - y0));
+      return place && onMap(place.lat, place.lon) ? place : null;
+    }
+
+    /* A point of the globe on the projection sheet, in the canvas's CSS
+       pixels; null on a globe's far side or before the sheet is drawn. */
+    function sheetScreen(lat, lon) {
+      const geometry = sheetGeometry();
+      const box = open?.sheetBox;
+      if (!geometry || !box) return null;
+      const at = geometry.forward(lat, lon);
+      if (!at) return null;
+      const [x0, x1, y0, y1] = geometry.box;
+      return [box.x + (at[0] - x0) / (x1 - x0) * box.width, box.y + (y1 - at[1]) / (y1 - y0) * box.height];
+    }
+
+    /* Kilometres per screen pixel across the middle of the projection
+       sheet shown, along the ground. */
+    function sheetKmPerPixel() {
+      const box = open?.sheetBox;
+      if (!box) return null;
+      const reach = Math.max(4, Math.min(40, box.width / 8));
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const a = sheetPlaceAt(cx - reach / 2, cy);
+      const b = sheetPlaceAt(cx + reach / 2, cy);
+      if (!a || !b) return null;
+      const rad = Math.PI / 180;
+      const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
+        + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;
+      const km = 2 * Number(open.info.frame.radius_km || 6371) * Math.asin(Math.min(1, Math.sqrt(h)));
+      return km > 0 ? km / reach : null;
+    }
+
+    /* The tool layers' view of a projection sheet: points through its
+       projection, pictures warped onto it. */
+    function sheetView(width, height) {
+      const geometry = sheetGeometry();
+      if (!geometry || !open.sheetBox) return null;
+      return { width, height, sheet: { geometry, box: open.sheetBox },
+        project: (lon, lat) => sheetScreen(lat, lon) };
+    }
+
+    /* A tool's picture on the map's own plane (a layer's `framePicture`)
+       warped onto the projection sheet: each of its pixels read back to the
+       globe and on to the frame. Kept until the picture or the sheet
+       changes. */
+    const warpedPictures = new WeakMap();
+    function sheetPicture(own, sheetInfo) {
+      const rect = own.rect || { fx: 0, fy: 0, fw: 1, fh: 1 };
+      const key = `${rect.fx}|${rect.fy}|${rect.fw}|${rect.fh}`;
+      const held = warpedPictures.get(own.canvas);
+      if (held && held.geometry === sheetInfo.geometry && held.key === key) return held.canvas;
+      const source = own.canvas.getContext?.('2d');
+      if (!source || !doc.createElement || !(own.canvas.width > 0) || !(own.canvas.height > 0)) return null;
+      const pixels = source.getImageData(0, 0, own.canvas.width, own.canvas.height).data;
+      const aspect = sheetInfo.box.width / sheetInfo.box.height || sheetInfo.geometry.aspect;
+      const width = aspect >= 1 ? SHEET_WARP_PX : Math.max(1, Math.round(SHEET_WARP_PX * aspect));
+      const height = aspect >= 1 ? Math.max(1, Math.round(SHEET_WARP_PX / aspect)) : SHEET_WARP_PX;
+      const out = doc.createElement('canvas');
+      out.width = width;
+      out.height = height;
+      const paint = out.getContext('2d');
+      const image = paint.createImageData(width, height);
+      const [x0, x1, y0, y1] = sheetInfo.geometry.box;
+      const frame = open.info.frame;
+      const sw = own.canvas.width;
+      const sh = own.canvas.height;
+      for (let row = 0; row < height; row += 1) {
+        const y = y1 - (row + 0.5) / height * (y1 - y0);
+        for (let col = 0; col < width; col += 1) {
+          const place = sheetInfo.geometry.inverse(x0 + (col + 0.5) / width * (x1 - x0), y);
+          const at = place && laea()?.toFraction(frame, place.lat, place.lon);
+          if (!at) continue;
+          const u = Math.floor((at.fx - rect.fx) / rect.fw * sw);
+          const v = Math.floor((at.fy - rect.fy) / rect.fh * sh);
+          if (u < 0 || v < 0 || u >= sw || v >= sh) continue;
+          const from = (v * sw + u) * 4;
+          const to = (row * width + col) * 4;
+          image.data[to] = pixels[from];
+          image.data[to + 1] = pixels[from + 1];
+          image.data[to + 2] = pixels[from + 2];
+          image.data[to + 3] = pixels[from + 3];
+        }
+      }
+      paint.putImageData(image, 0, 0);
+      warpedPictures.set(own.canvas, { geometry: sheetInfo.geometry, key, canvas: out });
+      return out;
     }
 
     /* A click on a tool's point: the last drawn, nearest, within reach. */
@@ -3316,6 +3508,10 @@
         const busy = paintSheet(ctx, width, height, ratio);
         placeSwipe(width);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        // The World tools drawing on the map (the Regions panel) draw on
+        // the sheet through its projection.
+        const onSheet = toolLayers.size ? sheetView(width, height) : null;
+        if (onSheet) paintToolLayers(ctx, onSheet);
         placeShell();
         stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
         // The map's own tiles are not drawn: their fetches stop.
@@ -5589,13 +5785,14 @@
          a point of the globe on the screen; the km one screen pixel spans. */
       placeAt,
       screenAt: (lat, lon) => {
-        if (!open?.camera || open.projection !== 'laea' || !canvas) return null;
-        const at = screenView().project(lon, lat);
+        if (!open?.camera || !canvas) return null;
+        const at = open.projection === 'laea' ? screenView().project(lon, lat) : sheetScreen(lat, lon);
         if (!at) return null;
         const rect = canvas.getBoundingClientRect();
         return { x: rect.left + at[0], y: rect.top + at[1] };
       },
-      kmPerPixel: () => measureScale()?.kmPerPixel || null,
+      kmPerPixel: () => (open?.projection && open.projection !== 'laea' ? sheetKmPerPixel()
+        : measureScale()?.kmPerPixel || null),
       /* The open map's own frame, and which map it is for the World tools
          that read it (``continent:3``, ``region:<id>:<level>``). */
       frame: () => (open ? { ...open.info.frame } : null),
@@ -5621,7 +5818,7 @@
     });
   }
 
-  const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
+  const api = { create, cardModel, continentViewFor, sheetProjection, viewOptions, levelFor, tilesFor, frameScale,
     deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt,
     discPlane, discPicture, nextDetailLevel, warpMesh, meshTriangles, meshAffine, meshAt, drawWarped, packStamps, stampRect };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {

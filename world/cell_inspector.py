@@ -1097,12 +1097,20 @@ def inspect_world_cell(world_dir: str, latitude: float,
         # edited it (world/own_regions.py).
         own_regions_here = []
         if os.path.isfile(os.path.join(world_dir, "own_regions.json")):
+            from .own_region_maps import home_here
             from .own_regions import natural_map, regions_at
             try:
-                edited = natural_map(world_dir)
-                if edited.shape == tuple(shape):
-                    natural_region_id = int(edited[row, col])
-                own_regions_here = regions_at(world_dir, row, col)
+                # A region world's home map, where it reaches this cell, is
+                # read on its own far finer cells (world/own_region_maps.py).
+                home = home_here(world_dir, tuple(shape), row, col)
+                if home is not None:
+                    natural_region_id = int(home["natural"])
+                    own_regions_here = home["own_regions"]
+                else:
+                    edited = natural_map(world_dir)
+                    if edited.shape == tuple(shape):
+                        natural_region_id = int(edited[row, col])
+                    own_regions_here = regions_at(world_dir, row, col)
             except (OSError, ValueError, KeyError):
                 pass
         natural_region = None

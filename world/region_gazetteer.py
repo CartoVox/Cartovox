@@ -9,8 +9,9 @@ it is missing or out of date:
 * ``roads`` -- the roads and tracks, their crossings and the harbours;
 * ``labels`` -- the names one tile shows at one zoom, placed once for all
   zooms like a continent map's (world/continent_labels.py);
-* ``features`` -- every named place and division, for Find places;
-* ``dossier`` -- one place's or division's card;
+* ``features`` -- every named place and division, and the natural and the
+  author's own regions on the map, for Find places;
+* ``dossier`` -- one place's, division's or region's card;
 * ``focus`` -- a division's summary for working on it alone: its climate,
   water, ground, life, peoples and places (phase R5);
 * ``settlement_ground`` -- a town's fine ground for Settlement Studio
@@ -121,17 +122,22 @@ def feature_list(world_dir: str, rid: str, *, kind: Optional[str] = None,
         if needle and needle not in place["name"].casefold():
             continue
         found.append({key: place[key] for key in ("id", "name", "class", "rank", "at", "lat", "lon")})
-    # The author's own regions over the region (world/own_region_maps.py).
+    # The world's natural regions on the region and the author's own regions
+    # over it (world/own_region_maps.py).
     from .own_region_maps import region_brief
     shape = (record["frame"]["height"], record["frame"]["width"])
+    natural = record.get("natural_regions") or []
     own = record.get("own_regions") or []
-    for row in own:
-        if kind and kind != "author_region":
-            continue
-        if needle and needle not in row["name"].casefold():
-            continue
-        rows.append(region_brief(row, shape))
+    for row_kind, group in (("region", natural), ("author_region", own)):
+        for row in group:
+            if kind and kind != row_kind:
+                continue
+            if needle and needle not in row["name"].casefold():
+                continue
+            rows.append(region_brief(row, shape))
     counts: Dict[str, int] = {"division": len(record["divisions"])}
+    if natural:
+        counts["region"] = len(natural)
     if own:
         counts["author_region"] = len(own)
     for place in record["places"]:
@@ -254,8 +260,10 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
     if division is not None:
         card = _division_dossier(world_dir, record, division)
         return _on_disc(world_dir, rid, record, card, *(card["latlon"] or (None, None)))
-    if any(row["id"] == str(feature_id) for row in record.get("own_regions") or []):
-        # A region the author drew over this map (world/own_region_maps.py).
+    if any(row["id"] == str(feature_id)
+           for row in [*(record.get("natural_regions") or []), *(record.get("own_regions") or [])]):
+        # A natural region on this map, or one the author drew over it
+        # (world/own_region_maps.py).
         from .own_region_maps import region_dossier
         card = region_dossier(world_dir, record, str(feature_id))
         return _on_disc(world_dir, rid, record, card, *(card["latlon"] or (None, None)))

@@ -133,6 +133,13 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
         return JsonResponse(continent_key(world_dir, number, view, season=season,
                                           variant=variant, choices=choices),
                             cache_control=cache)
+    if kind == "projection-geometry":
+        # How a projection sheet carries points to and from the globe.
+        from world.continent_projections import sheet_geometry
+        from world.large_maps import ContinentSubject
+        return JsonResponse(sheet_geometry(ContinentSubject(world_dir, number),
+                                           query_value(query, "projection", "") or ""),
+                            cache_control=cache)
     if kind == "projection":
         from world.continent_projections import render
         from world.large_maps import ContinentSubject

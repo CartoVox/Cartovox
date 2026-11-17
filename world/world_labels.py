@@ -365,6 +365,7 @@ def _author_region_features(world_dir: str, shape: Tuple[int, int]) -> List[Dict
     A region across the map's seam is named over its ground, not along a
     line that would run the long way round the world."""
     from .continent_features import spine_path
+    from .own_region_maps import home_features
     from .own_regions import own_masks, own_regions
     try:
         masks = own_masks(world_dir)
@@ -372,9 +373,17 @@ def _author_region_features(world_dir: str, shape: Tuple[int, int]) -> List[Dict
         return []
     rows = sorted((row for row in own_regions(world_dir) if row.get("area_km2") and row.get("anchor")),
                   key=lambda row: (-float(row["area_km2"]), row["id"]))[:AUTHOR_REGION_LIMIT]
+    # A region world's regions are named from its home map, where a region
+    # may lie inside one cell of the planet (world/own_region_maps.py).
+    home = home_features(world_dir, shape)
     height, width = shape
     out = []
     for rank, row in enumerate(rows, 1):
+        found = home.get(row["id"])
+        if found is not None:
+            out.append(_feature(row["id"], "author_region", row["name"], found["anchor"], rank=rank,
+                                path=found["path"], extent=found["extent_cells"]))
+            continue
         mask = masks.get(row["id"])
         if mask is None or mask.shape != tuple(shape):
             continue

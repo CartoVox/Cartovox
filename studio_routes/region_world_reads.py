@@ -178,6 +178,13 @@ def get_region_tile(_world_id: str, world_dir: str, query: Query) -> RouteRespon
         return JsonResponse(region_key(world_dir, rid, level, view, season=season,
                                        variant=variant, choices=choices),
                             cache_control=cache)
+    if kind == "projection-geometry":
+        # How a projection sheet carries points to and from the globe.
+        from world.continent_projections import sheet_geometry
+        from world.large_maps import RegionSubject
+        return JsonResponse(sheet_geometry(RegionSubject(world_dir, rid, level),
+                                           query_value(query, "projection", "") or ""),
+                            cache_control=cache)
     if kind == "projection":
         from world.continent_projections import render
         from world.large_maps import RegionSubject

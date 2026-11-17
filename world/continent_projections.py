@@ -214,6 +214,22 @@ def sheet_point(subject, projection: str, sx: float, sy: float) -> Optional[Tupl
     return fx, fy
 
 
+def sheet_geometry(subject, projection: str) -> Dict[str, Any]:
+    """What a viewer needs to carry points between a sheet and the globe
+    itself, as :func:`sheet_point` does: the projection's centre and
+    constants, and the projected box the sheet shows (``[x0, x1, y0, y1]``,
+    y up). The Regions panel draws on a sheet with it
+    (web/continent-maps.js), reading the pointer back to degrees."""
+    proj, (x0, x1, y0, y1), width, height = _sheet(subject, projection, DEFAULT_PX)
+    out = {"projection": proj.kind, "lat0": math.degrees(proj.lat0), "lon0": math.degrees(proj.lon0),
+           "box": [float(x0), float(x1), float(y0), float(y1)], "aspect": width / float(height)}
+    if proj.kind == "albers":
+        out.update({"n": proj.n, "c": proj.c, "rho0": proj.rho0})
+    if proj.kind == "equirectangular":
+        out["k"] = proj.k
+    return out
+
+
 def grid_step(value: Any) -> Optional[float]:
     """The grid spacing a sheet is asked for: None for no grid; a
     ValueError for one the grid does not offer."""
