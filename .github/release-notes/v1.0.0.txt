@@ -10,6 +10,8 @@ since Delta V16.
   shows the licence to accept, and asks again only when the licence changes.
   The Delta unlock screen, its access codes and the check-in every 21 days
   are gone, so CartoVox opens without an internet connection.
+- CartoVox is free to use, and the licence now says so. You still owe
+  nothing for selling or publishing what you make with it.
 - Usage and crash reports are your choice now, and off to begin with. Delta
   builds always sent them, tied to your access code; CartoVox 1.0 sends
   nothing until you tick Send anonymous usage and crash reports in Settings ›
