@@ -170,6 +170,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "climate_zones": "climate",
     # The climate solved again on a saved world's kept terrain.
     "climate_rebuild": "climate",
+    # A local rebuild's climate window reads the eddy length.
+    "local_climate": "climate",
     # The height of the land ice the climate keeps, which its air reads.
     "ice_sheets": "climate",
     "world_update_job_runners": "climate",
@@ -252,6 +254,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "styles": "render",
     "subcell": "render",
     "atlas": "atlas",
+    # Atlas closer looks hide lakes the plate would not show.
+    "plate_zoom_finer": "atlas",
     "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
     "author_plates": "atlas",
