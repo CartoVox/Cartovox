@@ -797,6 +797,9 @@ window.AtlasEditorBridge = Object.freeze({
   renderLandmarks: () => renderLoreOverlay(),
   saveLandmarkChoices: () => saveLoreOverlayChoices(),
   notify: announceInteraction,
+  // The Atlas plate's label editor redraws the named sheets with its edits
+  // (atlas-label-editor.js).
+  refreshAtlasLabels: () => atlasPlateBrowserDomain.refreshLabels(),
   // The Realm tool's founding rebuild runs in the job dock like any other.
   followJob: () => restoreGenerationState(),
   pollGenerationLogs,

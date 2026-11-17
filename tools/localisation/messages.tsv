@@ -29059,3 +29059,36 @@ Your stars and lines are kept with the world, and every star chart and night sky
 {count} of your stars stand where generated stars used to be; they are yours now.	{count} deiner Sterne stehen dort, wo früher erzeugte Sterne waren; sie gehören jetzt dir.	{count} de vos étoiles se trouvent là où étaient des étoiles générées ; elles sont à vous désormais.	{count} de tus estrellas están donde antes había estrellas generadas; ahora son tuyas.	{count} das suas estrelas estão onde antes havia estrelas geradas; agora são suas.	{count} z twoich gwiazd stoi tam, gdzie kiedyś były gwiazdy wygenerowane; teraz są twoje.
 {first} to {second}	{first} nach {second}	{first} à {second}	{first} a {second}	{first} a {second}	{first} do {second}
 {name}, brightness {magnitude}	{name}, Helligkeit {magnitude}	{name}, éclat {magnitude}	{name}, brillo {magnitude}	{name}, brilho {magnitude}	{name}, jasność {magnitude}
+1 area shown	1 Fläche zu sehen	1 zone visible	1 zona visible	1 área visível	Widoczny 1 obszar
+{count} areas shown	{count} Flächen zu sehen	{count} zones visibles	{count} zonas visibles	{count} áreas visíveis	Widoczne obszary: {count}
+Angle (degrees)	Winkel (Grad)	Angle (degrés)	Ángulo (grados)	Ângulo (graus)	Kąt (stopnie)
+Close Labels	Beschriftungen schließen	Fermer Étiquettes	Cerrar Etiquetas	Fechar Rótulos	Zamknij Etykiety
+Could not save the lettering edit	Die Beschriftungsänderung konnte nicht gespeichert werden	Impossible d’enregistrer la modification des étiquettes	No se pudo guardar el cambio de rotulación	Não foi possível guardar a alteração dos rótulos	Nie udało się zapisać zmiany etykiet
+Could not save the lettering edit: {error}	Die Beschriftungsänderung konnte nicht gespeichert werden: {error}	Impossible d’enregistrer la modification des étiquettes : {error}	No se pudo guardar el cambio de rotulación: {error}	Não foi possível guardar a alteração dos rótulos: {error}	Nie udało się zapisać zmiany etykiet: {error}
+Drag to move. Arrow keys nudge it, [ and ] turn it, + and − resize it.	Ziehen zum Verschieben. Pfeiltasten verschieben ihn schrittweise, [ und ] drehen ihn, + und − ändern seine Größe.	Faites glisser pour le déplacer. Les flèches le décalent, [ et ] le tournent, + et − le redimensionnent.	Arrastra para moverlo. Las flechas lo desplazan, [ y ] lo giran, + y − cambian su tamaño.	Arraste para o mover. As setas deslocam-no, [ e ] rodam-no, + e − mudam o tamanho.	Przeciągnij, aby przesunąć. Strzałki ją przesuwają, [ i ] obracają, + i − zmieniają rozmiar.
+Edit labels	Beschriftungen bearbeiten	Modifier les étiquettes	Editar etiquetas	Editar rótulos	Edytuj etykiety
+Hidden names	Ausgeblendete Namen	Noms masqués	Nombres ocultos	Nomes ocultos	Ukryte nazwy
+Key and labels	Legende und Beschriftungen	Légende et étiquettes	Leyenda y etiquetas	Legenda e rótulos	Legenda i etykiety
+Names on this plate	Namen auf dieser Tafel	Noms sur cette planche	Nombres en esta lámina	Nomes nesta prancha	Nazwy na tej planszy
+Names with no room	Namen ohne Platz	Noms sans place	Nombres sin espacio	Nomes sem espaço	Nazwy bez miejsca
+Priority	Vorrang	Priorité	Prioridad	Prioridade	Priorytet
+Higher|priority	Höher	Plus haute	Más alta	Mais alta	Wyższy
+Normal|priority	Normal	Normale	Normal	Normal	Normalny
+Lower|priority	Niedriger	Plus basse	Más baja	Mais baixa	Niższy
+Redraw labels	Beschriftungen neu zeichnen	Redessiner les étiquettes	Redibujar etiquetas	Redesenhar rótulos	Przerysuj etykiety
+Reset all categories	Alle Kategorien zurücksetzen	Réinitialiser toutes les catégories	Restablecer todas las categorías	Repor todas as categorias	Przywróć wszystkie kategorie
+Reset this name	Diesen Namen zurücksetzen	Réinitialiser ce nom	Restablecer este nombre	Repor este nome	Przywróć tę nazwę
+Reset this plate	Diese Tafel zurücksetzen	Réinitialiser cette planche	Restablecer esta lámina	Repor esta prancha	Przywróć tę planszę
+Select a name on the plate to move, turn or resize it.	Wähle einen Namen auf der Tafel, um ihn zu verschieben, zu drehen oder seine Größe zu ändern.	Choisissez un nom sur la planche pour le déplacer, le tourner ou le redimensionner.	Elige un nombre en la lámina para moverlo, girarlo o cambiar su tamaño.	Escolha um nome na prancha para o mover, rodar ou redimensionar.	Wybierz nazwę na planszy, aby ją przesunąć, obrócić lub zmienić jej rozmiar.
+Selected name	Gewählter Name	Nom choisi	Nombre elegido	Nome escolhido	Wybrana nazwa
+Size (%)	Größe (%)	Taille (%)	Tamaño (%)	Tamanho (%)	Rozmiar (%)
+Whole atlas	Ganzer Atlas	Tout l’atlas	Todo el atlas	Todo o atlas	Cały atlas
+Your edits are saved. Redraw labels to put them on the plate, its exports and the bound atlas.	Deine Änderungen sind gespeichert. Zeichne die Beschriftungen neu, damit sie auf der Tafel, ihren Exporten und im gebundenen Atlas erscheinen.	Vos modifications sont enregistrées. Redessinez les étiquettes pour les porter sur la planche, ses exports et l’atlas relié.	Tus cambios están guardados. Redibuja las etiquetas para llevarlos a la lámina, sus exportaciones y el atlas encuadernado.	As suas alterações estão guardadas. Redesenhe os rótulos para as levar à prancha, às suas exportações e ao atlas encadernado.	Zmiany zapisano. Przerysuj etykiety, aby trafiły na planszę, jej eksporty i oprawiony atlas.
+{action}: {name}	{action}: {name}	{action} : {name}	{action}: {name}	{action}: {name}	{action}: {name}
+{name}, {category}	{name}, {category}	{name}, {category}	{name}, {category}	{name}, {category}	{name}, {category}
+Capitals	Hauptstädte	Capitales	Capitales	Capitais	Stolice
+Oceans and seas	Ozeane und Meere	Océans et mers	Océanos y mares	Oceanos e mares	Oceany i morza
+Realm names	Reichsnamen	Noms des royaumes	Nombres de reinos	Nomes de reinos	Nazwy królestw
+The lettering edit could not be read: {error}	Die Beschriftungsänderung war nicht lesbar: {error}	Impossible de lire la modification des étiquettes : {error}	No se pudo leer el cambio de rotulación: {error}	Não foi possível ler a alteração dos rótulos: {error}	Nie udało się odczytać zmiany etykiet: {error}
+The lettering edit could not be saved: {error}	Die Beschriftungsänderung konnte nicht gespeichert werden: {error}	Impossible d’enregistrer la modification des étiquettes : {error}	No se pudo guardar el cambio de rotulación: {error}	Não foi possível guardar a alteração dos rótulos: {error}	Nie udało się zapisać zmiany etykiet: {error}
+Its name had been moved or restyled on an atlas plate; that edit was removed.	Sein Name war auf einer Atlastafel verschoben oder umgestaltet worden; diese Änderung wurde entfernt.	Son nom avait été déplacé ou restylé sur une planche de l’atlas ; cette modification a été retirée.	Su nombre se había movido o cambiado de estilo en una lámina del atlas; ese cambio se ha quitado.	O seu nome tinha sido movido ou reestilizado numa prancha do atlas; essa alteração foi removida.	Jego nazwa została przesunięta lub zmieniona na planszy atlasu; tę zmianę usunięto.

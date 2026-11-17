@@ -115,3 +115,70 @@
 
 /* Three short destinations keep one row at every width; their captions
    can wrap inside a tab without pushing the sheet list down. */
+
+/* The plate's key and its label editor (atlas-label-editor.js): a layer in
+   shares of the picture, so it follows the zoom, and a panel over the
+   viewport's corner. */
+#app .atlas-label-host { position: relative; }
+#app .atlas-label-layer { position: absolute; inset: 0; pointer-events: none; }
+#app .atlas-key-mark {
+  position: absolute; box-sizing: border-box; border: 2px solid var(--accent);
+  border-radius: var(--space-1); box-shadow: 0 0 0 2px var(--accent-dim);
+  animation: atlas-key-pulse 1.4s ease-in-out infinite;
+}
+@keyframes atlas-key-pulse { 50% { box-shadow: 0 0 0 var(--space-2) var(--accent-dim); } }
+@media (prefers-reduced-motion: reduce) { #app .atlas-key-mark { animation: none; } }
+#app .atlas-label-hit {
+  position: absolute; box-sizing: border-box; min-width: 0; min-height: 0; padding: 0;
+  border: 1px dashed var(--ink-3); background: transparent; cursor: grab;
+  pointer-events: auto; touch-action: none;
+}
+#app .atlas-label-hit.edited { border-color: var(--warning); }
+#app .atlas-label-hit[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-dim); }
+#app .atlas-label-hit:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 1px; }
+#app .atlas-label-ghost {
+  position: absolute; white-space: nowrap; color: var(--accent); font-family: var(--sans);
+  border: 1px dashed var(--accent); padding: 0 var(--space-1); background: var(--accent-dim);
+}
+#app .atlas-label-ghost.hidden-name { text-decoration: line-through; opacity: .6; }
+#app .atlas-label-panel {
+  position: absolute; top: var(--space-2); right: var(--space-2); z-index: 2;
+  width: min(20rem, 46%); max-height: calc(100% - 3.5rem); overflow: auto;
+  display: grid; gap: var(--space-3); padding: var(--space-3);
+  background: var(--bg-raised); border: 1px solid var(--rule); box-shadow: var(--shadow-2);
+  color: var(--ink); font-size: var(--text-sm);
+}
+#app .atlas-label-panel[hidden] { display: none; }
+#app .atlas-label-panel h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
+#app .atlas-label-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+#app .atlas-label-head h3 { margin: 0; }
+#app .atlas-label-section { display: grid; gap: var(--space-2); min-width: 0; }
+#app .atlas-key-list, #app .atlas-label-off { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+#app .atlas-key-entry {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2);
+  width: 100%; height: auto; padding: var(--space-1) var(--space-2); text-align: start;
+  border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer;
+}
+#app .atlas-key-entry:hover, #app .atlas-key-entry[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+#app .atlas-key-swatch { grid-row: span 2; width: var(--space-3); height: var(--space-3); margin-top: 2px; border: 1px solid var(--ink-3); }
+#app .atlas-key-name { overflow-wrap: anywhere; }
+#app .atlas-key-count { color: var(--ink-2); font-size: var(--text-xs); }
+#app .atlas-label-name { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#app .atlas-label-hint { margin: 0; color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4; }
+#app .atlas-label-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+#app .atlas-label-field { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-xs); }
+#app .atlas-label-field :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+#app .atlas-label-check { display: flex; align-items: center; gap: var(--space-1); }
+#app .atlas-label-off li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+#app .atlas-label-off li > span { min-width: 0; overflow-wrap: anywhere; }
+#app .atlas-label-categories { display: grid; gap: var(--space-2); }
+#app .atlas-label-category {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+  margin: 0; padding: var(--space-2); border: 1px solid var(--rule); min-width: 0;
+}
+#app .atlas-label-category legend { padding: 0 var(--space-1); font-weight: 600; }
+#app .atlas-label-category .atlas-label-check { grid-column: 1 / -1; }
+#app .atlas-label-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+#app .atlas-label-actions > button { height: auto; min-height: var(--control-h-sm); white-space: normal; }
+#app .atlas-label-status:empty { display: none; }
+#app .atlas-label-status { margin: 0; color: var(--ink-2); font-size: var(--text-xs); }

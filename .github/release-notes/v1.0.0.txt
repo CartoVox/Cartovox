@@ -64,6 +64,20 @@ since Delta V16.
   resolution line, or the closer map's status line, says that part of the
   view could not be sharpened, instead of the busy bar stopping with nothing
   said.
+- An Atlas plate's key now lists only the places of power you can actually
+  see on that plate, not a speck at the edge or a place whose ground lies
+  outside the frame. Beside the plate, the key says how many areas of each
+  are shown, and pointing at an entry outlines them on the plate.
+- Capitals' names always appear on an Atlas plate; when a sheet is crowded,
+  lesser names give way first, in the order capitals, realm names, regions,
+  seas, continents, cities, towns, then rivers, lakes and sea lanes.
+- Edit labels on an Atlas plate: click a name to drag it, turn it, resize it,
+  hide it or mark it to always show, or bring back a name that had no room.
+  For the whole atlas you can make continent names smaller, regional names
+  more prominent, and resize, hide or reorder realms, seas, cities and towns.
+  Edits are saved with the world, follow their places through a rebuild,
+  can be reset for one name, one plate or every category, and appear on the
+  plate, its exports and the bound atlas once you redraw the labels.
 
 ## Editing a built world
 
