@@ -216,18 +216,24 @@ def test_a_homeland_disc_and_a_moved_city_are_straight_on_the_sheet():
 
 
 def test_the_route_guard_opens_the_regions_and_nations_and_rebuilds_their_edits(built):
-    from studio_routes.flat_worlds import FLAT_JOBS, intercept
+    from studio_routes.flat_worlds import FLAT_JOBS, Measured, intercept
     from studio_routes.world_actions import WORLD_ACTION_ROUTES
     from studio_routes.world_read import WORLD_READ_ROUTES
     _cfg_, root, folder, _lines = built
     world_id = os.path.basename(folder)
+
+    def opened(answer):
+        # Passed through, or run the globe's way measured on the sheet (the
+        # own regions read a closer map's frame, world/flat_closer.py).
+        return answer is None or isinstance(answer, Measured)
+
     for tail in ("physiography", "physiography/phys_0000", "own-regions", "nations",
                  "nation-brief", "divisions"):
-        assert intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/{world_id}/{tail}",
-                         None, root) is None, tail
+        assert opened(intercept("world_read", WORLD_READ_ROUTES,
+                                f"/api/worlds/{world_id}/{tail}", None, root)), tail
     for tail in ("nation-operation", "own-regions", "feature-route-operation"):
-        assert intercept("world_actions", WORLD_ACTION_ROUTES, f"/api/worlds/{world_id}/{tail}",
-                         None, root) is None, tail
+        assert opened(intercept("world_actions", WORLD_ACTION_ROUTES,
+                                f"/api/worlds/{world_id}/{tail}", None, root)), tail
     assert ("jobs", "resimulate") in FLAT_JOBS and ("jobs", "civilisation") in FLAT_JOBS
 
 
