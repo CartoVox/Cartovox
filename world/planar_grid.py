@@ -36,7 +36,10 @@ grid's cell size; it is not the radius of anything.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import math
+from collections.abc import Mapping
 from functools import cached_property
 
 import numpy as np
@@ -508,3 +511,131 @@ def saved_planar_grid(config, width: int | None = None, height: int | None = Non
         except (OSError, ValueError):
             inside = None
     return PlanarGrid(width, height, width_km / width, edge=edge, inside=inside)
+
+
+# ---------------------------------------------------------------------------
+# A sheet's measure, for the readers that measure in frame degrees
+# ---------------------------------------------------------------------------
+
+class Sheet:
+    """A flat world's sheet as the readers of saved places measure it.
+
+    Places are saved in frame degrees on a flat world (see the module's
+    note); a reader that measures between them with a great circle, or
+    sizes a cell by ``cos(latitude)``, reads a sphere the world is not.
+    These are the sheet's own measures: straight km between two frame
+    points (the nearest way round on a torus), and every cell the same
+    size at any row. ``Sheet`` is only ever made for a flat world
+    (:func:`sheet_of`); a globe's reader that is handed None measures as
+    it always did.
+    """
+
+    __slots__ = ("width_km", "height_km", "wraps")
+
+    def __init__(self, width_km: float, height_km: float, wraps: bool = False):
+        self.width_km = float(width_km)
+        self.height_km = float(height_km)
+        self.wraps = bool(wraps)
+
+    def __repr__(self) -> str:
+        return f"Sheet({self.width_km:g}, {self.height_km:g}, wraps={self.wraps})"
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Sheet) and self.key() == other.key()
+
+    def __hash__(self) -> int:
+        return hash(self.key())
+
+    def key(self) -> tuple:
+        """What a memo keys a sheet's reading by."""
+        return ("sheet", self.width_km, self.height_km, self.wraps)
+
+    def offsets(self, lat1, lon1, lat2, lon2):
+        """(east, north) km from the first frame point to the second."""
+        east = (np.asarray(lon2, dtype=float) - np.asarray(lon1, dtype=float)) / 360.0 * self.width_km
+        north = (np.asarray(lat2, dtype=float) - np.asarray(lat1, dtype=float)) / 180.0 * self.height_km
+        if self.wraps:
+            east = east - self.width_km * np.round(east / self.width_km)
+            north = north - self.height_km * np.round(north / self.height_km)
+        return east, north
+
+    def km(self, lat1, lon1, lat2, lon2):
+        """Straight km between frame points; arrays broadcast, scalars give a float."""
+        east, north = self.offsets(lat1, lon1, lat2, lon2)
+        out = np.hypot(east, north)
+        return float(out) if np.ndim(out) == 0 else out
+
+    def forward_km(self, lat, lon):
+        """Frame degrees as (east, north) km from the sheet's middle: the
+        plane a city or a closer map of a flat world is framed on (the
+        ``forward_km`` of the globe's equal-area frames)."""
+        return (np.asarray(lon, dtype=float) / 360.0 * self.width_km,
+                np.asarray(lat, dtype=float) / 180.0 * self.height_km)
+
+    def inverse_km(self, x_km, y_km):
+        """(east, north) km from the sheet's middle as frame degrees (lat, lon)."""
+        return (np.asarray(y_km, dtype=float) / self.height_km * 180.0,
+                np.asarray(x_km, dtype=float) / self.width_km * 360.0)
+
+    @property
+    def radius_km(self) -> float:
+        """The equivalent radius the globe's readers size a cell by: its
+        ``pi * r / h`` is the sheet's cell at any sampling."""
+        return self.height_km / math.pi
+
+    def dx_km(self, width: int) -> float:
+        """A cell's east-west km when the sheet is ``width`` cells across."""
+        return self.width_km / max(int(width), 1)
+
+    def dy_km(self, height: int) -> float:
+        """A cell's north-south km when the sheet is ``height`` cells down."""
+        return self.height_km / max(int(height), 1)
+
+    def cell_km2(self, height: int, width: int) -> float:
+        """Every cell's area, km², at that sampling."""
+        return self.dx_km(width) * self.dy_km(height)
+
+
+def sheet_of(source) -> "Sheet | None":
+    """The sheet of a flat world, or None for a globe or a disc.
+
+    ``source`` is a grid (a :class:`PlanarGrid`), a world's folder, its
+    saved config as a mapping or a config object."""
+    if source is None:
+        return None
+    if getattr(source, "plane", False) and hasattr(source, "width_km"):
+        return Sheet(source.width_km, source.height_km, getattr(source, "wraps", False))
+    from .grid_for import is_flat, world_config
+    if not is_flat(source):
+        return None
+    if hasattr(source, "world_shape") and not isinstance(source, Mapping):
+        get = lambda name, default: getattr(source, name, default)  # noqa: E731
+    else:
+        config = world_config(source) or {}
+        get = lambda name, default: (config.get(name, default)  # noqa: E731
+                                     if config.get(name) is not None else default)
+    width_km, height_km, _outline, edge = _sheet_settings(get)
+    return Sheet(width_km, height_km, edge == "wrap")
+
+
+_MEASURING: contextvars.ContextVar = contextvars.ContextVar("planar_sheet", default=None)
+
+
+def current_sheet() -> "Sheet | None":
+    """The sheet the readers inside :func:`measuring` measure on, or None."""
+    return _MEASURING.get()
+
+
+@contextlib.contextmanager
+def measuring(sheet: "Sheet | None"):
+    """Measure on ``sheet`` while inside, for readers whose distances are
+    deep in a call chain that takes only a radius (world/markets.py). With
+    None (a globe) nothing changes."""
+    if sheet is None:
+        yield
+        return
+    token = _MEASURING.set(sheet)
+    try:
+        yield
+    finally:
+        _MEASURING.reset(token)

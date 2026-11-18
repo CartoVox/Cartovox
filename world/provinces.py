@@ -258,28 +258,31 @@ def _realm_rows(lore: Mapping[str, Any]) -> Dict[int, Dict[str, Any]]:
     return out
 
 
-def _gc_km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float) -> float:
+def _gc_km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float, sheet=None) -> float:
+    if sheet is not None:
+        # A flat world's sheet: straight km (world/planar_grid.py Sheet).
+        return sheet.km(a["lat"], a["lon"], b["lat"], b["lon"])
     la1, la2 = math.radians(a["lat"]), math.radians(b["lat"])
     dlon = math.radians(b["lon"] - a["lon"])
     cos = math.sin(la1) * math.sin(la2) + math.cos(la1) * math.cos(la2) * math.cos(dlon)
     return radius_km * math.acos(max(-1.0, min(1.0, cos)))
 
 
-def _capital(cands: Sequence[Dict[str, Any]], realm: Mapping[str, Any], radius_km: float):
+def _capital(cands: Sequence[Dict[str, Any]], realm: Mapping[str, Any], radius_km: float, sheet=None):
     seat = (realm.get("provenance") or {}).get("seat") or {}
     try:
         point = {"lat": float(seat["lat"]), "lon": float(seat["lon"])}
     except (KeyError, TypeError, ValueError):
         point = None
     if point is not None:
-        return min(cands, key=lambda row: (_gc_km(row, point, radius_km), row["tier"], row["id"]))
+        return min(cands, key=lambda row: (_gc_km(row, point, radius_km, sheet), row["tier"], row["id"]))
     capital = str(realm.get("capital") or "").casefold()
     named = [row for row in cands if row["name"].casefold() == capital]
     return named[0] if named else cands[0]
 
 
 def _choose_seats(cands: List[Dict[str, Any]], want: int, spacing_km: float, radius_km: float,
-                  coarse) -> List[Dict[str, Any]]:
+                  coarse, sheet=None) -> List[Dict[str, Any]]:
     """The capital, then the greatest towns that are not crowding one another."""
     chosen: List[Dict[str, Any]] = []
     taken = set()
@@ -290,7 +293,7 @@ def _choose_seats(cands: List[Dict[str, Any]], want: int, spacing_km: float, rad
             cell = coarse(row)
             if row in chosen or cell in taken:
                 continue
-            if all(_gc_km(row, other, radius_km) >= spacing_km * factor for other in chosen):
+            if all(_gc_km(row, other, radius_km, sheet) >= spacing_km * factor for other in chosen):
                 chosen.append(row)
                 taken.add(cell)
         if len(chosen) >= want:
@@ -311,8 +314,10 @@ def _coarsening(ruled: int, width: int) -> int:
 
 
 def _flood(mask: np.ndarray, seats: List[Dict[str, Any]], elevation: np.ndarray, drainage: np.ndarray,
-           k: int, radius_km: float) -> np.ndarray:
-    """Which seat governs each cell of one realm: -1 outside it."""
+           k: int, radius_km: float, sheet=None) -> np.ndarray:
+    """Which seat governs each cell of one realm: -1 outside it. On a flat
+    world's ``sheet`` every cell is the same size and its east and west
+    edges meet only on a torus."""
     h, w = mask.shape
     rows = np.flatnonzero(mask.any(axis=1))
     r0 = (int(rows[0]) // k) * k
@@ -336,8 +341,13 @@ def _flood(mask: np.ndarray, seats: List[Dict[str, Any]], elevation: np.ndarray,
     river = blocks(drain).max(axis=(1, 3)) >= RIVER_KM2
     mult = 1.0 + 2.0 * np.clip((mean_elev - 900.0) / 1800.0, 0.0, 1.5)
     lat = 90.0 - (r0 + (np.arange(H) + 0.5) * k) * 180.0 / h
-    dy = math.pi * radius_km / h * k
-    dx = np.maximum(2.0 * math.pi * radius_km / w * k * np.cos(np.radians(lat)), 0.05 * dy)
+    if sheet is None:
+        dy = math.pi * radius_km / h * k
+        dx = np.maximum(2.0 * math.pi * radius_km / w * k * np.cos(np.radians(lat)), 0.05 * dy)
+    else:
+        dy = sheet.dy_km(h) * k
+        dx = np.full(H, sheet.dx_km(w) * k)
+    wraps = sheet is None or sheet.wraps
 
     ok_l, mult_l, river_l, dx_l = ok.ravel().tolist(), mult.ravel().tolist(), river.ravel().tolist(), dx.tolist()
     n = H * W
@@ -362,7 +372,10 @@ def _flood(mask: np.ndarray, seats: List[Dict[str, Any]], elevation: np.ndarray,
             ni = i + di
             if ni < 0 or ni >= H:
                 continue
-            g = ni * W + (j + dj) % W
+            nj = j + dj
+            if not wraps and (nj < 0 or nj >= W):
+                continue
+            g = ni * W + nj % W
             if not ok_l[g]:
                 continue
             step = math.hypot(dj * 0.5 * (dx_l[i] + dx_l[ni]), di * dy) * mult_l[g] * weight
@@ -376,7 +389,12 @@ def _flood(mask: np.ndarray, seats: List[Dict[str, Any]], elevation: np.ndarray,
     # Ground the flood cannot walk to (an island of the realm) goes to the
     # nearest seat as the crow flies.
     stray = ok & (labels < 0)
-    if stray.any():
+    if stray.any() and sheet is not None:
+        si, sj = np.nonzero(stray)
+        near = np.stack([np.atleast_1d(sheet.km(lat[si], -180.0 + (sj + 0.5) * k * 360.0 / w,
+                                                seat["lat"], seat["lon"])) for seat in seats])
+        labels[si, sj] = np.argmin(near, axis=0).astype(np.int32)
+    elif stray.any():
         si, sj = np.nonzero(stray)
         slat = np.radians(lat[si])
         slon = np.radians(-180.0 + (sj + 0.5) * k * 360.0 / w)
@@ -408,7 +426,23 @@ def _terms_for(family: Optional[str], specs: Mapping[str, Mapping[str, Any]]) ->
     return TERMS["default"]
 
 
-def _label_point(rr: np.ndarray, cc: np.ndarray, h: int, w: int) -> Dict[str, float]:
+def _label_point(rr: np.ndarray, cc: np.ndarray, h: int, w: int, sheet=None) -> Dict[str, float]:
+    if sheet is not None:
+        # The middle of a flat world's province is the mean of its cells
+        # (the nearest way round on a torus), not of points on a sphere.
+        r = float(rr.mean())
+        if sheet.wraps:
+            angle = cc * (2.0 * math.pi / w)
+            c = (math.atan2(np.sin(angle).mean(), np.cos(angle).mean()) % (2.0 * math.pi)) * w / (2.0 * math.pi)
+        else:
+            c = float(cc.mean())
+        dc = np.abs(cc - c)
+        if sheet.wraps:
+            dc = np.minimum(dc, w - dc)
+        nearest = int(np.argmin((rr - r) ** 2 + dc ** 2))
+        r, c = int(rr[nearest]), int(cc[nearest])
+        return {"lat": round(90.0 - (r + 0.5) * 180.0 / h, 4),
+                "lon": round(-180.0 + (c + 0.5) * 360.0 / w, 4)}
     lat = np.radians(90.0 - (rr + 0.5) * 180.0 / h)
     lon = np.radians(-180.0 + (cc + 0.5) * 360.0 / w)
     x, y, z = (np.cos(lat) * np.cos(lon)).mean(), (np.cos(lat) * np.sin(lon)).mean(), np.sin(lat).mean()
@@ -430,9 +464,14 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
            size: str = "balanced", names: Optional[Mapping[str, Any]] = None,
            specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
            imported: Optional[Sequence[Mapping[str, Any]]] = None,
-           seats_of: Optional[Mapping[str, Sequence[str]]] = None
+           seats_of: Optional[Mapping[str, Sequence[str]]] = None, sheet=None
            ) -> Tuple[Dict[str, Any], np.ndarray]:
     """Divide every realm that can be divided; returns (geometry, raster).
+
+    ``sheet`` (world/planar_grid.py ``Sheet``) is a flat world's: its
+    areas, seat spacing and floods are measured straight on the sheet, its
+    east and west edges joined only on a torus. None (a globe) measures as
+    it always did.
 
     ``seats_of`` (realm key -> settlement ids, a local rebuild's saved
     division, :func:`saved_seats`) offers a realm the towns it was seated
@@ -467,6 +506,8 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
     k = _coarsening(int(ruled.sum()), w)
     lat = 90.0 - (np.arange(h) + 0.5) * 180.0 / h
     cell_km2 = (2.0 * math.pi * radius_km / w) * (math.pi * radius_km / h) * np.cos(np.radians(lat))
+    if sheet is not None:
+        cell_km2 = np.full(h, sheet.cell_km2(h, w))
     places = settlements(summary, names)
     by_realm: Dict[int, List[Dict[str, Any]]] = {}
     for place in places:
@@ -491,12 +532,12 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
         if named:
             # The author's own division: their seats, the capital always
             # among them, whatever this realm's size would have asked for.
-            capital = _capital(cands, lore_realm, radius_km)
+            capital = _capital(cands, lore_realm, radius_km, sheet)
             want = min(len(named) + (0 if any(row is capital for row in named) else 1),
                        MAX_PER_REALM)
         if want < 2:
             continue
-        capital = _capital(cands, lore_realm, radius_km)
+        capital = _capital(cands, lore_realm, radius_km, sheet)
         cands = [capital] + sorted((row for row in cands if row is not capital),
                                    key=lambda row: (row["tier"], -row["score"], row["id"]))
         if named:
@@ -511,10 +552,10 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
                 cands = cands[:1] + [row for row in cands[1:] if row["id"] in kept] \
                     + [row for row in cands[1:] if row["id"] not in kept]
             seats = _choose_seats(cands, want, 0.55 * math.sqrt(area / want), radius_km,
-                                  lambda row: ((row["row"]) // k, row["col"] // k))
+                                  lambda row: ((row["row"]) // k, row["col"] // k), sheet)
         if len(seats) < 2:
             continue
-        labels = _flood(mask, seats, elevation, drainage, k, radius_km)
+        labels = _flood(mask, seats, elevation, drainage, k, radius_km, sheet)
         key = f"C{value + 1}"
         terms = _terms_for(languages.get(key), specs)
         term = terms[zlib.crc32(f"{int(seed)}:{key}".encode()) % len(terms)]
@@ -533,7 +574,7 @@ def divide(realm: np.ndarray, elevation: np.ndarray, drainage: Optional[np.ndarr
                 "term": term, "name": name_for(term, seat["name"]),
                 "area_km2": int(round(province_area)),
                 "share_pct": round(100.0 * province_area / max(area, 1e-9), 1),
-                "settlements": inside, "label": _label_point(rr, cc, h, w),
+                "settlements": inside, "label": _label_point(rr, cc, h, w, sheet),
             }
             record = by_seat.get(seat["name"].casefold()) if named else None
             if record is not None:
@@ -779,11 +820,12 @@ def divide_saved_world(world_dir: str, lore: Mapping[str, Any], size: str = "bal
     config = _read(os.path.join(world_dir, "world_config.json"), {}) or {}
     from .tongues import specs_from_world_dir
     from .imported_structure import provinces as imported_provinces
+    from .planar_grid import sheet_of
     return divide(realm, elevation, drainage, summary, lore,
                   radius_km=float(config.get("radius_km") or 6100.0),
                   seed=int(config.get("seed") or 0), size=size,
                   names=summary.get("names") or {}, specs=specs_from_world_dir(world_dir),
-                  imported=imported_provinces(world_dir))
+                  imported=imported_provinces(world_dir), sheet=sheet_of(config))
 
 
 def geometry_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> Dict[str, Any]:

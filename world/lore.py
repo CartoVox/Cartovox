@@ -274,8 +274,18 @@ def culture_way(value: Any, status: str = "") -> Any:
     return text
 
 
-def culture_archetype(kind: str, cradle: Dict[str, Any]) -> str:
-    """Keep a shared subsistence type while exposing its measured local niche."""
+#: A flat world's "cool country", by the hearth's yearly mean temperature:
+#: about the mean of the globe's 48th parallel, where a globe's farmers are
+#: called cool-country by latitude. A flat world's frame degrees are a
+#: position, never a climate (world/planar_grid.py).
+COOL_COUNTRY_C = 8.0
+
+
+def culture_archetype(kind: str, cradle: Dict[str, Any], *, by_temperature: bool = False) -> str:
+    """Keep a shared subsistence type while exposing its measured local niche.
+
+    ``by_temperature`` (a flat world) reads "cool-country" from the hearth's
+    yearly mean temperature (:data:`COOL_COUNTRY_C`), not its latitude."""
     base = KIND_LABEL.get(kind, kind)
     if kind != "rain-fed agrarian heartland":
         return base
@@ -291,7 +301,9 @@ def culture_archetype(kind: str, cradle: Dict[str, Any]) -> str:
         qualifier = "wet-country"
     elif precipitation and precipitation < 650:
         qualifier = "dryland"
-    elif latitude >= 48:
+    elif (cradle.get("temp_annual_c") is not None
+          and float(cradle["temp_annual_c"]) <= COOL_COUNTRY_C if by_temperature
+          else latitude >= 48):
         qualifier = "cool-country"
     elif biome and biome != "open country":
         qualifier = biome.replace(" biome", "")
@@ -623,7 +635,7 @@ class LoreForge:
                     cid, people[0].upper() + people[1:] if people else demo),
                 "demonym": demo,
                 "environment": kind,
-                "archetype": culture_archetype(kind, cradle),
+                "archetype": culture_archetype(kind, cradle, by_temperature=self.sheet is not None),
                 "philosophy": para,
                 "architecture": None,
                 "attire": None,

@@ -49,3 +49,81 @@ class TravelGrid:
         north = self.cos_lat[r] * self.sin_lat[rr] - self.sin_lat[r] * self.cos_lat[rr] * math.cos(dl)
         norm = math.hypot(east, north) or 1.
         return east / norm, north / norm
+
+
+class _SheetPoints:
+    """Cells' centres on a flat world's sheet, (east km, north km, 0)."""
+
+    def __init__(self, grid):
+        self.grid = grid
+
+    def __getitem__(self, key):
+        row, col = key
+        g = self.grid
+        return np.stack(np.broadcast_arrays(g.x_km[col], g.y_km[row], 0.0), axis=-1)
+
+
+class SheetTravelGrid(TravelGrid):
+    """:class:`TravelGrid` on a flat world's sheet (world/planar_grid.py).
+
+    The same cells, frame degrees and methods a journey reads, measured on
+    the plane: ``xyz`` is a cell's (east, north) km from the sheet's middle,
+    ``great_circle_km`` the straight km between two of them (the nearest way
+    round on a torus), ``bearing`` the straight line's direction with north
+    the top of the sheet. ``plane``, ``cell_km``, ``wraps`` and the sheet's
+    size are the planar grid's, so the router a journey searches with is the
+    plane's (world/transport_routing.py ``router_for``). ``radius_km`` is the
+    sheet's equivalent radius, whose ``pi * r / h`` is the cell.
+    """
+
+    plane = True
+
+    def __init__(self, width, height, cell_km, wraps=False):
+        cell_km = float(cell_km)
+        super().__init__(width, height, cell_km * int(height) / math.pi)
+        self.cell_km = cell_km
+        self.wraps = bool(wraps)
+        self.width_km = self.w * cell_km
+        self.height_km = self.h * cell_km
+        self.x_km = (np.arange(self.w) + 0.5) * cell_km - self.width_km / 2.0
+        self.y_km = self.height_km / 2.0 - (np.arange(self.h) + 0.5) * cell_km
+        self.xyz = _SheetPoints(self)
+        self.dlat_km = cell_km
+
+    def _nearest(self, d, period):
+        return d - period * np.round(d / period) if self.wraps else d
+
+    def great_circle_km(self, xyz_a, xyz_b):
+        xyz_a, xyz_b = np.asarray(xyz_a, dtype=float), np.asarray(xyz_b, dtype=float)
+        east = self._nearest(xyz_b[..., 0] - xyz_a[..., 0], self.width_km)
+        north = self._nearest(xyz_b[..., 1] - xyz_a[..., 1], self.height_km)
+        return np.hypot(east, north)
+
+    def bearing(self, start, end):
+        """Unit (east, north) of the straight step, north the sheet's top."""
+        r, c = start
+        rr, cc = end
+        east = float(self._nearest(self.x_km[cc] - self.x_km[c], self.width_km))
+        north = float(self._nearest(self.y_km[rr] - self.y_km[r], self.height_km))
+        norm = math.hypot(east, north) or 1.
+        return east / norm, north / norm
+
+
+def travel_grid_for(config, width: int, height: int, radius_km: float) -> TravelGrid:
+    """The grid a journey is costed on: a globe's :class:`TravelGrid`, or a
+    flat world's :class:`SheetTravelGrid` (``config`` its saved settings)."""
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
+    if sheet is None:
+        return TravelGrid(width, height, radius_km)
+    return SheetTravelGrid(width, height, sheet.dx_km(width), wraps=sheet.wraps)
+
+
+def travel_router(grid, mask, radius_km=None, **kwargs):
+    """The router a journey searches ``grid`` with: the globe's
+    ``NativeRouter(mask, radius_km)`` exactly as before, or a flat world's
+    planar router."""
+    from .transport_routing import NativeRouter, router_for
+    if getattr(grid, "plane", False):
+        return router_for(grid, mask, **kwargs)
+    return NativeRouter(mask, grid.radius_km if radius_km is None else radius_km, **kwargs)

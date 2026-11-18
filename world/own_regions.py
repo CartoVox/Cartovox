@@ -630,23 +630,7 @@ class FrameGround:
         xs, ys = xs[finite], ys[finite]
         if not len(xs):
             return mask
-        reach = float(radius_km) / self.cell_km
-        # A dab at least every half brush along the path.
-        dabs_x, dabs_y = [xs[:1]], [ys[:1]]
-        for x0, y0, x1, y1 in zip(xs[:-1], ys[:-1], xs[1:], ys[1:]):
-            steps = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / max(reach / 2.0, 0.5))))
-            share = np.arange(1, steps + 1) / steps
-            dabs_x.append(x0 + (x1 - x0) * share)
-            dabs_y.append(y0 + (y1 - y0) * share)
-        for cx, cy in zip(np.concatenate(dabs_x), np.concatenate(dabs_y)):
-            r0, r1 = max(0, int(cy - reach - 1)), min(self.height, int(cy + reach + 2))
-            c0, c1 = max(0, int(cx - reach - 1)), min(self.width, int(cx + reach + 2))
-            if r0 >= r1 or c0 >= c1:
-                continue
-            rows = np.arange(r0, r1)[:, None] + 0.5
-            cols = np.arange(c0, c1)[None, :] + 0.5
-            mask[r0:r1, c0:c1] |= (rows - cy) ** 2 + (cols - cx) ** 2 <= reach * reach
-        return mask
+        return _dabbed(mask, xs, ys, float(radius_km) / self.cell_km)
 
     def areas(self) -> np.ndarray:
         """Each cell's area, km²: the plane is equal-area."""
@@ -657,6 +641,58 @@ class FrameGround:
             self.frame.x_min_km + (np.asarray(cols) + 0.5) * self.cell_km,
             self.frame.y_max_km - (np.asarray(rows) + 0.5) * self.cell_km)
         return np.asarray(lat), np.asarray(lon)
+
+
+def _dabbed(mask: np.ndarray, xs: np.ndarray, ys: np.ndarray, reach: float) -> np.ndarray:
+    """``mask`` with every cell within ``reach`` cells of the path through
+    (``xs``, ``ys``), in cell units on a plane, set: a dab at least every
+    half brush along the path."""
+    height, width = mask.shape
+    dabs_x, dabs_y = [xs[:1]], [ys[:1]]
+    for x0, y0, x1, y1 in zip(xs[:-1], ys[:-1], xs[1:], ys[1:]):
+        steps = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / max(reach / 2.0, 0.5))))
+        share = np.arange(1, steps + 1) / steps
+        dabs_x.append(x0 + (x1 - x0) * share)
+        dabs_y.append(y0 + (y1 - y0) * share)
+    for cx, cy in zip(np.concatenate(dabs_x), np.concatenate(dabs_y)):
+        r0, r1 = max(0, int(cy - reach - 1)), min(height, int(cy + reach + 2))
+        c0, c1 = max(0, int(cx - reach - 1)), min(width, int(cx + reach + 2))
+        if r0 >= r1 or c0 >= c1:
+            continue
+        rows = np.arange(r0, r1)[:, None] + 0.5
+        cols = np.arange(c0, c1)[None, :] + 0.5
+        mask[r0:r1, c0:c1] |= (rows - cy) ** 2 + (cols - cx) ** 2 <= reach * reach
+    return mask
+
+
+class SheetGround(Ground):
+    """A flat world's World map (world/planar_grid.py): the frame degrees'
+    cells are its sheet's square cells, so a ring fills as on a globe's
+    map, but every cell is the same size and a brush reaches its radius
+    straight across the sheet. A region may run off its edge only on a
+    torus."""
+
+    def __init__(self, land: np.ndarray, natural: np.ndarray, sheet):
+        super().__init__(land, natural, math.sqrt(sheet.width_km * sheet.height_km / (4.0 * math.pi)))
+        self.sheet = sheet
+        self.bounded = not sheet.wraps
+        self.cell_km = sheet.dx_km(self.width)
+
+    def brush(self, path: Sequence[Sequence[float]], radius_km: float) -> np.ndarray:
+        mask = np.zeros((self.height, self.width), dtype=bool)
+        points = np.asarray(path, dtype=np.float64).reshape(-1, 2)
+        if not len(points):
+            return mask
+        xs = (points[:, 0] + 180.0) / 360.0 * self.width
+        ys = (90.0 - points[:, 1]) / 180.0 * self.height
+        finite = np.isfinite(xs) & np.isfinite(ys)
+        if not finite.any():
+            return mask
+        return _dabbed(mask, xs[finite], ys[finite], float(radius_km) / self.cell_km)
+
+    def areas(self) -> np.ndarray:
+        return np.broadcast_to(np.float64(self.sheet.cell_km2(self.height, self.width)),
+                               (self.height, self.width))
 
 
 def densified(points: np.ndarray, step_deg: float, limit: int = 2_000_000) -> np.ndarray:
@@ -711,6 +747,10 @@ def read_ground(world_dir: str) -> Ground:
         natural = (np.asarray(saved["physiographic_region"], dtype=np.int32)
                    if "physiographic_region" in saved.files else np.full(land.shape, -1, np.int32))
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
+    if sheet is not None:
+        return SheetGround(land, natural, sheet)
     return Ground(land, natural, float(config.get("radius_km") or 6371.0))
 
 

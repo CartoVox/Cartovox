@@ -125,7 +125,7 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     from .settlement import (NATURAL_BORDER_SHARE, REALM_MINOR_COST, Settlements,
                              join_islands, natural_border_mask, realm_flood,
                              smooth_frontiers, wilderness_line)
-    from .sphere import Grid
+    from .grid_for import grid_for
 
     started = time.perf_counter()
     fields = _fields(world_dir)
@@ -134,7 +134,7 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     H, W = land.shape
     cfg, _report = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    grid = Grid(W, H, float(getattr(cfg, "radius_km", 6371.0)))
+    grid = grid_for(cfg, W, H, float(getattr(cfg, "radius_km", 6371.0)))
     roster = load_roster(world_dir)
     powers = _powers(world_dir, body, roster)
 

@@ -76,7 +76,7 @@ def marine_access(land, lake, ports, radius_km, reach_km):
 
 
 def sailing_cost_surface(passable, cell_cost, wind_u, wind_v, current_u,
-                         current_v, start, direction, radius_km, *, with_km=False):
+                         current_v, start, direction, radius_km, *, with_km=False, grid=None):
     """Directional proxy cost and assistance on a native, corner-safe tree.
 
     Multiple origins represent the nearest reachable quay in each marine
@@ -84,10 +84,48 @@ def sailing_cost_surface(passable, cell_cost, wind_u, wind_v, current_u,
     ``with_km`` adds a fourth plane: the ground km along each cell's
     cheapest way (the reach map, world/travel_reach.py, runs this search
     over any mode's ground).
+
+    ``grid`` a flat world's sheet (world/travel_geometry.py
+    ``SheetTravelGrid``) searches its plane: straight steps, and on a sheet
+    that is not a torus a twin one closed column wider, so the search, in
+    Python or compiled, never steps across the seam.
     """
+    if getattr(grid, "plane", False):
+        return _sheet_sailing(passable, cell_cost, wind_u, wind_v, current_u, current_v,
+                              start, direction, grid, with_km)
     router = NativeRouter(passable, radius_km)
     height, width = passable.shape
     grid = TravelGrid(width, height, radius_km)
+    return _sailing(router, grid, passable, cell_cost, wind_u, wind_v, current_u, current_v,
+                    start, direction, with_km)
+
+
+def _sheet_sailing(passable, cell_cost, wind_u, wind_v, current_u, current_v, start,
+                   direction, grid, with_km):
+    from .transport_routing import PlanarRouter
+    from .travel_geometry import SheetTravelGrid
+    if grid.wraps:
+        return _sailing(PlanarRouter(passable, grid), grid, passable, cell_cost, wind_u, wind_v,
+                        current_u, current_v, start, direction, with_km)
+    height, width = passable.shape
+
+    def wider(values, fill):
+        out = np.full((height, width + 1), fill, dtype=np.asarray(values).dtype)
+        out[:, :width] = values
+        return out
+
+    twin = SheetTravelGrid(width + 1, height, grid.cell_km, wraps=True)
+    closed = wider(passable, False)
+    planes = _sailing(PlanarRouter(closed, twin), twin, closed, wider(cell_cost, 1.0),
+                      wider(wind_u, 0.0), wider(wind_v, 0.0), wider(current_u, 0.0),
+                      wider(current_v, 0.0), start, direction, with_km)
+    return tuple(np.ascontiguousarray(plane[:, :width]) for plane in planes)
+
+
+def _sailing(router, grid, passable, cell_cost, wind_u, wind_v, current_u, current_v, start,
+             direction, with_km):
+    """:func:`sailing_cost_surface`'s search with ``router`` on ``grid``."""
+    height, width = passable.shape
     for values in (cell_cost, wind_u, wind_v, current_u, current_v):
         if values.shape != passable.shape or not np.isfinite(values[passable]).all():
             raise ValueError('Navigation fields must be finite on their native marine grid')

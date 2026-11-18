@@ -158,6 +158,29 @@ CHARACTER_LABELS = {
 }
 
 
+def _seam(grid) -> bool:
+    """Whether the grid's east and west edges meet: a globe's (and a disc's)
+    always do; a flat world's sheet only on a torus (world/planar_grid.py)."""
+    if not getattr(grid, "plane", False):
+        return True
+    return bool(getattr(grid, "wraps", False))
+
+
+def _label(grid, mask):
+    """``label_components`` with the east and west edges joined only where
+    the grid's are (:func:`_seam`): on a flat sheet the mask is read one
+    closed column wider, so no part runs across the edge."""
+    if _seam(grid):
+        return label_components(grid, mask)
+    from .planar_grid import PlanarGrid
+    mask = np.asarray(mask, dtype=bool)
+    h, w = mask.shape
+    padded = np.zeros((h, w + 1), dtype=bool)
+    padded[:, :w] = mask
+    labels, components = label_components(PlanarGrid(w + 1, h, grid.cell_km, edge="sea"), padded)
+    return labels[:, :w], components
+
+
 def _window_radius(grid) -> int:
     """Relief window in cells, at least one."""
     km_per_cell = float(np.pi * grid.radius_km / max(grid.h, 1))
@@ -202,10 +225,12 @@ def local_relief(grid, elevation: np.ndarray,
     """
     radius = _window_radius(grid)
     field = np.maximum(np.asarray(elevation, dtype=float), float(sea_level))
+    # A flat sheet's east and west edges are edges unless it is a torus.
+    across = "wrap" if _seam(grid) else "edge"
     highest = _sweep(field, radius, 0, "edge", np.maximum)
-    highest = _sweep(highest, radius, 1, "wrap", np.maximum)
+    highest = _sweep(highest, radius, 1, across, np.maximum)
     lowest = _sweep(field, radius, 0, "edge", np.minimum)
-    lowest = _sweep(lowest, radius, 1, "wrap", np.minimum)
+    lowest = _sweep(lowest, radius, 1, across, np.minimum)
     return highest - lowest
 
 
@@ -287,13 +312,17 @@ def classify_character(land: np.ndarray, moisture: np.ndarray = None,
     return out
 
 
-def _neighbour_pairs(labels: np.ndarray):
+def _neighbour_pairs(labels: np.ndarray, wraps: bool = True):
     """Every touching pair of distinct labels, with contact counts.
 
-    Longitude wraps; latitude does not, matching `label_components`.
+    Longitude wraps; latitude does not, matching `label_components`. With
+    ``wraps`` False (a flat world's sheet that is not a torus) the east and
+    west edges do not touch either.
     """
     counts: Dict[tuple, int] = {}
-    for axis, shifted in ((1, np.roll(labels, -1, axis=1)),
+    east = (np.roll(labels, -1, axis=1) if wraps
+            else np.concatenate([labels[:, 1:], labels[:, -1:]], axis=1))
+    for axis, shifted in ((1, east),
                           (0, np.concatenate(
                               [labels[1:], labels[-1:]], axis=0))):
         here, there = labels, shifted
@@ -336,7 +365,7 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
     merged = 0
 
     for _pass in range(40):
-        contacts = _neighbour_pairs(labels)
+        contacts = _neighbour_pairs(labels, _seam(grid))
         if not contacts:
             break
         adjacency: Dict[int, Dict[int, int]] = {}
@@ -581,7 +610,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         classes = np.where(redivide, classes, -1)
     for value in np.unique(classes[classes >= 0]):
         mask = classes == value
-        component_map, components = label_components(grid, mask)
+        component_map, components = _label(grid, mask)
         # Each component's region, numbered in the order the components come,
         # written in one pass rather than a raster comparison per component.
         region_of = np.full(max([int(component["id"]) for component in components] + [-1])
@@ -607,13 +636,13 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     # the test has to be per *landmass*, not per region. A small island whose
     # rim and interior classify differently is two regions that neighbour
     # each other, so "has no neighbour" would miss it entirely.
-    landmass_map, landmasses = label_components(grid, land)
+    landmass_map, landmasses = _label(grid, land)
     landmass_area = {row["id"]: float(row["area_km2"]) for row in landmasses}
     labels, areas, grouped = _group_small_islands(
         grid, labels, classes, areas, landmass_map, landmass_area, minimum_km2, fixed)
     merged += grouped
 
-    contacts = _neighbour_pairs(labels)
+    contacts = _neighbour_pairs(labels, _seam(grid))
     adjacency: Dict[int, set] = {}
     for low, high in contacts:
         adjacency.setdefault(low, set()).add(high)
@@ -638,6 +667,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     lats, lons, heights, reliefs = flat(grid.lat2d), flat(grid.lon2d), flat(elevation), flat(relief)
     landmasses_at, coasts = flat(landmass_map), flat(coast_km)
     land_total = max(area[land].sum(), 1.0)
+    seam = _seam(grid)
 
     regions = []
     for order, region in enumerate(sorted(areas, key=lambda r: -areas[r])):
@@ -660,9 +690,13 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         # unit circle; a region straddling the seam would otherwise report a
         # centroid on the far side of the planet.
         longitudes = lons[cells]
-        centre_lon = float(np.rad2deg(np.arctan2(
-            np.average(np.sin(longitudes), weights=cell_area),
-            np.average(np.cos(longitudes), weights=cell_area))))
+        if seam:
+            centre_lon = float(np.rad2deg(np.arctan2(
+                np.average(np.sin(longitudes), weights=cell_area),
+                np.average(np.cos(longitudes), weights=cell_area))))
+        else:
+            # A flat sheet's frame longitudes do not go round.
+            centre_lon = float(np.rad2deg(np.average(longitudes, weights=cell_area)))
         entry = {
             "id": f"phys_{order:04d}",
             "label": "river corridor" if is_corridor else _label_for(form, tone),
@@ -767,7 +801,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     }
 
 
-def region_anchors(regions, region_map) -> Dict[str, tuple]:
+def region_anchors(regions, region_map, wraps: bool = True) -> Dict[str, tuple]:
     """Each region's anchor: the cell deepest inside it, as (row, column).
 
     A region's name is drawn from its anchor, not from its number. The
@@ -781,7 +815,9 @@ def region_anchors(regions, region_map) -> Dict[str, tuple]:
     the first cell lies on the region's edge, where a merged neighbour, a
     grouped island or a split moves it; the deepest cell moves only when
     the region's core does. ``region_map`` holds each region's index in
-    ``regions``, as build_physiography and keep_regions leave it.
+    ``regions``, as build_physiography and keep_regions leave it. With
+    ``wraps`` False (a flat sheet that is not a torus) the east and west
+    edges are a region's edge too.
     """
     labels = np.asarray(region_map)
     current = np.where(labels >= 0, labels, -1).astype(np.int64)
@@ -790,7 +826,10 @@ def region_anchors(regions, region_map) -> Dict[str, tuple]:
     while alive.any():
         depth[alive] += 1
         interior = alive.copy()
-        for neighbour in (np.roll(current, 1, axis=1), np.roll(current, -1, axis=1),
+        sides = ((np.roll(current, 1, axis=1), np.roll(current, -1, axis=1)) if wraps else
+                 (np.concatenate([np.full_like(current[:, :1], -1), current[:, :-1]], axis=1),
+                  np.concatenate([current[:, 1:], np.full_like(current[:, :1], -1)], axis=1)))
+        for neighbour in (*sides,
                           np.concatenate([current[:1], current[:-1]], axis=0),
                           np.concatenate([current[1:], current[-1:]], axis=0)):
             interior &= neighbour == current

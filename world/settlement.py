@@ -171,6 +171,15 @@ def _on_plane(grid) -> bool:
     return bool(getattr(grid, "plane", False))
 
 
+def _grid_ground_km(grid, lon1, lat1, lon2, lat2):
+    """:func:`ground_km` on ``grid``'s world: a great circle on a globe,
+    straight across a flat world's sheet (world/planar_grid.py)."""
+    if _on_plane(grid):
+        from .planar_grid import sheet_of
+        return sheet_of(grid).km(lat1, lon1, lat2, lon2)
+    return ground_km(lon1, lat1, lon2, lat2, float(getattr(grid, "radius_km", 6371.0)))
+
+
 def _arc_km(grid, a, b) -> float:
     """Ground km between two of ``grid.xyz``'s points: the arc on a globe,
     the straight line (the nearest way round a torus) on a flat world's plane."""
@@ -604,6 +613,11 @@ class Settlements:
         dx = np.minimum(np.abs(xx - cx), result.shape[1] - np.abs(xx - cx))
         cos_lat = max(0.15, np.cos(np.deg2rad(
             90.0 - (row + 0.5) * 180.0 / self.g.h)))
+        if _on_plane(self.g):
+            # A flat world's sheet: square cells, the edges joined only on a torus.
+            cos_lat = 1.0
+            if not getattr(self.g, "wraps", False):
+                dx = np.abs(xx - cx)
         avoid = ((yy - cy) ** 2 + (dx * cos_lat) ** 2) <= radius ** 2
         result[avoid] += 5000.0
         # Never wall off the endpoints themselves.
@@ -801,7 +815,7 @@ class Settlements:
                 lon, lat = points[which]
                 best = None
                 if places:
-                    distance = ground_km(lon, lat, place_lon, place_lat, radius_km)
+                    distance = _grid_ground_km(self.g, lon, lat, place_lon, place_lat)
                     nearest = int(np.argmin(distance))
                     reach = author_route_join_km(
                         cell_km, joined=bool(joined[slot]) if slot < len(joined) else False)
@@ -826,8 +840,8 @@ class Settlements:
             self.author_road_results[key] = {
                 "status": "applied", "kind": kind, "ends": ends, "cells": len(cells),
                 "land_share": round(on_land, 3)}
-            span = float(ground_km(points[0][0], points[0][1], points[-1][0], points[-1][1],
-                                   radius_km))
+            span = float(_grid_ground_km(self.g, points[0][0], points[0][1],
+                                         points[-1][0], points[-1][1]))
             laid.append((key, np.asarray(kept, dtype=int), ends, records, span, route))
         return laid
 

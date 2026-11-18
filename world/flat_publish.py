@@ -124,11 +124,22 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
                 f"did not find; they are held in the naming studio, under Released in a rebuild")
         continuity.write_released(out_dir, carried, generated)
         continuity.remap_scene_links(carried["scenes"])
+    # The roster's names and the drawn towns' locked under the places' ids
+    # now, after the carry above moved the author's own to theirs.
+    author = getattr(result, "author", None)
+    if author is not None:
+        from .flat_author import lock_names
+        lock_names(out_dir, grid, author, civ, settle, result.views, cfg, result.fant, say)
     continuity.write_sites(out_dir, result.sites, story_seed, grid_rows=int(grid.h))
     registry = write_name_registry(out_dir, generated, story_seed)
     save_generated_names(out_dir, generated)
     named = apply_name_choices(generated, load_name_choices(out_dir))
     apply_name_meanings(named, load_name_choices(out_dir))
+    # The walls the author drew, named and saved for the maps and pages
+    # that read them (world/walls.py); a world with none writes nothing.
+    from .walls import name_walls, write_saved_walls
+    name_walls(settle, named, story_seed, out_dir)
+    write_saved_walls(out_dir, settle, grid)
     write_transport_source(out_dir, settle, grid, named)
     fant = result.fant
     export_geojson(out_dir, grid, result.views.land, result.views.hyd, civ, fant, settle, named)
@@ -144,6 +155,7 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
         "realm_reach": dict(getattr(settle, "realm_reach", None) or {}),
         "contact": civ.contact.summary() if getattr(civ, "contact", None) is not None else None,
         "peoples": result.summary["counts"],
+        "feature_edits": getattr(result, "feature_edits", None) or {},
     })
     if fant is not None and getattr(fant, "layout", None):
         world_summary["impossible_layer"] = fant.layout
@@ -181,19 +193,30 @@ def write_lore(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any],
         if log is not None:
             log(text)
 
+    from .planar_grid import measuring, sheet_of
     civ, settle, view = result.civ, result.settle, result.views
     fant = result.fant
     radius = float(grid.radius_km)
+    # Provinces, divisions and markets measured straight on the sheet.
+    sheet = sheet_of(grid)
     say("forging the lore: histories, faiths, governments and the Compendium")
+    # The natural regions on the sheet (world/flat_regions.py): which
+    # realms and towns each holds, for the gazetteer's Lands and the links.
+    physiography = getattr(result, "physiography", None) or {}
+    region_map = physiography.get("region_map")
+    regions = physiography.get("regions") or []
     world_summary["realm_geography"] = measure_realm_geography(
-        grid, view.land, view.elevation, view.hyd, civ, settle, fant, view.biome_id, named)
-    # A flat world has no natural regions yet (world/physiography.py reads
-    # a sphere), so no region links them.
+        grid, view.land, view.elevation, view.hyd, civ, settle, fant, view.biome_id, named,
+        physiographic_region=region_map, physiographic_regions=regions if regions else None)
     world_summary["natural_region_links"] = measure_natural_region_links(
-        None, [], world_summary["realm_geography"], world_summary["cradles"],
+        region_map, regions, world_summary["realm_geography"], world_summary["cradles"],
         world_summary["secondary_centres"])
+    if physiography:
+        world_summary["physiography"] = {key: value for key, value in physiography.items()
+                                         if key not in ("region_map", "regions")}
     lore = LoreForge(int(result.story_seed), dict(named), civ, view.hyd, fant, settle,
-                     world_summary, nation_brief={}).generate_all_lore()
+                     world_summary, nation_brief=getattr(result, "roster", None) or {}
+                     ).generate_all_lore()
     lore = apply_generated_lore_setting(lore, cfg)
     save_generated_lore(out_dir, lore, generated_names=generated, names_used=named)
     author = get_lore_overrides(out_dir)
@@ -201,7 +224,7 @@ def write_lore(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any],
         np.asarray(settle.realm), view.elevation, view.hyd.drainage_km2, world_summary, lore,
         radius_km=radius, seed=int(cfg.seed),
         size=provinces.clean_overrides(author.get("provinces"))["size"],
-        names=named, specs=installed_specs())
+        names=named, specs=installed_specs(), sheet=sheet)
     lore["provinces"] = geometry["provinces"]
     provinces.write(out_dir, geometry, raster)
     # Each province divided further, two levels deep unless the author
@@ -213,7 +236,7 @@ def write_lore(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any],
             raster, geometry["provinces"], view.elevation, view.hyd.drainage_km2, world_summary,
             radius_km=radius, seed=int(cfg.seed), depth=divisions.depth_of(political),
             size=provinces.clean_overrides(political)["size"], names=named,
-            specs=installed_specs(), realm_depths=divisions.realm_depths_of(political))
+            specs=installed_specs(), realm_depths=divisions.realm_depths_of(political), sheet=sheet)
         divisions.write(out_dir, division_geometry, division_rasters)
     else:
         divisions.remove(out_dir)
@@ -223,11 +246,12 @@ def write_lore(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any],
     if reference is not None:
         world_summary["population_reference"] = reference
     lore["realm_settlements"] = regiment_stations(geometry["realms"], world_summary, named)
-    lore["markets"] = generated_markets(lore, world_summary, geometry["realms"], named, radius,
-                                        transport=transport_records(settle, named, grid=grid))
-    lore = apply_lore_overrides(lore, author, names=dict(named), regiment_context={
-        "summary": world_summary, "realms": geometry["realms"],
-        "population": world_summary.get("population_reference"), "previous": []})
+    with measuring(sheet):
+        lore["markets"] = generated_markets(lore, world_summary, geometry["realms"], named, radius,
+                                            transport=transport_records(settle, named, grid=grid))
+        lore = apply_lore_overrides(lore, author, names=dict(named), regiment_context={
+            "summary": world_summary, "realms": geometry["realms"],
+            "population": world_summary.get("population_reference"), "previous": []})
     world_summary["lore"] = lore
     world_summary["arms"] = heraldry.summary_rows(
         heraldry.write(out_dir, lore=lore, summary=world_summary, seed=int(cfg.seed)))

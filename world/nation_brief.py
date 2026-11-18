@@ -369,7 +369,11 @@ def validate_governments(document: Any) -> None:
 # ---------------------------------------------------------------------------
 
 def point_distance_km(grid, lat: float, lon: float) -> np.ndarray:
-    """Great-circle distance from one coordinate to every cell, in km."""
+    """Great-circle distance from one coordinate to every cell, in km
+    (straight across a flat world's sheet, world/planar_grid.py)."""
+    if getattr(grid, "plane", False):
+        east, north = grid.offsets_km(*grid.frame_point(float(lat), float(lon)))
+        return np.hypot(east, north)
     latitude = math.radians(float(lat))
     longitude = math.radians(float(lon))
     centre = np.array([math.cos(latitude) * math.cos(longitude),
@@ -883,11 +887,10 @@ def anchors(roster: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
             "name": (realm.get("capital") or "") if homeland.get("pinned") else "",
             "pinned": bool(homeland.get("pinned")),
             **({"added": True} if realm.get("added") else {}),
-            "moved_km": round(float(_great_circle_km(
-                float(homeland["lat"]), float(homeland["lon"]),
+            "moved_km": round(float(_grid_km(
+                ground.grid, float(homeland["lat"]), float(homeland["lon"]),
                 float(ground.grid.lat2d_deg[row, column]),
-                float(ground.grid.lon2d_deg[row, column]),
-                float(ground.grid.radius_km))), 1),
+                float(ground.grid.lon2d_deg[row, column]))), 1),
         })
     return out
 
@@ -923,6 +926,26 @@ def name_locks(roster: Mapping[str, Any]) -> Dict[str, Any]:
                 "locked": True,
             }
     return {"entities": entities, "banned": []}
+
+
+def _near_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """How far apart two places are, for choosing the nearer: straight on the
+    sheet a flat world's caller measures on (world/planar_grid.py
+    ``measuring``), else a great circle."""
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        return sheet.km(lat1, lon1, lat2, lon2)
+    return _great_circle_km(lat1, lon1, lat2, lon2)
+
+
+def _grid_km(grid, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Ground km between two points of ``grid``'s world: a great circle on a
+    globe, straight across a flat world's sheet (world/planar_grid.py)."""
+    if getattr(grid, "plane", False):
+        from .planar_grid import sheet_of
+        return sheet_of(grid).km(lat1, lon1, lat2, lon2)
+    return _great_circle_km(lat1, lon1, lat2, lon2, float(grid.radius_km))
 
 
 def _great_circle_km(lat1: float, lon1: float, lat2: float, lon2: float,
@@ -1008,7 +1031,7 @@ def resolve_name_locks(roster: Mapping[str, Any], cradles: Sequence[Mapping[str,
                 break
             where = sites.get(str(city).strip().lower())
             if where is not None:
-                key, _rec = min(owned, key=lambda item: _great_circle_km(
+                key, _rec = min(owned, key=lambda item: _near_km(
                     where[0], where[1], float(item[1].get("lat", 0.0)),
                     float(item[1].get("lon", 0.0))))
             else:
@@ -1136,7 +1159,6 @@ def ground_from_world(world_dir: str) -> Ground:
     from .biomes import BIOME_NAMES
     from .config import load_saved_config
     from .manifest import read_json
-    from .sphere import Grid
 
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
@@ -1153,7 +1175,8 @@ def ground_from_world(world_dir: str) -> Ground:
         land = (np.asarray(land, dtype=bool) if land is not None
                 else elevation > 0.0)
         height, width = elevation.shape
-        grid = Grid(width, height, float(getattr(cfg, "radius_km", 6100.0)))
+        from .grid_for import grid_for
+        grid = grid_for(cfg, width, height, float(getattr(cfg, "radius_km", 6100.0)))
         return Ground(grid, land, suitability=field("suitability"),
                       biome_id=field("biome_id"), biome_names=BIOME_NAMES,
                       resource=field("resource_prospectivity"),

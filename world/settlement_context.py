@@ -10,6 +10,7 @@ import re
 from . import settlement_surroundings as surroundings
 from .biomes import BIOME_NAMES
 from .cell_data import open_cell_data
+from .planar_grid import current_sheet
 from .civilization import settlement_too_cold, settlement_too_dry, too_cold_by_seasons
 from .decision_maps import (GROWING_FIELDS, GROWING_OPTIONAL_FIELDS, GROWING_WINDOW_THRESHOLD,
                             OASIS_MIN_YIELD_M3_DAY, OASIS_WATER_TABLE_M,
@@ -243,6 +244,9 @@ def _river_name(summary, features, lat, lon, reach_km, start=None):
             reaches[key] = (props, coords)
 
     def km(p):
+        sheet = current_sheet()
+        if sheet is not None:
+            return sheet.km(lat, lon, p[1], p[0])
         return math.hypot(((p[0] - lon + 180) % 360 - 180) * 111.2 * coslat, (p[1] - lat) * 111.2)
 
     near = [(max(_number(props.get('mean_discharge_m3s')) or 0, 0), key) for key, (props, coords) in reaches.items()
@@ -433,6 +437,8 @@ def _neighbour_roads(rows, site, lat, lon, radius, existing, want=3, grid=None):
             continue
         east = ((rlon - lon + 180) % 360 - 180) * math.pi * radius / 180 * coslat
         north = (rlat - lat) * math.pi * radius / 180
+        if current_sheet() is not None:
+            east, north = (float(value) for value in current_sheet().offsets(lat, lon, rlat, rlon))
         km = math.hypot(east, north)
         if km < 1:
             continue
@@ -564,6 +570,8 @@ def faith_seat_near(lore, rows, lat, lon, radius_km=6371, reach_km=FAITH_SEAT_RE
         dp, dl = p2 - p1, math.radians(_number(row['lon']) - lon)
         h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
         km = 2 * radius_km * math.asin(min(1, math.sqrt(h)))
+        if current_sheet() is not None:
+            km = current_sheet().km(lat, lon, _number(row['lat']), _number(row['lon']))
         if km <= reach_km and (best is None or km < best['distance_km']):
             name = str(religion.get('name') or '')
             best = {'faith': '' if name.startswith('Faith question for ') else name[:80],
@@ -608,6 +616,14 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     """
     if season not in SEASONS:
         raise ValueError('Choose an available season')
+    from .planar_grid import measuring, sheet_of
+    sheet = sheet_of(folder) if current_sheet() is None else None
+    if sheet is not None:
+        # A flat world's town is read on its sheet: every distance below is
+        # straight across it.
+        with measuring(sheet):
+            return settlement_context(folder, world_id, settlement_id, season, region,
+                                      for_city=for_city)
     snapshot=_snapshot(folder)
     summary, rows = _places(folder)
     site = next((row for row in rows if row['id'] == settlement_id), None)
@@ -651,6 +667,11 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         radius = _number(config.get('radius_km')) or 6371
         north_km = math.pi*radius/height
         east_km = max(.001, 2*math.pi*radius/width*math.cos(math.radians(lat)))
+        if current_sheet() is not None:
+            # A flat world's sheet: square cells, its equivalent radius the
+            # one whose pi * r / h is the cell (world/planar_grid.py).
+            north_km, east_km = current_sheet().dy_km(height), current_sheet().dx_km(width)
+            radius = north_km * height / math.pi
         def sample(key, y=row, x=col):
             if key not in data.files or data[key].ndim != 2:
                 return None

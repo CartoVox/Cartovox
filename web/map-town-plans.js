@@ -102,8 +102,14 @@
     // A step across the sheet's seam comes back on the other edge.
     const unwrap = value => (value > 0.5 ? value - 1 : value < -0.5 ? value + 1 : value);
     const metresPerDegree = Math.PI * radiusKm * 1000 / 180;
-    const eastMetres = step * metresPerDegree * Math.cos(latitude * Math.PI / 180);
-    const northMetres = step * metresPerDegree;
+    let eastMetres = step * metresPerDegree * Math.cos(latitude * Math.PI / 180);
+    let northMetres = step * metresPerDegree;
+    // A flat world's frame degrees are its sheet's km, the same at every row.
+    const sheet = typeof geometry.flatSheet === 'function' ? geometry.flatSheet() : null;
+    if (sheet) {
+      eastMetres = step / 360 * sheet.width_km * 1000;
+      northMetres = step / 180 * sheet.height_km * 1000;
+    }
     const eastVector = { x: unwrap(east.x - centre.x) * plate.width / eastMetres,
       y: (east.y - centre.y) * plate.height / eastMetres };
     const southVector = { x: -unwrap(north.x - centre.x) * plate.width / northMetres,
@@ -128,9 +134,9 @@
   /* The deepest zoom while there are towns to read: one screen pixel
      STREET_METRES_PER_PIXEL on the ground at the equator, never less than
      the map's own deep zoom. */
-  function streetZoom(plateWidth, radiusKm) {
+  function streetZoom(plateWidth, radiusKm, sheet = null) {
     if (!(plateWidth > 0) || !(radiusKm > 0)) return null;
-    const metresPerPixel = 2 * Math.PI * radiusKm * 1000 / plateWidth;
+    const metresPerPixel = (sheet ? sheet.width_km : 2 * Math.PI * radiusKm) * 1000 / plateWidth;
     return Math.max(DEEP_ZOOM, metresPerPixel / STREET_METRES_PER_PIXEL);
   }
 
@@ -389,7 +395,7 @@
       const st = appState();
       // Every tiled map zooms to street scale, towns or none: the tiles are
       // drawn for the screen at any zoom (world/map_tiles.py MAX_LEVEL).
-      st.mapStreetZoom = index ? streetZoom(plate.width, radius) : null;
+      st.mapStreetZoom = index ? streetZoom(plate.width, radius, geometry()?.flatSheet?.() || null) : null;
       // The layer stays at the stage's corner (see placement).
       if (!ensureLayer()) return false;
       for (const plan of plans.values()) {

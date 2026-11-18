@@ -78,7 +78,8 @@ def _search(ground, surface, seeds, speed_km_day):
     planes = tuple(np.ascontiguousarray(np.nan_to_num(np.asarray(plane, dtype=np.float64))) for plane in planes)
     cost = np.where(passable, cost, 1.0)
     distance, _wind, _current, km = sailing_cost_surface(
-        passable, np.ascontiguousarray(cost), *planes, seeds, "outbound", ground.radius, with_km=True)
+        passable, np.ascontiguousarray(cost), *planes, seeds, "outbound", ground.radius, with_km=True,
+        grid=ground.grid)
     days = distance / float(speed_km_day)
     days[~np.isfinite(days)] = np.inf
     return days, km
@@ -93,12 +94,12 @@ def _ship_ground(ground):
 def _quays(ground, cell):
     """The town's quays: the nearest reachable water in each sea, and the
     days the walk to the nearest takes."""
-    from .transport_routing import NativeRouter
+    from .travel_geometry import travel_router
     water = ~ground.land & ~ground.lakes
     if water[cell]:
         return [cell], 0.0
-    water_router = NativeRouter(water, ground.radius)
-    walk = NativeRouter(ground.land & ~ground.lakes, ground.radius)
+    water_router = travel_router(ground.grid, water, ground.radius)
+    walk = travel_router(ground.grid, ground.land & ~ground.lakes, ground.radius)
     reach = max(float(ground.config.get("port_max_coast_km", 160.)), ground.grid.dlat_km)
     access = walk.shore_access(cell, water_router.labels, reach)
     if not access:
@@ -156,7 +157,8 @@ def surface_for(world_dir: str, origin_id: str, mode: str = "foot", season: str 
             return _KEPT[key]
     found = _surface(world_dir, origin_id, mode, season, ground=ground, catalog=catalog)
     kept = {name: value for name, value in found.items() if name != "ground"}
-    kept["ground"] = SimpleNamespace(radius=found["ground"].radius, land=found["ground"].land)
+    kept["ground"] = SimpleNamespace(radius=found["ground"].radius, land=found["ground"].land,
+                                     grid=found["ground"].grid)
     with _LOCK:
         _KEPT[key] = kept
         while len(_KEPT) > _KEEP:
@@ -215,6 +217,9 @@ def _arrival(days, km, place, passable, mode):
 
 def _cell_area_km2(ground):
     h, w = ground.land.shape
+    if getattr(ground.grid, "plane", False):
+        # A flat world's cells are one size (world/planar_grid.py).
+        return np.full((h, w), float(ground.grid.cell_km) ** 2)
     lat = np.radians(90.0 - (np.arange(h) + 0.5) * 180.0 / h)
     band = (2 * math.pi * ground.radius ** 2) * (np.sin(lat + math.pi / h / 2) - np.sin(lat - math.pi / h / 2)) / w
     return np.abs(band)[:, None] * np.ones((1, w))

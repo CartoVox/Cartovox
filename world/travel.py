@@ -27,7 +27,7 @@ from .freshness import stat_stamp
 from .manifest import read_json
 from .resources import RESOURCE_NAMES
 from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
-from .travel_geometry import TravelGrid
+from .travel_geometry import travel_grid_for, travel_router
 from .ui_text import Joined, Text, messages
 from world.travel_ground import (
     SAILING_FACTOR_BOUNDS,
@@ -179,13 +179,18 @@ def _saved_ground(world_dir: str, data_path: str) -> SimpleNamespace:
             channel_receiver=field("channel_receiver", -1, np.int64),
         )
     h, w = land.shape
-    grid = ground.grid = TravelGrid(w, h, radius)
+    # A flat world's journeys are costed on its sheet (travel_geometry.py).
+    grid = ground.grid = travel_grid_for(config, w, h, radius)
     ground.road_code, ground.rail_code = _route_layers(world_dir, h, w)
     elevation = ground.elevation
     gy = np.gradient(elevation, axis=0)
     gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
     dy_m = max(np.pi * radius / h * 1000.0, 1.0)
     dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
+    if getattr(grid, "plane", False):
+        dy_m = dx_m = grid.cell_km * 1000.0
+        if not grid.wraps:
+            gx = np.gradient(elevation, axis=1)
     ground.slope = np.hypot(gy / dy_m, gx / dx_m)
     for value in vars(ground).values():
         if isinstance(value, np.ndarray):
@@ -477,10 +482,9 @@ class RoutingContext:
         return self._keep(("surface", season, mode, when), lambda: mode_surface(self.ground(season, when), mode))
 
     def router(self, season: str, mode: str, when=None):
-        from .transport_routing import NativeRouter
         ground = self.ground(season, when)
-        return self._keep(("router", season, mode, when), lambda: NativeRouter(
-            self.surface(season, mode, when)["passable"], ground.radius,
+        return self._keep(("router", season, mode, when), lambda: travel_router(
+            ground.grid, self.surface(season, mode, when)["passable"], ground.radius,
             diagonal_links=ground.rails if mode == "rail" else None))
 
     def boundary(self, season: str, when=None) -> np.ndarray:
@@ -619,13 +623,12 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         return row, col
 
     start, goal = endpoint(start_place), endpoint(end_place)
-    from .transport_routing import NativeRouter
     router = (run.router(season, mode, when) if run else
-              NativeRouter(passable, radius, diagonal_links=rails if mode == "rail" else None))
+              travel_router(grid, passable, radius, diagonal_links=rails if mode == "rail" else None))
     endpoint_access = []
     approaches = None
     if mode == "ship":
-        ground_router = NativeRouter(land & ~lakes, radius)
+        ground_router = travel_router(grid, land & ~lakes, radius)
         reach = max(float(config.get("port_max_coast_km", 160.)), grid.dlat_km)
         def quays(cell):
             if passable[cell]:
@@ -647,7 +650,13 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         start, goal = first[basin][1][-1], last[basin][1][-1]
         from .measurements import nearest_mask_distance_km
         coastal_reach = max(50., grid.dlat_km)
-        coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
+        if getattr(grid, "plane", False):
+            from .planar_grid import PlanarGrid
+            sheet = PlanarGrid(w, h, grid.cell_km, edge="wrap" if grid.wraps else "sea")
+            coast_distance = sheet.distance_to(land)[0]
+            coast_distance = np.where(coast_distance <= coastal_reach, coast_distance, np.inf)
+        else:
+            coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
         # This is a geographic coastal zone, not a visibility/shelter claim.
         land_share = np.isfinite(coast_distance)
     boundary = run.boundary(season, when) if run else _realm_boundary_mask(realm, land)
@@ -710,8 +719,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                 temperature=temperature, boundary=_realm_boundary_mask(ground_k.realm, land),
                 suitability=suitability, resources=resources, slope=slope))
             router_k = (run.router(season, mode, when_k) if run else
-                        NativeRouter(surface_k["passable"], radius,
-                                     diagonal_links=ground_k.rails if mode == "rail" else None))
+                        travel_router(grid, surface_k["passable"], radius,
+                                      diagonal_links=ground_k.rails if mode == "rail" else None))
             rest, score_k = _astar(surface_k["passable"], cost_k, grid, cell, goal, router=router_k,
                                    edge_factor=surface_k["edge_factor"],
                                    min_factor=surface_k["min_factor"])

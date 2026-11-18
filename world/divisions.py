@@ -307,7 +307,7 @@ def _window(mask: np.ndarray) -> Tuple[int, int, int, int, bool]:
 
 def _flood(sub: np.ndarray, seats: Sequence[Mapping[str, Any]], elevation: np.ndarray,
            drainage: np.ndarray, lat: np.ndarray, *, radius_km: float, grid_w: int,
-           grid_h: int, wraps: bool) -> np.ndarray:
+           grid_h: int, wraps: bool, sheet=None) -> np.ndarray:
     """Which seat governs each cell of one window: -1 outside the division.
 
     The provinces' flood (world/provinces.py) on a window cut round one
@@ -318,8 +318,15 @@ def _flood(sub: np.ndarray, seats: Sequence[Mapping[str, Any]], elevation: np.nd
     ok = sub.ravel().tolist()
     mult = (1.0 + 2.0 * np.clip((elevation - 900.0) / 1800.0, 0.0, 1.5)).ravel().tolist()
     river = (drainage >= provinces.RIVER_KM2).ravel().tolist()
-    dy = math.pi * radius_km / grid_h
-    dx = np.maximum(2.0 * math.pi * radius_km / grid_w * np.cos(np.radians(lat)), 0.05 * dy).tolist()
+    if sheet is None:
+        dy = math.pi * radius_km / grid_h
+        dx = np.maximum(2.0 * math.pi * radius_km / grid_w * np.cos(np.radians(lat)), 0.05 * dy).tolist()
+    else:
+        # A flat world's sheet: every cell the same size, and its east and
+        # west edges meet only on a torus.
+        dy = sheet.dy_km(grid_h)
+        dx = [sheet.dx_km(grid_w)] * H
+        wraps = wraps and sheet.wraps
     n = H * W
     dist = [math.inf] * n
     owner = [-1] * n
@@ -368,7 +375,12 @@ def _flood(sub: np.ndarray, seats: Sequence[Mapping[str, Any]], elevation: np.nd
     # Ground the flood cannot walk to (an island of the division) goes to
     # the nearest seat as the crow flies.
     stray = sub & (labels < 0)
-    if stray.any():
+    if stray.any() and sheet is not None:
+        si, sj = np.nonzero(stray)
+        near = np.stack([np.hypot((si - seat["wr"]) * dy, (sj - seat["wc"]) * dx[0])
+                         for seat in seats])
+        labels[si, sj] = np.argmin(near, axis=0).astype(np.int32)
+    elif stray.any():
         si, sj = np.nonzero(stray)
         slat = np.radians(lat[si])
         best = np.full(si.shape, np.inf)
@@ -385,7 +397,8 @@ def _flood(sub: np.ndarray, seats: Sequence[Mapping[str, Any]], elevation: np.nd
 
 
 def _seats(sub: np.ndarray, elevation: np.ndarray, lat: np.ndarray, cands: Sequence[Dict[str, Any]],
-           want: int, *, radius_km: float, grid_w: int, grid_h: int) -> List[Dict[str, Any]]:
+           want: int, *, radius_km: float, grid_w: int, grid_h: int,
+           sheet=None) -> List[Dict[str, Any]]:
     """Up to ``want`` seats in one window: the parent's own seat (the first
     candidate) and then, one at a time, whatever stands farthest from every
     seat so far. A settlement that far out takes the seat, the greatest first;
@@ -396,8 +409,12 @@ def _seats(sub: np.ndarray, elevation: np.ndarray, lat: np.ndarray, cands: Seque
     rr, cc = np.nonzero(sub)
     if not rr.size:
         return []
-    km_y = rr * (math.pi * radius_km / grid_h)
-    km_x = cc * (2.0 * math.pi * radius_km / grid_w) * np.cos(np.radians(lat[rr]))
+    if sheet is None:
+        km_y = rr * (math.pi * radius_km / grid_h)
+        km_x = cc * (2.0 * math.pi * radius_km / grid_w) * np.cos(np.radians(lat[rr]))
+    else:
+        km_y = rr * sheet.dy_km(grid_h)
+        km_x = cc * sheet.dx_km(grid_w)
     ease = 1.0 / (1.0 + 2.0 * np.clip((elevation[rr, cc] - 900.0) / 1800.0, 0.0, 1.5))
     position = np.full(sub.shape, -1, np.int64)
     position[rr, cc] = np.arange(rr.size)
@@ -447,9 +464,12 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
            specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
            realm_depths: Optional[Mapping[str, int]] = None,
            saved: Optional[Mapping[str, Any]] = None,
-           seats_of: Optional[Mapping[str, Sequence[str]]] = None
+           seats_of: Optional[Mapping[str, Sequence[str]]] = None, sheet=None
            ) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
     """Divide every province ``depth - 1`` levels further; returns (geometry, rasters).
+
+    ``sheet`` (world/planar_grid.py ``Sheet``) is a flat world's: areas,
+    seat spacing and floods measured straight on it. None is a globe.
 
     ``realm_depths`` gives a realm (by id) a depth of its own in place of
     ``depth``, deeper or shallower. ``geometry`` is what ``divisions.json``
@@ -488,6 +508,8 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
     specs = dict(specs or {})
     lat_rows = 90.0 - (np.arange(h) + 0.5) * 180.0 / h
     cell_km2 = (2.0 * math.pi * radius_km / w) * (math.pi * radius_km / h) * np.cos(np.radians(lat_rows))
+    if sheet is not None:
+        cell_km2 = np.full(h, sheet.cell_km2(h, w))
     places = {row["id"]: row for row in provinces.settlements(summary, names)}
     manors = _Manors(seed, specs, [row["name"] for row in places.values()],
                      spoken=list(dict.fromkeys(languages.values())))
@@ -580,14 +602,16 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
                 order = {ident: index for index, ident in enumerate(kept_seats)}
                 cands = cands[:1] + sorted(cands[1:], key=lambda row: order.get(row["id"], len(order)))
             area = float((sub.sum(axis=1) * cell_km2[r0:r1]).sum())
-            seats = _seats(sub, elev, lat, cands, want, radius_km=radius_km, grid_w=w, grid_h=h)
+            seats = _seats(sub, elev, lat, cands, want, radius_km=radius_km, grid_w=w, grid_h=h,
+                           sheet=sheet)
             for seat in seats:
                 if seat.get("manor") and "id" not in seat:
                     seat["row"], seat["col"] = seat["wr"] + r0, (seat["wc"] - shift) % w
                     seat["id"] = f"x{seat['row']}_{seat['col']}"
             if len(seats) < 2:
                 continue
-            labels = _flood(sub, seats, elev, drain, lat, radius_km=radius_km, grid_w=w, grid_h=h, wraps=wraps)
+            labels = _flood(sub, seats, elev, drain, lat, radius_km=radius_km, grid_w=w, grid_h=h, wraps=wraps,
+                            sheet=sheet)
             realm_key = realm_keys.get(str(parent.get("realm_id")), "")
             term = terms.get(realm_key, {}).get(level) or "Division of {}"
             base = len(rows)
@@ -835,13 +859,14 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
             return None
         summary = provinces._read(os.path.join(world_dir, "world_summary.json"), {}) or {}
         config = provinces._read(os.path.join(world_dir, "world_config.json"), {}) or {}
+        from .planar_grid import sheet_of
         from .tongues import specs_from_world_dir
         geometry, rasters = divide(
             raster, rows, elevation, drainage, summary,
             radius_km=float(config.get("radius_km") or 6100.0), seed=int(config.get("seed") or 0),
             depth=depth, size=size, names=summary.get("names") or {},
             specs=specs_from_world_dir(world_dir), realm_depths=realm_depths,
-            saved=geometry)
+            saved=geometry, sheet=sheet_of(config))
         write(world_dir, geometry, rasters)
     return geometry
 
@@ -1199,6 +1224,8 @@ def overlay_layers(world_dir: str, lore: Mapping[str, Any], segments_of, feature
         h, w = 0, 0
     config = provinces._read(os.path.join(world_dir, "world_config.json"), {}) or {}
     radius = float(config.get("radius_km") or 6100.0)
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
     step = max(1, w // 1440) if w else 1
     settings = (provinces._read(os.path.join(world_dir, "lore_overrides.json"), {}) or {}).get("provinces")
     for value, point in (drawn.get("labels") or {}).items():
@@ -1217,6 +1244,8 @@ def overlay_layers(world_dir: str, lore: Mapping[str, Any], segments_of, feature
         label["gazetteer_id"] = f"realms:C{int(value) + 1}"
         # The realm's rough extent, so its name outranks its provinces'.
         cell = (2.0 * math.pi * radius / max(w, 1)) * (math.pi * radius / max(h, 1)) * step * step
+        if sheet is not None:
+            cell = sheet.cell_km2(h, w) * step * step
         label["area_km2"] = int(point.get("cells", 0) * cell)
         features.append(label)
     categories = [dict(REALM_BORDERS, count=sum(1 for row in features if row["category"] == "realm_borders"))]

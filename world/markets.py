@@ -52,6 +52,8 @@ from collections.abc import Mapping as _MappingBase
 from functools import lru_cache, partial
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from .planar_grid import current_sheet
+
 #: 2: habitat-backed staples and dependent charcoal. 3: towns join markets by
 #: recorded route, every good is priced from its nearest maker, and bronze
 #: needs copper and tin workings within reach of each other, not their seats.
@@ -934,6 +936,11 @@ def _capital_of(realm_id: str, members: Iterable[str]) -> Optional[str]:
 
 
 def _km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float = 6100.0) -> float:
+    sheet = current_sheet()
+    if sheet is not None:
+        # A flat world's markets measure straight across its sheet
+        # (world/planar_grid.py ``measuring``).
+        return sheet.km(a["lat"], a["lon"], b["lat"], b["lon"])
     la1, la2 = math.radians(a["lat"]), math.radians(b["lat"])
     cos = (math.sin(la1) * math.sin(la2)
            + math.cos(la1) * math.cos(la2) * math.cos(math.radians(b["lon"] - a["lon"])))
@@ -1440,7 +1447,20 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     The author's own goods (world/deposit_edits.py) are read from the
     folder too, and kept with the lore (``own_goods``) for every reader of
     the markets written from it.
+
+    On a flat world (``world_dir``'s, or the sheet the caller measures on,
+    world/planar_grid.py ``measuring``) every distance is straight across
+    the sheet, and each market row says so (``sheet``) for the later
+    readers of its prices.
     """
+    if world_dir and current_sheet() is None:
+        from .planar_grid import measuring, sheet_of
+        sheet = sheet_of(world_dir)
+        if sheet is not None:
+            with measuring(sheet):
+                return generated(lore, summary, realm_settlements, names, radius_km,
+                                 world_dir=world_dir, ground=ground, transport=transport,
+                                 strict_ground=strict_ground)
     if not world_dir:
         return _generated_with_memo(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
                                     ground=ground, transport=transport, strict_ground=strict_ground)
@@ -1463,7 +1483,8 @@ def _generated_with_memo(lore: Mapping[str, Any], summary: Mapping[str, Any],
         from .goods import ground_key
         try:
             key = _memo_key(
-                "generated", MARKET_RULES_VERSION, ground_key(world_dir), bool(strict_ground), float(radius_km),
+                "generated", MARKET_RULES_VERSION, ground_key(world_dir), bool(strict_ground),
+                float(radius_km) if current_sheet() is None else (float(radius_km), current_sheet().key()),
                 [summary.get(part) for part in ("cradles", "secondary_centres", "towns")],
                 names, None if names else summary.get("names"),
                 [(row.get("id"), row.get("capital")) for row in lore.get("realms") or []],
@@ -1678,6 +1699,8 @@ def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settle
                       "limits": limits}
         out.append({"id": f"market_{market['id']}", "settlement": market["id"], "name": market["name"],
                     "radius_km": float(radius_km),
+                    **({"sheet": [current_sheet().width_km, current_sheet().height_km,
+                                  current_sheet().wraps]} if current_sheet() is not None else {}),
                     "realm_id": realm_of.get(market["id"], ""), "tier": "great market" if market["tier"] == 0 else "market",
                     "lat": round(market["lat"], 4), "lon": round(market["lon"], 4), "port": market["port"],
                     "towns": [key for key in catchment[market["id"]] if key != market["id"]],
@@ -2083,6 +2106,19 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
     """The markets with the author's goods in, then every price reckoned
     again: with the author's own goods the lore keeps (``own_goods``)."""
     held = lore.get("own_goods")
+    # A flat world's markets say so (``generated``): their prices are
+    # reckoned straight across its sheet.
+    sheet = None
+    if current_sheet() is None:
+        from .planar_grid import Sheet
+        saved = next((row.get("sheet") for row in lore.get("markets") or []
+                      if isinstance(row, _MappingBase) and row.get("sheet")), None)
+        if isinstance(saved, (list, tuple)) and len(saved) >= 3:
+            sheet = Sheet(*saved[:3])
+    if sheet is not None:
+        from .planar_grid import measuring
+        with measuring(sheet):
+            return apply(lore, overrides, names)
     with installed_goods(held) if held else contextlib.nullcontext():
         return _apply(lore, overrides, names)
 

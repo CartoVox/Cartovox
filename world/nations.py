@@ -474,6 +474,12 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     radius = float(config.get("radius_km") or (summary.get("planet") or {}).get("radius_km") or 6371.0)
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
+    if sheet is not None:
+        # A flat world's sheet: its brushes and areas in the sheet's km, read
+        # by the panel as a globe's radius whose pi * r / h is the cell.
+        radius = sheet.dy_km(height) * height / math.pi
     names = summary.get("names") or {}
     realm_names = names.get("realms") or {}
     city_names = names.get("cities") or {}
@@ -543,6 +549,8 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
     built_own = (summary.get("realm_reach") or {}).get("realm_powers") or {}
 
     areas = _cell_areas(height, width, radius)[:, None] * np.ones((1, width))
+    if sheet is not None:
+        areas = np.full((height, width), sheet.cell_km2(height, width))
     land_km2 = float(areas[land].sum()) or 1.0
     held = land & (realm >= 0)
     values = sorted({int(v) for v in np.unique(realm[held])}
@@ -673,6 +681,16 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
     }
 
 
+def _panel_radius(config: Mapping[str, Any], height: int) -> float:
+    """The radius the Nations panel sizes a cell by (``pi * r / h``): the
+    planet's, or on a flat world the one whose cell is the sheet's."""
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
+    if sheet is not None:
+        return sheet.dy_km(height) * height / math.pi
+    return float(config.get("radius_km") or 6371.0)
+
+
 def field_payload(world_dir: str) -> bytes:
     """The realm grid and the land, packed for the Nations panel's map tint."""
     data_path = os.path.join(world_dir, "world_data.npz")
@@ -688,7 +706,7 @@ def field_payload(world_dir: str) -> bytes:
     header = json.dumps({
         "schema_version": SCHEMA_VERSION,
         "width": int(realm.shape[1]), "height": int(realm.shape[0]),
-        "radius_km": float(config.get("radius_km") or 6371.0),
+        "radius_km": _panel_radius(config, realm.shape[0]),
         "active_revision": str(manifest.get("active_revision") or "legacy"),
         "dtype": "int16",
     }, separators=(",", ":")).encode("utf-8")
@@ -736,6 +754,15 @@ def territory_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
     if fill == "footprint":
         from .terrain_footprint import decode_mask
         return decode_mask(operation.get("footprint"), (grid.h, grid.w))
+    if getattr(grid, "plane", False) and fill == "line":
+        # A flat world's sheet: the brush reaches its radius straight across
+        # it (world/own_regions.py ``_dabbed``, in the sheet's cells).
+        from .own_regions import _dabbed
+        points = _path(operation)
+        xs = np.array([(float(p["lon"]) + 180.0) / 360.0 * grid.w for p in points])
+        ys = np.array([(90.0 - float(p["lat"])) / 180.0 * grid.h for p in points])
+        reach = float(operation.get("radius_km", 100.0)) / float(grid.cell_km)
+        return _dabbed(np.zeros((grid.h, grid.w), dtype=bool), xs, ys, reach)
     from .sculpt_stroke import stroke_mask
     return stroke_mask(grid, {
         "tool": "raise", "path": _path(operation), "fill": fill,

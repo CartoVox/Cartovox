@@ -252,8 +252,8 @@ def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
            start: Tuple[int, int], goal: Tuple[int, int],
            current_u=None, current_v=None, *, router=None,
            edge_factor=None, min_factor=1.) -> Tuple[List[Tuple[int, int]], float]:
-    from .transport_routing import NativeRouter
-    router = router if router is not None else NativeRouter(passable, grid.radius_km)
+    from .travel_geometry import travel_router
+    router = router if router is not None else travel_router(grid, passable)
     currents = current_u is not None and current_v is not None
     multiplier = (lambda a, b: _current_factor(grid, a, b, current_u, current_v)) if currents else None
     bound = .77 if currents else 1.

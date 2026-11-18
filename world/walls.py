@@ -296,7 +296,7 @@ def wall_records(settlement, grid) -> List[dict]:
             "points": [[round(float(lon), 4), round(float(lat), 4)]
                        for lon, lat in settlement.wall_points[index]],
             "cells": cells.tolist(),
-            "length_km": round(_points_km(settlement.wall_points[index], grid.radius_km), 1),
+            "length_km": round(_points_km(settlement.wall_points[index], grid.radius_km, grid), 1),
             "cell_length_km": round(route_length_km(grid, cells), 1),
             "land_share": round(float(on_land.mean()), 3) if len(on_land) else 0.0,
             "crosses_coast": bool(on_land.any() and not on_land.all()),
@@ -307,9 +307,17 @@ def wall_records(settlement, grid) -> List[dict]:
     return rows
 
 
-def _points_km(points: Sequence[Sequence[float]], radius_km: float) -> float:
+def _points_km(points: Sequence[Sequence[float]], radius_km: float, grid=None) -> float:
+    """A drawn line's length: great circles, or straight across a flat
+    world's sheet when ``grid`` is its plane (world/planar_grid.py)."""
     from .settlement import ground_km
     total = 0.0
+    if getattr(grid, "plane", False):
+        from .planar_grid import sheet_of
+        sheet = sheet_of(grid)
+        for start, end in zip(points, points[1:]):
+            total += sheet.km(float(start[1]), float(start[0]), float(end[1]), float(end[0]))
+        return total
     for start, end in zip(points, points[1:]):
         total += float(ground_km(float(start[0]), float(start[1]),
                                  float(end[0]), float(end[1]), radius_km))
@@ -367,7 +375,7 @@ def wall_features(settlement, grid) -> List[dict]:
                         or f"Wall {index + 1}", "type": "Wall", "wall_kind": kind,
                         "kind_label": WALL_KIND_LABELS.get(kind, "Wall"), "source": "author",
                         "edit_id": settlement.wall_drawn[index],
-                        "length_km": round(_points_km(points, float(grid.radius_km)), 1)}})
+                        "length_km": round(_points_km(points, float(grid.radius_km), grid), 1)}})
     return out
 
 

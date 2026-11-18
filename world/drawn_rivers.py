@@ -593,13 +593,21 @@ def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
             "tier": "secondary",
             "name": str(city.get("name") or ""),
             "pinned": True,
-            "moved_km": round(_haversine_km(
-                float(city["lat"]), float(city["lon"]),
+            "moved_km": round(_grid_km(
+                ground.grid, float(city["lat"]), float(city["lon"]),
                 float(ground.grid.lat2d_deg[row, column]),
-                float(ground.grid.lon2d_deg[row, column]),
-                float(ground.grid.radius_km)), 1),
+                float(ground.grid.lon2d_deg[row, column])), 1),
         })
     return out
+
+
+def _grid_km(grid, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Ground km between two points of ``grid``'s world: a great circle on a
+    globe, straight across a flat world's sheet (world/planar_grid.py)."""
+    if getattr(grid, "plane", False):
+        from .planar_grid import sheet_of
+        return sheet_of(grid).km(lat1, lon1, lat2, lon2)
+    return _haversine_km(lat1, lon1, lat2, lon2, float(grid.radius_km))
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float,
@@ -755,9 +763,8 @@ def write_placement_report(world_dir: str, cities: Sequence[Mapping[str, Any]],
             })
             rows.append(row)
             continue
-        moved = _haversine_km(float(city["lat"]), float(city["lon"]),
-                              float(seat["lat"]), float(seat["lon"]),
-                              float(ground.grid.radius_km))
+        moved = _grid_km(ground.grid, float(city["lat"]), float(city["lon"]),
+                         float(seat["lat"]), float(seat["lon"]))
         row.update({
             "placed": True,
             "at": {"lat": round(float(seat["lat"]), 4),

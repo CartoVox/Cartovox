@@ -220,6 +220,42 @@ PEOPLE_READS = frozenset({
     "names/by-meaning", "name-forge", "name-forge/file", "tongues/figure", "tongues/say",
 })
 
+#: The natural regions and the author's own peoples a flat world opens
+#: (P6). Its natural regions are measured on the sheet and saved under the
+#: globe's names (world/flat_regions.py), so the Regions panel, the
+#: gazetteer's Lands and the region links read them as a globe's; its own
+#: regions' areas and brushes are the sheet's (world/own_regions.py
+#: ``SheetGround``). The realm roster, the Nations panel and the divisions
+#: read what the flat build saved, measured on the sheet (world/nations.py,
+#: world/nation_brief.py, world/divisions.py), and their edits are rebuilt
+#: by the flat build (studio_routes/flat_world_edits.py).
+REGION_READS = frozenset({"physiography", "physiography/{path}", "own-regions", "own-regions/field"})
+NATION_READS = frozenset({"nations", "nations/field", "nation-brief", "divisions"})
+NATION_ACTIONS = frozenset({
+    "own-regions", "nation-brief", "nation-brief/check", "nation-operation", "nations/preview",
+    "feature-realm-operation", "feature-route-operation", "feature-civilization-operation",
+})
+NATION_MUTATIONS = frozenset({"nation-colour", "nation-powers", "nation-tongue", "drawn-relations"})
+
+#: Travel, trade and towns on a flat world (P6). A journey is costed on the
+#: sheet (world/travel_geometry.py ``SheetTravelGrid``: straight steps, the
+#: planar router, the seam closed unless the sheet is a torus), so the
+#: Journey Lab's routes, itineraries, reach maps, news, distance charts and
+#: pointcrawls are in straight km; the markets' prices and the trade flows
+#: are measured on the sheet (world/markets.py); a town's Settlement Studio
+#: reading, its town plan and the city builder are framed on the sheet
+#: (world/settlement_context.py, world/city_site.py).
+TRAVEL_READS = frozenset({
+    "travel/places", "travel/distances", "travel/distances/file", "travel/reach",
+    "travel/reach/file", "travel/pointcrawl", "travel/pointcrawl/file", "travel/news",
+    "trade-flows", "trade-flows/file", "price-list", "price-list/file",
+    "settlement-context", "town-plans", "town-plans/drawing", "places/{place_id}/city",
+    "places/{place_id}/city-site", "town-services", "town-services/file", "town-services/inn",
+    "town-services/inn/file",
+})
+TRAVEL_ACTIONS = frozenset({"travel/route", "travel/itinerary", "travel/roll", "city-ground",
+                            "city-names"})
+
 #: Let through: these routes read the author's own files (writing,
 #: measurements, pins, presentation), the saved archive's plain fields, the
 #: climate a flat world saves (:data:`CLIMATE_READS`) or its peoples
@@ -231,7 +267,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "title-picture",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
-    }) | CLIMATE_READS | PEOPLE_READS,
+    }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS,
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
                                 "codex/zip"}),
     "world_mutations": frozenset({
@@ -239,11 +275,11 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
-    }),
+    }) | NATION_MUTATIONS,
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import",
-                                "climate-compare"}),
+                                "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS,
     "world_tools": frozenset(),
     "jobs": frozenset({"flat-sculpt", "duplicate"}),
 }
@@ -509,3 +545,16 @@ def run_flat_climate(handle, world_dir: str, planned: Mapping[str, Any]) -> None
 
 
 FLAT_JOBS[("jobs", "climate-apply")] = post_flat_climate_apply
+
+
+def _flat_edits(name: str) -> Callable[..., Any]:
+    def route(world_id, world_dir, body, context):
+        from . import flat_world_edits
+        return getattr(flat_world_edits, name)(world_id, world_dir, body, context)
+    return route
+
+
+# P6: the edits of a flat world's peoples and its Realms & settlements
+# choices, rebuilt by the flat build (studio_routes/flat_world_edits.py).
+FLAT_JOBS[("jobs", "resimulate")] = _flat_edits("post_flat_resimulate")
+FLAT_JOBS[("jobs", "civilisation")] = _flat_edits("post_flat_civilisation")

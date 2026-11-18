@@ -1534,6 +1534,14 @@ def city_site(folder: str, world_id: str, place_id: str, *, extent_m: float | No
     config = read_json(os.path.join(folder, 'world_config.json'), {}) or {}
     radius_km = _number(config.get('radius_km')) or 6371.0
     plane = _primary_plane(folder, lat, lon, region) if lat is not None and lon is not None else None
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
+    if sheet is not None:
+        # A flat world's town is framed on its sheet, which frame degrees
+        # map onto linearly (world/planar_grid.py ``Sheet``), its cells sized
+        # by the sheet's equivalent radius.
+        radius_km = sheet.radius_km
+        plane = plane or sheet
     grid = CityGrid(side, cell, lat or 0.0, lon or 0.0, radius_km, plane)
     features = _features(folder)
     layers = site_layers(folder, grid, region=region, place_id=place_id, features=features)

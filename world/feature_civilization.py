@@ -243,7 +243,19 @@ def build_settlement_feature_operation(
                 for row in (summary.get(group) or [])
                 if isinstance(row, Mapping))
         nearest_major_deg = 180.0
+        # A flat world's frame degrees are a position on its sheet: its
+        # cells are square, so a column is as far as a row, and its edges
+        # meet only on a torus (world/planar_grid.py).
+        from .planar_grid import sheet_of
+        sheet = sheet_of(world_dir)
         for other_row, other_col in major_cells:
+            if sheet is not None:
+                col_cells = abs(other_col - target[1])
+                if sheet.wraps:
+                    col_cells = min(col_cells, shape[1] - col_cells)
+                nearest_major_deg = min(nearest_major_deg, float(np.hypot(
+                    abs(other_row - target[0]) * 180.0 / shape[0], col_cells * 180.0 / shape[0])))
+                continue
             row_degrees = abs(other_row - target[0]) * 180.0 / shape[0]
             col_cells = min(
                 abs(other_col - target[1]),

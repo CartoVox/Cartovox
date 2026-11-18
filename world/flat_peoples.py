@@ -23,8 +23,11 @@ calls this after its ground; world/flat_publish.py writes what it returns
 into the world's files, with the lore (P5b). A rebuild holds the places
 whose ground did not change and carries their numbers and names
 (``before``). The impossible layer runs on the sheet when the world asks
-for it (world/fantasy.py's plane branches). Not here yet: author-drawn
-realms, cities and roads.
+for it (world/fantasy.py's plane branches). What the author drew and wrote
+-- the realm roster, drawn cities and borders, the staged edits of towns,
+realms, roads and walls -- is read as a globe's rebuild reads it
+(world/flat_author.py), and the natural regions are named last
+(world/flat_regions.py).
 """
 
 from __future__ import annotations
@@ -140,7 +143,9 @@ def views(grid, fields: Mapping[str, Any]) -> SimpleNamespace:
 
 def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
                       log: Optional[Callable[[str], None]] = None,
-                      before: Optional[Mapping[str, Any]] = None) -> SimpleNamespace:
+                      before: Optional[Mapping[str, Any]] = None, *,
+                      physiography: Optional[Dict[str, Any]] = None,
+                      out_dir: Optional[str] = None) -> SimpleNamespace:
     """The civilisation stages on a flat world, end to end.
 
     ``grid`` is the world's plane (world/planar_grid.py), ``fields`` its
@@ -154,7 +159,14 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
     forge's record), ``stats`` (what was named), ``sites`` (where each named
     thing stands), ``kept`` (what a rebuild carried, else None) and
     ``summary`` (:func:`summary`).
+
+    ``physiography`` (world/flat_regions.py ``build``) is the world's natural
+    regions: they are named last, in place, by the same forge. ``out_dir``
+    is the world's folder, for what the author drew and wrote there (the
+    realm roster, drawn cities, realms, roads and walls, the region
+    renames); without it the peoples are the model's alone.
     """
+    from . import flat_author
     from . import name_continuity as continuity
     from .civilization import Civilization
     from .contact import build_contact
@@ -177,12 +189,18 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
     names_before = (before or {}).get("names")
     continuing = continuity.applies(names_before, int(story.seed))
     radius = float(grid.radius_km)
+    # What the author drew and wrote: the realm roster, drawn cities and
+    # borders, and the staged edits (world/flat_author.py).
+    author = flat_author.read(out_dir)
     with continuity.on_sheet(grid):
+        placed = flat_author.anchors(grid, cfg, view, author, say)
         civ = Civilization(
             grid, cfg, elevation, land, view.clim, view.hyd, view.biome_id, view.canopy,
             view.aridity, surface=view.surface, resources=view.resources,
             groundwater=view.groundwater, farming=view.farming,
+            anchors=placed.anchors, adopt=placed.adopt,
             previous=continuity.previous_cells(names_before, grid) if continuing else None).run()
+        edits = flat_author.shape_places(grid, cfg, civ, author, placed, out_dir, say)
         say(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres, "
             f"{len(civ.towns)} towns")
         # A settlement still the same place keeps its number, so what the
@@ -200,7 +218,13 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
                            np.random.default_rng(int(story.seed) + 4242), tec=view.tec).run()
             say(f"  {len(fant.regions)} places of power")
         settle = Settlements(grid, cfg, elevation, land, view.hyd, view.biome_id, civ,
-                             fantasy=fant, surface=view.surface, drawn_realms=[], zones=None)
+                             fantasy=fant, surface=view.surface,
+                             drawn_realms=author.drawn_realms, zones=None)
+        flat_author.configure(settle, author, grid)
+        if continuing and settle.realm_id_powers:
+            settle.previous_capitals = {
+                int(new[1:]) - 1: old for new, old in (order or {}).get("pairs", {}).items()
+                if new[:1] == "C" and old[:1] == "C"}
         if continuing:
             settle.previous_seats = (names_before.get("sites") or {}).get("realm_seats") or {}
             settle.previous_seat_rows = continuity.previous_grid_rows(names_before)
@@ -210,6 +234,7 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
             settle.previous_hearths = continuity.fallen_hearths(
                 names_before, (order or {}).get("pairs") or {}, len(civ.cradles))
         settle.run()
+        feature_edits = flat_author.finish(grid, land, settle, author, edits, say)
         grown = grow_at_crossroads(grid, view.hyd, elevation, land, civ, settle,
                                    sites=getattr(civ, "_sites", None))
         realms = np.unique(np.asarray(settle.realm)[land])
@@ -217,8 +242,11 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
             f"{int((realms >= 0).sum())} realms"
             + (f"; {grown} places grew at their crossroads" if grown else ""))
         named = name_peoples(grid, story, civ, settle, view, fields, fantasy=fant,
-                             before=names_before if continuing else None, order=order, log=say)
+                             before=names_before if continuing else None, order=order, log=say,
+                             physiography=physiography, out_dir=out_dir)
     result = SimpleNamespace(civ=civ, settle=settle, fant=fant, contact=civ.contact,
+                             physiography=physiography, feature_edits=feature_edits,
+                             roster=author.roster, author=author,
                              names=named.names,
                              stats=named.stats, sites=named.sites, kept=named.kept,
                              story_seed=int(story.seed), views=view)
@@ -371,7 +399,7 @@ def measure(grid, view, fields) -> Dict[str, Any]:
 
 
 def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, before=None,
-                 order=None, log=None) -> SimpleNamespace:
+                 order=None, log=None, physiography=None, out_dir=None) -> SimpleNamespace:
     """The name forge over a flat world's peoples and features: the world,
     its languages, realms, cities, peoples, the features :func:`measure`
     finds and the high ranges' summits.
@@ -383,6 +411,10 @@ def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, be
     as a globe's rebuild does; ``order`` is :func:`name_continuity.keep_places`'s
     pairing of the settlements. Returns ``names``, ``stats`` (what was
     measured), ``sites`` and ``kept`` (the carry's record, or None).
+
+    ``physiography`` (world/flat_regions.py) is named last, as a globe's
+    natural regions are, so a region merged or split changes no other
+    feature's draw.
     """
     from . import name_continuity as continuity
     from .names import NameForge
@@ -421,6 +453,10 @@ def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, be
         continuity.carry_peaks(before, named, kept["pairs"].get("ranges") or {},
                                spoken=continuity.carried_tongues(before, forge),
                                retongued=continuity.retongued(before, forge))
+    if physiography:
+        from . import flat_regions
+        count = flat_regions.name(forge, grid, physiography, named, out_dir=out_dir, before=before)
+        say(f"  {count} natural regions named")
     return SimpleNamespace(names=named, stats=stats, sites=sites, kept=kept)
 
 

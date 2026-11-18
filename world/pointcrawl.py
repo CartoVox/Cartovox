@@ -59,7 +59,7 @@ def _realm_choice(catalog, realm: str) -> str:
 
 def _records(world_dir: str):
     """The world's recorded roads and sea lanes with their cells."""
-    from .transport_facts import read_transport_source, transport_records
+    from .transport_facts import read_transport_source, saved_grid, transport_records
     source = read_transport_source(world_dir)
     if source is None:
         return [], None
@@ -70,8 +70,8 @@ def _records(world_dir: str):
     if os.path.isfile(summary_path):
         with open(summary_path, encoding="utf-8") as handle:
             names = (json.load(handle).get("names") or names)
-    rows = transport_records(settlement, names, grid=SimpleNamespace(
-        w=grid["width"], h=grid["height"], radius_km=grid["radius_km"]))
+    # A flat world's routes are measured in straight steps on its sheet.
+    rows = transport_records(settlement, names, grid=saved_grid(source))
     lists = {"road": settlement.roads, "sea_lane": getattr(settlement, "sea_lanes", [])}
     out = []
     for row in rows:
@@ -185,7 +185,7 @@ def pointcrawl(world_dir: str, *, realm: str = "", mode: str = "foot", season: s
     _places_of_power(world_dir, ground, realm, nodes, edges, mode)
     _caves(world_dir, ground, realm, nodes, edges, mode)
     _number(edges, nodes)
-    _layout(nodes)
+    _layout(nodes, ground.grid)
     return {
         "realm": realm, "mode": mode, "mode_label": MODES[mode]["label"],
         "season": season, "season_label": SEASONS[season],
@@ -230,7 +230,7 @@ def _places_of_power(world_dir, ground, realm, nodes, edges, mode):
         lon, lat = geometry["coordinates"][:2]
         if int(ground.realm[_cell(ground, lat, lon)]) != home:
             continue
-        nearest = min(near, key=lambda node: _km(node, lat, lon, ground.radius))
+        nearest = min(near, key=lambda node: _km(node, lat, lon, ground.radius, ground.grid))
         km = _km(nearest, lat, lon, ground.radius)
         node_id = str(props.get("id") or f"P{len(nodes)}")
         nodes[node_id] = {"id": node_id, "name": str(props.get("name") or "") or Text("Place of power"),
@@ -274,7 +274,7 @@ def _caves(world_dir, ground, realm, nodes, edges, mode):
         lat, lon = float(site["lat"]), float(site["lon"])
         if int(ground.realm[_cell(ground, lat, lon)]) != home:
             continue
-        nearest = min(near, key=lambda node: _km(node, lat, lon, ground.radius))
+        nearest = min(near, key=lambda node: _km(node, lat, lon, ground.radius, ground.grid))
         km = _km(nearest, lat, lon, ground.radius)
         # The geosite's own id, which a campaign reveals it by.
         node_id = str(site.get("id") or f"cave-{len(nodes)}")
@@ -287,7 +287,12 @@ def _caves(world_dir, ground, realm, nodes, edges, mode):
                       "days": round(days, 1), "hazards": ["the dark under the ground"], "dangerous": True})
 
 
-def _km(node, lat, lon, radius) -> float:
+def _km(node, lat, lon, radius, grid=None) -> float:
+    if getattr(grid, "plane", False):
+        # Straight across a flat world's sheet (world/travel_geometry.py).
+        east = grid._nearest((lon - node["lon"]) / 360.0 * grid.width_km, grid.width_km)
+        north = grid._nearest((lat - node["lat"]) / 180.0 * grid.height_km, grid.height_km)
+        return float(math.hypot(east, north))
     a, b = math.radians(node["lat"]), math.radians(lat)
     d = math.radians(lon - node["lon"])
     value = math.sin((b - a) / 2) ** 2 + math.cos(a) * math.cos(b) * math.sin(d / 2) ** 2
@@ -303,7 +308,7 @@ def _number(edges, nodes):
         edge["n"] = number
 
 
-def _layout(nodes):
+def _layout(nodes, grid=None):
     """Place the points as the map has them, then nudge them apart."""
     if not nodes:
         return
@@ -312,6 +317,12 @@ def _layout(nodes):
                                    np.mean([math.cos(math.radians(n["lon"])) for n in items])))
     lat0 = float(np.mean([n["lat"] for n in items]))
     squeeze = max(0.2, math.cos(math.radians(lat0)))
+    if getattr(grid, "plane", False):
+        # A flat world's frame degrees: a degree across is the sheet's width
+        # over 360, a degree down its height over 180, at every row.
+        squeeze = (grid.width_km / 360.0) / (grid.height_km / 180.0)
+        if not grid.wraps:
+            lon0 = 0.0
     raw = np.array([[((n["lon"] - lon0 + 180.0) % 360.0 - 180.0) * squeeze, -n["lat"]] for n in items], float)
     span = np.maximum(raw.max(axis=0) - raw.min(axis=0), 1e-6)
     scale = min((WIDTH - 2 * MARGIN) / span[0], (HEIGHT - 2 * MARGIN) / span[1])

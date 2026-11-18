@@ -193,8 +193,12 @@ def draw_png(world_dir: str, good: str, width: int = 2400) -> bytes:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from .quiet_base_map import quiet_base
+    from .planar_grid import sheet_of
     result = flows(world_dir, good)
-    fig = plt.figure(figsize=(width / 200, width / 400), dpi=200)
+    # A flat world's picture has its sheet's own shape, not the globe's 2:1.
+    sheet = sheet_of(world_dir)
+    aspect = 0.5 if sheet is None else sheet.height_km / sheet.width_km
+    fig = plt.figure(figsize=(width / 200, width / 200 * aspect), dpi=200)
     axes = fig.add_axes([0, 0, 1, 1])
     base = quiet_base(world_dir)
     if base is not None:

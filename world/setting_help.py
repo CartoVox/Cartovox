@@ -174,6 +174,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "flat_ground": "surface",
     "flat_peoples": "civilization",
     "flat_publish": "civilization",
+    "flat_author": "civilization",
+    "flat_regions": "physiography",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
     # A crisp island's outline, laid on the ground the tectonics raised and

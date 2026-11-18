@@ -388,6 +388,14 @@ def build_route_feature_operation(
     xx = np.arange(width)[None, :]
     dx = np.minimum(np.abs(xx - col), width - np.abs(xx - col))
     cos_lat = max(0.15, np.cos(np.deg2rad(latitude)))
+    from .planar_grid import sheet_of
+    sheet = sheet_of(config)
+    if sheet is not None:
+        # A flat world's sheet: square cells, its edges joined only on a torus.
+        cells = max(2, int(round(radius_km / sheet.dy_km(height))))
+        cos_lat = 1.0
+        if not sheet.wraps:
+            dx = np.abs(xx - col)
     avoid = (yy - row) ** 2 + (dx * cos_lat) ** 2 <= cells ** 2
     selected = route_selection_mask(world_dir, feature_id, shape)
     name = route_name(world_dir, route)

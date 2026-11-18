@@ -178,6 +178,12 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     fields = world_fields(grid, tec, sun, clim, landmass_id)
     fields.update(flat_ground.archive_fields(ground))
     t = lap("archive", t)
+    # The natural regions on the sheet (world/flat_regions.py), named with
+    # the peoples' names below.
+    from . import flat_regions
+    physiography = flat_regions.build(grid, fields)
+    say(f"  {physiography['region_count']} natural regions")
+    t = lap("regions", t)
     progress(0.84, "peoples")
     # The peoples on the plane (world/flat_peoples.py), named in the
     # author's own tongues, and saved with the rest of the world's fields.
@@ -185,10 +191,13 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
     with installed_tongues(specs_from_world_dir(out_dir)):
-        peoples = flat_peoples.flat_civilisation(grid, fields, cfg, log=say, before=previous)
+        peoples = flat_peoples.flat_civilisation(grid, fields, cfg, log=say, before=previous,
+                                                 physiography=physiography, out_dir=out_dir)
     fields.update(flat_publish.archive_fields(peoples))
+    fields.update(flat_regions.archive_fields(physiography))
     _save_world_data(out_dir, fields)
     t = lap("peoples", t)
+    flat_regions.write(out_dir, physiography)
     atomic_write_json(os.path.join(out_dir, "aquifers.json"), ground_reports["aquifers"])
     atomic_write_json(os.path.join(out_dir, "domestication.json"),
                       ground_reports["domestication"])
