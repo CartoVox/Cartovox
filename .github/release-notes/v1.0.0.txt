@@ -610,6 +610,13 @@ since Delta V16.
   launch instead of 2.9 s on a Quick world on a recent Mac). From the second
   launch on, the app no longer re-checks its own interface files one by one
   before it starts.
+- Create finds your candidate worlds several times faster. On a machine
+  with spare memory and cores, the seeds a search tries are drawn side by
+  side, so "Find 12 strong matches" at Thorough takes about a second instead
+  of about five on a recent Mac, and about three seconds instead of fifteen
+  when the brief places a climate. Nearby variations are faster in the same
+  way. The cards are the same cards in the same order, and they still
+  appear while the search runs. Low memory draws them one at a time.
 - New worlds and rebuilds spend less time on the ground: measuring how far
   every place is from the coast or a mountain belt, carrying desert sand
   downwind, finding which seas join, layering the rivers, tidying biome
