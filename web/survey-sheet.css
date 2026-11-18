@@ -4947,16 +4947,37 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 
 }
 
-/* wide screens: the page centres itself instead of leaving a margin on one
-   side, and keeps growing with the screen (1.0: a fixed 1480px column left
-   half of a 2560px screen empty). Below about 1680px it is the full width. */
+/* Fluid to 4K (1.0): the page is the window's width at every size, its
+   margins growing with it. A 1320px column (styles.css .page > *) inside a
+   1480px page left half of a 2560px screen and two thirds of a 3840px one
+   empty. Only reading runs to a measure: a heading's line, a note, an empty
+   shelf's sentence stop at about 72 characters however wide the page is. */
 @media (min-width: 821px) {
 @layer components {
 
-  #app .page { max-width: max(1480px, 88vw); margin-inline: auto; }
+  #app .page { max-width: none; margin-inline: auto; padding-inline: clamp(36px, 2.5vw, 128px); }
+  #app .page > * { max-width: none; }
+  #app .page :is(.page-head p, .side-note, .empty-state p) { max-width: 72ch; }
   #app .home-hero { max-width: none; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
+  /* A card grows with the page rather than the shelf gaining tiny columns:
+     about six across at 2560px, eight at 3840px. */
+  #app #archive-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(220px, 14vw, 480px), 1fr)); gap: clamp(12px, 0.8vw, 32px); }
 }
 
+}
+
+/* Words grow a little on a very large screen: the root size, and with it
+   every rem step, is the reader's own from 1920px down, then rises in step
+   with the window to about 14px body text at 2560px and 16px at 3840px
+   (wave 2C found nothing grew at 2560). A Retina laptop's window is far
+   narrower in CSS pixels and is untouched; the text-size preference still
+   multiplies the whole. */
+@layer components {
+  html {
+    font-size: clamp(calc(100% * var(--text-scale)),
+                     calc((12.32px + 0.1917vw) * var(--text-scale)),
+                     calc(123% * var(--text-scale)));
+  }
 }
 @layer components {
 

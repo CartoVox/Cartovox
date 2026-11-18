@@ -42,6 +42,10 @@ VIEWPORTS = (
     {"name": "desktop", "width": 1440, "height": 1000},
     {"name": "laptop", "width": 1280, "height": 720},
     {"name": "compact", "width": 390, "height": 844},
+    # A 2560 x 1440 screen: the layout grows with it rather than leaving a
+    # laptop column in the middle (tests/e2e/selection.py runs it only
+    # where a journey names it).
+    {"name": "wide", "width": 2560, "height": 1440},
 )
 
 

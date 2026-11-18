@@ -219,6 +219,19 @@
   #app .library-continue { grid-template-columns: minmax(min(540px, 100%), 1fr) minmax(0, auto); }
   #app .library-continue-media { min-width: 0; max-width: 100%; }
 }
+/* On a large screen the art leads: the band's picture grows with the
+   window's height to 720px tall (1,440 across), where a 300px strip sat in
+   a band two thousand pixels wide (1.0 polish audit). The shelf still
+   begins in the first view. */
+@media (min-width: 1521px) {
+  #app .library-continue-media { height: clamp(150px, 34vh, 840px); }
+  #app .library-continue-media.has-book-cover { height: clamp(150px, 34vh, 840px); width: calc(clamp(150px, 34vh, 840px) * 2); }
+  #app .library-continue-body h2 { font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl)); }
+  /* The figures follow the name, and Resume keeps the foot of the band:
+     a taller band left a hole between the name and its figures. */
+  #app .library-continue-body { grid-template-rows: auto auto 1fr; }
+  #app .library-continue-figures { align-self: start; }
+}
 @container library-continue (max-width: 860px) {
   #app .library-continue-body { grid-column: 1 / -1; }
   #app .library-continue-media {
@@ -327,8 +340,8 @@
 #app .home-start-title { display: none; }
 #app .home-hero.is-compact {
   display: block;
-  /* Match the Library shelf even when the welcome hero expands on wide screens. */
-  max-width: 1320px;
+  /* The shelf's own width, which is the page's at every size (1.0). */
+  max-width: none;
   margin: 0 auto var(--space-4);
   padding: 0;
   border: 0;
@@ -499,8 +512,9 @@
 @layer workspaces {
 
 
-  /* Let the map lead; the shelf follows without compressing the artwork. */
-  #app #tab-archive .page { padding: var(--space-5) 32px; }
+  /* Let the map lead; the shelf follows without compressing the artwork.
+     The margins grow with the window, as every page's do (survey-sheet.css). */
+  #app #tab-archive .page { padding: var(--space-5) clamp(32px, 2.5vw, 128px); }
   #app .world-card { box-shadow: none; border: 1px solid var(--rule); }
 }
 

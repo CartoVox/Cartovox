@@ -24,6 +24,10 @@ from pathlib import Path
 import pytest
 
 pytestmark = pytest.mark.e2e
+#: Every layout, the 2560 x 1440 screen included: the page grows to fill a
+#: large screen (1.0) and these pixels hold it there.
+EVERY_LAYOUT = pytest.mark.viewports(
+    "desktop", "laptop", "compact", "wide", reason="the screens at every layout")
 
 BASELINES = Path(__file__).resolve().parent / "baselines"
 # Eight parallel shards compete for the first raster/vector tile batch. Keep
@@ -103,11 +107,13 @@ LIGHT_SCREENS = ("home-library", "create-sheet", "make-guides", "app-settings", 
                  "world-atlas", "write-manuscript", "scene-studio")
 
 
+@EVERY_LAYOUT
 @pytest.mark.parametrize("screen", SCREENS, ids=[row[0] for row in SCREENS])
 def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
     _photograph_and_compare(atlas_page, screen)
 
 
+@EVERY_LAYOUT
 @pytest.mark.parametrize(
     "screen", [row for row in SCREENS if row[0] in LIGHT_SCREENS],
     ids=[row[0] for row in SCREENS if row[0] in LIGHT_SCREENS])
