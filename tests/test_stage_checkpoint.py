@@ -815,6 +815,40 @@ def test_the_world_archive_is_indexed_from_the_arrays_it_was_written_from(tmp_pa
     assert checkpoint._npz_index(path) == checkpoint._read_npz_index(path)
 
 
+def test_a_held_field_is_tried_against_the_archive_only_where_its_samples_match(tmp_path, monkeypatch):
+    # Each held field is cast to each dtype the archive holds at its shape;
+    # the few values sampled say which casts can match before a whole field
+    # is cast and hashed, and every field the archive holds still matches.
+    from world.manifest import atomic_savez_compressed
+    monkeypatch.setattr(checkpoint, '_NPZ_INDEX', [None])
+    monkeypatch.setattr(checkpoint, '_NPZ_SAMPLES', [None])
+    rng = np.random.default_rng(5)
+    height = rng.normal(size=(60, 120)).astype(np.float32)
+    plates = rng.integers(0, 9, (60, 120)).astype(np.int16)
+    land = rng.random((60, 120)) > 0.5
+    path = str(tmp_path / 'world_data.npz')
+    atomic_savez_compressed(path, elevation=height, plate_id=plates, land=land)
+    index = checkpoint._npz_index(path)
+    for samples in (checkpoint._npz_samples(path), None):
+        if samples is None:
+            # Read back from the file, as a later process indexes it.
+            monkeypatch.setattr(checkpoint, '_NPZ_INDEX', [None])
+            index = checkpoint._npz_index(path)
+            samples = checkpoint._npz_samples(path)
+        for held in (height.astype(np.float64), plates.astype(np.int64), land):
+            matches = [np.dtype(dtype) for (shape, dtype, _digest) in index
+                       if checkpoint._sample_key(held, dtype) in samples]
+            whole = [np.dtype(dtype) for (shape, dtype, digest) in index
+                     if checkpoint._array_digest(held.astype(dtype)) == digest]
+            assert whole and set(whole) <= set(matches)
+        moved = height.astype(np.float64)
+        moved[::7, ::3] += 1.0
+        assert checkpoint._sample_key(moved, np.float32) not in samples
+    # A file replaced since has no samples in hand: every cast is tried.
+    np.savez_compressed(path, elevation=height)
+    assert checkpoint._npz_samples(path) is None
+
+
 def test_both_checkpoints_are_written_side_by_side_and_errors_become_reasons(tmp_path, monkeypatch):
     import threading
     ctx = SimpleNamespace(out_dir=str(tmp_path))

@@ -1204,6 +1204,38 @@ def _output_stats(out_dir: str) -> Dict[str, Optional[List[int]]]:
 #: The last archive indexed, by its file's identity: both checkpoints of a
 #: build index the same world_data.npz, which is only ever replaced whole.
 _NPZ_INDEX: List[Any] = [None]
+#: Beside it, by the same identity: each member's shape, dtype and the digest
+#: of a few thousand of its values (:func:`_sample_key`).
+_NPZ_SAMPLES: List[Any] = [None]
+#: How many values of a member :func:`_sample_key` reads, at most.
+SAMPLE_ELEMENTS = 4096
+
+
+def _sample_key(array: np.ndarray, dtype: Optional[np.dtype] = None) -> Tuple[Tuple[int, ...], str, str]:
+    """``array``'s shape, ``dtype`` (its own by default) and the digest of
+    every so many of its values cast to it.
+
+    A held field matches an archive member only if every value does, so it
+    matches at these few first: the checkpoints try each field against the
+    archive's members of its shape in each of their dtypes, and casting and
+    hashing a whole field for each was most of writing them.
+    """
+    target = array.dtype if dtype is None else np.dtype(dtype)
+    step = max(1, array.size // SAMPLE_ELEMENTS)
+    part = np.ascontiguousarray(np.asarray(array).reshape(-1)[::step]).astype(target)
+    return array.shape, target.str, _array_digest(part)
+
+
+def _npz_samples(path: str):
+    """The sample keys of the archive :func:`_npz_index` last indexed at
+    ``path``, if it is still that file; else None (every member may match)."""
+    try:
+        stat = os.stat(path)
+        identity = (os.path.abspath(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        return None
+    held = _NPZ_SAMPLES[0]
+    return held[1] if held is not None and held[0] == identity else None
 
 
 def _npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
@@ -1215,9 +1247,11 @@ def _npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
     held = _NPZ_INDEX[0]
     if identity is not None and held is not None and held[0] == identity:
         return dict(held[1])
-    index = _read_npz_index(path)
+    samples: set = set()
+    index = _read_npz_index(path, samples)
     if identity is not None and index:
         _NPZ_INDEX[0] = (identity, dict(index))
+        _NPZ_SAMPLES[0] = (identity, samples)
     return index
 
 
@@ -1241,11 +1275,13 @@ def remember_archive(path: str, arrays: Mapping[str, Any]) -> None:
     # (manifest._MadeWhenRead), and all of them at once were the archive
     # again in memory.
     index: Dict[Tuple[Tuple[int, ...], str, str], str] = {}
+    samples: set = set()
     batch: List[Tuple[str, np.ndarray]] = []
 
     def take(batch):
         for (name, member), digest in zip(batch, _digests([member for _name, member in batch])):
             index[(member.shape, member.dtype.str, digest)] = name
+            samples.add(_sample_key(member))
         batch.clear()
 
     for name, value in arrays.items():
@@ -1259,9 +1295,12 @@ def remember_archive(path: str, arrays: Mapping[str, Any]) -> None:
     take(batch)
     if index:
         _NPZ_INDEX[0] = (identity, index)
+        _NPZ_SAMPLES[0] = (identity, samples)
 
 
-def _read_npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
+def _read_npz_index(path: str, samples: Optional[set] = None) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
+    """The archive's index, read back; ``samples``, when given, takes each
+    member's :func:`_sample_key`."""
     index: Dict[Tuple[Tuple[int, ...], str, str], str] = {}
     try:
         with np.load(path, allow_pickle=False) as archive:
@@ -1269,6 +1308,8 @@ def _read_npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
                 member = archive[name]
                 if member.size >= LIGHT_ELEMENTS:
                     index[(member.shape, member.dtype.str, _array_digest(member))] = name
+                    if samples is not None:
+                        samples.add(_sample_key(member))
     except (OSError, ValueError, zipfile.BadZipFile):
         return {}
     return index
@@ -1349,6 +1390,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
         return reason
     npz_path = os.path.join(out_dir, "world_data.npz")
     index = _npz_index(npz_path) if os.path.isfile(npz_path) else {}
+    samples = _npz_samples(npz_path) if index else None
     candidates: Dict[Tuple[int, ...], List[str]] = {}
     for (shape, dtype, _digest), _name in index.items():
         candidates.setdefault(shape, [])
@@ -1361,6 +1403,8 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
         for dtype in candidates.get(array.shape, []):
             target = np.dtype(dtype)
             if target.kind != array.dtype.kind and not (target.kind == "f" and array.dtype.kind == "f"):
+                continue
+            if samples is not None and _sample_key(array, target) not in samples:
                 continue
             converted = array.astype(target)
             name = index.get((array.shape, target.str, _array_digest(converted)))
@@ -1998,6 +2042,7 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
         return reason
     npz_path = os.path.join(out_dir, "world_data.npz")
     index = _npz_index(npz_path) if os.path.isfile(npz_path) else {}
+    samples = _npz_samples(npz_path) if index else None
     candidates: Dict[Tuple[int, ...], List[str]] = {}
     for (shape, dtype, _digest), _name in index.items():
         candidates.setdefault(shape, [])
@@ -2010,6 +2055,8 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
         for dtype in candidates.get(array.shape, []):
             target = np.dtype(dtype)
             if target.kind != array.dtype.kind and not (target.kind == "f" and array.dtype.kind == "f"):
+                continue
+            if samples is not None and _sample_key(array, target) not in samples:
                 continue
             converted = array.astype(target)
             digest = _array_digest(converted)
