@@ -84,13 +84,12 @@ COST: Dict[str, Any] = {
 #: is named by the simulation, exactly like every other project, and this is
 #: only how the Create screen refers to it before one exists. It said
 #: "Eldrebrenn" until Delta V5, "Ljosmearh" until the Delta V9 generator
-#: (epoch 61) and "Beinnorn" until Delta V16, each time long after the
-#: generator had changed what the seed is called; tools/build_tour_why.py
-#: checks it against the world it bakes the welcome's first panel from.
-#: At epoch 198 the seed is called Eofordal again; this follows when the
-#: welcome's panel is baked again from it (web/tour/why.json), which the
-#: first-run tour's test holds the two to.
-NAME = "Mearhoheim"
+#: (epoch 61), "Beinnorn" until Delta V16 and "Mearhoheim" until the 1.0
+#: generator (epoch 198), each time long after the generator had changed
+#: what the seed is called; tools/build_tour_why.py checks it against the
+#: world it bakes the welcome's map from (web/tour/why.json), and the
+#: first-run test holds the two to each other.
+NAME = "Eofordal"
 
 
 def _is_example(world_dir: str) -> bool:

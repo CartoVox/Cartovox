@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -60,6 +60,13 @@ FRAME_CSS_PX = 420                # the plate's width on the welcome card
 SUPERSAMPLE = 1.8
 #: Ink is stroked this many times finer than the plate, then reduced.
 INK_SUPERSAMPLE = 3
+#: The biome classes are rounded over a window this many cells wide before
+#: the plate is reduced (a mode filter: each pixel takes its neighbourhood's
+#: commonest class). The tiles fill each class to the cell's edge, so at the
+#: plate's zoom every border was a staircase and the plate read as
+#: nearest-neighbour pixels. A little over one cell rounds the steps off
+#: without losing the small lakes and woods.
+CLASS_SMOOTH_CELLS = 1.15
 SCHEMA_VERSION = 1
 
 
@@ -157,6 +164,9 @@ def draw_plate(world_dir: str, window, shape) -> Image.Image:
             canvas.paste(tile.convert("RGB").crop(
                 (bleed, bleed, bleed + size, bleed + size)),
                 (tx * size - origin[0], ty * size - origin[1]))
+    cell_px = 2 ** (level + 1) * size / columns
+    window_px = max(3, int(round(cell_px * CLASS_SMOOTH_CELLS)) | 1)
+    canvas = canvas.filter(ImageFilter.ModeFilter(window_px))
     plate = canvas.resize((WIDTH, HEIGHT), Image.LANCZOS, box=(
         box[0] - origin[0], box[1] - origin[1], box[2] - origin[0], box[3] - origin[1]))
 
