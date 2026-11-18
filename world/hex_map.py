@@ -386,7 +386,9 @@ def terrain_of(biome_key: str, land_share: float, highest_m: float, relief_m: fl
     """A hex's terrain: its biome folded onto the hex terrains, then relief."""
     if land_share < 0.5:
         return "lake" if biome_key == "lake" else "sea"
-    base = BIOME_TERRAIN.get(biome_key, "grassland")
+    # A biome of the author's own reads as the built-in biome it stands for.
+    from .custom_biomes import host_key
+    base = BIOME_TERRAIN.get(host_key(biome_key), "grassland")
     if base == "sea":
         base = "grassland"
     if base in RELIEF_KEEPS:

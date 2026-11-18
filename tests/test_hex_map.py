@@ -77,7 +77,8 @@ def test_biomes_fold_onto_hex_terrains_and_relief_decides_hills_and_mountains():
     assert hex_map.terrain_of("lake", 0.9, 100, 0) == "lake"
     assert set(hex_map.BIOME_TERRAIN.values()) <= set(hex_map.TERRAINS)
     from world.biomes import BIOMES
-    assert {key for key, _name, _rgb in BIOMES} <= set(hex_map.BIOME_TERRAIN)
+    # Authors' own biome slots read through the built-in biome they stand for.
+    assert {key for key, _name, _rgb in BIOMES if not key.startswith("custom_")} <= set(hex_map.BIOME_TERRAIN)
 
 
 def test_the_reading_names_every_hex_from_the_hexcrawl(world):

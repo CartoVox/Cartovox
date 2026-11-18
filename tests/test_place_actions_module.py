@@ -165,6 +165,8 @@ def test_every_tool_says_what_it_operates_on():
     assert kinds.pop("nations-panel") == "world"
     # Applying the Climate panel rebuilds the world with its new climate (Delta V15).
     assert kinds.pop("climate-adjust-panel") == "world"
+    # Regions of your own save at once and change what the world's regions are (1.0).
+    assert kinds.pop("regions-panel") == "world"
     assert set(kinds.values()) == {"view"}
     # A view says nothing: that it changes nothing is plain (cut pass).
     assert result["names"] == {"world": "Edits the world",
@@ -195,6 +197,7 @@ def test_every_tool_says_what_it_operates_on():
     # to eleven, so the tools that open a closer map and the ones that turn
     # or light the sheet have headings of their own (Delta V16).
     assert result["grouped"] == result["toolIds"]
-    assert len(set(result["grouped"])) == result["tools"] == 25
+    # 1.0 adds the Regions panel under Geography.
+    assert len(set(result["grouped"])) == result["tools"] == 26
     assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
                                 "Peoples", "Simulation", "Artwork"]
