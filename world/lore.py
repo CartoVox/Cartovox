@@ -2069,8 +2069,7 @@ class LoreForge:
             })
         return places
 
-    @staticmethod
-    def _authored_place(index: int, reg: Dict[str, Any], name: str,
+    def _authored_place(self, index: int, reg: Dict[str, Any], name: str,
                         author_source: str, cost_text: str) -> Dict[str, Any]:
         """A story pin or a described region: the author's place, in their words.
 

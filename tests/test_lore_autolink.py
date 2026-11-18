@@ -62,11 +62,15 @@ def test_proposals_never_grow_beyond_the_imported_page_save_limit():
 def test_live_world_names_imported_aliases_and_duplicate_titles_are_compared_without_writes(tmp_path):
     world = build_professionalization_world(tmp_path)
     imported(world, [source("ports.csv", "title,body,aliases\nAshford,A harbour.,the Ford\nWatch,First.,\nWatch,Second.,\nWestreach,Conflicts with the realm.,\n")])
-    before = {path.relative_to(world): path.read_bytes() for path in world.rglob("*") if path.is_file()}
+    # The geosites the names come from are kept in a derived cache on first read.
+    def files():
+        return {path.relative_to(world): path.read_bytes() for path in world.rglob("*")
+                if path.is_file() and ".geosites-cache" not in path.parts}
+    before = files()
     result = links.preview(world, "The Ford traded with Eastmark. Watch came from Westreach.")
     assert result["text"] == "[[the Ford|The Ford]] traded with [[Eastmark]]. Watch came from Westreach."
     assert result["ambiguous"] == 2
-    assert {path.relative_to(world): path.read_bytes() for path in world.rglob("*") if path.is_file()} == before
+    assert files() == before
     assert next(row for row in result["changes"] if row["before"] == "The Ford")["target"] == "Ashford"
 
 
