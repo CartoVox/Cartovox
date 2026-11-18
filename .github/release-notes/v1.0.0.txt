@@ -177,6 +177,10 @@ since Delta V16.
   town, realm and name its edit did not reach, and the names you chose. The
   impossible layer and the planet's other tools are not on a flat world
   yet.
+- Opening a flat world no longer fills the app's log with refused requests.
+  Panels whose tools are not on flat worlds yet (the Atlas, campaigns and
+  their templates, map symbols, rebuilt-world comparisons and the like) now
+  say quietly "Not on flat worlds yet" instead of showing an error.
 
 ## Maps and exports
 
@@ -261,6 +265,12 @@ since Delta V16.
   reset one at a time or for the whole plate, and appears on the plate,
   its exports and the bound atlas once you redraw the plate. A turned
   plate has no closer looks yet.
+- On a phone the Atlas plate fills the screen. Its key, label editor and
+  plate editor share one sheet along the bottom with Key, Labels and Plate
+  tabs: folded to a slim handle until you need it, half the screen when
+  opened, and dragged up for the whole of it. The plate stays free to move
+  and zoom above it, and a name or stamp you select is moved clear of the
+  sheet.
 - Atlas plates can be zoomed into properly: the wheel or a trackpad pinch
   zooms about the pointer, dragging moves the plate, and the keyboard works
   too (arrows move, + and − zoom, 0 fits, 1 shows actual pixels), with a new

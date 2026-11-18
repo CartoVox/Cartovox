@@ -434,7 +434,9 @@
     function keySection() {
       const rows = view.data?.key || [];
       if (!rows.length) return null;
-      const section = el('section', 'atlas-label-section');
+      // Marked, so a phone's sheet can show the key and the labels under
+      // their own tabs (atlas-phone-sheet.js).
+      const section = el('section', 'atlas-label-section atlas-key-section');
       section.appendChild(el('h3', '', t('Key')));
       const list = el('ul', 'atlas-key-list');
       rows.forEach((row, index) => {
