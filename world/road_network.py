@@ -28,7 +28,7 @@ LOOP_NEIGHBOURS = 4
 LOOP_DETOUR = 1.6
 
 
-def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed=()):
+def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed=(), periods=None):
     """Deterministic endpoint pairs; native routing still supplies every path.
 
     Boruvka group joining scans one distance row at a time. Memory is linear
@@ -46,6 +46,11 @@ def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed
     if not math.isfinite(max_link_km) or max_link_km < 0:
         raise ValueError('Road link limit must be finite and nonnegative')
     bound = 4 * math.sin(min(math.pi, max_link_km / radius_km) / 2) ** 2
+    if periods is not None:
+        periods = np.asarray(periods, dtype=float)
+        if periods.shape != (2,) or not np.isfinite(periods).all() or np.any(periods <= 0):
+            raise ValueError('Road sheet periods must be two finite positive lengths')
+        bound = np.nextafter((max_link_km / radius_km) ** 2, np.inf)
     denied = [set() for _ in range(count)]
     for a, b in removed:
         denied[a].add(b); denied[b].add(a)
@@ -68,6 +73,8 @@ def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed
 
     def distances(a):
         delta = xyz - xyz[a]
+        if periods is not None:
+            delta[:, :2] -= periods * np.rint(delta[:, :2] / periods)
         squared = np.einsum('ij,ij->i', delta, delta)
         legal = ((labels > 0) & (labels == labels[a]) & (squared <= bound)
                  & np.any(delta != 0, axis=1))

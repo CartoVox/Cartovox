@@ -47,7 +47,7 @@ def contact_mode(cfg: Any) -> str:
     return value if value in CONTACT_CHOICES else DEFAULT_CONTACT
 
 
-def label_landmasses(land: np.ndarray, wrap: bool = True) -> np.ndarray:
+def label_landmasses(land: np.ndarray, wrap: bool = True, *, wrap_rows: bool = False) -> np.ndarray:
     """Four-connected landmasses, wrapping in longitude; -1 for water.
     ``wrap`` False keeps the east and west edges apart (a flat world's
     sheet that is not a torus)."""
@@ -65,13 +65,16 @@ def label_landmasses(land: np.ndarray, wrap: bool = True) -> np.ndarray:
             a = parent[a]
         return a
 
-    seam = land[:, 0] & land[:, -1]
-    if not wrap:
-        seam = np.zeros_like(seam)
-    for a, b in zip(labels[seam, 0], labels[seam, -1]):
-        ra, rb = find(int(a)), find(int(b))
-        if ra != rb:
-            parent[max(ra, rb)] = min(ra, rb)
+    def join_edges(first, last):
+        for a, b in zip(first, last):
+            if a >= 0 and b >= 0:
+                ra, rb = find(int(a)), find(int(b))
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+    if wrap:
+        join_edges(labels[:, 0], labels[:, -1])
+    if wrap_rows:
+        join_edges(labels[0], labels[-1])
     roots = np.array([find(i) for i in range(count - 1)])
     _unique, dense = np.unique(roots, return_inverse=True)
     return np.where(labels >= 0, dense[np.clip(labels, 0, None)], -1).astype(np.int32)
@@ -102,7 +105,8 @@ class Landmasses:
     def __init__(self, grid: Any, land: np.ndarray):
         land = np.asarray(land, dtype=bool)
         plane = bool(getattr(grid, "plane", False))
-        self.labels = label_landmasses(land, wrap=not plane or bool(grid.wraps))
+        self.labels = label_landmasses(land, wrap=not plane or bool(grid.wraps),
+                                       wrap_rows=bool(plane and grid.wraps))
         self.count = int(self.labels.max()) + 1 if self.labels.size else 0
         if self.count:
             area = np.broadcast_to(grid.cell_area_km2, land.shape)

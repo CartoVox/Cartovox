@@ -260,13 +260,14 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
 
 def _components(grid, mask, min_area_km2):
     """Four-connected parts of ``mask`` largest first, as
-    world/analysis.py ``label_components`` lists them, with the east and
-    west edges joined only on a torus (world/flat_world.py)."""
+    world/analysis.py ``label_components`` lists them, joining both pairs of
+    edges on a torus (world/flat_world.py)."""
     from .analysis import label_components
     from .planar_grid import PlanarGrid
     mask = np.asarray(mask, dtype=bool)
     if grid.wraps:
-        return label_components(grid, mask, min_area_km2=min_area_km2)[1]
+        from .planar_grid import torus_parts
+        return torus_parts(grid, mask, min_area_km2)
     h, w = mask.shape
     padded = np.zeros((h, w + 1), dtype=bool)
     padded[:, :w] = mask
@@ -310,7 +311,7 @@ def measure(grid, view, fields) -> Dict[str, Any]:
     out: Dict[str, Any] = {"landmasses": [], "mountain_ranges": [], "rivers": [],
                            "deserts": [], "lakes": []}
     for part in _components(grid, land, 8.0e3):
-        row, col = _middle(part["cells"])
+        row, col = part["middle"] if grid.wraps else _middle(part["cells"])
         out["landmasses"].append({"area_km2": part["area_km2"],
                                   "lat_range": [part["lat_min"], part["lat_max"]],
                                   "centroid_lat": part["centroid_lat"],
@@ -319,11 +320,12 @@ def measure(grid, view, fields) -> Dict[str, Any]:
     for part in _components(grid, land & (elevation > 1800.0), 25000.0)[:40]:
         cells = np.asarray(part["cells"])
         top = cells[int(np.argmax(elevation[cells[:, 0], cells[:, 1]]))]
-        row, col = _middle(cells)
+        row, col = part["middle"] if grid.wraps else _middle(cells)
         out["mountain_ranges"].append({
             "area_km2": part["area_km2"], "centroid_lat": part["centroid_lat"],
             "centroid_lon": part["centroid_lon"], "row": row, "col": col,
-            "centroid": _frame(grid, row, col), "length_km": _extent_km(grid, cells),
+            "centroid": _frame(grid, row, col), "length_km": (round(float(np.linalg.norm(part["span_cells"] + 1)) * grid.cell_km, 1)
+                          if grid.wraps else _extent_km(grid, cells)),
             "max_elev_m": float(elevation[top[0], top[1]]),
             "summit": {"row": int(top[0]), "col": int(top[1])}})
     # A river is named at the middle of its trunk: from its mouth (a river
@@ -367,7 +369,7 @@ def measure(grid, view, fields) -> Dict[str, Any]:
             "mouth": _frame(grid, *divmod(mouth, grid.w)),
             "source": _frame(grid, *divmod(trunk[-1], grid.w))})
     for part in _components(grid, view.hyd.lake, 6000.0)[:40]:
-        row, col = _middle(part["cells"])
+        row, col = part["middle"] if grid.wraps else _middle(part["cells"])
         out["lakes"].append({"area_km2": part["area_km2"], "centroid_lat": part["centroid_lat"],
                              "centroid_lon": part["centroid_lon"], "row": row, "col": col,
                              "centroid": _frame(grid, row, col),
@@ -375,7 +377,7 @@ def measure(grid, view, fields) -> Dict[str, Any]:
     desert = land & np.isin(view.biome_id, [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
                                             BIOME_INDEX["polar_desert"]])
     for part in _components(grid, desert, 60000.0)[:20]:
-        row, col = _middle(part["cells"])
+        row, col = part["middle"] if grid.wraps else _middle(part["cells"])
         out["deserts"].append({"area_km2": part["area_km2"],
                                "centroid_lat": part["centroid_lat"],
                                "centroid_lon": part["centroid_lon"], "row": row, "col": col,

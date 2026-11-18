@@ -115,6 +115,10 @@ def summary() -> str:
 
 def _router_planes(router):
     """The router's ground as the kernel reads it, or None."""
+    # The cylindrical native ABI closes the row edges. Torus searches use
+    # the router's two-axis neighbours until a native ABI describes that join.
+    if getattr(router, "wrap_rows", False):
+        return None
     mask = np.ascontiguousarray(router.mask, dtype=np.uint8)
     links = router.diagonal_links
     if links is not None:

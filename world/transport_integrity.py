@@ -22,6 +22,7 @@ def native_route_issues(source, land=None, lake=None):
     if type(model) is not int or model != MODEL_VERSION:
         return ["Unsupported native routing model"], counts
     height, width = source["grid"]["height"], source["grid"]["width"]
+    plane = source["grid"].get("plane")
     ground = marine = None
     if land is not None:
         land = np.asarray(land, dtype=bool)
@@ -46,8 +47,13 @@ def native_route_issues(source, land=None, lake=None):
                     or np.any(path[:, 0] >= height) or np.any(path[:, 1] >= width)):
                 issues.append(f"{identity}: invalid native cell path")
                 continue
-            delta = np.abs(np.diff(path, axis=0))
-            delta[:, 1] = np.minimum(delta[:, 1], width - delta[:, 1])
+            delta = np.abs(np.diff(path.astype(np.int64), axis=0))
+            # Older recorded sheets did not distinguish open edges in their
+            # path validation. They keep their original readable contract.
+            if plane is None or plane.get("wraps") or plane.get("adjacency_version", 1) == 1:
+                delta[:, 1] = np.minimum(delta[:, 1], width - delta[:, 1])
+            if plane is not None and plane.get("wraps"):
+                delta[:, 0] = np.minimum(delta[:, 0], height - delta[:, 0])
             if np.any(delta > 1) or np.any(np.max(delta, axis=1) == 0):
                 issues.append(f"{identity}: missing, repeated or nonadjacent path cells")
             if author:

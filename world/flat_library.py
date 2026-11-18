@@ -528,8 +528,23 @@ def _inside_ring(point, ring) -> bool:
 
 
 def _polygons(mask, grid) -> List[List[List[List[float]]]]:
+    if not grid.wraps or np.all(mask):
+        return _patch_polygons(mask, grid, 0, 0)
+    from .planar_grid import torus_components
+    polygons = []
+    for _, drawing in torus_components(mask):
+        row0, col0 = drawing.min(axis=0)
+        rows, cols = (drawing - (row0, col0)).T
+        patch = np.zeros((rows.max() + 1, cols.max() + 1), bool)
+        patch[rows, cols] = True
+        polygons.extend(_patch_polygons(patch, grid, row0, col0))
+    return polygons
+
+
+def _patch_polygons(mask, grid, row0, col0) -> List[List[List[List[float]]]]:
     """A mask's cells as GeoJSON polygons in sheet km, holes in their owners."""
-    left, top = -grid.width_km / 2.0, grid.height_km / 2.0
+    left = -grid.width_km / 2.0 + col0 * grid.cell_km
+    top = grid.height_km / 2.0 - row0 * grid.cell_km
 
     def km(point):
         return [round(left + point[0] * grid.cell_km, 3), round(top - point[1] * grid.cell_km, 3)]
@@ -594,6 +609,7 @@ def geojson(world_dir: str) -> Dict[str, Any]:
     river = fields.get("is_river")
     discharge = fields.get("discharge_mean_m3s")
     if river is not None and river.any():
+        from .line_geometry import split_sheet_line
         flat_downstream = _downstream(world_dir)
         segments = []
         for index in np.flatnonzero(river.ravel()).tolist():
@@ -603,7 +619,12 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             r0, c0 = divmod(index, grid.w)
             r1, c1 = divmod(target, grid.w)
             if abs(c1 - c0) > 1 or abs(r1 - r0) > 1:
-                continue  # across a torus's seam
+                if grid.wraps:
+                    dr, dc = abs(r1 - r0), abs(c1 - c0)
+                    if min(dr, grid.h - dr) <= 1 and min(dc, grid.w - dc) <= 1:
+                        endpoints = [(grid.x_km[c0], grid.y_km[r0]), (grid.x_km[c1], grid.y_km[r1])]
+                        segments.extend(split_sheet_line(endpoints, (grid.width_km, grid.height_km)))
+                continue
             segments.append([[round(float(grid.x_km[c0]), 3), round(float(grid.y_km[r0]), 3)],
                              [round(float(grid.x_km[c1]), 3), round(float(grid.y_km[r1]), 3)]])
         if segments:
@@ -628,7 +649,9 @@ def geojson(world_dir: str) -> Dict[str, Any]:
     return {"type": "FeatureCollection",
             "name": names.get("world") or world_summary.get("world_name") or None,
             "coordinate_system": dict(PLANE_CRS, sheet_km=flat.get("sheet_km"),
-                                      cell_km=round(grid.cell_km, 3), edge=grid.edge),
+                                      cell_km=round(grid.cell_km, 3), edge=grid.edge,
+                                      **({"wrap_period_km": [grid.width_km, grid.height_km]}
+                                         if grid.wraps else {})),
             "features": features}
 
 
@@ -637,6 +660,7 @@ def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:
     through their cells' middles, broken where a torus's route crosses the
     seam) and the places (points), in sheet km."""
     from types import SimpleNamespace
+    from .line_geometry import split_sheet_line
     from .transport_facts import read_transport_source, transport_records
     from .transport_facts import saved_grid as transport_grid
     out: List[Dict[str, Any]] = []
@@ -658,15 +682,10 @@ def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:
                  "railway": getattr(settlement, "railways", []) or []}
         classes = list(getattr(settlement, "road_class", []) or [])
         for row in transport_records(settlement, names, grid=transport_grid(source)):
-            cells = np.asarray(paths[row["kind"]][row["index"]], dtype=float)
-            lines, run = [], []
-            for r, c in cells:
-                if run and (abs(c - run[-1][2]) > 1.5 or abs(r - run[-1][3]) > 1.5):
-                    lines.append(run)
-                    run = []
-                run.append((round(float(grid.x_km[int(c)]), 3), round(float(grid.y_km[int(r)]), 3), c, r))
-            lines.append(run)
-            coordinates = [[[x, y] for x, y, _c, _r in part] for part in lines if len(part) > 1]
+            cells = np.asarray(paths[row["kind"]][row["index"]], dtype=int)
+            points = np.column_stack((grid.x_km[cells[:, 1]], grid.y_km[cells[:, 0]]))
+            coordinates = (split_sheet_line(points, (grid.width_km, grid.height_km))
+                           if grid.wraps else [np.round(points, 3).tolist()])
             if not coordinates:
                 continue
             properties = {"kind": row["kind"], "id": row["id"], "name": row["name"],

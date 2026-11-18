@@ -116,7 +116,7 @@ def _sheet_sailing(passable, cell_cost, wind_u, wind_v, current_u, current_v, st
 
     twin = SheetTravelGrid(width + 1, height, grid.cell_km, wraps=True)
     closed = wider(passable, False)
-    planes = _sailing(PlanarRouter(closed, twin), twin, closed, wider(cell_cost, 1.0),
+    planes = _sailing(PlanarRouter(closed, twin, wrap_rows=False), twin, closed, wider(cell_cost, 1.0),
                       wider(wind_u, 0.0), wider(wind_v, 0.0), wider(current_u, 0.0),
                       wider(current_v, 0.0), start, direction, with_km)
     return tuple(np.ascontiguousarray(plane[:, :width]) for plane in planes)

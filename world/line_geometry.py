@@ -50,6 +50,47 @@ def split_longitude(points) -> list[list[list[float]]]:
     return output
 
 
+def split_sheet_line(points, periods):
+    """Cut a torus route at either edge, in travel order, retaining both sides.
+
+    Input vertices are native cell centres in coordinates centred on the
+    sheet. A diagonal can leave one edge before it leaves the other.
+    """
+    points = np.asarray(points, dtype=float).reshape(-1, 2)
+    if len(points) < 2:
+        return []
+    periods = np.asarray(periods, dtype=float)
+    segments = np.diff(points, axis=0)
+    turns = np.rint(segments / periods).astype(int)
+    runs = []
+    head = points[0]
+    first = 1
+    for i in np.flatnonzero(turns.any(axis=1)):
+        a = points[i]
+        delta = segments[i] - turns[i] * periods
+        axes = np.flatnonzero(turns[i])
+        crossings = sorted(((np.copysign(periods[k] / 2, delta[k]) - a[k]) / delta[k], k)
+                           for k in axes)
+        events = []
+        for fraction, axis in crossings:
+            if events and abs(fraction - events[-1][0]) <= 1e-12:
+                events[-1][1].append(axis)
+            else:
+                events.append((fraction, [axis]))
+        run = [head, *points[first:i + 1]]
+        shift = np.zeros(2)
+        for fraction, axes in events:
+            edge = a + fraction * delta
+            edge[axes] = np.copysign(periods[axes] / 2, delta[axes])
+            runs.append([*run, edge + shift])
+            shift[axes] += turns[i, axes] * periods[axes]
+            run = [edge + shift]
+        head = run[0]
+        first = i + 1
+    runs.append([head, *points[first:]])
+    return [np.round(run, 6).tolist() for run in runs if len(run) >= 2]
+
+
 def line_geometry(points) -> dict:
     lines = split_longitude(points)
     return ({"type": "LineString", "coordinates": lines[0]} if len(lines) == 1 else

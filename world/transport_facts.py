@@ -47,6 +47,14 @@ def validate_transport_source(source):
     radius = grid.get("radius_km", 0)
     if type(radius) not in (int, float) or not math.isfinite(radius) or radius <= 0:
         raise ValueError("Saved transport planet radius is invalid")
+    if "plane" in grid:
+        plane = grid["plane"]
+        if (not isinstance(plane, dict) or type(plane.get("cell_km")) not in (int, float)
+                or not math.isfinite(plane["cell_km"]) or plane["cell_km"] <= 0
+                or type(plane.get("wraps", False)) is not bool
+                or type(plane.get("adjacency_version", 1)) is not int
+                or plane.get("adjacency_version", 1) not in (1, 2)):
+            raise ValueError("Saved transport sheet dimensions or edge mode are invalid")
     settlement = source.get("settlement")
     if not isinstance(settlement, dict):
         raise ValueError("Saved transport paths are missing")
@@ -105,7 +113,7 @@ def write_transport_source(world_dir, settlement, grid, names):
     saved_grid = {"width": int(grid.w), "height": int(grid.h), "radius_km": float(grid.radius_km)}
     if getattr(grid, "plane", False):
         # A flat world's sheet: its routes are measured in straight steps.
-        saved_grid["plane"] = {"cell_km": float(grid.cell_km), "wraps": bool(grid.wraps)}
+        saved_grid["plane"] = {"cell_km": float(grid.cell_km), "wraps": bool(grid.wraps), "adjacency_version": 2}
     source = {
         "schema_version": VERSION, "grid": saved_grid,
         "coordinate_units": "grid row, column", "settlement": payload,
@@ -203,8 +211,15 @@ def transport_features(settlement, names, *, grid) -> list[dict]:
             origin = origin_of_edit({"id": row["edit_id"]})
             if origin:
                 properties["origin"] = origin
-        out.append({"type": "Feature", "properties": properties,
-                    "geometry": line_geometry(cell_centres(grid, getattr(settlement, paths[kind])[index]))})
+        points = cell_centres(grid, getattr(settlement, paths[kind])[index])
+        if getattr(grid, "plane", False):
+            from .line_geometry import split_sheet_line
+            lines = split_sheet_line(points, (360., 180.)) if grid.wraps else [points.round(6).tolist()]
+            geometry = ({"type": "LineString", "coordinates": lines[0]} if len(lines) == 1
+                        else {"type": "MultiLineString", "coordinates": lines})
+        else:
+            geometry = line_geometry(points)
+        out.append({"type": "Feature", "properties": properties, "geometry": geometry})
     return out
 
 

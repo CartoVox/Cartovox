@@ -295,8 +295,8 @@ class PlanarGrid:
         readers that measure by chords between unit vectors
         (world/road_network.py ``candidate_pairs``): the sheet's km over a
         radius a million sheets across, so ``2 R asin(chord / 2)`` is the
-        straight distance to a part in 10^12. A torus's seam is not
-        crossed this way (its places join within the sheet)."""
+        straight distance to a part in 10^12. On a torus, candidate_pairs
+        also takes the two periods in these same chord units."""
         radius = max(self.width_km, self.height_km) * 1.0e6
         cells = np.asarray(cells, dtype=int).reshape(-1, 2)
         points = np.stack([self.x_km[cells[:, 1]], self.y_km[cells[:, 0]],
@@ -594,6 +594,54 @@ class Sheet:
     def cell_km2(self, height: int, width: int) -> float:
         """Every cell's area, km², at that sampling."""
         return self.dx_km(width) * self.dy_km(height)
+
+
+def torus_components(mask):
+    """Yield each connected patch's native cells and a continuous drawing frame.
+
+    Use the smallest interval containing its rows and columns. Where a patch
+    occupies a complete axis there is no empty cut and the native seam stays.
+    """
+    from .contact import label_landmasses
+    mask = np.asarray(mask, dtype=bool)
+    labels = label_landmasses(mask, wrap_rows=True)
+    indices = np.flatnonzero(mask)
+    if not indices.size:
+        return
+    ids = labels.ravel()[indices]
+    order = np.argsort(ids, kind="stable")
+    cells = np.column_stack(np.unravel_index(indices[order], mask.shape))
+    for native in np.split(cells, np.flatnonzero(np.diff(ids[order])) + 1):
+        drawing = native.copy()
+        for axis, length in enumerate(mask.shape):
+            values = np.unique(native[:, axis])
+            gaps = np.diff(values, append=values[0] + length)
+            if gaps[-1] == gaps.max():
+                continue
+            start = values[(np.argmax(gaps) + 1) % len(values)]
+            drawing[:, axis] = (native[:, axis] - start) % length + start
+            if drawing[:, axis].mean() >= length:
+                drawing[:, axis] -= length
+        yield native, drawing
+
+
+def torus_parts(grid, mask, min_area_km2=0.0):
+    """Components measured in the same frame in which a seam-crossing patch is drawn."""
+    parts = []
+    for cells, drawing in torus_components(mask):
+        area = len(cells) * grid.cell_km ** 2
+        if area < min_area_km2:
+            continue
+        mean = drawing.mean(axis=0)
+        row, col = (mean + 0.5) % (grid.h, grid.w)
+        middle = cells[int(np.argmin(((drawing - mean) ** 2).sum(axis=1)))]
+        parts.append({"cells": cells, "middle": middle, "area_km2": area,
+                      "centroid_lat": 90.0 - row * 180.0 / grid.h,
+                      "centroid_lon": col * 360.0 / grid.w - 180.0,
+                      "lat_min": float(grid.lat_deg[cells[:, 0]].min()),
+                      "lat_max": float(grid.lat_deg[cells[:, 0]].max()),
+                      "span_cells": np.ptp(drawing, axis=0)})
+    return sorted(parts, key=lambda part: -part["area_km2"])
 
 
 def sheet_line_runs(points, periods, bounds, wraps):

@@ -24,7 +24,7 @@ STEPS = ((-1, 0), (1, 0), (0, -1), (0, 1),
          (-1, -1), (-1, 1), (1, -1), (1, 1))
 
 
-def components(mask, diagonal_links=None):
+def components(mask, diagonal_links=None, *, wrap_rows=False):
     """Four-edge components, including the longitude seam, zero outside."""
     count, labels = cv2.connectedComponents(np.asarray(mask, dtype=np.uint8), connectivity=4)
     parent = np.arange(count, dtype=np.int32)
@@ -38,12 +38,18 @@ def components(mask, diagonal_links=None):
     for a, b in zip(labels[:, 0], labels[:, -1]):
         if a and b:
             parent[find(b)] = find(a)
+    if wrap_rows:
+        for a, b in zip(labels[0], labels[-1]):
+            if a and b:
+                parent[find(b)] = find(a)
     if diagonal_links is not None:
         links = np.asarray(diagonal_links, dtype=bool) & mask
         for step in (-1, 1):
-            joined = links[:-1] & np.roll(links[1:], -step, axis=1)
+            joined = links & np.roll(links, (-1, -step), axis=(0, 1))
+            if not wrap_rows:
+                joined[-1] = False
             for row, col in zip(*np.nonzero(joined)):
-                a, b = labels[row, col], labels[row + 1, (col + step) % labels.shape[1]]
+                a, b = labels[row, col], labels[(row + 1) % labels.shape[0], (col + step) % labels.shape[1]]
                 parent[find(b)] = find(a)
     for n in range(1, count):
         parent[n] = find(n)
@@ -53,12 +59,14 @@ def components(mask, diagonal_links=None):
 class NativeRouter:
     """Sparse A*: no coarse water/land averaging or silent search cutoff."""
 
+    wrap_rows = False
+
     def __init__(self, mask, radius_km, *, diagonal_links=None):
         self.mask = np.asarray(mask, dtype=bool)
         self.h, self.w = self.mask.shape
         self.radius = float(radius_km)
         self.diagonal_links = diagonal_links
-        self.labels = components(self.mask, diagonal_links)
+        self.labels = components(self.mask, diagonal_links, wrap_rows=self.wrap_rows)
         self._prepared_cost = None
         self.lat = np.pi / 2 - (np.arange(self.h) + .5) * np.pi / self.h
         self.cos_lat = np.cos(self.lat)
@@ -105,6 +113,10 @@ class NativeRouter:
     def neighbours(self, row, col):
         for dr, dc in STEPS:
             rr, cc = row + dr, (col + dc) % self.w
+            if self.wrap_rows:
+                rr %= self.h
+                if (dr and rr == row) or (dc and cc == col):
+                    continue
             if not 0 <= rr < self.h or not self.mask[rr, cc]:
                 continue
             if dr and dc:
@@ -166,15 +178,24 @@ class NativeRouter:
 
     def _search(self, cost, start, goal, edge_multiplier, min_multiplier, minimum, max_cost):
         gy, gx = goal
-        lat_term = np.sin((self.lat - self.lat[gy]) / 2) ** 2
-        cos_term = self.cos_lat * self.cos_lat[gy]
+        if self.wrap_rows:
+            dr = np.abs(np.arange(self.h) - gy)
+            dy = np.minimum(dr, self.h - dr) * self.vertical
+            dc = np.abs(np.arange(self.w) - gx)
+            dx = np.minimum(dc, self.w - dc) * self.vertical
 
-        def heuristic(row, col):
-            a = lat_term[row] + cos_term[row] * self.sin_lon[(col - gx) % self.w]
-            return minimum * 2 * self.radius * math.asin(math.sqrt(min(1., max(0., a))))
+            def heuristic(row, col):
+                return minimum * math.hypot(dy[row], dx[col])
+        else:
+            lat_term = np.sin((self.lat - self.lat[gy]) / 2) ** 2
+            cos_term = self.cos_lat * self.cos_lat[gy]
+
+            def heuristic(row, col):
+                a = lat_term[row] + cos_term[row] * self.sin_lon[(col - gx) % self.w]
+                return minimum * 2 * self.radius * math.asin(math.sqrt(min(1., max(0., a))))
 
         source, target = start[0] * self.w + start[1], gy * self.w + gx
-        if edge_multiplier is None and min_multiplier <= 1.:
+        if not self.wrap_rows and edge_multiplier is None and min_multiplier <= 1.:
             # The same search compiled (world/route_kernel.py), which a
             # cancellation cannot stop part-way: it takes milliseconds.
             from . import route_kernel
@@ -246,6 +267,8 @@ class NativeRouter:
             row, col = divmod(cell, self.w)
             for dr, dc in STEPS[:4]:
                 rr, cc = row + dr, (col + dc) % self.w
+                if self.wrap_rows:
+                    rr %= self.h
                 if not 0 <= rr < self.h:
                     continue
                 basin = int(water_labels[rr, cc])
@@ -278,8 +301,8 @@ class PlanarRouter(NativeRouter):
     torus (``wrap``); on any other sheet the router searches a twin of its
     ground one closed column wider, so neither the search nor the compiled
     kernel it shares with the globe's router (world/route_kernel.py) can
-    step across the seam. A torus's north and south edges are not joined
-    here (a known limit, as the landmass labels' on a flat world).
+    step across the seam. A torus joins both axes, including diagonal steps
+    at the four corners. Its components and cost bounds use the same joins.
 
     The estimate is written in the globe router's own terms so the same
     search and kernel read it: rows at "latitudes" ``-row * cell_km / R``
@@ -290,9 +313,10 @@ class PlanarRouter(NativeRouter):
     10^12 -- a lower bound on every path of side and diagonal steps.
     """
 
-    def __init__(self, mask, grid, *, diagonal_links=None, wraps=None):
+    def __init__(self, mask, grid, *, diagonal_links=None, wraps=None, wrap_rows=None):
         mask = np.asarray(mask, dtype=bool)
         self.wraps = bool(grid.wraps if wraps is None else wraps)
+        self.wrap_rows = self.wraps if wrap_rows is None else bool(wrap_rows)
         self.cell_km = float(grid.cell_km)
         super().__init__(mask, max(grid.width_km, grid.height_km) * 1.0e6,
                          diagonal_links=diagonal_links)
@@ -333,6 +357,7 @@ class PlanarRouter(NativeRouter):
         twin.radius = self.radius
         twin.cell_km = self.cell_km
         twin.wraps = True
+        twin.wrap_rows = False
         twin.diagonal_links = links
         twin.labels = components(padded, links)
         twin._prepared_cost = None
@@ -403,8 +428,10 @@ def _memo_identity(router) -> str:
     change (world/stage_checkpoint._code_fingerprint), a new routing model,
     another grid or planet radius, it is not read."""
     from .stage_checkpoint import _code_fingerprint
-    return json.dumps([MEMO_SCHEMA, MODEL_VERSION, _code_fingerprint(), router.h, router.w,
-                       router.radius])
+    identity = [MEMO_SCHEMA, MODEL_VERSION, _code_fingerprint(), router.h, router.w, router.radius]
+    if isinstance(router, PlanarRouter):
+        identity.extend(("plane", router.cell_km, router.wraps, router.wrap_rows))
+    return json.dumps(identity)
 
 
 class SolveMemo:
@@ -445,10 +472,13 @@ class SolveMemo:
             mask = router.mask
             moved = (mask != saved["mask"]) | (mask & (self.cost != saved["cost"]))
             rows, cols = np.nonzero(moved)
-            lat = router.lat[rows]
-            lon = cols * (2 * np.pi / router.w)
-            self.changed = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
-                                     np.sin(lat)], axis=1)
+            if isinstance(router, PlanarRouter):
+                self.changed = np.column_stack((rows, cols))
+            else:
+                lat = router.lat[rows]
+                lon = cols * (2 * np.pi / router.w)
+                self.changed = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
+                                         np.sin(lat)], axis=1)
         self.step_km = max(float(router.vertical), float(np.max(router.horizontal)),
                            float(np.max(router.diagonal)) if router.diagonal.size else 0.0)
         self.recalled = 0
@@ -469,11 +499,22 @@ class SolveMemo:
         if key not in self.paths:
             return False, None
         if len(self.changed):
-            reach = (float(max_cost) / self.minimum + 3 * self.step_km) / self.router.radius
-            a, b = self._unit(start), self._unit(goal)
-            angle = (np.arccos(np.clip(self.changed @ a, -1.0, 1.0))
-                     + np.arccos(np.clip(self.changed @ b, -1.0, 1.0)))
-            if np.any(angle <= reach):
+            reach_km = float(max_cost) / self.minimum + 3 * self.step_km
+            if isinstance(self.router, PlanarRouter):
+                def distance(cell):
+                    dr, dc = np.abs(self.changed - cell).T
+                    if self.router.wrap_rows:
+                        dr = np.minimum(dr, self.router.h - dr)
+                    if self.router.wraps:
+                        dc = np.minimum(dc, self.router.w - dc)
+                    return np.hypot(dr, dc) * self.router.cell_km
+                intersects = np.any(distance(start) + distance(goal) <= reach_km)
+            else:
+                a, b = self._unit(start), self._unit(goal)
+                angle = (np.arccos(np.clip(self.changed @ a, -1.0, 1.0))
+                         + np.arccos(np.clip(self.changed @ b, -1.0, 1.0)))
+                intersects = np.any(angle <= reach_km / self.router.radius)
+            if intersects:
                 return False, None
         self.recalled += 1
         path = self.paths[key]
@@ -487,8 +528,11 @@ class SolveMemo:
         """This build's searches on its field, for the next build to answer from."""
         from .windows_safe import replacing
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        record = json.dumps({"identity": self.identity, "minimum": self.minimum,
-                             "paths": self.found}).encode("utf-8")
+        meta = {"identity": self.identity, "minimum": self.minimum, "paths": self.found}
+        if isinstance(self.router, PlanarRouter):
+            meta["wrap_rows"] = self.router.wrap_rows
+            meta["wrap_columns"] = self.router.wraps
+        record = json.dumps(meta).encode("utf-8")
         with replacing(path) as temporary:
             with open(temporary, "wb") as handle:
                 np.savez_compressed(handle, mask=self.router.mask,
@@ -511,6 +555,15 @@ class SolveMemo:
                 or mask.ndim != 2 or cost.shape != mask.shape):
             return None
         h, w = mask.shape
+        def adjacent(first, second):
+            r, c = first
+            rr, cc = second
+            dr, dc = abs(r - rr), abs(c - cc)
+            if record.get("wrap_rows") is True:
+                dr = min(dr, h - dr)
+            if record.get("wrap_columns", True) is True:
+                dc = min(dc, w - dc)
+            return max(dr, dc) == 1 and (dr == 0 or dc == 0 or (mask[r, cc] and mask[rr, c]))
         paths = {}
         for key, cells in record["paths"].items():
             try:
@@ -522,8 +575,7 @@ class SolveMemo:
                     if (not cells or cells[0] != start or cells[-1] != goal
                             or not all(0 <= r < h and 0 <= c < w and mask[r, c]
                                        for r, c in cells)
-                            or not all(abs(r - rr) <= 1 and min((c - cc) % w, (cc - c) % w) <= 1
-                                       for (r, c), (rr, cc) in zip(cells, cells[1:]))):
+                            or not all(adjacent(a, b) for a, b in zip(cells, cells[1:]))):
                         continue
             except (TypeError, ValueError, IndexError):
                 continue

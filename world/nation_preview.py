@@ -201,7 +201,9 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     # The cost of a kilometre is measured with every seat grown alike, as
     # `Settlements.build_realms` measures it.
     plain = np.array([1.0 if seat["cradle"] else REALM_MINOR_COST for seat in rows])
-    owner, dist = realm_flood(cc, starts, plain)
+    flat = getattr(grid, "plane", False)
+    edges = {"wrap_rows": flat and grid.wraps, "wrap_columns": not flat or grid.wraps}
+    owner, dist = realm_flood(cc, starts, plain, **edges)
     places = [{"row": seat["row"], "col": seat["col"]} for seat in rows]
     rates = settle._cost_per_km(owner, dist, [(place, True) for place in places], k, land_c, walk_km)
     reach = walk_km * rates
@@ -213,7 +215,7 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
             if value < len(saved_reach) and value != new_value:
                 reach[i] = float(saved_reach[value])
     owner, dist = realm_flood(cc, starts, weight, reach, powers=flood_powers,
-                              sea=~land_c, barrier=barrier_c)
+                              sea=~land_c, barrier=barrier_c, **edges)
     share = float(np.clip(cfg.wilderness_share, 0.0, 0.9))
     if share > 0 and land_c.any():
         cut = wilderness_line(dist, land_c, area_c, share)

@@ -414,9 +414,7 @@ def apply_sculpt(grid, elevation, marks) -> np.ndarray:
 def label_landmasses(grid, land):
     """Each land cell's landmass (1 is the largest, 0 is sea) and their rows.
 
-    Four-connected; a torus joins its east and west edges (its north and
-    south edges are not joined here: a known limit, as on the globe's
-    poles). A row is ``{"id", "area_km2", "cells", "centroid_lat",
+    Four-connected, with both pairs of edges joined on a torus. A row is ``{"id", "area_km2", "cells", "centroid_lat",
     "centroid_lon", "x_km", "y_km", "extent_km"}``, the centroid in frame
     degrees and km.
     """
@@ -425,14 +423,14 @@ def label_landmasses(grid, land):
     land = np.asarray(land, dtype=bool)
     h, w = land.shape
     if grid.wraps:
-        labels, rows = label_components(grid, land)
+        from .planar_grid import torus_parts
+        rows = torus_parts(grid, land)
     else:
         # The labeller joins the east and west columns; a sea column on the
         # east keeps a sheet that does not wrap from joining them.
         padded = np.zeros((h, w + 1), dtype=bool)
         padded[:, :w] = land
-        labels, rows = label_components(PlanarGrid(w + 1, h, grid.cell_km, edge="sea"), padded)
-        labels = labels[:, :w]
+        _, rows = label_components(PlanarGrid(w + 1, h, grid.cell_km, edge="sea"), padded)
     landmass_id = np.zeros((h, w), dtype=np.int32)
     listed = []
     area = grid.cell_km ** 2
@@ -442,15 +440,20 @@ def label_landmasses(grid, land):
         x = grid.x_km[cells[:, 1]]
         y = grid.y_km[cells[:, 0]]
         x_mid, y_mid = float(x.mean()), float(y.mean())
-        lat, lon = grid.frame_degrees(x_mid, y_mid)
+        if grid.wraps:
+            lat, lon = row["centroid_lat"], row["centroid_lon"]
+            x_mid, y_mid = grid.frame_point(lat, lon)
+            span = np.linalg.norm(row["span_cells"]) * grid.cell_km
+        else:
+            lat, lon = grid.frame_degrees(x_mid, y_mid)
+            span = math.hypot(x.max() - x.min(), y.max() - y.min())
         listed.append({
             "id": rank, "label": f"L{rank}",
             "area_km2": round(float(len(cells)) * area, 1),
             "n_cells": int(len(cells)),
             "centroid_lat": round(float(lat), 4), "centroid_lon": round(float(lon), 4),
             "x_km": round(x_mid, 1), "y_km": round(y_mid, 1),
-            "extent_km": round(float(math.hypot(x.max() - x.min(), y.max() - y.min()))
-                               + grid.cell_km, 1),
+            "extent_km": round(float(span) + grid.cell_km, 1),
         })
     return landmass_id, listed
 

@@ -232,6 +232,8 @@ since Delta V16.
   realm names read off an imported map name their realms, and Living
   History's fishing grounds, herds and harvests no longer reach round a
   flat sheet's edges unless the world wraps.
+- On a flat world that wraps, roads and sea lanes can cross all four map
+  edges. Realms can grow across them, and land that joins there keeps one identity.
 - On flat worlds, cultures can name their months, keep festivals and print
   a calendar that follows their sun. A circling sun with a changing path
   marks the widest and nearest turns of its year.
