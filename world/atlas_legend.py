@@ -469,7 +469,11 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
                         for line in getattr(fantasy, "leylines", []) or [])):
             mark("lines", "leyline", "Ley line between places of power", plate,
                  [{"type": "leyline"}])
-        if mode != "world":
+        if getattr(inputs["grid"], "plane", False):
+            # A flat world's plates, its world sheet too, carry a km grid.
+            mark("lines", "graticule", "Grid of round km from the sheet's middle, marked at the edges",
+                 plate, [{"type": "graticule"}])
+        elif mode != "world":
             mark("lines", "graticule", "Graticule, degrees marked at the edges", plate,
                  [{"type": "graticule"}])
 

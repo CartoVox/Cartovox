@@ -186,8 +186,9 @@ def river_reaches(river, downstream, drainage_km2, discharge_m3s) -> List[Dict[s
             cell = nxt
         if len(path) < 2:
             continue
-        inside = [c for c in path if river[c]]
-        last = inside[-1]
+        # The reach's own last cell: the one it flows out of, not the
+        # junction or the sea it joins.
+        last = cell
         reaches.append({
             "id": len(reaches),
             "path": path,
