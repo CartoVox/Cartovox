@@ -1088,9 +1088,10 @@ def test_workspace_assets_load_after_the_controllers_they_rehome():
     assert index.index('href="/world-workspace.css"') < index.index('href="/create-workspace.css"')
     result = run_app_section('create-routing', """
       const calls=[];services.createRoute={path:null,purpose:null,stage:'closed'};
-      services.createRoutingDomain={applyCreateRoute:()=>{calls.push({...services.createRoute});return 'applied';}};
-      const empty=section.answerCreateRoute(null,'story');
-      const answer=section.answerCreateRoute('draw','campaign');
+      services.createRoutingDomain={ensure:async()=>{},applyCreateRoute:()=>{calls.push({...services.createRoute});return 'applied';}};
+      // Answering loads the routing module first (d303bee87), so it is awaited.
+      const empty=await section.answerCreateRoute(null,'story');
+      const answer=await section.answerCreateRoute('draw','campaign');
       return {calls,empty,answer};
     """)
     assert result == {'calls': [{'path': 'draw', 'purpose': 'campaign', 'stage': 'path'}],
