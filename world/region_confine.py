@@ -130,12 +130,12 @@ def edit_marks(edits: Sequence[Mapping[str, Any]]) -> list:
 
 def adopt(step_dir: str, tile_id: str, kind: str, archive: str, digest: Optional[str], *,
           edits: Sequence[Mapping[str, Any]] = (), base_key: Optional[str] = None,
-          reads: Optional[str] = None) -> None:
+          reads: Optional[str] = None, identity_key: Optional[str] = None) -> None:
     """A tile's ``kind`` archive taken whole: it is the anchor from now on,
     and no window stands on it or the passes after it. The ground's carries
     the strokes it was built with, the key it was built by less them
     (``base_key``) and its reads; the water and surface anchors of an older
-    ground go."""
+    ground go. Water records the source identities it was routed from."""
     from .manifest import atomic_write_json
     meta = read_meta(step_dir, tile_id)
     later = PASSES[PASSES.index(kind):]
@@ -149,14 +149,18 @@ def adopt(step_dir: str, tile_id: str, kind: str, archive: str, digest: Optional
             _link(reads, _reads_path(step_dir, tile_id))
     else:
         meta[kind] = digest
+        if kind == "water":
+            meta["water_identity_key"] = identity_key
     _link(archive, anchor_path(step_dir, kind, tile_id))
     atomic_write_json(_meta_path(step_dir, tile_id), meta)
 
 
-def anchored(step_dir: str, tile_id: str, kind: str) -> bool:
+def anchored(step_dir: str, tile_id: str, kind: str, *, identity_key: Optional[str] = None) -> bool:
     """Whether a tile's ``kind`` anchor is there as it was kept."""
     from .continent_generation import file_digest
     meta = read_meta(step_dir, tile_id)
+    if identity_key is not None and meta.get("water_identity_key") != identity_key:
+        return False
     return bool(meta.get(kind)) and file_digest(anchor_path(step_dir, kind, tile_id)) \
         == meta.get(kind)
 

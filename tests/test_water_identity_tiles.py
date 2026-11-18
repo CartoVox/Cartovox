@@ -1,6 +1,7 @@
 """Saved finer water follows native feature anchors across world edits."""
 import hashlib
 import re
+import shutil
 
 import numpy as np
 import pytest
@@ -59,3 +60,15 @@ def test_a_distant_new_lake_keeps_saved_water_but_a_changed_local_anchor_refresh
                 lakes.extend(np.unique(data['lake_id']).tolist())
     assert anchor not in lakes
     assert anchor + 1 in lakes
+    if kind == 'region':
+        fresh = tmp_path / 'fresh'
+        shutil.copytree(world, fresh, ignore=shutil.ignore_patterns('standard'))
+        rg.generate(str(fresh), rid, 'standard', workers=1, room=_room())
+        other = fresh / folder.relative_to(world)
+        for pattern in ('step-*/*.npz', 'step-*/water/*.npz', 'step-*/surface/*.npz'):
+            paths = sorted(p.relative_to(folder) for p in folder.glob(pattern))
+            assert paths and paths == sorted(p.relative_to(other) for p in other.glob(pattern))
+            for path in paths:
+                assert (folder / path).read_bytes() == (other / path).read_bytes(), path
+        generate()
+        assert _archives(folder) == refreshed

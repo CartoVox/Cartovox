@@ -151,7 +151,8 @@ from .ui_text import Text
 #: region-tiles-34: carried valley floors come from parent levels, including
 #: off-window ends; discharge shapes their incision between fixed junctions.
 #: region-tiles-35: bound native terrain reads at the edge of sub-cell regions.
-TILE_ALGORITHM = "region-tiles-35"
+#: region-tiles-36: refresh saved water anchored to retired lake or basin IDs.
+TILE_ALGORITHM = "region-tiles-36"
 BUILD_NAME = "build.json"
 
 
@@ -1122,8 +1123,20 @@ def _blocks_of(sf: rm.StepFrame, path: str, grid) -> np.ndarray:
     return rcf.mean_blocks(sf, cg.read_tile(path, ["window"])["window"], grid)
 
 
+def _water_identity_key(reads: Mapping[str, Any]) -> str:
+    """Exact native and parent feature IDs inside this water tile's footprint."""
+    digest = hashlib.sha256()
+    for name, field in sorted(reads["arrays"].items()):
+        if name.rsplit("/", 1)[-1] in IDENTITY_FIELDS:
+            value = np.ascontiguousarray(field)
+            digest.update(json.dumps([name, value.shape, value.dtype.str]).encode())
+            digest.update(value)
+    return digest.hexdigest()
+
+
 def _confine_pass(world_dir: str, rid: str, level: str, sf: rm.StepFrame, tile_id: str,
-                  kind: str, tile: Dict[str, Any], grid) -> None:
+                  kind: str, tile: Dict[str, Any], grid, *,
+                  identity_key: Optional[str] = None) -> None:
     """A simulated tile's water or surface (``kind``), just made again whole,
     kept to the window its ground (and water) is kept to, grown where it
     turned a river or a lake, when there is one (world/region_confine.py);
@@ -1134,14 +1147,14 @@ def _confine_pass(world_dir: str, rid: str, level: str, sf: rm.StepFrame, tile_i
                                                              tile_id)
     field = f"{kind}_digest"
     kept_to = None
-    if rcf.anchored(here, tile_id, kind):
+    if rcf.anchored(here, tile_id, kind, identity_key=identity_key):
         kept_to = rcf.confine(here, tile_id, kind, path, None, sf.frame.cell_km,
                               _blocks_of(sf, path, grid))
     if kept_to is not None:
         tile[field] = kept_to["digest"]
         tile[f"{kind}_bytes"] = kept_to["bytes"]
     else:
-        rcf.adopt(here, tile_id, kind, path, tile.get(field))
+        rcf.adopt(here, tile_id, kind, path, tile.get(field), identity_key=identity_key)
 
 
 # ---------------------------------------------------------------------------
@@ -1679,6 +1692,8 @@ def generate(world_dir: str, rid: str, level: str, *,
             for tile in thirsty:
                 for name in ("water_digest", "surface_digest", "surface_key"):
                     tiles_by_id[tile["id"]].pop(name, None)
+            identities = {t["id"]: _water_identity_key(held_reads["water", t["id"]])
+                          for t in thirsty}
             routed_now: List[Dict[str, Any]] = []
 
             def watered_one(result):
@@ -1703,8 +1718,9 @@ def generate(world_dir: str, rid: str, level: str, *,
                 entry["water_seconds"] = round(time.perf_counter() - clock, 3)
                 publish()
             for result in routed_now:
-                _confine_pass(world_dir, rid, level, sf, result["id"], "water",
-                              tiles_by_id[result["id"]], plan["grid"])
+                tile_id = result["id"]
+                _confine_pass(world_dir, rid, level, sf, tile_id, "water", tiles_by_id[tile_id],
+                              plan["grid"], identity_key=identities[tile_id])
             publish()
             built_all.extend(routed_now)
             done_here["water"] = len(routed_now)
