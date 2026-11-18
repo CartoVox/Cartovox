@@ -588,7 +588,9 @@ def _finish_accept(source, folder, state):
             and (folder/'world').exists()):
         remove_tree(folder/'world')
     from .manager import rebuild_index, invalidate_search_index
-    rebuild_index(); invalidate_search_index()
+    root = str(Path(source).parent)
+    rebuild_index(root)
+    invalidate_search_index(root)
     return public(source, state)
 
 
@@ -761,7 +763,9 @@ def _restore_original(source, folder, state):
     state.pop("adopted_signature", None)
     _write(folder, state)
     from .manager import rebuild_index, invalidate_search_index
-    rebuild_index(); invalidate_search_index()
+    root = str(Path(source).parent)
+    rebuild_index(root)
+    invalidate_search_index(root)
     return public(source, state)
 
 

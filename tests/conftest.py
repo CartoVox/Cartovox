@@ -120,10 +120,11 @@ def _no_writes_to_the_real_library(monkeypatch):
 
     real_save_index = manager.save_index
 
-    def guarded_save_index(data):
-        if _under_real_library(manager.worlds_dir()):
-            refuse("manager.save_index", manager.index_path())
-        return real_save_index(data)
+    def guarded_save_index(data, worlds_root=None):
+        path = manager.index_path(worlds_root)
+        if _under_real_library(path):
+            refuse("manager.save_index", path)
+        return real_save_index(data, worlds_root)
 
     real_invalidate = manager.invalidate_search_index
 

@@ -303,7 +303,7 @@ def test_flat_observatory_follows_the_sheet_and_keeps_the_authors_stars(flat_wor
     assert len(read()["flat_sheet"]["suns"]) == 2
 
 
-def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path):
+def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path, monkeypatch):
     import hashlib
     from pathlib import Path
     from PIL import Image
@@ -312,7 +312,14 @@ def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path):
     from tests.test_rebuild_drafts import Handle
     from world.flat_world import build
     from world.manifest import record_revision
-    source = tmp_path / "cut-sheet"
+    from world.search_index import INDEX_FILENAME
+    default_data = tmp_path / "default"
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(default_data))
+    active = tmp_path / "active" / "worlds"
+    active.mkdir(parents=True)
+    search_cache = active / INDEX_FILENAME
+    search_cache.write_text("{}")
+    source = active / "cut-sheet"
     outline = tmp_path / "outline.png"
     mask = np.full((60, 120), 255, dtype=np.uint8)
     mask[:20, :25] = 0
@@ -362,3 +369,8 @@ def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path):
     saved_mask = Path(json.loads((copy / "world_config.json").read_text())["flat_mask_path"])
     assert saved_mask.is_relative_to(copy) and saved_mask.exists()
     assert fingerprint() == before
+    entries = json.loads((active / "index.json").read_text())["worlds"]
+    assert {entry["id"] for entry in entries} == {source.name, copy.name}
+    assert all(entry["flat_world"] for entry in entries)
+    assert not search_cache.exists()
+    assert not (default_data / "worlds" / "index.json").exists()

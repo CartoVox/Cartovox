@@ -32,34 +32,37 @@ def worlds_dir() -> str:
     return str(paths.worlds_root())
 
 
-def index_path() -> str:
-    return os.path.join(worlds_dir(), "index.json")
+def index_path(worlds_root: Optional[str] = None) -> str:
+    return os.path.join(worlds_root or worlds_dir(), "index.json")
 
 
 def trash_dir() -> str:
     return os.path.join(worlds_dir(), ".trash")
 
 
-def _ensure_dir() -> None:
-    os.makedirs(worlds_dir(), exist_ok=True)
-    if not os.path.exists(index_path()):
-        atomic_write_json(index_path(), {"schema_version": 1, "worlds": []})
+def _ensure_dir(worlds_root: Optional[str] = None) -> None:
+    root = worlds_root or worlds_dir()
+    os.makedirs(root, exist_ok=True)
+    if not os.path.exists(index_path(root)):
+        atomic_write_json(index_path(root), {"schema_version": 1, "worlds": []})
 
 
-def get_index() -> Dict[str, Any]:
+def get_index(worlds_root: Optional[str] = None) -> Dict[str, Any]:
     """Read the rebuildable library cache."""
-    _ensure_dir()
-    data = read_json(index_path(), {"schema_version": 1, "worlds": []})
+    root = worlds_root or worlds_dir()
+    _ensure_dir(root)
+    data = read_json(index_path(root), {"schema_version": 1, "worlds": []})
     return data if isinstance(data, dict) else {"schema_version": 1, "worlds": []}
 
 
-def save_index(data: Dict[str, Any]) -> None:
+def save_index(data: Dict[str, Any], worlds_root: Optional[str] = None) -> None:
     """Atomically save the rebuildable library cache."""
-    _ensure_dir()
+    root = worlds_root or worlds_dir()
+    _ensure_dir(root)
     data = dict(data or {})
     data.setdefault("schema_version", 1)
     data.setdefault("worlds", [])
-    atomic_write_json(index_path(), data)
+    atomic_write_json(index_path(root), data)
 
 
 def create_world_identity(worlds_root: Optional[str] = None,
@@ -193,8 +196,8 @@ def _summary_facts(world_dir: str, shared: bool = False) -> Dict[str, Any]:
 
 
 def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
-                    include_summary: bool = False) -> Dict[str, Any]:
-    world_dir = os.path.join(worlds_dir(), world_id)
+                    include_summary: bool = False, *, worlds_root: Optional[str] = None) -> Dict[str, Any]:
+    world_dir = os.path.join(worlds_root or worlds_dir(), world_id)
     cached = dict(cached or {})
     manifest = load_manifest(world_dir)
     facts = _summary_facts(world_dir, shared=include_summary)
@@ -311,23 +314,23 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     return entry
 
 
-def rebuild_index() -> Dict[str, Any]:
+def rebuild_index(worlds_root: Optional[str] = None) -> Dict[str, Any]:
     """Rebuild the cache from the world folders that carry a manifest.
 
     Every world this version makes records its manifest before its first
     simulation, so a folder without one is not a saved world.
     """
-    _ensure_dir()
-    previous = {item.get("id"): item for item in get_index().get("worlds", [])}
+    root = worlds_root or worlds_dir()
+    previous = {item.get("id"): item for item in get_index(root).get("worlds", [])}
     entries = []
-    for name in sorted(os.listdir(worlds_dir())):
+    for name in sorted(os.listdir(root)):
         if name.startswith(".") or name == "index.json":
             continue
-        path = os.path.join(worlds_dir(), name)
+        path = os.path.join(root, name)
         if os.path.isdir(path) and load_manifest(path):
-            entries.append(_entry_from_dir(name, previous.get(name)))
+            entries.append(_entry_from_dir(name, previous.get(name), worlds_root=root))
     data = {"schema_version": 1, "rebuilt_at": int(time.time()), "worlds": entries}
-    save_index(data)
+    save_index(data, root)
     return data
 
 
