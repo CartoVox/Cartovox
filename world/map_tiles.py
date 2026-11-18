@@ -216,84 +216,24 @@ def _source(world_dir: str, stamp: str):
     if key in _SOURCES:
         _SOURCES.move_to_end(key)
         return _SOURCES[key]
-    from .upsample import load_scaled_world
     from .render_studio import Source
-    from .lake_display import select_lakes_for_display
-    from .sea_basins import land_heights
-    from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
-    from .render import _split_wrapped_geometry
-    from .river_display import (ends_in_sea, heights_sea, mask_sea, meet_the_sea,
-                                point_drainage, reach_basin, through_hidden_lakes)
     from .dynamic_map_controls import dynamic_map_spec
+    from .upsample import scaled_ice_thickness
 
-    grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
     source = Source(world_dir)
     source.biome_spec = dynamic_map_spec(world_dir, "biomes")
-    source.cfg = replace(cfg, draw_graticule=False, draw_titles=False,
-                         data_map_detail_scale=1, data_map_coast_detail=0.0)
-    from .upsample import scaled_ice_thickness
-    from .ice_sheets import ice_surface
+    # The saved config, read as load_scaled_world reads it.
+    source.cfg = replace(source.cfg, draw_graticule=False,
+                         draw_titles=False, data_map_detail_scale=1,
+                         data_map_coast_detail=0.0)
     source.ice_thickness = scaled_ice_thickness(world_dir, 1)
-    shown = ice_surface(z, land, source.ice_thickness)
-    source.slopes = (
-        ((np.roll(shown, -1, 1) - np.roll(shown, 1, 1)) / (2 * grid.dlon_km * 1000)).astype(np.float32),
-        ((grid.roll_y(shown, -1) - grid.roll_y(shown, 1)) / (2 * grid.dlat_km * 1000)).astype(np.float32))
-    source.displayed = select_lakes_for_display(
-        grid, hydro, names=hydro.names, profile=cfg.lake_display_profile)
-    ground = land & ~source.displayed.lake & ~source.displayed.salt_pan
-    source.fan = fan_coverage(grid, hydro, ground,
-                             plain=plain_mask(grid, hydro, land, z) & ground,
-                             blocked=~ground)
-    blocked = hydro.lake | hydro.salt_pan
-    # Runs are in sheet cell units, cell i across [i, i + 1) as the fills
-    # sample it. A reach's course and a delta's arms are drawn that way
-    # already (world/river_course.py, world/deltas.py); only a traced channel
-    # sits on cell centres at whole numbers and moves half a cell.
-    # Each course ends at the coast the tiles draw, where the land-signed
-    # heights cross the datum (world/river_display.py), and carries the
-    # drainage at each of its points and its system's whole basin, so a tile
-    # draws the rivers its scale calls for (``_runs_at``).
-    source.blocked = blocked
-    source.courses = []
-    is_sea = heights_sea(land_heights(source))
-    ended = []
-    for reach in hydro.river_reaches:
-        geometry = np.asarray(reach["geometry_xy"], dtype=float)
-        ended.append(dict(reach, point_drainage=point_drainage(reach, len(geometry)),
-                          geometry_xy=meet_the_sea(geometry, is_sea, 1.0,
-                                                   mouth=ends_in_sea(reach, None), width=grid.w)))
-    # A river runs on across a lake the tiles do not paint, so only the
-    # painted water cuts its line (world/river_display.through_hidden_lakes).
-    # The join is drawn with the reach it leaves, at that reach's drainage.
-    shown_water = source.displayed.lake | source.displayed.salt_pan
-    source.course_blocked = shown_water
-    for reach in through_hidden_lakes(ended, cell=1.0, shown_water=mask_sea(~shown_water),
-                                      is_sea=is_sea, width=grid.w):
-        q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
-        order = max(int(reach.get("stream_order", 1)), 1)
-        weight = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
-        points = reach["geometry_xy"]
-        drainage = reach["point_drainage"]
-        if drainage is not None:
-            drainage = drainage[np.minimum(np.arange(len(points)), len(drainage) - 1)]
-        source.courses.append((points, drainage, weight, reach_basin(reach, None)))
+    # The parts drawn from the scaled world and its rivers, two thirds of
+    # the source, are a pure function of the saved files and the code:
+    # kept on disk (world/kept_answers.py), so a new session's first tile
+    # does not wait for them again.
+    for name, value in _kept_parts(world_dir, source).items():
+        setattr(source, name, value)
     source.level_runs = {}
-    source.runs = []
-    for points, _drainage, weight, _basin in source.courses:
-        for part in _split_wrapped_geometry(points, grid.w, excluded=source.course_blocked):
-            source.runs.append((np.asarray(part, dtype=float), weight))
-    source.extra_runs = []
-    if not source.runs and np.any(source.is_river):
-        # Older archives without a reach graph still carry a routed channel
-        # mask. Render Studio traces that saved network without inventing it.
-        from .render_studio import trace_channels
-        for chain in trace_channels(source):
-            for points in _split_wrapped_geometry(chain["points"], grid.w, excluded=blocked):
-                source.extra_runs.append((np.asarray(points) + 0.5, 0.8))
-    for site in drawing_sites(grid, hydro):
-        for points in distributaries(grid, land, site, blocked=blocked):
-            source.extra_runs.append((np.asarray(points, dtype=float), 0.8))
-    source.runs.extend(source.extra_runs)
     # Crisp coasts and lakes (VERSION 6): a smoothed sign for each edge,
     # each side's own heights, the author's drawn edges.
     from .sea_basins import land_heights
@@ -309,6 +249,176 @@ def _source(world_dir: str, stamp: str):
     _SOURCES.clear()
     _SOURCES[key] = source
     return source
+
+
+#: Bump when what ``_drawn_parts`` makes, or how it is packed, changes.
+SOURCE_PARTS_VERSION = 1
+#: Their name among the world's kept answers.
+SOURCE_PARTS = "map-tile-source"
+
+
+def _kept_parts(world_dir: str, source) -> dict:
+    from .kept_answers import kept_arrays
+    return _unpack_drawn_parts(kept_arrays(
+        world_dir, SOURCE_PARTS, lambda: _pack_drawn_parts(_drawn_parts(world_dir, source)),
+        parts=SOURCE_PARTS_VERSION))
+
+
+def keep_source(world_dir: str) -> bool:
+    """Keep the tile source's drawn parts ahead of the first tile (a
+    finished build's warm-up, world/kept_answers.py); whether they are
+    kept now. The source itself is not held: no view may be opened."""
+    from .kept_answers import arrays_held
+    from .render_studio import Source
+    from .upsample import scaled_ice_thickness
+    source = Source(world_dir)
+    source.ice_thickness = scaled_ice_thickness(world_dir, 1)
+    _kept_parts(world_dir, source)
+    return arrays_held(world_dir, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION)
+
+
+def _drawn_parts(world_dir: str, source) -> dict:
+    """The source's parts read from the world drawn at one pixel a cell:
+    its slopes, the lakes shown, the delta fans and the rivers' courses."""
+    from .upsample import load_scaled_world
+    from .lake_display import select_lakes_for_display
+    from .sea_basins import land_heights
+    from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
+    from .render import _split_wrapped_geometry
+    from .river_display import (ends_in_sea, heights_sea, mask_sea, meet_the_sea,
+                                point_drainage, reach_basin, through_hidden_lakes)
+    from .ice_sheets import ice_surface
+
+    grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
+    parts = {}
+    shown = ice_surface(z, land, source.ice_thickness)
+    parts["slopes"] = (
+        ((np.roll(shown, -1, 1) - np.roll(shown, 1, 1)) / (2 * grid.dlon_km * 1000)).astype(np.float32),
+        ((grid.roll_y(shown, -1) - grid.roll_y(shown, 1)) / (2 * grid.dlat_km * 1000)).astype(np.float32))
+    displayed = select_lakes_for_display(
+        grid, hydro, names=hydro.names, profile=cfg.lake_display_profile)
+    parts["displayed"] = displayed
+    ground = land & ~displayed.lake & ~displayed.salt_pan
+    parts["fan"] = fan_coverage(grid, hydro, ground,
+                                plain=plain_mask(grid, hydro, land, z) & ground,
+                                blocked=~ground)
+    blocked = hydro.lake | hydro.salt_pan
+    # Runs are in sheet cell units, cell i across [i, i + 1) as the fills
+    # sample it. A reach's course and a delta's arms are drawn that way
+    # already (world/river_course.py, world/deltas.py); only a traced channel
+    # sits on cell centres at whole numbers and moves half a cell.
+    # Each course ends at the coast the tiles draw, where the land-signed
+    # heights cross the datum (world/river_display.py), and carries the
+    # drainage at each of its points and its system's whole basin, so a tile
+    # draws the rivers its scale calls for (``_runs_at``).
+    parts["blocked"] = blocked
+    courses = []
+    is_sea = heights_sea(land_heights(source))
+    ended = []
+    for reach in hydro.river_reaches:
+        geometry = np.asarray(reach["geometry_xy"], dtype=float)
+        ended.append(dict(reach, point_drainage=point_drainage(reach, len(geometry)),
+                          geometry_xy=meet_the_sea(geometry, is_sea, 1.0,
+                                                   mouth=ends_in_sea(reach, None), width=grid.w)))
+    # A river runs on across a lake the tiles do not paint, so only the
+    # painted water cuts its line (world/river_display.through_hidden_lakes).
+    # The join is drawn with the reach it leaves, at that reach's drainage.
+    shown_water = displayed.lake | displayed.salt_pan
+    parts["course_blocked"] = shown_water
+    for reach in through_hidden_lakes(ended, cell=1.0, shown_water=mask_sea(~shown_water),
+                                      is_sea=is_sea, width=grid.w):
+        q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
+        order = max(int(reach.get("stream_order", 1)), 1)
+        weight = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
+        points = reach["geometry_xy"]
+        drainage = reach["point_drainage"]
+        if drainage is not None:
+            drainage = drainage[np.minimum(np.arange(len(points)), len(drainage) - 1)]
+        courses.append((points, drainage, weight, reach_basin(reach, None)))
+    parts["courses"] = courses
+    runs = []
+    for points, _drainage, weight, _basin in courses:
+        for part in _split_wrapped_geometry(points, grid.w, excluded=shown_water):
+            runs.append((np.asarray(part, dtype=float), weight))
+    extra_runs = []
+    if not runs and np.any(source.is_river):
+        # Older archives without a reach graph still carry a routed channel
+        # mask. Render Studio traces that saved network without inventing it.
+        from .render_studio import trace_channels
+        for chain in trace_channels(source):
+            for points in _split_wrapped_geometry(chain["points"], grid.w, excluded=blocked):
+                extra_runs.append((np.asarray(points) + 0.5, 0.8))
+    for site in drawing_sites(grid, hydro):
+        for points in distributaries(grid, land, site, blocked=blocked):
+            extra_runs.append((np.asarray(points, dtype=float), 0.8))
+    parts["extra_runs"] = extra_runs
+    parts["runs"] = runs + extra_runs
+    return parts
+
+
+def _pack_lines(prefix: str, lines: list, out: dict) -> None:
+    """Polylines as one array of their points and one of where each ends."""
+    points = [np.asarray(line, dtype=np.float64).reshape(-1, 2) for line in lines]
+    out[f"{prefix}_points"] = (np.concatenate(points) if points
+                               else np.zeros((0, 2), dtype=np.float64))
+    out[f"{prefix}_ends"] = np.cumsum([len(line) for line in points], dtype=np.int64)
+
+
+def _unpack_lines(prefix: str, arrays: dict) -> list:
+    points, ends = arrays[f"{prefix}_points"], arrays[f"{prefix}_ends"]
+    starts = np.concatenate(([0], ends[:-1])) if len(ends) else ends
+    # Copies, each its own writable array, as the source made them.
+    return [points[start:end].copy() for start, end in zip(starts.tolist(), ends.tolist())]
+
+
+def _pack_drawn_parts(parts: dict) -> dict:
+    from .manifest import json_safe
+    out = {"slope_x": parts["slopes"][0], "slope_y": parts["slopes"][1],
+           "shown_lake": parts["displayed"].lake, "shown_salt_pan": parts["displayed"].salt_pan,
+           "shown_provenance": np.asarray(json.dumps(json_safe(parts["displayed"].provenance))),
+           "fan": parts["fan"], "blocked": parts["blocked"],
+           "course_blocked": parts["course_blocked"]}
+    courses = parts["courses"]
+    _pack_lines("course", [row[0] for row in courses], out)
+    drained = [row[1] for row in courses if row[1] is not None]
+    out["course_has_drainage"] = np.asarray([row[1] is not None for row in courses], dtype=bool)
+    out["course_drainage"] = (np.concatenate([np.asarray(row, dtype=np.float64) for row in drained])
+                              if drained else np.zeros(0, dtype=np.float64))
+    out["course_weight"] = np.asarray([row[2] for row in courses], dtype=np.float64)
+    out["course_has_basin"] = np.asarray([row[3] is not None for row in courses], dtype=bool)
+    out["course_basin"] = np.asarray([0.0 if row[3] is None else row[3] for row in courses],
+                                     dtype=np.float64)
+    extra = parts["extra_runs"]
+    _pack_lines("extra", [row[0] for row in extra], out)
+    out["extra_weight"] = np.asarray([row[1] for row in extra], dtype=np.float64)
+    reach_runs = parts["runs"][:len(parts["runs"]) - len(extra)]
+    _pack_lines("run", [row[0] for row in reach_runs], out)
+    out["run_weight"] = np.asarray([row[1] for row in reach_runs], dtype=np.float64)
+    return out
+
+
+def _unpack_drawn_parts(arrays: dict) -> dict:
+    from .lake_display import LakeDisplaySelection
+    points = _unpack_lines("course", arrays)
+    has_drainage = arrays["course_has_drainage"].tolist()
+    drainage_ends = np.cumsum([len(line) if has else 0
+                               for line, has in zip(points, has_drainage)], dtype=np.int64)
+    drainage, start = [], 0
+    for has, end in zip(has_drainage, drainage_ends.tolist()):
+        drainage.append(arrays["course_drainage"][start:end].copy() if has else None)
+        start = end
+    basins = [value if has else None for value, has in
+              zip(arrays["course_basin"].tolist(), arrays["course_has_basin"].tolist())]
+    courses = list(zip(points, drainage, arrays["course_weight"].tolist(), basins))
+    extra = list(zip(_unpack_lines("extra", arrays), arrays["extra_weight"].tolist()))
+    runs = list(zip(_unpack_lines("run", arrays), arrays["run_weight"].tolist()))
+    return {"slopes": (arrays["slope_x"], arrays["slope_y"]),
+            "displayed": LakeDisplaySelection(
+                lake=arrays["shown_lake"], salt_pan=arrays["shown_salt_pan"],
+                provenance=json.loads(str(arrays["shown_provenance"]))),
+            "fan": arrays["fan"], "blocked": arrays["blocked"],
+            "course_blocked": arrays["course_blocked"],
+            "courses": courses, "extra_runs": extra, "runs": runs + extra}
 
 
 def _contours(field: np.ndarray, level: float):

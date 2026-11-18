@@ -223,3 +223,26 @@ def test_the_warm_up_tries_again_when_the_jobs_last_writes_land(tmp_path, monkey
     kept_answers.warm("w1", str(world))
     assert len(calls) == 2
     assert kept_answers.held(str(world), "maps", parts="w1")
+
+
+def test_kept_arrays_come_back_with_their_dtypes_and_values(tmp_path):
+    import numpy as np
+    world = _world(tmp_path)
+    arrays = {"mask": np.array([[True, False]]), "slope": np.array([0.1, -2.5], dtype=np.float32),
+              "points": np.arange(6, dtype=np.float64).reshape(3, 2), "text": np.asarray('{"a": 1}'),
+              "empty": np.zeros((0, 2))}
+    build, calls = _counting(arrays)
+    kept_answers.kept_arrays(str(world), "tile-source", build, parts=1)
+    again = kept_answers.kept_arrays(str(world), "tile-source", build, parts=1)
+    assert len(calls) == 1
+    assert kept_answers.arrays_held(str(world), "tile-source", parts=1)
+    assert set(again) == set(arrays)
+    for name, value in arrays.items():
+        assert again[name].dtype == value.dtype and again[name].shape == value.shape
+        assert again[name].tobytes() == value.tobytes()
+    (world / "world_summary.json").write_text('{"towns": [1]}')
+    assert not kept_answers.arrays_held(str(world), "tile-source", parts=1)
+    kept_answers.kept_arrays(str(world), "tile-source", build, parts=1)
+    assert len(calls) == 2
+    # One bundle a request, written over when its files move.
+    assert len([p for p in (world / kept_answers.KEPT_DIR).iterdir() if p.suffix == ".npz"]) == 1

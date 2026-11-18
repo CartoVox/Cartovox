@@ -552,3 +552,30 @@ def test_ripple_lines_run_beside_the_drawn_coast_at_deep_zoom(drawn_world):
     distance = _edge_distance(points[inside], polygon)
     assert abs(float(np.median(distance)) - map_tiles.RIPPLE_SPACING_PX) < 1.0
     assert distance.max() - distance.min() < 2.0
+
+
+def test_a_new_session_draws_its_tiles_from_the_kept_source_byte_for_byte(world, monkeypatch):
+    """The tile source's drawn parts are kept on disk (world/kept_answers.py):
+    a new session reads them back, and draws the same bytes."""
+    def tiles():
+        out = {}
+        for view in ("relief", "biomes"):
+            for x in range(4):
+                path = map_tiles.render_tile(str(world), view, 1, x, 0)
+                out[(view, x)] = (path.read_bytes(), path.with_suffix(".json").read_bytes())
+        return out
+
+    def new_session():
+        map_tiles._SOURCES.clear()
+        for path in (world / ".map-tiles").iterdir():
+            path.unlink()
+
+    built = tiles()
+    assert map_tiles.keep_source(str(world))
+    new_session()
+    monkeypatch.setattr(map_tiles, "_drawn_parts",
+                        lambda *_: pytest.fail("the kept source was drawn again"))
+    assert tiles() == built
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(world), map_tiles.revision(str(world)))
+    assert source.courses and all(points.dtype == np.float64 for points, *_ in source.courses)

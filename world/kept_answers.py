@@ -181,6 +181,77 @@ def held(world_dir: str, name: str, *, parts: Any = None, roots: Iterable[str] =
         return False
 
 
+#: The entry of a kept array bundle that holds its key.
+ARRAYS_KEY = "__kept_key__"
+
+
+def _arrays_path(world_dir: str, name: str, parts: Any) -> str:
+    return _path(world_dir, name, parts)[:-len(".json")] + ".npz"
+
+
+def _read_arrays(path: str, key: str) -> dict | None:
+    import numpy as np
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            if ARRAYS_KEY not in data.files or str(data[ARRAYS_KEY]) != key:
+                return None
+            return {name: data[name] for name in data.files if name != ARRAYS_KEY}
+    except (OSError, ValueError, KeyError, EOFError):
+        return None
+
+
+def _write_arrays(path: str, key: str, arrays: dict) -> None:
+    import io
+    import numpy as np
+    from .windows_safe import atomic_write_bytes
+    buffer = io.BytesIO()
+    # Deflated: half the disk (3.6 MB against 7.6 MB for a Quick world's
+    # tile source) for 7 ms more a read.
+    np.savez_compressed(buffer, **{ARRAYS_KEY: np.asarray(key)}, **arrays)
+    try:
+        # Never makedirs, as ``_write``.
+        try:
+            os.mkdir(os.path.dirname(path))
+        except FileExistsError:
+            pass
+        atomic_write_bytes(path, buffer.getvalue())
+    except OSError:
+        pass
+
+
+def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: Any = None,
+                roots: Iterable[str] = ()) -> dict:
+    """``build()``'s named arrays, or the ones it gave for the same saved files.
+
+    As ``kept``, for an answer that is arrays rather than JSON (a drawing's
+    working fields): kept as an ``.npz`` beside the JSON answers, under
+    the same key, and read back with the same dtypes and values.
+    """
+    import numpy as np
+    roots = tuple(str(root) for root in roots)
+    path = _arrays_path(world_dir, name, parts)
+    with _LOCK:
+        building = _BUILDING.setdefault(path, threading.Lock())
+    with building:
+        stamp = files_stamp(world_dir, roots)
+        key = _key(stamp, name, parts)
+        arrays = _read_arrays(path, key)
+        if arrays is not None:
+            return arrays
+        arrays = {field: np.asarray(value) for field, value in build().items()}
+        if files_stamp(world_dir, roots) == stamp:
+            _write_arrays(path, key, arrays)
+        return arrays
+
+
+def arrays_held(world_dir: str, name: str, *, parts: Any = None,
+                roots: Iterable[str] = ()) -> bool:
+    """Whether the bundle ``kept_arrays`` would read back now is kept."""
+    roots = tuple(str(root) for root in roots)
+    key = _key(files_stamp(world_dir, roots), name, parts)
+    return _read_arrays(_arrays_path(world_dir, name, parts), key) is not None
+
+
 def map_catalog(world_id: str, world_dir: str) -> dict:
     """The World map's catalogue (world/map_catalog.py), kept."""
     from .manifest import shared_reads
@@ -205,6 +276,7 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
     # The job's last writes (its record, the Library's card and index) can
     # land while the catalogue is made, and an answer the files moved under
     # is not kept: it is made again, from warm readers, once they settle.
+    from .map_tiles import keep_source
     for attempt in range(WARM_ATTEMPTS):
         try:
             map_catalog(world_id, world_dir)
@@ -212,7 +284,17 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
             if log:
                 log(f"[open] the map catalogue was not kept ahead of the first open: {exc}")
             return
-        if held(world_dir, "maps", parts=world_id) or not os.path.isdir(world_dir):
+        # The source the World map's tiles are drawn from, which a
+        # session's first tile waited for (world/map_tiles.py).
+        try:
+            tiles = keep_source(world_dir)
+        except Exception as exc:  # noqa: BLE001
+            if log:
+                log(f"[open] the map tiles' source was not kept ahead of the first open: {exc}")
+            tiles = True
+        if not os.path.isdir(world_dir):
+            return
+        if held(world_dir, "maps", parts=world_id) and tiles:
             return
         time.sleep(WARM_SETTLE_SECONDS)
 
