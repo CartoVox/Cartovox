@@ -29,6 +29,7 @@ Old names. A name the world was generated with and has since renamed
 
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any, Iterable, Mapping
 
@@ -269,6 +270,15 @@ def distance_claim_issues(scenes: list[dict[str, Any]], segments: list[dict[str,
 # Where a place is, and what it is
 # --------------------------------------------------------------------------
 
+@functools.lru_cache(maxsize=1024)
+def _compile(pattern: str) -> "re.Pattern[str]":
+    """A claim pattern compiled once in the process. The realm, kind and
+    settlement claims hold an alternation of every settlement and three
+    patterns a feature, and every run of Checks compiled them again: past
+    the ``re`` module's own cache, which they and the rest of the app fill."""
+    return re.compile(pattern)
+
+
 def _alternation(names: Iterable[str]) -> str:
     """Names longest first, so "Vale's End" wins over "Vale"."""
     unique = sorted({str(name) for name in names if name}, key=len, reverse=True)
@@ -389,12 +399,12 @@ def _realm_patterns(facts: PlaceFacts):
               rf"|,\s+(?i:an?|the)\s+(?:[a-z]+\s+){{0,2}}{noun}\s+(?i:of|in)\s+")
     weak = r",?\s+(?i:in|of|within|under)\s+|\s+(?i:is|was|lies|lay)\s+(?i:in|within)\s+"
     patterns = (
-        (re.compile(rf"(?<![\w'’])(?P<place>{places})(?:{strong})(?i:the\s+)?(?P<realm>{realms})(?!\w)"), "high"),
-        (re.compile(rf"(?<![\w'’])(?i:the\s+)?(?P<realm>{realms})['’]s\s+(?:[a-z]+\s+)?{noun}\s+(?i:of\s+)?"
+        (_compile(rf"(?<![\w'’])(?P<place>{places})(?:{strong})(?i:the\s+)?(?P<realm>{realms})(?!\w)"), "high"),
+        (_compile(rf"(?<![\w'’])(?i:the\s+)?(?P<realm>{realms})['’]s\s+(?:[a-z]+\s+)?{noun}\s+(?i:of\s+)?"
                     rf"(?P<place>{places})(?!\w)"), "high"),
-        (re.compile(rf"(?<![\w'’])(?P<place>{places})(?:{weak})(?i:the\s+)?(?P<realm>{realms})(?!\w)"), "low"),
+        (_compile(rf"(?<![\w'’])(?P<place>{places})(?:{weak})(?i:the\s+)?(?P<realm>{realms})(?!\w)"), "low"),
     )
-    named = re.compile(rf"(?<![\w'’])(?:{realms})(?!\w)")
+    named = _compile(rf"(?<![\w'’])(?:{realms})(?!\w)")
     return patterns, named
 
 
@@ -472,7 +482,7 @@ def _settlement_forms(facts: PlaceFacts) -> list[re.Pattern]:
         return []
     adjectives = r"(?P<adj>(?:[a-z][a-z-]*\s+){0,2})"
     word = r"(?P<word>(?i:city|town|village|hamlet|capital|port))"
-    return [re.compile(form) for form in (
+    return [_compile(form) for form in (
         rf"(?i:the\s+)(?P<word>(?i:city|town|village|hamlet|port))\s+(?i:of)\s+(?P<place>{places})(?!\w)",
         rf"(?<![\w'’])(?P<place>{places}),\s+(?i:an?|the)\s+{adjectives}{word}\b",
         rf"(?<![\w'’])(?P<place>{places})\s+(?i:is|was)\s+(?i:(?:only|just|but|still|no\s+more\s+than)\s+)?"
@@ -533,9 +543,9 @@ def _feature_patterns(facts: PlaceFacts, vocabulary: Iterable[str] = ()
             continue
         escaped = re.escape(name).replace(r"\ ", r"\s+")
         out.append((entry, folded, [
-            re.compile(rf"(?<![\w'’])(?P<word>{titled})\s+(?:of\s+)?(?:[Tt]he\s+)?{escaped}(?!\w)"),
-            re.compile(rf"\b(?i:the)\s+(?P<word>{lower})\s+(?:of\s+)?(?:the\s+)?{escaped}(?!\w)"),
-            re.compile(rf"(?<![\w'’]){escaped}\s+(?P<word>{titled})(?!\w)"),
+            _compile(rf"(?<![\w'’])(?P<word>{titled})\s+(?:of\s+)?(?:[Tt]he\s+)?{escaped}(?!\w)"),
+            _compile(rf"\b(?i:the)\s+(?P<word>{lower})\s+(?:of\s+)?(?:the\s+)?{escaped}(?!\w)"),
+            _compile(rf"(?<![\w'’]){escaped}\s+(?P<word>{titled})(?!\w)"),
         ]))
     return out
 

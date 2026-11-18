@@ -150,7 +150,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             if scene.get('year') is not None:
                 key = scene['year'], scene.get('history_branch', 'canon')
                 if key not in history_states:
-                    history_states[key] = HistoricalState(world_dir, *key)
+                    # Read, never changed, by the checks below.
+                    history_states[key] = HistoricalState(world_dir, *key, shared=True)
     known_ids = {entry['id'] for entry in entries}
     for state in history_states.values():
         if state.metadata['status'] != 'unavailable':

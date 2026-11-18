@@ -18,7 +18,15 @@ INPUTS = (
 )
 
 
-def state_at(world_dir, year=None, branch='canon', *, places=None):
+def state_at(world_dir, year=None, branch='canon', *, places=None, shared=False):
+    """The world as it stood in ``year`` on ``branch``.
+
+    Each caller gets its own copy of a kept state, free to change. With
+    ``shared`` it is handed the kept one's places, routes and snapshot
+    themselves, and only what the state's own readers write into (its
+    realm names and grids, what it keeps, its metadata) is its own: for a
+    caller that only reads the state, as a book's Checks do, where copying
+    each year's history was a fifth of a run."""
     from .historical_state import HistoricalState, STATE_DIR, branch_id, scene_year
     try:
         dated, line = scene_year(year), branch_id(branch)
@@ -28,11 +36,15 @@ def state_at(world_dir, year=None, branch='canon', *, places=None):
     snapshots = tuple(sorted(f'{STATE_DIR}/{path.name}' for path in (Path(root) / STATE_DIR).glob('*.json')))
     key = (root, input_stamp(root, (*INPUTS, *snapshots)), dated, line,
            digest(places, default=str) if places is not None else None)
-    cached = STATES.get(key)
+    cached = STATES.peek(key) if shared else STATES.get(key)
     if cached is not None:
         # Preserve the class interface while keeping every caller's edits private.
         result = HistoricalState.__new__(HistoricalState)
         result.__dict__.update(cached)
+        if shared:
+            result.__dict__.pop('_kept', None)
+            for name in ('metadata', 'realm_names', '_grids'):
+                result.__dict__[name] = dict(cached[name])
         return result
     result = HistoricalState(root, dated, line, places=places)
     if result.metadata['status'] != 'unavailable':

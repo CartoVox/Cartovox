@@ -103,12 +103,17 @@ class Canon:
         prefix, so "harvest" is said by "harvests" and "harvested"."""
         subjects = [_fold(name) for name in finding.get("subjects") or [] if _fold(name)]
         claims = [_fold(word) for word in finding.get("claims") or [] if _fold(word)]
-        if not subjects:
+        # A Canon with no statements settles nothing: a book's every finding
+        # compiled its patterns to search none.
+        if not subjects or not self.rows:
             return None
         subject_res = [re.compile(rf"(?<!\w){re.escape(name)}(?!\w)") for name in subjects]
         claim_res = [re.compile(rf"(?<!\w){re.escape(word)}") for word in claims]
         for row in self.rows:
             text = row["folded"]
+            # A line that does not hold every subject at all cannot name them.
+            if not all(name in text for name in subjects):
+                continue
             if not all(pattern.search(text) for pattern in subject_res):
                 continue
             if claim_res and not any(pattern.search(text) for pattern in claim_res):

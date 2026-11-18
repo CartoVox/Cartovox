@@ -205,6 +205,19 @@ def _deletes(word: str, depth: int) -> set[str]:
     return out
 
 
+@functools.lru_cache(maxsize=8)
+def _deletion_index(names: frozenset) -> dict[str, frozenset]:
+    """Each name under every form of it with a letter or two dropped, for
+    :meth:`WorldNames.nearest`; made once for the same names, where each
+    run of Checks made the index of the world's names and the book's
+    again. Read only."""
+    index: dict[str, set[str]] = {}
+    for folded in names:
+        for key in _deletes(folded, _allowed(len(folded))):
+            index.setdefault(key, set()).add(folded)
+    return {key: frozenset(found) for key, found in index.items()}
+
+
 class WorldNames:
     """What the world calls things, for telling a slip from a new name."""
 
@@ -215,7 +228,6 @@ class WorldNames:
             self.known.add(str(name or "").strip().casefold())
             self.known.update(_bare(m.group(0)).casefold() for m in _WORD.finditer(str(name or "")))
         self.display: dict[str, str] = {}
-        self._index: dict[str, set[str]] = {}
         self._nearest: dict[str, str | None] = {}
         for name in names:
             name = str(name or "").strip()
@@ -231,8 +243,7 @@ class WorldNames:
                     continue
                 if folded not in self.display:
                     self.display[folded] = token
-                    for key in _deletes(folded, _allowed(len(folded))):
-                        self._index.setdefault(key, set()).add(folded)
+        self._index = _deletion_index(frozenset(self.display))
 
     def nearest(self, word: str) -> str | None:
         """The one world name ``word`` looks like a slip for, if exactly one."""
@@ -613,6 +624,13 @@ def place_lookalikes(places: Iterable[tuple[Any, Iterable[str]]], texts: Iterabl
     return pairs
 
 
+@functools.lru_cache(maxsize=8192)
+def _whole_name(name: str) -> "re.Pattern[str]":
+    """``name`` as a whole word or words, compiled once: each chapter
+    compiled every look-alike name again, past the ``re`` module's cache."""
+    return re.compile(rf"(?<![^\W\d_]){re.escape(name)}(?![^\W\d_])")
+
+
 def lookalike_issues(segments: list[dict[str, Any]], labels: Mapping[str, str], chapter: str,
                      pairs: list[tuple[str, str]], seen: dict[str, str],
                      said: set[tuple[str, str]], kind: str = "lookalike") -> list[dict[str, Any]]:
@@ -628,11 +646,13 @@ def lookalike_issues(segments: list[dict[str, Any]], labels: Mapping[str, str], 
     for a, b in pairs:
         partners.setdefault(a, []).append(b)
         partners.setdefault(b, []).append(a)
-    patterns = {name: re.compile(rf"(?<![^\W\d_]){re.escape(name)}(?![^\W\d_])") for name in partners}
     for segment in segments:
         text = _LINK_TEXT.sub(lambda m: m.group(2) or m.group(1), _COMMENT.sub(" ", str(segment["text"] or "")))
-        found = sorted((match.start(), match.end(), name) for name, pattern in patterns.items()
-                       if name not in seen for match in [pattern.search(text)] if match)
+        # A name not written in the text at all is not searched for: on a
+        # book naming every town each chapter searched for hundreds.
+        found = sorted((match.start(), match.end(), name) for name in partners
+                       if name not in seen and name in text
+                       for match in [_whole_name(name).search(text)] if match)
         for start, end, name in found:
             for other in partners[name]:
                 key = tuple(sorted((name, other)))

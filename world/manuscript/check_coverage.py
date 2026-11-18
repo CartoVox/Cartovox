@@ -66,15 +66,21 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
         paths.add(book_dir / "continuity_accepted.json")
     codex = root / "codex"
     walk_errors: list[str] = []
+    # The vault's pages (some 2,500 at Quick) are named as text, not as
+    # paths: a run made and sorted a path for each, twice.
+    relatives = set()
     for folder, dirs, files in os.walk(codex, onerror=lambda exc: walk_errors.append(str(exc.filename))):
         dirs[:] = sorted(name for name in dirs if not name.startswith(".") and name != "_template")
         if Path(folder) == codex / 'novels':
             dirs[:] = [name for name in dirs if name == book_dir.name]
-        paths.update(Path(folder) / name for name in files
-                     if name.endswith(".md") and not name.startswith("."))
+        here = Path(folder).relative_to(root).as_posix()
+        relatives.update(f"{here}/{name}" for name in files
+                         if name.endswith(".md") and not name.startswith("."))
+    relatives.update(path.relative_to(root).as_posix() for path in paths)
     records = []
-    for path in sorted(paths):
-        relative = path.relative_to(root).as_posix()
+    # In the order the paths sorted in (pathlib compares their parts, case
+    # folded where the system folds it).
+    for relative in sorted(relatives, key=lambda name: os.path.normcase(name).split(os.sep)):
         records.append(source_record(str(root), relative))
     # Viewing a map may update other manifest metadata; only committed world
     # identity matters to these checks.
