@@ -92,7 +92,7 @@
 }
 .sky-stage {
   position: relative; justify-self: start; box-sizing: border-box;
-  width: min(100%, calc((100dvh - 48px - var(--sky-chrome)) * 2)); aspect-ratio: 2 / 1;
+  width: min(100%, calc((100dvh - 48px - var(--sky-chrome)) * var(--sky-map-ratio, 2))); aspect-ratio: var(--sky-map-ratio, 2);
   background: var(--dock-bg); border: 1px solid var(--line); overflow: hidden; cursor: crosshair;
 }
 .sky-stage.is-sky-chart { cursor: default; }

@@ -120,10 +120,12 @@ def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
     angles = 2.0 * math.pi * (np.arange(DAY_SAMPLES) + 0.5) / DAY_SAMPLES - math.pi
     lit_any = np.zeros(DAY_SAMPLES, dtype=bool)
     readings = []
+    grid = setup.get("grid")
     for sun in suns(setup, phase):
         at = bearing + angles + sun["offset"]
         sx, sy = sun["radius"] * np.cos(at), sun["radius"] * np.sin(at)
-        distance = np.hypot(x_km - sx, y_km - sy)
+        distance = (grid.distance_km(x_km, y_km, sx, sy) if grid is not None
+                    else np.hypot(x_km - sx, y_km - sy))
         lit = distance < reach
         lit_any |= lit
         hours = float(lit.mean()) * day_hours

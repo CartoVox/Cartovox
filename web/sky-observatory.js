@@ -106,7 +106,7 @@
     ['star_radius_solar','Star radius (Suns)'],['primary_radius_km','Dominant moon radius (km)'],['primary_node_deg','Dominant moon node (°)'],['primary_phase_deg','Dominant moon phase (°)'],
     ['magnetic_lat','Magnetic pole latitude'],['magnetic_lon','Magnetic pole longitude'],['activity','Aurora activity scenario'],['star_seed','Sky seed']
    ];
-   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${draft[kind].map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':'number'}" ${k==='name'?'maxlength="80"':'step="any"'} value="${escape(row[k])}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${draft[kind].length>=({moons:4,planets:6,impacts:64}[kind])?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
+   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).filter(()=>!data?.flat_sheet).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${draft[kind].map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':'number'}" ${k==='name'?'maxlength="80"':'step="any"'} value="${escape(row[k])}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${draft[kind].length>=({moons:4,planets:6,impacts:64}[kind])?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
     `<label><span data-i18n="Constellation names">${escape(t('Constellation names'))}</span><textarea id="sky-constellation-names" rows="3" maxlength="1000" data-i18n-attrs="placeholder" placeholder="${escape(t('One name per line'))}">${escape(draft.constellation_names.join('\n'))}</textarea></label>`;
   }
   /* The date in the world's own calendar: its moon's months when it has a
@@ -144,6 +144,9 @@
   function observerText(){
    const lat=Number(node('sky-lat').value)||0,lon=Number(node('sky-lon').value)||0;
    // On a disc: how far from the hub and on what bearing, as its map says it.
+   if(data?.flat_sheet){
+    return `${deviceNumber(Math.round(lon/360*data.flat_sheet.width_km))} km E · ${deviceNumber(Math.round(lat/180*data.flat_sheet.height_km))} km N`;
+   }
    const at=discPoint(lat,lon);
    if(at)return t('{distance} km from the hub, bearing {bearing}°',{distance:deviceNumber(Math.round(Math.hypot(at.x,at.y))),bearing:Math.round((Math.atan2(at.x,at.y)*180/Math.PI+360)%360)});
    // Written as the planet card writes its coordinates (globe.js).
@@ -165,11 +168,11 @@
    const marker=node('sky-marker'),lat=Math.max(-90,Math.min(90,Number(node('sky-lat').value)||0)),lon=Number(node('sky-lon').value)||0;
    const at=discPoint(lat,lon),half=data?.disc?.half_km;
    if(at){marker.style.left=`${(at.x+half)/(2*half)*100}%`;marker.style.top=`${(half-at.y)/(2*half)*100}%`;return;}
-   marker.style.left=`${((lon+180)%360+360)%360/3.6}%`;marker.style.top=`${(90-lat)/1.8}%`;
+   marker.style.left=`${(data?.flat_sheet ? lon+180 : ((lon+180)%360+360)%360)/3.6}%`;marker.style.top=`${(90-lat)/1.8}%`;
   }
   function key(){
    const layer=node('sky-layer').value;
-   node('sky-legend').innerHTML=(KEYS[layer]||[]).map(([kind,colour,label])=>`<span class="sky-key-item"><i class="sky-key-${kind}" aria-hidden="true"${colour?` style="--sky-key:${colour}"`:''}></i>${escape(t(label))}</span>`).join('');
+   node('sky-legend').innerHTML=(KEYS[layer]||[]).filter(([, ,label])=>!data?.flat_sheet||label!=='Moon').map(([kind,colour,label])=>`<span class="sky-key-item"><i class="sky-key-${kind}" aria-hidden="true"${colour?` style="--sky-key:${colour}"`:''}></i>${escape(t(label))}</span>`).join('');
    const stars=layer==='stars';
    const edit=node('sky-edit-constellations');if(edit)edit.hidden=!stars;
    node('sky-observer-hint').textContent=t(stars?'The sky as the observer sees it. Choose where they stand on any other layer.':'Click the map to move the observer.');
@@ -200,7 +203,9 @@
    const point=s=>{const d=(1-s.altitude/(Math.PI/2))*r;return[cx+Math.sin(s.azimuth)*d,cy-Math.cos(s.azimuth)*d];};
    // The dome takes the sky's colour from the sun's height, as Stellarium's
    // atmosphere does: night, the three twilights, day, paler at the horizon.
-   const sunAlt=Number.isFinite(Number(data.local_sun_altitude_deg))?Number(data.local_sun_altitude_deg):-90,[zenithInk,horizonInk]=domeColours(sunAlt);
+   const sunAlt=data.flat_sheet ? Math.max(-90,...data.flat_sheet.suns.filter(s=>s.visible).map(s=>s.altitude_deg))
+    : Number(data.local_sun_altitude_deg??-90);
+   const [zenithInk,horizonInk]=domeColours(sunAlt);
    const dome=ctx.createRadialGradient?.(cx,cy,0,cx,cy,r);
    if(dome){dome.addColorStop(0,zenithInk);dome.addColorStop(1,horizonInk);ctx.fillStyle=dome;}else ctx.fillStyle=zenithInk;
    ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.fill();
@@ -258,7 +263,7 @@
    // The brightest stars by their own names (world/sky_observatory.py STAR_MEANINGS), where room is left.
    for(const star of stars.values()){if(star.name)label(star.name,...point(star),'#c9d6ea',Math.min(110,width*.28));}
    ctx.fillStyle='#d4dce8';ctx.textAlign='center';ctx.fillText('N',cx,cy-r-5);ctx.fillText('S',cx,cy+r+font);ctx.fillText('E',cx+r+font,cy+font/3);ctx.fillText('W',cx-r-font,cy+font/3);
-   if(data.local_sun_altitude_deg>-6){ctx.fillStyle='#ffe7a1';ctx.fillText(t('Daytime sky — stars shown for orientation'),cx,height-3,width-12);}
+   if(sunAlt>-6){ctx.fillStyle='#ffe7a1';ctx.fillText(t('Daytime sky — stars shown for orientation'),cx,height-3,width-12);}
   }
   function metrics(rows) {
    return `<dl class="sky-metrics">${rows.map(([name,value])=>`<div><dt>${escape(t(name))}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
@@ -285,11 +290,13 @@
   }
   function render() {
    if(!data)return;
-   discMapNight();
+   discMapNight();key();
    const stars=node('sky-layer').value==='stars';node('sky-stage').classList.toggle('is-sky-chart',stars);node('sky-map').hidden=stars;node('sky-stars').hidden=!stars;
    // A disc's picture is the disc, square; its hidden globe's degrees are not offered.
    node('sky-stage').classList.toggle('is-disc',Boolean(data.disc));node('sky-position').hidden=Boolean(data.disc);
    node('sky-disc-note').hidden=!data.disc;node('sky-disc-note').textContent=discSays();
+   node('sky-stage').style.setProperty('--sky-map-ratio',data.flat_sheet&&!stars ? String(data.flat_sheet.width_km/data.flat_sheet.height_km) : '2');
+   node('sky-earth').hidden=Boolean(data.flat_sheet);
    if(stars)drawStars();else node('sky-map').src=data.image;
    node('sky-hour').max=String(data.day_length_hours);node('sky-hour').step=String(data.day_length_hours/96);node('sky-day').max=String(Math.max(0,Math.ceil(data.year_days)-1));
    readouts();
@@ -313,12 +320,15 @@
    const poleReading=!pole?'':reading('pole',t('Pole star'),poleStar(pole.north_star),[['South pole star',poleStar(pole.south_star)],
     ...(pole.period_years>0?[['Axis wobble',t('{degrees}° round its cone, once every {years} years',{degrees:Math.round(pole.precession_deg),years:deviceNumber(Math.round(pole.period_years))})],
      ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:deviceNumber(pole.next_north_star.years_from_now),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
-   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+poleReading+history+hostReading+
+   const second=data.flat_sheet?.suns[1];
+   const twin=second?metrics([['Second sun',`${second.altitude_deg}°`]]):'';
+   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+poleReading+history+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:
      reading(`planet-${index}`,planet.name,`${t('Apparent magnitude')}: ${planet.apparent_magnitude}`,[['Distance',`${planet.distance_au} AU`]])).join('');
    if(focus)report.querySelector(`[data-sky-reading="${focus}"] > summary`)?.focus({preventScroll:true});
+   if(data.flat_sheet&&!data.flat_sheet.inside)report.textContent=t('Outside the world');
    node('sky-warnings').textContent=data.screen.warnings.join(' · ');
    node('sky-limits').textContent=data.limits;
   }
@@ -404,9 +414,12 @@
   /* `layer` opens on one picture: World › Tools › Sky & planet opens on the
      daylight layer, as the Weather drawer's Sky & planet keeps the last. */
   function open(options={}){if(!initialized||!state.activeWorldId)return;
+   const flat=Boolean(state.activeWorldData?.flat_world||state.activeWorldData?.summary?.planet?.sheet_km||doc.body?.classList?.contains('flat-world-open'));
+   for(const option of node('sky-layer').options)option.hidden=option.disabled=flat&&!['daylight','stars'].includes(option.value);
+   if(flat&&!['daylight','stars'].includes(options.layer||node('sky-layer').value))options={...options,layer:'daylight'};
    if(options.layer&&LAYERS.some(([k])=>k===options.layer)){node('sky-layer').value=options.layer;key();}
    // The Planet card's Compared with Earth opens on that section.
-   const earthSection=node('sky-earth');if(earthSection){earthSection.open=options.section==='earth';if(earthSection.open){loadEarth();win?.requestAnimationFrame?.(()=>earthSection.scrollIntoView?.({block:'nearest'}));}}
+   const earthSection=node('sky-earth');if(earthSection){earthSection.open=!flat&&options.section==='earth';if(earthSection.open){loadEarth();win?.requestAnimationFrame?.(()=>earthSection.scrollIntoView?.({block:'nearest'}));}}
   for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider

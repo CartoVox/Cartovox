@@ -305,6 +305,8 @@ def _saved_sky(world_dir):
     from .orbit import saved_illumination
     saved = json.loads((Path(world_dir) / 'world_config.json').read_text(encoding='utf-8'))
     cfg, _ = load_saved_config(saved)
+    if cfg.world_shape == "flat":
+        return cfg, load(world_dir)
     with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as archive:
         orbit = saved_orbit(archive)
         illumination = saved_illumination(archive)
@@ -338,6 +340,8 @@ def axis_of(world_dir, cfg):
     changes. ``cfg`` is ``_saved_sky``'s, whose tilt is the one the climate
     simulated; the wobble is read from the saved settings.
     """
+    if getattr(cfg, "world_shape", None) == "flat":
+        return None
     from .orbit import axial_precession_deg, effective_obliquity, wobble_sense
     try:
         saved = json.loads((Path(world_dir) / 'world_config.json').read_text(encoding='utf-8'))
@@ -817,6 +821,9 @@ def eclipse_calendar(world_dir):
     """The year's central solar eclipses, with their tracks, and its lunar
     eclipses, each with where it is seen best and that place's day and
     local hour, so the explorer can show it."""
+    from .grid_for import is_flat
+    if is_flat(world_dir):
+        return {"events": [], "note": "The flat world's light model has no eclipsing bodies."}
     stamp = revision(world_dir)
     found = _eclipse_calendar(str(world_dir), stamp)
     sign = rotation_sign(_saved_sky(world_dir)[0])
@@ -1090,6 +1097,10 @@ def _companions(cfg, setup, time, solar_lon, dist):
 
 
 def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
+    from .grid_for import is_flat
+    if is_flat(world_dir):
+        from .flat_observatory import view as flat_view
+        return flat_view(world_dir, day=day, hour=hour, lat=lat, lon=lon, layer=layer)
     stamp = revision(world_dir)
     cfg, setup = _saved_sky(world_dir)
     day = number(day, 0, cfg.year_length_days - 1e-9, 'day')

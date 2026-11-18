@@ -185,7 +185,7 @@ def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(
     from studio_routes.world_mutations import WORLD_MUTATION_ROUTES
     from studio_routes.world_read import WORLD_READ_ROUTES
     root = os.path.dirname(flat_world)
-    for tail in ("observatory", "meaning"):
+    for tail in ("impact-history", "meaning"):
         answer = intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/flat-one/{tail}",
                            None, root)
         assert answer.status == 200, tail
@@ -201,7 +201,7 @@ def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(
     assert started.status == 409 and started.body["flat_world"] is True and started.body["error"]
     written = intercept("world_mutations", WORLD_MUTATION_ROUTES,
                         "/api/worlds/flat-one/observatory", "PATCH", root, body={})
-    assert written.status == 409 and written.body["available"] is False
+    assert written is None  # Saved sky setup is now editable on the sheet.
 
 
 def test_the_climate_readers_open_on_a_flat_world(flat_world):
@@ -252,3 +252,49 @@ def test_the_climate_readers_open_on_a_flat_world(flat_world):
     refused = intercept("world_actions", WORLD_ACTION_ROUTES,
                         "/api/worlds/flat-one/climate-review", "POST", root)
     assert refused.status == 409
+
+
+def test_flat_observatory_follows_the_sheet_and_keeps_the_authors_stars(flat_world, tmp_path):
+    import base64
+    import io
+    import shutil
+    from PIL import Image
+    from studio_routes.world_read import dispatch_world_read_route
+    from studio_routes.world_mutations import dispatch_world_mutation_route
+    from world.star_chart import catalogue
+
+    folder = shutil.copytree(flat_world, tmp_path / "flat-sky")
+    base = "/api/worlds/flat-sky/observatory"
+
+    def read(suffix="", **query):
+        answer = dispatch_world_read_route(base + suffix, query={k: [str(v)] for k, v in query.items()},
+                                           worlds_root=str(tmp_path))
+        assert answer.status == 200, answer.body
+        return answer.body
+
+    config_file = folder / "world_config.json"
+    config = json.loads(config_file.read_text())
+    config.update(flat_sun="fixed", flat_sun_reach=.3)
+    config_file.write_text(json.dumps(config))
+    middle = read(hour=12, lat=0, lon=0)
+    west = read(layer="stars", lat=0, lon=-165, hour=0)
+    assert middle["local_sun_altitude_deg"] == 90 and middle["flat_sheet"]["suns"][0]["visible"]
+    assert west["local_daylight_hours"] == 0 and not west["flat_sheet"]["suns"][0]["visible"]
+    assert middle["stars"] == west["stars"] and middle["stars"]
+    assert not west["moons"] and not read("/eclipses")["events"]
+    roots = catalogue(str(folder))
+    assert roots["ecliptic"] is None and roots["moon_path"] is None
+    with Image.open(io.BytesIO(base64.b64decode(middle["image"].split(",")[1]))) as image:
+        assert image.width == 2 * image.height
+    changed = dispatch_world_mutation_route("PATCH", base, worlds_root=str(tmp_path), body={
+        "revision": middle["revision"], "setup": {**middle["setup"], "constellation_names": ["West Gate"]}})
+    assert changed.status == 200
+    assert read()["constellations"][0]["name"] == "West Gate"
+    assert read("/constellations/lore")["figures"][0]["name"] == "West Gate"
+    assert read("/constellations/lore", risings="1")["risings"] == []
+    chart = dispatch_world_read_route("/api/worlds/flat-sky/star-chart",
+        query={"kind": ["north"], "format": ["svg"]}, worlds_root=str(tmp_path))
+    assert chart.status == 200 and b"West Gate" in chart.body
+    assert b"the numbered ticks are the months" not in chart.body
+    config_file.write_text(json.dumps({**config, "flat_sun": "twin"}))
+    assert len(read()["flat_sheet"]["suns"]) == 2

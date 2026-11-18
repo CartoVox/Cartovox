@@ -291,7 +291,7 @@ def _sky_part(root: str) -> Dict[str, Any]:
     merged = merge(generated, read(root))
     cfg, _setup = _saved_sky(root)
     axis = axis_of(root, cfg)
-    tilt = math.radians(float(axis["tilt_deg"]))
+    tilt = math.radians(float(axis["tilt_deg"])) if axis is not None else 0.
     now = np.asarray(merged["vectors"], dtype=float).reshape(-1, 3) @ frame
     index = {ref: i for i, ref in enumerate(merged["ids"])}
     mags = merged["magnitudes"]
@@ -319,7 +319,7 @@ def _sky_part(root: str) -> Dict[str, Any]:
                                   "magnitude": round(float(mags[index[brightest]]), 2),
                                   "ra_deg": round(star_ra, 3), "dec_deg": round(star_dec, 3)},
                        ra_deg=round(ra, 3), dec_deg=round(dec, 3),
-                       highest_longitude_deg=round(highest_longitude(ra, tilt), 2))
+                       highest_longitude_deg=round(highest_longitude(ra, tilt), 2) if axis is not None else None)
         figures.append(row)
     brightest = sorted(((float(mags[i]), ref) for i, ref in enumerate(merged["ids"])),
                        key=lambda pair: pair[0])[:BRIGHTEST]
@@ -330,6 +330,7 @@ def _sky_part(root: str) -> Dict[str, Any]:
         stars.append({"id": ref, "name": named.get("name") or "", "meaning": named.get("meaning") or "",
                       "magnitude": round(magnitude, 2), "ra_deg": round(ra, 3), "dec_deg": round(dec, 3)})
     return {"figures": figures, "stars": stars, "tilt_rad": tilt,
+            "flat_sheet": cfg.world_shape == "flat",
             "year_days": float(cfg.year_length_days), "eccentricity": float(cfg.orbital_eccentricity),
             "periapsis": float(precessed_periapsis_phase_deg(cfg))}
 
@@ -365,7 +366,7 @@ def _state(world_dir: str) -> Dict[str, Any]:
             southern = bool(teller and teller.get("lat") is not None and float(teller["lat"]) < 0)
             row["season_made"] = season_of(row["highest_longitude_deg"], southern)
         row["season"] = row["lore"].get("season") or row.get("season_made")
-    return {**{name: sky[name] for name in ("tilt_rad", "year_days", "eccentricity", "periapsis")},
+    return {**{name: sky[name] for name in ("tilt_rad", "year_days", "eccentricity", "periapsis", "flat_sheet")},
             "figures": figures, "stars": copy.deepcopy(sky["stars"]), "cultures": cultures}
 
 
@@ -479,6 +480,8 @@ def risings(world_dir: str, lat: float, culture: Optional[str] = None) -> List[D
     """Each figure's first dawn of the year at a latitude, as a day of the
     year (0-based), by the name ``culture`` gives it when one is asked for."""
     state = _state(world_dir)
+    if state["flat_sheet"]:
+        return []  # The fixed backdrop has no annual first rising.
     out = []
     for row in state["figures"]:
         if row.get("brightest") is None:

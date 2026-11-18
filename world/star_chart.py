@@ -76,6 +76,13 @@ def catalogue(world_dir: str, culture: Optional[str] = None) -> Dict[str, Any]:
     _points, figures, stars, _zenith = _star_chart(cfg, named_setup(world_dir, cfg, setup),
                                                    0.0, 0.0, 0.0, axis_of(world_dir, cfg),
                                                    read_edits(world_dir))
+    if culture:
+        from .sky_lore import names_in
+        names = names_in(world_dir, culture)
+        figures = [{**row, "name": names.get(str(row.get("id")), row["name"])} for row in figures]
+    if cfg.world_shape == "flat":
+        return {"cfg": cfg, "setup": setup, "stars": stars, "figures": figures,
+                "ecliptic": None, "moon_path": None}
     tilt = math.radians(effective_obliquity(cfg.axial_tilt_deg))
     turns = np.linspace(0.0, 2.0 * math.pi, 361)
     ecliptic = equatorial(np.stack([np.cos(turns), np.sin(turns), np.zeros_like(turns)], -1), tilt)
@@ -84,10 +91,6 @@ def catalogue(world_dir: str, culture: Optional[str] = None) -> Dict[str, Any]:
         orbit = equatorial(np.stack([np.cos(turns), np.sin(turns), np.zeros_like(turns)], -1),
                            math.radians(float(cfg.moon_inclination_deg)))
         moon = equatorial(rz(orbit, math.radians(float(setup["primary_node_deg"]))), tilt)
-    if culture:
-        from .sky_lore import names_in
-        names = names_in(world_dir, culture)
-        figures = [{**row, "name": names.get(str(row.get("id")), row["name"])} for row in figures]
     return {"cfg": cfg, "setup": setup, "stars": stars, "figures": figures,
             "ecliptic": ecliptic, "moon_path": moon}
 
@@ -139,6 +142,8 @@ def _star_ink(star: Mapping[str, Any], ink: Mapping[str, str]) -> str:
 
 def _month_ticks(cfg) -> List[Dict[str, Any]]:
     """The day each month begins, at the right ascension the sun has then."""
+    if cfg.world_shape == "flat":
+        return []
     from .calendar import build_calendar
     from .climograph import month_spans
     from .sky_observatory import solar_longitude
@@ -290,7 +295,9 @@ def _tonight(axes, world_dir: str, ink: Mapping[str, str], language: str, *, day
             mx, my = place([moon["azimuth"]], [math.radians(moon["altitude_deg"])])
             axes.scatter(mx, my, s=90, color=ink["moon"], zorder=5)
             axes.text(mx[0] + 4, my[0], plain(moon.get("name") or ""), fontsize=7, color=ink["text"], zorder=5)
-    if reading.get("local_sun_altitude_deg", -90) > -6:
+    flat = reading.get("flat_sheet")
+    if (any(sun["visible"] for sun in flat["suns"]) if flat
+            else reading.get("local_sun_altitude_deg", -90) > -6):
         axes.text(0, -100, say(Text("The sun is up or the sky is still light at this hour; the stars are "
                                     "drawn as if it were dark."), language),
                   ha="center", va="top", fontsize=6.5, color=ink["text"])
@@ -344,10 +351,11 @@ def draw(world_dir: str, kind: str = "north", fmt: str = "svg", *, style: str = 
                     chosen)
     figure.text(0.5, 0.955, plain(say(Text("Star chart of {world}", world=world_name), language)),
                 ha="center", fontsize=12, weight="bold", color=ink["text"])
-    figure.text(0.5, 0.045, say(Text("Right ascension in degrees round the rim; the numbered ticks are the "
+    if months:
+        figure.text(0.5, 0.045, say(Text("Right ascension in degrees round the rim; the numbered ticks are the "
                                      "months, where the sun stands on their first day."), language),
                 ha="center", fontsize=6.5, color=ink["text"])
-    figure.text(0.5, 0.02, say(Text("Solid line: the sun's path. Dashed line: the moon's."), language),
+        figure.text(0.5, 0.02, say(Text("Solid line: the sun's path. Dashed line: the moon's."), language),
                 ha="center", fontsize=6.5, color=ink["text"])
     return figure_bytes(figure, fmt, dpi)
 
@@ -468,7 +476,8 @@ def _handout_front(data, months, ink, language, title, subtitle):
     _hemisphere(sheet.add_axes((0.51, 0.08, 0.47, 0.8)), data, False, ink, language, months)
     sheet.text(0.5, 0.965, title, ha="center", va="top", fontsize=12, weight="bold", color=ink["text"])
     sheet.text(0.5, 0.925, plain(subtitle), ha="center", va="top", fontsize=8.5, color=ink["text"])
-    sheet.text(0.5, 0.03, say(Text("The numbered ticks are the months, where the sun stands on their first day."),
+    if months:
+        sheet.text(0.5, 0.03, say(Text("The numbered ticks are the months, where the sun stands on their first day."),
                               language), ha="center", fontsize=6.5, color=ink["text"])
     return sheet
 
