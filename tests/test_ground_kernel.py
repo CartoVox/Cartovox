@@ -223,3 +223,27 @@ def test_biome_smoothing_is_numpys(w, h):
             with _reference():
                 reference = smooth_biome_boundaries(grid, biome, mutable, passes, given)
             assert _bits(compiled, reference)
+
+
+@pytest.mark.parametrize("spin", [1.0, -1.0])
+def test_east_coast_storm_sweeps_are_numpys(spin):
+    from types import SimpleNamespace
+    from world.climate import Climate
+    grid = Grid(360, 180, 6371.0)
+    rng = np.random.default_rng(int(spin + 5))
+    land = _continents(grid, 8, 0.3)
+    host = SimpleNamespace(g=grid, cfg=SimpleNamespace(hadley_edge_deg=30.0),
+                           ocean=~land, land=land, spin=spin,
+                           orbit=SimpleNamespace(obliquity_deg=23.4),
+                           belt_lat_deg=grid.lat2d_deg)
+    anomaly = rng.normal(0.0, 3.0, land.shape)
+    for decl in (0.3, -0.3):
+        compiled = Climate._east_coast_storms(host, anomaly, decl)
+        with _reference():
+            reference = Climate._east_coast_storms(host, anomaly, decl)
+        assert _bits(compiled, reference)
+    warm = np.maximum(anomaly, 0.0)
+    keep = np.full(180, 0.97)
+    assert ground_kernel.storm_sweeps(warm, keep, keep, ~land, int(spin)) is not None
+    warm[3, 3] = -0.0
+    assert ground_kernel.storm_sweeps(warm, keep, keep, ~land, int(spin)) is None

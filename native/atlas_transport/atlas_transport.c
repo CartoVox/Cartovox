@@ -4123,3 +4123,62 @@ CVX_EXPORT int cvx_ground_biome_smooth(const int64_t *adjacent, int64_t n, int16
     }
     return 0;
 }
+
+/* --- climate._east_coast_storms' two sweeps round the ring ---------- */
+
+/* Each row on its own (the NumPy takes whole columns, but a column's value
+ * reads only its own row): first, 2w times, column c = (-k * step) mod w
+ * takes max(warm[c], warm[c + step] * up[row]); then, from the warmth as it
+ * was before (`source`, a copy), 2w times, column c = (k * step) mod w
+ * takes max(source[c], source[c - step] * down[row]) over the sea and 0
+ * elsewhere. Every value is finite and without a sign bit (the caller
+ * checks), so maximum's ties never depend on which operand it returns. */
+
+typedef struct {
+    double *warm;
+    double *source;
+    const double *up;
+    const double *down;
+    const uint8_t *ocean;
+    int64_t w;
+    int64_t step;
+} cvx_storm_args;
+
+static int cvx_storm_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_storm_args *g = (const cvx_storm_args *)data;
+    const int64_t w = g->w, step = g->step;
+    int64_t r, k;
+    for (r = begin; r < end; ++r) {
+        double *warm = g->warm + r * w;
+        double *source = g->source + r * w;
+        const uint8_t *ocean = g->ocean + r * w;
+        const double up = g->up[r], down = g->down[r];
+        for (k = 0; k < 2 * w; ++k) {
+            const int64_t c = cvx_floor_mod(-k * step, w);
+            const double a = warm[c], b = warm[cvx_floor_mod(c + step, w)] * up;
+            warm[c] = a >= b ? a : b;
+        }
+        for (k = 0; k < 2 * w; ++k) {
+            const int64_t c = cvx_floor_mod(k * step, w);
+            const double a = source[c], b = source[cvx_floor_mod(c - step, w)] * down;
+            source[c] = ocean[c] ? (a >= b ? a : b) : 0.0;
+        }
+    }
+    return 0;
+}
+
+/* In place on warm and source (h rows of w). Returns 0. */
+CVX_EXPORT int cvx_ground_storm_sweeps(double *warm, double *source, const double *up,
+                                       const double *down, const uint8_t *ocean, int64_t h,
+                                       int64_t w, int64_t step, int threads) {
+    cvx_storm_args args;
+    if (w < 1 || (step != 1 && step != -1)) return 1;
+    args.warm = warm;
+    args.source = source;
+    args.up = up;
+    args.down = down;
+    args.ocean = ocean;
+    args.w = w;
+    args.step = step;
+    return cvx_run_bands(cvx_storm_band, &args, h, threads, 1 + CVX_MIN_BAND_CELLS / w);
+}

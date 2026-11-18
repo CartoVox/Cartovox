@@ -3247,10 +3247,20 @@ class Climate:
         h, w = warm.shape
         keep = np.exp(-np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))[:, 0]
                       / EAST_COAST_STORM_REACH_KM)
+        # Over the sea, below, the storms decay as the storm track's do.
+        drift_keep = np.exp(-np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))[:, 0]
+                            / STORM_DRIFT_KM)
+        ocean = np.asarray(self.ocean, dtype=bool)
+        step = 1 if self.spin > 0 else -1
+        # Both sweeps below, row by row in the compiled library
+        # (world/ground_kernel.py), when it takes them.
+        from . import ground_kernel
+        swept = ground_kernel.storm_sweeps(warm, keep, drift_keep, ocean, step)
+        if swept is not None:
+            warm, source = swept
         # Each column takes the warmth of the one downstream of it, one
         # column's fading on, swept upstream twice round the ring.
-        step = 1 if self.spin > 0 else -1
-        for k in range(2 * w):
+        for k in range(2 * w if swept is None else 0):
             column = (-k * step) % w
             np.maximum(warm[:, column], warm[:, (column + step) % w] * keep,
                        out=warm[:, column])
@@ -3267,12 +3277,9 @@ class Climate:
         # run downstream with the spin and decay as the storm track's do
         # (``STORM_DRIFT_KM``), each column taking the warmth of the one
         # upstream of it, one column's fading on; a coast ends them.
-        keep = np.exp(-np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))[:, 0]
-                      / STORM_DRIFT_KM)
-        ocean = np.asarray(self.ocean, dtype=bool)
-        for k in range(2 * w):
+        for k in range(2 * w if swept is None else 0):
             column = (k * step) % w
-            carried = np.maximum(source[:, column], source[:, (column - step) % w] * keep)
+            carried = np.maximum(source[:, column], source[:, (column - step) % w] * drift_keep)
             source[:, column] = np.where(ocean[:, column], carried, 0.0)
         winter = np.clip(-sun * np.sign(lat), 0.0, 1.0)
         return coast + (np.clip(source / EAST_COAST_STORM_WARMTH_C, 0.0, 1.0)

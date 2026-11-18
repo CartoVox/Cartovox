@@ -294,6 +294,55 @@ distance and the double budget `floor((1 - t) * longest + 1e-9) + 1`, so the
 same names pass. `tests/test_flood_kernel.py` and `tests/test_name_kernel.py`
 compare both ways; both are in the library's self-check.
 
+## Ground readings (CartoVox 1.0, November 2026)
+
+A family of its own, `cvx_ground_version` (`world/ground_kernel.py`,
+`ATLAS_GROUND_KERNEL=0` forces NumPy), for the ground stages' loops that a
+build profile of seed 20260914 still found in NumPy:
+
+- `cvx_ground_nearest_columns` and `cvx_ground_seed_dot`:
+  `sphere.jump_flood_distance`'s first pass (each seed row's nearest seed
+  column, by the running maximum west and minimum east, wrapped by a width
+  where a side has none, `east - c < c - west` choosing east) and, after the
+  envelope, every cell's seed and its dot product with it. The cosines before
+  and the arccos after stay in NumPy.
+- `cvx_ground_bilinear` and `cvx_ground_carry`: `dune_fields._bilinear` (float32
+  fields widened to double first, as NumPy promotes them) and the whole of
+  `dune_fields.carry`'s downwind steps, two planes ping-ponged in the library.
+  The carry refuses a source with a sign bit set, so `np.maximum`'s ties
+  between zeros never arise.
+- `cvx_ground_water_bodies` and `cvx_ground_min_roots`: the connected bodies of
+  `sea_basins.water_components` and the coasts' `_roots`. The NumPy hooks each
+  root to the smaller root beside it until no edge joins two roots, which ends
+  with every node pointing at the smallest node of its body; union-find with
+  the smaller root kept ends in the same place in any order. Bodies are
+  numbered by root, as `np.unique` numbers them.
+- `cvx_ground_layers` and `cvx_ground_by_level`: the drainage forest's Kahn
+  peeling, one round a layer (`surface_flow.split_drainage`, `forest_layers`).
+  A cell's level is the round it entered the frontier in, whatever order a
+  round is visited in; the layers are the cells of each level ascending, which
+  is how `np.unique` leaves a frontier.
+- `cvx_ground_biome_smooth`: `biomes.smooth_biome_boundaries`' passes on a
+  globe's own grid, the eight neighbours read from the surface topology's
+  table (argmax's first maximum on a tie).
+
+**The einsum rounding.** `np.einsum("ijk,ijk->ij")` of two unit vectors is not
+`(p0 + p1) + p2`: NumPy sums its contiguous products in SIMD lanes, and with
+fused multiply-add where it was built with it. On this Mac's arm64 wheel it is
+`fma(x2, y2, x0*y0) + x1*y1` (two lanes, the third product fused onto the
+first); an x86-64 wheel with AVX2 sums `(p0 + p1) + p2`, and two lanes without
+fused multiply-add `(p0 + p2) + p1`. The kernel carries all three and
+`ground_kernel.einsum_mode` asks NumPy once a process, on random and gathered
+vectors in the call's own layout; a NumPy that agrees with none of them keeps
+the dot products (only those) in NumPy. Windows needs no rule of its own: the
+question is put to its wheel at startup, as `river_kernel.interp_fused` puts
+its own.
+
+`tests/test_ground_kernel.py` compares every routine with NumPy on random
+inputs and continent-shaped masks at several grids, odd widths and the poles
+included; `ground_kernel.self_check` is part of the library's self-check, so a
+build bundles only a library whose ground readings match.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into
@@ -342,7 +391,7 @@ link /nologo /DLL /OUT:cartovox_transport.dll /IMPLIB:%TEMP%\cartovox_transport.
 ```
 
 then check it from the checkout root with
-`python -m pytest -q tests/test_moisture_transport_kernel.py` and
+`python -m pytest -q tests/test_moisture_transport_kernel.py tests/test_ground_kernel.py` and
 `python -c "from world.transport_kernel import self_check; print(self_check())"`,
 which must print `'ok': True, ... 'threads': 4`. The threads are Win32 threads
 from `kernel32`, which every DLL links, so no extra library or flag is needed.
@@ -361,7 +410,11 @@ manylinux_2_34 build image (GCC 14.2.1, glibc 2.34) compiled it warning-free
 and the kernel tests passed there against the Linux NumPy 2.5.4 wheel (135
 tests). It has not yet been compiled by MSVC itself: run the kernel tests on
 the Windows host after building (`docs/python-upgrade-2026-10-15.md`, the
-Windows steps).
+Windows steps). **Since the ground readings (CartoVox 1.0) the Windows DLL must
+be built again:** a `cartovox_transport.dll` from older source lacks
+`cvx_ground_version`, so it fails the self-check and a build would ship without
+the kernel; a source run would keep the older routines and read the ground in
+NumPy.
 
 `-ffp-contract=off` (MSVC: `/fp:precise`) is required: contraction introduces
 FMA rounding the reference does not have. The source also says so itself

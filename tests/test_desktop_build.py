@@ -1591,7 +1591,11 @@ def test_the_kernel_source_exports_every_entry_point_on_windows():
                   "int cvx_distance_envelope(", "int cvx_rain_version(void)",
                   "double cvx_rain_lift(", "double cvx_rain_fall(", "void cvx_rain_return(",
                   "double cvx_rain_sum(", "int cvx_rain_any(", "int cvx_route_version(void)",
-                  "int cvx_route_spread(", "int cvx_route_sailing("):
+                  "int cvx_route_spread(", "int cvx_route_sailing(",
+                  "int cvx_ground_version(void)", "int cvx_ground_nearest_columns(",
+                  "int cvx_ground_seed_dot(", "int cvx_ground_bilinear(", "int cvx_ground_carry(",
+                  "int cvx_ground_min_roots(", "int64_t cvx_ground_water_bodies(",
+                  "int64_t cvx_ground_layers(", "int cvx_ground_biome_smooth("):
         assert f"CVX_EXPORT {entry}" in source
     # Win32 threads on Windows, pthreads elsewhere; never OpenMP, which
     # Apple's clang does not ship.
@@ -1603,8 +1607,8 @@ def test_every_entry_point_a_kernel_wrapper_calls_is_exported():
     import re
     source = (ROOT / "native" / "atlas_transport" / "atlas_transport.c").read_text()
     exported = set(re.findall(r"CVX_EXPORT\s+[\w\s*]+?\b(cvx_\w+)\s*\(", source))
-    wrappers = ["flood_kernel", "grid_kernel", "name_kernel", "rain_kernel", "river_kernel",
-                "route_kernel", "transport_kernel"]
+    wrappers = ["flood_kernel", "grid_kernel", "ground_kernel", "name_kernel", "rain_kernel",
+                "river_kernel", "route_kernel", "transport_kernel"]
     called = set()
     for name in wrappers:
         text = (ROOT / "world" / f"{name}.py").read_text()

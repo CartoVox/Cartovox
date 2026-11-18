@@ -110,6 +110,9 @@ def _load() -> Any:
                 library.cvx_ground_biome_smooth.argtypes = [
                     pointer, size, pointer, pointer, pointer, pointer, size, size, pointer,
                     size, flag]
+                library.cvx_ground_storm_sweeps.restype = ctypes.c_int
+                library.cvx_ground_storm_sweeps.argtypes = [
+                    pointer, pointer, pointer, pointer, pointer, size, size, size, flag]
                 library.cvx_ground_by_level.restype = ctypes.c_int
                 library.cvx_ground_by_level.argtypes = [pointer, size, pointer, size, pointer,
                                                         pointer]
@@ -441,6 +444,39 @@ def biome_smooth(adjacent: np.ndarray, biome_id: np.ndarray, mutable: np.ndarray
     return out
 
 
+# ---------------------------------------------------------------------------
+# climate._east_coast_storms
+# ---------------------------------------------------------------------------
+
+def storm_sweeps(warm: np.ndarray, up: np.ndarray, down: np.ndarray, ocean: np.ndarray,
+                 step: int) -> Optional[tuple[np.ndarray, np.ndarray]]:
+    """``_east_coast_storms``' two sweeps round the ring from ``warm`` (h, w):
+    upstream with the fading ``up`` per row, then, from ``warm`` as given,
+    downstream over the sea with ``down``. Returns (warm swept, sea swept)
+    as new planes, or None when the kernel does not take the call (a plane
+    not finite or with a sign bit set, among others)."""
+    library = _load()
+    if (library is None or not isinstance(warm, np.ndarray) or warm.ndim != 2
+            or step not in (1, -1)):
+        return None
+    h, w = warm.shape
+    swept = np.array(warm, dtype=np.float64, order="C")
+    up = np.ascontiguousarray(up, dtype=np.float64).reshape(-1)
+    down = np.ascontiguousarray(down, dtype=np.float64).reshape(-1)
+    if up.size != h or down.size != h or not w:
+        return None
+    for plane in (swept, up, down):
+        if not np.isfinite(plane).all() or np.signbit(plane).any():
+            return None
+    source = swept.copy()
+    sea = np.ascontiguousarray(np.broadcast_to(ocean, (h, w)), dtype=np.uint8)
+    if library.cvx_ground_storm_sweeps(swept.ctypes.data, source.ctypes.data, up.ctypes.data,
+                                       down.ctypes.data, sea.ctypes.data, h, w, int(step),
+                                       _threads()):
+        return None
+    return swept, source
+
+
 def self_check() -> Optional[str]:
     """Why the loaded library's ground readings differ from NumPy's, or None.
 
@@ -493,4 +529,23 @@ def self_check() -> Optional[str]:
         want = forest_layers(down)
     if len(got) != len(want) or any(not np.array_equal(a, b) for a, b in zip(got, want)):
         return "its drainage layers do not reproduce NumPy's"
+    from types import SimpleNamespace
+    from .climate import Climate
+    ocean = rng.random((24, 48)) < 0.6
+    host = SimpleNamespace(g=grid, cfg=SimpleNamespace(hadley_edge_deg=30.0), ocean=ocean,
+                           land=~ocean, spin=-1.0, orbit=SimpleNamespace(obliquity_deg=23.4),
+                           belt_lat_deg=grid.lat2d_deg)
+    anomaly = rng.normal(0.0, 3.0, (24, 48))
+    got = Climate._east_coast_storms(host, anomaly, 0.3)
+    with numpy_only():
+        want = Climate._east_coast_storms(host, anomaly, 0.3)
+    if got.tobytes() != want.tobytes():
+        return "its storm sweeps do not reproduce NumPy's"
+    from .biomes import smooth_biome_boundaries
+    biome = rng.integers(0, 40, (24, 48)).astype(np.int16)
+    got = smooth_biome_boundaries(grid, biome, ~ocean, 2, None)
+    with numpy_only():
+        want = smooth_biome_boundaries(grid, biome, ~ocean, 2, None)
+    if got.tobytes() != want.tobytes():
+        return "its biome smoothing does not reproduce NumPy's"
     return None
