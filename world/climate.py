@@ -73,6 +73,33 @@ GYRE_CLOSURE_KM = 1500.0
 #: These are model choices, not newly calibrated Earth measurements.
 WBC_SEPARATION_ADVANCE_DEG = 5.0
 WBC_SEPARATION_OFFSHORE_KM = 500.0
+#: The upper limb of the overturning circulation. A wind-driven gyre alone
+#: feeds its western boundary current from its own interior, which the
+#: Sverdrup drift brings down from higher latitudes, and returns its water in
+#: a slow, broad drift across the basin. The Florida Current also carries
+#: about 13 Sv of tropical water that the overturning brings north (Schmitz &
+#: Richardson 1991, Deep-Sea Res. 38 Suppl. 1:S379-S409), and the cold water
+#: that goes back reaches the surface again along the eastern boundaries,
+#: where the thermocline is shallowest and the equatorward eastern boundary
+#: currents run (the California, Canary, Humboldt and Benguela Currents).
+#: Each broad basin carries such a cell on the gyre's own streamfunction:
+#: ``OVERTURNING_SV`` poleward along the western boundary from the tropics
+#: (full by ``OVERTURNING_RISE_DEG``), turning east between
+#: ``OVERTURNING_SINK_DEG`` where the water would sink, and back towards
+#: the equator within ``OVERTURNING_EASTERN_KM`` of the eastern shore. Its
+#: strength follows the westerlies' stress over the sea at 40-60°, as the
+#: overturning follows the westerlies' Ekman transport (Toggweiler & Samuels
+#: 1995, Deep-Sea Res. I 42:477-500), at 13 Sv under Earth's
+#: ``OVERTURNING_STRESS_N_M2`` (Large & Yeager 2009, Clim. Dyn. 33:341-364),
+#: so calm or reversed winds have none or a reversed one. A surface proxy,
+#: not a depth-resolved ocean: the deep return is represented by where its
+#: water comes back up.
+OVERTURNING_SV = 13.0
+OVERTURNING_STRESS_N_M2 = 0.1
+OVERTURNING_RISE_DEG = 15.0
+OVERTURNING_SINK_DEG = (60.0, 40.0)
+OVERTURNING_EASTERN_KM = 400.0
+OVERTURNING_BASIN_KM = (1500.0, 3000.0)
 #: The sea's warmth carried by its currents travels at their own speed and
 #: is given back to the air over the time a 75 m mixed layer takes to lose
 #: it at 20 W m-2 K-1 (Frankignoul, Czaja & L'Heveder 1998, J. Climate
@@ -1745,13 +1772,15 @@ class Climate:
         friction = (2.0 * omega * np.cos(np.deg2rad(30.0)) / (g.radius_km * 1000.0)
                     * STOMMEL_WIDTH_KM * 1000.0)
         psi = self._sverdrup_stommel(forcing, beta, dx,
-                                     friction / np.maximum(beta, 1e-30), ~basin)
+                                     friction / np.maximum(beta, 1e-30), ~basin,
+                                     overturning=self._overturning_stream(tau_e))
         self.current_solver = {
             "method": "Sverdrup interior with a coast-following Stommel boundary layer",
             "western_layer_km_at_30deg": float(STOMMEL_WIDTH_KM),
             "gyre_depth_m": float(GYRE_DEPTH_M),
             "separation_advance_deg": WBC_SEPARATION_ADVANCE_DEG,
             "separation_offshore_km": WBC_SEPARATION_OFFSHORE_KM,
+            "overturning_sv": float(self.overturning_sv),
             "heat_transport": "wet-boundary surface advection with depth-dependent restoring",
         }
 
@@ -1809,14 +1838,37 @@ class Climate:
         eddies = self._eddy_activity(self._annual_mean_raw, STORM_TRACK_SMOOTHING_KM)
         return np.sqrt(SEA_GUST_MS ** 2 + (STORM_GUST_MS * eddies) ** 2)
 
-    def _sverdrup_stommel(self, forcing, beta, dx, width, bound):
+    def _overturning_stream(self, tau_e):
+        """The overturning cell's streamfunction by latitude, m2/s over the
+        gyre's depth, before the basin's shores shape it
+        (``OVERTURNING_SV``): positive circulates clockwise, as the northern
+        subtropical gyre does under westerlies, and it scales with the
+        westerlies' eastward stress over the sea at 40-60° (N/m2)."""
+        g = self.g
+        lat = np.asarray(g.lat2d_deg)
+        belt = self.ocean & (np.abs(lat) >= 40.0) & (np.abs(lat) <= 60.0)
+        stress = 0.0
+        if belt.any():
+            area = np.broadcast_to(g.cell_area_km2, belt.shape)[belt]
+            stress = float(np.average(tau_e[belt], weights=area))
+        self.overturning_sv = OVERTURNING_SV * stress / OVERTURNING_STRESS_N_M2
+        rows = np.abs(np.asarray(g.lat_deg, dtype=float))
+        shape = (smoothstep(0.0, OVERTURNING_RISE_DEG, rows)
+                 * smoothstep(*OVERTURNING_SINK_DEG, rows))
+        return (np.sign(np.asarray(g.lat_deg, dtype=float)) * shape
+                * self.overturning_sv * 1.0e6 / GYRE_DEPTH_M)[:, None]
+
+    def _sverdrup_stommel(self, forcing, beta, dx, width, bound, overturning=None):
         """Stommel's (1948) gyre on each row: the Sverdrup streamfunction
         integrated from the basin's downstream shore (east on a prograde
         world), ``psi = -integral(forcing / beta dx)``, closed by a western
         boundary layer of e-folding ``width`` (m) against the two-dimensional
         basin wall. The interior is smoothed over water before closing the
         layer, keeping land zeros out of the coastal jet. A row of unbroken
-        sea has no basin and no gyre."""
+        sea has no basin and no gyre. ``overturning`` (m2/s by row) adds the
+        overturning cell (``OVERTURNING_SV``) across each broad basin, closed
+        by the same western layer and by an eastern one
+        ``OVERTURNING_EASTERN_KM`` wide."""
         h, w = forcing.shape
         if self.spin <= 0:
             forcing, beta, dx, width, bound = (
@@ -1845,9 +1897,15 @@ class Climate:
         wet = basin.astype(float)
         weight = 0.5 * wet + 0.25 * (self.g.roll_y(wet, 1) + self.g.roll_y(wet, -1))
         passes = int(round(2.0 * (GYRE_SMOOTHING_KM / self.g.dlat_km) ** 2))
-        for _ in range(passes):
-            total = 0.5 * psi + 0.25 * (self.g.roll_y(psi, 1) + self.g.roll_y(psi, -1))
-            psi = np.where(basin, total / np.maximum(weight, 1e-12), 0.0)
+
+        def smoothed(field):
+            for _ in range(passes):
+                total = 0.5 * field + 0.25 * (self.g.roll_y(field, 1)
+                                              + self.g.roll_y(field, -1))
+                field = np.where(basin, total / np.maximum(weight, 1e-12), 0.0)
+            return field
+
+        psi = smoothed(psi)
         # A two-dimensional distance follows headlands and diagonal shores;
         # the former row-wise distance restarted the jet at every coast step.
         from .sphere import jump_flood_distance
@@ -1857,6 +1915,15 @@ class Climate:
         from_west = (np.arange(w)[None, :] - previous) * dx / 1000.0
         from_east = (following - np.arange(w)[None, :]) * dx / 1000.0
         offset = self._boundary_separation(psi, basin, from_west, from_east)
+        if overturning is not None:
+            # Mirrored, the cell's narrow boundary is the upstream shore, as
+            # the gyre's is. A narrow sea carries none. Softened north to
+            # south as the gyre's interior is, so a stepped eastern shore
+            # does not step the cell.
+            broad = smoothstep(*OVERTURNING_BASIN_KM, from_west + from_east)
+            eastern = 1.0 - np.exp(-np.maximum(from_east, 0.0) / OVERTURNING_EASTERN_KM)
+            cell = np.broadcast_to(overturning, psi.shape) * broad * eastern
+            psi = psi + smoothed(np.where(basin, cell, 0.0))
         psi *= 1.0 - np.exp(-np.maximum(distance_km - offset, 0.0)
                             * 1000.0 / np.maximum(width, 1.0))
         # Near a latitude that runs round the planet unbroken the water goes

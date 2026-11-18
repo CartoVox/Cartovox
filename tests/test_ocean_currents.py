@@ -104,12 +104,16 @@ def test_the_gyre_closes_against_both_shores_and_a_retrograde_world_mirrors_it()
     assert psi[rows & (abs(lon) < 60)].min() > 0.0
     assert not psi[c.land].any()
     # Turned against its orbit, beta changes sign and the boundary current
-    # runs on the eastern shore under the same winds.
+    # runs on the eastern shore under the same winds: the symmetric basin's
+    # circulation mirrored. The narrow boundary current is the fast one; the
+    # overturning's broad return runs on the other shore.
+    _, prograde_cv = c.ocean_currents(u, v)
     flipped = make_climate(rotation_direction="retrograde")
     _, cv = flipped.ocean_currents(u, v)
+    np.testing.assert_allclose(cv, -prograde_cv[:, ::-1], atol=1e-12)
     east = rows & (lon < 70) & (lon > 62)
     west = rows & (lon > -70) & (lon < -62)
-    assert abs(cv[east].mean()) > 5.0 * abs(cv[west].mean())
+    assert abs(cv[east]).max() > 5.0 * abs(cv[west]).max()
 
 
 @pytest.mark.parametrize("terrain", ["ocean", "channel"])
@@ -304,3 +308,61 @@ def test_the_return_current_leaves_the_coast_before_its_transport_zero():
 
     assert core_distance(25, 35) < 50
     assert core_distance(44, 48) > 50  # measured 95 km; unseparated: 0 km
+
+
+def test_the_overturning_carries_its_water_north_in_the_west_and_back_in_the_east(monkeypatch):
+    # The overturning cell (Schmitz & Richardson's 13 Sv in the Florida
+    # Current) rides on the gyre: poleward along the western shore, back
+    # towards the equator along the eastern one, so the western boundary
+    # current is warmer and the eastern shore colder than the gyre alone
+    # makes them.
+    import world.climate as climate_module
+    reference = wind_driven_basin(144, 72)
+    u, v = reference.fields["wind_u"], reference.fields["wind_v"]
+    sst = reference.fields["reference_sst"]
+    c = make_climate()
+    cu, cv = c.ocean_currents(u, v)
+    # The westerlies' stress sets its strength: 13 Sv under Earth's 0.1 N/m2.
+    assert 8.0 < c.overturning_sv < 16.0
+    assert c.current_solver["overturning_sv"] == c.overturning_sv
+    with_cell = c.current_sst_anomaly(cu, cv, sst)
+    monkeypatch.setattr(climate_module, "OVERTURNING_SV", 0.0)
+    gyre = make_climate()
+    gu, gv = gyre.ocean_currents(u, v)
+    gyre_only = gyre.current_sst_anomaly(gu, gv, sst)
+    lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
+    rows = (lat > 25) & (lat < 40)
+    # Across the interior the cell adds its whole transport, in Sv.
+    added = (c.stream_function - gyre.stream_function) * climate_module.GYRE_DEPTH_M / 1e6
+    interior = rows & (abs(lon) < 40)
+    assert abs(np.median(added[interior]) - c.overturning_sv) < 0.15 * c.overturning_sv
+    west = rows & (lon > -70) & (lon < -62)
+    east = rows & (lon > 62) & (lon < 70)
+    assert cv[east].mean() * c.current_reference_ms < -0.02
+    assert cv[east].mean() * c.current_reference_ms < 3.0 * gv[east].mean() * gyre.current_reference_ms
+    assert with_cell[west].mean() > gyre_only[west].mean() + 0.3
+    assert with_cell[east].mean() < gyre_only[east].mean() - 0.5
+
+
+def test_a_narrow_sea_and_a_calm_planet_carry_no_overturning(monkeypatch):
+    import world.climate as climate_module
+    grid = Grid(144, 72, CONFIG.radius_km)
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    # About 1,000 km across at 30°: too narrow for the cell.
+    land = ~((abs(lon) < 5) & (lat > 10) & (lat < 50))
+    reference = wind_driven_basin(144, 72)
+    u, v = reference.fields["wind_u"], reference.fields["wind_v"]
+
+    def solve():
+        c = Climate(grid, replace(CONFIG, width=144, height=72),
+                    np.where(land, 500., -3000.), land)
+        c.ocean_currents(u, v)
+        return c.stream_function
+
+    calm = make_climate()
+    zero = np.zeros(calm.land.shape)
+    calm.ocean_currents(zero, zero)
+    assert calm.overturning_sv == 0.0
+    narrow = solve()
+    monkeypatch.setattr(climate_module, "OVERTURNING_SV", 0.0)
+    np.testing.assert_array_equal(narrow, solve())
