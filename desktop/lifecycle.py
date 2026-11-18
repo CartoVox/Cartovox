@@ -506,7 +506,9 @@ class DesktopSession:
     @property
     def running(self) -> bool:
         if self.server_mode == "process":
-            return self._process is not None and self._process.poll() is None
+            # A worker spawned early (prestart) runs before it serves.
+            return (self._process is not None and self._process.poll() is None
+                    and self._port is not None)
         return self._server is not None and self._thread is not None
 
     @property
@@ -537,10 +539,9 @@ class DesktopSession:
     def owner_pid(self) -> Optional[int]:
         return self._lock.owner_pid()
 
-    def start(self) -> "DesktopSession":
-        if self.running:
-            return self
-
+    def _prepare(self) -> None:
+        """What a start does before the server: the lock, the run record,
+        the Matplotlib cache folder the worker inherits, the log."""
         self._lock.acquire()
         if not self._run_open:
             from desktop.version import APP_VERSION
@@ -555,6 +556,36 @@ class DesktopSession:
             matplotlib_cache.mkdir(parents=True, exist_ok=True)
             os.environ["MPLCONFIGDIR"] = str(matplotlib_cache)
         self.log_path = configure_logging(self.app_data_dir / "logs")
+
+    def prestart(self) -> bool:
+        """Spawn the server worker now, before the window exists.
+
+        The worker used to be spawned once the window's GUI loop ran, after
+        the window toolkit had been imported and the window made (0.1-0.2 s
+        on a Mac, more on a first start after installing); its own start
+        (an interpreter, the server's imports) then began. Spawned here, the
+        two overlap, and ``start`` only waits for the worker's port.
+        Whether a worker is starting; a failure here is left for ``start``
+        to meet again and report.
+        """
+        if self.server_mode != "process" or self._process is not None:
+            return self._process is not None
+        try:
+            self._prepare()
+            self.webview_storage_dir.mkdir(parents=True, exist_ok=True)
+            self._spawn_worker()
+            return True
+        except Exception:  # noqa: BLE001 - start() tries again and says why
+            logging.getLogger(LOGGER_NAME).exception(
+                "The server worker could not be started early")
+            self._process = None
+            return False
+
+    def start(self) -> "DesktopSession":
+        if self.running:
+            return self
+
+        self._prepare()
         logger = logging.getLogger(LOGGER_NAME)
         try:
             self.webview_storage_dir.mkdir(parents=True, exist_ok=True)
@@ -583,6 +614,12 @@ class DesktopSession:
         return self
 
     def _start_worker_process(self) -> None:
+        """The worker prestart spawned, or a new one, once it has said its port."""
+        if self._process is None or self._process.poll() is not None:
+            self._spawn_worker()
+        self._await_announcement()
+
+    def _spawn_worker(self) -> None:
         env = dict(os.environ)
         env[WORKER_ENV] = "1"
         env[WORKER_PORT_ENV] = str(DESKTOP_PORT)
@@ -607,6 +644,9 @@ class DesktopSession:
                 stderr=stderr_log, **popen_kwargs)
         finally:
             stderr_log.close()
+
+    def _await_announcement(self) -> None:
+        assert self._process is not None
         announced: dict = {}
         failure: list[BaseException] = []
 

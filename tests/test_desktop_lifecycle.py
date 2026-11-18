@@ -340,3 +340,83 @@ def test_map_stack_warmup_imports_what_maps_and_edits_need():
     thread.join(timeout=120)
     assert not thread.is_alive()
     assert {"world.map_catalog", "world.override", "world.render", "matplotlib"} <= set(sys.modules)
+
+
+def _announcing_worker(tmp_path, *, started_marker):
+    """A stand-in worker that notes when it started, then says its port."""
+    import sys
+
+    script = """
+import os, time
+open(%r, "w").write(repr(time.monotonic()))
+os.write(1, b'{"port": 43127, "pid": %%d}\\n' %% os.getpid())
+while os.read(0, 4096):
+    pass
+""" % str(started_marker)
+    return DesktopSession(
+        app_data_dir=tmp_path,
+        server_mode="process",
+        worker_command_override=[sys.executable, "-c", script],
+        readiness_probe=lambda url: True,
+        active_work_probe=lambda url: [],
+        startup_timeout=20,
+    )
+
+
+def test_prestart_spawns_the_worker_that_start_then_waits_for(tmp_path):
+    """The launcher spawns the worker before the window toolkit is even
+    imported (DesktopSession.prestart); start() takes that worker, it does
+    not spawn a second."""
+    import time
+
+    marker = tmp_path / "worker-started"
+    session = _announcing_worker(tmp_path, started_marker=marker)
+    try:
+        assert session.prestart() is True
+        spawned = session.worker_pid
+        assert spawned is not None
+        # Spawned but not yet serving: not running, and no address yet.
+        assert not session.running
+        with pytest.raises(RuntimeError):
+            session.url
+        deadline = time.monotonic() + 15
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert marker.exists(), "the worker did not start before start() was called"
+        session.start()
+        assert session.running
+        assert session.worker_pid == spawned
+        assert session.url == "http://127.0.0.1:43127"
+        # Asked again, nothing new is spawned.
+        assert session.prestart() is True
+        assert session.worker_pid == spawned
+    finally:
+        session.stop()
+    assert session.worker_pid is None
+    with SingleInstanceLock(tmp_path / "cartovox.lock"):
+        pass
+
+
+def test_start_replaces_a_prestarted_worker_that_died(tmp_path):
+    import sys
+
+    session = DesktopSession(
+        app_data_dir=tmp_path,
+        server_mode="process",
+        worker_command_override=[sys.executable, "-c", "raise SystemExit(3)"],
+        readiness_probe=lambda url: True,
+        startup_timeout=5,
+    )
+    assert session.prestart() is True
+    session._process.wait(timeout=10)
+    # A worker that exits is spawned again and its exit reported, as before.
+    with pytest.raises(RuntimeError, match="exited during startup"):
+        session.start()
+    assert session.worker_pid is None
+
+
+def test_prestart_is_only_for_the_worker_process():
+    session = DesktopSession(server_factory=lambda port, host: (FakeServer(), port))
+    assert session.server_mode == "thread"
+    assert session.prestart() is False
+    assert session.worker_pid is None

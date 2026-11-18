@@ -953,6 +953,12 @@ def main() -> int:
         log.exception("The usage report did not start")
     atexit.register(session.stop)
     atexit.register(report.stop)
+    # The server worker starts now, beside the window toolkit's import and
+    # the window, not after them (DesktopSession.prestart); the splash then
+    # waits only for what is left of its start. Not while the licence page
+    # is due: nothing is served until it has been accepted.
+    if not (licence_gate_required() and not licence_accepted(session.app_data_dir)):
+        session.prestart()
     try:
         try:
             import webview
