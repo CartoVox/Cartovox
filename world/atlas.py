@@ -1709,7 +1709,13 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # setting changed what was drawn instead of only how cleanly it was drawn.
     # The constant reproduces the long-standing look at the old factor of 2.
     sym = max(7.0, W / 82.5)
-    km_per_px = (2 * np.pi * grid.radius_km / grid.w) * ncol / W
+    # A flat world's sheet (world/planar_grid.py) has square cells of one
+    # size and no projection: a pixel is the same ground everywhere on it.
+    flat_sheet = getattr(grid, "plane", False)
+    if flat_sheet:
+        km_per_px = float(grid.cell_km) * ncol / W
+    else:
+        km_per_px = (2 * np.pi * grid.radius_km / grid.w) * ncol / W
     # The drawing language is chosen by scale here rather than further down,
     # because the coast, the rivers and the symbols all need to know it.
     if mode is None:
@@ -1827,11 +1833,13 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # the margin band: a whole-world silhouette with this sheet's frame on
     # it, so a reader always knows where the sheet lies.
     locator_w = int(W * 0.115) if (mode != "world" and cfg.atlas_margin) else 0
+    locator_h = (max(8, int(locator_w * grid.height_km / grid.width_km)) if flat_sheet
+                 else locator_w // 2)
     legend_rows = _legend_layout(
         all_legend_entries, W, _legend_font(W),
         reserve=(locator_w + int(W * 0.02)) if locator_w else 0)[1]
     band = max(38, int(W * 0.045), int(24 + legend_rows * W * 0.018),
-               int(locator_w * 0.65 + 12)) \
+               int((locator_h * 1.3 if flat_sheet else locator_w * 0.65) + 12)) \
         if cfg.atlas_margin else 0
     frame_pad = max(2, int(min(W, H + band) * 0.006))
     plate_projection = "equirectangular"
@@ -1840,7 +1848,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         plate_projection = "turned"
         label_xy, cell_lookup, label_ppc = turned.label_frame(
             turned.big_w / ncol, r0, r1, c0, c1, grid.w)
-    elif mode == "world":
+    elif mode == "world" and not flat_sheet:
+        # A flat world's sheet is drawn as it lies: no projection to choose.
         from .presentation import load_presentation, normalise_projection, project_band
         plate_projection = normalise_projection(projection or (
             load_presentation(cfg.out_dir)["projection"]
@@ -1871,7 +1880,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # Drawn under the names so type always wins, and on both lettering
         # variants: a coordinate net is geography, not a label.
         # Not on a curved sheet's closer look: its net is not straight.
-        if mode != "world" and warp is None and turned is None and look.shows("grid"):
+        if flat_sheet and warp is None and turned is None and look.shows("grid"):
+            # A flat world has no meridians: a grid of round km from the
+            # sheet's middle, on the world sheet too (it is not projected).
+            _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=frame_pad * 1.7)
+        elif mode != "world" and warp is None and turned is None and look.shows("grid"):
             _graticule(img, grid, W, H, r0, r1, c0, c1,
                        inset=frame_pad * 1.7)
 
@@ -1953,6 +1966,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
         if not furniture:
             return img
+        if flat_sheet:
+            # The scale holds everywhere on a flat sheet, and north is its top.
+            _sheet_scale(img, W, H, km_per_px, inset=frame_pad * 1.7)
 
         # ---- lay the plate onto a sheet with a margin ------------------
         sheet_height = H
@@ -2003,7 +2019,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                                   for row in all_legend_entries]
         if locator_w:
             _locator(img, land, grid, W, sheet_height, band, pad, locator_w,
-                     r0, r1, c0, c1)
+                     r0, r1, c0, c1, ih=locator_h)
 
         # ---- cartouche -------------------------------------------------
         world_name = (names or {}).get("world") if names else None
@@ -2024,7 +2040,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                    "region": "a region of " + str(world_name)}.get(mode, "")
             if head == world_name:
                 sub = "the known world" if mode == "world" else ""
-            if mode == "world":
+            if mode == "world" and flat_sheet:
+                sub = (f"the whole sheet, {grid.width_km:,.0f} \u00d7 {grid.height_km:,.0f} km, "
+                       "drawn flat")
+            elif mode == "world":
                 from .presentation import describe
                 sub = describe(plate_projection)["label"]
             if sub and subject is not None:
@@ -2124,9 +2143,83 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         lon += step
 
 
-def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1):
-    """A whole-world silhouette in the margin with this sheet's frame on it."""
-    ih = max(8, iw // 2)
+def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
+    """A flat world's coordinate net: faint lines at round km from the
+    sheet's middle, the middle's own a little darker, lettered in km east
+    or west and north or south of it along two edges (``_graticule`` on a
+    sheet, which has no latitude)."""
+    from .map_furniture import _nice
+    cell = float(grid.cell_km)
+    x_left = c0 * cell - grid.width_km / 2.0
+    x_right = c1 * cell - grid.width_km / 2.0
+    y_top = grid.height_km / 2.0 - r0 * cell
+    y_bottom = grid.height_km / 2.0 - r1 * cell
+    span_x, span_y = x_right - x_left, y_top - y_bottom
+    if span_x <= 0 or span_y <= 0:
+        return
+    step = _nice(min(span_x, span_y * 1.4) / 5.0)
+    d = ImageDraw.Draw(img, "RGBA")
+    width = max(1, int(round(W / 1900)))
+    font = _font(max(9, int(W * 0.0085)), "italic")
+    inset = int(max(4, W * 0.006) + inset)
+
+    def words(value, positive, negative):
+        if abs(value) < 1e-6:
+            return "0 km"
+        return f"{abs(value):,.0f} km " + (positive if value > 0 else negative)
+
+    y_km = np.ceil(y_bottom / step) * step
+    while y_km < y_top - 1e-9:
+        y = (y_top - y_km) / span_y * H
+        middle = abs(y_km) < 1e-6
+        d.line([(0, y), (W, y)], fill=(INK[0], INK[1], INK[2], 96 if middle else 54),
+               width=width * (2 if middle else 1))
+        if 0.04 * H < y < 0.96 * H:
+            d.text((inset, y), words(y_km, "N", "S"), font=font, fill=INK,
+                   anchor="lm", stroke_width=2, stroke_fill=PAPER)
+        y_km += step
+    x_km = np.ceil(x_left / step) * step
+    while x_km < x_right - 1e-9:
+        x = (x_km - x_left) / span_x * W
+        middle = abs(x_km) < 1e-6
+        d.line([(x, 0), (x, H)], fill=(INK[0], INK[1], INK[2], 96 if middle else 54),
+               width=width * (2 if middle else 1))
+        if 0.05 * W < x < 0.95 * W:
+            d.text((x, H - inset), words(x_km, "E", "W"), font=font, fill=INK,
+                   anchor="mb", stroke_width=2, stroke_fill=PAPER)
+        x_km += step
+
+
+def _sheet_scale(img, W, H, km_per_px, inset=0.0):
+    """A flat world's scale bar in km and its north, the sheet's top, on a
+    paper card in the map's top right corner. A sheet has no projection, so
+    one bar is true everywhere on it."""
+    d = ImageDraw.Draw(img, "RGBA")
+    font = _font(max(10, int(W * 0.0105)))
+    inset = int(max(4, W * 0.006) + inset)
+    bar_w = W * 0.18
+    pad = max(4, int(W * 0.008))
+    card_w = int(bar_w + W * 0.05 + pad * 3)
+    card_h = int(W * 0.05)
+    x1 = W - inset
+    x0 = x1 - card_w
+    y0 = inset
+    d.rectangle([x0, y0, x1, y0 + card_h], fill=(*PAPER, 226),
+                outline=_shade(INK, 1.4), width=max(1, int(W / 1500)))
+    _scalebar(d, x0 + pad * 2, y0 + card_h * 0.62, 1.0 / max(km_per_px, 1e-9), bar_w, font=font)
+    # North: an arrow to the sheet's top, lettered N.
+    cx = x1 - pad - W * 0.018
+    top, bottom = y0 + card_h * 0.36, y0 + card_h * 0.86
+    half = W * 0.008
+    d.polygon([(cx, top), (cx - half, bottom), (cx, bottom - (bottom - top) * 0.28),
+               (cx + half, bottom)], fill=_shade(INK, 1.1))
+    d.text((cx, top - 2), "N", font=font, fill=INK, anchor="mb")
+
+
+def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1, ih=None):
+    """A whole-world silhouette in the margin with this sheet's frame on it,
+    ``ih`` high (half its width, a globe's frame, when not given)."""
+    ih = max(8, iw // 2) if ih is None else max(8, int(ih))
     x1 = W - pad * 3
     x0 = x1 - iw
     y0 = sheet_height - band + max(0, (band - ih) // 2)
@@ -2172,12 +2265,20 @@ def _plate_frame(grid, W, H, sheet_height, projection, r0, r1, c0, c1):
     line), which is what turns a point on a plate-carree sheet into the
     latitude and longitude a moved name is kept at.
     """
-    return {"width": int(W), "height": int(H), "sheet_height": int(sheet_height),
-            "projection": str(projection),
-            "north": round(90.0 - r0 * 180.0 / grid.h, 5),
-            "south": round(90.0 - r1 * 180.0 / grid.h, 5),
-            "west": round(-180.0 + c0 * 360.0 / grid.w, 5),
-            "east": round(-180.0 + c1 * 360.0 / grid.w, 5)}
+    frame = {"width": int(W), "height": int(H), "sheet_height": int(sheet_height),
+             "projection": str(projection),
+             "north": round(90.0 - r0 * 180.0 / grid.h, 5),
+             "south": round(90.0 - r1 * 180.0 / grid.h, 5),
+             "west": round(-180.0 + c0 * 360.0 / grid.w, 5),
+             "east": round(-180.0 + c1 * 360.0 / grid.w, 5)}
+    if getattr(grid, "plane", False):
+        # A flat world's: the same edges in km from the sheet's middle, and
+        # the sheet, so the plate editor frames and reads it in km.
+        from .flat_atlas import frame_km
+        frame["km"] = frame_km(grid, (frame["south"], frame["north"], frame["west"],
+                                      frame["east"]))
+        frame["sheet_km"] = [round(float(grid.width_km), 1), round(float(grid.height_km), 1)]
+    return frame
 
 
 def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):

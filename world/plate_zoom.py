@@ -296,6 +296,11 @@ def _grid_shape(world_dir: str) -> Tuple[int, int]:
 
 def _projection(world_dir: str, record: Mapping[str, Any]) -> str:
     from .presentation import load_presentation, normalise_projection
+    from .grid_for import is_flat
+    if is_flat(world_dir):
+        # A flat world's sheet is drawn flat, its world sheet too
+        # (world/atlas.py ``render_atlas``): its closer looks are its cells.
+        return "equirectangular"
     return normalise_projection(record.get("projection")
                                 or load_presentation(world_dir)["projection"])
 

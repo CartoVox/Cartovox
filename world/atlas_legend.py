@@ -241,6 +241,11 @@ def _grid_shape(world_dir: str, inputs: Optional[Mapping[str, Any]]
         width, height = int(config["width"]), int(config["height"])
     except (KeyError, TypeError, ValueError):
         return None
+    if str(config.get("world_shape") or "globe") == "flat":
+        # A flat world's sheet has its own cells, not the config's globe grid.
+        from .planar_grid import saved_planar_grid
+        grid = saved_planar_grid(config)
+        return int(grid.w), int(grid.h), float(grid.radius_km)
     radius = (config.get("radius_km")
               or (summary.get("planet") or {}).get("radius_km") or 6371.0)
     return width, height, float(radius)
@@ -347,8 +352,15 @@ def measure(world_dir: str, plates: Sequence[Mapping[str, Any]],
                  plate, [{"type": "fill", "color": (238, 228, 202), "under": (120, 140, 110)}])
 
     result_rows = _finish_rows(rows, plates, ground_cells, land_total)
-    projections = _projection_rows(plates, windows, shape, projection)
-    scales = _scale_rows(plates, windows, shape, printed_width_in, projection)
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir)
+    if sheet is not None:
+        # A flat world's plates are cut from its sheet as it lies.
+        projections = _sheet_projection_rows(plates, windows, shape, sheet)
+        scales = _sheet_scale_rows(plates, windows, shape, printed_width_in, sheet)
+    else:
+        projections = _projection_rows(plates, windows, shape, projection)
+        scales = _scale_rows(plates, windows, shape, printed_width_in, projection)
     return {
         "source": "measured" if inputs is not None else "scales",
         "rows": result_rows + projections + scales,
@@ -634,6 +646,58 @@ def _projection_rows(plates, windows, shape, projection) -> List[Dict[str, Any]]
                                                  "name": "Plate carrée (equirectangular)",
                                                  "plates": numbers,
                                                  "graticule_deg": sorted(steps)}})
+    return rows
+
+
+def _sheet_projection_rows(plates, windows, shape, sheet) -> List[Dict[str, Any]]:
+    """A flat world's one projection row: its plates are its sheet's square
+    cells, north up, the same scale everywhere, lettered on a km grid."""
+    from .map_furniture import _nice
+    plates = [plate for plate in plates if plate["file"] in windows]
+    if not plates or shape is None:
+        return []
+    width, height, _radius = shape
+    steps = set()
+    for plate in plates:
+        r0, r1, c0, c1 = windows[plate["file"]]
+        span_x = (c1 - c0) * sheet.width_km / width
+        span_y = (r1 - r0) * sheet.height_km / height
+        steps.add(_nice(min(span_x, span_y * 1.4) / 5.0))
+    numbers = [p["number"] for p in plates]
+    grid_words = "; grid every " + ", ".join(f"{s:,.0f} km" for s in sorted(steps))
+    return [{"section": "projection", "id": "projection:flat-sheet",
+             "label": "Flat sheet (no projection)", "plates": numbers,
+             "note": (f"{'Plate' if len(numbers) == 1 else 'Plates'} "
+                      f"{numeral_list(numbers)}: cut from the flat world's own square cells, "
+                      f"north the top of the sheet; true to scale everywhere, "
+                      f"{sheet.width_km:,.0f} by {sheet.height_km:,.0f} km{grid_words}"),
+             "chips": [], "projection": {"id": "flat-sheet", "name": "Flat sheet (no projection)",
+                                         "plates": numbers, "grid_km": sorted(steps)}}]
+
+
+def _sheet_scale_rows(plates, windows, shape, printed_width_in, sheet) -> List[Dict[str, Any]]:
+    """Each plate's scale on a flat world: one figure, true everywhere."""
+    rows = []
+    if shape is None:
+        return rows
+    width = shape[0]
+    for plate in plates:
+        window = windows.get(plate["file"])
+        printed = printed_width_in.get(plate["file"])
+        if window is None or not printed:
+            continue
+        _r0, _r1, c0, c1 = window
+        ground_km = (c1 - c0) * sheet.width_km / width
+        km_per_cm = ground_km / (float(printed) * 2.54)
+        denominator = _round_scale(km_per_cm * 100_000)
+        numeral = roman(plate["number"])
+        rows.append({"section": "scale", "id": f"scale:{plate['file']}",
+                     "label": f"{numeral}  {plate['title']}", "plates": [plate["number"]],
+                     "note": f"1 : {denominator:,} · 1 cm to {km_per_cm:,.0f} km everywhere",
+                     "chips": [],
+                     "scale": {"plate": numeral, "file": plate["file"],
+                               "km_per_cm": round(km_per_cm, 2), "denominator": denominator,
+                               "basis": "everywhere"}})
     return rows
 
 
