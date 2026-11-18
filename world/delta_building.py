@@ -778,7 +778,7 @@ def _arm_count(cells: int) -> int:
 
 
 def plan_distributaries(grid: Any, elev: np.ndarray, land: np.ndarray,
-                        fans: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
+                        fans: Iterable[Mapping[str, Any]], *, sealed=None) -> Dict[str, Any]:
     """Split each built fan's river into a trunk and arms, with exact shares.
 
     Returns ``arms`` (one row per channel: the delta's index, the branch cell
@@ -796,11 +796,16 @@ def plan_distributaries(grid: Any, elev: np.ndarray, land: np.ndarray,
     land_flat = np.asarray(land, dtype=bool).reshape(-1)
     heads = np.where(land_flat, np.asarray(elev, dtype=float).reshape(-1), 0.0)
     sea = ~land_flat
+    paved = None if sealed is None else np.asarray(sealed, dtype=bool).ravel()
     arms: List[Dict[str, Any]] = []
     forced: Dict[int, tuple] = {}
     for index, fan in enumerate(fans):
         apex = int(fan["apex"])
         member = {int(c) for c in fan["cells"]}
+        if paved is not None:
+            if paved[apex]:
+                continue
+            member = {cell for cell in member if not paved[cell]}
         if not land_flat[apex] or not member or not all(land_flat[c] for c in member):
             continue
         form = fan.get("form", "river")
@@ -825,7 +830,8 @@ def plan_distributaries(grid: Any, elev: np.ndarray, land: np.ndarray,
         # beside its last cells must not turn it aside to another shore.
         following = apex
         for cell in reversed([int(c) for c in fan.get("approach") or []]):
-            if (not land_flat[cell] or heads[cell] <= heads[following]
+            if (not land_flat[cell] or (paved is not None and paved[cell])
+                    or heads[cell] <= heads[following]
                     or following not in set(int(n) for n in adjacent[:, cell])):
                 break
             forced[cell] = (following, 1.0, -1, 0.0)

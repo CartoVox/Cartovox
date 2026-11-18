@@ -31,7 +31,7 @@ BUDGET_NAMES = ('runoff_m3', 'direct_rain_m3', 'evaporation_m3', 'seepage_m3', '
 FORCING_NAMES = ('runoff_m3', 'rain_m', 'evaporation_m', 'seepage_m')
 SOURCE_MODULES = ('finite_water_state', 'finite_water_inputs', 'coupled_lake_storage', 'lake_channel_flow',
                   'reservoir_exchange', 'depression_storage', 'depression_paths',
-                  'depression_hierarchy', 'surface_flow', 'surface_topology',
+                  'depression_hierarchy', 'drain_outfalls', 'surface_flow', 'surface_topology',
                   'surface_water_boundary', 'sphere', 'lake_forcing')
 ARRAY_NAMES = ('depth_m', 'origin_depth_m', 'cycle_start_depth_m', 'totals_m3')
 SCOPE = ('Coupled liquid-only reference with prescribed seasonal forcing; not '
@@ -118,7 +118,8 @@ class FiniteWaterSession:
         """
         from .depression_storage import StorageGeometry
         from .lake_forcing import prepare_hydrology_storage_cycle
-        geometry = StorageGeometry(hydrology.g, hydrology.elev, hydrology.land, ocean_level_m=ocean_level_m)
+        geometry = StorageGeometry(hydrology.g, hydrology.elev, hydrology.land, ocean_level_m=ocean_level_m,
+                                   sealed=hydrology.sealed)
         cycle = prepare_hydrology_storage_cycle(geometry, hydrology, steps_per_season=steps_per_season)
         seconds = float(hydrology.cfg.year_length_days) * float(hydrology.cfg.day_length_hours) * 3600.
         return cls(geometry, cycle, year_seconds=seconds)
@@ -168,6 +169,9 @@ class FiniteWaterSession:
             _update_array(ground, name, array)
         ground.update(_json([[asdict(node) for node in g.hierarchy.nodes],
                              [asdict(junction) for junction in g.hierarchy.junctions]]).encode())
+        if g.sealed is not None:
+            _update_array(ground, 'sealed', g.sealed)
+            ground.update(_json(g.outfall_crests).encode())
         source = hashlib.sha256()
         for index, step in enumerate(cycle.steps):
             if set(step) != set(FORCING_NAMES):

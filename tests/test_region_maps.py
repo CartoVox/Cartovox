@@ -797,3 +797,28 @@ def test_the_routes_create_generate_refuse_and_delete_a_region(tmp_path, small_l
     assert get(f"/api/worlds/world_r1/region-maps/{rid}").status == 404
     assert get("/api/worlds/world_r1/region-maps").body["regions"] == []
     assert _hashes(world) == before
+
+
+def test_procedural_region_rebuild_removes_rivers_from_newly_sealed_ground(tmp_path, small_levels):
+    world = _world(tmp_path)
+    extent = {"kind": "centre", "lat": 3.75, "lon": -165., "width": 300, "height": 160}
+    rid = rm.create_region(str(world), extent, room=_room())["id"]
+    level = "high"
+    rg.generate(str(world), rid, level, workers=1, room=_room())
+    step = rm.plan_level(str(world), rm.read_spec(str(world), rid), level)["steps"][-1]
+    assert step.kind == "procedural"
+    names = ("land", "is_river", "lake")
+    before, known = _stored(world, rid, level, step, names)
+    assert (before["is_river"] & known).any()
+
+    # The world cells under this small map have all been paved. Open the
+    # regenerated procedural tiles and check both land and surface water.
+    path = world / "world_data.npz"
+    with np.load(path) as saved:
+        fields = dict(saved)
+    fields["sealed_runoff_mask"] = fields["land"].copy()
+    np.savez_compressed(path, **fields)
+    rg.generate(str(world), rid, level, workers=1, room=_room())
+    after, known = _stored(world, rid, level, step, names)
+    assert (after["land"] & known).any()
+    assert not ((after["is_river"] | after["lake"]) & known).any()

@@ -22,7 +22,7 @@ pieces the pipeline already has rather than to a pipeline of its own:
   full rebuild, a local one and the Sculptor's live engine alike.
 - **Built ground.** Its cells are sealed for the hydrology, as a described
   "manmade city" is (``world.built_ground``: no river rises, no lake fills,
-  a river reaching it runs on in culverts), its shore has no tidal flat, and
+  rivers take the natural ground around it), its shore has no tidal flat, and
   the biome classifier gives it its own class, ``built_ground``, with no
   canopy: no trees, no wetland, nothing grown from soil. It has no soil
   either (:func:`seal_soil`), so no farmland for a founding hearth.

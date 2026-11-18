@@ -152,7 +152,8 @@ from .ui_text import Text
 #: off-window ends; discharge shapes their incision between fixed junctions.
 #: region-tiles-35: bound native terrain reads at the edge of sub-cell regions.
 #: region-tiles-36: refresh saved water anchored to retired lake or basin IDs.
-TILE_ALGORITHM = "region-tiles-36"
+#: region-tiles-37: preserve the built-ground boundary on carried streams.
+TILE_ALGORITHM = "region-tiles-37"
 BUILD_NAME = "build.json"
 
 

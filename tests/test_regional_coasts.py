@@ -262,6 +262,7 @@ def test_the_sheet_draws_the_fjords_as_water(fjords):
 
 
 def test_the_algorithm_version_moved():
-    assert regional_refinement_settings.ALGORITHM == "cartovox-regional-refinement-v18"
+    assert regional_refinement_settings.ALGORITHM == "cartovox-regional-refinement-v19"
+    assert "sealed_runoff_mask" in regional_refinement_settings.PARENT_FIELDS
     for name in regional_coasts.COAST_FIELDS:
         assert name in regional_refinement_settings.PARENT_FIELDS

@@ -395,3 +395,26 @@ def test_writer_reserves_npy_headers_at_maximum_metadata_size(tmp_path):
     revision = big.save(path, state, max_bytes=budget)
     restored, loaded, token = FiniteWaterSession.restore(path, max_bytes=budget)
     exact(state, loaded); assert token == revision and restored.context_sha256 == big.context_sha256
+
+
+def test_paved_town_keeps_its_one_way_drains_after_standalone_restore(tmp_path):
+    from tests.test_built_ground_drains import town, valley
+    paved = town(((6, 8), (6, 9), (7, 8)))
+    session = FiniteWaterSession.from_hydrology(valley(paved))
+    start = session.start()
+    direct, _ = session.advance(start, steps=3)
+    path = tmp_path / 'town-water.npz'
+    first, _ = session.advance(start)
+    session.save(path, first)
+    with np.load(path) as archive:
+        np.testing.assert_array_equal(archive['input_sealed'], paved)
+    restored, state, _ = FiniteWaterSession.restore(path)
+    exact(first, state)
+    for geometry in (session.geometry, restored.geometry):
+        for receiver in (geometry.flow.receiver, geometry.split_flow.receiver_a,
+                         geometry.split_flow.receiver_b):
+            down = receiver.ravel()
+            sources = ~paved.ravel() & (down >= 0)
+            assert not paved.ravel()[down[sources]].any()
+    continued, _ = restored.advance(state, steps=2)
+    exact(continued, direct)

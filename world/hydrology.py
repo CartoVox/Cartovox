@@ -550,10 +550,9 @@ class Hydrology:
                  sealed=None):
         self.terrain_protection = terrain_protection
         # Built-over ground sends liquid into drains with no infiltration or
-        # vegetation losses, less a fixed urban loss. Drains use the existing
-        # routing graph; incoming rivers pass in culverts, linked across the
-        # streets on the reach graph but not drawn there. Drain capacity and
-        # overflow are reported, not routed (world/built_ground.py).
+        # vegetation losses, less a fixed urban loss. External rivers follow
+        # the natural banks. Storm drains carry only local liquid to their
+        # outlets (world/drain_outfalls.py).
         self.sealed = (None if sealed is None
                        else np.asarray(sealed, dtype=bool) & np.asarray(land, dtype=bool))
         if self.sealed is not None and self.sealed.any():
@@ -830,7 +829,8 @@ class Hydrology:
             # The distributaries of every fan the build made, split before
             # the water is routed so lakes, discharge and channels agree.
             from .delta_building import plan_distributaries
-            self.delta_routing = plan_distributaries(self.g, self.elev, self.land, built)
+            self.delta_routing = plan_distributaries(self.g, self.elev, self.land, built,
+                                                    sealed=self.sealed)
         from .settled_water import settle
         return settle(self)
 
@@ -1419,8 +1419,7 @@ class Hydrology:
         g = self.g
         water = np.asarray(
             getattr(self, "water", np.zeros((g.h, g.w))), dtype=bool).reshape(-1)
-        # A channel stops at the edge of ground it may not cross (built
-        # ground, where a river runs on in culverts), as it stops at a shore.
+        # A reach ends where the channel meets excluded ground or a shore.
         excluded = np.asarray(getattr(
             self, "channel_exclusion_mask", np.zeros((g.h, g.w))), dtype=bool).reshape(-1)
         nodes = np.flatnonzero(river & junction)

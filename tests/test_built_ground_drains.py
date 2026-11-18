@@ -1,6 +1,4 @@
-"""Built ground's drains: a river keeps its course under a town in culverts,
-the town's drains are sized for a design storm and their overflow recorded,
-and a fixed urban loss leaves the water budget (world/built_ground.py)."""
+"""Built ground diverts rivers and drains its own rainfall and melt."""
 from dataclasses import replace
 
 import numpy as np
@@ -11,7 +9,7 @@ from world.built_ground import URBAN_LOSS_FRACTION, drain_capacity_m3s
 from world.config import CONFIG
 from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph
-from world.hydrology_metrics import network_downstream
+from tests.test_sealed_runoff import audit
 from world.sphere import Grid
 
 H, W = 13, 24
@@ -43,99 +41,46 @@ def town(cells=((6, 8),)):
     return mask
 
 
-def test_a_river_under_a_town_is_one_channel_through_a_culvert():
-    plain, built = valley(), valley(town())
-    mask = town().reshape(-1)
-    # Not drawn on the streets, and drawn either side as before.
-    assert np.array_equal(built.is_river, plain.is_river & ~town())
-    (culvert,) = built.built_ground_drains["culverts"]
-    assert culvert["cells"] == [6 * W + 8] and culvert["outlet_kind"] == "reach"
-    reaches = built.river_reaches
-    above, below = reaches[culvert["inlet_reach"]], reaches[culvert["outlet_reach"]]
-    assert int(built.channel_downstream.reshape(-1)[above["end"]]) == culvert["cells"][0]
-    assert int(built.channel_downstream.reshape(-1)[culvert["cells"][-1]]) == below["start"]
-    assert above["culvert_outlet_reach"] == below["id"] and below["culvert_inflow_reaches"] == [above["id"]]
-    assert not any(mask[int(cell)] for reach in reaches for cell in reach["path"])
-    # The whole river passes, with the town's own drain water added.
-    assert culvert["outflow_m3s"] >= culvert["inflow_m3s"] > 0.
-    q = built.discharge_mean_m3s.reshape(-1)
-    assert q[below["start"]] >= culvert["outflow_m3s"] * 0.999
-    # The saved graph carries the link, and the network runs on through it.
-    graph = build_hydrology_graph(built)
-    saved = {row["id"]: row for row in graph["river_reaches"]}
-    assert network_downstream(saved[above["id"]]) == below["id"]
-    assert saved[below["id"]]["culvert_inflow_reaches"] == [above["id"]]
-    assert graph["built_ground"]["culverts"][0]["outlet_reach"] == below["id"]
-    assert below["stream_order"] >= above["stream_order"]
+def channel_from(hydrology, cell):
+    down = hydrology.channel_downstream.ravel()
+    path = []
+    while cell >= 0:
+        assert cell not in path
+        path.append(cell)
+        cell = int(down[cell])
+    return np.asarray(path)
 
 
-def test_a_river_drawn_one_cell_above_a_town_is_named_by_its_drains():
-    # The river begins one cell above the town: a one-cell stretch forms no
-    # reach, so no culvert was linked and the town named no river although
-    # the whole river ran under it.
-    source = int(np.flatnonzero(valley().is_river[6]).max())
-    built = valley(town(((6, source - 1),)))
-    reaches = built.river_reaches
-    assert not any(6 * W + source in set(int(c) for c in reach["path"]) for reach in reaches)
-    (culvert,) = built.built_ground_drains["culverts"]
-    assert culvert["inlet_reach"] == -1 and culvert["inlet_cell"] == 6 * W + source
-    assert culvert["cells"] == [6 * W + source - 1] and culvert["outlet_kind"] == "reach"
-    below = reaches[culvert["outlet_reach"]]
-    assert int(built.channel_downstream.reshape(-1)[culvert["cells"][-1]]) == below["start"]
-    assert "culvert_inflow_reaches" not in below and culvert["outflow_m3s"] > 0.
-    numbers = {int(below["course"]): 4}
-    (record,) = built_ground.summary_records(built, numbers)
-    assert record["rivers"] == ["R4"] and record["culverts"] == 1
+def test_the_upstream_river_reaches_the_sea_around_the_town():
+    paved = town()
+    source = 6 * W + 15
+    old_path = channel_from(valley(), source)
+    assert paved.ravel()[old_path].any()
+    built = valley(paved)
+    path = channel_from(built, source)
+    assert not paved.ravel()[path].any()
+    assert not built.land.ravel()[path[-1]]
+    beside = path[(path % W) == 8]
+    assert beside.size and built.is_river.ravel()[beside].any()
+    (record,) = built_ground.summary_records(built, {})
+    assert record["culverts"] == 0 and not record["rivers"]
+    assert audit(built).status == "pass"
 
 
-@pytest.mark.parametrize("column", [8, 9])
-def test_tributaries_meeting_above_a_town_share_one_culvert(column):
-    # The side valley joins the trunk at (6, 9): a town there takes both
-    # rivers in by its first cell, a town just below takes the junction's.
-    # Either way one culvert, not one per tributary.
-    built = valley(town(((6, column),)), tributary=10)
-    (culvert,) = built.built_ground_drains["culverts"]
-    reaches = built.river_reaches
-    assert len(culvert["inlet_reaches"]) == 2 and culvert["inlet_reach"] in culvert["inlet_reaches"]
-    q = built.discharge_mean_m3s.reshape(-1)
-    feeding = [reaches[value] for value in culvert["inlet_reaches"]]
-    assert all(reach["culvert"] == culvert["id"] for reach in feeding)
-    # Named for the tributary bringing the most water, carrying all of it.
-    assert culvert["inlet_reach"] == max(
-        culvert["inlet_reaches"], key=lambda value: q[int(reaches[value]["path"][-2])])
-    assert culvert["inflow_m3s"] == pytest.approx(
-        sum(q[end] for end in {int(reach["end"]) for reach in feeding}))
-    assert culvert["outflow_m3s"] >= culvert["inflow_m3s"]
-    below = reaches[culvert["outlet_reach"]]
-    assert sorted(below["culvert_inflow_reaches"]) == culvert["inlet_reaches"]
-    (area,) = built.built_ground_drains["areas"]
-    assert area["culverts"] == [culvert["id"]]
-    numbers = {int(reaches[value]["course"]): 10 + value for value in culvert["inlet_reaches"]}
-    (record,) = built_ground.summary_records(built, numbers)
-    main = numbers[int(reaches[culvert["inlet_reach"]]["course"])]
-    assert record["culverts"] == 1 and record["rivers"][0] == "R%d" % main
-    assert set(record["rivers"]) == {"R%d" % value for value in numbers.values()}
-
-
-def test_drains_overflow_when_the_river_outgrows_them_and_the_water_stays_in_the_channel(monkeypatch):
+def test_local_stormwater_overflow_is_measured_without_changing_the_river(monkeypatch):
     built = valley(town())
     (area,) = built.built_ground_drains["areas"]
     assert area["capacity_m3s"] == pytest.approx(drain_capacity_m3s(area["area_km2"]))
-    # Q = C i A: 25 mm/h over the town, less the urban loss.
-    assert area["capacity_m3s"] == pytest.approx(
-        0.9 * 25e-3 / 3600. * area["area_km2"] * 1e6)
-    assert area["wettest_load_m3s"] > area["capacity_m3s"]
-    assert area["overflow_m3s"] == pytest.approx(area["wettest_load_m3s"] - area["capacity_m3s"])
-    assert area["overflow_seasons"] == ["annual"] and area["culverts"] == [0]
-    above = built.river_reaches[built.built_ground_drains["culverts"][0]["inlet_reach"]]
-    assert above["id"] in area["inflow_reaches"] and area["mean_load_m3s"] > 0.
-    # Bigger drains: no overflow, and not one drop of water moved either way.
-    monkeypatch.setattr(built_ground, "DESIGN_STORM_MM_H", 1.0e6)
-    roomy = valley(town())
-    assert roomy.built_ground_drains["areas"][0]["overflow_m3s"] == 0.
-    assert roomy.built_ground_drains["areas"][0]["overflow_seasons"] == []
+    assert area["capacity_m3s"] == pytest.approx(0.9 * 25e-3 / 3600. * area["area_km2"] * 1e6)
+    assert 0 < area["wettest_load_m3s"] < area["capacity_m3s"]
+    assert area["inflow_reaches"] == [] and area["culverts"] == []
+    monkeypatch.setattr(built_ground, "DESIGN_STORM_MM_H", 0.1)
+    narrow = valley(town())
+    (drain,) = narrow.built_ground_drains["areas"]
+    assert drain["overflow_seasons"] == ["annual"]
+    assert drain["overflow_m3s"] == pytest.approx(drain["wettest_load_m3s"] - drain["capacity_m3s"])
     for key in ("discharge_seasonal_m3yr", "is_river", "water", "runoff_annual_mm"):
-        np.testing.assert_array_equal(getattr(roomy, key), getattr(built, key), err_msg=key)
+        np.testing.assert_array_equal(getattr(narrow, key), getattr(built, key), err_msg=key)
 
 
 def test_a_light_rain_town_keeps_up():
@@ -179,36 +124,40 @@ def test_without_built_ground_the_graph_has_no_drains_or_culverts():
 
 
 @pytest.mark.parametrize("coast", [0, 9])
-def test_a_town_at_a_lakes_outlet_carries_the_lakes_river_in_a_culvert(coast):
-    # Arniceleb stood at a lake's outlet on the coast: the lake's outflow ran
-    # straight into the town, no reach lay between them, so no culvert was
-    # linked and the town named no river although the lake's whole outflow
-    # passed through its drains.
-    (node,) = valley(lake=True, coast=coast).lake_nodes
-    assert node.outlet_cell == 6 * W + 9 and node.spill_cell == 5 * W + 10
-    built = valley(town(((6, 9),)), lake=True, coast=coast)
-    (culvert,) = built.built_ground_drains["culverts"]
-    assert culvert["inlet_reach"] == -1 and culvert["inlet_lake"] == node.id
-    assert culvert["inlet_cell"] == node.spill_cell and culvert["cells"] == [6 * W + 9]
-    assert culvert["outlet_kind"] == ("sea" if coast else "reach")
-    q = built.discharge_mean_m3s.reshape(-1)
-    assert culvert["inflow_m3s"] == pytest.approx(q[node.spill_cell]) and culvert["inflow_m3s"] > 0.
-    (area,) = built.built_ground_drains["areas"]
-    assert area["culverts"] == [culvert["id"]]
-    # The town names the river that runs through the lake.
-    from world.river_courses import river_courses
-    (place,) = [index for index, course in enumerate(river_courses(built))
-                if node.id in (course.get("through_lakes") or ())]
-    (record,) = built_ground.summary_records(built, {place: 3})
-    assert record["rivers"] == ["R3"] and record["culverts"] == 1
+def test_a_spilling_lake_keeps_its_identity_and_moves_its_outlet_off_the_streets(coast):
+    (original,) = valley(lake=True, coast=coast).lake_nodes
+    mask = town([divmod(original.outlet_cell, W)])
+    built = valley(mask, lake=True, coast=coast)
+    (lake,) = [node for node in built.lake_nodes if node.id == original.id]
+    assert lake.hydrologically_open and lake.outflow_m3yr > 0
+    assert lake.outlet_cell != original.outlet_cell
+    path = channel_from(built, lake.spill_cell)
+    assert not mask.ravel()[path].any() and not built.land.ravel()[path[-1]]
+    assert audit(built).status == "pass"
+
+
+@pytest.mark.parametrize(("cells", "options"), [
+    ([(6, 8)], {}),
+    ([(row, col) for row in (5, 6, 7) for col in (8, 9)], {}),
+    ([(6, 8)], {"coast": 8}),
+    ([(6, 9)], {"lake": True}),
+    ([(6, 8)], {"tributary": 10}),
+])
+def test_external_water_goes_around_the_town_and_its_rain_still_drains(cells, options):
+    built = valley(town(cells), **options)
+    paved = built.sealed.ravel()
+    for receiver in (built.channel_downstream, built.flow_receiver_a, built.flow_receiver_b):
+        down = receiver.ravel()
+        incoming = np.flatnonzero(~paved & (down >= 0))
+        assert not paved[down[incoming]].any()
+    assert not (built.is_river.ravel() & paved).any()
     graph = build_hydrology_graph(built)
-    assert graph["built_ground"]["culverts"][0]["inlet_lake"] == node.id
-
-
-def test_a_lake_whose_river_reaches_the_town_links_by_its_reach_alone():
-    # Below the outlet the lake's river is drawn first and its own reach
-    # carries the culvert; the lake adds no second one.
-    built = valley(town(((6, 4),)), lake=True)
-    culverts = built.built_ground_drains["culverts"]
-    assert [c.get("inlet_lake") for c in culverts] == [None]
-    assert culverts[0]["inlet_reach"] >= 0
+    assert not graph["built_ground"]["culverts"]
+    for reach in built.river_reaches:
+        assert not paved[reach["path"]].any()
+    budget = built.lake_routing["budget_m3yr"]
+    assert budget["unresolved"] == 0.
+    assert budget["ocean_runoff"] + budget["ocean_spill"] + budget["consumed"] == pytest.approx(
+        budget["runoff"], rel=1e-10)
+    (area,) = built.built_ground_drains["areas"]
+    assert area["runoff_m3yr"] > 0. and area["mean_load_m3s"] > 0.

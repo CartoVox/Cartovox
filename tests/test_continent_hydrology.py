@@ -529,3 +529,30 @@ def test_a_finer_region_step_holds_the_step_above_s_rivers_along_bends():
     assert off.max() <= LINK_BEND_CELLS + 0.5 * np.sqrt(2.0) / f + 1e-9
     assert off.max() >= 0.3 * LINK_BEND_CELLS
     assert bent_links(window, crop, 11) == links
+
+
+def test_paving_an_existing_course_changes_saved_tile_receivers(tmp_path, small_tiles):
+    world, grid, saved = _saved_world(tmp_path)
+    gen.generate(str(world), 1, workers=1)
+    cf = cn.frame_continent(str(world), 1)
+    frame = cf.frame
+    rows, cols = np.indices(frame.shape)
+    lat, lon = frame.inverse_km(frame.x_min_km + (cols + .5) * frame.cell_km,
+                                frame.y_max_km - (rows + .5) * frame.cell_km)
+    row = np.clip(((90. - lat) * grid.h / 180.).astype(int), 0, grid.h - 1)
+    col = ((lon + 180.) * grid.w / 360.).astype(int) % grid.w
+    mask = np.zeros_like(saved["land"])
+    mask[33:36, 9:11] = True
+    paved = mask[row, col]
+    names = ["land", "lake", "is_river", "flow_direction", "discharge_mean_m3s"]
+    before = gen.generated_fields(str(world), 1, names)
+    assert np.any(before["is_river"] & paved)
+    np.savez_compressed(world / "world_data.npz", **saved, sealed_runoff_mask=mask)
+    result = gen.generate(str(world), 1, workers=1)
+    assert result["status"] == "generated"
+    after = gen.generated_fields(str(world), 1, names)
+    assert not np.any((after["is_river"] | after["lake"]) & paved)
+    down = _receivers(after, frame.shape).ravel()
+    sources = np.flatnonzero(after["land"].ravel() & ~paved.ravel() & (down >= 0))
+    assert not paved.ravel()[down[sources]].any()
+    assert after["is_river"].any() and after["discharge_mean_m3s"].max() > 0.

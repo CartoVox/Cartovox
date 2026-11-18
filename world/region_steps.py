@@ -52,7 +52,7 @@ import numpy as np
 from .continent_tiles import TileWindow, WorldCrop
 
 #: The world's fields a finer step reads at each parent cell.
-WORLD_NEAREST = ("biome_id", "lake", "salt_pan", "substrate_permeability")
+WORLD_NEAREST = ("biome_id", "sealed_runoff_mask", "lake", "salt_pan", "substrate_permeability")
 #: Read between the world's cells: the winds, and the deepest the sea
 #: floor may go (``continent_terrain.SEA_FLOOR_BOUND_FIELD``), so every
 #: step keeps the world's bound, not the step above's.
@@ -934,8 +934,12 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     fields = crop.fields
     z = np.asarray(ground["elevation"], dtype=float)
     land = np.asarray(ground["land"], dtype=bool) & window.reached
-    lake, level, lake_id = world_lakes(window, crop, z, land)
-    flowing = land & ~lake
+    row, col = crop.cell_of(window.lat, window.lon)
+    footprint = fields.get("sealed_runoff_mask")
+    paved = (np.zeros_like(land) if footprint is None else
+             np.asarray(footprint, dtype=bool)[row, col] & land)
+    lake, level, lake_id = world_lakes(window, crop, z, land & ~paved)
+    flowing = land & ~lake & ~paved
     # The step above's rivers, cell by cell (its own grid, with the ring).
     above_land = np.asarray(fields["land"], dtype=bool)
     rivers_above = np.asarray(fields["is_river"], dtype=bool) & above_land
@@ -960,7 +964,6 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     hold = np.where(hold > 0.0, np.maximum(hold, floor_hold.astype(float)), 0.0)
     routing_z = np.where(corridor, z - hold, z)
     steps = [np.full(shape, math.hypot(dy * cell_km, dx * cell_km)) for dy, dx in OFFSETS]
-    row, col = crop.cell_of(window.lat, window.lon)
     block = (row * crop.width + col).ravel()
     above_river = rivers_above.ravel()[block].reshape(shape)
     # Each river cell above adds its gain over its corridor cells.
@@ -1053,7 +1056,7 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     depth = np.where(rivers, np.clip(0.42 * np.maximum(discharge, 0.01) ** 0.30, 0.18, 45.0), 0.0)
     carved = carve_channels(z, rivers, receiver, depth, water_level, window, crop, land & ~lake,
                             sill=sill)
-    return {"elevation": carved,
+    return {"elevation": carved, "sealed_runoff_mask": paved,
             "is_river": rivers, "lake": lake, "lake_id": np.where(lake, lake_id, -1),
             "lake_depth_m": np.where(lake, level - z, 0.0),
             "flow_direction": np.where(rivers, _direction_codes(receiver, shape), -1),
@@ -1238,7 +1241,8 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             drawn = tile_rivers(task["drawing"], window)
             if drawn is not None:
                 carried["is_river"] = np.asarray(carried["is_river"], dtype=bool) | (
-                    drawn & np.asarray(ground["land"], dtype=bool))
+                    drawn & np.asarray(ground["land"], dtype=bool)
+                    & ~np.asarray(carried["sealed_runoff_mask"], dtype=bool))
         timings["water"] = round(time.perf_counter() - clock, 4)
         # The heights with the carried rivers' channels cut in.
         arrays.update(pack_heights(carried["elevation"], owned))

@@ -130,3 +130,60 @@ def test_a_child_map_refines_a_built_island_as_the_world_has_it():
     coarse = _take(fields, "elevation", window)
     means = ds._block_mean(result["elevation"], result["factor"])
     assert np.max(np.abs(means - coarse)) < 1e-3
+
+
+def test_a_bounded_valley_routes_the_river_around_an_inland_town():
+    from world.regional_refinement_hydrology import _route, _steps_km
+
+    rows, cols = np.indices((13, 24))
+    z = cols * 20. + np.abs(rows - 6) * 30. + 5.
+    z[:, 0] = -10.
+    land = z > 0.
+    paved = np.zeros_like(land)
+    paved[5:8, 8:10] = True
+    area = np.ones_like(z)
+    inlet = np.zeros_like(z)
+    inlet[6, 15] = 10000.
+    args = z, land, np.zeros_like(land), _steps_km(z.shape, 1., np.ones(13)), 0., area, inlet
+    _, old, _, _ = _route(*args)
+    _, down, _, total = _route(*args, paved=paved)
+    track = 6 * z.shape[1] + 15
+    old_path = []
+    while track >= 0:
+        old_path.append(track)
+        track = int(old.flat[track])
+    assert paved.ravel()[old_path].any()
+    track = old_path[0]
+    visited = set()
+    while down.flat[track] >= 0:
+        assert track not in visited and not paved.flat[track]
+        assert total.flat[track] >= 10000.
+        visited.add(track)
+        track = int(down.flat[track])
+    assert not land.flat[track]
+
+
+def test_sharpen_diverts_an_existing_inland_river_around_saved_paving():
+    fields = _parent_fields()
+    bounds = (6., -6., -20., 0.)
+    factor = 4
+    options = dict(bounds=bounds, scale=factor, seed=5, cfg=SimpleNamespace())
+    before = ds.downscale_window(fields, **options)
+    # Find the largest river away from the border. Pave its parent cell.
+    inside = before["is_river"].copy()
+    inside[:factor] = inside[-factor:] = False
+    inside[:, :factor] = inside[:, -factor:] = False
+    assert inside.any()
+    flow = np.where(inside, before["flow_accumulation_km2"], -1.)
+    r, c = np.unravel_index(flow.argmax(), flow.shape)
+    north, _, west, _ = before["bounds"]
+    mask = np.zeros_like(fields["land"])
+    mask[int(90 - north) + r // factor, int(180 + west) + c // factor] = True
+    after = ds.downscale_window({**fields, "sealed_runoff_mask": mask}, **options)
+    paved = after["built"].ravel()
+    assert paved[r * flow.shape[1] + c]
+    assert not np.any(paved & (after["is_river"] | after["lake"]).ravel())
+    down = after["receiver"].ravel()
+    sources = ~paved & after["land"].ravel() & (down >= 0)
+    assert not paved[down[sources]].any()
+    assert after["is_river"].any()

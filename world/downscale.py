@@ -132,7 +132,8 @@ import numpy as np
 #: 30: a tributary beside a larger river joins it there, and no more than
 #: two channels end in one cell (``joined_channels``).
 #: 31: carried tributaries meet the trunk at a finite angle (river geometry 10).
-SCHEMA_VERSION = 31
+#: 32: natural catchments route around paved ground in a sharpened window.
+SCHEMA_VERSION = 32
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -1845,6 +1846,9 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     if crisp is not None and shaped is not None:
         shaped.kind = np.where(crisp["use"], 0, shaped.kind).astype(np.int8)
     fine_land = (fine_elevation > sea) | held
+    paved = take("sealed_runoff_mask")
+    if paved is not None:
+        fine_built |= _expand(paved, scale).astype(bool) & fine_land
     coasts.settle_seabed(shaped, fine_land)
     drains = (~fine_land) | rim
 
@@ -1864,6 +1868,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     filled = fill_depressions(pooled, drains, epsilon=flat_rise, settled=True)
     fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale,
                                surface=take("hydrology_filled_elevation_m"))
+    fine_lake &= ~fine_built
     coarse_biome = take("biome_id") if biomes else None
     fine_biome = None
     if coarse_biome is not None:
@@ -1891,12 +1896,18 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         if floor is not None:
             routed = np.maximum(held_ground, floor(held_ground))
         routing = fill_depressions(routed, drains, epsilon=flat_rise, settled=True)
-    # Paving is sealed: no river rises on it, and one reaching it runs on in
-    # culverts, unseen.
-    runoff_weight = (np.where(fine_land & ~fine_built, cell_area * runoff, 0.0)
-                     + np.where(fine_land, inflow, 0.0))
+    runoff_weight = np.where(fine_land, cell_area * runoff + inflow, 0.0)
     flow = accumulate_flow(routing, fine_land, runoff_weight,
                            turn=_wandering(window_grid, fine_land, seed), ground=held_ground)
+    if fine_built.any():
+        from .regional_refinement_hydrology import _steps_km, divert_built_catchments
+        steps = _steps_km(fine_land.shape, window_grid.dlat_km, window_grid.dlon_km[:, 0])
+        terrain = held_ground if floor is None else np.maximum(held_ground, floor(held_ground))
+        diverted = divert_built_catchments(terrain, fine_land, rim, steps, sea,
+                                           flow["receiver"], fine_built)
+        if diverted is not None:
+            flow["receiver"], affected, natural_fill = diverted
+            routing = np.where(affected, natural_fill, routing)
     # A channel drains RIVER_MIN_CATCHMENT_CELLS of its own row's cells: the
     # window's median cell set it before, and a tile north of another
     # asked a fifth more of its rivers at 56 degrees.
@@ -2023,7 +2034,7 @@ MIN_SPAN_DEG = 2.0
 #: (world/built_islands.py saved_platform) and, with the warmest and coldest
 #: months, for the window's own biomes (_window_biomes).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
-                 "wind_u", "wind_v", "biome_id", "lake", "temp_warmest", "temp_coldest",
+                 "wind_u", "wind_v", "biome_id", "sealed_runoff_mask", "lake", "temp_warmest", "temp_coldest",
                  "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id", "is_river",
                  "hydrology_filled_elevation_m")
 

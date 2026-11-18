@@ -879,6 +879,42 @@ def settle(hydrology):
     ground slopes. Writes lakes, lake nodes, discharge, drainage and the
     channel forest consumed by ``Hydrology.trace_rivers``.
     """
+    from copy import copy
+    from .depression_hierarchy import build_hierarchy
+
+    footprint = getattr(hydrology, "sealed", None)
+    paved = footprint
+    if paved is None or not np.any(paved) or not np.any(hydrology.land & ~paved):
+        return _settle(hydrology, None)[0]
+
+    # A footprint reaching into a natural lake only seals its dry shore.
+    # Consult the unconstrained routing when the footprint touches a bowl.
+    # On ordinary slopes the terrain alone rules out existing standing water.
+    land, ground, _, _ = _sea_boundary(hydrology.g, hydrology.elev, hydrology.land)
+    if np.any(build_hierarchy(hydrology.g, ground, land).owner[paved]):
+        shoreline = copy(hydrology)
+        _settle(shoreline, None)
+        paved = paved & ~shoreline.water
+        del shoreline
+    counts = dict(getattr(hydrology, "lake_exclusion_counts", {}) or {})
+    while True:
+        if not np.array_equal(hydrology.sealed, paved):
+            # A lakeshore cell given to standing water no longer loses a
+            # tenth of its rain in a street drain. Recompute the actual
+            # source and soil ledgers before settling the final lake.
+            hydrology.sealed = paved
+            hydrology.sealed_runoff_schema = 1 if paved.any() else None
+            hydrology._prepare_sources()
+        result, exposed = _settle(hydrology, paved, footprint=footprint)
+        if exposed is None:
+            return result
+        # A diverted catchment can lower a lake. Restore its newly exposed
+        # streets to the drainage boundary before publishing the receivers.
+        paved = paved | exposed
+        hydrology.lake_exclusion_counts = counts.copy()
+
+
+def _settle(hydrology, paved, *, footprint=None):
     from .depression_storage import StorageGeometry
     from .lake_equilibrium import annual_forcing, seasonal_forcing
     from .lake_forcing import prepare_hydrology_storage_cycle
@@ -895,7 +931,7 @@ def settle(hydrology):
 
     inclusion = getattr(hydrology, "channel_inclusion_mask", None)
     geometry = StorageGeometry(
-        g, ground, water_land,
+        g, ground, water_land, sealed=paved,
         channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land,
         distributaries=getattr(hydrology, "delta_routing", None),
         swing_seed=int(getattr(cfg, "seed", 0)))
@@ -1333,6 +1369,10 @@ def settle(hydrology):
         "crest_end": int(transfer.crest_end),
         "cells": [int(cell) for cell in transfer.cells],
     } for transfer, amount in transfer_seasonal]
+    if paved is not None:
+        exposed = footprint & ~paved & ~(lake | pan).reshape(shape)
+        if exposed.any():
+            return None, exposed
     hydrology.lake = lake.reshape(shape)
     hydrology.salt_pan = pan.reshape(shape)
     hydrology.water = hydrology.lake | hydrology.salt_pan
@@ -1463,9 +1503,9 @@ def settle(hydrology):
                       'less the urban loss fraction (surface wetting evaporated and pipe leakage), which leaves the budget. '
                       'Drains follow existing actual-ground split routing; hollows mostly under built ground pass their water '
                       'over native spill paths without standing water; built cells under any other lake are lake and leave this ledger. '
-                      'Rivers pass in culverts: linked across built ground on the reach graph, not drawn there. '
+                      'Rivers follow the natural ground around paving; local drain water can spill onto its bank. '
                       'Existing glacier melt is a prescribed flux, not a finite glacier-stock balance. '
                       'Drain capacity and overflow are reported (built_ground in the graph), not routed; '
-                      'no flooding forecast or river rerouting around built ground.'),
+                      'seasonal load is not a storm flood forecast.'),
         }
-    return result
+    return result, None

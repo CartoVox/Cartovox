@@ -276,6 +276,7 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     spilled=np.zeros((k,n))
     hollow_out=np.zeros(k);path_failures=[];ends=[];ocean_arm=np.zeros(k)
     tolerance_m=1e-3
+    paved = np.asarray(fields.get("sealed_runoff_mask", np.zeros_like(land)), dtype=bool).ravel()
     starts={}  # where each pool's own overflow courses start
     for record in model.get('transfers') or []:
         cells=record.get('cells') or []
@@ -283,13 +284,19 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     for index,record in enumerate(model.get('transfers') or []):
         cells=np.asarray(record.get('cells'),dtype=np.int64);crest=int(record.get('crest_end',-1))
         amount=np.asarray(record.get('seasonal_m3'),float)
-        if (cells.ndim!=1 or cells.size<3 or (cells<0).any() or (cells>=n).any()
-                or not 1<=crest<cells.size-1 or amount.shape!=(k,)
+        if (cells.ndim!=1 or cells.size<2 or (cells<0).any() or (cells>=n).any()
+                or not 1<=crest<cells.size or amount.shape!=(k,)
                 or not np.isfinite(amount).all() or (amount<0).any()
                 or not np.isclose(amount.sum(),float(record.get('rate_m3yr',-1)),rtol=1e-9,atol=1e-6)
                 or not np.all(np.any(adjacent[:,cells[:-1]]==cells[None,1:],axis=0))):
             path_failures.append(index);continue
         source_lake=int(record.get('source_lake',-1))
+        # A paved hollow can spill straight off its bank into a natural
+        # terminal. A lake already at that bank receives the water there.
+        bank = (source_lake < 0 and paved.size == n and paved[cells[crest-1]]
+                and not paved[cells[crest]] and flat_land[cells[crest]])
+        if crest == cells.size-1 and not (bank and (wet[cells[-1]] or receiver[cells[-1]] < 0)):
+            path_failures.append(index);continue
         tail=[]
         for cell in cells[1:]:
             if wet[cell] or not flat_land[cell]:break
@@ -298,7 +305,7 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
         level=z[cells[1]]
         heads=z[tail]
         spacing=np.abs(np.spacing(np.float32(level)))+tolerance_m
-        if (not tail.size or np.any(np.diff(heads[crest-1:])>spacing)
+        if ((not tail.size and not (bank and wet[cells[1]])) or np.any(np.diff(heads[crest-1:])>spacing)
                 or np.any(np.abs(z[cells[1:crest+1]]-level)>spacing)):
             path_failures.append(index);continue
         if source_lake>=0:

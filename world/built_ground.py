@@ -1,20 +1,14 @@
 """Built ground's drains: culverts, drain capacity and urban losses.
 
-A described region read as built ground (world/region_briefs.py, "my
-manmade city, all stone") is sealed: its rain and melt go to drains
-(sealed runoff model 1, world/hydrology.py) and a river that reaches it runs
-on beneath the streets. This module says what those drains do.
+Rivers follow the natural ground around a sealed footprint. The town's own
+rain and melt enter storm drains whose outlets discharge onto the bank.
 
-- **Culverts.** A river reaching built ground keeps its course through it on
-  the routing graph: the reach above the town is linked across the culverted
-  cells to the reach below it, the river's next lake, or the sea, as a lake
-  links the reaches either side of it. The culverted cells carry the river's
-  whole discharge (the routing is not changed) but are not drawn: maps lift
-  the pen over the streets.
+- **Culverts in older worlds.** A saved reach graph can link a river across
+  the streets to a reach, lake or ocean outlet. Readers retain those links.
 - **Drain capacity.** Each built area (a connected patch of built ground) has
   drains sized by the rational method for a design storm over its own area,
   ``Q = C i A``. The largest flow any of its drains carries in its wettest
-  season, the river in its culverts included, is set against that. Water
+  season is set against that capacity. Water
   beyond it is recorded as overflow, the town's flooding risk; it stays in the
   channel: no cell is drowned and no discharge changes.
 - **Urban losses.** A fixed share of the liquid reaching built ground never

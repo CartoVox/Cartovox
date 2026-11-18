@@ -575,7 +575,8 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
         drawn = tile_rivers(task["drawing"], window)
         if drawn is not None:
             result["is_river"] = np.asarray(result["is_river"], dtype=bool) | (
-                drawn & np.asarray(ground["land"], dtype=bool))
+                drawn & np.asarray(ground["land"], dtype=bool)
+                & ~np.asarray(result["sealed_runoff_mask"], dtype=bool))
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}

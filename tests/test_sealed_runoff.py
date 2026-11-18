@@ -263,6 +263,9 @@ def test_a_town_on_a_lakeshore_keeps_the_lake_and_the_covered_cells_are_lake():
     assert town.sealed.sum() == 1 and not (town.sealed & town.water).any()
     fields = town.export_fields()
     assert fields['sealed_runoff_mask'].sum() == 1
+    covered = edge(plain.lake) & town.lake
+    np.testing.assert_allclose(town.runoff_annual_mm[covered],
+                               town.soil_water.annual_surplus_mm[covered], atol=1.)
     archive = _valid_legacy_fields(town.land.shape) | fields | dict(land=town.land, elevation=town.elev)
     assert validate_archive_fields(archive)['passed']
     assert audit(town).status == 'pass'
@@ -270,6 +273,59 @@ def test_a_town_on_a_lakeshore_keeps_the_lake_and_the_covered_cells_are_lake():
 
 def test_a_town_built_over_most_of_a_hollow_keeps_it_dry():
     plain, town = lakeshore_town(lambda lake: np.roll(lake, 1, axis=1) | lake)
-    assert plain.lake.any() and not town.water.any()
+    paved = np.roll(plain.lake, 1, axis=1) | plain.lake
+    assert plain.lake.any() and not town.water[paved].any()
+    assert town.water[~paved].any()  # runoff impounds on the natural side
+    (hollow,) = [row for row in town.lake_routing["terminal_hollow_records"]
+                 if row["kind"] == "authored_dry"]
+    assert hollow["outflow_m3yr"] == pytest.approx(hollow["inflow_m3yr"])
+    assert hollow["outflow_m3yr"] > 0 and town.lake_routing["budget_m3yr"]["unresolved"] == 0
     assert town.lake_routing['authored_dry_hollows'][0]['reason'] == 'sealed ground'
     assert audit(town).status == 'pass'
+
+
+def test_storm_outfall_at_a_neighbouring_pit_conserves_the_finite_pulse():
+    cfg = replace(CONFIG, width=12, height=8, radius_km=20., erosion_passes=0,
+                  lake_evaporation_scale=0., lake_seepage_mm_yr=0.)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    z = np.full((8, 12), 30.)
+    z[:, 0] = -2.
+    z[4, 5], z[4, 4] = 5., 10.
+    land = z > 0.
+    paved = np.zeros_like(land)
+    paved[4, 5] = True
+    geometry = StorageGeometry(grid, z, land, sealed=paved)
+    source = np.zeros_like(z)
+    area = grid.cell_area_km2[4, 5] * 1e6
+    source[4, 5] = 20. * area
+    pulse = geometry.fill(source, record_spills=True)
+    assert pulse.retained_m3 == pytest.approx(source.sum())
+    assert pulse.ocean_m3 == 0.
+    assert pulse.depth_m[4, 5] == pytest.approx(5.)
+    assert pulse.depth_m[4, 4] == pytest.approx(15.)
+    (spill,) = pulse.spills
+    assert spill.volume_m3 == pytest.approx(15. * area)
+    assert spill.path.cells == (4 * grid.w + 5, 4 * grid.w + 4)
+    hyd = Hydrology(grid, cfg, z, land, np.full_like(z, 600.), np.full_like(z, 12.),
+                    sealed=paved).run()
+    assert audit(hyd).status == "pass"
+
+
+@pytest.mark.parametrize(("width", "pit"), [(12, 4 * 12 + 6), (12, 4 * 12), (13, 0)])
+def test_paving_enclosing_a_natural_basin_cannot_be_its_ocean_outlet(width, pit):
+    from world.surface_topology import neighbours
+    grid = Grid(width, 8, 20.)
+    land = np.ones((grid.h, grid.w), dtype=bool)
+    land[7, 3] = False
+    z = np.where(land, 20., -10.)
+    z.flat[pit] = 2.
+    paved = np.zeros_like(land)
+    paved.flat[np.unique(neighbours(grid)[:, pit])] = True
+    paved.flat[pit] = False
+    geometry = StorageGeometry(grid, z, land, sealed=paved)
+    source = np.zeros_like(z)
+    source.flat[pit] = 3. * grid.cell_area_km2.flat[pit] * 1e6
+    pulse = geometry.fill(source, record_spills=True)
+    assert pulse.ocean_m3 == 0. and pulse.retained_m3 == pytest.approx(source.sum())
+    assert pulse.depth_m.flat[pit] == pytest.approx(3.)
+    assert np.count_nonzero(pulse.depth_m) == 1 and not pulse.spills

@@ -72,7 +72,7 @@ class SplitDrainage:
 
 
 def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
-                   redirect=None, bifurcations=None, turn=None):
+                   redirect=None, bifurcations=None, turn=None, adjacent=None):
     """Build immutable actual-ground routing; native may reuse this grid's forest.
 
     ``redirect`` is ``(cells, receivers)``: cells on a line the author says
@@ -92,9 +92,9 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     """
     heads = surface_heads(grid, elevation, land, ocean_level_m)
     native = native if native is not None else native_drainage(
-        grid, elevation, land, ocean_level_m=ocean_level_m)
+        grid, elevation, land, ocean_level_m=ocean_level_m, adjacent=adjacent)
     shape = heads.shape; count = heads.size
-    adjacent = neighbours(grid)
+    adjacent = neighbours(grid) if adjacent is None else adjacent
     step = step_lengths_m(grid, adjacent)
     height = heads.ravel(); land_flat = np.asarray(land).ravel()
     land_cells = np.flatnonzero(land_flat)

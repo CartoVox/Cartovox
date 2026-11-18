@@ -55,15 +55,46 @@ class StorageGeometry:
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
     def __init__(self, grid, elevation, land, *, ocean_level_m=0., channel_inclusion=None,
-                 distributaries=None, swing_seed=None):
+                 distributaries=None, swing_seed=None, sealed=None):
         from .finite_water_inputs import snapshot_grid
         self.grid_inputs = snapshot_grid(grid)
         self.elevation = np.array(elevation, dtype=float, copy=True)
         self.land = np.array(land, copy=True)
         self.surface_heads = surface_heads(grid, self.elevation, self.land, ocean_level_m)
         self.ocean_level_m = float(ocean_level_m)
-        self.hierarchy = build_hierarchy(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
-        self.flow = native_drainage(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
+        adjacent = neighbours(grid)
+        self.adjacent = adjacent
+        basin_edges = adjacent
+        self.sealed = None
+        paved = None
+        if sealed is not None:
+            footprint = np.asarray(sealed, dtype=bool)
+            if footprint.shape != self.land.shape:
+                raise ValueError("Built drainage needs a footprint on the terrain grid")
+            footprint = footprint & self.land
+            if footprint.any():
+                footprint.setflags(write=False)
+                self.sealed = footprint
+                paved = footprint.ravel()
+        if paved is not None:
+            cell = np.arange(paved.size)
+            # A river or rising natural lake cannot enter the storm drains.
+            # Lake saddles require reciprocal edges. The discharge forest
+            # additionally lets rain falling on pavement leave at its edge.
+            land_cells = self.land.ravel()
+            wall = (paved != paved[adjacent]) & land_cells & land_cells[adjacent]
+            basin_edges = np.where(wall, cell, adjacent)
+            self.adjacent = np.where(~paved & paved[adjacent], cell, adjacent)
+            from .drain_outfalls import drainage_hierarchy
+            self.hierarchy, self.outfall_crests = drainage_hierarchy(
+                self.elevation, self.land, np.asarray(grid.cell_area_km2) * 1e6,
+                paved, adjacent, basin_edges)
+        else:
+            self.hierarchy = build_hierarchy(grid, self.elevation, self.land,
+                                             ocean_level_m=ocean_level_m)
+        self.flow = native_drainage(grid, self.elevation, self.land,
+                                    ocean_level_m=ocean_level_m, adjacent=basin_edges,
+                                    paved=paved)
         if swing_seed is not None:
             # The world's own relief the terrain does not carry swings the
             # native courses on even ground as it swings the channels
@@ -71,7 +102,7 @@ class StorageGeometry:
             # along them, wanders as its rivers do. A flat's cells still
             # step nearer its way out; sinks and the native order hold.
             from .channel_wander import swing_channels
-            swung = swing_channels(grid, self.surface_heads, self.land, neighbours(grid),
+            swung = swing_channels(grid, self.surface_heads, self.land, self.adjacent,
                                    int(swing_seed), self.flow.receiver.ravel(),
                                    flat_distance=self.flow.flat_distance)
             # A course on the shore enters the sea there, as the channels do
@@ -79,7 +110,7 @@ class StorageGeometry:
             # still running along a shore were a lake's overflow course.
             from .settled_water import _shore_mouths
             from .surface_topology import step_lengths_m
-            adjacent = neighbours(grid)
+            adjacent = self.adjacent
             swung = _shore_mouths(swung, self.land.ravel(), self.surface_heads, adjacent,
                                   step_lengths_m(grid, adjacent),
                                   np.zeros(swung.size, dtype=bool))
@@ -93,6 +124,8 @@ class StorageGeometry:
         redirect = None
         if channel_inclusion is not None and np.any(channel_inclusion):
             from .river_inclusion import route_lines
+            if paved is not None:
+                channel_inclusion = np.asarray(channel_inclusion) & ~paved.reshape(self.land.shape)
             self.flow, self.channel_inclusion = route_lines(
                 grid, self.surface_heads, self.land, self.flow, channel_inclusion)
             redirect = self.channel_inclusion.redirect
@@ -112,9 +145,9 @@ class StorageGeometry:
             self.flow = replace(self.flow, receiver=routed)
         self.split_flow = split_drainage(grid, self.elevation, self.land,
                                         ocean_level_m=ocean_level_m, native=self.flow,
-                                        redirect=redirect, bifurcations=distributaries)
+                                        redirect=redirect, bifurcations=distributaries,
+                                        adjacent=self.adjacent)
         self.areas = np.array(grid.cell_area_km2, dtype=float, copy=True).ravel()*1e6
-        self.adjacent = neighbours(grid)
         # Each cell's native sink, by pointer jumping: every pass doubles how
         # far down the forest each cell's pointer reaches.
         receiver = self.flow.receiver.ravel()

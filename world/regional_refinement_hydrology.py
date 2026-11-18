@@ -176,7 +176,7 @@ def _steps_km(shape, dy_km: float, dx_km: np.ndarray) -> list:
 
 
 def breach(z: np.ndarray, land: np.ndarray, filled: np.ndarray, parent: np.ndarray,
-           seeds: np.ndarray) -> np.ndarray:
+           seeds: np.ndarray, *, blocked=None) -> np.ndarray:
     """A routing surface with every pit cut through rather than filled.
 
     Filling a depression leaves a flat, and water crossing a flat runs in
@@ -193,6 +193,8 @@ def breach(z: np.ndarray, land: np.ndarray, filled: np.ndarray, parent: np.ndarr
     height, width = z.shape
     padded = np.full((height + 2, width + 2), np.inf)
     padded[1:-1, 1:-1] = np.where(land, z, -np.inf)
+    if blocked is not None:
+        padded[1:-1, 1:-1][blocked] = np.inf
     lowest = np.full(z.shape, np.inf)
     for dy, dx in _OFFSETS:
         np.minimum(lowest, padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width], out=lowest)
@@ -217,7 +219,7 @@ def breach(z: np.ndarray, land: np.ndarray, filled: np.ndarray, parent: np.ndarr
 
 
 def receivers(routing: np.ndarray, land: np.ndarray, parent: np.ndarray,
-              exits: np.ndarray, steps: list, sea_level: float) -> np.ndarray:
+              exits: np.ndarray, steps: list, sea_level: float, *, blocked=None) -> np.ndarray:
     """Steepest descent on the routing surface, to land or to the sea.
 
     Cells marked in `exits` send their water out of the patch. A cell with
@@ -230,7 +232,7 @@ def receivers(routing: np.ndarray, land: np.ndarray, parent: np.ndarray,
     padded_land = np.zeros((height + 2, width + 2), dtype=bool)
     padded_land[1:-1, 1:-1] = land
     inside = np.zeros((height + 2, width + 2), dtype=bool)
-    inside[1:-1, 1:-1] = True
+    inside[1:-1, 1:-1] = True if blocked is None else ~blocked
     best = np.zeros(routing.shape)
     receiver = np.full(routing.shape, -1, dtype=np.int64)
     rows, cols = np.indices(routing.shape)
@@ -641,7 +643,47 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     return closeness * (CORRIDOR_DEPTH_DETAIL * detail_amplitude + CORRIDOR_DEPTH_FLOOR_M)
 
 
-def _route(z, land, exits, steps, sea_level, area, inflow_area, floor=None):
+def catchments_entering_paving(receiver, land, paved):
+    """Unbuilt cells whose downstream path meets a town, or None if none do."""
+    if paved is None or not paved.any():
+        return None
+    down = receiver.ravel()
+    built = paved.ravel()
+    incoming = (~built & land.ravel() & (down >= 0) & built[np.maximum(down, 0)])
+    if not incoming.any():
+        return None
+    cell = np.arange(down.size)
+    stop = np.where(built | (down < 0), cell, down)
+    for _ in range(down.size.bit_length()):
+        jump = stop[stop]
+        if np.array_equal(jump, stop):
+            break
+        stop = jump
+    return (built[stop] & ~built).reshape(land.shape)
+
+
+def divert_built_catchments(z, land, exits, steps, sea_level, receiver, paved):
+    """Replace the parts of a bounded forest whose water would enter paving.
+
+    A catchment draining elsewhere keeps every receiver. Once a diversion
+    rejoins that forest it cannot turn back into the diverted catchment.
+    Rain already on a roof keeps its local drain to the edge of the town.
+    """
+    affected = catchments_entering_paving(receiver, land, paved)
+    if affected is None:
+        return None
+    natural = land & ~paved
+    # Only real shores drain to sea. A basin surrounded by paving keeps
+    # its own sink if it cannot reach the rim or a natural coast.
+    coast = land & ~_neighbourhood(land, np.min)
+    seeds = natural & (coast | exits)
+    filled, parent, _ = priority_flood(z, natural, seeds)
+    surface = breach(z, natural, filled, parent, seeds, blocked=paved)
+    diverted = receivers(surface, natural, parent, exits, steps, sea_level, blocked=paved)
+    return np.where(affected, diverted, receiver), affected, filled
+
+
+def _route(z, land, exits, steps, sea_level, area, inflow_area, floor=None, *, paved=None):
     """Route the fine ground; `floor` fills the routing surface only.
 
     The floor is the world's own depression conditioning: inside a hollow
@@ -661,7 +703,14 @@ def _route(z, land, exits, steps, sea_level, area, inflow_area, floor=None):
     filled, parent, flood_order = priority_flood(z, land, seeds)
     routing = breach(z, land, filled, parent, seeds)
     receiver = receivers(routing, land, parent, exits, steps, sea_level)
-    order = _downstream_order(routing, flood_order)
+    diversion = divert_built_catchments(z, land, exits, steps, sea_level, receiver, paved)
+    if diversion is None:
+        order = _downstream_order(routing, flood_order)
+    else:
+        from .channel_wander import upstream_first
+        receiver, affected, natural_fill = diversion
+        filled = np.where(affected, natural_fill, filled)
+        order = upstream_first(receiver.ravel())[::-1]
     drainage = accumulate(np.where(land, area, 0.0) + inflow_area, receiver, order, land)
     return filled, receiver, order, drainage
 

@@ -75,10 +75,11 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 #: continent-water-7: parent lake and watershed IDs are native-cell anchors;
 #: discard water carrying the former rank IDs once, then retain unchanged
 #: distant water across edits without relabelling it.
-WATER_ALGORITHM = "continent-water-7"
+#: continent-water-8: natural catchments route around saved built ground.
+WATER_ALGORITHM = "continent-water-8"
 
 #: The world's fields the water reads, cell by cell.
-FIELDS = ("elevation", "land", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",
+FIELDS = ("elevation", "land", "sealed_runoff_mask", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",
           "lake_regime_id", "channel_regime_id", "salt_pan", "drainage_km2", "channel_receiver",
           "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
           "discharge_mean_m3s", "discharge_peak_m3s", "discharge_min_m3s",
@@ -1129,7 +1130,10 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     world_land = np.asarray(fields["land"], dtype=bool)
 
     # -- the world's lakes, held at their level -------------------------------
-    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land)
+    footprint = fields.get("sealed_runoff_mask")
+    paved = (np.zeros_like(land) if footprint is None else
+             np.asarray(footprint, dtype=bool)[row, col] & land)
+    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land & ~paved)
     flowing = land & ~lake_w
     lap("world_lakes")
 
@@ -1213,6 +1217,19 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
                                      filled - routing_z, routing, exits, wander,
                                      waters=open_waters(land, lake_ids), sea_level=sea_level,
                                      held=hold > 0.0)
+    if paved.any():
+        from .regional_refinement_hydrology import catchments_entering_paving
+        affected = catchments_entering_paving(receiver, flowing, paved)
+        if affected is not None:
+            from .channel_wander import upstream_first
+            natural = flowing & ~paved
+            open_seeds = seeds & natural
+            open_fill, open_parent, _ = priority_flood(routing_z, natural, open_seeds)
+            open_surface = _breach(routing_z, natural, open_fill, open_parent, open_seeds)
+            diverted = _receivers(open_surface, natural, open_parent, exits, steps, surface, drainable)
+            receiver = np.where(affected, diverted, receiver)
+            filled = np.where(affected, open_fill, filled)
+            order = upstream_first(receiver.ravel())[::-1]
     if order is None:
         order = _downstream_order(routing, flood_order)
     discharge_names = ("discharge_mean_m3s", *(f"discharge_{s}_m3s" for s in SEASONS))
@@ -1269,7 +1286,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
         # those of the ground with its courses held, as on a continent.
         filled = np.minimum(filled, priority_flood(natural_z, flowing, seeds)[0])
     hollow, hollow_level, records = hollow_lakes(
-        z, flowing, filled, receiver, flows["discharge_mean_m3s"], drainage, cfg, window, crop,
+        z, flowing & ~paved, filled, receiver, flows["discharge_mean_m3s"], drainage, cfg, window, crop,
         ground, weights=weights, samples=samples, seconds_year=seconds_year)
     # What each lake loses leaves the water passing its outflow and every
     # cell below it; the seasons lose in proportion to their flow.
@@ -1319,8 +1336,8 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     channels |= flowing & (drainage >= need) & (drainage >= area_threshold)
     salt = np.asarray(fields.get("salt_pan", np.zeros(world_land.shape, bool)), dtype=bool)
     channels &= ~(salt[row, col] & ~world_rivers[row, col])
-    rivers = prune_stubs(channels & ~lake, receiver, drainage, MIN_HEAD_CELLS)
-    rivers = _continue_downstream(rivers, receiver, flowing & ~lake)
+    rivers = prune_stubs(channels & ~lake & ~paved, receiver, drainage, MIN_HEAD_CELLS)
+    rivers = _continue_downstream(rivers, receiver, flowing & ~lake & ~paved)
     lap("rivers")
 
     # -- stream order, regimes, floodplains --------------------------------------
@@ -1346,7 +1363,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     water_level = np.where(land, water_level, sea_level)
     sill = outlet_sills(window, crop, z, land, lake_w, lake_level, lake_ids)
     z = carve_channels(z, rivers, receiver, np.where(rivers, bank_depth, 0.0), water_level,
-                       window, crop, land & ~lake, sill=sill)
+                       window, crop, land & ~lake & ~paved, sill=sill)
     flat_z = z.ravel()
     down = np.maximum(receiver.ravel(), 0)
     dr, dc = np.divmod(down, shape[1])
@@ -1416,6 +1433,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
 
     direction = _direction_codes(receiver, shape)
     out = {
+        "sealed_runoff_mask": paved,
         "flow_direction": np.where(land, direction, -1),
         "drainage_km2": drainage,
         **flows,

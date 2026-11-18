@@ -77,7 +77,7 @@ class NativeDrainage:
     order: np.ndarray
 
 
-def native_drainage(grid, elevation, land, *, ocean_level_m=0.) -> NativeDrainage:
+def native_drainage(grid, elevation, land, *, ocean_level_m=0., adjacent=None, paved=None) -> NativeDrainage:
     """Descend real terrain, cross flats to lower exits, stop in closed pits.
 
     Closed plateaus route to one deterministic sink; no uphill edge is invented
@@ -92,16 +92,28 @@ def native_drainage(grid, elevation, land, *, ocean_level_m=0.) -> NativeDrainag
     # An outlet's hydraulic head is the ocean surface, not its bathymetry.
     heads = surface_heads(grid, z, mask, ocean_level_m)
     count = z.size; height = heads.ravel(); land_flat = mask.ravel()
-    neighbours = surface_neighbours(grid)
+    neighbours = surface_neighbours(grid) if adjacent is None else adjacent
     # Match the simulation's local D8 metric. Metres divided by metres; the
     # polar topology still comes from Grid, never rectangular edge wrapping.
-    distance = step_lengths_m(grid, neighbours)
-    drop = height[None, :] - height[neighbours]
+    # A town's rain can descend onto the bank. The reciprocal plateau
+    # walk remains inside each domain, seeded at its own outfalls.
+    descent = neighbours
+    if paved is not None:
+        descent = np.where(paved, surface_neighbours(grid), neighbours)
+    distance = step_lengths_m(grid, descent)
+    drop = height[None, :] - height[descent]
     slope = np.where(drop > 0, drop / np.maximum(distance, 1e-9), -np.inf)
     direction = slope.argmax(axis=0)
     descending = np.isfinite(slope[direction, np.arange(count)]) & land_flat
     receiver = np.full(count, -1, dtype=np.int64)
-    receiver[descending] = neighbours[direction[descending], np.flatnonzero(descending)]
+    receiver[descending] = descent[direction[descending], np.flatnonzero(descending)]
+    if paved is not None:
+        cells = np.flatnonzero(paved & ~descending)
+        near = descent[:, cells]
+        level_bank = ~paved[near] & (height[near] == height[cells])
+        bank = np.where(level_bank, near, count).min(axis=0)
+        found = bank < count
+        receiver[cells[found]] = bank[found]
     flat_distance = np.zeros(count, dtype=np.int32)
     # A land cell with no equal-height land neighbour is a plateau of one:
     # it keeps its descent, or, with none, drains to its lowest-index
@@ -156,6 +168,8 @@ def native_drainage(grid, elevation, land, *, ocean_level_m=0.) -> NativeDrainag
                     flat_distance[adjacent] = flat_distance[cell] + 1
     order = np.lexsort((flat_distance, height))[::-1]
     order = np.r_[order[land_flat[order]], order[~land_flat[order]]]
+    if paved is not None:
+        order = np.r_[order[paved[order]], order[~paved[order]]]
     receiver = receiver.reshape(z.shape); flat_distance = flat_distance.reshape(z.shape)
     for array in (receiver, flat_distance, order):
         array.setflags(write=False)
@@ -181,9 +195,11 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
             or (area <= 0).any()):
         raise ValueError('Hierarchy requires finite terrain, boolean land and positive cell areas on one grid')
     surface_heads(grid, z, mask, ocean_level_m)  # shared fixed-boundary contract
-    height = z.ravel(); land_flat = mask.ravel(); areas = area.ravel()
+    return _height_sweep(z.ravel(), mask.ravel(), area.ravel(), surface_neighbours(grid), shape)
+
+
+def _height_sweep(height, land_flat, areas, neighbours, shape):
     count = height.size
-    neighbours = surface_neighbours(grid)
     # The sweep visits every land cell once in Python, so its state lives in
     # flat typed arrays (Python scalars on access, no NumPy scalar per read).
     # Same arithmetic, same order, same results as whole-array bookkeeping.
@@ -321,7 +337,11 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
         if not rim.any():
             break
         owner[rim] = parents[owner[rim]]
-    own_area = np.bincount(owner, weights=areas, minlength=len(records) + 1)
+    physical_count = math.prod(shape)
+    if owner[physical_count:].any():
+        raise ValueError("A storm drain outlet cannot own stored water")
+    owner = owner[:physical_count]
+    own_area = np.bincount(owner, weights=areas[:physical_count], minlength=len(records) + 1)
     for record in records:  # children always precede their parent
         node_id = record['id']
         record['area_m2'] = float(own_area[node_id])

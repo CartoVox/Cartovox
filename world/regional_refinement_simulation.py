@@ -236,6 +236,9 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         coasts.clear_wall(shaped, fine_built,
                           ds._expand(built_islands.wall_zone(platform), factor).astype(bool))
     land = land_of(z)
+    paved = _take(fields, "sealed_runoff_mask", window, bool)
+    if paved is not None:
+        fine_built |= ds._expand(paved, factor).astype(bool) & land
     coasts.settle_seabed(shaped, land)
     lap("conservation")
 
@@ -305,16 +308,16 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     else:
         pan = np.zeros(shape, dtype=bool)
     # Paving is sealed (world/built_ground.py): no lake fills on it, no
-    # river rises there, and one reaching it runs on in culverts, unseen.
+    # river rises there, and natural channels follow the bank around it.
     lake &= ~fine_built
     lake_shown &= ~fine_built
     pan &= ~fine_built
     filled, receiver, order, drainage = _route(
-        z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
+        z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor, paved=fine_built)
     seconds_year = (float(getattr(cfg, "year_length_days", 365.25))
                     * float(getattr(cfg, "day_length_hours", 24.0)) * 3600.0)
     if runoff is not None:
-        local_q = np.where(fine_built, 0.0, runoff / 1000.0 * area * 1.0e6 / seconds_year)
+        local_q = runoff / 1000.0 * area * 1.0e6 / seconds_year
     else:
         local_q = np.zeros(shape)
     discharge = accumulate(np.where(land, local_q, 0.0) + boundary["inflow_discharge"],

@@ -737,6 +737,10 @@ since Delta V16.
 
 ## The living world
 
+- Rivers run around the towns and paved ground you describe. Rain on the
+  streets drains at the bank, and a natural lake keeps its shore where
+  it reaches the town. Sharpen and finer maps follow the same footprint.
+
 - On a disc world the sun's year follows the disc's own rings, not the
   globe it is simulated on: the almanac's sunrise, sunset and daylight, a
   place's seasons, the Satellite night side and the light under a sun over

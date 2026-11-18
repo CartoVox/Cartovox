@@ -1,14 +1,4 @@
-"""A river reaching built ground runs under it.
-
-Testers asked for "a landmass made of stone or manmade designation so it
-doesn't put rivers on my manmade city and walls". A described region read as
-built ground already let no river rise there; a river rising outside still
-ran across the streets. Now its water passes on in culverts: native routing
-is retained, no channel is drawn or graphed across the built
-ground, and the channel below it is the same river. Sealed runoff model 1
-now adds the built area's liquid to those routes instead of discarding it;
-native routing stays the same while downstream discharge can increase.
-"""
+"""On a generated world, natural rivers take visible courses around a town."""
 import dataclasses
 
 import numpy as np
@@ -41,7 +31,7 @@ def _solve(world, sealed=None):
                      climate.temp_annual, climate=climate, sealed=sealed).run()
 
 
-def test_a_river_through_built_ground_runs_under_it_and_stays_one_river(world):
+def test_a_river_through_built_ground_finds_an_open_course(world):
     grid = world[0]
     before = _solve(world)
     # The longest river on the ground. (The one with the most cells on this
@@ -63,21 +53,20 @@ def test_a_river_through_built_ground_runs_under_it_and_stays_one_river(world):
     flat = sealed.reshape(-1)
     assert not any(flat[int(c)] for reach in after.river_reaches for c in reach["path"])
     assert any(flat[int(c)] for reach in before.river_reaches for c in reach["path"])
-    # Upstream and downstream of the town the river is still drawn.
-    position = path.index(middle)
-    above = [i for i in path[:position] if not sealed.reshape(-1)[i]][-1]
-    below = [i for i in path[position:] if not sealed.reshape(-1)[i] and land[i]]
-    assert after.is_river.reshape(-1)[above]
-    assert below and after.is_river.reshape(-1)[below[0]]
-    # The water passed through: nothing above the town changed, and all of
-    # it comes out below, together with the town's newly accounted drain rain.
-    q_above = before.discharge_m3yr.reshape(-1)[above]
-    assert after.discharge_m3yr.reshape(-1)[above] == pytest.approx(q_above)
-    assert after.discharge_m3yr.reshape(-1)[below[0]] >= q_above * 0.999
-    assert after.discharge_m3yr.reshape(-1)[below[0]] > before.discharge_m3yr.reshape(-1)[below[0]]
-    # One river, one mouth.
-    assert any(int(r["mouth"]) == int(river["mouth"]) for r in after.rivers)
-    assert len(after.rivers) == len(before.rivers)
+    # Follow the original headwater through the actual channel receivers.
+    # Impoundment can move a mouth or give the channel a lake outlet.
+    current = inland[0]
+    down = after.channel_downstream.ravel()
+    seen = set()
+    while current >= 0:
+        assert current not in seen and not flat[current]
+        seen.add(current)
+        end = current
+        current = int(down[current])
+    assert not land[end] or after.lake.ravel()[end]
+    assert len(seen) > 1
+    from tests.test_sealed_runoff import audit
+    assert audit(after).status == "pass"
 
 
 def test_ground_with_no_built_region_is_unchanged(world):

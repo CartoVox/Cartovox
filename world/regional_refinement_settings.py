@@ -75,7 +75,8 @@ SCHEMA_VERSION = 1
 #: a parent cell's held cells are let go to share its mean
 #: (``release_pinned`` ``keep``): barriers 1-3 m, lagoons 2-5 m deep, not
 #: barriers 90 m high and lagoons 14 m deep.
-ALGORITHM = "cartovox-regional-refinement-v18"
+#: v19: divert the fine river forest around built ground.
+ALGORITHM = "cartovox-regional-refinement-v19"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
@@ -201,7 +202,7 @@ PARENT_FIELDS = (
     "elevation", "land", "is_river", "lake", "lake_outlet", "drainage_km2",
     "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b", "channel_receiver",
     "discharge_mean_m3s", "discharge_peak_m3s", "hydrology_routing_elevation_m",
-    "salt_pan", "temp_annual", "temp_warmest", "temp_coldest",
+    "salt_pan", "sealed_runoff_mask", "temp_annual", "temp_warmest", "temp_coldest",
     "precip_annual", "runoff_annual_mm", "wind_u", "wind_v", "biome_id",
     "realm", "canopy", "soil_rockiness", "soil_drainage",
     # The sub-cell coast (world/regional_coasts.py COAST_FIELDS).
