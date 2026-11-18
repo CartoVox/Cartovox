@@ -286,6 +286,37 @@ since Delta V16.
 
 ## Maps and exports
 
+- Coastlines on the World map and in every map style are drawn as a pen
+  draws them: a smooth line with a natural, slightly ragged edge that
+  gains detail as you zoom in, instead of a staircase of squares. The line
+  never crosses the simulated ground, so every place stays on its own side
+  of the coast. Lakes are drawn the same way.
+
+- The relief is lit by one light everywhere: several suns from the
+  north-west, darker valley floors and basins, brighter ridges. The World
+  map, Natural colour, every map style and the continent, region and disc
+  maps share it, so mountains read from the whole world down to a valley,
+  and continents are no longer lit from the south-west. The biome and
+  painted layers get the same valleys and basins.
+
+- The map styles draw one soft band along each coast in place of the
+  rings of lines round every island: a sepia wash in Tolkien sepia,
+  engraved hatching in the Antique chart and Black & white styles, a pale
+  coastal tint in Modern atlas and Swiss relief, an ink wash in Grimdark.
+
+- Under Shelf glow, shallow seas are drawn as a chart draws them: one pale
+  shelf, palest against the coast, stepping down softly at its edge,
+  instead of pale clouds. Modern atlas and Swiss relief draw their shelves
+  the same way.
+
+- Sea ice in Natural colour has an edge: solid pack ice with ragged bays
+  and tongues, and only a faint tint where it thins, instead of a white
+  haze across the poles.
+
+- Map styles are redrawn at your screen's own pixels as soon as a sheet
+  would be stretched, so on a large or Retina screen they stay sharp at
+  every zoom.
+
 - In the Atlas plate editor, open Frame to add a compass and scale bar to
   a continent or region. Both lettering variants show the scale at the
   map centre. Turning the plate also turns its north marker.

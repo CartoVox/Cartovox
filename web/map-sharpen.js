@@ -151,8 +151,11 @@
   // lettering (web/map-names.js), and fades in over the sheet.
   const STYLE_VIEWS = ['style_tolkien', 'style_nautical', 'style_modern', 'style_political',
     'style_realms', 'style_ink', 'style_grimdark', 'style_imhof'];
-  // A style's sheet is drawn again once it is magnified this much.
-  const STYLE_MAGNIFIED = 1.25;
+  // A style's sheet is drawn again once it is magnified this much: any
+  // magnification past a rounding's worth, so a 1,440-pixel sheet is never
+  // stretched over a wider screen (2560 or Retina), it is drawn at the
+  // screen's own pixels.
+  const STYLE_MAGNIFIED = 1.02;
   // A style's window is drawn whole up to the server's widest plate
   // (world/downscale.py MAX_DRAWN_WIDTH, studio_routes ``_sharpened_style``):
   // capped at 2,048 pixels, at 6x on a Retina screen it had half a pixel

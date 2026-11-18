@@ -193,6 +193,7 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
         sea_ice[lake] = np.clip(-temperature[lake] / 5., 0., 1.)
     elif "ice_fraction" in usable:
         sea_ice[~land] = np.asarray(data["ice_fraction"])[~land]
+    sea_ice = pack_ice(sea_ice)
     rgb = rgb * (1. - sea_ice[..., None]) + np.array((220., 236., 238.)) * sea_ice[..., None]
     from .snow_reflection import saved_reflection, reflection_fraction, VERSION_FIELD
     if VERSION_FIELD in usable:
@@ -207,14 +208,58 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
     return np.clip(rgb, 0., 255.)
 
 
+#: Sea ice drawn as pack ice from this share of a cell frozen; below it
+#: the open water keeps a faint tint of the ice that drifts there.
+PACK_ICE_SHARE = 0.5
+MARGINAL_ICE_TINT = 0.3
+#: How far the share the pack starts at wanders either side of it.
+PACK_EDGE_WANDER = 0.3
+PACK_EDGE_CELLS = 6.0
+
+
+def pack_ice(share):
+    """How white the sea ice is drawn, from its frozen ``share`` (0 to 1).
+
+    Blended by the share as it was, the ice faded out over the many cells
+    where it thins, and the poles were a white haze with no edge. A chart
+    draws the pack's edge: solid ice where half a cell or more is frozen,
+    and only a faint tint of the drifting ice beyond it. The saved ice is
+    unchanged."""
+    share = np.clip(np.asarray(share, dtype=float), 0.0, 1.0)
+    if share.ndim != 2 or not share.any():
+        return share
+    # The pack's edge wanders as a real one does: the share it starts at
+    # is moved by a few cells' worth of seeded noise laid on the grid.
+    from .coastline import _fractal_noise
+    rows, columns = share.shape
+    gx, gy = np.meshgrid(np.arange(columns, dtype=float), np.arange(rows, dtype=float))
+    # Read on a lattice PACK_EDGE_CELLS cells a step, so the edge wanders in
+    # bays and tongues, not cell by cell.
+    edge = PACK_ICE_SHARE + PACK_EDGE_WANDER * _fractal_noise(
+        gx / PACK_EDGE_CELLS, gy / PACK_EDGE_CELLS, columns / PACK_EDGE_CELLS, 6.0, 0x1CE)
+    return np.where(share >= edge, 1.0, MARGINAL_ICE_TINT * np.clip(share / edge, 0.0, 1.0))
+
+
 def paint(rgb, elevation, land, *, radius_km, grid=None):
-    """Subtle terrain light without cartographic coast lines or labels."""
-    from .render import hillshade
+    """The map's one light (world/relief_light.py) on the land, without
+    cartographic coast lines or labels."""
+    from . import relief_light
     from .sphere import Grid
     if grid is None:
         grid = Grid(land.shape[1], land.shape[0], radius_km)
-    shade = .78 + .30 * hillshade(grid, elevation, vert_exag=3.)
-    return np.clip(rgb * np.where(land, shade, 1.)[..., None], 0., 255.).astype(np.uint8)
+    land = np.asarray(land, dtype=bool)
+    ground = np.maximum(np.asarray(elevation, dtype=np.float32), 0.0)
+    slopes = getattr(grid, "terrain_slopes", None)
+    wrap = not hasattr(grid, "cell_km")
+    if slopes is None:
+        east, south = relief_light.slopes(ground, grid.dlon_km, grid.dlat_km, wrap=wrap)
+    else:
+        east, south = slopes
+    terms = relief_light.cell_terms(ground, land, grid.dlon_km, grid.dlat_km, wrap=wrap)
+    value = relief_light.relief(relief_light.hillshade(east, south),
+                                terms["ambient"], terms["valley"])
+    lit = relief_light.apply(np.array(rgb, dtype=np.float32), value, land, sea=0.0)
+    return np.clip(lit, 0., 255.).astype(np.uint8)
 
 
 def png_from_fields(fields, *, radius_km):

@@ -366,18 +366,15 @@ def traced_coast_height(elevation: np.ndarray, land: np.ndarray) -> np.ndarray:
 
 
 def hill_shade(height: np.ndarray, cell_km: float, *, exaggeration: float = 4.0) -> np.ndarray:
-    """Light from the north-west on square ``cell_km`` cells, 0..1; the sea
-    floor is shaded more softly than the land."""
+    """The map's one light (world/relief_light.py): four suns round the
+    north-west, as the World map is lit, on square ``cell_km`` cells, 0..1;
+    the sea floor is shaded more softly than the land. Twice the
+    exaggeration one sun took, as four share its contrast. (One sun read
+    north-up as south-up here, so continents were lit from the south-west.)"""
+    from .relief_light import hillshade
     z = np.where(height > 0, height, height * 0.35).astype(np.float64)
     dy, dx = np.gradient(z, cell_km * 1000.0)
-    dzdx, dzdy = dx * exaggeration, -dy * exaggeration
-    slope = np.arctan(np.hypot(dzdx, dzdy))
-    aspect = np.arctan2(dzdy, -dzdx)
-    azimuth = np.deg2rad(360.0 - 315.0 + 90.0)
-    altitude = np.deg2rad(42.0)
-    shade = (np.sin(altitude) * np.cos(slope)
-             + np.cos(altitude) * np.sin(slope) * np.cos(azimuth - aspect))
-    return np.clip(shade, 0.0, 1.0).astype(np.float32)
+    return hillshade(dx, dy, exaggeration=exaggeration * 2.0).astype(np.float32)
 
 
 def _season_weights(world_dir: str) -> np.ndarray:

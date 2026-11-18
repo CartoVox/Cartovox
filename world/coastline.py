@@ -24,6 +24,23 @@ Limits worth stating rather than hiding:
 * The poles are grid edges, so a ring that reaches one closes along the edge.
 * Rings smaller than a single cell are dropped: they carry no information and
   cost as many bytes as a coastline.
+
+The maps draw the same coast, finer
+-----------------------------------
+
+The World map's tiles and the cartographic styles do not trace the cells as
+they are: a staircase of cells, smoothed with a blur, still reads as one at
+four times the whole world's zoom. They draw where a *sign field* crosses
+zero (``sign_field``): +1 on land and -1 at sea, smoothed across about a
+cell, with every cell centre holding at least ``SIGN_MARGIN`` of its own
+sign. On top of that sits a seeded fractal edge (``fractal_warp``): the
+field is read a little away from each point, by a few octaves of value noise
+laid on the world's own cells, by nothing at a cell's centre and by under
+half a cell at its edge. So a coast wanders as a drawn coast does, and still
+never crosses a saved cell's centre: every land cell's centre is drawn as land and
+every sea cell's as sea, whatever the zoom. The finer octaves fade in only
+once they are a few pixels long on screen, so a coast gains detail as the
+map is zoomed instead of shimmering at the whole world's fit.
 """
 
 from __future__ import annotations
@@ -34,6 +51,181 @@ import numpy as np
 
 #: Rings with fewer points than this cannot enclose an area worth exporting.
 MIN_RING_POINTS = 4
+#: The drawn coast's sign field (``sign_field``): how far a cell's sign is
+#: smoothed into its neighbours, in cells, and the least a cell centre keeps
+#: of its own side, so no lone cell or one-cell strait is smoothed away.
+SIGN_SMOOTHING_CELLS = 0.7
+SIGN_MARGIN = 0.3
+#: The fractal edge (``fractal_warp``): its octaves, as lattice points a
+#: cell, each one's share against the one before, and how far, in cells,
+#: it may move a point the coast is read at. The move is nothing at a cell's
+#: centre and at most FRACTAL_REACH_CELLS at its edge, so no cell centre
+#: changes side and a coast moves less than half a cell.
+FRACTAL_OCTAVES = (0.5, 1.0, 2.0, 4.0, 8.0)
+FRACTAL_PERSISTENCE = 0.72
+FRACTAL_REACH_CELLS = 0.45
+#: Value noise rarely reaches its bounds; this much gain lets the edge use
+#: its reach, clipped at it.
+FRACTAL_GAIN = 2.2
+#: Pixels an octave's lattice step must span on screen before it shows,
+#: and over how many more pixels it fades in: finer than this it is noise.
+FRACTAL_MIN_PX = 3.0
+FRACTAL_FADE_PX = 3.0
+#: The edge's salt. One for every map, so a tile and a style's window of
+#: the same world draw the same coast.
+FRACTAL_SALT = 0x5EA
+
+
+def _smooth(field: np.ndarray, sigma: float, wrap: bool = True) -> np.ndarray:
+    """A small Gaussian blur in cells: longitude wraps (unless ``wrap`` is
+    off, for a window), the poles repeat."""
+    import math
+    reach = max(1, int(math.ceil(sigma * 3)))
+    offsets = np.arange(-reach, reach + 1)
+    weights = np.exp(-0.5 * (offsets / sigma) ** 2)
+    weights /= weights.sum()
+    rows, columns = field.shape
+
+    def shifted(k):
+        if wrap:
+            return np.roll(field, k, axis=1)
+        return field[:, np.clip(np.arange(columns) - k, 0, columns - 1)]
+    across = sum(w * shifted(int(k)) for k, w in zip(offsets, weights))
+    return sum(w * across[np.clip(np.arange(rows) - k, 0, rows - 1)]
+               for k, w in zip(offsets, weights)).astype(np.float32)
+
+
+def sign_field(cells: np.ndarray, wrap: bool = True) -> np.ndarray:
+    """+1 on one side of a two-class mask and -1 on the other, smoothed, for
+    drawing the boundary between them as a curve.
+
+    The coast was traced where the land-signed heights cross zero: between a
+    rim 1 m high and a sea 4 km deep that is a hundredth of a cell from the
+    land's centres, so the coast ran along the cells' staircase and drew a
+    drawn round island as an octagon of steps. The sign is symmetric, so the
+    curve runs half way between the two sides' centres, and smoothed, so it
+    rounds the staircase. Every cell centre keeps at least SIGN_MARGIN of
+    its own sign: a sampler that passes through its samples (bicubic, and
+    bilinear) keeps every saved cell on its own side.
+    """
+    cells = np.asarray(cells, dtype=bool)
+    sign = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), SIGN_SMOOTHING_CELLS, wrap)
+    return np.where(cells, np.maximum(sign, SIGN_MARGIN),
+                    np.minimum(sign, -SIGN_MARGIN)).astype(np.float32)
+
+
+def _lattice_hash(ix: np.ndarray, iy: np.ndarray, salt: int) -> np.ndarray:
+    """A number in [-1, 1) for each integer lattice point and salt."""
+    x = np.asarray(ix, dtype=np.int64).astype(np.uint64)
+    y = np.asarray(iy, dtype=np.int64).astype(np.uint64)
+    h = (x * np.uint64(0x9E3779B97F4A7C15)) ^ (y * np.uint64(0xC2B2AE3D27D4EB4F)) \
+        ^ np.uint64((int(salt) * 0x165667B19E3779F9) % (1 << 64))
+    h ^= h >> np.uint64(33)
+    h *= np.uint64(0xFF51AFD7ED558CCD)
+    h ^= h >> np.uint64(33)
+    return (h >> np.uint64(40)).astype(np.float32) / float(1 << 23) - 1.0
+
+
+def _corners(iu, iv, wrap: int, key: int):
+    """The lattice values at each point's four corners: hashed once on the
+    lattice the points span and gathered, where that lattice is smaller
+    than the points; hashed at each point otherwise."""
+    if iu.size:
+        u0, v0 = int(iu.min()), int(iv.min())
+        width, height = int(iu.max()) - u0 + 2, int(iv.max()) - v0 + 2
+        if width * height <= iu.size:
+            uu, vv = np.meshgrid(np.arange(u0, u0 + width), np.arange(v0, v0 + height))
+            table = _lattice_hash(uu % wrap, vv, key)
+            x, y = iu - u0, iv - v0
+            return table[y, x], table[y, x + 1], table[y + 1, x], table[y + 1, x + 1]
+    return (_lattice_hash(iu % wrap, iv, key), _lattice_hash((iu + 1) % wrap, iv, key),
+            _lattice_hash(iu % wrap, iv + 1, key), _lattice_hash((iu + 1) % wrap, iv + 1, key))
+
+
+def _fractal_noise(gx, gy, columns: int, cell_px: float, salt: int):
+    """Value noise in [-1, 1] at cell positions, its octaves faded by how
+    many pixels their lattice step spans; None when none shows."""
+    out = None
+    total = 0.0
+    for octave, frequency in enumerate(FRACTAL_OCTAVES):
+        weight = FRACTAL_PERSISTENCE ** octave
+        total += weight
+        step_px = float(cell_px) / frequency
+        fade = float(np.clip((step_px - FRACTAL_MIN_PX) / FRACTAL_FADE_PX, 0.0, 1.0))
+        if fade <= 0.0:
+            continue
+        # Whole lattice steps round the world, so the noise wraps.
+        wrap = max(1, int(round(columns * frequency)))
+        u = gx * (wrap / float(columns))
+        v = gy * frequency
+        iu, iv = np.floor(u), np.floor(v)
+        fu, fv = (u - iu).astype(np.float32), (v - iv).astype(np.float32)
+        fu = fu * fu * fu * (fu * (fu * 6 - 15) + 10)
+        fv = fv * fv * fv * (fv * (fv * 6 - 15) + 10)
+        iu, iv = iu.astype(np.int64), iv.astype(np.int64)
+        key = int(salt) * 31 + octave
+        a, b, c, d = _corners(iu, iv, wrap, key)
+        top = a + (b - a) * fu
+        bottom = c + (d - c) * fu
+        term = (weight * fade) * (top + (bottom - top) * fv)
+        out = term if out is None else out + term
+    if out is None:
+        return None
+    return np.clip(out * (FRACTAL_GAIN / total), -1.0, 1.0)
+
+
+def fractal_shows(cell_px: float) -> bool:
+    """Whether any octave of the fractal edge shows ``cell_px`` pixels a
+    cell (``fractal_warp`` is None otherwise)."""
+    return float(cell_px) / min(FRACTAL_OCTAVES) > FRACTAL_MIN_PX
+
+
+def fractal_warp(gx, gy, columns: int, cell_px: float, *, salt: int = 0):
+    """Where to read a sign field for a seeded fractal edge: the cell
+    positions ``gx``, ``gy`` (a centre at a whole number, on the world's
+    own cells) moved by two octaves-of-noise fields, by nothing at a cell's
+    centre and by up to FRACTAL_REACH_CELLS at its edge. Laid on the world,
+    so tiles, windows and the antimeridian meet. Drawn ``cell_px`` pixels a
+    cell; None when it is drawn too small for any octave to show."""
+    gx = np.asarray(gx, dtype=np.float64)
+    gy = np.asarray(gy, dtype=np.float64)
+    dx = _fractal_noise(gx, gy, columns, cell_px, 2 * int(salt))
+    if dx is None:
+        return None
+    dy = _fractal_noise(gx, gy, columns, cell_px, 2 * int(salt) + 1)
+    off_x, off_y = gx - np.round(gx), gy - np.round(gy)
+    # 0 at a centre, 1 at a cell's edge.
+    away = 1.0 - (np.cos(np.pi * off_x) * np.cos(np.pi * off_y)) ** 2
+    reach = FRACTAL_REACH_CELLS * away
+    return gx + dx * reach, gy + dy * reach
+
+
+def sample_cubic(field: np.ndarray, x, y, *, wrap: bool = True) -> np.ndarray:
+    """``field`` read bicubic (Keys, a = -0.5, through its samples) at cell
+    positions ``x``, ``y``, a centre at a whole number: columns wrap
+    (or hold, for a window), rows hold."""
+    field = np.asarray(field, dtype=np.float32)
+    rows, columns = field.shape
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    ix, iy = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+    tx, ty = (x - ix).astype(np.float32), (y - iy).astype(np.float32)
+
+    def weights(t):
+        t2, t3 = t * t, t * t * t
+        return ((-0.5 * t3 + t2 - 0.5 * t), (1.5 * t3 - 2.5 * t2 + 1.0),
+                (-1.5 * t3 + 2.0 * t2 + 0.5 * t), (0.5 * t3 - 0.5 * t2))
+    wx, wy = weights(tx), weights(ty)
+    out = np.zeros(x.shape, dtype=np.float32)
+    for j in range(4):
+        row = np.clip(iy + j - 1, 0, rows - 1)
+        across = np.zeros(x.shape, dtype=np.float32)
+        for i in range(4):
+            column = ix + i - 1
+            column = column % columns if wrap else np.clip(column, 0, columns - 1)
+            across += wx[i] * field[row, column]
+        out += wy[j] * across
+    return out
 
 
 def _segments(field: np.ndarray, level: float) -> List[np.ndarray]:

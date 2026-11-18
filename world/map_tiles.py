@@ -23,6 +23,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
+from . import coastline as _coastline
 from . import map_tile_views as _tile_views
 from .windows_safe import replace_file
 
@@ -53,7 +54,9 @@ BLEED = 2
 #: 15: the political, culture, ice, storm and planet-flow views as tiles
 #: (world/map_tile_views.py).
 #: 16: the ground's class maps as tiles (map_tile_views.CLASS_MAPS).
-VERSION = 16
+#: 17: a fractal coast and lake edge (world/coastline.py), the shared light
+#: (world/relief_light.py), crisp ice sheets, the shelf as one tone.
+VERSION = 17
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -76,11 +79,9 @@ WARP_CELLS = 0.35
 WARP_WAVES = 4
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
                 "hydrology_graph.json")
-#: The coast's sign field (_sign_field): how far a cell's sign is smoothed
-#: into its neighbours, in cells, and the least a cell centre keeps of its
-#: own side, so no lone cell or one-cell strait is smoothed away.
-SIGN_SMOOTHING_CELLS = 0.7
-SIGN_MARGIN = 0.3
+#: The coast's sign field (world/coastline.py ``sign_field``).
+SIGN_SMOOTHING_CELLS = _coastline.SIGN_SMOOTHING_CELLS
+SIGN_MARGIN = _coastline.SIGN_MARGIN
 #: How far either side's heights are carried across the coast (cells): as
 #: far as the bicubic sampler reaches.
 SIDE_REACH_CELLS = 3
@@ -247,6 +248,20 @@ def _source(world_dir: str, stamp: str):
     source.land_side = _extend(source.elevation, coast_cells)
     source.sea_side = _smooth(_extend(sea_floor, ~coast_cells), SEA_SOFTENING_CELLS)
     source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
+    # The shared light's ambient and valley terms (world/relief_light.py),
+    # on the ground each side draws: the land's heights, the sea's floor.
+    from . import relief_light
+    rows = source.rows
+    dlat_km = math.pi * source.radius_km / rows
+    latitude = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
+    lit_ground = np.where(coast_cells, source.land_side, source.sea_side)
+    if source.ice_thickness is not None:
+        lit_ground = lit_ground + np.where(coast_cells, np.maximum(source.ice_thickness, 0.0), 0.0)
+    source.light = relief_light.cell_terms(
+        lit_ground, coast_cells, np.maximum(2 * dlat_km * np.cos(latitude), 1e-3), dlat_km)
+    # The ice sheets' edge as the coast's is drawn: a smoothed sign, crisp.
+    source.ice_sign = (None if source.ice_thickness is None
+                       else _sign_field(np.asarray(source.ice_thickness) > 0.0))
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source
@@ -468,22 +483,8 @@ def _smooth(field: np.ndarray, sigma: float, wrap: bool = True) -> np.ndarray:
 
 
 def _sign_field(cells: np.ndarray, wrap: bool = True) -> np.ndarray:
-    """+1 on one side of a two-class mask and -1 on the other, smoothed, for
-    drawing the boundary between them as a curve.
-
-    The coast was traced where the land-signed heights cross zero: between a
-    rim 1 m high and a sea 4 km deep that is a hundredth of a cell from the
-    land's centres, so the coast ran along the cells' staircase and drew a
-    drawn round island as an octagon of steps. The sign is symmetric, so the
-    curve runs half way between the two sides' centres, and smoothed, so it
-    rounds the staircase. Every cell centre keeps at least SIGN_MARGIN of
-    its own sign: a sampler that passes through its samples (bicubic, and
-    bilinear) keeps every saved cell on its own side.
-    """
-    cells = np.asarray(cells, dtype=bool)
-    sign = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), SIGN_SMOOTHING_CELLS, wrap)
-    return np.where(cells, np.maximum(sign, SIGN_MARGIN),
-                    np.minimum(sign, -SIGN_MARGIN)).astype(np.float32)
+    """The drawn coast's sign field (world/coastline.py ``sign_field``)."""
+    return _coastline.sign_field(cells, wrap)
 
 
 def _extend(field: np.ndarray, known: np.ndarray, steps: int = SIDE_REACH_CELLS,
@@ -844,12 +845,14 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
         scale = bounds["width"] / source.columns
         box = ((bounds["x"] - pad) / scale, (bounds["y"] - pad) / scale,
                (bounds["x"] + TILE_SIZE + pad) / scale, (bounds["y"] + TILE_SIZE + pad) / scale)
-        shore = sample_continuous(source.coast_sign, box, (size, size))
+        # Pixel centres as cell indices, a centre at a whole number.
+        sx = box[0] - .5 + (np.arange(size) + .5) * (box[2] - box[0]) / size
+        sy = box[1] - .5 + (np.arange(size) + .5) * (box[3] - box[1]) / size
+        sx, sy = np.meshgrid(sx, sy)
+        shore = _edge_reader(sx, sy, source.columns, scale,
+                             lambda field: sample_continuous(field, box, (size, size)))(
+                                 source.coast_sign)
         if scale >= 1:
-            # Pixel centres as cell indices, a centre at a whole number.
-            sx = box[0] - .5 + (np.arange(size) + .5) * (box[2] - box[0]) / size
-            sy = box[1] - .5 + (np.arange(size) + .5) * (box[3] - box[1]) / size
-            sx, sy = np.meshgrid(sx, sy)
             shore = _drawn_edges(shore, source, bounds, pad, scale, sx, sy)
         return shore, np.ones((size, size), dtype=bool)
     from .presentation import inverse_fraction
@@ -859,7 +862,8 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     valid = valid & (fx[None, :] >= 0) & (fx[None, :] <= 1) & (fy[:, None] >= 0) & (fy[:, None] <= 1)
     sx = (longitude + 180) / 360 * source.columns - .5
     sy = (90 - latitude) / 180 * source.rows - .5
-    shore = _sample_points(source.coast_sign, sx, sy)
+    shore = _edge_reader(sx, sy, source.columns, bounds["width"] / source.columns,
+                         lambda field: _sample_points(field, sx, sy))(source.coast_sign)
     return np.where(valid, shore, -1.0), valid
 
 
@@ -918,6 +922,86 @@ def _ripples(source, bounds: dict, halo: int, projection: str, lines: int, colou
     return ripple_lines(shore, valid, pad, lines, colour)
 
 
+#: Where a tile's plain reading of a sign field is this far from zero, the
+#: fractal edge cannot move the line there (its reach is under a cell, and
+#: a sign this whole lies over two cells from the other side): the plain
+#: reading stands, and only the band along the line is read again.
+EDGE_BAND_SIGN = 0.98
+
+
+def _edge_reader(sx, sy, columns: int, scale: float, fallback, salt: int = 0):
+    """A reader of sign fields at a tile's pixels (``sx``, ``sy``, drawn
+    ``scale`` pixels a cell) along a seeded fractal edge (world/coastline.py
+    ``fractal_warp``): ``fallback`` where the tile is drawn too small for
+    the edge to show."""
+    if not _coastline.fractal_shows(scale):
+        return fallback
+
+    def read(field):
+        plain = np.array(fallback(field), dtype=np.float32)
+        near = np.abs(plain) < EDGE_BAND_SIGN
+        if near.any():
+            # A projected tile's positions may come as a row and a column.
+            x, y = np.broadcast_to(sx, plain.shape), np.broadcast_to(sy, plain.shape)
+            warp = _coastline.fractal_warp(x[near], y[near], columns, scale,
+                                           salt=_coastline.FRACTAL_SALT + salt)
+            plain[near] = _coastline.sample_cubic(field, *warp)
+        return plain
+    return read
+
+
+#: The ice a relief washes fully white (world/ice_sheets.py
+#: ``wash_ice_sheets``): an ice sheet is drawn as ice to its edge.
+ICE_EDGE_M = 300.0
+
+
+def _crisp_ice(source, continuous, scale: float):
+    """The ice sheets' thickness at a tile's pixels, with a crisp edge.
+
+    Read as it was, a smooth thickness washed the ground white over its
+    first 300 m, so an ice cap's edge was a white haze a cell or two wide
+    at every zoom. Here the edge is where the ice cells' smoothed sign
+    crosses zero, anti-aliased over about a pixel, and the ice inside it is
+    at least ICE_EDGE_M thick to the eye. The saved thickness is unchanged.
+    """
+    if source.ice_thickness is None or getattr(source, "ice_sign", None) is None:
+        return None
+    if not np.any(source.ice_thickness > 0):
+        return continuous(source.ice_thickness)
+    inside = np.clip(0.5 + continuous(source.ice_sign) * max(scale, 1.0) / 1.4, 0.0, 1.0)
+    thickness = np.maximum(continuous(source.ice_thickness), ICE_EDGE_M)
+    return np.where(inside > 0, thickness * inside, 0.0).astype(np.float32)
+
+
+def _lit(image, source, grid, continuous, land, water, shallows, *, ice=None,
+         directional=False):
+    """A terrain view lit by the map's one light (world/relief_light.py):
+    its ambient and valley terms on every view, and with ``directional``
+    (the relief, whose own sun is left out) the four suns' hillshade too.
+    ``water`` (lakes) takes the sea's light."""
+    from . import relief_light
+    from .map_appearance import sea_relief_shading
+    ambient = continuous(source.light["ambient"])
+    valley = continuous(source.light["valley"])
+    if directional:
+        east, south = grid.terrain_slopes
+        if ice is not None and np.any(ice > 0):
+            # Lit on the ice's surface, as the relief colours it.
+            ice_east, ice_south = relief_light.slopes(
+                ice, grid.dlon_km[:, :1] if np.ndim(grid.dlon_km) == 2 else grid.dlon_km,
+                grid.dlat_km, wrap=False)
+            east, south = east + ice_east, south + ice_south
+        lit = relief_light.hillshade(east, south)
+    else:
+        lit = np.full(np.shape(land), relief_light.flat_light(), dtype=np.float32)
+    ground = np.asarray(land, dtype=bool) & ~np.asarray(water, dtype=bool)
+    value = relief_light.relief(lit, ambient, np.where(ground, valley, 0.0))
+    sea = np.where(np.asarray(water, dtype=bool), 0.0, sea_relief_shading(shallows))
+    rgb = relief_light.apply(np.asarray(image.convert("RGB"), dtype=np.float32), value, ground,
+                             sea=sea)
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+
+
 def _draw(source, view: str, bounds: dict, options: dict):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
@@ -960,7 +1044,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # (_sign_field), signed by the saved land, so a dry hollow below the
     # datum is land and no coastline is inked round it; and along a shape
     # the author drew, the line they drew.
-    shore = continuous(source.coast_sign)
+    # Read along a seeded fractal edge, finer as the map is zoomed, never
+    # past a saved cell's centre (world/coastline.py ``fractal_warp``).
+    shore = _edge_reader(sx, sy, source.columns, scale, continuous)(source.coast_sign)
     if latitude is None and scale >= 1:
         shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
     land = shore > 0
@@ -1006,10 +1092,13 @@ def _draw(source, view: str, bounds: dict, options: dict):
         if built is not None:
             z_land = np.where(built, z, z_land)
         grid.terrain_slopes = _side_slopes(z_land, z_sea, land, grid)
-    # Lakes as the coast is: a smoothed sign, crisp at any zoom.
-    displayed = SimpleNamespace(lake=continuous(source.lake_sign) > 0,
+    # Lakes as the coast is: a smoothed sign with its own fractal edge.
+    lake_edge = _edge_reader(sx, sy, source.columns, scale, continuous, salt=1)
+    shown_lakes = lake_edge(source.lake_sign)
+    saved_lakes = lake_edge(source.saved_lake_sign)
+    displayed = SimpleNamespace(lake=shown_lakes > 0,
                                 salt_pan=mask(source.displayed.salt_pan))
-    hydro = SimpleNamespace(lake=continuous(source.saved_lake_sign) > 0,
+    hydro = SimpleNamespace(lake=saved_lakes > 0,
                             salt_pan=mask(source.salt_pan),
                             land=land, rivers=[], river_reaches=[],
                             displayed_lakes=displayed,
@@ -1025,14 +1114,20 @@ def _draw(source, view: str, bounds: dict, options: dict):
                 native_inputs(source.world_dir), continuous, colour=warped,
                 grain_field=grain(sx, sy, scale, seed=int(getattr(source.cfg, "seed", 0) or 0),
                                   columns=source.columns))
-        image = render_relief(grid, source.cfg, z, land, hydro, None,
+        ice = _crisp_ice(source, continuous, scale)
+        # The relief's own sun is left out: the shared light below is the
+        # map's (world/relief_light.py), on every terrain view alike.
+        cfg = source.cfg if satellite_look else replace(source.cfg, hillshade_exaggeration=0.0)
+        image = render_relief(grid, cfg, z, land, hydro, None,
                               map_style=style, shallows=shallows,
                               biome_id=classes_of(categorical(source.biome_id)),
                               canopy=continuous(source.canopy), ground_surface=ground,
-                              draw_geography=False,
-                              ice_thickness=(None if source.ice_thickness is None
-                                             else continuous(source.ice_thickness)),
+                              draw_geography=False, ice_thickness=ice,
                               satellite=satellite)
+        # The Satellite look keeps its own sun and takes the shared light's
+        # valleys and basins.
+        image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,
+                     ice=ice, directional=not satellite_look)
         water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
         if tint_steps(style):
             water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
@@ -1047,7 +1142,8 @@ def _draw(source, view: str, bounds: dict, options: dict):
             "lake": hydro.lake, "style": style, "shallows": shallows,
             "bounds": bounds, "halo": halo, "projection": projection,
             "columns": source.columns, "source": source})
-        image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
+                     source, grid, continuous, land, hydro.lake, shallows)
         river_colour = "#468fcc"
     else:
         from .dynamic_map_paint import _neutral_geography, _paint_categories, _paint_lakes
@@ -1067,12 +1163,13 @@ def _draw(source, view: str, bounds: dict, options: dict):
                                 categories, selected, land, view)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": hydro.lake,
                            "salt_pan": hydro.salt_pan}), options["lakes"])
-        image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
+                     source, grid, continuous, land, hydro.lake, shallows)
         river_colour = "#468fcc"
     paths = []
     # Trace from these same interpolated samples so the ink matches the fill.
-    lakes = (continuous(source.lake_sign) if view == "relief" else
-             continuous(source.saved_lake_sign) if options["lakes"] else np.full(size, -1.0))
+    lakes = (shown_lakes if view == "relief" else
+             saved_lakes if options["lakes"] else np.full(size, -1.0))
     for field, level, colour, weight, kind in () if satellite_look else (
             (shore, 0, "#364a39", 0.7, "coastline"),
             (lakes, 0, "#477a88", 0.65, "lakes")):

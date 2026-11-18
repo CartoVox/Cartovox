@@ -52,8 +52,19 @@ def test_ground_past_the_cells_is_shaded_at_the_pixels_and_agrees_across_tiles()
     assert cv.refined_shade(signed, rows, left, cv.REFINE_FROM / 2, 6.65) is None
 
 
+def _ridge_across_the_light(n=48, seed=3):
+    """``_ridge`` turned to run across the map's north-west light
+    (world/relief_light.py), so its flanks, not only the plain's
+    roughness, carry the shading both levels draw."""
+    rng = np.random.default_rng(seed)
+    rows, cols = np.indices((n, n), dtype=float)
+    z = 1800.0 * np.exp(-((rows + cols * 0.6 - 34) / 6.0) ** 2) + 40.0 * rng.standard_normal((n, n)) + 300.0
+    z[(rows - n) ** 2 + cols ** 2 < (n * 0.4) ** 2] = -800.0
+    return cv.signed_height(z, z > 0)
+
+
 def test_a_deeper_level_keeps_the_ground_the_level_above_drew():
-    signed = _ridge()
+    signed = _ridge_across_the_light()
     coarse_scale, fine_scale = 8.0, 16.0
     coarse = cv.refined_shade(signed, 20 + (np.arange(64) + 0.5) / coarse_scale,
                               10 + (np.arange(64) + 0.5) / coarse_scale, coarse_scale, 6.65)

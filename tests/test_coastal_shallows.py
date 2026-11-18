@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from world.sphere import Grid
-from world.map_appearance import (SHALLOWS, coast_ripples, normalise_shallows, ramp,
+from world.map_appearance import (SHALLOWS, coast_ripples, normalise_shallows, ramp, shelf_step,
                                   ramp_stops, sea_colour_depth, shallows_options)
 
 
@@ -49,7 +49,8 @@ def test_only_the_colour_depth_moves_never_the_field():
     for key in SHALLOWS:
         sea_colour_depth(elevation, key)
     np.testing.assert_array_equal(elevation, before)
-    np.testing.assert_array_equal(sea_colour_depth(elevation, "glow"), np.minimum(elevation, 0))
+    np.testing.assert_array_equal(sea_colour_depth(elevation, "glow"),
+                                  shelf_step(np.minimum(elevation, 0)))
     assert np.all(sea_colour_depth(elevation, "soft") <= -SHALLOWS["soft"]["floor_m"])
     assert np.unique(sea_colour_depth(elevation, "flat")).size == 1
 
@@ -98,3 +99,16 @@ def test_the_relief_map_follows_the_choice(tmp_path):
         lake_display.select_lakes_for_display = saved
     assert render_calls["glow"] > render_calls["soft"] > render_calls["flat"] - 1, render_calls
     assert abs(render_calls["flat"]) < 3, render_calls
+
+
+def test_shelf_glow_draws_the_shelf_as_one_tone_stepping_down_at_its_edge():
+    """Polish 1A item 48: the shelf's floor wandering between 40 m and 150 m
+    is one pale tone, not clouds; past the shelf break the colour steps to
+    the slope's, and the open sea keeps its own depth."""
+    depths = np.array([-5.0, -40.0, -100.0, -150.0, -300.0, -450.0, -3000.0])
+    coloured = shelf_step(depths)
+    shelf = coloured[:4]
+    assert np.ptp(shelf) < 100.0 and np.all(shelf > -120.0)
+    assert np.all(np.diff(coloured) <= 0.0)
+    assert coloured[5] <= -700.0
+    assert coloured[6] == -3000.0

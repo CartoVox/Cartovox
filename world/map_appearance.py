@@ -84,7 +84,34 @@ def sea_colour_depth(elevation, shallows=DEFAULT_SHALLOWS):
     floor = SHALLOWS[normalise_shallows(shallows)]["floor_m"]
     if floor is None:
         return np.full_like(depth, FLAT_SEA_DEPTH_M)
-    return np.minimum(depth, -floor) if floor else depth
+    return np.minimum(depth, -floor) if floor else shelf_step(depth)
+
+
+#: The shelf as a bathymetric chart draws it (``shelf_step``): the depths
+#: the shelf's tone runs between at the coast and at its edge, where the
+#: step down starts and ends, and the depth the slope below it takes.
+SHELF_COAST_M = 25.0
+SHELF_EDGE_M = 115.0
+SHELF_BREAK_M = (160.0, 420.0)
+SLOPE_M = 750.0
+
+
+def shelf_step(depth):
+    """The depth a sea is coloured as under Shelf glow: one pale shelf, a
+    soft step at its edge, the open sea below.
+
+    Coloured as measured, a broad shelf whose floor wanders between 40 m
+    and 600 m was a field of pale clouds, the palest tones of the ramp
+    spent on noise in the shelf's floor. A chart draws the shelf as one
+    tone, palest against the coast, and steps down at its edge. Only the
+    colour moves; every depth that is read stays the saved one.
+    """
+    d = -np.minimum(np.asarray(depth, dtype=float), 0.0)
+    shelf = SHELF_COAST_M + (SHELF_EDGE_M - SHELF_COAST_M) * np.clip(d / SHELF_BREAK_M[0], 0.0, 1.0)
+    low, high = SHELF_BREAK_M
+    t = np.clip((d - low) / (high - low), 0.0, 1.0)
+    t = t * t * (3.0 - 2.0 * t)
+    return -(shelf * (1.0 - t) + np.maximum(d, SLOPE_M) * t)
 
 
 def coast_ripples(shallows=DEFAULT_SHALLOWS) -> int:

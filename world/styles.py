@@ -190,6 +190,7 @@ class _Sheet:
         self.H = int(width_px * h / w)
         self.ppc = self.W / w                      # output pixels per grid cell
         self.land_cells = land
+        self.elev_cells = elev
 
         def up(a, mode=Image.BICUBIC):
             return np.asarray(Image.fromarray(np.asarray(a, np.float32), mode="F")
@@ -205,24 +206,43 @@ class _Sheet:
             return
         self.elev = up(elev)
 
-        # Land as something a pen could have drawn: bicubic plus a sub-cell
-        # blur, so the shore is a curve rather than a staircase of chamfers.
-        self.lf = _blur(up(land.astype(np.float32)), max(1.0, self.ppc * 0.28))
-        self.mask = self.lf > 0.5
-
-        # Signed distance to the shore, in output pixels, positive on land.
-        from .labels import depth_inside
+        # The shore as the World map draws it (world/coastline.py): where
+        # the land's smoothed sign crosses zero, read along a seeded fractal
+        # edge laid on the world's cells. A cell's centre keeps its own side,
+        # so the coast is a pen's line that never contradicts the cells.
         lc = np.asarray(land, bool)
-        far = up(depth_inside(lc, border_is_outside=False)
-                 - depth_inside(~lc, border_is_outside=False)) * self.ppc
-        gy, gx = np.gradient(self.lf)
-        near = (self.lf - 0.5) / np.maximum(np.hypot(gx, gy), 1e-4)
-        take = np.clip((self.ppc * 0.55 - np.abs(near)) / (self.ppc * 0.25), 0, 1)
-        take *= (np.abs(far) < self.ppc * 1.2)
-        self.sd = np.where(np.isfinite(near), near, 0.0) * take + far * (1 - take)
+        sign = self.shore_sign(lc)
+        gy, gx = np.gradient(sign)
+        # Signed distance to the shore near it, in output pixels.
+        near = sign / np.maximum(np.hypot(gx, gy), 1e-4)
+        self.lf = np.clip(0.5 + near, 0.0, 1.0).astype(np.float32)
+        self.mask = sign > 0
 
-        self.hill = up(_hillshade(grid, elev, vert_exag=5.0))
-        self.hill2 = up(_hillshade(grid, elev, vert_exag=3.0, az_deg=225.0))
+        # Signed distance to the shore, in output pixels, positive on land:
+        # the sub-pixel reading beside the line, each side's distance to
+        # the other's nearest pixel beyond it.
+        import cv2
+        inside = cv2.distanceTransform(self.mask.astype(np.uint8), cv2.DIST_L2,
+                                       cv2.DIST_MASK_PRECISE)
+        outside = cv2.distanceTransform((~self.mask).astype(np.uint8), cv2.DIST_L2,
+                                        cv2.DIST_MASK_PRECISE)
+        far = np.where(self.mask, inside - 0.5, 0.5 - outside)
+        near = np.where(np.isfinite(near), near, far)
+        self.sd = np.where(np.abs(far) < 1.5, np.clip(near, -1.5, 1.5), far).astype(np.float32)
+
+        # The map's one light (world/relief_light.py): four suns, the sky's
+        # openness and the valley floors.
+        from . import relief_light
+        wrap = anchor is None
+        # The land's own heights: lit with the sea floor, every coast was a
+        # cliff into it and shaded as one.
+        ground = np.maximum(np.asarray(elev, dtype=np.float32), 0.0)
+        terms = relief_light.cell_terms(ground, lc, grid.dlon_km, grid.dlat_km, wrap=wrap)
+        east, south = relief_light.slopes(ground, grid.dlon_km, grid.dlat_km, wrap=wrap)
+        self.hill = up(relief_light.shaded(relief_light.hillshade(east, south),
+                                           terms["ambient"], terms["valley"]))
+        self.hill2 = up(relief_light.shaded(
+            _hillshade(grid, ground, vert_exag=6.0, az_deg=225.0), terms["ambient"]))
         self.river = up(getattr(hydro, "is_river", np.zeros_like(land)).astype(np.float32),
                         Image.BILINEAR)
         self.lake = up(getattr(hydro, "lake", np.zeros_like(land)).astype(np.float32),
@@ -236,6 +256,45 @@ class _Sheet:
             for value in fields.values():
                 value.flags.writeable = False
             prepared.key, prepared.fields = key, fields
+
+    def shore_sign(self, land):
+        """The coast's sign (world/coastline.py ``sign_field``) at the
+        sheet's pixels, read along the world's fractal edge."""
+        from . import coastline
+        h, w = land.shape
+        wrap = self.anchor is None
+        field = coastline.sign_field(land, wrap=wrap)
+        # Each pixel's centre in cells, a cell's centre at a whole number,
+        # and the window's first cell's place on the world.
+        if self.anchor is None:
+            left = top = 0
+            columns = w
+        else:
+            left = self.anchor.x0 // self.anchor.cell_px
+            top = self.anchor.y0 // self.anchor.cell_px
+            columns = self.anchor.world_w // self.anchor.cell_px
+        sign = np.array(self.up(field))
+        # Only within two cells of a cell of the other side can the edge
+        # move the line; elsewhere the plain reading stands.
+        import cv2
+        kernel = np.ones((5, 5), np.uint8)
+        pad = 2 if wrap else 0
+        cells = np.pad(land, ((0, 0), (pad, pad)), mode="wrap") if pad else land
+        near = (cv2.dilate(cells.astype(np.uint8), kernel)
+                & cv2.dilate((~cells).astype(np.uint8), kernel))
+        near = near[:, pad:pad + w] if pad else near
+        band = np.asarray(Image.fromarray(near * 255).resize((self.W, self.H), Image.NEAREST)) > 0
+        ys, xs = np.nonzero(band)
+        if not len(ys):
+            return sign
+        gx = (xs + 0.5) * (w / self.W) - 0.5 + left
+        gy = (ys + 0.5) * (h / self.H) - 0.5 + top
+        warp = coastline.fractal_warp(gx, gy, columns, self.ppc,
+                                      salt=coastline.FRACTAL_SALT)
+        if warp is None:
+            return sign
+        sign[ys, xs] = coastline.sample_cubic(field, warp[0] - left, warp[1] - top, wrap=wrap)
+        return sign
 
     # -- drawing helpers ------------------------------------------------
 
@@ -251,13 +310,49 @@ class _Sheet:
         return Image.alpha_composite(img, Image.fromarray(lay))
 
     def coast(self, img, colour, weight=1.6, hachures=0, spacing=4.0,
-              hachure_colour=None, fade=0.6):
-        """Inked shore, with optional concentric offshore strokes."""
-        for k in range(1, hachures + 1):
-            a = self.band(-weight * spacing * k, weight * 0.8) * (~self.mask)
+              hachure_colour=None, fade=0.6, band="fade"):
+        """Inked shore, with one coastal band out to sea where ``hachures``
+        asks for one: as wide as that many strokes ``spacing`` weights
+        apart reached, in ``hachure_colour``. ``band`` "fade" is a wash
+        that fades out to sea; "hatch" is engraved diagonal hatching that
+        fades the same way. The concentric strokes it replaces drew the
+        cells' coast again and again, rings round every island."""
+        if hachures:
             col = hachure_colour or colour
-            img = self.tint(img, a, (*col[:3], int(col[3] * (fade ** (k - 1)))))
+            reach = max(3.0, weight * spacing * (hachures + 0.5))
+            t = np.clip(-self.sd / reach, 0.0, 1.0)
+            # Strongest against the coast, gone at the band's reach.
+            alpha = (1.0 - t) ** (1.0 + 2.0 * fade) * (~self.mask)
+            if band == "hatch":
+                alpha = alpha * self.hatching(max(3.0, weight * 2.6), max(0.8, weight * 0.7))
+                img = self.tint(img, alpha, col)
+            else:
+                img = self.tint(img, alpha * 0.85, col)
         return self.tint(img, self.band(0.0, weight, feather=0.8), colour)
+
+    def sea_depth(self):
+        """The depth a sea pixel is coloured as: the floor softened over a
+        cell, so a shelf's edge is no staircase of pale squares, and the
+        shelf drawn as a chart draws it, one tone stepping down at its edge
+        (map_appearance ``shelf_step``)."""
+        from .coastline import _smooth
+        from .map_appearance import shelf_step
+        floor = np.minimum(np.asarray(self.elev_cells, dtype=np.float32), 0.0)
+        return shelf_step(self.up(_smooth(floor, 0.8, self.anchor is None)))
+
+    def shadow(self, gain=1.0):
+        """How shaded each pixel is by the map's light, 0 lit or flat to 1:
+        for the styles that draw relief as ink rather than as a tint."""
+        from .relief_light import flat_light
+        return np.clip((flat_light() - self.hill) * gain, 0.0, 1.0)
+
+    def hatching(self, period, width):
+        """Anti-aliased diagonal lines ``period`` pixels apart, laid on the
+        world (``sheet_grid``), so a window hatches as the sheet does."""
+        yy, xx, _h, _w = self.sheet_grid()
+        along = (xx + yy) / (period * math.sqrt(2.0))
+        distance = np.abs(along - np.round(along)) * period
+        return np.clip(width * 0.5 + 0.5 - distance, 0.0, 1.0)
 
     def rivers(self, img, colour, weight=1.0, threshold=0.28):
         a = np.clip((self.river - threshold) * 3.0, 0, 1) * self.mask
@@ -560,9 +655,13 @@ def render_tolkien_style(grid, elev, land, hydro, names=None, width_px=1440,
     img = sh.tint(img, np.clip(sh.lf * 1.4 - 0.2, 0, 1), (*LAND, 255))
     img = sh.tint(img, np.clip(1.0 - sh.lf * 1.6, 0, 1), (206, 194, 170, 120))
 
+    # The relief as a pen shades it: a sepia wash on the slopes away from
+    # the light and in the valleys, never a fill (world/relief_light.py).
+    img = sh.tint(img, sh.shadow(1.5) * sh.lf, (110, 86, 58, 120))
+
     w = max(1.2, sh.W / 900.0)
     img = sh.coast(img, (*INK, 235), weight=w, hachures=4, spacing=4.2,
-                   hachure_colour=(96, 80, 58, 130), fade=0.60)
+                   hachure_colour=(96, 80, 58, 96), fade=0.60)
 
     d = ImageDraw.Draw(img, "RGBA")
 
@@ -693,7 +792,7 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
                   outline=(70, 60, 48, 120), width=1)
 
     img = sh.coast(img, (*INK, 250), weight=w, hachures=5, spacing=3.6,
-                   hachure_colour=(62, 98, 112, 120), fade=0.66)
+                   hachure_colour=(62, 98, 112, 150), fade=0.66, band="hatch")
 
     # Soundings: a scatter of depths on the shelf, as a chart carries.
     d = ImageDraw.Draw(img, "RGBA")
@@ -783,7 +882,7 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
                 prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     rgb = np.where(sh.mask[..., None],
                    _ramp(LAND_COLOR_RAMP, sh.elev),
-                   _ramp(SEA_COLOR_RAMP, sh.elev))
+                   _ramp(SEA_COLOR_RAMP, sh.sea_depth()))
     hs = sh.hill * 0.7 + sh.hill2 * 0.3
     rgb = rgb * np.where(sh.mask, hs * 0.62 + 0.72, 1.0)[..., None]
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
@@ -793,7 +892,8 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
                          fat=max(2.4, sh.W / 400.0))
     img = sh.tint(img, np.clip((sh.lake - 0.4) * 2.5, 0, 1) * sh.mask,
                   (78, 148, 190, 245))
-    img = sh.coast(img, (22, 32, 44, 220), weight=max(1.0, sh.W / 1300.0))
+    img = sh.coast(img, (22, 32, 44, 220), weight=max(1.0, sh.W / 1300.0),
+                   hachures=3, spacing=4.0, hachure_colour=(228, 240, 246, 120), fade=0.4)
 
     d = ImageDraw.Draw(img, "RGBA")
     for lat in range(-60, 90, 30):
@@ -840,7 +940,7 @@ def render_political_base_style(grid, elev, land, hydro, names=None,
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
                 prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (70, 137, 184, 255))
-    img = sh.tint(img, sh.mask.astype(np.float32), (255, 255, 255, 255))
+    img = sh.tint(img, sh.lf, (255, 255, 255, 255))
     img = sh.coast(
         img, (20, 34, 44, 255), weight=max(1.2, sh.W / 900.0))
     return img.convert("RGB")
@@ -889,8 +989,10 @@ def realm_colour_hex(realm_id, author=None):
     return "#%02x%02x%02x" % tuple(realm_colour(realm_id, author))
 
 
-DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2, "imhof": 1,
-                          "tolkien": 1, "nautical": 1, "modern": 1, "ink": 1, "realms": 1}
+#: 3/2: the World map's coast (a fractal edge on the cells' smoothed sign),
+#: one coastal band for the concentric strokes, and the map's one light.
+DERIVED_STYLE_VERSIONS = {"political": 3, "grimdark": 3, "imhof": 2,
+                          "tolkien": 2, "nautical": 2, "modern": 2, "ink": 2, "realms": 2}
 _STYLE_DRAW_LOCK = threading.Lock()
 
 
@@ -922,7 +1024,8 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
                 prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (74, 132, 171, 255))
-    img = sh.tint(img, sh.mask.astype(np.float32), (241, 238, 226, 255))
+    img = sh.tint(img, sh.lf, (241, 238, 226, 255))
+    img = sh.tint(img, sh.shadow(1.3) * sh.lf, (70, 62, 54, 70))
 
     realm_source = getattr(settle, "realm", None) if settle is not None else None
     if realm_source is not None and np.any(np.asarray(realm_source) >= 0):
@@ -962,9 +1065,10 @@ def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
     # Keep tonal ink scarce. Land is only just off-white; the coast, named
     # rivers, symbols, and labels carry the hierarchy when printed cheaply.
     img = sh.tint(img, np.clip(sh.lf * 1.4 - 0.2, 0, 1), (246, 246, 246, 255))
+    img = sh.tint(img, sh.shadow(1.4) * sh.lf, (60, 60, 60, 70))
     img = sh.coast(
         img, (8, 8, 8, 255), weight=max(1.2, sh.W / 1000.0),
-        hachures=4, spacing=4.2, hachure_colour=(92, 92, 92, 125), fade=0.62)
+        hachures=4, spacing=4.2, hachure_colour=(72, 72, 72, 170), fade=0.62, band="hatch")
     img = sh.river_lines(
         img, (18, 18, 18, 235), top=54,
         thin=max(1.0, sh.W / 1500.0), fat=max(2.4, sh.W / 410.0))
@@ -1144,7 +1248,7 @@ def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
 
     rgb = np.where(sh.mask[..., None],
                    _ramp(IMHOF_LAND_RAMP, np.maximum(sh.elev, 0.0)),
-                   _ramp(IMHOF_SEA_RAMP, np.minimum(sh.elev, 0.0)))
+                   _ramp(IMHOF_SEA_RAMP, sh.sea_depth()))
     # Land below the sea's level in its own band. Read from the cells, not
     # the smoothed heights, which dip below zero along every coast.
     hollow = np.asarray(land, dtype=bool) & (np.asarray(elev) < 0.0)
@@ -1160,7 +1264,8 @@ def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
                          fat=max(2.2, sh.W / 460.0))
     img = sh.tint(img, np.clip((sh.lake - 0.4) * 2.5, 0, 1) * sh.mask,
                   (150, 186, 212, 235))
-    img = sh.coast(img, (60, 74, 96, 170), weight=max(0.9, sh.W / 1500.0))
+    img = sh.coast(img, (60, 74, 96, 170), weight=max(0.9, sh.W / 1500.0),
+                   hachures=3, spacing=4.0, hachure_colour=(240, 244, 246, 110), fade=0.4)
     img = sh.label(img, names, ink=(62, 54, 48), halo=(236, 236, 232),
                    sea_ink=(64, 92, 122), sea_halo=(222, 232, 240),
                    face="body", track=2, scale=0.92)
@@ -1303,7 +1408,8 @@ STYLE_WINDOW_MAX_CELL_PX = 256
 STYLE_RIVERS = 44
 #: Bumped when a window's drawing changes: kept windows go. 2: marks, tufts,
 #: soundings, roses, grain and vignette placed by the world's position.
-STYLE_WINDOW_VERSION = 2
+#: 3: the fractal coast, one coastal band and the map's one light.
+STYLE_WINDOW_VERSION = 3
 
 
 def style_window_size(world_shape, bounds, pixels):
