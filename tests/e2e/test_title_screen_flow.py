@@ -218,7 +218,7 @@ def test_reduced_motion_shows_a_still_frame(atlas_page):
     assert not page.evaluate(
         "document.getElementById('title-screen').classList.contains('has-globe')")
     assert not page.evaluate("""() => performance.getEntriesByType('resource')
-      .some(entry => entry.name.endsWith('/vendor/three.min.js'))""")
+      .some(entry => new URL(entry.name).pathname.endsWith('/vendor/three.min.js'))""")
     page.locator('[data-title-action="library"]').click()
     wait_until_left(page)
 

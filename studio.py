@@ -19,6 +19,7 @@ from http.cookies import CookieError, SimpleCookie
 import json
 import mimetypes
 import os
+import re
 import secrets
 import socketserver
 import tempfile
@@ -76,7 +77,7 @@ from world.jobs import (
 from world.manager import delete_world, get_world, worlds_dir
 from world.manifest import json_safe, load_manifest, update_manifest
 from world.paths import resource_root, resource_path
-from world import usage
+from world import server_activity, usage
 from world.web_assets import WebAssets
 from world.windows_safe import open_shared
 
@@ -262,6 +263,12 @@ def _reconcile_interrupted_generations(world_id=None):
     return reconciled
 
 
+def _warm_world_open(world_id, world_dir):
+    """A world's open has begun: read ahead what it asks for next."""
+    from studio_routes.library import warm_open
+    return warm_open(world_id, world_dir)
+
+
 def collection_if_idle(world_id, operation):
     from world.document_lock import DocumentBusy
     # Serialize against starts as well as inspecting the current snapshot.
@@ -269,6 +276,53 @@ def collection_if_idle(world_id, operation):
         if any(job.get('status') in ('running', 'queued') for job in JOBS.values()):
             raise DocumentBusy('Wait for running or queued jobs to finish before changing collection storage.')
         return operation()
+
+
+#: The query that names the version of a script or style the page loads.
+ASSET_VERSION_QUERY = "v"
+IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
+_PAGE_TAG = re.compile(r"<(script|link)\b[^>]*>", re.I)
+_TAG_URL = re.compile(r'(\s(src|href)=")([^"]*)(")', re.I)
+
+
+def asset_version(etag: str) -> str:
+    """The URL-safe version token of an asset's validator."""
+    return etag.strip('"')
+
+
+def versioned_page(source: str) -> str:
+    """The page with each of its scripts and style sheets named by version.
+
+    ``app.js`` becomes ``app.js?v=<its validator>``, which the server
+    answers as kept for good: the next launch runs them from the WebView's
+    cache without a request each (some 270, revalidated one at a time
+    before). A changed file is a new URL, so an update never runs last
+    version's copy. Only ``<script src>`` and ``<link rel="stylesheet">``
+    are named: a preloaded font must stay the URL its style sheet asks
+    for, or it is fetched twice.
+    """
+    def tag(match):
+        text = match.group(0)
+        kind = match.group(1).lower()
+        if kind == "link" and not re.search(r'\srel="stylesheet"', text, re.I):
+            return text
+
+        def url(found):
+            if found.group(2).lower() != ("src" if kind == "script" else "href"):
+                return found.group(0)
+            target = found.group(3)
+            if (not target or "?" in target or "#" in target or ":" in target
+                    or target.startswith("//")):
+                return found.group(0)
+            etag = WEB_ASSETS.tag(target)
+            if etag is None:
+                return found.group(0)
+            return (f"{found.group(1)}{target}?{ASSET_VERSION_QUERY}="
+                    f"{urllib.parse.quote(asset_version(etag), safe='')}{found.group(4)}")
+
+        return _TAG_URL.sub(url, text)
+
+    return _PAGE_TAG.sub(tag, source)
 
 
 def static_content_type(file_path: str) -> str:
@@ -378,6 +432,7 @@ class StudioHandler(BaseHTTPRequestHandler):
     def parse_request(self):
         # Timed from the request line, not from the connection's wait for it.
         self._request_started = time.monotonic()
+        server_activity.request_began()
         return super().parse_request()
 
     def handle_one_request(self):
@@ -390,8 +445,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             contextvars.copy_context().run(super().handle_one_request)
         finally:
             started = self._request_started
-            if started is not None and IDLE_RELEASE is not None:
-                IDLE_RELEASE.request_done(time.monotonic() - started)
+            if started is not None:
+                server_activity.request_ended()
+                if IDLE_RELEASE is not None:
+                    IDLE_RELEASE.request_done(time.monotonic() - started)
 
     def _send_json(self, data: Any, status: int = 200, *,
                    body_etag: bool = False,
@@ -709,14 +766,17 @@ class StudioHandler(BaseHTTPRequestHandler):
         asset = WEB_ASSETS.read(filename)
         if asset is None:
             return self.send_error(404, "Dashboard not found")
-        source = asset[0].decode("utf-8")
+        source = versioned_page(asset[0].decode("utf-8"))
         token = html.escape(
             str(getattr(self.server, "atlas_session_token", "")), quote=True
         )
         body = source.replace("__ATLAS_SESSION_TOKEN__", token).encode("utf-8")
-        return self._send_bytes(
+        sent = self._send_bytes(
             body, "text/html; charset=utf-8", cache_control="no-store",
             extra_headers={"Referrer-Policy": "no-referrer"})
+        if filename == "index.html":
+            warm_start_reads()
+        return sent
 
     def _send_file(self, file_path: str, status: int = 200,
                    download_name: str | None = None,
@@ -935,6 +995,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "worlds_root": worlds_dir,
                 "reconcile": _reconcile_interrupted_generations,
                 "generation_status": generation_status_snapshot,
+                "warm_open": _warm_world_open,
             },
         )
         if response is not None:
@@ -967,9 +1028,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 # validator the browser had nothing to revalidate against and
                 # re-downloaded every script, style and font on every reload
                 # -- about 7 MB. With one, a warm reload is 304s.
+                # The page names its scripts and styles by their validator
+                # (versioned_page): that URL can only ever be these bytes,
+                # so it is kept without asking again (a launch revalidated
+                # some 270 of them, one at a time, through this server).
+                versioned = (query.get(ASSET_VERSION_QUERY) or [""])[0]
+                cache_control = (IMMUTABLE_CACHE_CONTROL
+                                 if versioned and versioned == asset_version(asset[1])
+                                 else "no-cache")
                 return self._send_bytes(
                     asset[0], static_content_type(relative), etag=asset[1],
-                    cache_compression=True)
+                    cache_compression=True, cache_control=cache_control)
 
         self.send_error(404, "Page Not Found")
 
@@ -1217,6 +1286,66 @@ def create_server(port=8080, host="127.0.0.1"):
     return httpd, int(httpd.server_address[1])
 
 
+#: What a launch's first reads import, in the order they are asked for: the
+#: Library's list and its cards' readers, then the world reads (the title
+#: planet's picture, then the reopened world's).
+START_READ_MODULES = (
+    "studio_routes.library", "world.storage", "world.upsample",
+    "studio_routes.world_read",
+)
+
+
+#: The gap in the page's requests the start reads' import waits for, and
+#: the longest it waits.
+START_READS_QUIET_SECONDS = 0.02
+START_READS_QUIET_LIMIT_SECONDS = 2.0
+_START_READS = threading.Lock()
+_start_reads_warmed = False
+
+
+def warm_start_reads():
+    """Import, on a thread, the modules a launch's first reads need, once
+    a process; return the thread, or None when it has been started before.
+
+    Started as the page is sent: the page then parses its scripts and
+    paints the start screen (0.1 s, in the window, not here), and its first
+    reads arrive after that; each imported its readers as it arrived (the
+    Library's list 0.1 s, the title planet's picture 0.15 s), one after
+    another under the one interpreter lock, while the start screen waited.
+    Imported meanwhile, they are there when asked for; a read that comes
+    first waits for the import under way rather than doing it again.
+    Started with the server, or while the page's scripts are still being
+    fetched (a WebView with nothing cached), it held up the page itself:
+    the start screen came 0.1 s later. It waits for a gap in the requests.
+    """
+    global _start_reads_warmed
+    with _START_READS:
+        if _start_reads_warmed:
+            return None
+        _start_reads_warmed = True
+
+    def warm():
+        import importlib
+        server_activity.wait_for_quiet(START_READS_QUIET_SECONDS, START_READS_QUIET_LIMIT_SECONDS,
+                                       poll_s=0.005)
+        for name in START_READ_MODULES:
+            try:
+                importlib.import_module(name)
+            except Exception:
+                # The read that needs it imports it again and says why.
+                traceback.print_exc()
+
+    thread = threading.Thread(target=warm, name="cartovox-start-reads", daemon=True)
+    thread.start()
+    return thread
+
+
+#: How long the server is quiet before the map stack's import starts, and
+#: the longest it waits for that.
+MAP_STACK_QUIET_SECONDS = 0.5
+MAP_STACK_QUIET_LIMIT_SECONDS = 20.0
+
+
 def warm_map_stack(delay: float = 0.0):
     """Import the map stack on a background thread; return the thread.
 
@@ -1229,14 +1358,19 @@ def warm_map_stack(delay: float = 0.0):
     freshly opened or imported world's map never arrived. Started when the
     server starts, the import runs while the title screen and Library show.
 
-    ``delay`` holds it back that long first. The import shares the
-    interpreter with the requests that paint the first screen, and started
-    at once it cost the desktop window about 0.2 s before the Library
-    appeared; a world opened sooner imports what it needs itself.
+    ``delay`` holds it back that long first, and then until the server has
+    been quiet a moment (world/server_activity.py). The import shares the
+    interpreter with the requests that paint the first screen: started at
+    once it cost the desktop window about 0.2 s before the Library
+    appeared, and started at a fixed 2.5 s it landed on the reopened
+    world's map catalogue (0.75 s for an 8 ms answer). A world opened
+    sooner imports what it needs itself.
     """
     def warm():
         if delay > 0:
             time.sleep(delay)
+            server_activity.wait_for_quiet(MAP_STACK_QUIET_SECONDS,
+                                           MAP_STACK_QUIET_LIMIT_SECONDS)
         try:
             import world.map_catalog  # noqa: F401
             import world.override  # noqa: F401

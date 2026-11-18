@@ -163,7 +163,7 @@ def test_failed_workspace_asset_can_be_retried_from_its_tab(page):
             route.abort()
         else:
             route.continue_()
-    page.route('**/manuscript-store.js', fail_once)
+    page.route('**/manuscript-store.js*', fail_once)
     page.evaluate("switchTab('manuscript')")
     page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
     assert not page.evaluate("workspaceAssets.isLoaded('manuscript')")
@@ -232,7 +232,7 @@ def test_failed_world_dependency_can_be_retried_without_opening_create(page):
             failures.append(True);route.abort()
         else:
             route.continue_()
-    page.route('**/vendor/three.min.js',fail_once)
+    page.route('**/vendor/three.min.js*',fail_once)
     page.evaluate("switchTab('studio')")
     page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
@@ -257,7 +257,7 @@ def test_export_assets_stay_deferred_in_create_and_retry_on_first_world_open(pag
         else:
             route.continue_()
 
-    page.route('**/map-exports.js', fail_once)
+    page.route('**/map-exports.js*', fail_once)
     page.evaluate("switchTab('studio')")
     page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
@@ -363,7 +363,7 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
             route.abort()
         else:
             route.continue_()
-    page.route('**/map-exports.js', fail_once)
+    page.route('**/map-exports.js*', fail_once)
     with page.expect_file_chooser() as chooser:
         page.locator('#btn-import-project').click()
     chooser.value.set_files(backup)

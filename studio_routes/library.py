@@ -7,6 +7,7 @@ import dataclasses
 from dataclasses import dataclass
 import os
 import re
+import threading
 from typing import Any, Literal
 
 from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
@@ -273,6 +274,43 @@ def _config_migration_note(world_dir: str) -> dict:
     return report
 
 
+def _warm_open(world_id: str, world_dir: str) -> None:
+    from world import kept_answers
+    try:
+        # In the order the open asks: the world reads' module (its
+        # catalogue, nation brief and town plans), the catalogue itself --
+        # read back, or made once if it is not kept yet (a world's first
+        # open after an update) while the open's own request waits for it
+        # -- then the job routes (its rebuild drafts) and the manuscript
+        # package the panels after the picture read, imported one thread
+        # at a time (studio_routes/world_read_common.py).
+        import studio_routes.world_read  # noqa: F401
+        if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+            kept_answers.map_catalog(world_id, world_dir)
+        import studio_routes.jobs  # noqa: F401
+        from studio_routes.world_read_common import import_snapshot_readers
+        import_snapshot_readers()
+    except Exception:  # noqa: BLE001 - the open's reads ask again and say why
+        import traceback
+        traceback.print_exc()
+        return
+    kept_answers.keep_tile_source_when_quiet(world_dir, log=print)
+
+
+def warm_open(world_id: str, world_dir: str) -> threading.Thread:
+    """Read ahead what the open of a world, whose head was just asked for,
+    asks for next (``_warm_open``), on a thread.
+
+    The head is the open's first read; the page then loads the World
+    workspace's scripts (about half a second) before its next ones, the
+    map catalogue first, which a new session's first open spent 0.75 s on.
+    """
+    thread = threading.Thread(target=_warm_open, args=(world_id, world_dir),
+                              name="cartovox-open-warm", daemon=True)
+    thread.start()
+    return thread
+
+
 def get_world_detail(world_id: str | None, world_dir: str | None,
                      query: Query, _params: Mapping[str, str],
                      context: Context) -> JsonResponse:
@@ -294,6 +332,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
         # The terrain editor's preview says which build made the world.
         from world.build_stamp import world_generator_notice
         world["generator"] = world_generator_notice(world_dir)
+        # The server reads ahead what the open asks for next (warm_open).
+        warm = context.get("warm_open")
+        if warm is not None:
+            warm(world_id, world_dir)
         return JsonResponse(world)
     world["config_migration"] = _config_migration_note(world_dir)
     # Opened: the constellations' names reach the library's search, written

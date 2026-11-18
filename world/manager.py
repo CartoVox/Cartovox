@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
 from .manifest import (atomic_write_json, ensure_manifest,
@@ -245,9 +246,16 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         project_status = "incomplete"
     ready = project_status == "completed" and bool(
         (manifest or {}).get("active_revision"))
-    from .manuscript import book_showcase
+    # The card's chosen book or cover map: most worlds choose none, so the
+    # choice's file is looked for before the manuscript package (0.16 s to
+    # import; a session's first Library list waited for it) is imported to
+    # read it. Its place is world/manuscript's NOVELS_DIR and SHOWCASE_FILE.
+    showcase = None
+    if os.path.isfile(os.path.join(world_dir, "codex", "novels", "showcase.json")):
+        from .manuscript import book_showcase
+        showcase = book_showcase(world_dir)
     entry = {
-        "showcase": book_showcase(world_dir),
+        "showcase": showcase,
         "id": world_id,
         "seed": seed,
         "name": name,
@@ -298,8 +306,14 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         entry["brief"] = load_world_brief(world_dir)
     # A region world's card says "Region · 100 × 100 mi" and shows the
     # region, once built (world/region_worlds.py).
-    from .region_worlds import library_summary
-    entry["region_world"] = library_summary(world_id, world_dir, manifest)
+    # Asked only of a world that records a region (its manifest's
+    # region_worlds.MANIFEST_KEY): the module and NumPy behind it held a
+    # session's first Library list for 40 ms on every other world.
+    region = None
+    if isinstance((manifest or {}).get("region_world"), Mapping):
+        from .region_worlds import library_summary
+        region = library_summary(world_id, world_dir, manifest)
+    entry["region_world"] = region
     # A flat world's card says "Flat world · 6,000 × 4,000 km" (world/flat_library.py).
     from .flat_library import library_card
     entry["flat_world"] = library_card(world_dir)

@@ -9,9 +9,6 @@ from desktop.legal import payload as legal_payload
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from desktop.release_notes import release_history
 from world.build_history import summary as build_history_summary
-from world.erosion_lab import catalog as erosion_catalog
-from world.render_studio import catalog as render_catalog
-from world.showcase_cohort import summary as showcase_cohort_summary
 from world.tectonic_director import catalog as director_catalog
 from world.tester_report import catalog as report_catalog
 from world.import_limits import import_limit
@@ -19,6 +16,25 @@ from world.paths import worlds_root
 
 from studio_routes.parsers import JsonResponse, QueryParams
 from world.ui_text import Text, error_body
+
+
+# The Render Studio and Erosion Lab catalogues and the showcase cohort are
+# imported when they are asked for: this module answers /api/health, the
+# probe a launch waits on before the window loads the app, and importing
+# them with it held that first answer for 0.2 s (the render stack, NumPy).
+def render_catalog() -> dict:
+    from world.render_studio import catalog
+    return catalog()
+
+
+def erosion_catalog() -> dict:
+    from world.erosion_lab import catalog
+    return catalog()
+
+
+def showcase_cohort_summary(**kwargs: Any) -> dict:
+    from world.showcase_cohort import summary
+    return summary(**kwargs)
 
 
 def get_health() -> JsonResponse:

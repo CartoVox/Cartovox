@@ -702,7 +702,8 @@ def get_edits(world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
     from world.edit_schema import SCHEMA_VERSION, flatten_operations
     from world.manifest import UnreadableProjectFile
-    from world.override import get_world_overrides, unbuilt_story_pins
+    # The file alone, not the rebuild engine's module (world/saved_overrides.py).
+    from world.saved_overrides import get_world_overrides, unbuilt_story_pins
 
     manifest = load_manifest(world_dir) or {}
     try:

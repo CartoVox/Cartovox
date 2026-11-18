@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from dataclasses import fields as dataclass_fields
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -501,6 +502,9 @@ HELPER_READS: Dict[str, Tuple[str, ...]] = {
 _HELPER_CALL = re.compile(r"\b(" + "|".join(HELPER_READS) + r")\(")
 
 _reach_cache: Optional[Dict[str, Dict[str, Tuple[str, ...]]]] = None
+#: One measurement at a time: the Create sheet's checklist and setting help
+#: both ask for it as the app starts, and each used to read every module.
+_reach_lock = threading.Lock()
 
 
 def _source_files() -> List[Tuple[str, str]]:
@@ -529,9 +533,16 @@ def measure_reads(force: bool = False) -> Dict[str, Dict[str, Tuple[str, ...]]]:
     reads are absent, which is the point: :func:`inert_fields` asks for exactly
     that set, and a control nothing reads is a control that does nothing.
     """
-    global _reach_cache
     if _reach_cache is not None and not force:
         return _reach_cache
+    with _reach_lock:
+        if _reach_cache is not None and not force:
+            return _reach_cache
+        return _measure_reads()
+
+
+def _measure_reads() -> Dict[str, Dict[str, Tuple[str, ...]]]:
+    global _reach_cache
 
     sources = [(module, path) for module, path in _source_files() if os.path.isfile(path)]
     if not any(module not in DRIVERS for module, _path in sources):

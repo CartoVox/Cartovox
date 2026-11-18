@@ -19,7 +19,6 @@ import numpy as np
 from PIL import Image
 from .manifest import atomic_write_json, load_manifest, read_json, record_revision
 from .jobs import REGISTRY, GenerationCancelled
-from .sculpt_review import review_world
 from .windows_safe import remove_tree, rename_path
 from .ui_text import Text
 
@@ -249,6 +248,9 @@ def reserve(source, submission, identifier):
             marks = _flat_marks(source, request["overrides"], request["override_strategy"], request["active_revision"])
             review = {"flat_sculpt": marks}
         else:
+            # Imported here: it brings the whole rebuild and render stack,
+            # and the drafts list every world open asks for needs none of it.
+            from .sculpt_review import review_world
             review = review_world(str(source), Path(source).name, request["overrides"],
                                   request["override_strategy"], request["active_revision"])
         if REGISTRY.status_snapshot(Path(source).name, "", 0).get("status") in {"running", "queued"}:

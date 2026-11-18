@@ -246,18 +246,31 @@ def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: 
 
 def arrays_held(world_dir: str, name: str, *, parts: Any = None,
                 roots: Iterable[str] = ()) -> bool:
-    """Whether the bundle ``kept_arrays`` would read back now is kept."""
+    """Whether the bundle ``kept_arrays`` would read back now is kept.
+
+    Only the bundle's key is read, not its arrays: asking used to decode
+    the whole of a Quick world's tile source (about 100 MB at its peak)
+    to say yes."""
+    import numpy as np
     roots = tuple(str(root) for root in roots)
     key = _key(files_stamp(world_dir, roots), name, parts)
-    return _read_arrays(_arrays_path(world_dir, name, parts), key) is not None
+    try:
+        with np.load(_arrays_path(world_dir, name, parts), allow_pickle=False) as data:
+            return ARRAYS_KEY in data.files and str(data[ARRAYS_KEY]) == key
+    except (OSError, ValueError, KeyError, EOFError):
+        return False
 
 
 def map_catalog(world_id: str, world_dir: str) -> dict:
     """The World map's catalogue (world/map_catalog.py), kept."""
-    from .manifest import shared_reads
-    from .map_catalog import build_map_catalog
 
     def build() -> dict:
+        # Imported only to make it: the catalogue's readers bring Matplotlib
+        # and the render stack, which a kept answer read back needs none of
+        # (a new session's first open spent 0.2 s importing them).
+        from .manifest import shared_reads
+        from .map_catalog import build_map_catalog
+
         # Its readers ask for the same saved files again and again.
         with shared_reads():
             return build_map_catalog(world_id, world_dir)
@@ -305,3 +318,42 @@ def warm_in_background(world_id: str, world_dir: str,
                               name=f"kept-answers-{world_id}", daemon=True)
     thread.start()
     return thread
+
+
+#: How long the server is quiet after an open before the tile source is
+#: kept, and the longest it waits for that.
+OPEN_QUIET_SECONDS = 1.0
+OPEN_QUIET_LIMIT_SECONDS = 30.0
+
+
+def keep_tile_source_when_quiet(world_dir: str,
+                                log: Callable[[str], None] | None = None) -> None:
+    """Keep the tile source's drawn parts, if they are not, once the server
+    has been quiet a moment after a world's open (studio_routes/library.py
+    ``warm_open``).
+
+    A finished build keeps them; a world first opened after an update (a
+    new code revision) has none, and its first realms tile made them, about
+    1.5 s on a Quick world. Never for a Low memory world: making them peaks
+    near 100 MB at Quick. Nothing is held in memory afterwards.
+    """
+    from .low_memory import PROFILE, saved_profile
+    from .server_activity import wait_for_quiet
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return
+    if saved_profile(world_dir) == PROFILE:
+        return
+    if not wait_for_quiet(OPEN_QUIET_SECONDS, OPEN_QUIET_LIMIT_SECONDS):
+        return
+    # Not beside a build, an export or a render: they want the memory.
+    from .jobs import MEMORY_GATE, REGISTRY
+    if MEMORY_GATE.occupant() is not None or REGISTRY.active_snapshot():
+        return
+    from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION, keep_source
+    try:
+        if os.path.isdir(world_dir) and not arrays_held(
+                world_dir, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION):
+            keep_source(world_dir)
+    except Exception as exc:  # noqa: BLE001 - the first tile makes them itself
+        if log:
+            log(f"[open] the map tiles' source was not kept after the open: {exc}")

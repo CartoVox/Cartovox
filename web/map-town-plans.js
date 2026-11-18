@@ -493,6 +493,11 @@
       const request = { id };
       indexRequest = request;
       try {
+        // After the opening world's map picture (app-library.js
+        // worldMapShown): asked beside its catalogue, the list held the
+        // server's one interpreter for 0.2 s while the picture waited.
+        await appState().worldMapShown;
+        if (indexRequest !== request || worldId !== id) return;
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/town-plans`, { signal: abort.signal });
         const data = await response.json();
         if (indexRequest !== request || worldId !== id) return;

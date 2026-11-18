@@ -21,8 +21,6 @@ import zipfile
 from pathlib import Path
 from typing import Optional, Tuple
 
-import numpy as np
-
 from .paths import resource_path
 
 PACK_NAME = "web.pack"
@@ -37,6 +35,9 @@ def _keystream(nonce: bytes, length: int) -> bytes:
 
 
 def _xor(data: bytes, stream: bytes) -> bytes:
+    # Imported here: the server imports this module as it starts, and a
+    # source checkout, which has no pack, need not wait for NumPy to answer.
+    import numpy as np
     return np.bitwise_xor(np.frombuffer(data, dtype=np.uint8),
                           np.frombuffer(stream, dtype=np.uint8)).tobytes()
 
@@ -62,6 +63,10 @@ def _clean_relative(relative: str) -> Optional[str]:
     if normal.startswith("../") or normal == ".." or normal.startswith("/"):
         return None
     return normal
+
+
+def _file_etag(stat: os.stat_result) -> str:
+    return f'"{stat.st_size:x}-{stat.st_mtime_ns:x}"'
 
 
 class WebAssets:
@@ -110,7 +115,30 @@ class WebAssets:
         stat = os.stat(path)
         with open(path, "rb") as handle:
             body = handle.read()
-        return body, f'"{stat.st_size:x}-{stat.st_mtime_ns:x}"'
+        return body, _file_etag(stat)
+
+    def tag(self, relative: str) -> Optional[str]:
+        """The validator ``read`` would give the file, without reading it:
+        what the page's versioned URL for it names (studio.py
+        ``versioned_page``). None for a file this source cannot serve."""
+        name = _clean_relative(relative)
+        if name is None:
+            return None
+        if self.pack_path is not None:
+            try:
+                info = self._open().getinfo(name)
+            except KeyError:
+                info = None
+            if info is not None:
+                return f'"p{info.CRC:08x}-{info.file_size:x}"'
+        path = os.path.realpath(os.path.join(self.web_dir, name))
+        if not path.startswith(self.web_dir + os.sep):
+            return None
+        try:
+            stat = os.stat(path)
+        except OSError:
+            return None
+        return _file_etag(stat) if os.path.isfile(path) else None
 
     def names(self) -> list:
         """Every file this source can serve, relative, sorted."""

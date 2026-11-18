@@ -137,11 +137,50 @@ def test_an_update_can_never_be_answered_from_the_previous_install(tmp_path, mon
     assert etags[0] != etags[1]
 
 
-def test_no_static_answer_lets_a_browser_skip_revalidation():
-    """``max-age`` or ``immutable`` on an unversioned URL is what would let an
-    updated app run last version's script; the dashboard's URLs carry no
-    version stamp, so they must keep revalidating."""
+def test_only_a_versioned_url_lets_a_browser_skip_revalidation(tmp_path, monkeypatch):
+    """``immutable`` on an unversioned URL is what would let an updated app
+    run last version's script. The page names each script and style by its
+    validator (studio.versioned_page), and only that exact name is kept
+    without asking; the bare name, or a stale version, still revalidates."""
+    from world.web_assets import WebAssets
+
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text(
+        '<link rel="stylesheet" href="styles.css">'
+        '<link rel="preload" href="font.woff2" as="font">'
+        '<script src="app.js" defer></script>'
+        '<script src="https://example.com/x.js"></script>'
+        '<script src="missing.js"></script>', encoding="utf-8")
+    (web / "app.js").write_text("window.app = 1;\n", encoding="utf-8")
+    (web / "styles.css").write_text("body{}", encoding="utf-8")
+    (web / "font.woff2").write_bytes(b"font")
+    assets = WebAssets(str(web))
+    monkeypatch.setattr(studio, "WEB_ASSETS", assets)
+    version = studio.asset_version(assets.read("app.js")[1])
+    assert assets.tag("app.js") == assets.read("app.js")[1]
+
+    page = studio.versioned_page((web / "index.html").read_text(encoding="utf-8"))
+    assert f'src="app.js?v={version}"' in page
+    assert f'href="styles.css?v={studio.asset_version(assets.tag("styles.css"))}"' in page
+    # A preloaded font stays the URL its style sheet asks for; another
+    # site's script and a file this build lacks are left as written.
+    assert 'href="font.woff2"' in page
+    assert 'src="https://example.com/x.js"' in page and 'src="missing.js"' in page
+
+    def cache_control(path):
+        handler = _handler(path)
+        sent = _sent(handler)
+        with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
+            handler.do_GET()
+        assert sent["statuses"] == [200]
+        return dict(sent["headers"])["Cache-Control"]
+
+    assert cache_control(f"/app.js?v={version}") == studio.IMMUTABLE_CACHE_CONTROL
+    assert "immutable" in studio.IMMUTABLE_CACHE_CONTROL
+    assert cache_control("/app.js") == "no-cache"
+    assert cache_control("/app.js?v=an-older-build") == "no-cache"
+    # The page itself is never stored.
     source = (ROOT / "studio.py").read_text(encoding="utf-8")
     static = source[source.index("# Static Web UI Files"):source.index("def _receive_project_backup")]
-    assert "max-age" not in static and "immutable" not in static
     assert "asset = WEB_ASSETS.read(relative)" in static

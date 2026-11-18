@@ -169,7 +169,9 @@ def _drawn_edits_stamp(world_dir: str) -> str:
 def _drawn_edits_digest(world_dir: str, stamp: tuple) -> str:
     from .edit_schema import enabled_operations
     from .freshness import digest
-    from .override import get_world_overrides
+    # Not world.override's reader: importing it brought the rebuild and
+    # render stack into every tile revision and title picture.
+    from .saved_overrides import get_world_overrides
     if stamp == ("unreadable",):
         return "unreadable"
     try:
