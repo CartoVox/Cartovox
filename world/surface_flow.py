@@ -97,24 +97,35 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     adjacent = neighbours(grid)
     step = step_lengths_m(grid, adjacent)
     height = heads.ravel(); land_flat = np.asarray(land).ravel()
-    slopes = (height[None, :] - height[adjacent]) / np.maximum(step, 1e-9)
+    land_cells = np.flatnonzero(land_flat)
+    land_height = height[land_cells]
+    max_slope = np.zeros(count)
+    steepest = np.zeros(land_cells.size)
+    for neighbour, distance in zip(adjacent, step):
+        length = np.broadcast_to(distance, height.shape)[land_cells]
+        slope = (land_height - height[neighbour[land_cells]]) / np.maximum(length, 1e-9)
+        np.maximum(steepest, slope, out=steepest)
+    max_slope[land_cells] = steepest
     de, dn = grid.gradient(heads)
-    angle = np.mod(np.arctan2(-de, -dn), 2*np.pi)
-    sector = angle.ravel()/(np.pi/4)
+    heading = np.arctan2(-de.ravel()[land_cells], -dn.ravel()[land_cells])
+    sector = np.mod(heading, 2*np.pi)/(np.pi/4)
     if turn is not None:
-        sector = sector + np.asarray(turn, dtype=float).ravel()
-    first = np.floor(sector).astype(int) % 8
-    second = (first+1) % 8
+        sector += np.broadcast_to(np.asarray(turn, dtype=float).ravel(), height.shape)[land_cells]
+    lower = np.floor(sector)
+    first = lower.astype(int) % 8
+    targets = np.vstack((adjacent[first, land_cells], adjacent[(first+1) % 8, land_cells]))
+    fraction = sector - lower
+    shares = np.where(height[targets] < land_height, np.vstack((1-fraction, fraction)), 0.)
+    total = shares.sum(axis=0)
+    np.divide(shares, total, out=shares, where=total > 0)
+    fallback = total <= 0
+    targets[0, fallback] = native.receiver.ravel()[land_cells[fallback]]
+    shares[0, fallback] = targets[0, fallback] >= 0
+    receivers = np.full((2, count), -1, dtype=np.int64)
+    weights = np.zeros((2, count))
+    receivers[:, land_cells] = targets
+    weights[:, land_cells] = shares
     cells = np.arange(count)
-    receivers = np.vstack((adjacent[first, cells], adjacent[second, cells]))
-    weights = np.vstack((1-(sector-np.floor(sector)), sector-np.floor(sector)))
-    descending = height[receivers] < height[None, :]
-    weights = np.where(descending & land_flat[None, :], weights, 0.)
-    total = weights.sum(axis=0)
-    weights = np.divide(weights, total[None, :], out=np.zeros_like(weights), where=total[None, :] > 0)
-    fallback = land_flat & (total <= 0)
-    receivers[0, fallback] = native.receiver.ravel()[fallback]
-    weights[0, fallback] = (receivers[0, fallback] >= 0).astype(float)
     if redirect is not None:
         lines, targets = redirect
         receivers[0, lines] = targets
@@ -133,14 +144,18 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     # The reported direction follows the retained branches, not an invalid
     # gradient direction that was discarded at a rim or replaced on a flat.
     lat = grid.lat2d.ravel(); lon = grid.lon2d.ravel()
-    target = np.maximum(receivers, 0)
-    delta_lon = lon[target]-lon[None, :]
+    routed = np.flatnonzero((weights > 0).any(axis=0))
+    target = np.maximum(receivers[:, routed], 0)
+    delta_lon = lon[target] - lon[routed]
     east = np.sin(delta_lon)*np.cos(lat[target])
-    north = (np.cos(lat)[None, :]*np.sin(lat[target])
-             - np.sin(lat)[None, :]*np.cos(lat[target])*np.cos(delta_lon))
+    north = (np.cos(lat[routed])*np.sin(lat[target])
+             - np.sin(lat[routed])*np.cos(lat[target])*np.cos(delta_lon))
     length = np.maximum(np.hypot(east, north), 1e-30)
-    angle = np.mod(np.arctan2(np.sum(weights*east/length, axis=0),
-                              np.sum(weights*north/length, axis=0)), 2*np.pi).reshape(shape)
+    live_weights = weights[:, routed]
+    angle = np.zeros(count)
+    angle[routed] = np.mod(np.arctan2(np.sum(live_weights*east/length, axis=0),
+                                      np.sum(live_weights*north/length, axis=0)), 2*np.pi)
+    angle = angle.reshape(shape)
 
     # Prove the reused order for every live branch, including native flat
     # fallback. A wrong external forest cannot silently corrupt accumulation.
@@ -163,7 +178,7 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     live = weights > 0
     indegree = np.bincount(receivers[live], minlength=count)
     level = np.zeros(count, dtype=np.int64)
-    frontier = np.flatnonzero(indegree == 0)
+    frontier = routed[indegree[routed] == 0]
     depth = 0
     while frontier.size:
         if not depth % 128:
@@ -176,10 +191,9 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
         targets = np.unique(targets)
         frontier = targets[indegree[targets] == 0]
         depth += 1
-    routed = np.flatnonzero(weights.sum(axis=0) > 0)
     layer_cells = routed[np.argsort(level[routed], kind='stable')]
     offsets = np.r_[0, np.flatnonzero(np.diff(level[layer_cells]))+1, len(layer_cells)]
-    max_slope = np.where(land_flat, np.maximum(slopes.max(axis=0), 0.), 0.).reshape(shape)
+    max_slope = max_slope.reshape(shape)
     arrays = [receivers[0].reshape(shape), receivers[1].reshape(shape),
               weights[0].reshape(shape), weights[1].reshape(shape), order,
               max_slope, angle, layer_cells, offsets]
