@@ -181,7 +181,8 @@ def test_the_route_guard_lets_the_atlas_through_on_a_flat_world(flat_world):
                  "export/atlas_pdf"):
         assert intercept("jobs", WORLD_JOB_ROUTES, f"/api/worlds/flat-one/{tail}", None, root,
                          body={}) is None, tail
-    # The campaign's player atlas and the continent plates are not opened here.
-    refused = intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/player-atlas/render",
-                        None, root, body={})
-    assert refused is not None and refused.status == 409
+    # The campaign's player atlas runs measured on the sheet (section 15).
+    from studio_routes.flat_worlds import Measured
+    measured = intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/player-atlas/render",
+                         None, root, body={})
+    assert isinstance(measured, Measured)
