@@ -61,8 +61,10 @@ def test_registries_are_unique_governed_and_match_examples():
     # (travel/roll, travel/itinerary) 52; Render Studio's Decorate the seas 53;
     # its live preview's layers (render-studio/preview-layers) 54; the
     # author's deposit edits (deposits, 6633fe3c8) 55; Render Studio's sheet of
-    # a continent, region or disc map (large-map/preview, 44c30166d) 56.
-    assert len(world_patterns) == len(set(world_patterns)) == 56
+    # a continent, region or disc map (large-map/preview, 44c30166d) 56; 1.0's
+    # closer-map sheet and its tilt (large-map/sheet, large-map/oblique) and
+    # regions of your own (own-regions) 59.
+    assert len(world_patterns) == len(set(world_patterns)) == 59
     assert "/api/worlds/{world_id}/deposits" in world_patterns
     assert "/api/worlds/{world_id}/world-tour" in world_patterns
     assert "/api/worlds/{world_id}/city-names" in world_patterns
@@ -190,7 +192,7 @@ def test_edit_plan_says_when_another_generator_made_the_world(tmp_path):
     config.write_text(json.dumps({"seed": 5}), encoding="utf-8")
     body = priced()
     assert body["resume"]["available"] is False
-    assert body["generator"]["title"] == "Made with an earlier Delta build"
+    assert body["generator"]["title"] == "Made with an earlier CartoVox build"
     # Stamped by this generator: nothing to say.
     config.write_text(json.dumps({"seed": 5, STAMP_FIELD: current_stamp()}),
                       encoding="utf-8")

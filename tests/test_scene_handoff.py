@@ -34,7 +34,10 @@ def command(root, **change):
 
 
 def files(root):
-    return {str(path.relative_to(root)):path.read_bytes() for path in root.rglob('*') if path.is_file()}
+    # Derived caches a read may fill (world/storage.py CACHE_DIRS) are not the world's data.
+    from world.storage import CACHE_DIRS
+    return {str(path.relative_to(root)):path.read_bytes() for path in root.rglob('*')
+            if path.is_file() and not CACHE_DIRS.intersection(path.relative_to(root).parts)}
 
 
 def test_review_is_read_only_and_lists_existing_scene_destinations(world):
