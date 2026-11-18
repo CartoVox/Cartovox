@@ -214,6 +214,7 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         "tectonic_intent": {"plates": [{"id": "p1", "lat": 1, "lon": 2}]},
         "taste_profile": {
             "influence": "balanced", "liked": [], "rejected": []},
+        "memory_profile": "standard",
         "progressive": True,
     }]]
     assert result["calls"]["saved"] == 1
