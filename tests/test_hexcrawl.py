@@ -107,13 +107,14 @@ def test_the_setup_counts_hexes_as_the_server_does():
     if not node:
         pytest.skip("node is required")
     module = (Path(__file__).resolve().parents[1] / "web" / "map-exports.js").as_posix()
-    cases = [(6371, 100, None), (6100, 250, {"north": 40, "south": -10, "west": 40, "east": 120}),
-             (3000, 30, {"north": 70, "south": 60, "west": -10, "east": 30})]
-    for (radius, size, bounds), grid in [(case, grid) for case in cases for grid in hexcrawl.GRIDS]:
+    cases = [(6371, 100, None, None), (6100, 250, {"north": 40, "south": -10, "west": 40, "east": 120}, None),
+             (3000, 30, {"north": 70, "south": 60, "west": -10, "east": 30}, None),
+             (6371, 100, {"north": 84, "south": 60, "west": 0, "east": 36}, [6000, 3000])]
+    for (radius, size, bounds, sheet_km), grid in [(case, grid) for case in cases for grid in hexcrawl.GRIDS]:
         script = (f"const m=require({json.dumps(module)});"
-                  f"process.stdout.write(JSON.stringify(m.hexPlan({radius},{size},{json.dumps(bounds)},{json.dumps(grid)})))")
+                  f"process.stdout.write(JSON.stringify(m.hexPlan({radius},{size},{json.dumps(bounds)},{json.dumps(grid)},{json.dumps(sheet_km)})))")
         browser = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-        server = hexcrawl.plan(radius, size, bounds, grid)
+        server = hexcrawl.plan(radius, size, bounds, grid, sheet_km=sheet_km)
         assert (browser["columns"], browser["rows"], browser["hexes"], browser["within_limit"]) == \
             (server["columns"], server["rows"], server["hexes"], server["within_limit"])
 
@@ -233,3 +234,23 @@ def test_nested_hexes_over_a_built_region_map_read_its_finer_ground(world, monke
     clear = [cell for cell in fine["hexes"] if -5 < cell["longitude"] < 5 and abs(cell["longitude"] + 2) > 0.7]
     assert crossed and all(cell["river"] for cell in crossed)
     assert clear and not any(cell["river"] or cell["lake"] for cell in clear)
+
+
+def test_a_flat_crawl_keeps_the_authors_outline_and_open_eastern_edge(world):
+    from world.hex_map import Reading
+    config = {"world_shape": "flat", "flat_width_km": 1800, "flat_height_km": 900}
+    (world / "world_config.json").write_text(json.dumps(config))
+    h, w = 90, 180
+    inside = np.ones((h, w), bool)
+    inside[:, :30] = False
+    heights = np.where(inside, 100, -5000)
+    heights[:, -1] = 345
+    np.savez(world / "world_data.npz", elevation=heights, land=inside, flat_inside=inside)
+    read = Reading(str(world), 100, None, grid="square")
+    assert len(read.sheet["hexes"]) == 16 * 10
+    assert min(c["longitude"] for c in read.sheet["hexes"]) == -120
+    assert max(c["longitude"] for c in read.sheet["hexes"]) == 180
+    assert read.hex_of(90., 180.) == (18, 0)
+    assert all(c["land_share"] == 1 and c["elevation_m"] >= 100 for c in read.sheet["hexes"])
+    with pytest.raises(ValueError, match="eastern edge"):
+        hexcrawl.build(str(world), 100, {"north": 50, "south": 30, "west": 120, "east": 190})

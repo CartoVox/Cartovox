@@ -71,6 +71,8 @@ def _reference(root, project, *, players=False):
     from .hex_map import PLAYERS_COPY, revealed_to_players, shown_to_players
     revealed = revealed_to_players(str(root)) if players else ((), ())
     powers = _json(root, 'world_summary.json', {}).get('places_of_power') or []
+    from .planar_grid import sheet_of
+    sheet = sheet_of(root)
     data = region_image(root, project)
     with Image.open(io.BytesIO(data)) as image:
         width, height = image.size
@@ -118,7 +120,7 @@ def _reference(root, project, *, players=False):
                 continue
             if row['id'] in hidden:
                 continue
-            pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
+            pixel = point(row['lat'], row['lon'], project['bounds'], width, height, sheet=sheet)
             if pixel:
                 journals.append(_journal(row['id'], row['name'], _dossier_html(_unnamed(
                     build_gazetteer_entry(str(root), row['id'],
@@ -129,7 +131,7 @@ def _reference(root, project, *, players=False):
             continue  # Hotspots open author material, even when revealed.
         if row.get('map') and row['map'] != project['id']:
             continue
-        pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
+        pixel = point(row['lat'], row['lon'], project['bounds'], width, height, sheet=sheet)
         if not pixel:
             continue
         key = 'hotspot:' + row['id']
@@ -139,7 +141,7 @@ def _reference(root, project, *, players=False):
     for row in project.get('pins', []):
         if players and not row.get('player_visible', True):
             continue
-        pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
+        pixel = point(row['lat'], row['lon'], project['bounds'], width, height, sheet=sheet)
         if pixel:
             key = 'region-pin:' + row['id']
             journals.append(_journal(key, row['title'], '<p>' + _text(row.get('summary')) + '</p>'))
@@ -159,7 +161,10 @@ def _hexes(root, size_km, bounds, options, kind):
     cfg = _json(root, 'world_config.json', {})
     # The hexcrawl's own grid: pointy-top or flat-top hexes, or squares.
     grid = options.get('grid', 'pointy')
-    layout = hexcrawl.plan(float(cfg.get('radius_km') or 6371), size_km, bounds, grid)
+    from .planar_grid import sheet_of
+    plane = sheet_of(cfg)
+    layout = hexcrawl.plan(float(cfg.get('radius_km') or 6371), size_km, bounds, grid,
+                           sheet_km=(plane.width_km, plane.height_km) if plane else None)
     if not layout['within_limit']:
         raise ValueError('Choose larger hexes or a smaller region: exports support at most 100,000 hexes')
     shape = hex_map.pixel_plan(layout['columns'], layout['rows'], long_side,
@@ -294,7 +299,8 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
     meta.update(source_revision=manifest.get('active_revision'), name=name, native_qualification='pending',
                 scale_note=('Geographic reference: disable the consumer grid; no metric distance is assigned.' if reference else
                             ('Square size is side to side' if grid == 'square' else 'Hex size is flat-side to flat-side')
-                            + ', correct at the middle latitude; east-west ground scale changes with latitude.'),
+                            + (', at the same scale across the flat sheet.' if sheet.get('sheet_km') else
+                               ', correct at the middle latitude; east-west ground scale changes with latitude.')),
                 wall_note='No walls, doors or lights are inferred from terrain, coasts, rivers or realm borders.')
     if kind == 'atlas':
         from . import atlas_vtt

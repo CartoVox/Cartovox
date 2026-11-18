@@ -13196,7 +13196,7 @@ body.flat-world-open #app .map-keep-view-control,
 body.flat-world-open #app #active-map-projection,
 body.flat-world-open #app .map-layer-entry:has([data-layer="globes"]),
 body.flat-world-open #app .export-group[aria-labelledby="export-group-pictures"],
-body.flat-world-open #app [id^="btn-dl-"]:not(#btn-dl-obj, #btn-dl-stl, #btn-dl-glb, #btn-dl-heightmap-16, #btn-dl-heightmap-8, #btn-dl-geojson, #btn-dl-project-backup, #btn-dl-interactive, #btn-dl-large-map, #btn-dl-mbtiles, #btn-dl-xyz-tiles),
+body.flat-world-open #app [id^="btn-dl-"]:not(#btn-dl-foundry-module, #btn-dl-hexcrawl, #btn-dl-obj, #btn-dl-stl, #btn-dl-glb, #btn-dl-heightmap-16, #btn-dl-heightmap-8, #btn-dl-geojson, #btn-dl-project-backup, #btn-dl-interactive, #btn-dl-large-map, #btn-dl-mbtiles, #btn-dl-xyz-tiles),
 body.flat-world-open .saved-map-preview,
 body.flat-world-open .finder-map { display: none; }
 #tab-studio #flat-world-card[hidden] { display: none; }

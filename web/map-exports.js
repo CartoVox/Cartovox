@@ -143,7 +143,7 @@
     /* A hexcrawl's size, mirrored from world/hexcrawl.py plan(): a
        flat-top sheet is a pointy-top one with its axes swapped. */
     const MAX_HEXES = 100000;
-    function hexPlan(radiusKm, sizeKm, bounds, grid = 'pointy') {
+    function hexPlan(radiusKm, sizeKm, bounds, grid = 'pointy', sheetKm = null) {
       const size = Number(sizeKm);
       if (!(size >= 1 && size <= 2000)) return { error: 'A hex must be 1 to 2,000 km across' };
       const b = bounds || { north: 90, south: -90, west: -180, east: 180 };
@@ -153,8 +153,8 @@
       }
       const kmPerDegree = 2 * Math.PI * (Number(radiusKm) || 6371) / 360;
       const middle = (b.north + b.south) / 2 * Math.PI / 180;
-      const widthKm = (b.east - b.west) * kmPerDegree * Math.max(Math.cos(middle), 0.05);
-      const heightKm = (b.north - b.south) * kmPerDegree;
+      const widthKm = (b.east - b.west) * (sheetKm ? sheetKm[0] / 360 : kmPerDegree * Math.max(Math.cos(middle), 0.05));
+      const heightKm = (b.north - b.south) * (sheetKm ? sheetKm[1] / 180 : kmPerDegree);
       const [across, down] = grid === 'flat' ? [heightKm, widthKm] : [widthKm, heightKm];
       const first = Math.floor(across / size + 1e-10) + 1;
       const second = Math.floor(down / (grid === 'square' ? size : size * Math.sqrt(3) / 2) + 1e-10) + 1;
@@ -1634,7 +1634,7 @@
           for (const id of ['hexcrawl-poster-across', 'hexcrawl-poster-down']) node(id).disabled = !fit;
         }
         const plan = hexPlan(world.planet_radius_km || world.summary?.planet?.radius_km,
-          node('hexcrawl-size')?.value, region, grid);
+          node('hexcrawl-size')?.value, region, grid, world.summary?.planet?.sheet_km || world.flat_world?.sheet_km);
         // A nested sheet reads every hex again, nest × nest finer.
         const nest = sheet ? Number(node('hexcrawl-nest')?.value || 0) : 0;
         if (nest && !plan.error) plan.within_limit = plan.within_limit && plan.hexes * nest * nest <= MAX_HEXES;

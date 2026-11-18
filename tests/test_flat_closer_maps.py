@@ -284,3 +284,45 @@ def test_campaign_opens_a_flat_region_sheet_with_its_party_in_sheet_km(
     # A newly seated token snaps to the middle of its table square.
     assert token["x"] == pytest.approx(100 * (expected_col + .5) / columns, abs=.0001)
     assert token["y"] == pytest.approx(100 * (expected_row + .5) / columns, abs=.0001)
+
+
+def test_flat_hexcrawl_and_foundry_grid_share_the_sheet_scale(flat_world, tmp_path):
+    import csv
+    import io
+    import json
+    import shutil
+    from zipfile import ZipFile
+    from studio_routes.world_exports import dispatch_world_export_route
+    from world.manifest import record_revision
+
+    world = shutil.copytree(flat_world, tmp_path / "flat-hex")
+    record_revision(str(world), kind="generate", label="Flat game maps", resolved_config={})
+    query = {"north": ["84"], "south": ["60"], "west": ["0"], "east": ["36"],
+             "size_km": ["100"], "grid": ["square"], "px": ["2048"]}
+    def export(tail, **extra):
+        answer = dispatch_world_export_route(f"/api/worlds/{world.name}/export/" + tail,
+            query={**query, **extra}, worlds_root=str(tmp_path))
+        assert getattr(answer, "path", None), getattr(answer, "body", None)
+        return ZipFile(answer.path)
+
+    with export("hexcrawl") as archive:
+        rows = list(csv.DictReader(io.StringIO(archive.read("hexes.csv").decode())))
+        assert "everywhere on the flat sheet" in archive.read("README.txt").decode()
+    # Six hundred km across, four hundred down, including both boundary centres.
+    assert len(rows) == 7 * 5
+    assert float(rows[0]["latitude"]) == 84 and float(rows[0]["longitude"]) == 0
+    assert float(rows[-1]["latitude"]) == 60 and float(rows[-1]["longitude"]) == 36
+
+    with export("vtt-map", format=["foundry"]) as archive:
+        sheet = json.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/hexes.json"))))
+        content = json.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
+    assert sheet["sheet_km"] == [6000, 3000] and len(sheet["hexes"]) == len(rows)
+    scene = content["scenes"][0]["document"]
+    assert scene["grid"]["units"] == "km" and scene["grid"]["distance"] == 100
+    assert any("flat sheet" in warning for warning in content["warnings"])
+
+    with export("foundry-module") as archive:
+        content = json.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
+        scene = next(row["document"] for row in content["scenes"] if row["key"] == "world")
+        asset = scene["background"]["src"].removeprefix("modules/")
+        assert archive.read(asset) == (world / "maps" / "relief.png").read_bytes()

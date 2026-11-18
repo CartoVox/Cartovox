@@ -116,18 +116,17 @@ def _features(world_dir: str, sheet: Mapping[str, Any]) -> Dict[tuple, List[str]
     """The gazetteer's point features, by the (column, row) they stand in."""
     import numpy as np
     from .gazetteer import build_gazetteer_index
-    from .hexcrawl import _cell_of
+    from .hexcrawl import _cell_of, degree_scale, east_offset
     region = sheet["region"]
-    km_per_degree = 2 * math.pi * float(sheet["radius_km"]) / 360.0
-    squeeze = max(math.cos(math.radians(sheet["middle_latitude"])), 0.05)
+    km_per_degree, squeeze = degree_scale(sheet["radius_km"], sheet["middle_latitude"], sheet.get("sheet_km"))
     found: Dict[tuple, List[str]] = {}
     for entry in build_gazetteer_index(world_dir, write_cache=False).get("entries", []):
         kind = FEATURES.get(entry.get("kind"))
         if not kind or entry.get("lat") is None or entry.get("lon") is None:
             continue
-        offset = (float(entry["lon"]) - region["west"]) % 360
+        offset = east_offset(float(entry["lon"]), region["west"], sheet.get("wraps", True))
         if not (region["south"] <= float(entry["lat"]) <= region["north"]
-                and offset <= region["east"] - region["west"]):
+                and 0 <= offset <= region["east"] - region["west"]):
             continue
         column, row = _cell_of(np.array(offset * km_per_degree * squeeze),
                                np.array((region["north"] - float(entry["lat"])) * km_per_degree),
@@ -140,6 +139,7 @@ def _deposits(world_dir: str, sheet: Mapping[str, Any]) -> Dict[str, str]:
     """The deposit kind under each land hex's middle, where one is likely."""
     import numpy as np
     from .resources import RESOURCE_NAMES
+    from .hexcrawl import _sheet_cells
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.exists(path):
         return {}
@@ -153,8 +153,11 @@ def _deposits(world_dir: str, sheet: Mapping[str, Any]) -> Dict[str, str]:
     for cell in sheet["hexes"]:
         if cell["land_share"] < .5:
             continue
-        row = min(height - 1, max(0, int((90 - cell["latitude"]) / 180 * height)))
-        col = int((cell["longitude"] + 180) % 360 / 360 * width) % width
+        if sheet.get("sheet_km"):
+            row, col = _sheet_cells(cell["latitude"], cell["longitude"], kinds.shape, sheet["wraps"])
+        else:
+            row = min(height - 1, max(0, int((90 - cell["latitude"]) / 180 * height)))
+            col = int((cell["longitude"] + 180) % 360 / 360 * width) % width
         index = int(kinds[row, col])
         if 0 < index < len(RESOURCE_NAMES) and (likely is None or float(likely[row, col]) >= .5):
             out[cell["hex"]] = RESOURCE_NAMES[index].lower()

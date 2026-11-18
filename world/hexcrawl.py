@@ -64,7 +64,22 @@ def _bounds(bounds: Any) -> Tuple[float, float, float, float]:
     return north, south, west, east
 
 
-def plan(radius_km: float, size_km: float, bounds: Any = None, grid: str = "pointy") -> Dict[str, Any]:
+def east_offset(lon, west, wraps):
+    """Frame distance east of a window, joining the two ends only when applicable."""
+    offset = lon - west
+    return offset % 360 if wraps else offset
+
+
+def degree_scale(radius_km, middle_latitude, sheet_km=None):
+    """Kilometres per northward degree and east/west scale relative to it."""
+    if sheet_km is not None:
+        north_km = sheet_km[1] / 180
+        return north_km, sheet_km[0] / 360 / north_km
+    return 2 * math.pi * float(radius_km) / 360, max(math.cos(math.radians(middle_latitude)), .05)
+
+
+def plan(radius_km: float, size_km: float, bounds: Any = None, grid: str = "pointy", *,
+         sheet_km=None) -> Dict[str, Any]:
     """How many hexes a region makes at a size, before anything is read.
 
     Pointy-top rows alternate ``columns`` and ``odd_columns`` hexes; flat-top
@@ -75,9 +90,9 @@ def plan(radius_km: float, size_km: float, bounds: Any = None, grid: str = "poin
     if grid not in GRIDS:
         raise ValueError("Lay the sheet as pointy-top hexes, flat-top hexes or squares")
     north, south, west, east = _bounds(bounds)
-    km_per_degree = 2 * math.pi * float(radius_km) / 360.0
-    middle = math.radians((north + south) / 2.0)
-    width_km = (east - west) * km_per_degree * max(math.cos(middle), 0.05)
+    middle = (north + south) / 2.0
+    km_per_degree, squeeze = degree_scale(radius_km, middle, sheet_km)
+    width_km = (east - west) * km_per_degree * squeeze
     height_km = (north - south) * km_per_degree
     # A flat-top sheet is a pointy-top one with its axes swapped.
     across, down = (height_km, width_km) if grid == "flat" else (width_km, height_km)
@@ -94,7 +109,7 @@ def plan(radius_km: float, size_km: float, bounds: Any = None, grid: str = "poin
     return {"size_km": float(size_km), "grid": grid, **shape, "hexes": count,
             "within_limit": count <= MAX_HEXES,
             "region": {"north": north, "south": south, "west": west, "east": east},
-            "middle_latitude": math.degrees(middle)}
+            "middle_latitude": math.degrees(math.radians(middle))}
 
 
 def _cell_of(x_km, y_km, size_km, grid="pointy"):
@@ -171,6 +186,16 @@ def _centre(column, row, size_km):
 FIELDS = ("elevation", "land", "biome_id", "is_river", "lake", "realm")
 
 
+def _sheet_cells(lats, lons, shape, wraps):
+    """Native sheet cell for each frame point, including either side of a seam."""
+    h, w = shape
+    r = np.floor((90 - np.asarray(lats)) * (h / 180)).astype(int)
+    c = np.floor((np.asarray(lons) + 180) * (w / 360)).astype(int)
+    if wraps:
+        return r % h, c % w
+    return np.clip(r, 0, h - 1), np.clip(c, 0, w - 1)
+
+
 def fine_cells(window: Mapping[str, Any], shape: Tuple[int, int], lats, lons) -> Tuple[np.ndarray, np.ndarray]:
     """The refined cell (row, column) holding each point of a refinement's
     window (``regional_refinement._load_arrays``), clipped to the window.
@@ -206,14 +231,23 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     radius = float(config.get("radius_km") or (summary.get("planet") or {}).get("radius_km") or 6371.0)
     if numbering not in NUMBERINGS:
         raise ValueError("Number hexes column then row, or by column letter and row")
-    shape = plan(radius, size_km, bounds, grid)
+    from .planar_grid import sheet_of
+    plane = sheet_of(config)
+    sheet_km = [plane.width_km, plane.height_km] if plane else None
+    shape = plan(radius, size_km, bounds, grid, sheet_km=sheet_km)
+    if plane and not plane.wraps and shape["region"]["east"] > 180:
+        raise ValueError("This flat sheet ends at its eastern edge")
     if not shape["within_limit"]:
         raise ValueError(f"That is {shape['hexes']:,} hexes; choose a larger hex or a smaller region "
                          f"(at most {MAX_HEXES:,}).")
     north, south, west, east = (shape["region"][k] for k in ("north", "south", "west", "east"))
-    km_per_degree = 2 * math.pi * radius / 360.0
-    squeeze = max(math.cos(math.radians(shape["middle_latitude"])), 0.05)
+    km_per_degree, squeeze = degree_scale(radius, shape["middle_latitude"], sheet_km)
 
+    outline = None
+    if plane:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            if "flat_inside" in data.files:
+                outline = data["flat_inside"].astype(bool, copy=False)
     if refined is None:
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
             fields = {key: np.asarray(data[key]) for key in FIELDS if key in data.files}
@@ -231,10 +265,15 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
         lats = 90.0 - (window["row0"] + (np.arange(height) + 0.5) / factor) * window["dlat"]
         lons = -180.0 + (window["col0"] + (np.arange(width) + 0.5) / factor) * window["dlon"]
     rows_in = np.nonzero((lats <= north) & (lats >= south))[0]
-    offsets = (lons - west) % 360
-    cols_in = np.nonzero(offsets <= east - west)[0]
+    wraps = plane is None or plane.wraps
+    offsets = east_offset(lons, west, wraps)
+    cols_in = np.nonzero((offsets >= 0) & (offsets <= east - west))[0]
     cols_in = cols_in[np.argsort(offsets[cols_in])]
     grid_r, grid_c = np.meshgrid(rows_in, cols_in, indexing="ij")
+    if outline is not None:
+        outline_rows, outline_cols = _sheet_cells(lats[grid_r], lons[grid_c], outline.shape, plane.wraps)
+        keep = outline[outline_rows, outline_cols]
+        grid_r, grid_c = grid_r[keep], grid_c[keep]
     x_km = offsets[grid_c] * km_per_degree * squeeze
     y_km = (north - lats[grid_r]) * km_per_degree
     hex_c, hex_r = _cell_of(x_km, y_km, size_km, grid)
@@ -246,8 +285,8 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
         if entry.get("kind") != "cities" or entry.get("lat") is None:
             continue
         lat, lon = refined_site(entry, sites)
-        offset = (lon - west) % 360
-        if not (south <= lat <= north and offset <= east - west):
+        offset = east_offset(lon, west, wraps)
+        if not (south <= lat <= north and 0 <= offset <= east - west):
             continue
         c, r = _cell_of(np.array(offset * km_per_degree * squeeze), np.array((north - lat) * km_per_degree), size_km, grid)
         places.setdefault((int(c), int(r)), []).append(entry["name"])
@@ -295,20 +334,28 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
         # floating-point roundoff after converting kilometres back to degrees.
         lat = min(north, max(south, lat))
         lon = min(east, max(west, lon))
+        if outline is not None:
+            rr, cc = _sheet_cells(lat, lon, outline.shape, plane.wraps)
+            if not outline[rr, cc]:
+                continue
         members = groups.get(row * 1_000_000 + column)
         if members is None and refined is not None:
             # A hex smaller than a cell reads the cell under its middle.
             rr, cc = fine_cells(refined["window"], (height, width), [lat], [lon])
+        elif members is None and plane:
+            rr, cc = _sheet_cells(np.array([lat]), np.array([lon]), (height, width), plane.wraps)
         elif members is None:
             rr = np.array([min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))])
             cc = np.array([int((lon + 180.0) % 360 / 360.0 * width) % width])
         else:
             rr, cc = cells_r[members], cells_c[members]
+        frame_lon = lon if plane and not plane.wraps else (lon + 180) % 360 - 180
         hexes.append({"hex": label(column, row, digits, numbering), "column": column + 1, "row": row + 1,
-                      "latitude": round(lat, 4), "longitude": round((lon + 180) % 360 - 180, 4),
+                      "latitude": round(lat, 4), "longitude": round(frame_lon, 4),
                       **sample(rr, cc), "settlements": places.get((column, row), [])})
     return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"], "grid": grid,
             "numbering": numbering,
+            **({"sheet_km": sheet_km, "wraps": plane.wraps} if plane else {}),
             "middle_latitude": shape["middle_latitude"], "columns": shape["columns"], "rows": shape["rows"],
             "hexes": hexes, "world": str(summary.get("world_name") or names.get("world") or "")}
 
@@ -459,8 +506,7 @@ def _finer_ground(world_dir: str, fine: Dict[str, Any]) -> List[str]:
     hexes = fine["hexes"]
     if not hexes:
         return []
-    km_per_degree = 2 * math.pi * float(fine["radius_km"]) / 360.0
-    squeeze = max(math.cos(math.radians(fine["middle_latitude"])), 0.05)
+    km_per_degree, squeeze = degree_scale(fine["radius_km"], fine["middle_latitude"], fine.get("sheet_km"))
     reach = float(fine["size_km"]) / 4
     offsets = [(0.0, 0.0)] + [(reach * math.cos(k * math.pi / 3), reach * math.sin(k * math.pi / 3)) for k in range(6)]
     # Six more points just inside its edges bound the cells its water is read from.
@@ -549,13 +595,11 @@ def nested(world_dir: str, sheet: Mapping[str, Any], across: int, bounds: Any = 
     fine = _direct_sheet(world_dir, size / across, bounds, project_id, grid, sheet.get("numbering", "ccrr"))
     if fine.get("read_from") != "refined child map":
         fine["finer_from"] = _finer_ground(world_dir, fine)
-    radius = float(sheet["radius_km"])
-    km_per_degree = 2 * math.pi * radius / 360.0
-    squeeze = max(math.cos(math.radians(sheet["middle_latitude"])), 0.05)
+    km_per_degree, squeeze = degree_scale(sheet["radius_km"], sheet["middle_latitude"], sheet.get("sheet_km"))
     region = sheet["region"]
     parents = {(cell["column"] - 1, cell["row"] - 1): cell["hex"] for cell in sheet["hexes"]}
     for cell in fine["hexes"]:
-        x = ((cell["longitude"] - region["west"]) % 360) * km_per_degree * squeeze
+        x = east_offset(cell["longitude"], region["west"], sheet.get("wraps", True)) * km_per_degree * squeeze
         y = (region["north"] - cell["latitude"]) * km_per_degree
         column, row = _cell_of(np.array(x), np.array(y), size, grid)
         cell["parent"] = parents.get((int(column), int(row)), "")
@@ -602,9 +646,12 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
     note = (f"Hexcrawl of {sheet['world'] or 'this world'}: {len(sheet['hexes']):,} {shape}, {sheet['size_km']:g} km "
             f"{across}, {numbered} from the north-west.\n"
             f"Region: {region['north']:z.2f}° to {region['south']:z.2f}° latitude, {region['west']:z.2f}° to "
-            f"{region['east']:z.2f}° longitude.\n"
-            f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:z.1f}° latitude, where they are the stated "
-            "size; north and south of it they are slightly wider or narrower on the ground.\n")
+            f"{region['east']:z.2f}° longitude.\n")
+    if sheet.get("sheet_km"):
+        note += "Positions are frame degrees. Each grid space has the stated size everywhere on the flat sheet.\n"
+    else:
+        note += (f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:z.1f}° latitude, where they are the stated "
+                 "size; north and south of it they are slightly wider or narrower on the ground.\n")
     if sheet.get("read_from") == "refined child map":
         note += (f"Working map: {sheet['child_map'] or 'untitled'}. Terrain is each hex's commonest biome in the "
                  "working map's refinement; land share, heights, lakes, coast, realm and settlements are read from "

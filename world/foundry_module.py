@@ -104,6 +104,8 @@ def _world_stamp(root):
     from .regional_refinement_settings import CACHE_DIR
     names = tuple(sorted(set(SOURCES) | {CACHE_DIR} | {path.name for path in root.iterdir()
                   if path.is_file() and not path.name.startswith('.')}))
+    if (root / 'maps/relief.png').is_file():
+        names += ('maps',)
     return _stamp(root, names)
 
 
@@ -185,22 +187,26 @@ def _dossier_html(dossier):
     return ''.join(pieces)
 
 
-def point(lat, lon, bounds, width, height):
+def point(lat, lon, bounds, width, height, *, sheet=None):
     """Geographic position on a wrap-aware sheet; off-sheet points omitted."""
     if type(lat) not in (int, float) or type(lon) not in (int, float):
         return None
     if not math.isfinite(lat) or not math.isfinite(lon):
         return None
     south, north, west, east = bounds
-    x = (lon - west) % 360
+    x = lon - west
+    if sheet is None or sheet.wraps:
+        x %= 360
+    if sheet and sheet.wraps:
+        lat = north - ((north - lat) % 180)
     span = east - west
-    if not south <= lat <= north or x > span:
+    if not south <= lat <= north or not 0 <= x <= span:
         return None
     return (min(width - 1, x / span * width),
             min(height - 1, (north - lat) / (north - south) * height))
 
 
-def _crop(data, bounds):
+def _crop(data, bounds, sheet=None):
     """Resample at exact pixel-centre bounds, including the date line."""
     import numpy as np
     south, north, west, east = bounds
@@ -208,13 +214,18 @@ def _crop(data, bounds):
         image.load()
         array = np.asarray(image.convert('RGB'))
     width = min(1800, max(360, round(array.shape[1] * (east - west) / 360)))
-    height = max(2, round(width * (north - south) / (east - west)))
+    aspect = (north - south) / (east - west)
+    if sheet:
+        aspect *= 2 * sheet.height_km / sheet.width_km
+    height = max(2, round(width * aspect))
     if width * height > 16_000_000:
         raise ValueError('This regional map is too tall for a Foundry sheet')
     lat = north - (np.arange(height) + .5) / height * (north - south)
     lon = west + (np.arange(width) + .5) / width * (east - west)
-    rows = np.clip(((90 - lat) / 180 * array.shape[0]).astype(int), 0, array.shape[0] - 1)
-    cols = ((lon + 180) / 360 * array.shape[1]).astype(int) % array.shape[1]
+    rows = np.floor((90 - lat) / 180 * array.shape[0]).astype(int)
+    cols = np.floor((lon + 180) / 360 * array.shape[1]).astype(int)
+    rows = rows % array.shape[0] if sheet and sheet.wraps else rows.clip(0, array.shape[0] - 1)
+    cols = cols.clip(0, array.shape[1] - 1) if sheet and not sheet.wraps else cols % array.shape[1]
     output = io.BytesIO()
     Image.fromarray(array[rows][:, cols]).save(output, format='PNG')
     return output.getvalue()
@@ -223,6 +234,12 @@ def _crop(data, bounds):
 def region_source_path(world_dir, view):
     """Require geographic pixels, never a legacy printable plate fallback."""
     root = Path(world_dir).absolute()
+    from .grid_for import is_flat
+    if is_flat(root):
+        from .regions import FLAT_VIEW_FILES
+        if view not in FLAT_VIEW_FILES:
+            raise ValueError('Choose a saved flat-world geographic view')
+        return str(root / 'maps' / (FLAT_VIEW_FILES[view] + '.png'))
     if view in ('relief', 'biomes'):
         relative = 'projection_sources/' + ('01_relief.png' if view == 'relief' else '02_biomes.png')
         if not (root / relative).is_file():
@@ -266,6 +283,11 @@ def region_image(world_dir, project, source_files=None):
             return render_sheet(data, project['bounds'], view, realm_colours=(
                 author_colours(str(root)) if view == 'realms' else None))
         return _read(root, (folder / f'{view}.png').relative_to(root).as_posix())
+    from .planar_grid import sheet_of
+    sheet = sheet_of(root)
+    if sheet:
+        path = Path(region_source_path(root, view)).relative_to(root).as_posix()
+        return _crop(_read(root, path), project['bounds'], sheet)
     if view in ART_VIEWS:
         return render_parent(str(root), project['bounds'], view)
     if view == 'precipitation':
@@ -313,7 +335,10 @@ def build(world_dir):
     root = Path(world_dir).absolute()
     _world_stamp(root)
     _ready(root, _json(root, 'world.json', {}))
-    if not (root / 'projection_sources/01_relief.png').is_file():
+    from .planar_grid import sheet_of
+    sheet = sheet_of(root)
+    world_relief = 'maps/relief.png' if sheet else 'projection_sources/01_relief.png'
+    if not sheet and not (root / world_relief).is_file():
         from .projection import render_saved_projection_source
         render_saved_projection_source(str(root), 'relief')
     # Prepare missing presentation caches before capture. Subsequent reads
@@ -321,7 +346,7 @@ def build(world_dir):
     preliminary = load_regional_projects(str(root), decorate=False)
     if preliminary.get('skipped_records'):
         raise ValueError('Repair damaged regional project records before exporting to Foundry')
-    source_files = {'relief': 'projection_sources/01_relief.png'}
+    source_files = {'relief': world_relief}
     for project in preliminary.get('projects') or []:
         view = project['view']
         if not project.get('refinement') and view != 'precipitation' and view not in ART_VIEWS and view not in source_files:
@@ -430,7 +455,7 @@ def build(world_dir):
 
     # Only uncaptained projection sheets have geographic pixels all the way
     # to their edges. Never place geographic pins on a decorated atlas plate.
-    world_image = _read(root, 'projection_sources/01_relief.png')
+    world_image = _read(root, world_relief)
     add_map('world', name, world_image, [-90, 90, -180, 180])['journal'] = 'world:world'
     regional = load_regional_projects(str(root), decorate=False)
     if regional.get('skipped_records'):
@@ -451,7 +476,7 @@ def build(world_dir):
             journals.append(_journal(pin_key, pin['title'], '<p>' + _text(pin['summary']) + '</p>'))
             journal_keys.add(pin_key)
             document = scenes[-1]['document']
-            pixel = point(pin['lat'], pin['lon'], bounds, document['width'], document['height'])
+            pixel = point(pin['lat'], pin['lon'], bounds, document['width'], document['height'], sheet=sheet)
             if pixel:
                 document['notes'].append(dict(key=pin_key, journal=pin_key, x=pixel[0], y=pixel[1],
                     text=pin['title'], texture=note_texture(pin.get('icon'), pin.get('colour')),
@@ -556,7 +581,7 @@ def build(world_dir):
         places += [('hotspot:' + row['id'], row['label'], row['lat'], row['lon'], None) for row in hotspots
                    if not row.get('map') or scene['key'] == 'region:' + row['map']]
         for key, label, lat, lon, texture in places:
-            pixel = point(lat, lon, scene['bounds'], document['width'], document['height'])
+            pixel = point(lat, lon, scene['bounds'], document['width'], document['height'], sheet=sheet)
             if pixel and key in journal_keys:
                 document['notes'].append(dict(key=key, journal=key, x=pixel[0], y=pixel[1],
                     text=label, texture=texture or note_texture(), iconSize=32))

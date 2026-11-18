@@ -235,6 +235,8 @@ since Delta V16.
 - On flat worlds, cultures can name their months, keep festivals and print
   a calendar that follows their sun. A circling sun with a changing path
   marks the widest and nearest turns of its year.
+- Hexcrawls and virtual tabletop exports use the flat world's distances
+  and outline. Foundry world modules include its saved map and notes.
 - Flat-world terrain exports at true scale in OBJ, STL and textured glTF.
   Gaps in the world's outline stay open in the mesh.
 - Flat worlds export as MBTiles or XYZ tiles. The whole map keeps its

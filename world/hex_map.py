@@ -402,15 +402,18 @@ def terrain_of(biome_key: str, land_share: float, highest_m: float, relief_m: fl
     return base
 
 
-def _local_range(elevation: np.ndarray) -> np.ndarray:
+def _local_range(elevation: np.ndarray, *, open_edges: bool = False) -> np.ndarray:
     """Highest minus lowest ground in each cell's 3 × 3 neighbourhood (land only)."""
     high = elevation.copy()
     low = np.where(elevation > 0, elevation, np.inf)
+    padded = np.pad(elevation, 1, mode="edge") if open_edges else None
+    h, w = elevation.shape
     for dr in (-1, 0, 1):
         for dc in (-1, 0, 1):
             if dr == dc == 0:
                 continue
-            shifted = np.roll(np.roll(elevation, dr, axis=0), dc, axis=1)
+            shifted = (np.roll(np.roll(elevation, dr, axis=0), dc, axis=1) if padded is None
+                       else padded[1 - dr:1 - dr + h, 1 - dc:1 - dc + w])
             high = np.maximum(high, shifted)
             low = np.minimum(low, np.where(shifted > 0, shifted, np.inf))
     return np.where(np.isfinite(low), np.maximum(high - low, 0.0), 0.0).astype(np.float32)
@@ -491,11 +494,12 @@ class Reading:
         self.seed = int(config.get("seed") or 0)
         region = sheet["region"]
         self.north, self.south, self.west, self.east = (region[k] for k in ("north", "south", "west", "east"))
-        self.km_per_degree = 2 * math.pi * sheet["radius_km"] / 360.0
-        self.squeeze = max(math.cos(math.radians(sheet["middle_latitude"])), 0.05)
+        self.km_per_degree, self.squeeze = hexcrawl.degree_scale(
+            sheet["radius_km"], sheet["middle_latitude"], sheet.get("sheet_km"))
 
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
             names = set(data.files)
+            self.outline = data["flat_inside"].astype(bool, copy=False) if "flat_inside" in names else None
             elevation = np.asarray(data["elevation"], dtype=np.float32)
             canopy = np.asarray(data["canopy"], dtype=np.float32) if "canopy" in names else None
             farming = np.asarray(data["farming_potential"], dtype=np.float32) \
@@ -508,7 +512,7 @@ class Reading:
         # a cell reads the cell it is in and a larger one reads across itself.
         spread = self._spread(cells)
         if self.refined is None:
-            relief = _local_range(elevation)
+            relief = _local_range(elevation, open_edges=bool(sheet.get("sheet_km") and not sheet["wraps"]))
             ground = spread
         else:
             # A refined child map's own ground: its relief (``_world_reach``:
@@ -567,6 +571,8 @@ class Reading:
     def _cells_of(self, lats, lons):
         height, width = self.grid_shape
         lats, lons = np.asarray(lats, dtype=float), np.asarray(lons, dtype=float)
+        if self.sheet.get("sheet_km"):
+            return hexcrawl._sheet_cells(lats, lons, self.grid_shape, self.sheet["wraps"])
         rr = np.clip(((90.0 - lats) / 180.0 * height).astype(int), 0, height - 1)
         cc = (((lons + 180.0) % 360 / 360.0 * width).astype(int)) % width
         return rr, cc
@@ -581,10 +587,17 @@ class Reading:
         angles = np.radians(directions)
         dlat = np.concatenate([[0.0], -np.sin(angles)]) * radius_deg
         dlon = np.concatenate([[0.0], np.cos(angles)]) * radius_deg / self.squeeze
+        if self.sheet.get("sheet_km"):
+            return lat + dlat[None, :], lon + dlon[None, :]
         return np.clip(lat + dlat[None, :], -89.99, 89.99), lon + dlon[None, :]
 
     def _spread(self, cells):
-        return self._cells_of(*self._spread_points(cells))
+        rows, cols = self._cells_of(*self._spread_points(cells))
+        if self.outline is not None:
+            valid = self.outline[rows, cols]
+            rows = np.where(valid, rows, rows[:, :1])
+            cols = np.where(valid, cols, cols[:, :1])
+        return rows, cols
 
     def _world_reach(self) -> int:
         """How far each way a refined child map's relief is measured, in its
@@ -601,9 +614,12 @@ class Reading:
         fine = window["dlat"] / int(self.refined["factor"])
         return max(1, int(round(180.0 / self.grid_shape[0] / fine / math.sqrt(math.pi))))
 
+    def east_offset(self, lon):
+        return hexcrawl.east_offset(lon, self.west, self.sheet.get("wraps", True))
+
     def hex_of(self, lat, lon):
         """The (column, row) of the hex holding each point, 0-based."""
-        x = ((np.asarray(lon, dtype=float) - self.west) % 360) * self.km_per_degree * self.squeeze
+        x = self.east_offset(np.asarray(lon, dtype=float)) * self.km_per_degree * self.squeeze
         y = (self.north - np.asarray(lat, dtype=float)) * self.km_per_degree
         column, row = hexcrawl._cell_of(x, y, self.size_km, self.layout.grid)
         return self.layout.inner(column, row)
@@ -643,7 +659,7 @@ class Reading:
                 continue
             rows.append((3, str(power["name"]), float(power["lat"]), float(power["lon"]), "tower"))
         for rank, name, lat, lon, kind in sorted(rows, key=lambda row: (row[0], row[1])):
-            if not (self.south <= lat <= self.north and (lon - self.west) % 360 <= self.east - self.west):
+            if not (self.south <= lat <= self.north and 0 <= self.east_offset(lon) <= self.east - self.west):
                 continue
             column, row = (int(v) for v in self.hex_of(lat, lon))
             if not self.inside(column, row) or (kind == "tower" and not self.land[row, column]):
@@ -787,7 +803,8 @@ class Reading:
         rr, cc = flat // width, flat % width
         lats = 90.0 - (rr + 0.5) * 180.0 / height
         lons = -180.0 + (cc + 0.5) * 360.0 / width
-        inside = (lats <= self.north) & (lats >= self.south) & ((lons - self.west) % 360 <= self.east - self.west)
+        offsets = self.east_offset(lons)
+        inside = (lats <= self.north) & (lats >= self.south) & (offsets >= 0) & (offsets <= self.east - self.west)
         columns, rows = self.hex_of(lats, lons)
         out: List[Optional[Tuple[int, int]]] = []
         for ok, column, row in zip(inside, columns, rows):
@@ -873,7 +890,8 @@ class Reading:
             rr, cc = flat // width, flat % width
             lat = 90.0 - (window["row0"] + (rr + 0.5) / factor) * window["dlat"]
             lon = -180.0 + (window["col0"] + (cc + 0.5) / factor) * window["dlon"]
-            inside = (lat <= self.north) & (lat >= self.south) & ((lon - self.west) % 360 <= self.east - self.west)
+            offsets = self.east_offset(lon)
+            inside = (lat <= self.north) & (lat >= self.south) & (offsets >= 0) & (offsets <= self.east - self.west)
             columns, rows = self.hex_of(lat, lon)
             return [(int(c), int(r)) if ok and self.inside(int(c), int(r)) else None
                     for ok, c, r in zip(inside, columns, rows)]
@@ -1033,7 +1051,7 @@ class Reading:
                 lat, lon = float(lat), float(lon)
             except (TypeError, ValueError):
                 continue
-            if not (self.south <= lat <= self.north and (lon - self.west) % 360 <= self.east - self.west):
+            if not (self.south <= lat <= self.north and 0 <= self.east_offset(lon) <= self.east - self.west):
                 continue
             column, row = (int(v) for v in self.hex_of(lat, lon))
             name = str(name or "").strip()
@@ -1929,7 +1947,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                     if place is None and choice == 1.0:
                         dx, dy = dx * 0.3, radius * 0.42
                     sprite = stamps.mountain(variant, max(4, int(radius * 1.7 * choice)),
-                                             _snow_level(cell["highest_m"], cell["latitude"]), mirror)
+                                             _snow_level(cell["highest_m"], 0 if read.sheet.get("sheet_km") else cell["latitude"]), mirror)
                 elif subject == "hill":
                     sprite = stamps.hill(variant, max(4, int(radius * choice)), mirror)
                 elif subject == "dune" and painted:
@@ -1979,7 +1997,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     # The first cell's middle stands on the region's north-west corner.
     x0, y0 = centre(0, 0)
     for pin in marked:
-        x = x0 + ((pin["lon"] - read.west) % 360) * read.km_per_degree * read.squeeze / read.size_km * hex_w
+        x = x0 + read.east_offset(pin["lon"]) * read.km_per_degree * read.squeeze / read.size_km * hex_w
         y = y0 + (read.north - pin["lat"]) * read.km_per_degree / read.size_km * hex_w
         if pin["colour"] not in markers:
             markers[pin["colour"]] = _pin_marker(pin_size, pin["colour"])
