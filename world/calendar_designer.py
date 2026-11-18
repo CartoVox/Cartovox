@@ -460,7 +460,12 @@ def world_calendar(world_dir: str) -> Optional[Dict[str, Any]]:
 def cultures(world_dir: str) -> List[Dict[str, Any]]:
     """The world's cultures: key, name, tongue and hearth (its realms, when
     the world names no peoples)."""
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    from .obsidian_kit import written_part
+    path = os.path.join(world_dir, "world_summary.json")
+    # A lore save has just written the summary and said what it holds of
+    # these (the names and the cradles): parsing 10 MB again for them was a
+    # tenth of the save.
+    summary = written_part(path) or read_json(path, {}) or {}
     names = summary.get("names") or {}
     languages = names.get("languages") or {}
     hearths = summary.get("cradles") or []

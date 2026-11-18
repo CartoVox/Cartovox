@@ -112,9 +112,10 @@ def _part_digest(part: Any) -> str:
     return hashlib.blake2b(text.encode("utf-8"), digest_size=16).hexdigest()
 
 
-#: The part digest of a summary or lore file a writer just wrote, by path:
-#: (file stamp, digest). A lore save writes both again, and the kit reads
-#: little of them; this spares it parsing them (``document_written``).
+#: The part of a summary or lore file a writer just wrote, by path: (file
+#: stamp, part digest, part). A lore save writes both again, and the kit and
+#: the vault's Sky pages read little of them; this spares them parsing the
+#: files (``document_written``, ``written_part``).
 _WRITTEN: Dict[str, tuple] = {}
 #: The kit as last drawn, by world: (inputs key, files).
 _DRAWN: Dict[str, tuple] = {}
@@ -129,11 +130,27 @@ def document_written(path: str, data: Any) -> None:
     if name not in ("world_summary.json", "world_lore.json"):
         return
     part = summary_part(data) if name == "world_summary.json" else lore_part(data)
+    # Through JSON as the file went, so the part is what a parse of it gives.
+    part = json.loads(json.dumps(part, default=str))
     real = os.path.realpath(path)
     _WRITTEN.pop(real, None)
-    _WRITTEN[real] = (stat_stamp(real), _part_digest(json.loads(json.dumps(part, default=str))))
+    _WRITTEN[real] = (stat_stamp(real), _part_digest(part), part)
     while len(_WRITTEN) > 8:
         _WRITTEN.pop(next(iter(_WRITTEN)))
+
+
+def written_part(path: str) -> Any:
+    """``summary_part`` or ``lore_part`` of the file at ``path`` as it now
+    stands, when its writer said what it wrote (``document_written``) and the
+    file is still as written; None when only a parse of it would tell. A
+    copy: the caller may keep or change it."""
+    import copy
+    from .freshness import stat_stamp
+    real = os.path.realpath(path)
+    held = _WRITTEN.get(real)
+    if held is None or held[0] != stat_stamp(real):
+        return None
+    return copy.deepcopy(held[2])
 
 
 def _inputs_key(world_dir: str, generated_dir: str):

@@ -587,7 +587,15 @@ def patch_lore_overrides_merge(_world_id: str, world_dir: str, body: Body,
 
 def _save_canon(world_id: str, world_dir: str, overrides: dict) -> JsonResponse:
     """Write a whole overrides document, apply it to the world and take the
-    canon edit revision; the answer names the revision the next save names."""
+    canon edit revision; the answer names the revision the next save names.
+    The cycle collector is held off throughout (world/allocator.py
+    ``collection_paused``), as it is for the reapply itself."""
+    from world.allocator import collection_paused
+    with collection_paused():
+        return _save_canon_paused(world_id, world_dir, overrides)
+
+
+def _save_canon_paused(world_id: str, world_dir: str, overrides: dict) -> JsonResponse:
     from world.lore_override import (
         get_lore_overrides, lore_overrides_revision, reapply_to_world,
         save_lore_overrides,

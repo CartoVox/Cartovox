@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -255,3 +256,36 @@ def allocation_scope():
     finally:
         if not already_active and record["active"]:
             uninstall()
+
+
+#: How many callers hold the cycle collector off (``collection_paused``), and
+#: whether it was running when the first of them began.
+_paused = {"depth": 0, "was_enabled": False}
+_pause_lock = threading.Lock()
+
+
+@contextmanager
+def collection_paused():
+    """Hold Python's cycle collector off while a burst of short-lived
+    documents is parsed, changed and written.
+
+    A lore save parses and writes the world's summary and lore (some
+    20 MB of JSON, millions of objects) beside every live object of the
+    process, and the collector scanned that heap again and again as they
+    were made: a seventh of the save, more on a busy Studio. What such a
+    save makes holds no cycles to speak of and goes with the reference
+    counts; the collector picks up where it left off once the last caller
+    leaves. Nested and threaded callers share one pause."""
+    import gc
+    with _pause_lock:
+        if _paused["depth"] == 0:
+            _paused["was_enabled"] = gc.isenabled()
+            gc.disable()
+        _paused["depth"] += 1
+    try:
+        yield
+    finally:
+        with _pause_lock:
+            _paused["depth"] -= 1
+            if _paused["depth"] == 0 and _paused["was_enabled"]:
+                gc.enable()

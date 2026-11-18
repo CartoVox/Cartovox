@@ -130,7 +130,7 @@ def source_fingerprint(world):
     """Hash causal population inputs, excluding names, politics and army output."""
     import hashlib
     import json
-    from .history_ground import GROUND_FIELDS, GROUND_SCHEMA_VERSION, _settlement_rows, _realm_rows
+    from .history_ground import GROUND_FIELDS, GROUND_SCHEMA_VERSION
     from .history_capacity import VERSION as food_version
     digest = hashlib.sha256()
     for key in GROUND_FIELDS:
@@ -143,16 +143,21 @@ def source_fingerprint(world):
             digest.update(str((value.shape, value.dtype)).encode())
             digest.update(value.tobytes())
     inputs = {'version': 1, 'population_version': MODEL['version'], 'food_version': food_version,
-        'ground_version': GROUND_SCHEMA_VERSION, 'seed': world.get('seed'),
-        'radius_km': (world['summary'].get('planet') or {}).get('radius_km', 6371.),
-        'towns': [{k: row[k] for k in ('id', 'row', 'col', 'tier', 'score', 'port')}
-                  for row in _settlement_rows(world['summary'])],
-        'owners': [(owner, row['id']) for owner, row in sorted(_realm_rows(world['lore']).items())],
+        'ground_version': GROUND_SCHEMA_VERSION, **_read_inputs(world['summary'], world['lore'], world.get('seed')),
         'routes': [{k: row.get(k) for k in ('category', 'segments', 'endpoints')}
                    for row in world.get('routes') or []],
         'growing_season_weights': world.get('growing_season_weights')}
     digest.update(json.dumps(inputs, sort_keys=True, separators=(',', ':'), default=str).encode())
     return digest.hexdigest()[:24]
+
+
+def _read_inputs(summary, lore, seed):
+    """What :func:`source_fingerprint` reads of the summary and the lore."""
+    from .history_ground import _settlement_rows, _realm_rows
+    return {'seed': seed, 'radius_km': (summary.get('planet') or {}).get('radius_km', 6371.),
+            'towns': [{k: row[k] for k in ('id', 'row', 'col', 'tier', 'score', 'port')}
+                      for row in _settlement_rows(summary)],
+            'owners': [(owner, row['id']) for owner, row in sorted(_realm_rows(lore).items())]}
 
 
 def prepare_simulation(sim):
@@ -245,14 +250,6 @@ def saved_reference(world_dir, summary, lore):
         # A world saved without realm owners cannot recompute residents;
         # keep its labelled snapshot rather than block a lore or name edit.
         return saved_snapshot('saved reference; archive has no realm owners to recompute from')
-    # Reapply may begin with a renamed/pristine lore base. These rows carry
-    # the same physical owners and provide the identities for this save.
-    state = read_world(world_dir, summary=summary, lore=lore)
-    if state.get('seed') is None:
-        # Old imports may contain fields but no reproducible parcel seed.
-        # Do not invent one or prevent an author from editing their lore.
-        return None
-    provinces = saved_provinces(world_dir)
     # A lore save changes no ground: the reference residents come out as
     # last time, so the same inputs are not grown from the ground again.
     # The fingerprint covers the ground, towns, owners and routes; the stamps
@@ -263,16 +260,53 @@ def saved_reference(world_dir, summary, lore):
     beside = tuple(name for name in HISTORY_INPUT_FILES
                    if name not in ('world_summary.json', 'world_lore.json', 'world.json'))
     root = os.path.abspath(str(world_dir))
-    key = (root, input_stamp(root, beside), source_fingerprint(state), _provinces_key(provinces))
+    stamp = input_stamp(root, beside)
+    provinces = saved_provinces(world_dir)
+    provinces_key = _provinces_key(provinces)
+    # The fingerprint's ground and roads are the archive's and the saved
+    # transport's, which the stamps cover; the rest of it is read from the
+    # summary and the lore in hand. When those are as a kept reference was
+    # made from, it is handed back without reading the ground (read_world)
+    # or hashing it (source_fingerprint): a fifth of a lore save.
+    quick = None
+    if os.path.isfile(os.path.join(root, 'transport_source.json')):
+        import json
+        from .decision_maps import season_weights_for
+        from .manager import saved_world_seed
+        seed = saved_world_seed(world_dir)
+        if seed is None:
+            seed = (summary.get('planet') or {}).get('seed')
+        weights = season_weights_for(world_dir)
+        quick = (root, stamp, provinces_key, json.dumps(
+            [_read_inputs(summary, lore, seed), None if weights is None else weights.tolist()],
+            sort_keys=True, separators=(',', ':'), default=str))
+        if seed is not None and _QUICK.get(quick) in _REFERENCES:
+            return deepcopy(_REFERENCES[_QUICK[quick]])
+    # Reapply may begin with a renamed/pristine lore base. These rows carry
+    # the same physical owners and provide the identities for this save.
+    state = read_world(world_dir, summary=summary, lore=lore)
+    if state.get('seed') is None:
+        # Old imports may contain fields but no reproducible parcel seed.
+        # Do not invent one or prevent an author from editing their lore.
+        return None
+    key = (root, stamp, source_fingerprint(state), provinces_key)
     if key not in _REFERENCES:
         _REFERENCES[key] = world_reference(state, provinces)
         while len(_REFERENCES) > 4:
             _REFERENCES.pop(next(iter(_REFERENCES)))
+    if quick is not None:
+        _QUICK.pop(quick, None)
+        _QUICK[quick] = key
+        while len(_QUICK) > 4:
+            _QUICK.pop(next(iter(_QUICK)))
     return deepcopy(_REFERENCES[key])
 
 
 #: The last few reference residents, by world, ground fingerprint and provinces.
 _REFERENCES: dict = {}
+#: The key in ``_REFERENCES`` a world's stamps, provinces and the summary
+#: and lore inputs of the fingerprint were last found to give.
+_QUICK: dict = {}
 
 
 def _provinces_key(provinces):

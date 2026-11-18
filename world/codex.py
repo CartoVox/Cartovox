@@ -31,7 +31,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import rename_path, replace_file, replacing, windows_safe_name
+from .windows_safe import rename_path, replacing, windows_safe_name
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -413,23 +413,13 @@ def _write_lore(path: str, lore: Dict[str, Any]) -> None:
     so it is written to a temporary file of its own and renamed over the
     saved one. The bytes are those ``json.dump(lore, f, indent=2)`` always
     wrote, so no world's file changes merely by being saved this way.
+
+    A file that already holds exactly these bytes is left as it is
+    (``atomic_write_text_if_changed``): a lore save writes the lore before
+    the vault is drawn, and the vault wrote the same 6 MB again.
     """
-    import tempfile
-    text = json.dumps(lore, indent=2)
-    descriptor, temporary = tempfile.mkstemp(
-        prefix=".tmp-", suffix=".json", dir=os.path.dirname(os.path.abspath(path)))
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        replace_file(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    from .manifest import atomic_write_text_if_changed
+    atomic_write_text_if_changed(path, json.dumps(lore, indent=2))
 
 
 LEGACY_VAULT_ZIP = "codex_vault.zip"

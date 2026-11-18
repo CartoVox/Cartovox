@@ -497,17 +497,28 @@ def atomic_write_json_if_changed(path: str, data: Any) -> bool:
         text = json.dumps(data, **options) + "\n"
     except ValueError:
         text = json.dumps(json_safe(data), **options) + "\n"
+    return atomic_write_text_if_changed(path, text)
+
+
+def atomic_write_text_if_changed(path: str, text: str) -> bool:
+    """Write ``text`` to ``path`` atomically, unless the file already holds
+    exactly it (:func:`atomic_write_json_if_changed`). Returns whether the
+    file was written."""
     real = os.path.realpath(path)
     held = _LAST_WRITTEN.get(real)
-    if held is not None and held[1] == text and held[0] == _text_stamp(real):
-        # What this function last wrote there, and the file is as it left it.
-        return False
-    try:
-        if read_text(path) == text:
-            _remember_written(real, text)
+    if held is not None and held[0] == _text_stamp(real):
+        # What this function last wrote there, and the file is as it left
+        # it: the same text is not written again, and other text is written
+        # without reading the file back to compare.
+        if held[1] == text:
             return False
-    except (OSError, UnicodeDecodeError):
-        pass
+    else:
+        try:
+            if read_text(path) == text:
+                _remember_written(real, text)
+                return False
+        except (OSError, UnicodeDecodeError):
+            pass
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
@@ -531,7 +542,9 @@ def atomic_write_json_if_changed(path: str, data: Any) -> bool:
 #: The text :func:`atomic_write_json_if_changed` last wrote or found in a
 #: large file, by path: (file stamp, text). A lore save writes the world's
 #: summary two or three times, most often as it already stands; comparing
-#: against this spares reading 10 MB back each time.
+#: against this spares reading 10 MB back each time. Three: a lore save
+#: writes the summary, the lore and the name registry, and with two the
+#: registry pushed the summary out every save.
 _LAST_WRITTEN: Dict[str, tuple] = {}
 LAST_WRITTEN_MIN_CHARS = 1 << 20
 
@@ -549,7 +562,7 @@ def _remember_written(real: str, text: str) -> None:
     if len(text) < LAST_WRITTEN_MIN_CHARS:
         return
     _LAST_WRITTEN[real] = (_text_stamp(real), text)
-    while len(_LAST_WRITTEN) > 2:
+    while len(_LAST_WRITTEN) > 3:
         _LAST_WRITTEN.pop(next(iter(_LAST_WRITTEN)))
 
 

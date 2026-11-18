@@ -442,6 +442,18 @@ def _canonical_renames(lore: Dict[str, Any], overrides: Dict[str, Any]) -> Dict[
     return renames
 
 
+def _renamable(names: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """A copy of a name registry that :func:`_apply_renames` may change
+    without changing ``names``: it sets a top-level name or one name in a
+    bucket, so the buckets are copied and what they hold is shared. A deep
+    copy also copied every name's etymology, nine tenths of the registry,
+    three times a lore save."""
+    if not isinstance(names, dict):
+        return copy.deepcopy(names)
+    return {key: dict(value) if isinstance(value, dict) else value
+            for key, value in names.items()}
+
+
 def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
                    renames: Dict[str, Any]) -> Dict[str, str]:
     """Collect every rename and update the separate name registry.
@@ -1341,8 +1353,18 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     handbooks, name registry, manifest) does not undo the saved canon; unless
     ``strict``, it is described in ``incomplete`` so the author is told
     rather than shown a plain "Saved".
-    """
 
+    Run with the cycle collector held off (world/allocator.py
+    ``collection_paused``): it parses and writes the summary and the lore.
+    """
+    from .allocator import collection_paused
+    with collection_paused():
+        return _reapply_to_world(world_dir, strict=strict, refresh_city_plans=refresh_city_plans,
+                                 incomplete=incomplete)
+
+
+def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
+                      incomplete: list[str] | None) -> Dict[str, Any]:
     def _missed(message: str, error: Exception) -> None:
         print(f"Warning: {message}: {error}")
         if incomplete is not None:
@@ -1379,14 +1401,14 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # substitution map afterwards silently lost their old export labels.
     names = summary.get("names") or {}
     previous_names = copy.deepcopy(names)
-    pristine_names = copy.deepcopy(baseline['generated_names'] if baseline['status'] == 'verified'
-                                   else load_generated_names(world_dir, summary))
     # Lore was forged AFTER name choices. Raw generated labels cannot find a
     # chosen minor-town name embedded in that prose. Legacy worlds retain the
     # previous conservative behavior until a fresh generation captures inputs.
     if baseline["status"] == "verified":
         from .name_reconciliation import apply as reconcile_names
         lore, pristine_names = reconcile_names(world_dir, lore, baseline)
+    else:
+        pristine_names = copy.deepcopy(load_generated_names(world_dir, summary))
 
     # The provinces are the world's division as written beside it (divided
     # again here if the author asked for another size); the armies stand at
@@ -1423,13 +1445,13 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     generated_for_subs = lore
 
     generated_renames = _canonical_renames(generated_for_subs, ov)
-    subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names), generated_renames)
+    subs = _apply_renames(generated_for_subs, _renamable(pristine_names), generated_renames)
     # Export files already carry the previous edit, unlike immutable lore.
     # Include their current labels so a second rename refreshes them as well.
     current_lore = summary.get("lore") or {}
     # Resolve aliases once against immutable lore. Looking up an old-name
     # alias in already-renamed lore can otherwise match another realm.
-    current_subs = _apply_renames(current_lore, copy.deepcopy(names), generated_renames)
+    current_subs = _apply_renames(current_lore, _renamable(names), generated_renames)
     from .name_reconciliation import has_transfers
     if has_transfers(world_dir):
         # Reviewed transfers already refreshed exports. Reusing immutable lore
@@ -1438,7 +1460,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     else:
         # Realm exports already carry the previous names. Reapplying pristine
         # A→B/B→A substitutions would rotate a completed swap on every save.
-        old_realm_subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
+        old_realm_subs = _apply_renames(generated_for_subs, _renamable(pristine_names),
                                       {"realms": generated_renames.get("realms") or {}})
         if isinstance(current_lore.get("realms"), list) and current_lore["realms"]:
             for old, new in old_realm_subs.items():
@@ -1473,8 +1495,11 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     from .name_continuity import sync_site_names
     sync_site_names(names)
     # Written only when they changed: a save that changed nothing leaves the
-    # files, and every reader keyed by their stamps, as they were.
-    atomic_write_json_if_changed(lore_path, lore)
+    # files, and every reader keyed by their stamps, as they were. The lore
+    # is written as the vault writes it (codex._write_lore), so the vault,
+    # finding it so, does not write it again.
+    from .codex import _write_lore
+    _write_lore(lore_path, lore)
     from .obsidian_kit import document_written
     document_written(lore_path, lore)
     summary["lore"] = lore
@@ -1494,7 +1519,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             lore, summary, division.get("realms") or {}, names,
             _planet_radius_km(world_dir), world_dir=world_dir)
         apply_markets(lore, ov.get("markets"), names)
-        atomic_write_json_if_changed(lore_path, lore)
+        _write_lore(lore_path, lore)
         document_written(lore_path, lore)
         _write_summary(world_dir, summary)
 

@@ -357,10 +357,17 @@ def world_faith_names(world_dir: str) -> List[str]:
     if held and held[0] == stamp:
         return list(held[1])
     from .manifest import read_json
-    lore = read_json(path, {}) or {}
-    names = sorted({str(row["name"]) for row in lore.get("religions") or []
-                    if isinstance(row, dict) and row.get("name")
-                    and not str(row["name"]).startswith("Faith question")}, key=str.casefold)
+    from .obsidian_kit import written_part
+    # A lore save has just written the lore and said what it holds of its
+    # faiths (their ids, names and sites), so it is not parsed again.
+    part = written_part(path)
+    if part is not None:
+        given = [row[1] for row in part.get("religions") or [] if row is not None]
+    else:
+        lore = read_json(path, {}) or {}
+        given = [row.get("name") for row in lore.get("religions") or [] if isinstance(row, dict)]
+    names = sorted({str(name) for name in given
+                    if name and not str(name).startswith("Faith question")}, key=str.casefold)
     _FAITH_NAMES[path] = (stamp, names)
     return list(names)
 
