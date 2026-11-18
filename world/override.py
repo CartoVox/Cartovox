@@ -2891,6 +2891,15 @@ def _drawn_beside(ctx: SimpleNamespace, draw: Callable[..., Any], *args, log=Non
     return wait
 
 
+def _waited(wait: Callable[[], Any], quiet: bool) -> None:
+    """``wait()``, its error raised unless ``quiet``."""
+    try:
+        wait()
+    except BaseException:
+        if not quiet:
+            raise
+
+
 def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     """Story pins, names, lore and every file the rebuild writes.
 
@@ -3505,10 +3514,20 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     map_reuse = PublicationReuse(o, name='data-maps')
     render_inputs = {key: value for key, value in ground.items() if key != 'ground'}
     kept_maps = []
+    # The data maps are drawn in a worker process while this thread goes on
+    # with the rest of the publication (world/map_worker.py); they are on
+    # disk, and recorded, before anything reads them (``maps.wait`` below).
+    from .map_worker import MapWorker
+    maps = MapWorker(grid, log=step) if not resumed else None
+    if maps is not None:
+        ctx.drawn_beside.append(lambda quiet=False: _waited(maps.wait, quiet))
+    drawn_maps = []
 
-    def data_map(product, files, inputs, draw):
-        # ``inputs`` is read only when the map is: a resumed rebuild keeps
-        # neither the maps nor every field they show.
+    def data_map(product, files, inputs, draw, beside=False):
+        # ``inputs`` and ``draw`` are read only when the map is: a resumed
+        # rebuild keeps neither the maps nor every field they show. ``draw``
+        # draws the map here, or ``beside``, gives a render function's name
+        # and its arguments after the grid for the worker to draw it.
         if resumed:
             return
         try:
@@ -3523,13 +3542,17 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         if key is not None and map_reuse.can_keep(product, key, files):
             kept_maps.append(product)
             return
-        draw()
-        # A map's figure and planes are freed once it is saved, and the next
-        # map's rarely fit them: handed back here, they do not pile up over
-        # the twenty maps (world/allocator.py).
-        release_freed_blocks()
+        if beside:
+            name, args, kwargs = draw()
+            maps.draw(name, *args, **kwargs)
+        else:
+            draw()
+            # A map's figure and planes are freed once it is saved, and the next
+            # map's rarely fit them: handed back here, they do not pile up over
+            # the twenty maps (world/allocator.py).
+            release_freed_blocks()
         if key is not None:
-            map_reuse.record(product, key, files)
+            drawn_maps.append((product, key, files))
     relief_files = ['01_relief.png', 'projection_sources/01_relief.png', '03_globes.png']
     relief_key = reuse.key({'ground':ground_key, 'lake_sites':named.get('lake_sites') or []})
     keep_relief = can_reuse_ground and reuse.can_keep('relief and globes', relief_key, relief_files)
@@ -3560,40 +3583,52 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if not keep_relief:
         render.render_globes(grid, relief, f"{o}/03_globes.png")
         reuse.record('relief and globes', relief_key, relief_files)
+    # The plate sheet counts the plates and reads these fields of them.
     data_map('tectonics map', ['04_tectonics.png'],
              lambda: [getattr(tec, key, None) for key in (
                  'btype', 'plate_id', 'plates', 'primary_ridge_anchors', 'vel_e', 'vel_n')],
-             lambda: render.render_plates(grid, tec, land, f"{o}/04_tectonics.png"))
+             lambda: ('render_plates', (SimpleNamespace(
+                 plates=[None] * len(tec.plates), btype=tec.btype, plate_id=tec.plate_id,
+                 vel_e=tec.vel_e, vel_n=tec.vel_n,
+                 primary_ridge_anchors=list(getattr(tec, 'primary_ridge_anchors', []))),
+                 land, f"{o}/04_tectonics.png"), {}), beside=True)
     data_map('biome key', ['05_biome_key.png'], lambda: [biome_id],
              lambda: render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png"))
     data_map('temperature map', ['06_temperature_annual.png'], lambda: [clim.temp_annual],
-             lambda: render.render_scalar(
-                 grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
-                 "Mean annual surface temperature", "RdYlBu_r", "°C", vmin=-40, vmax=40))
+             lambda: ('render_scalar', (
+                 land, clim.temp_annual, f"{o}/06_temperature_annual.png",
+                 "Mean annual surface temperature", "RdYlBu_r", "°C"),
+                 {'vmin': -40, 'vmax': 40}), beside=True)
     data_map('precipitation maps', [render.PRECIPITATION_BANDS_FILENAME,
                                     render.PRECIPITATION_LEGACY_FILENAME],
              lambda: [clim.precip_annual],
-             lambda: render.render_precipitation_products(grid, land, clim.precip_annual, o))
+             lambda: ('render_precipitation_products', (land, clim.precip_annual, o), {}),
+             beside=True)
     data_map('seasonal range map', ['08_seasonal_range.png'],
              lambda: [clim.temp_warmest, clim.temp_coldest],
-             lambda: render.render_scalar(
-                 grid, land, clim.temp_warmest - clim.temp_coldest,
-                 f"{o}/08_seasonal_range.png",
+             lambda: ('render_scalar', (
+                 land, clim.temp_warmest - clim.temp_coldest, f"{o}/08_seasonal_range.png",
                  "Seasonal temperature range (continentality)", "magma",
-                 "°C between coldest and warmest season", vmin=0, vmax=55))
+                 "°C between coldest and warmest season"),
+                 {'vmin': 0, 'vmax': 55}), beside=True)
     data_map('aridity map', ['09_aridity.png'], lambda: [aridity],
-             lambda: render.render_scalar(
-                 grid, land, aridity, f"{o}/09_aridity.png",
+             lambda: ('render_scalar', (
+                 land, aridity, f"{o}/09_aridity.png",
                  "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
-                 "BrBG", "index", vmin=0, vmax=2, mask_ocean=True))
+                 "BrBG", "index"),
+                 {'vmin': 0, 'vmax': 2, 'mask_ocean': True}), beside=True)
     data_map('drainage map', ['10_drainage.png'], lambda: [hyd.drainage_km2],
-             lambda: render.render_scalar(
-                 grid, land, hyd.drainage_km2, f"{o}/10_drainage.png",
-                 "Drainage area (log scale)", "Blues", "log10 km²",
-                 mask_ocean=True, log=True, vmin=2, vmax=7))
+             lambda: ('render_scalar', (
+                 land, hyd.drainage_km2, f"{o}/10_drainage.png",
+                 "Drainage area (log scale)", "Blues", "log10 km²"),
+                 {'mask_ocean': True, 'log': True, 'vmin': 2, 'vmax': 7}), beside=True)
+    # Only the fields the sheet reads go to the worker, not the climate.
     data_map('ocean currents map', ['11_ocean_currents.png'],
              lambda: [clim.current_u, clim.current_v, clim.sst_anomaly],
-             lambda: render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png"))
+             lambda: ('render_currents', (land, SimpleNamespace(
+                 current_u=clim.current_u, current_v=clim.current_v,
+                 sst_anomaly=clim.sst_anomaly), f"{o}/11_ocean_currents.png"), {}),
+             beside=True)
     civ_inputs = {'ground':ground_key, 'names':named,
                   'civ':{key:getattr(civ, key) for key in ('suitability','towns','secondary','cradles')},
                   'settlement':{key:getattr(settle, key, None) for key in stage_checkpoint.READ['Settlements']}}
@@ -3603,41 +3638,49 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                                   f"{o}/12_civilisation.png", names=named, settlement=settle)
         reuse.record('civilisation map', civ_key, ['12_civilisation.png'])
 
+    def seasons_of(key):
+        # The panel reads each season's declination and one field of it.
+        return SimpleNamespace(seasons={
+            name: {"declination_deg": season["declination_deg"], key: season[key]}
+            for name, season in clim.seasons.items()})
     data_map('seasonal temperature map', ['13_seasonal_temperature.png'],
              lambda: [(name, season["declination_deg"], season["temperature"]) for name, season in clim.seasons.items()],
-             lambda: render.render_season_panel(
-                 grid, land, clim, f"{o}/13_seasonal_temperature.png",
-                 "temperature", "Seasonal surface temperature", "RdYlBu_r", "°C", -50, 40))
+             lambda: ('render_season_panel', (
+                 land, seasons_of("temperature"), f"{o}/13_seasonal_temperature.png",
+                 "temperature", "Seasonal surface temperature", "RdYlBu_r", "°C", -50, 40), {}),
+             beside=True)
     data_map('seasonal precipitation map', ['14_seasonal_precipitation.png'],
              lambda: [(name, season["declination_deg"], season["precip_mm"]) for name, season in clim.seasons.items()],
-             lambda: render.render_season_panel(
-                 grid, land, clim, f"{o}/14_seasonal_precipitation.png",
-                 "precip_mm", "Seasonal precipitation", "YlGnBu", "mm / year rate", 0, 4000))
+             lambda: ('render_season_panel', (
+                 land, seasons_of("precip_mm"), f"{o}/14_seasonal_precipitation.png",
+                 "precip_mm", "Seasonal precipitation", "YlGnBu", "mm / year rate", 0, 4000), {}),
+             beside=True)
     for i, (name, data) in enumerate(clim.seasons.items() if not resumed else (), 1):
         path = f"15_winds_{i}_{name}.png"
+        wind_fields = ("declination_deg", "pressure", "wind_u", "wind_v")
         data_map(f'winds map {name}', [path],
-                 lambda data=data: [data[key] for key in (
-                     "declination_deg", "pressure", "wind_u", "wind_v")],
-                 lambda name=name, data=data, path=path: render.render_winds(
-                     grid, land, name, data, f"{o}/{path}"))
+                 lambda data=data: [data[key] for key in wind_fields],
+                 lambda name=name, data=data, path=path: ('render_winds', (
+                     land, name, {key: data[key] for key in wind_fields}, f"{o}/{path}"), {}),
+                 beside=True)
 
     def tidal_map():
         tidal_values = hyd.tides.coastal_range_m[
             hyd.tides.coastal_range_m > 0]
         tidal_vmax = max(4.0, float(np.percentile(
             tidal_values, 99))) if tidal_values.size else 4.0
-        render.render_scalar(
-            grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
-            "Typical coastal tidal range", "viridis", "metres, low to high tide",
-            vmin=0, vmax=tidal_vmax)
+        return ('render_scalar', (
+            land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
+            "Typical coastal tidal range", "viridis", "metres, low to high tide"),
+            {'vmin': 0, 'vmax': tidal_vmax})
     data_map('tidal range map', ['16_tidal_range.png'], lambda: [hyd.tides.coastal_range_m],
-             tidal_map)
+             tidal_map, beside=True)
     data_map('glacial legacy map', ['18_glacial_legacy.png'], lambda: [glacial.intensity],
-             lambda: render.render_scalar(
-                 grid, land, glacial.intensity, f"{o}/18_glacial_legacy.png",
+             lambda: ('render_scalar', (
+                 land, glacial.intensity, f"{o}/18_glacial_legacy.png",
                  "Cold-phase glacial legacy", "Blues",
-                 "maximum reconstructed ice influence (0 to 1)",
-                 vmin=0, vmax=1, mask_ocean=True))
+                 "maximum reconstructed ice influence (0 to 1)"),
+                 {'vmin': 0, 'vmax': 1, 'mask_ocean': True}), beside=True)
     if draw_physical:
         # Shaded relief and rivers under them: an edit always changes these.
         render.render_soils(
@@ -3655,7 +3698,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
             names=named, settlement=settle, fantasy=fant)
         reuse.record('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])
-    reuse.record('physical maps', ground_key, physical_files)
     # The last frame: the map as it will open, already on disk. Only its
     # path goes out (world/live_preview.py).
     (getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None))(
@@ -3746,9 +3788,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     step("preparing visual styles for first use", phase="styles")
     from .styles import deferred_style_state
     stats["style_render"] = deferred_style_state(o)
-    reuse.save()
-    if not resumed:
-        map_reuse.save()
     step("writing vector exports")
     try:
         export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
@@ -3819,6 +3858,17 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                        label="generation" if ctx.generation else "re-simulation")
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
+
+    # The data maps the worker drew are on disk from here on, for the
+    # checks, the checkpoints and the publication record that read them.
+    if maps is not None:
+        maps.wait()
+    for product, key, files in drawn_maps:
+        map_reuse.record(product, key, files)
+    reuse.record('physical maps', ground_key, physical_files)
+    reuse.save()
+    if not resumed:
+        map_reuse.save()
 
     terrain_kept = getattr(sim, "terrain_kept", None)
     # Every file the saved world's checks read is final here, and the

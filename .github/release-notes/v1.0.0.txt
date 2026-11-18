@@ -618,6 +618,11 @@ since Delta V16.
 - Applying a small terrain edit with "Rebuild locally" is about a second
   faster on a Quick world: the parts of the rebuild that look at the world
   as it was now run alongside the parts that look at your edit.
+- Every rebuild and new world finishes about two seconds sooner on a Quick
+  world: the temperature, rain, wind, current and other data maps are drawn
+  alongside the names, goods and Compendium instead of before them, and the
+  saved checkpoint for the next rebuild is written faster. The maps are the
+  same as before.
 - The build window's progress bar moves more evenly. It now counts each step
   by what it takes in today's builds rather than in October's, when the
   climate was half of a Full world: the bar no longer hurries through the
