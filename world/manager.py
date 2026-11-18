@@ -196,11 +196,14 @@ def _summary_facts(world_dir: str, shared: bool = False) -> Dict[str, Any]:
 
 
 def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
-                    include_summary: bool = False, *, worlds_root: Optional[str] = None) -> Dict[str, Any]:
+                    include_summary: bool = False, *, worlds_root: Optional[str] = None,
+                    read_summary: bool = True) -> Dict[str, Any]:
     world_dir = os.path.join(worlds_root or worlds_dir(), world_id)
     cached = dict(cached or {})
     manifest = load_manifest(world_dir)
-    facts = _summary_facts(world_dir, shared=include_summary)
+    # ``read_summary=False``: the name and figures the Library's index keeps
+    # (``cached``), without parsing the summary (the world record's head).
+    facts = _summary_facts(world_dir, shared=include_summary) if read_summary else {}
 
     # The seed is a fact, not a preference, so the world's own files outrank
     # the cache. A manifest wins only because migration copies the same value
@@ -448,8 +451,23 @@ def lore_changes(before: Any, after: Any) -> Dict[str, Any]:
             "removed": [key for key in before if key not in after]}
 
 
-def get_world(world_id: str) -> Optional[Dict[str, Any]]:
+#: The world record's parts its head leaves out (``get_world(head=True)``):
+#: everything the page reads only once the map picture is shown.
+RECORD_HEAD_OMITS = ("summary", "name_registry_deferred", "story_checks", "candidate_promise",
+                     "brief_ledger", "resolution", "files", "dossier_markdown", "lore",
+                     "lore_deferred", "simulation_health", "plates", "lore_revision",
+                     "lore_overrides", "names_revision")
+
+
+def get_world(world_id: str, head: bool = False) -> Optional[Dict[str, Any]]:
     """One world as the studio opens it (GET /api/worlds/<id>).
+
+    ``head``: what the page reads before the world's map picture is shown
+    (GET /api/worlds/<id>?part=head): the Library's entry and the few facts
+    the map reads, without the summary, the lore, the checks and the rest
+    in RECORD_HEAD_OMITS, which the whole record carries. The whole record
+    was the longest wait before the first picture (200 ms cold, 1.7 MB at
+    Quick); the page asks for it once the picture is shown.
 
     Opening a world is the first use of its political layers: the lore this
     returns is what the province editor and the lore map start from, so a
@@ -475,6 +493,8 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         return _flat_world_record(world_id, world_dir, cached)
     from .political_maps import ensure_saved
     ensure_saved(world_dir)
+    if head:
+        return _world_head(world_id, world_dir, cached)
     world = _entry_from_dir(world_id, cached, include_summary=True)
     summary = world.get("summary")
     summary_health = None
@@ -585,6 +605,25 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     _attach_lore_overrides(world, world_dir)
     from .naming import names_revision
     world["names_revision"] = names_revision(world_dir)
+    return world
+
+
+def _world_head(world_id: str, world_dir: str,
+                cached: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The world record's head (``get_world(head=True)``)."""
+    world = _entry_from_dir(world_id, cached, read_summary=False)
+    from .world_ids import export_stem
+    world["export_stem"] = export_stem(world_dir)
+    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        radius_km = float(saved_config.get("radius_km"))
+    except (TypeError, ValueError, AttributeError):
+        radius_km = 0.0
+    if radius_km > 0:
+        world["planet_radius_km"] = radius_km
+    world["has_numerical_archive"] = os.path.isfile(
+        os.path.join(world_dir, "world_data.npz"))
+    world["record_part"] = "head"
     return world
 
 

@@ -274,7 +274,7 @@ def _config_migration_note(world_dir: str) -> dict:
 
 
 def get_world_detail(world_id: str | None, world_dir: str | None,
-                     _query: Query, _params: Mapping[str, str],
+                     query: Query, _params: Mapping[str, str],
                      context: Context) -> JsonResponse:
     assert world_id is not None and world_dir is not None
     from world.manager import get_world
@@ -282,9 +282,19 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     # followed its name opens the world where it is now.
     world_id = os.path.basename(world_dir)
     _context(context, "reconcile")(world_id)
-    world = get_world(world_id)
+    # ``?part=head``: what the page reads before the map picture
+    # (world/manager.py ``get_world``); the whole record follows it.
+    head = query_value(query, "part", "") == "head"
+    world = get_world(world_id, head=head)
     if not world:
         return JsonResponse(error_body(Text("World not found")), 404)
+    folder = {"name": os.path.basename(world_dir), "path": os.path.realpath(world_dir)}
+    if world.get("record_part") == "head":
+        world["folder"] = folder
+        # The terrain editor's preview says which build made the world.
+        from world.build_stamp import world_generator_notice
+        world["generator"] = world_generator_notice(world_dir)
+        return JsonResponse(world)
     world["config_migration"] = _config_migration_note(world_dir)
     # Opened: the constellations' names reach the library's search, written
     # in the background when missing or stale (world/sky_lore.py).
@@ -292,8 +302,7 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     refresh_names_index(world_dir)
     # The folder it is saved in, named for it (world/world_ids.py): shown in
     # its details, and opened by Show folder.
-    world["folder"] = {"name": os.path.basename(world_dir),
-                       "path": os.path.realpath(world_dir)}
+    world["folder"] = folder
     # Realms & settlements, said in words on the dashboard row that changes
     # it (web/realms-control.js).
     from studio_routes.jobs import realms_setting

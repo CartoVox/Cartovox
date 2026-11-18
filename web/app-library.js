@@ -183,6 +183,19 @@
         });
       }
 
+      /* The whole world record once its head has opened the map
+         (GET /api/worlds/{id}; the head is ?part=head, world/manager.py
+         get_world): the open world's data becomes it, and everything after
+         the picture reads it. A flat world's record comes whole. */
+      async function wholeRecord(head) {
+        if (head.record_part !== 'head') return head;
+        const res = await fetch(`/api/worlds/${encodeURIComponent(head.id)}`);
+        const world = await res.json();
+        if (!res.ok) throw new Error(world.error || t('Could not open that world'));
+        if (state.activeWorldData === head) state.activeWorldData = world;
+        return world;
+      }
+
       async function openWorldNow(worldId, options = {}) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
@@ -206,10 +219,13 @@
         state.worldMapShown = new Promise(resolve => { mapShown = resolve; });
         return actions.trackWork(async () => {
           try {
-            // The world's own record is asked for while its workspace's
-            // scripts load: neither waits on the other, and the first open
-            // of a session spent both in turn.
-            const detail = fetch(`/api/worlds/${worldId}`);
+            // The head of the world's record is asked for while its
+            // workspace's scripts load: neither waits on the other, and the
+            // first open of a session spent both in turn. The whole record
+            // (its summary, lore and checks, 1.7 MB at Quick) was the first
+            // picture's longest wait; it is asked for once the picture is
+            // shown (wholeRecord).
+            const detail = fetch(`/api/worlds/${worldId}?part=head`);
             detail.catch(() => {});
             await services.workspaceAssets.ensure('world');
             // A range input can still be inside the short draft debounce when the
@@ -217,7 +233,7 @@
             // saved-world preset is allowed to touch the shared controls.
             actions.flushSettingsDraft();
             const res = await detail;
-            const world = await res.json();
+            let world = await res.json();
             if (!res.ok) throw new Error(world.error || t('Could not open that world'));
             if (world.ready === false) {
               throw new Error(world.project_status === 'generating'
@@ -304,6 +320,7 @@
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
             await mapPictureShown(world.id, 2500);
+            world = await wholeRecord(world);
             mapShown();
             if (flatWorld) {
               // Its own readers answer the map, the cell inspector, Find

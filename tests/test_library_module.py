@@ -642,17 +642,24 @@ def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
       actions.announceInteraction=(...args)=>calls.push(['announceInteraction',...args]);
       global.localStorage={setItem(){}};
       window.mapEditor={activateWorld:id=>calls.push(['editor',id])};
-      global.fetch=async url=>{calls.push(['fetch',url]);return {ok:true,json:async()=>({id:'saved',name:'Saved',seed:8,ready:true})};};
+      global.fetch=async url=>{calls.push(['fetch',url]);const head=url.endsWith('?part=head');
+        return {ok:true,json:async()=>({id:'saved',name:'Saved',seed:8,ready:true,
+          ...(head?{record_part:'head'}:{lore:{realms:[]}})})};};
       const pending=section.loadWorldIntoStudio('saved');
       const before={calls:[...calls],id:state.activeWorldId};
       state.primaryNavigationRevision++;ready();await pending;
-      return {before,calls,id:state.activeWorldId};
+      return {before,calls,id:state.activeWorldId,whole:Boolean(state.activeWorldData?.lore)};
     """)
-    # The world's record is asked for while its workspace scripts load
-    # (66bfdc768); nothing of it is applied until they have.
-    assert result['before'] == {'calls':[['fetch','/api/worlds/saved'],['assets','world']],'id':None}
+    # The head of the world's record is asked for while its workspace
+    # scripts load (66bfdc768); nothing of it is applied until they have.
+    assert result['before'] == {'calls':[['fetch','/api/worlds/saved?part=head'],['assets','world']],'id':None}
     assert result['id'] == 'saved'
-    assert ['fetch','/api/worlds/saved'] in result['calls']
+    # The whole record once the map picture is shown, and the open world's
+    # data becomes it.
+    fetches = [call for call in result['calls'] if call[0] == 'fetch']
+    assert fetches == [['fetch','/api/worlds/saved?part=head'],['fetch','/api/worlds/saved']]
+    assert result['calls'].index(['fetch','/api/worlds/saved']) > result['calls'].index(['loadMapCatalog'])
+    assert result['whole']
     assert ['editor','saved'] in result['calls']
     assert not any(call[0] == 'tab' for call in result['calls'])
     assert [call for call in result['calls'] if call[0] == 'announceInteraction'] == []

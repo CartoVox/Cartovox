@@ -98,3 +98,35 @@ def test_the_name_registry_records_wait_for_the_names_route(library):
         worlds_root=str(library.parent))
     assert response.status == 200
     assert response.body["registry"]["records"] == [{"id": "cities:C1", "canonical": "Bellcast"}]
+
+
+def _detail(world, query):
+    from studio_routes.library import dispatch_library_route
+    response = dispatch_library_route("GET", f"/api/worlds/{world.name}", query=query,
+                                      worlds_root=str(world.parent),
+                                      context={"reconcile": lambda *_args: None})
+    assert response.status == 200, response.body
+    return response.body
+
+
+def test_the_records_head_is_what_the_page_reads_before_the_map(library, monkeypatch):
+    """GET /api/worlds/<id>?part=head: the Library's entry and the facts the
+    map reads, without the summary, lore and checks (web/app-library.js asks
+    for the whole record once the map picture is shown)."""
+    whole = _detail(library, {})
+    reads = []
+    real = manager._summary_facts
+    monkeypatch.setattr(manager, "_summary_facts",
+                        lambda *a, **k: reads.append(1) or real(*a, **k))
+    head = _detail(library, {"part": ["head"]})
+    assert not reads, "the head parsed the summary"
+    assert head["record_part"] == "head" and "record_part" not in whole
+    for key in manager.RECORD_HEAD_OMITS:
+        assert key not in head, f"the head still sends {key}"
+    # Every part it does send is the whole record's own.
+    for key in ("id", "name", "seed", "preset", "ready", "project_status", "active_revision",
+                "folder", "export_stem", "has_numerical_archive", "flat_world",
+                "region_world", "generator"):
+        assert head.get(key) == whole.get(key), key
+    assert set(head) - {"record_part"} <= set(whole)
+    assert len(json.dumps(head)) < len(json.dumps(whole))

@@ -698,6 +698,13 @@ since Delta V16.
   and a half, and every panel has filled in half the time. The realms map
   draws its tiles almost twice as fast. Any change to the world makes them
   again.
+- A world's map appears a little sooner still: opening a world now asks
+  first for only what the map needs and fetches the rest of the world once
+  the map is showing, about a seventh of a second sooner on a Quick world.
+  The first tiles of the realms map and the other detailed maps come about
+  a quarter of a second sooner in a new session, and opening a town you
+  have opened before in the city builder no longer waits half a second to
+  read its ground again.
 
 ## Campaigns and the tabletop
 
