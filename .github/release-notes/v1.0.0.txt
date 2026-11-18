@@ -199,8 +199,17 @@ since Delta V16.
   sheet's top. The label and plate editors work on them (the plate editor
   frames a plate in km), closer looks zoom into the world's own ground,
   the plates bind into the atlas PDF, and a rebuild marks the plates it
-  changed for redrawing. Continent and region maps are not on a flat world
-  yet.
+  changed for redrawing. A flat world now has continent and region maps
+  too: open a continent from Continents & regions or draw a rectangle on the
+  sheet, and it is simulated again two, four or eight times finer, nested in
+  the world as on a planet, with no projection (the map is a window of the
+  sheet, in km), the edge you chose respected and the seams of a world that
+  wraps joined. They carry the world's rivers down, offer the same map
+  types, read their places and Find places, take your own regions, export
+  their heightmaps and engine packs, sharpen as you zoom, and zooming far
+  into the World map carries on into a built continent's map. A region
+  world can start on a flat world too: choose "Lies on: A flat world" in
+  Create's region path, and the places that fit are found on the sheet.
 - Opening a flat world no longer fills the app's log with refused requests.
   Panels whose tools are not on flat worlds yet (campaigns and
   their templates, map symbols, rebuilt-world comparisons and the like) now
