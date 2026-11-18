@@ -280,6 +280,9 @@ since Delta V16.
   half; its illustrated atlas plates are drawn in the background while you
   look around, and every one reads as current once drawn. The installer is
   about 67 MB larger for it.
+- The note about collectible card editions (how rare each edition is) moved
+  from the Build step to the World collection in the Library, beside the
+  cards it describes. Discover a world stays on the Build step.
 
 ## Maps and exports
 
