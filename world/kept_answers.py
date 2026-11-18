@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 from typing import Any, Callable, Iterable
 
 #: Where the answers are kept: hidden, so the stamp does not see them, and a
@@ -31,6 +32,11 @@ VERSION = 1
 #: Written by reads (the Library's search names), never read by a kept
 #: answer's reader.
 UNSTAMPED_FILES = frozenset({"sky_names.json"})
+
+#: How often a finished build's warm-up tries, and how long it lets the
+#: job's last writes settle between tries.
+WARM_ATTEMPTS = 4
+WARM_SETTLE_SECONDS = 1.0
 
 _LOCK = threading.Lock()
 _BUILDING: dict[str, threading.Lock] = {}
@@ -163,6 +169,18 @@ def kept(world_dir: str, name: str, build: Callable[[], Any], *, parts: Any = No
         return answer
 
 
+def held(world_dir: str, name: str, *, parts: Any = None, roots: Iterable[str] = ()) -> bool:
+    """Whether the answer ``kept`` would read back now is kept."""
+    roots = tuple(str(root) for root in roots)
+    path = _path(world_dir, name, parts)
+    key = _key(files_stamp(world_dir, roots), name, parts)
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.readline().rstrip("\n") == key
+    except OSError:
+        return False
+
+
 def map_catalog(world_id: str, world_dir: str) -> dict:
     """The World map's catalogue (world/map_catalog.py), kept."""
     from .manifest import shared_reads
@@ -184,11 +202,19 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
     """
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return
-    try:
-        map_catalog(world_id, world_dir)
-    except Exception as exc:  # noqa: BLE001 - a warm-up never fails a build
-        if log:
-            log(f"[open] the map catalogue was not kept ahead of the first open: {exc}")
+    # The job's last writes (its record, the Library's card and index) can
+    # land while the catalogue is made, and an answer the files moved under
+    # is not kept: it is made again, from warm readers, once they settle.
+    for attempt in range(WARM_ATTEMPTS):
+        try:
+            map_catalog(world_id, world_dir)
+        except Exception as exc:  # noqa: BLE001 - a warm-up never fails a build
+            if log:
+                log(f"[open] the map catalogue was not kept ahead of the first open: {exc}")
+            return
+        if held(world_dir, "maps", parts=world_id) or not os.path.isdir(world_dir):
+            return
+        time.sleep(WARM_SETTLE_SECONDS)
 
 
 def warm_in_background(world_id: str, world_dir: str,

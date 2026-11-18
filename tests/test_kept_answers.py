@@ -202,3 +202,24 @@ def test_a_file_outside_the_world_can_be_part_of_the_key(tmp_path):
     kept_answers.kept(str(world), "map-names", build, roots=(settings,))
     kept_answers.kept(str(world), "map-names", build, roots=(settings,))
     assert len(calls) == 2
+
+
+def test_the_warm_up_tries_again_when_the_jobs_last_writes_land(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+    (world / "world_data.npz").write_bytes(b"fields")
+    monkeypatch.setattr(kept_answers, "WARM_SETTLE_SECONDS", 0.0)
+    calls = []
+
+    def catalog(world_id, world_dir):
+        calls.append(1)
+
+        def build():
+            if len(calls) == 1:
+                (world / "manifest.json").write_text('{"project_status": "completed"}')
+            return {"views": []}
+        return kept_answers.kept(world_dir, "maps", build, parts=world_id)
+
+    monkeypatch.setattr(kept_answers, "map_catalog", catalog)
+    kept_answers.warm("w1", str(world))
+    assert len(calls) == 2
+    assert kept_answers.held(str(world), "maps", parts="w1")
