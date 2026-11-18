@@ -182,9 +182,11 @@
       // Your own HTTPS web server is a specialist route: Essentials hides
       // the Connection choice and offers the local network only.
       if (document.getElementById('app')?.dataset?.surface === 'essentials' && !onlineInvite) inviteNode('connection').value = 'lan';
-      const proxy = inviteNode('connection').value === 'proxy';
-      inviteNode('lan').hidden = proxy;
+      const proxy = inviteNode('connection').value === 'proxy', vpn = inviteNode('connection').value === 'vpn';
+      inviteNode('lan').hidden = proxy || vpn;
       inviteNode('proxy').hidden = !proxy;
+      if (inviteNode('vpn')) inviteNode('vpn').hidden = !vpn;
+      if (inviteNode('address')) inviteNode('address').disabled = inviteBusy || Boolean(onlineInvite);
       inviteNode('origin').required = proxy;
       inviteNode('start').hidden = Boolean(onlineInvite);
       inviteNode('start').disabled = inviteBusy || !activeCampaign();
@@ -201,9 +203,37 @@
         inviteNode('link').value = onlineInvite.url;
         inviteNode('upstream-row').hidden = !onlineInvite.backend;
         inviteNode('upstream').value = onlineInvite.backend || '';
-        inviteNode('players').textContent = (onlineInvite.players || []).map(row => row.name).join(', ') || t('No one has joined yet.');
+        const grants = globalThis.CartoVoxInviteGrants;
+        if (grants) {
+          grants.draw({players: inviteNode('players'), everyone: inviteNode('everyone'), extra: inviteNode('extra')}, onlineInvite,
+            {t, journeys: true, tokens: onlineInvite.tokens || [], command: inviteCommand, onJourney: planJourney});
+        } else {
+          inviteNode('players').textContent = (onlineInvite.players || []).map(row => row.name).join(', ') || t('No one has joined yet.');
+        }
       }
     }
+    /* The game master's say over the shared map's players (grants, tokens,
+       removing someone, answering a journey, taking down a note). */
+    async function inviteCommand(body, message, values = {}) {
+      const old = onlineInvite;
+      if (!old || inviteBusy) return;
+      inviteBusy = true;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(old.world)}/campaigns/invite?campaign=${encodeURIComponent(old.campaign)}`,
+          {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...body, campaign: old.campaign})});
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || t('The table did not answer.'));
+        if (onlineInvite !== old) return;
+        onlineInvite = {...old, ...data};
+        inviteNode('status').textContent = message ? t(message, values) : '';
+      } catch (error) {
+        if (onlineInvite === old) inviteNode('status').textContent = error.message;
+      } finally {
+        inviteBusy = false; drawInvitation();
+      }
+    }
+    // An accepted journey is planned in Travel, the app's own planner.
+    const planJourney = proposal => context.planJourney?.(proposal.start?.id || '', proposal.to.id);
     async function copyInvitation() {
       if (!onlineInvite) return;
       try { await globalThis.navigator.clipboard.writeText(onlineInvite.url); inviteNode('status').textContent = t('Link copied.'); }
@@ -247,7 +277,8 @@
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(world)}/campaigns/invite?campaign=${encodeURIComponent(campaign.id)}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({action: 'open', campaign: campaign.id, transport,
-            origin: transport === 'proxy' ? inviteNode('origin').value.trim() : undefined})});
+            origin: transport === 'proxy' ? inviteNode('origin').value.trim() : undefined,
+            address: transport === 'vpn' ? inviteNode('address')?.value.trim() : undefined})});
         const data = await response.json();
         if (!response.ok) throw Error(data.error || t('The table did not answer.'));
         const opened = {...data, world, campaign: campaign.id};

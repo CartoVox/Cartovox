@@ -55,6 +55,11 @@ MAX_QUESTS = 300
 MAX_OPERATIONS = 300
 MAX_TERRITORY = 400
 MAX_DAY = 1_000_000
+#: Notes players pin on the shared campaign map, and the record of what
+#: players did from their own devices (world/campaign_invite.py).
+MAX_PLAYER_NOTES = 120
+MAX_PLAYER_LOG = 300
+PLAYER_LOG_KINDS = ("roll", "move", "note", "journey", "accepted", "declined", "removed")
 TOKEN_KINDS = ("party", "army", "fleet", "unit", "marker")
 QUEST_STATUSES = ("open", "done", "failed")
 OPERATION_KINDS = ("advance", "retreat", "raid", "supply")
@@ -94,6 +99,10 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         # The living world's news the game master has told the players
         # (world/living_world.py); everything else it reads is never saved.
         "living": {"revealed": []},
+        # Notes the players pinned from their own devices, shown to every
+        # player, and what players did there, for the session recap.
+        "player_notes": [],
+        "player_log": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -143,6 +152,10 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     campaign["battles"] = campaign_battles.clean(value.get("battles"))
     from .living_world import clean_living
     campaign["living"] = clean_living(value.get("living"))
+    campaign["player_notes"] = anno.normalise_children(
+        value.get("player_notes"), _normalise_player_note, MAX_PLAYER_NOTES)
+    campaign["player_log"] = anno.normalise_children(
+        value.get("player_log"), _normalise_player_log, MAX_PLAYER_LOG)
     # A region world's campaign table (world/region_table.py), once opened.
     table = _normalise_region_table(value.get("region_table"))
     if table:
@@ -411,6 +424,52 @@ def _normalise_region(value: Mapping[str, Any]) -> Dict[str, Any]:
         "notes": _text(value.get("notes"), 800),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
+
+
+def _normalise_player_note(value: Mapping[str, Any]) -> Dict[str, Any]:
+    title = _text(value.get("title"), 80)
+    if not title:
+        raise ValueError("A player's note needs its title")
+    return {
+        "id": _text(value.get("id"), 80) or _identifier("note"),
+        "title": title,
+        "text": _text(value.get("text"), 600),
+        "lat": anno.latitude(value.get("lat")),
+        "lon": anno.longitude(value.get("lon")),
+        # The player who pinned it, by the name they joined with.
+        "by": _text(value.get("by"), 40),
+        "colour": anno.colour(value.get("colour"), "#4f8fd6"),
+        "day": _day(value.get("day")),
+    }
+
+
+def _normalise_player_log(value: Mapping[str, Any]) -> Dict[str, Any]:
+    kind = _text(value.get("kind"), 20)
+    if kind not in PLAYER_LOG_KINDS:
+        raise ValueError("Unknown player action")
+    session = value.get("session")
+    return {
+        "at": anno.timestamp(value.get("at")),
+        "day": _day(value.get("day")),
+        # The session in play when it happened; None between sessions.
+        "session": None if session is None else max(1, int(_number(session, 1, 100000, 1))),
+        "by": _text(value.get("by"), 40),
+        "kind": kind,
+        "text": _text(value.get("text"), 240),
+        # A roll for the game master alone stays out of the players' view.
+        "private": value.get("private") is True,
+    }
+
+
+def _player_log_entry(campaign: Dict[str, Any], entry: Any) -> None:
+    """Keep one player action in the campaign's record, dated by its clock
+    and the session in play."""
+    if not isinstance(entry, Mapping):
+        raise ValueError("Unknown player action")
+    playing = next((row for row in campaign["sessions"] if row["end_day"] is None), None)
+    row = _normalise_player_log({**entry, "at": int(time.time()), "day": campaign["clock"]["day"],
+                                 "session": playing["number"] if playing else None})
+    campaign["player_log"] = (campaign["player_log"] + [row])[-MAX_PLAYER_LOG:]
 
 
 def _day(value: Any, default: int = 0) -> int:
@@ -1284,8 +1343,23 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             _find_snapshot(campaign, snapshot_id)
             campaign["snapshots"] = [row for row in campaign["snapshots"]
                                      if row["id"] != snapshot_id]
+        elif action == "save_player_note":
+            note = _normalise_player_note({**dict(command.get("note") or {}), "day": campaign["clock"]["day"]})
+            if len(campaign["player_notes"]) >= MAX_PLAYER_NOTES:
+                raise ValueError(f"A campaign map holds up to {MAX_PLAYER_NOTES} player notes; remove one first")
+            campaign["player_notes"].append(note)
+        elif action == "delete_player_note":
+            note_id = str(command.get("note_id") or "")
+            campaign["player_notes"] = [row for row in campaign["player_notes"] if row["id"] != note_id]
+        elif action == "player_action":
+            pass  # Only its record, below.
+        elif action == "clear_player_log":
+            campaign["player_log"] = []
         else:
             raise ValueError("Unknown campaign action")
+        if command.get("player_log") is not None:
+            # A player's action from their own device, for the session recap.
+            _player_log_entry(campaign, command["player_log"])
         campaign["updated_at"] = int(time.time())
     result = save_campaigns(world_dir, data)
     if report is not None and "template" in report:

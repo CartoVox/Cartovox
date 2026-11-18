@@ -176,6 +176,21 @@ def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: fl
         parts.append(f'<g class="token" transform="translate({x} {y})"><title>{name}</title>'
                      f'<circle r="{size:.1f}" fill="{colour}"/>'
                      f'<text x="{size * 1.5:.1f}" y="{size * 0.5:.1f}" font-size="{size * 2.2:.1f}">{name}</text></g>')
+    for note in campaign.get("player_notes") or []:
+        # A note a player pinned from their own device: every player sees it,
+        # unless the game master has since put fog over where it stands.
+        if not campaign_fog.visible(campaign.get("fog"), float(note["lon"]), float(note["lat"]), radius_km):
+            continue
+        x, y = _point(float(note["lon"]), float(note["lat"]), width, height).split(",")
+        colour = html.escape(str(note.get("colour") or "#4f8fd6"))
+        title = html.escape(str(note.get("title") or ""))
+        by = html.escape(str(note.get("by") or ""))
+        text = html.escape(str(note.get("text") or ""))
+        size = max(5.0, width / 360.0)
+        parts.append(f'<g class="player-note" transform="translate({x} {y})"><title>{title}'
+                     f'{" · " + by if by else ""}{chr(10) + text if text else ""}</title>'
+                     f'<path d="M0,0 L{-size:.1f},{-size * 2:.1f} L{size:.1f},{-size * 2:.1f} Z" fill="{colour}" stroke="#10141d"/>'
+                     f'<text x="{size * 1.4:.1f}" y="{-size:.1f}" font-size="{size * 2:.1f}">{title}</text></g>')
     if not parts:
         return ""
     arrow = "<defs>" + "".join(
@@ -295,6 +310,6 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     if battles:
         data["battles"] = battles
     page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius, realms))
-    return {"html": page, "places": len(rows), "source": relative, "campaign": campaign.get("id"),
+    return {"html": page, "places": len(rows), "known": rows, "source": relative, "campaign": campaign.get("id"),
             "board_cards": len(board), "battles": len(battles),
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8"))}

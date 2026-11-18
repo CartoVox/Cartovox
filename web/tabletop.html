@@ -85,7 +85,7 @@
 </script>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css">
 <script src="embedded-page.js" defer></script><script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
-<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="tabletop.js" defer></script>
+<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="invite-grants.js" defer></script><script src="tabletop.js" defer></script>
 </head><body class="tabletop-page">
 <header class="tabletop-head" id="tabletop-gm-head">
   <div class="tabletop-brand"><span class="eyebrow" data-i18n="CartoVox · at the table">CartoVox · at the table</span><h1 data-i18n="Tabletop">Tabletop</h1></div>
@@ -230,7 +230,19 @@
 <section id="tabletop-invite" class="tabletop-invite" hidden aria-labelledby="tabletop-invite-title">
   <div class="tabletop-invite-head"><h2 id="tabletop-invite-title" data-i18n="Invite players">Invite players</h2><button type="button" id="tabletop-invite-close" class="btn btn-ghost" data-panel-close aria-label="Close invite players" data-i18n-attrs="aria-label">&times;</button></div>
   <div id="tabletop-invite-start">
-    <label id="tabletop-invite-transport-row"><span id="tabletop-invite-transport-label" data-i18n="Connection">Connection</span><select id="tabletop-invite-transport" aria-labelledby="tabletop-invite-transport-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
+    <label id="tabletop-invite-transport-row"><span id="tabletop-invite-transport-label" data-i18n="Connection">Connection</span><select id="tabletop-invite-transport" aria-labelledby="tabletop-invite-transport-label"><option value="lan" data-i18n="Local network">Local network</option><option value="vpn" data-i18n="Tailscale or another VPN">Tailscale or another VPN</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
+    <div id="tabletop-invite-vpn" hidden>
+      <p class="side-note" data-i18n="For players outside your home. You and each player join the same private network with Tailscale or another VPN you trust; CartoVox listens only on this computer's address there.">For players outside your home. You and each player join the same private network with Tailscale or another VPN you trust; CartoVox listens only on this computer's address there.</p>
+      <label><span data-i18n="This computer's VPN address">This computer's VPN address</span><input id="tabletop-invite-address" maxlength="45" placeholder="Found for you with Tailscale" autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder"></label>
+      <details class="tabletop-invite-help">
+        <summary data-i18n="How to play over the internet">How to play over the internet</summary>
+        <ol>
+          <li data-i18n="Install Tailscale on this computer and on each player's phone, tablet or computer, and sign them in to your tailnet (share this computer with players who use their own account).">Install Tailscale on this computer and on each player's phone, tablet or computer, and sign them in to your tailnet (share this computer with players who use their own account).</li>
+          <li data-i18n="Press Start inviting. CartoVox finds this computer's Tailscale address; with another VPN, type the address it gives this computer first.">Press Start inviting. CartoVox finds this computer's Tailscale address; with another VPN, type the address it gives this computer first.</li>
+          <li data-i18n="Share the link or the code shown. It works only for devices on your VPN, and the VPN encrypts the connection.">Share the link or the code shown. It works only for devices on your VPN, and the VPN encrypts the connection.</li>
+        </ol>
+      </details>
+    </div>
     <div id="tabletop-invite-proxy" hidden>
       <p class="side-note" data-i18n="For players outside your network. You need your own web server on this computer, a domain name with an HTTPS certificate, and port forwarding on your router.">For players outside your network. You need your own web server on this computer, a domain name with an HTTPS certificate, and port forwarding on your router.</p>
       <label><span data-i18n="Public HTTPS origin">Public HTTPS origin</span><input id="tabletop-invite-origin" type="url" maxlength="300" placeholder="https://play.example.com" autocomplete="off" spellcheck="false"></label>
@@ -256,8 +268,10 @@
     <div class="tabletop-invite-link"><input id="tabletop-invite-url" readonly aria-label="Invitation link" data-i18n-attrs="aria-label"><button type="button" id="tabletop-invite-copy" class="btn btn-secondary" data-i18n="Copy link">Copy link</button></div>
     <div id="tabletop-invite-qr" role="img" aria-label="QR code for the invitation link" data-i18n-attrs="aria-label"></div>
     <label data-i18n="Players may move their own token">Players may move their own token<select id="tabletop-invite-moves"><option value="never" data-i18n="Never">Never</option><option value="turn" data-i18n="On their turn">On their turn</option><option value="any" data-i18n="Any time">Any time</option></select></label>
+    <fieldset id="tabletop-invite-everyone" class="invite-grants-everyone"></fieldset>
     <h3 data-i18n="Who joined">Who joined</h3>
     <div id="tabletop-invite-players" class="tabletop-list"></div>
+    <div id="tabletop-invite-extra" class="invite-grants-extra"></div>
     <button type="button" id="tabletop-invite-revoke" class="btn btn-ghost" data-i18n="Revoke invitation">Revoke invitation</button>
   </div>
   <p id="tabletop-invite-status" class="side-note" role="status" data-panel-status></p>

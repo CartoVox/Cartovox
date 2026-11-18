@@ -6,7 +6,8 @@ listener on this machine's local-network address (or loopback behind the
 game master's explicit HTTPS reverse proxy) and an ephemeral port, which
 knows nine paths under ``/t/<invitation token>/`` and nothing else: the
 player page and its files, join, the table, its picture, a live stream and
-one action route. Revoking the invitation, closing the table or quitting the
+one action route. What a player may do through that route is the game
+master's grants (world/tabletop_invite.py GRANTS), checked there. Revoking the invitation, closing the table or quitting the
 app closes the listener. world/tabletop_invite.py holds the table logic;
 docs/online-tabletop.md the design and the security review.
 """
@@ -56,6 +57,10 @@ PER_ADDRESS = 12
 #: for its body and the answer to be read.
 HEADER_TIMEOUT, REQUEST_TIMEOUT = 5, 30
 STREAM_BEAT = 15
+#: (actions, seconds) one player may make: pings, notes and journey
+#: proposals have their own, smaller allowances beside the dice and moves.
+ACTION_LIMITS = {'ping': (6, 5), 'note': (6, 60), 'note-remove': (12, 60), 'journey': (3, 60),
+                 'journey-cancel': (6, 60), 'act': (20, 10)}
 
 _lock = threading.Lock()
 _lifecycle = threading.RLock()
@@ -96,6 +101,43 @@ def lan_address() -> str | None:
     if address.is_unspecified or address.is_multicast or address.is_global \
             or (address.is_loopback and not override):
         return None
+    return str(address)
+
+
+#: Tailscale's own resolver: a route to it shows this computer's address on
+#: the tailnet. As with the local-network probe, nothing is sent.
+TAILSCALE_PROBE = '100.100.100.100'
+#: The shared address space (RFC 6598) Tailscale gives each device.
+CGNAT = ipaddress.ip_network('100.64.0.0/10')
+
+
+def vpn_address(value: object = None) -> str:
+    """This computer's address on the game master's own VPN.
+
+    Playing over the internet without a relay of ours: the game master and
+    the players join one private network (Tailscale, ZeroTier, WireGuard)
+    and the invitation listens on this computer's address there, which only
+    that network can reach. Left empty, Tailscale's address is found;
+    otherwise the game master types it. A public internet address, loopback
+    and the local network's own wildcard are refused, as for the local network.
+    """
+    text = value.strip() if isinstance(value, str) else ''
+    if not text:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect((TAILSCALE_PROBE, 9))
+                found = ipaddress.ip_address(probe.getsockname()[0])
+        except (OSError, ValueError):
+            found = None
+        if found is None or found not in CGNAT:
+            raise ValueError('CartoVox could not find Tailscale on this computer. Start Tailscale, or enter this computer\'s address on your VPN.')
+        return str(found)
+    try:
+        address = ipaddress.ip_address(text.strip('[]'))
+    except ValueError:
+        raise ValueError('Enter this computer\'s address on your VPN, such as 100.101.102.103') from None
+    if address.is_global or address.is_loopback or address.is_unspecified or address.is_multicast:
+        raise ValueError('Enter this computer\'s private address on your VPN, not a public one')
     return str(address)
 
 
@@ -187,23 +229,32 @@ def public_origin(value: object) -> str:
 
 
 @_serialized
-def _open(scene, document, floor, *, transport='lan', origin=None):
-    if transport not in ('lan', 'proxy'):
-        raise ValueError('Choose local network or HTTPS reverse proxy')
+def _open(scene, document, floor, *, transport='lan', origin=None, address=None):
+    if transport not in TRANSPORTS:
+        raise ValueError('Choose local network, your VPN or HTTPS reverse proxy')
     origin = public_origin(origin) if transport == 'proxy' else None
+    host = vpn_address(address) if transport == 'vpn' else None
     tabletop.read(scene, document, player=True, floor=floor)  # The table exists.
-    return _listen(invite.Invitation(scene, document, floor), transport, origin)
+    return _listen(invite.Invitation(scene, document, floor), transport, origin, host)
+
+
+TRANSPORTS = ('lan', 'vpn', 'proxy')
 
 
 @_serialized
-def _listen(invitation, transport, origin):
+def _listen(invitation, transport, origin, host=None):
     global _current
-    host = '127.0.0.1' if origin else lan_address()
+    host = '127.0.0.1' if origin else host or lan_address()
     if host is None:
         raise ValueError('CartoVox could not find a local network on this computer. Connect to Wi-Fi or a wired network, then invite players again.')
     close()
     family = socket.AF_INET6 if ':' in host else socket.AF_INET
-    server = TableServer((host, _port()), TableHandler, family, reuse_address=bool(origin))
+    try:
+        server = TableServer((host, _port()), TableHandler, family, reuse_address=bool(origin))
+    except OSError as error:
+        if transport != 'vpn':
+            raise
+        raise ValueError(f'{host} is not an address of this computer. Check the address your VPN shows for it.') from error
     server.invitation = invitation
     port = server.server_address[1]
     authority = f'[{host}]:{port}' if family == socket.AF_INET6 else f'{host}:{port}'
@@ -239,7 +290,20 @@ def status(scene: str) -> dict:
     return dict(open=True, url=invitation.url, transport=invitation.transport, backend=invitation.backend,
                 qr=invitation_qr(invitation), document=invitation.document,
                 floor=invitation.floor, moves=invitation.moves, players=invitation.roster(),
-                pings=invitation.recent_pings())
+                pings=invitation.recent_pings(), **invitation.desk())
+
+
+def _people(invitation: 'invite.Invitation', action: object, body: Mapping[str, Any]) -> bool:
+    """The game master's say over who is at the table and what they may do."""
+    if action == 'assign':
+        invitation.assign(body.get('player'), body.get('token'))
+    elif action == 'grants':
+        invitation.set_grants(body.get('player'), body.get('grants'))
+    elif action == 'kick':
+        invitation.kick(body.get('player'))
+    else:
+        return False
+    return True
 
 
 def invitation_qr(invitation: 'invite.Invitation') -> list | None:
@@ -255,7 +319,8 @@ def command(scene: str, body: dict) -> dict:
     if floor is not None and (type(floor) is not int or not -5 <= floor <= 10):
         raise ValueError('Choose a floor from -5 to 10')
     if action == 'open':
-        _open(scene, document, floor, transport=body.get('transport', 'lan'), origin=body.get('origin'))
+        _open(scene, document, floor, transport=body.get('transport', 'lan'), origin=body.get('origin'),
+              address=body.get('address'))
         return status(scene)
     if action == 'close':
         prior = current(scene)
@@ -269,8 +334,8 @@ def command(scene: str, body: dict) -> dict:
     if action == 'follow':
         tabletop.read(scene, document, player=True, floor=floor)
         invitation.follow(document, floor)
-    elif action == 'assign':
-        invitation.assign(body.get('player'), body.get('token'))
+    elif _people(invitation, action, body):
+        pass
     elif action == 'moves':
         invitation.set_moves(body.get('moves'))
     else:
@@ -297,13 +362,25 @@ def campaign_command(world_id: str, world_dir: str,
             close(expected=prior)
         return dict(open=False)
     if body.get('action') != 'open':
-        raise ValueError('Unknown invitation action')
+        invitation = current(target)
+        if invitation is None:
+            raise ValueError('Invite players first')
+        invitation.touch_desk()
+        action = body.get('action')
+        if action == 'journey':
+            invitation.decide(body.get('proposal'), body.get('accept'))
+        elif action == 'remove-note':
+            invitation.remove_note(body.get('note'))
+        elif not _people(invitation, action, body):
+            raise ValueError('Unknown invitation action')
+        return status(target)
     transport = body.get('transport', 'lan')
-    if transport not in ('lan', 'proxy'):
-        raise ValueError('Choose local network or HTTPS reverse proxy')
+    if transport not in TRANSPORTS:
+        raise ValueError('Choose local network, your VPN or HTTPS reverse proxy')
     origin = public_origin(body.get('origin')) if transport == 'proxy' else None
+    host = vpn_address(body.get('address')) if transport == 'vpn' else None
     invitation = Invitation(os.path.dirname(world_dir), world_id, campaign_id)
-    _listen(invitation, transport, origin)
+    _listen(invitation, transport, origin, host)
     return status(target)
 
 
@@ -410,8 +487,8 @@ class TableHandler(BaseHTTPRequestHandler):
     def _json(self, value, status=200, headers=None):
         self._send(status, json.dumps(value, allow_nan=False).encode('utf-8'), headers=headers)
 
-    def _refuse(self, message, status):
-        self._json({'error': message}, status)
+    def _refuse(self, message, status, code=None):
+        self._json({'error': message, **({'code': code} if code else {})}, status)
 
     def _client(self):
         return self.client_address[0]
@@ -520,7 +597,7 @@ class TableHandler(BaseHTTPRequestHandler):
             if rest == 'events':
                 return self._events(invitation, player)
         except invite.Refused as error:
-            return self._refuse(str(error), error.status)
+            return self._refuse(str(error), error.status, error.code)
         except (ValueError, KeyError, TypeError, OSError) as error:
             return self._refuse(str(error), 400)
         self._send(404, b'Not found', 'text/plain; charset=utf-8')
@@ -552,7 +629,9 @@ class TableHandler(BaseHTTPRequestHandler):
                               else (('join', self._client()), 10))
                 if not invitation.limiter.allow(key, limit, 60):
                     return self._refuse('Too many requests; wait a moment', 429)
-                player = invitation.join(body, self._player_cookie())
+                # On the local network a removed player's device is known by
+                # its address too; behind the proxy every player shares one.
+                player = invitation.join(body, self._player_cookie(), None if self.server.secure else self._client())
                 cookie = f'{COOKIE}={player}; Path=/t/{invitation.token}/; HttpOnly; SameSite=Strict'
                 if self.server.secure:
                     cookie += '; Secure'
@@ -560,12 +639,12 @@ class TableHandler(BaseHTTPRequestHandler):
             if rest == 'act':
                 player = self._player_cookie()
                 invitation.player(player)
-                limit = (6, 5) if body.get('action') == 'ping' else (20, 10)
-                if not invitation.limiter.allow(('act', player, body.get('action') == 'ping'), *limit):
+                kind = body.get('action') if body.get('action') in ACTION_LIMITS else 'act'
+                if not invitation.limiter.allow(('act', player, kind), *ACTION_LIMITS[kind]):
                     return self._refuse('Too many requests; wait a moment', 429)
                 return self._json(invitation.act(player, body))
         except invite.Refused as error:
-            return self._refuse(str(error), error.status)
+            return self._refuse(str(error), error.status, error.code)
         except tabletop_errors() as error:
             return self._refuse(str(error), 409)
         except (ValueError, KeyError, TypeError, OSError) as error:

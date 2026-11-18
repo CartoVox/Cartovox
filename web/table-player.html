@@ -100,6 +100,10 @@
   <h1 data-i18n="This table is closed">This table is closed</h1>
   <p class="side-note" data-i18n="The game master closed the table or revoked the invitation. Ask them for a new link to join again.">The game master closed the table or revoked the invitation. Ask them for a new link to join again.</p>
 </main>
+<main id="table-removed" class="table-player-card" hidden>
+  <h1 data-i18n="You were removed from this table">You were removed from this table</h1>
+  <p class="side-note" data-i18n="The game master removed you from this table. Ask them if you should join again.">The game master removed you from this table. Ask them if you should join again.</p>
+</main>
 <main id="table-play" class="table-player-play" hidden>
   <div id="tabletop-board" tabindex="0" aria-label="Encounter map. Drag to pan, scroll or use the buttons to zoom. Drag your token to move it when the game master allows." data-i18n-attrs="aria-label">
     <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Encounter map" data-i18n-attrs="alt" draggable="false"><div id="tabletop-pins"></div><div id="tabletop-tokens"></div><div id="tabletop-pings" aria-hidden="true"></div></div>
@@ -109,13 +113,24 @@
     <ol id="tabletop-player-order" aria-label="Turn order" data-i18n-attrs="aria-label"></ol>
     <div class="btn-row table-player-tools">
       <button type="button" id="table-ping" class="btn btn-secondary" aria-pressed="false" data-i18n="Ping the map">Ping the map</button>
+      <button type="button" id="table-note" class="btn btn-secondary" aria-pressed="false" hidden data-i18n="Pin a note">Pin a note</button>
       <button type="button" id="table-zoom-out" class="btn btn-ghost" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
       <button type="button" id="table-fit" class="btn btn-ghost" data-i18n="Fit map">Fit map</button>
       <button type="button" id="table-zoom-in" class="btn btn-ghost" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
     </div>
+    <form id="table-note-form" class="table-player-note-form" hidden>
+      <label data-i18n="Note title">Note title<input id="table-note-title" maxlength="80" required></label>
+      <label data-i18n="Note">Note<textarea id="table-note-text" maxlength="600" rows="3"></textarea></label>
+      <div class="btn-row"><button class="btn btn-primary" data-i18n="Pin note">Pin note</button><button type="button" id="table-note-cancel" class="btn btn-ghost" data-i18n="Cancel">Cancel</button></div>
+    </form>
+    <section id="table-sheet" class="table-player-sheet" hidden aria-labelledby="table-sheet-title"><h2 id="table-sheet-title" data-i18n="Your sheet">Your sheet</h2><dl id="table-sheet-rows"></dl></section>
+    <div id="table-dice-tools">
     <div class="btn-row tabletop-quick-dice" role="group" aria-label="Roll dice" data-i18n-attrs="aria-label"><button type="button" data-dice="d4">d4</button><button type="button" data-dice="d6">d6</button><button type="button" data-dice="d8">d8</button><button type="button" data-dice="d10">d10</button><button type="button" data-dice="d12">d12</button><button type="button" data-dice="d20">d20</button><button type="button" data-dice="d100">d100</button></div>
     <form id="table-dice-form" class="table-player-dice"><label data-i18n="Roll">Roll<input id="table-dice" value="d20" maxlength="20" placeholder="2d6+3"></label><button class="btn btn-secondary" data-i18n="Roll dice">Roll dice</button></form>
+    <label class="table-player-private"><input id="table-dice-private" type="checkbox"><span data-i18n="Only the game master sees the result">Only the game master sees the result</span></label>
+    </div>
     <ol id="table-rolls" class="tabletop-rolls" aria-label="Dice history" data-i18n-attrs="aria-label"></ol>
+    <section id="table-mine" class="table-player-mine" hidden aria-labelledby="table-mine-title"><h2 id="table-mine-title" data-i18n="Your notes">Your notes</h2><ul id="table-mine-list"></ul></section>
     <p id="table-company" class="side-note"></p>
   </section>
 </main>

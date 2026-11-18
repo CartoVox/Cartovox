@@ -71,7 +71,13 @@ def test_live_campaign_transport_projects_only_player_handout_and_updates(shared
     campaign.update_campaigns(str(folder), {'action': 'update', 'campaign_id': identifier,
         'updates': {'player_summary': 'The tide has turned'}})
     second = json.loads(request(url + 'state', headers=headers, cookie=cookie)[2])
-    assert first['version'] != second['version'] and set(second) == {'kind', 'version'}
+    assert first['version'] != second['version']
+    # The player's state is their own grants and the table's shared rolls:
+    # nothing of the campaign beyond the handout.
+    assert set(second) == {'kind', 'version', 'you', 'players', 'rolls', 'proposals'}
+    state = request(url + 'state', headers=headers, cookie=cookie)[2].decode()
+    for private in ('GM secret profile', 'Secret ambush', 'hidden', 'The traitor', str(folder)):
+        assert private not in state, private
     assert b'The tide has turned' in request(url + 'handout', headers=headers, cookie=cookie)[2]
     lan.campaign_command(folder.name, str(folder), {'action': 'close', 'campaign': identifier, 'url': opened['url']})
     assert not lan.campaign_status(folder.name, identifier)['open']

@@ -83,7 +83,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="table-player.css"><link rel="stylesheet" href="campaign-player.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css"><link rel="stylesheet" href="table-player.css"><link rel="stylesheet" href="campaign-player.css">
 <script src="campaign-player.js" defer></script>
 </head><body class="table-player">
 <main id="campaign-join" class="table-player-card" hidden>
@@ -95,6 +95,42 @@
 </form>
 </main>
 <main id="campaign-ended" class="table-player-card" hidden><h1 data-i18n="The game master stopped sharing this map">The game master stopped sharing this map</h1></main>
-<iframe id="campaign-live" title="Player atlas" sandbox="allow-scripts" hidden data-i18n-attrs="title"></iframe>
+<main id="campaign-removed" class="table-player-card" hidden>
+<h1 data-i18n="You were removed from this table">You were removed from this table</h1>
+<p class="side-note" data-i18n="The game master removed you from this table. Ask them if you should join again.">The game master removed you from this table. Ask them if you should join again.</p>
+</main>
+<main id="campaign-play" class="table-player-play campaign-play" hidden>
+<iframe id="campaign-live" title="Player atlas" sandbox="allow-scripts" data-i18n-attrs="title"></iframe>
+<section id="campaign-bar" class="table-player-bar" aria-label="Your table" data-i18n-attrs="aria-label">
+<p id="campaign-turn" class="table-player-turn" hidden></p>
+<div id="campaign-token" class="btn-row table-player-tools" hidden>
+<button type="button" id="campaign-move" class="btn btn-secondary" aria-pressed="false" data-i18n="Move your token">Move your token</button>
+</div>
+<div class="btn-row table-player-tools">
+<button type="button" id="campaign-note" class="btn btn-secondary" aria-pressed="false" hidden data-i18n="Pin a note">Pin a note</button>
+</div>
+<form id="campaign-note-form" class="table-player-note-form" hidden>
+<label><span data-i18n="Note title">Note title</span><input id="campaign-note-title" maxlength="80" required></label>
+<label><span data-i18n="Note">Note</span><textarea id="campaign-note-text" maxlength="600" rows="3"></textarea></label>
+<div class="btn-row"><button class="btn btn-primary" data-i18n="Pin note">Pin note</button><button type="button" id="campaign-note-cancel" class="btn btn-ghost" data-i18n="Cancel">Cancel</button></div>
+</form>
+<section id="campaign-mine" class="table-player-mine" hidden aria-labelledby="campaign-mine-title"><h2 id="campaign-mine-title" data-i18n="Your notes">Your notes</h2><ul id="campaign-mine-list"></ul></section>
+<form id="campaign-journey-form" class="table-player-note-form" hidden>
+<h2 data-i18n="Propose a journey">Propose a journey</h2>
+<label><span data-i18n="To">To</span><select id="campaign-journey-to" required></select></label>
+<label><span data-i18n="A word for the game master">A word for the game master</span><input id="campaign-journey-note" maxlength="240"></label>
+<button class="btn btn-secondary" data-i18n="Propose journey">Propose journey</button>
+</form>
+<ul id="campaign-journeys" class="table-player-journeys"></ul>
+<section id="campaign-sheet" class="table-player-sheet" hidden aria-labelledby="campaign-sheet-title"><h2 id="campaign-sheet-title" data-i18n="Your sheet">Your sheet</h2><dl id="campaign-sheet-rows"></dl></section>
+<div id="campaign-dice" hidden>
+<div class="btn-row tabletop-quick-dice" role="group" aria-label="Roll dice" data-i18n-attrs="aria-label"><button type="button" data-dice="d4">d4</button><button type="button" data-dice="d6">d6</button><button type="button" data-dice="d8">d8</button><button type="button" data-dice="d10">d10</button><button type="button" data-dice="d12">d12</button><button type="button" data-dice="d20">d20</button><button type="button" data-dice="d100">d100</button></div>
+<form id="campaign-dice-form" class="table-player-dice"><label><span data-i18n="Roll">Roll</span><input id="campaign-dice-expression" value="d20" maxlength="20" placeholder="2d6+3"></label><button class="btn btn-secondary" data-i18n="Roll dice">Roll dice</button></form>
+<label class="table-player-private"><input id="campaign-dice-private" type="checkbox"><span data-i18n="Only the game master sees the result">Only the game master sees the result</span></label>
+<ol id="campaign-rolls" class="tabletop-rolls" aria-label="Dice history" data-i18n-attrs="aria-label"></ol>
+</div>
+<p id="campaign-company" class="side-note"></p>
+</section>
+</main>
 <p id="campaign-status" class="table-player-status" role="status" aria-live="polite"></p>
 </body></html>

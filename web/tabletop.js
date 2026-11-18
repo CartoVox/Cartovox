@@ -1181,6 +1181,8 @@
       case 'area': return row.name ? t('An area was placed: {shape}, {name}.', {shape: t(AREA_SHAPES[row.value] || row.value), name: row.name})
         : t('An area was placed: {shape}.', {shape: t(AREA_SHAPES[row.value] || row.value)});
       case 'pin': return t('The players were shown “{name}”.', values);
+      case 'moved': return t('{name} moved {value}.', values);
+      case 'noted': return t('{name} pinned “{value}”.', values);
       default: return '';
     }
   }
@@ -1320,9 +1322,11 @@
     const essentials = preferences?.get?.()?.workspace?.surface === 'essentials';
     node('tabletop-invite-transport-row').hidden = essentials;
     if (essentials) node('tabletop-invite-transport').value = 'lan';
-    const proxy = node('tabletop-invite-transport').value === 'proxy';
+    const proxy = node('tabletop-invite-transport').value === 'proxy', vpn = node('tabletop-invite-transport').value === 'vpn';
     node('tabletop-invite-proxy').hidden = !proxy;
-    node('tabletop-invite-lan').hidden = proxy;
+    node('tabletop-invite-vpn').hidden = !vpn;
+    node('tabletop-invite-lan').hidden = proxy || vpn;
+    node('tabletop-invite-address').disabled = inviteBusy;
     node('tabletop-invite-origin').required = proxy;
     node('tabletop-invite-transport').disabled = inviteBusy;
     node('tabletop-invite-origin').disabled = inviteBusy;
@@ -1331,22 +1335,10 @@
     node('tabletop-invite-backend').value = invite.backend || '';
     if (node('tabletop-invite-url').value !== invite.url) {node('tabletop-invite-url').value = invite.url; qrCode(invite.qr);}
     node('tabletop-invite-moves').value = invite.moves;
-    const list = node('tabletop-invite-players'), focused = document.activeElement?.dataset.invitePlayer;
-    list.replaceChildren();
-    for (const row of invite.players) {
-      const item = document.createElement('div'); item.className = 'tabletop-invite-player';
-      const swatch = document.createElement('span'); swatch.className = 'tabletop-invite-swatch'; swatch.style.setProperty('--player-color', row.color);
-      const name = document.createElement('span'); name.textContent = row.connected ? row.name : t('{name} · away', {name: row.name});
-      const select = document.createElement('select'); select.dataset.invitePlayer = row.id;
-      select.setAttribute('aria-label', t('Token for {name}', {name: row.name}));
-      select.add(new Option(t('No token'), ''));
-      for (const token of data?.state.tokens.filter(token => token.visible) || []) select.add(new Option(token.name, token.id));
-      select.value = row.token || '';
-      select.addEventListener('change', () => inviteCommand({action: 'assign', player: row.id, token: select.value || null}, 'Token given to {name}.', {name: row.name}));
-      item.append(swatch, name, select); list.append(item);
-      if (focused === row.id) select.focus();
-    }
-    if (!invite.players.length) list.textContent = t('No one has joined yet.');
+    window.CartoVoxInviteGrants?.draw({players: node('tabletop-invite-players'), everyone: node('tabletop-invite-everyone'),
+      extra: node('tabletop-invite-extra')}, invite, {
+      t, journeys: false, command: inviteCommand,
+      tokens: (data?.state.tokens.filter(token => token.visible) || []).map(token => ({id: token.id, name: token.name}))});
   }
   function drawPings(pings) {
     const layer = node('tabletop-pings');
@@ -1407,7 +1399,8 @@
     const transport = node('tabletop-invite-transport').value;
     if (transport === 'proxy' && !node('tabletop-invite-origin').reportValidity()) return;
     inviteCommand({action: 'open', document: map, floor: data.floor, transport,
-      origin: transport === 'proxy' ? node('tabletop-invite-origin').value.trim() : undefined},
+      origin: transport === 'proxy' ? node('tabletop-invite-origin').value.trim() : undefined,
+      address: transport === 'vpn' ? node('tabletop-invite-address').value.trim() : undefined},
     'Players can join with the link or the code.');
   });
   node('tabletop-invite-revoke').addEventListener('click', () => inviteCommand({action: 'close'}, 'Invitation revoked. Everyone who joined is disconnected.'));

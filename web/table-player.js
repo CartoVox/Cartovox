@@ -1,7 +1,10 @@
 /* A player's own device at the table (studio_routes/tabletop_lan.py): join,
-   watch the shared map, roll, ping and move their own token. Every request
-   is relative to the invitation's own path, and the server decides what the
-   player may see and do; this page only draws what it is sent. */
+   watch the shared map, ping it, and, as the game master grants, roll (for
+   the table or the game master alone), move their own token, pin notes and
+   read their own sheet. Every request is relative to the invitation's own
+   path, and the server decides what the player may see and do; this page
+   only draws what it is sent. Actions are numbered so they run in the
+   order they were made, and shown at once, then set right by the answer. */
 (function () {
   'use strict';
   const node = id => document.getElementById(id);
@@ -10,6 +13,7 @@
   let noteCard = null, notesKnown = false, noteTimer = null;
   let messages = {}, view = null, picture = '', stream = null, pinging = false, drag = null;
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, fitted = false, ended = false;
+  let seq = 0, noting = false, notePoint = null, pending = [];
   const t = (key, values = {}) => (Object.hasOwn(messages, key) ? messages[key] : key)
     .replace(/\{([A-Za-z]\w*)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
   const status = (key, values) => {node('table-status').textContent = key ? t(key, values) : '';};
@@ -28,15 +32,23 @@
   async function post(path, body) {
     const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const value = await response.json().catch(() => ({}));
-    if (!response.ok) {const error = Error(value.error || t('The table did not answer.')); error.status = response.status; throw error;}
+    if (!response.ok) {const error = Error(value.error ? t(value.error) : t('The table did not answer.')); error.status = response.status; error.code = value.code; throw error;}
     return value;
   }
   function screen(name) {
-    for (const id of ['table-join', 'table-ended', 'table-play']) node(id).hidden = id !== name;
+    for (const id of ['table-join', 'table-ended', 'table-removed', 'table-play']) node(id).hidden = id !== name;
   }
-  function close() {
-    ended = true; stream?.close(); stream = null; screen('table-ended'); status('');
+  function close(removed = false) {
+    ended = true; stream?.close(); stream = null; screen(removed === true ? 'table-removed' : 'table-ended'); status('');
+    // Nothing of the table stays on screen: an open note or a held picture.
+    node('tabletop-player-note').hidden = true; node('tabletop-player-hold').hidden = true;
   }
+  // The stream ends both when the table closes and when this player is
+  // removed; the state says which.
+  async function ending() {
+    try {close((await fetch('state')).status === 403);} catch (_) {close();}
+  }
+  const granted = grant => Boolean(view?.you.grants?.includes(grant));
 
   function transform() {
     sheet.style.transform = `translate(${offset.x}px,${offset.y}px) scale(${zoom})`;
@@ -95,9 +107,11 @@
   function drawPins() {
     const layer = node('tabletop-pins'); layer.replaceChildren();
     const pins = view.table.state.pins || [];
-    for (const row of pins) {
+    for (const row of [...pins, ...pending.filter(note => !pins.some(pin => pin.id === note.id))]) {
       const el = document.createElement('button'); el.type = 'button';
       el.className = 'tabletop-pin'; el.dataset.pin = row.id; el.textContent = row.title;
+      el.classList.toggle('is-pending', !pins.includes(row));
+      if (row.by) el.title = t('{title} · {name}', {title: row.title, name: row.by});
       el.style.left = row.x + '%'; el.style.top = row.y + '%';
       el.addEventListener('pointerdown', event => event.stopPropagation());
       el.addEventListener('click', () => openNote(row.id));
@@ -118,7 +132,10 @@
   function drawNote() {
     const note = (view?.table.state.pins || []).find(row => row.id === noteCard);
     node('tabletop-player-note').hidden = !note;
-    if (note) {node('tabletop-player-note-title').textContent = note.title; node('tabletop-player-note-text').textContent = note.text;}
+    if (note) {
+      node('tabletop-player-note-title').textContent = note.title;
+      node('tabletop-player-note-text').textContent = note.by ? `${note.text}${note.text ? '\n' : ''}— ${note.by}` : note.text;
+    }
   }
   /* The game master pointing at a place, for a few seconds. */
   function drawPointers() {
@@ -165,8 +182,48 @@
     if (view.you.can_move && !turn) turn = t('Drag your token to move it.');
     node('table-turn').textContent = turn; node('table-turn').hidden = !turn;
     node('table-rolls').replaceChildren();
-    [...state.log].reverse().slice(0, 6).forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row); node('table-rolls').append(li);});
+    // The shared rolls, and this player's own rolls for the game master alone.
+    const rolls = [...state.log, ...(view.you.rolls || [])].sort((a, b) => a.at - b.at);
+    rolls.reverse().slice(0, 6).forEach(row => {
+      const li = document.createElement('li');
+      li.textContent = row.public ? rollText(row) : t('{roll} · game master only', {roll: rollText(row)});
+      node('table-rolls').append(li);
+    });
     node('table-company').textContent = t('At the table: {names}', {names: view.players.map(row => row.name).join(', ')});
+    drawGrants();
+  }
+  /* What this player may do, as the game master grants it. */
+  function drawGrants() {
+    node('table-dice-tools').hidden = !granted('roll');
+    node('table-note').hidden = !granted('mark');
+    if (!granted('mark')) {noting = false; notePoint = null; node('table-note-form').hidden = true;}
+    node('table-note').setAttribute('aria-pressed', String(noting));
+    const mine = (view.table.state.pins || []).filter(row => (view.you.pinned || []).includes(row.id));
+    node('table-mine').hidden = !granted('mark') || !mine.length;
+    node('table-mine-list').replaceChildren(...mine.map(row => {
+      const li = document.createElement('li'), remove = document.createElement('button');
+      li.append(document.createTextNode(row.title + ' '));
+      remove.type = 'button'; remove.className = 'btn btn-ghost btn-sm'; remove.textContent = t('Remove');
+      remove.setAttribute('aria-label', t('Remove the note “{title}”', {title: row.title}));
+      remove.addEventListener('click', () => act({action: 'note-remove', id: row.id}, t('Note removed.')));
+      li.append(remove);
+      return li;
+    }));
+    const sheet = view.sheet;
+    node('table-sheet').hidden = !sheet;
+    if (!sheet) return;
+    const rows = [[t('Name'), sheet.label],
+      [t('Hit points'), sheet.hp === null && sheet.max_hp === null ? '—' : `${sheet.hp ?? sheet.max_hp} / ${sheet.max_hp ?? '—'}${sheet.temp_hp ? ' + ' + sheet.temp_hp : ''}`],
+      [t('Initiative'), sheet.initiative ?? (sheet.initiative_bonus ? (sheet.initiative_bonus > 0 ? '+' : '') + sheet.initiative_bonus : '—')],
+      [t('Conditions'), sheet.conditions.map(item => item.rounds ? t('{name} ({rounds})', item) : item.name).join(', ') || '—']];
+    if (sheet.vision) rows.push([t('Sight'), String(sheet.vision)]);
+    if (sheet.elevation !== null) rows.push([t('Elevation'), String(sheet.elevation)]);
+    if (sheet.defeated) rows.push([t('Defeated'), '✓']);
+    node('table-sheet-rows').replaceChildren(...rows.flatMap(([term, value]) => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = term; dd.textContent = String(value);
+      return [dt, dd];
+    }));
   }
   /* A held screen (world/tabletop_invite.py view) covers everything; the
      table comes back when it is released. A place the game master shows
@@ -192,6 +249,8 @@
     drawHold(value.hold);
     if (value.hold) {screen('table-play'); status(''); return;}
     view = value; screen('table-play');
+    seq = Math.max(seq, value.you.seq || 0);
+    pending = pending.filter(note => !(value.table.state.pins || []).some(pin => pin.title === note.title && pin.by === value.you.name && Math.abs(pin.x - note.x) < .01));
     drawTokens(); drawPins(); drawPings(); drawPointers(); drawOrder(); drawInfo();
     if (value.picture !== picture) {
       picture = value.picture;
@@ -214,12 +273,13 @@
       const value = JSON.parse(event.data);
       if (value.error) status('{error}. Trying again…', {error: value.error}); else show(value);
     };
-    stream.addEventListener('closed', close);
+    stream.addEventListener('closed', ending);
     stream.onerror = async () => {
       if (ended) return;
       try {
         const response = await fetch('state');
         if (response.status === 410 || response.status === 404) close();
+        else if (response.status === 403) close(true);
         else if (response.status === 401) {stream.close(); join();}
       } catch (_) {status('Connection lost. Trying again…');}
     };
@@ -231,10 +291,22 @@
     if (/^#[0-9a-f]{6}$/i.test(saved.color || '')) node('table-color').value = saved.color;
     screen('table-join'); node('table-name').focus();
   }
+  /* Every action carries the next number, so the table runs them in the
+     order they were made. True when the table took it. */
   async function act(body, message) {
-    try {await post('act', body); if (message) status(message);}
-    catch (error) {status(error.message); if (error.status === 410) close();}
+    try {
+      const value = await post('act', {...body, seq: ++seq});
+      if (message) status(typeof message === 'function' ? message(value) : message);
+      return true;
+    } catch (error) {
+      status(error.message);
+      if (error.status === 410) close();
+      else if (error.code === 'removed') close(true);
+      return false;
+    }
   }
+  const rolled = value => value.roll ? t(value.roll.public ? 'You rolled {roll}.' : 'You rolled {roll}; only the game master sees it.', {roll: rollText({...value.roll, by: ''})}) : t('Dice rolled.');
+  const roll = expression => act({action: 'roll', expression, public: !node('table-dice-private').checked}, rolled);
 
   node('table-join-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -243,10 +315,28 @@
       await post('join', {name, color});
       try {localStorage.setItem('cartovox.tablePlayer', JSON.stringify({name, color}));} catch (_) { /* private browsing */ }
       status('Joining the table…'); connect();
-    } catch (error) {status(error.message); if (error.status === 410) close();}
+    } catch (error) {status(error.message); if (error.status === 410) close(); else if (error.code === 'removed') close(true);}
   });
-  document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('table-dice').value = el.dataset.dice; act({action: 'roll', expression: el.dataset.dice}, t('Dice rolled.'));}));
-  node('table-dice-form').addEventListener('submit', event => {event.preventDefault(); act({action: 'roll', expression: node('table-dice').value.trim()}, t('Dice rolled.'));});
+  document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('table-dice').value = el.dataset.dice; roll(el.dataset.dice);}));
+  node('table-dice-form').addEventListener('submit', event => {event.preventDefault(); roll(node('table-dice').value.trim());});
+  node('table-note').addEventListener('click', () => {
+    noting = !noting; node('table-note').setAttribute('aria-pressed', String(noting));
+    if (noting) {pinging = false; node('table-ping').setAttribute('aria-pressed', 'false');}
+    status(noting ? 'Tap the map where your note goes.' : '');
+  });
+  node('table-note-cancel').addEventListener('click', () => {notePoint = null; node('table-note-form').hidden = true; status('');});
+  node('table-note-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!notePoint) return;
+    const note = {id: 'pending-' + Date.now(), ...notePoint, title: node('table-note-title').value.trim(), text: node('table-note-text').value.trim(), by: view?.you.name};
+    notePoint = null; node('table-note-form').hidden = true;
+    // Shown at once; the table's answer keeps it or takes it away.
+    pending.push(note); drawPins();
+    if (!await act({action: 'note', x: note.x, y: note.y, title: note.title, text: note.text}, t('Note pinned for everyone at the table.'))) {
+      pending = pending.filter(row => row !== note); if (view) drawPins();
+    }
+    node('table-note-title').value = ''; node('table-note-text').value = '';
+  });
   node('table-ping').addEventListener('click', () => {
     pinging = !pinging; node('table-ping').setAttribute('aria-pressed', String(pinging));
     status(pinging ? 'Tap the map to ping a place.' : '');
@@ -262,6 +352,11 @@
     if (pinging) {
       const at = point(event); pinging = false; node('table-ping').setAttribute('aria-pressed', 'false');
       act({action: 'ping', ...at}, t('Ping sent.')); return;
+    }
+    if (noting) {
+      const at = point(event); noting = false; node('table-note').setAttribute('aria-pressed', 'false');
+      notePoint = {x: Number(at.x.toFixed(3)), y: Number(at.y.toFixed(3))};
+      node('table-note-form').hidden = false; node('table-note-title').focus(); status(''); return;
     }
     if (token && token.dataset.token === view.you.token && view.you.can_move) {
       const row = view.table.state.tokens.find(row => row.id === token.dataset.token), box = sheet.getBoundingClientRect();
@@ -281,8 +376,11 @@
     const finished = drag; drag = null;
     if (board.hasPointerCapture(event.pointerId)) board.releasePointerCapture(event.pointerId);
     if (finished.kind === 'token' && finished.position) {
-      await act({action: 'move', id: finished.row.id, ...finished.position}, t('Token moved.'));
-      if (view) drawTokens();
+      // The token stays where it was dropped while the table answers; a
+      // refusal (the fog, the turn, the game master moving it first) puts
+      // it back where the table has it.
+      const moved = await act({action: 'move', id: finished.row.id, ...finished.position, from: [finished.row.x, finished.row.y]}, t('Token moved.'));
+      if (!moved && view) drawTokens();
     }
   });
   board.addEventListener('pointercancel', () => {drag = null; if (view) drawTokens();});
@@ -299,6 +397,7 @@
       const response = await fetch('state');
       if (response.ok) {await show(await response.json()); connect();}
       else if (response.status === 401) join();
+      else if (response.status === 403) close(true);
       else close();
     } catch (_) {status('The table did not answer.');}
   })();

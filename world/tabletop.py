@@ -39,7 +39,10 @@ MAX_PINS = 40
 #: What happened at the table, kept for the session recap (oldest go first).
 MAX_EVENTS = 300
 EVENT_KINDS = ('harm', 'heal', 'hp', 'temp', 'defeated', 'standing', 'conditions', 'initiative', 'round',
-               'turn', 'end', 'shown', 'removed', 'encounter', 'door', 'reveal', 'area', 'pin')
+               'turn', 'end', 'shown', 'removed', 'encounter', 'door', 'reveal', 'area', 'pin',
+               # What a player did from their own device (world/tabletop_invite.py):
+               # the player is the name, the token or the note the value.
+               'moved', 'noted')
 #: How long the game master's pointer stays on the player window.
 POINTER_SECONDS = 6
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
@@ -177,14 +180,15 @@ def drawing(value):
 
 
 def pin(value):
-    """A note pinned on the table. ``shown`` lets the players read it."""
-    defaults = dict(id=uuid4().hex, x=50, y=50, title='Note', text='', shown=False)
+    """A note pinned on the table. ``shown`` lets the players read it; ``by``
+    names the online player who pinned it (world/tabletop_invite.py)."""
+    defaults = dict(id=uuid4().hex, x=50, y=50, title='Note', text='', shown=False, by='')
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop note')
     result = {**defaults, **value}
     if not isinstance(result['id'], str) or not ID.fullmatch(result['id']) or type(result['shown']) is not bool:
         raise ValueError('Invalid tabletop note')
-    _text(result['title'], 80, empty=False); _text(result['text'], 2000)
+    _text(result['title'], 80, empty=False); _text(result['text'], 2000); _text(result['by'], 40)
     for key in ('x', 'y'):
         _number(result[key], 0, 100)
     result['title'] = result['title'].strip()
@@ -434,7 +438,8 @@ def _view(folder, value, document, player=False, floor=None):
             active=state['active'] if state['active'] in seen else None,
             round=state['round'], log=[row for row in state['log'] if row['public']],
             templates=state['templates'], drawings=state['drawings'], order=[slot for slot in order if slot],
-            pins=[{k: row[k] for k in ('id', 'x', 'y', 'title', 'text')} for row in state['pins'] if row['shown']]),
+            pins=[{**{k: row[k] for k in ('id', 'x', 'y', 'title', 'text')}, **({'by': row['by']} if row['by'] else {})}
+                  for row in state['pins'] if row['shown']]),
             'pointer': pointers(folder, key), 'display': display(folder, key)}
 
 
@@ -1103,6 +1108,9 @@ def save(identifier, command):
         stair = _stair(appearance, state, row['x'], row['y'])
         if stair and (not start or start['id'] != stair['id']):
             climbed = _climb(folder, value, document, state, row, stair)
+        if command.get('by') is not None:
+            # A player's own move, for the recap: who moved which token.
+            _event(state, 'moved', _text(command['by'], 40, empty=False), row['label'])
     elif action == 'remove':
         gone = next((row for row in state['tokens'] if row['id'] == command.get('id')), None)
         if gone: _event(state, 'removed', gone['name'])
@@ -1201,7 +1209,9 @@ def save(identifier, command):
         index = next((i for i, item in enumerate(state['pins']) if item['id'] == row['id']), None)
         if index is None and len(state['pins']) >= MAX_PINS:
             raise ValueError(f'Up to {MAX_PINS} notes can be pinned on one map; remove one first')
-        if row['shown'] and (index is None or not state['pins'][index]['shown']):
+        if row['by'] and index is None:
+            _event(state, 'noted', row['by'], row['title'])
+        elif row['shown'] and (index is None or not state['pins'][index]['shown']):
             _event(state, 'pin', row['title'])
         if index is None: state['pins'].append(row)
         else: state['pins'][index] = row

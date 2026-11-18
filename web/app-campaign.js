@@ -37,6 +37,13 @@
           requestTextInput: actions.requestTextInput,
           requestConfirmation: actions.requestConfirmation,
           switchTab: actions.switchTab,
+          // A journey a player proposed and the game master accepted.
+          planJourney: async (from, to) => {
+            state.travelInclude = [...new Set([...(state.travelInclude || []), from, to].filter(Boolean))];
+            actions.switchTab('travel');
+            if (from) await services.travelDomain.planJourney(from, 'from');
+            return services.travelDomain.planJourney(to, 'to');
+          },
           loadRegionAt: actions.loadRegionAt,
           regionImageUrl: actions.regionImageUrl,
           // The player atlas is drawn as a background job, followed like the atlas.

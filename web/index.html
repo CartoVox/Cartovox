@@ -7089,8 +7089,20 @@
                 <details id="campaign-invitation" class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Invite players">Invite players</summary>
                   <div class="campaign-export-options campaign-invite-options">
-                    <p class="side-note" data-i18n="Share a read-only live player handout. Saved reveals and campaign changes update automatically.">Share a read-only live player handout. Saved reveals and campaign changes update automatically.</p>
-                    <label id="campaign-invite-connection-row" data-depth="advanced"><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
+                    <p class="side-note" data-i18n="Share a live player handout. Players act from their own devices only as you allow; saved reveals and campaign changes update automatically.">Share a live player handout. Players act from their own devices only as you allow; saved reveals and campaign changes update automatically.</p>
+                    <label id="campaign-invite-connection-row" data-depth="advanced"><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="vpn" data-i18n="Tailscale or another VPN">Tailscale or another VPN</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
+                    <div id="campaign-invite-vpn" hidden>
+                      <p class="side-note" data-i18n="For players outside your home. You and each player join the same private network with Tailscale or another VPN you trust; CartoVox listens only on this computer's address there.">For players outside your home. You and each player join the same private network with Tailscale or another VPN you trust; CartoVox listens only on this computer's address there.</p>
+                      <label><span data-i18n="This computer's VPN address">This computer's VPN address</span><input id="campaign-invite-address" maxlength="45" placeholder="Found for you with Tailscale" autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder"></label>
+                      <details class="campaign-invite-help">
+                        <summary data-i18n="How to play over the internet">How to play over the internet</summary>
+                        <ol>
+                          <li data-i18n="Install Tailscale on this computer and on each player's phone, tablet or computer, and sign them in to your tailnet (share this computer with players who use their own account).">Install Tailscale on this computer and on each player's phone, tablet or computer, and sign them in to your tailnet (share this computer with players who use their own account).</li>
+                          <li data-i18n="Press Start inviting. CartoVox finds this computer's Tailscale address; with another VPN, type the address it gives this computer first.">Press Start inviting. CartoVox finds this computer's Tailscale address; with another VPN, type the address it gives this computer first.</li>
+                          <li data-i18n="Share the link or the code shown. It works only for devices on your VPN, and the VPN encrypts the connection.">Share the link or the code shown. It works only for devices on your VPN, and the VPN encrypts the connection.</li>
+                        </ol>
+                      </details>
+                    </div>
                     <div id="campaign-invite-lan">
                       <p class="side-note" data-i18n="Players on the same Wi-Fi or local network open the link or scan the code on their own phone, tablet or computer.">Players on the same Wi-Fi or local network open the link or scan the code on their own phone, tablet or computer.</p>
                       <p class="side-note" data-i18n="Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.">Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.</p>
@@ -7114,7 +7126,10 @@
                       <label id="campaign-invite-upstream-row" hidden><span data-i18n="Proxy upstream · player listener only">Proxy upstream · player listener only</span><input id="campaign-invite-upstream" readonly></label>
                       <div class="campaign-invite-link"><input id="campaign-invite-link" readonly aria-label="Invitation link" data-i18n-attrs="aria-label"><button type="button" id="campaign-invite-copy" class="btn btn-secondary" data-i18n="Copy link">Copy link</button></div>
                       <div id="campaign-invite-qr" class="campaign-invite-qr" role="img" aria-label="QR code for the invitation link" data-i18n-attrs="aria-label" hidden></div>
-                      <p id="campaign-invite-players" class="side-note" aria-live="polite"></p>
+                      <fieldset id="campaign-invite-everyone" class="invite-grants-everyone"></fieldset>
+                      <h4 data-i18n="Who joined">Who joined</h4>
+                      <div id="campaign-invite-players" class="side-note" aria-live="polite"></div>
+                      <div id="campaign-invite-extra" class="invite-grants-extra"></div>
                       <button type="button" id="campaign-invite-revoke" class="btn btn-ghost" data-i18n="Revoke invitation">Revoke invitation</button>
                     </div>
                     <p id="campaign-invite-status" class="side-note" role="status"></p>
@@ -11249,6 +11264,7 @@
   <script src="map-annotations.js" defer></script>
   <script src="travel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="invite-grants.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-region.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-fog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

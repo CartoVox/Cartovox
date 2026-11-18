@@ -643,6 +643,19 @@ since Delta V16.
 - A token's aura arrives in Foundry as a faint ring of its colour round the
   token, drawn by the scene's module, rather than as the token's light, which
   lit the ground round the token in a dark scene.
+- Players who join from their own phone, tablet or computer now take part
+  instead of only watching. In Invite players you choose what everyone may
+  do, or one player at a time: move their own token, pin notes on the map,
+  roll dice (for the table, or for your eyes only), propose a journey and see
+  their own sheet. On a shared campaign map a journey you accept opens Travel
+  with its start and end; on the tabletop and the campaign map alike nothing
+  can be moved or pinned under the fog, your own moves at the desk always
+  win, and what players did goes into the session recap. Remove sends one
+  player away for good while everyone else plays on.
+- To play over the internet, choose Tailscale or another VPN as the
+  connection (with Tools shown set to Everything): you and your players join one private network and CartoVox
+  shows the link to share, with no relay or web server of your own. The
+  invite panel's How to play over the internet lists the steps.
 
 ## Create
 
