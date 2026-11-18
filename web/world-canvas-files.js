@@ -16,7 +16,7 @@
       coverDataUrl, coverSummary, fieldFromPixels, fieldSummary, heightfieldDataUrl,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
-    const { canvasToGeo } = typeof module !== 'undefined' && module.exports
+    const { canvasToGeo, pointToSegmentDistance } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
     const {fromBase64, deserializeDraft} = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
@@ -195,12 +195,12 @@
       }
 
 
-      /* Whether the drawing has sea all round an exact coast, at every
-         pixel within two of the line outside it: then the built world puts
-         the cells beside the line under the sea too, where the import's
-         resampling would have read a cell of land (world/crisp_coasts.py
-         ``open_sea``). A coast drawn against other land says nothing. */
-      function seaAllRound(geo, field) {
+      /* Read the final canvas beside each traced shore. A repaint that has
+         replaced its inside edge releases the record. A uniform outside can
+         correct resampling on that side too. */
+      function coastRecord(coast, field) {
+        const geo = coast.geo;
+        const water = coast.water === true;
         const width = state.width;
         const height = state.height;
         const points = [];
@@ -223,26 +223,47 @@
         const y0 = Math.max(0, Math.floor(Math.min(...ys)) - 3);
         const y1 = Math.min(height - 1, Math.ceil(Math.max(...ys)) + 3);
         const at = (px, py) => py * width + (((px % width) + width) % width);
+        // Canvas coordinates are recorded to 0.0001 degrees. A centre
+        // on the traced line can change raster side on that round trip.
+        const uncertainty = Math.hypot(width / 360, height / 180) * .00005 + 1e-9;
+        const onLine = (px, py) => points.some(([ax, ay], i) => {
+          const [bx, by] = points[(i + 1) % points.length];
+          return pointToSegmentDistance(px + .5, py + .5, ax, ay, bx, by) <= uncertainty;
+        });
+        let uniform = true;
         for (let py = y0; py <= y1; py += 1) {
           for (let px = x0; px <= x1; px += 1) {
-            if (mask[at(px, py)] || field[at(px, py)] < SEA_LEVEL) continue;
-            // Land outside the line: is it within two pixels of it?
-            for (let dy = -2; dy <= 2; dy += 1) {
+            const index = at(px, py);
+            const inside = Boolean(mask[index]);
+            const wet = field[index] < SEA_LEVEL;
+            if ((!inside && !uniform) || wet === (inside ? water : !water)) continue;
+            const reach = inside ? 1 : 2;
+            let touches = false;
+            for (let dy = -reach; dy <= reach && !touches; dy += 1) {
               const ny = py + dy;
               if (ny < 0 || ny >= height) continue;
-              for (let dx = -2; dx <= 2; dx += 1) {
-                if (mask[at(px + dx, ny)]) return false;
+              for (let dx = -reach; dx <= reach; dx += 1) {
+                if (Boolean(mask[at(px + dx, ny)]) !== inside) {
+                  touches = true;
+                  break;
+                }
               }
             }
+            if (!touches || onLine(px, py)) continue;
+            if (inside) return null;
+            uniform = false;
           }
         }
-        return true;
+        return { coast_id: coast.coastId, points: geo.map(point => point.slice()), overwrite: coast.overwrite === true,
+          ...(water ? { water: true } : {}),
+          ...(uniform ? (water ? { surrounding_land: true } : { open_sea: true }) : {}) };
       }
 
 
       function drawingResult() {
         actions.ensureField();
-        const summary = fieldSummary(actions.shownField());
+        const field = actions.shownField();
+        const summary = fieldSummary(field);
         return {
           name: 'drawn-world.png',
           data_url: heightfieldDataUrl(
@@ -261,11 +282,7 @@
           // Whose rivers this world gets. The surface above already agrees:
           // it carries the drawn valleys only when the answer is "mine".
           rivers_mode: actions.riversMode(),
-          // Land filled with Exact shape: the built world's coast follows
-          // each line exactly (world/recipe_coasts.py).
-          exact_coasts: (state.exactCoasts || []).map(coast => ({
-            points: coast.geo.map(point => [point[0], point[1]]), overwrite: coast.overwrite === true,
-            ...(seaAllRound(coast.geo, actions.shownField()) ? { open_sea: true } : {}) })),
+          exact_coasts: (state.exactCoasts || []).map(coast => coastRecord(coast, field)).filter(Boolean),
           labels: state.labels.map((label) => {
             const [lon, lat] = canvasToGeo(label.x, label.y, state.width, state.height);
             return { text: label.text, kind: label.kind, x: label.x, y: label.y, lon, lat };

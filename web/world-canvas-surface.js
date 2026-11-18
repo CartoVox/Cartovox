@@ -275,6 +275,7 @@
 
 
       function replaceField(field, options = {}) {
+        state.exactCoasts = [];
         state.field = field;
         state.surface = null;
         state.surfaceImage = null;

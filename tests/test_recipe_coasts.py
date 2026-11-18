@@ -163,14 +163,20 @@ def test_overwriting_clears_only_a_few_cells_round_it():
     assert np.array_equal(out[far], before[far]), "only cells near the line are cleared"
 
 
-def test_a_finer_map_lays_the_coast_on_the_drawn_line():
+@pytest.mark.parametrize("water", [False, True])
+def test_a_finer_map_lays_the_coast_on_the_drawn_line(water):
     """Exact on a region map: the region and HD maps draw a crisp edge as
     the outline itself (world/downscale.py), within metres of the line."""
     from world import downscale as ds
     from test_crisp_coasts import _trace_deviation
     grid = Grid(720, 360, 6371.0)
-    (operation,) = rc.coast_operations(_drawing(), grid.radius_km)
-    out = apply_elevation_nudges(grid, _canvas_world(grid, lake=False), [operation])
+    drawing = _drawing()
+    ground = _canvas_world(grid, lake=False)
+    if water:
+        drawing["exact_coasts"][0].update(water=True, surrounding_land=True)
+        ground = -ground
+    (operation,) = rc.coast_operations(drawing, grid.radius_km)
+    out = apply_elevation_nudges(grid, ground, [operation])
     fields = {"elevation": out, "land": (out > 0.0).astype(float)}
     edges = cc.edge_shapes([operation], 6371.0)
     assert np.allclose(edges[0]["corners"], [[13, 17], [13, 23], [7, 23], [7, 17]])
@@ -180,7 +186,8 @@ def test_a_finer_map_lays_the_coast_on_the_drawn_line():
     assert worst < 0.05 and mean < 0.01
 
 
-def test_the_upload_keeps_the_coasts_in_the_recipe(tmp_path):
+@pytest.mark.parametrize("extras", [{}, {"water": True, "coast_id": 8, "surrounding_land": True}])
+def test_the_upload_keeps_the_coasts_in_the_recipe(tmp_path, extras):
     import base64
     import io
 
@@ -195,11 +202,64 @@ def test_the_upload_keeps_the_coasts_in_the_recipe(tmp_path):
         "name": "drawn-world.png",
         "data_url": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
         "drawn": {"width": 128, "height": 64, "strokes": 2, "tools": ["outline"], "land_share": 0.4,
-                  "exact_coasts": [{"points": _traced_square(), "overwrite": True}]},
+                  "exact_coasts": [{"points": _traced_square(), "overwrite": True, **extras}]},
         "interpretation": {"confirmed": True, "kind": "heightfield", "operations": [],
                            "sea_level": 0.5},
     }
     report = _terrain_upload(upload, str(tmp_path))["preparation"]["report"]
     assert report["drawn_canvas"]["exact_coasts"] == [
-        {"points": [[17.0, 13.0], [23.0, 13.0], [23.0, 7.0], [17.0, 7.0]], "overwrite": True}]
+        {"points": [[17.0, 13.0], [23.0, 13.0], [23.0, 7.0], [17.0, 7.0]], "overwrite": True, **extras}]
     assert len(rc.coast_operations(report["drawn_canvas"])) == 1
+
+
+def test_cut_water_follows_the_drawn_line_in_grid_and_finer_views():
+    grid = Grid(720, 360, 6371.0)
+    coast = {"points": _traced_square(), "water": True, "surrounding_land": True}
+    op, = rc.coast_operations(_drawing(exact_coasts=[coast]))
+    assert op["mode"] == "cut_water" and rc.is_recipe_coast(op)
+    inside = cc.island_mask(grid, op)
+    inner, outer = inside & cc._grown(~inside), ~inside & cc._grown(inside)
+    ground = np.where(inside, -1500., 900.)
+    ground[inner], ground[outer] = 15., -50.
+    result = apply_elevation_nudges(grid, ground.copy(), [op])
+    assert np.all(result[inner] == cc.SHELF_M) and np.all(result[outer] == cc.SHORE_M)
+    assert np.array_equal(result[~(inner | outer)], ground[~(inner | outer)])
+    hold = cc.hold(grid, [op], result)
+    assert np.array_equal(hold.mask, inner | outer)
+    shape, = cc.edge_shapes([op], grid.radius_km)
+    assert not shape["land"]
+    sample = cc.signed_distance_km(np.array([10., 10.]), np.array([17.1, 16.9]),
+                                   shape, grid.radius_km, 100.)
+    assert sample[0] < 0 < sample[1]
+    # A cut opening into an existing ocean never raises the sea outside it.
+    op.pop("surrounding_land")
+    sea = np.full_like(ground, -4000.)
+    assert np.array_equal(apply_elevation_nudges(grid, sea.copy(), [op]), sea)
+
+
+def test_changed_drawing_reconciles_its_coasts_and_keeps_sculpt_decisions(tmp_path):
+    a = {"points": _traced_square(), "coast_id": 9}
+    b = {"points": [[90, 10], [95, 10], [94, 15]], "coast_id": 10}
+    c = {"points": [[30, 10], [35, 10], [34, 15]], "coast_id": 11}
+    recipe = tmp_path / rc.RECIPE
+    def draw(rows):
+        recipe.write_text(json.dumps({"drawn_canvas": _drawing(exact_coasts=rows)}))
+    draw([a, b, c])
+    unrelated = {"id": "edit_sculpt_001", "mode": "raise"}
+    edits, first = rc.adopt(tmp_path, {"elevation_nudges": [unrelated]})
+    rc.mark_adopted(tmp_path, edits[rc.SOURCES])
+    first_id, removed_id, deleted_id = (op["id"] for op in first)
+    edits["elevation_nudges"][0]["enabled"] = False
+    del edits["elevation_nudges"][1]
+    draw([b, dict(a, water=True)])
+    revised, changes = rc.adopt(tmp_path, edits)
+    by_id = {op["id"]: op for op in revised["elevation_nudges"]}
+    assert list(by_id) == [first_id, unrelated["id"]]
+    assert by_id[first_id]["mode"] == "cut_water" and not by_id[first_id]["enabled"]
+    assert {op["id"] for op in changes} == {first_id, deleted_id}
+    assert removed_id not in by_id
+    assert rc.adopt(tmp_path, revised) == (revised, [])
+    draw([])
+    cleared, changes = rc.adopt(tmp_path, revised)
+    assert [op["id"] for op in cleared["elevation_nudges"]] == [unrelated["id"]]
+    assert changes == [{"id": first_id, "removed": True}]

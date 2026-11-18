@@ -2590,9 +2590,9 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             elif operation.get("mode") == "built_island":
                 from world.built_islands import validate as validate_built_island
                 validate_built_island(operation)
-            elif operation.get("mode") == "island":
-                from world.crisp_coasts import validate as validate_island
-                validate_island(operation)
+            elif operation.get("mode") in ("island", "cut_water"):
+                from world.crisp_coasts import validate as validate_coast
+                validate_coast(operation)
             elif operation.get("mode") == "island_move":
                 from world.island_moves import validate as validate_island_move
                 validate_island_move(operation)

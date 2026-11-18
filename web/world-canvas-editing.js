@@ -157,9 +157,7 @@
         const rect = fillOutlines(state.field, state.width, state.height,
           state.outlines, mode, seed, feather,
           { exact: state.exactOutline, overwrite: Boolean(state.overwrite?.outline) });
-        // An exact land fill travels with the drawing, so the built world's
-        // coast is the drawn line on every map (world/recipe_coasts.py).
-        if (mode === 'land' && state.exactOutline) keepExactCoasts(state.outlines);
+        updateCoasts(state.outlines, mode);
         state.outlines = [];
         state.selected = null;
         state.strokes += 1;
@@ -174,16 +172,35 @@
       /* The outlines just filled with Exact shape, as longitude and
          latitude on the whole canvas (a finer patch's points folded back
          first), with their Overwrite box. */
-      function keepExactCoasts(outlines) {
+      function updateCoasts(outlines, mode) {
         const hd = state.hd;
         const width = hd ? hd.parent.width : state.width;
         const height = hd ? hd.parent.height : state.height;
         const whole = point => (hd ? [point[0] / hd.factor + hd.x0, point[1] / hd.factor + hd.y0] : point);
         const overwrite = Boolean(state.overwrite?.outline);
         for (const outline of outlines) {
-          if ((state.exactCoasts || []).length >= MAX_OUTLINES) break;
           const geo = outline.points.map(point => canvasToGeo(...whole(point), width, height));
-          state.exactCoasts = [...(state.exactCoasts || []), { geo, overwrite }];
+          const coasts = state.exactCoasts || [];
+          // Filling the same outline again changes its shore, including when
+          // an earlier land fill is cut back to water.
+          const same = coast => {
+            const ring = coast.geo;
+            if (ring.length !== geo.length) return false;
+            const at = ring.findIndex(([x, y]) => x === geo[0][0] && y === geo[0][1]);
+            return at >= 0 && [1, -1].some(step => geo.every(([x, y], i) => {
+              const point = ring[(at + step * i + ring.length) % ring.length];
+              return point[0] === x && point[1] === y;
+            }));
+          };
+          const previous = coasts.find(same);
+          const others = coasts.filter(coast => coast !== previous);
+          if (!state.exactOutline) {
+            state.exactCoasts = others;
+          } else if (others.length < MAX_OUTLINES) {
+            const coastId = previous?.coastId ?? 1 + Math.max(
+              state.strokes, 0, ...coasts.map((coast, index) => coast.coastId ?? index + 1));
+            state.exactCoasts = [...others, { coastId, geo, overwrite, ...(mode === 'water' ? { water: true } : {}) }];
+          }
         }
       }
 

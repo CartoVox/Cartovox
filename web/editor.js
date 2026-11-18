@@ -7597,6 +7597,7 @@ class MapEditor {
         : (operation.feature_action_label
           || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
             ? editorText('Preserved terrain') : editorText('Protected sculpt area'))
+            : operation.mode === 'cut_water' ? editorText('Cut water')
             : operation.mode === 'island' ? (operation.ground_drawn === true
               // An Exact shape fill from the Draw canvas (world/recipe_coasts.py).
               ? editorText('Exact coast from your drawing') : editorText('Island'))

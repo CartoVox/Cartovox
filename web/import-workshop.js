@@ -2886,15 +2886,17 @@
                 .filter(road => road.points.length >= 2)])),
             cover: result.cover && typeof result.cover.data_url === 'string'
               ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
-            // Land filled with Exact shape: the first build makes each its
-            // exact coast (world/recipe_coasts.py).
+            // Keep the traced coasts and their fill directions with the drawing.
             exact_coasts: (Array.isArray(result.exact_coasts) ? result.exact_coasts : []).slice(0, 64)
               .map(coast => ({
                 points: (coast.points || []).slice(0, 600)
                   .map(point => [Number(point[0]), Number(point[1])])
                   .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
                 overwrite: coast.overwrite === true,
-                ...(coast.open_sea === true ? { open_sea: true } : {}),
+                ...(Number.isSafeInteger(coast.coast_id) ? { coast_id: coast.coast_id } : {}),
+                ...(coast.water === true ? { water: true,
+                  ...(coast.surrounding_land === true ? { surrounding_land: true } : {}) }
+                  : coast.open_sea === true ? { open_sea: true } : {}),
               }))
               .filter(coast => coast.points.length >= 3),
           },

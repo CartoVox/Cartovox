@@ -8,32 +8,23 @@ came back a stair of whole cells on the world map and, on every finer map
 detail was grown over it: spits, bays and a wobble the author had asked not
 to have.
 
-Now each Exact shape land fill travels with the drawing
-(``drawn_canvas.exact_coasts``: its corners in longitude and latitude, and
-whether its Overwrite was ticked) and becomes the record Sculpt's Exact
-shape makes for a crisp island (world/crisp_coasts.py, ``mode: island``,
-``shape: polygon``, ``crisp: true``), handed over as the recipe's roads and
-rivers are (world/recipe_roads.py, world/recipe_rivers.py): the first build
-that sees them adds them to the world's applied edits and marks the recipe
-(:data:`ADOPTED`), so a coast the author later removes in the Edits list is
-not handed over again. The record says its ground was drawn with it
-(``ground_drawn``): the heights inside are the canvas's own, and the island
-makes only its edge, so every map draws the coast as the drawn line. A
-coast the canvas has open sea all round (``open_sea``) also puts the cells
-beside the line under the sea: the importer's resampling reads the drawing's
-land a cell wider than drawn, and without this the coast would stand a cell
-outside the line all the way round.
-
-A Cut water outline with Exact shape has no Sculpt record to become (an
-island's edge has land inside it), so it builds from the heightmap as before.
+The drawing carries each exact outline's number, corners, fill direction
+and Overwrite choice. Land fills become crisp islands; water cuts become
+cut_water polygons. A surrounding land bank or an open sea verified on
+the canvas can correct the other side of the imported line as well.
+The source signatures saved at build commit distinguish a changed drawing
+from a coast subsequently disabled or removed in Sculpt.
 
 Nothing here reads settings.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
+import re
 from typing import Any, Dict, List, Mapping, Sequence, Tuple
 
 from .manifest import atomic_write_json, read_json
@@ -42,6 +33,7 @@ from .recipe_roads import RECIPE, origin_of
 #: Set on the recipe's ``drawn_canvas`` once its exact coasts are the
 #: world's edits.
 ADOPTED = "coasts_adopted"
+SOURCES = "canvas_coast_sources"
 #: Where an adopted coast came from, and the word in its edit id.
 ORIGIN = "blank_canvas"
 WORD = "canvas"
@@ -136,6 +128,7 @@ def normalise_coasts(raw: Any, canvas_width: int = 0) -> List[Dict[str, Any]]:
     coasts: List[Dict[str, Any]] = []
     if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
         return coasts
+    used_numbers = set()
     for coast in raw:
         if not isinstance(coast, Mapping):
             continue
@@ -154,8 +147,16 @@ def normalise_coasts(raw: Any, canvas_width: int = 0) -> List[Dict[str, Any]]:
                        for lon, lat in corners],
             "overwrite": coast.get("overwrite") is True,
         }
+        number = coast.get("coast_id")
+        if type(number) is int and 0 < number < 2**31 and number not in used_numbers:
+            row["coast_id"] = number
+            used_numbers.add(number)
         # The canvas found sea all round it (web/world-canvas-files.js).
-        if coast.get("open_sea") is True:
+        if coast.get("water") is True:
+            row["water"] = True
+            if coast.get("surrounding_land") is True:
+                row["surrounding_land"] = True
+        elif coast.get("open_sea") is True:
             row["open_sea"] = True
         coasts.append(row)
         if len(coasts) >= MAX_COASTS:
@@ -176,23 +177,30 @@ def _reach_km(corners: List[List[float]], lat: float, lon: float, radius_km: flo
 
 def coast_operations(drawn: Mapping[str, Any], radius_km: float = 6371.0
                      ) -> List[Dict[str, Any]]:
-    """Every exact coast of a recipe's drawing as Sculpt's crisp island.
+    """Every exact coast of the drawing as a durable Sculpt operation.
 
-    Ids are fixed by order (``edit_canvas_coast_001``), so the same drawing
-    always gives the same edits.
+    Each canvas outline keeps its number through later fills and deletions.
+    Drawings without numbers take the original one-based order.
     """
     if origin_of(drawn) != ORIGIN:
         return []
     operations = []
-    for index, coast in enumerate(normalise_coasts(
-            drawn.get("exact_coasts"), int(drawn.get("canvas_width") or 0)), 1):
+    coasts = normalise_coasts(drawn.get("exact_coasts"), int(drawn.get("canvas_width") or 0))
+    reserved = {row["coast_id"] for row in coasts if "coast_id" in row}
+    for index, coast in enumerate(coasts, 1):
+        number = coast.get("coast_id")
+        if number is None:
+            number = index
+            while number in reserved:
+                number += 1
+            reserved.add(number)
         corners = _unwrapped(coast["points"])
         lons = [point[0] for point in corners]
         lats = [point[1] for point in corners]
         lat = (min(lats) + max(lats)) / 2.0
         lon = (min(lons) + max(lons)) / 2.0
         operation = {
-            "id": f"edit_{WORD}_coast_{index:03d}",
+            "id": f"edit_{WORD}_coast_{number:03d}",
             "mode": "island", "shape": "polygon",
             "polygon": [{"lat": point[1], "lon": point[0]} for point in coast["points"]],
             "lat": round(lat, 4), "lon": round(((lon + 180.0) % 360.0) - 180.0, 4),
@@ -203,6 +211,10 @@ def coast_operations(drawn: Mapping[str, Any], radius_km: float = 6371.0
             "origin": ORIGIN,
             "label": "island",
         }
+        if coast.get("water"):
+            operation.update(mode="cut_water", label="cut_water", delta_m=0.0)
+            if coast.get("surrounding_land"):
+                operation["surrounding_land"] = True
         if coast.get("open_sea"):
             operation["open_sea"] = True
         if coast["overwrite"]:
@@ -213,8 +225,8 @@ def coast_operations(drawn: Mapping[str, Any], radius_km: float = 6371.0
 
 
 def is_recipe_coast(operation: Any) -> bool:
-    """An applied island that came from the drawing's exact coasts."""
-    return (isinstance(operation, Mapping) and operation.get("mode") == "island"
+    """An applied coast that belongs to the drawing."""
+    return (isinstance(operation, Mapping) and operation.get("mode") in ("island", "cut_water")
             and operation.get("origin") == ORIGIN and operation.get("ground_drawn") is True)
 
 
@@ -224,50 +236,111 @@ def _drawing(world_dir: str) -> Mapping[str, Any] | None:
     return drawn if isinstance(drawn, Mapping) else None
 
 
+def _sources(coasts):
+    """Sign the drawing-owned geometry independently of the world's radius."""
+    return {op["id"]: hashlib.sha256(json.dumps(
+        [op["mode"], op["polygon"], bool(op.get("overwrite")), bool(op.get("open_sea")),
+         bool(op.get("surrounding_land"))], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        for op in coasts}
+
+
+def saved_sources(record):
+    """Read only bounded canvas edit identities and their SHA-256 signatures."""
+    value = record.get(SOURCES)
+    if value is None:
+        return None
+    if (not isinstance(value, dict) or len(value) > MAX_COASTS or any(
+            not re.fullmatch(r"edit_canvas_coast_[0-9]{3,10}", str(key))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(digest)) for key, digest in value.items())):
+        raise ValueError("Invalid drawing coast signatures")
+    return dict(value)
+
+
 def pending(world_dir: str, radius_km: float = 6371.0) -> List[Dict[str, Any]]:
-    """The drawing's exact coasts not yet handed to the world's edits."""
     drawn = _drawing(world_dir)
-    if drawn is None or drawn.get(ADOPTED):
+    if drawn is None:
         return []
-    return coast_operations(drawn, radius_km)
+    coasts = coast_operations(drawn, radius_km)
+    sources = _sources(coasts)
+    previous = saved_sources(drawn)
+    if previous is None:
+        previous = sources if drawn.get(ADOPTED) else {}
+    return [op for op in coasts if previous.get(op["id"]) != sources[op["id"]]]
 
 
 def adopt(world_dir: str, overrides: Mapping[str, Any], radius_km: float = 6371.0
           ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """The edits with the drawing's exact coasts first among the terrain
-    edits, and the coasts that were added.
+    """Reconcile drawing edits while respecting edits made in Sculpt.
 
-    First, because they are the drawing's ground: an island or a stroke the
-    author makes later in Sculpt is made on them. Nothing is written: the
-    build saves the edits and calls :func:`mark_adopted` at its commit
-    point, so a cancelled build hands nothing over.
+    A signature remains even if its coast was removed in Sculpt. An unchanged
+    drawing therefore leaves that decision alone on reopen and retry.
     """
     from .edit_schema import normalise_overrides
-    coasts = pending(world_dir, radius_km)
     out = normalise_overrides(overrides)
-    if not coasts:
+    drawn = _drawing(world_dir)
+    if drawn is None or origin_of(drawn) != ORIGIN:
         return out, []
-    present = {str(operation.get("id")) for operation in out["elevation_nudges"]}
-    added = [coast for coast in coasts if coast["id"] not in present]
-    out["elevation_nudges"] = added + list(out["elevation_nudges"])
-    return normalise_overrides(out), added
+    coasts = coast_operations(drawn, radius_km)
+    sources = _sources(coasts)
+    previous = saved_sources(out)
+    if previous is None:
+        previous = saved_sources(drawn)
+    edits = out["elevation_nudges"]
+    existing = {op["id"]: op for op in edits if is_recipe_coast(op)}
+    if previous is None:
+        previous = {}
+        if drawn.get(ADOPTED):
+            # Previously adopted recipes only kept a boolean. Missing rows
+            # may have been removed in Sculpt. Existing rows still identify
+            # the original shape if the drawing was edited since.
+            previous.update(sources)
+            previous.update(_sources(op for op in existing.values() if op.get("polygon")))
+    if not (sources or previous or existing):
+        return out, []
+    out[SOURCES] = sources
+    if (sources == previous and list(sources) == list(previous)
+            and set(existing) <= sources.keys()):
+        return out, []
+    other = [op for op in edits if not is_recipe_coast(op)]
+    occupied = {op["id"] for op in other}
+    changed = [{"id": key, "removed": True} for key in existing if key not in sources]
+    revised = []
+    for op in coasts:
+        key = op["id"]
+        if key in occupied:
+            continue
+        if sources[key] == previous.get(key):
+            if key in existing:
+                revised.append(existing[key])
+            continue
+        if key in existing:
+            op["enabled"] = existing[key]["enabled"]
+        revised.append(op)
+        changed.append(op)
+    if not changed and list(existing) != [op["id"] for op in revised]:
+        changed = list(revised)
+    out["elevation_nudges"] = revised + other
+    return normalise_overrides(out), changed
 
 
-def mark_adopted(world_dir: str) -> None:
-    """Say on the recipe that its exact coasts are the world's edits now."""
+def mark_adopted(world_dir: str, sources=None) -> None:
+    """Record exactly the drawing accepted by the successful build."""
     path = os.path.join(world_dir, RECIPE)
     recipe = read_json(path, None)
     if not isinstance(recipe, dict) or not isinstance(recipe.get("drawn_canvas"), dict):
         return
-    recipe["drawn_canvas"][ADOPTED] = True
+    drawn = recipe["drawn_canvas"]
+    if sources is None:
+        sources = _sources(coast_operations(drawn))
+    if (drawn.get(ADOPTED) and drawn.get(SOURCES) == sources
+            and list(drawn[SOURCES]) == list(sources)):
+        return
+    drawn[ADOPTED] = True
+    drawn[SOURCES] = sources
     atomic_write_json(path, recipe)
 
 
-def describe(added: List[Mapping[str, Any]]) -> str:
-    """The build log's line for the exact coasts a build handed over."""
-    if not added:
-        return ""
-    count = len(added)
-    return (f"  {count} exact coast{'' if count == 1 else 's'} from your drawing "
-            f"{'are' if count != 1 else 'is'} now in the Edits list: the coast follows "
-            "the drawn line on every map")
+def describe(changes: List[Mapping[str, Any]]) -> str:
+    count = len(changes)
+    return (f"  Updated {count} exact coast record{'s' if count != 1 else ''} "
+            "from your drawing in the Edits list") if count else ""

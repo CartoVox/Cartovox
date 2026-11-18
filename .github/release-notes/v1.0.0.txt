@@ -725,12 +725,15 @@ since Delta V16.
   old coast round them going under the sea. Each tool keeps its own answer.
 - Outline has Exact shape: the coast is the line you traced, corner to
   corner, with no soft shore or wobble along it. Both choices are kept with
-  the drawing. Land filled with Exact shape keeps that coast in the world
+  the drawing. Both Fill land and Cut water with Exact shape keep the shore in the world
   you build from the drawing, too: the world map follows the line to the
   cell, and the continent, region and disc maps and the finer views draw
   it exactly, with no generated bays or spits along it. Each one is listed
   in Sculpt's Edits as an exact coast from your drawing, and removing it
   there gives that coast back to the simulation on the next rebuild.
+  Reapplying an edited drawing updates its coast records. Undo restores
+  the earlier outline. Repainting through a traced shore releases that
+  outline so the built world follows the new paint.
 
 ## The living world
 

@@ -218,13 +218,20 @@ def disc_offsets_km(grid, lat: float, lon: float) -> Tuple[np.ndarray, np.ndarra
     return x - float(cx), y - float(cy)
 
 
+def is_water_cut(operation: Any) -> bool:
+    return (isinstance(operation, Mapping) and operation.get("mode") == "cut_water"
+            and operation.get("shape") == "polygon" and operation.get("crisp") is True)
+
+
 def is_crisp(operation: Any) -> bool:
-    return is_island(operation) and operation.get("crisp") is True
+    return is_water_cut(operation) or (is_island(operation) and operation.get("crisp") is True)
 
 
 def is_outlined(operation: Any) -> bool:
     """True when the island is built from an outline (:func:`apply`), not the
     old dome: a crisp one, a ring or a polygon."""
+    if is_water_cut(operation):
+        return True
     if not is_island(operation):
         return False
     try:
@@ -253,7 +260,7 @@ def overwrite_margin_km(grid, radius_km: float) -> float:
 def ground_drawn(operation: Any) -> bool:
     """True when the island's ground was drawn with its outline (the Draw
     canvas's Exact shape) and the island makes only its edge."""
-    return is_island(operation) and operation.get("ground_drawn") is True
+    return (is_island(operation) or is_water_cut(operation)) and operation.get("ground_drawn") is True
 
 
 def margin_km(grid, operation: Mapping[str, Any]) -> float:
@@ -313,8 +320,8 @@ def inner_share(operation: Mapping[str, Any]) -> float:
 
 def validate(operation: Mapping[str, Any]) -> Dict[str, Any]:
     """An island record's shape fields, or ``ValueError``."""
-    if not is_island(operation):
-        raise ValueError("Not an island")
+    if not (is_island(operation) or is_water_cut(operation)):
+        raise ValueError("Not an outlined coast")
     if operation.get("crisp") not in (None, True, False):
         raise ValueError("An island's crisp edge is true or false")
     shape = shape_of(operation)
@@ -415,7 +422,7 @@ def loops(operation: Mapping[str, Any], radius_km: float
     a ring's second is its lagoon, sea inside it."""
     params = validate(operation)
     if params["shape"] == "polygon":
-        return [(np.asarray(params["corners"], dtype=float), True)]
+        return [(np.asarray(params["corners"], dtype=float), not is_water_cut(operation))]
     lat = float(operation.get("lat", 0.0))
     lon = float(operation.get("lon", 0.0))
     if params.get("plane") == DISC:
@@ -437,6 +444,9 @@ def loops(operation: Mapping[str, Any], radius_km: float
 def island_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
     """The cells whose centres the outline holds (outside a ring's lagoon)."""
     plane = plane_of(operation)
+    if is_water_cut(operation):
+        corners, _ = loops(operation, grid.radius_km)[0]
+        return shape_mask(grid, corners, plane)
     mask = np.zeros((grid.h, grid.w), dtype=bool)
     for corners, land in loops(operation, grid.radius_km):
         cells = shape_mask(grid, corners, plane)
@@ -524,6 +534,15 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
     shapes = loops(operation, grid.radius_km)
     plane = plane_of(operation)
     inside = island_mask(grid, operation)
+    if is_water_cut(operation):
+        # The heightmap supplies the interior, including later brushwork.
+        # Only correct cells along the drawn shore, keeping deeper soundings.
+        rim = inside & _grown(~inside)
+        out[rim] = np.minimum(out[rim], SHELF_M)
+        if operation.get("surrounding_land") is True:
+            beside = _grown(inside) & ~inside
+            out[beside] = np.maximum(out[beside], SHORE_M)
+        return inside
     replace = overwrites(operation)
     project = _projector(shapes[0][0], plane, grid.radius_km)
     if replace:
@@ -623,6 +642,8 @@ def hold(grid, operations: Sequence[Mapping[str, Any]], elevation: np.ndarray,
             continue
         rim = inside & _grown(~inside)
         beside = _grown(inside) & ~inside
+        if is_water_cut(operation):
+            rim, beside = beside, rim
         mask |= (rim & (z > 0.0)) | (beside & (z <= 0.0))
     if not mask.any():
         return protection

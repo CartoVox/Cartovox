@@ -220,7 +220,7 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
                ("rivers", "labels", "realms", "cities", "roads", "sea_lanes")},
             # Its Exact shape coasts, which the new world's first build makes
             # its crisp islands again (world/recipe_coasts.py).
-            **({"exact_coasts": list(geometry.get("exact_coasts") or drawn.get("exact_coasts"))}
+            **({"exact_coasts": list(geometry.get("exact_coasts", drawn.get("exact_coasts")) or [])}
                if geometry.get("exact_coasts") or drawn.get("exact_coasts") else {}),
             # Where the geometry came from: the author's drawing, or the
             # GeoJSON or Azgaar map it was imported from, so a replicated

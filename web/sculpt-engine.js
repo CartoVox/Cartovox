@@ -1554,6 +1554,7 @@
   }
 
   function isOutlinedIsland(op) {
+    if (op?.mode === 'cut_water') return op.shape === 'polygon' && op.crisp === true;
     if (!op || op.mode !== 'island') return false;
     const shape = islandShape(op);
     return Boolean(shape) && (op.crisp === true || shape !== 'round');
@@ -1601,7 +1602,7 @@
     const shape = islandShape(op);
     if (!shape) return [];
     if (shape === 'polygon') {
-      return polygonCorners(op.polygon) ? [{ points: op.polygon, land: true }] : [];
+      return polygonCorners(op.polygon) ? [{ points: op.polygon, land: op.mode !== 'cut_water' }] : [];
     }
     const lat = Number(op.lat ?? 0);
     const lon = Number(op.lon ?? 0);
@@ -1640,6 +1641,21 @@
     const summit = Math.max(50.0, Math.abs(Number(op.delta_m ?? 1500)));
     const inside = new Uint8Array(grid.size);
     for (const i of loops[0].cells) inside[i] = 1;
+    if (op.mode === 'cut_water') {
+      const nearOutside = grownMask(grid, Uint8Array.from(inside, value => value ? 0 : 1));
+      const nearInside = op.surrounding_land === true ? grownMask(grid, inside) : null;
+      let first = grid.h;
+      let last = -1;
+      for (let i = 0; i < grid.size; i += 1) {
+        if (inside[i] && nearOutside[i]) out[i] = Math.min(out[i], ISLAND_SHELF_M);
+        else if (!inside[i] && nearInside?.[i]) out[i] = Math.max(out[i], ISLAND_SHORE_M);
+        else continue;
+        const row = Math.floor(i / grid.w);
+        first = Math.min(first, row);
+        last = Math.max(last, row);
+      }
+      return last >= first ? [first, last] : null;
+    }
     const outline = replace ? Uint8Array.from(inside) : null;
     let lagoon = null;
     if (loops[1]) {

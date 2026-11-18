@@ -1942,11 +1942,8 @@ def test_the_options_bar_offers_overwrite_and_exact_shape_for_their_tools():
     assert result["outline"] == {"hidden": False, "exact": True, "overwrite": True, "shape": True}
 
 
-def test_an_exact_land_fill_travels_with_the_drawing_into_the_build():
-    """Exact shape outlines filled as land are kept, in longitude and
-    latitude, through Undo, the draft and the hand-off, so the build makes
-    each the world's exact coast (world/recipe_coasts.py); a plain fill and
-    an exact cut are not."""
+def test_exact_water_and_land_outlines_travel_with_the_drawing_into_the_build():
+    """A water cut retains its id when refilled with land, undone, or reopened."""
     result = _run("""
       const m=canvasModule;const applied=[];
       const controller=m.create({...base,onApply:result=>applied.push(result)});
@@ -1959,12 +1956,12 @@ def test_an_exact_land_fill_travels_with_the_drawing_into_the_build():
       const plain=s.exactCoasts.length;
       nodes['world-canvas-outline-exact'].listeners.change({target:{checked:true}});
       s.outlines=square();fill('world-canvas-fill-water');flush();
-      const cut=s.exactCoasts.length;
+      const cut=controller.drawingResult().exact_coasts;
       nodes['world-canvas-outline-overwrite'].listeners.change({target:{checked:true}});
       s.outlines=square();fill('world-canvas-fill-land');flush();
       const kept=JSON.parse(JSON.stringify(s.exactCoasts));
       controller.undo();flush();
-      const undone=s.exactCoasts.length;
+      const undone=controller.drawingResult().exact_coasts;
       controller.redo();flush();
       const redone=s.exactCoasts.length;
       runTimers();
@@ -1983,18 +1980,40 @@ def test_an_exact_land_fill_travels_with_the_drawing_into_the_build():
       const all=JSON.parse(JSON.stringify(s.exactCoasts));
       const again=m.create({...base,onApply:()=>{}});again.open();flush();
       const reopened=again.state.exactCoasts;
+      const state=again.state;
+      state.exactOutline=false;
+      state.outlines=[{points:[[state.width*0.2,state.height*0.3],[state.width*0.3,state.height*0.3],
+        [state.width*0.3,state.height*0.4],[state.width*0.2,state.height*0.4]]}];
+      nodes['world-canvas-fill-water'].listeners.click();flush();
+      const repainted=again.drawingResult().exact_coasts;
       again.dispose();
-      process.stdout.write(JSON.stringify({plain,cut,kept,undone,redone,all,
+      process.stdout.write(JSON.stringify({plain,cut,kept,undone,redone,all,repainted,
         saved:draft.exact_coasts,reopened,sent:applied[0]?.exact_coasts}));
     """)
-    assert result["plain"] == 0 and result["cut"] == 0
+    assert result["plain"] == 0 and len(result["cut"]) == 1
+    cut = result["cut"][0]
+    assert cut["water"] and cut == result["undone"][0]
     corners = [[-90.0, 45.0], [0.0, 45.0], [0.0, 0.0], [-90.0, 0.0]]
-    assert result["kept"] == [{"geo": corners, "overwrite": True}]
-    assert result["undone"] == 0 and result["redone"] == 1
+    assert cut["points"] == corners
+    assert result["kept"] == [{"geo": corners, "overwrite": True, "coastId": cut["coast_id"]}]
+    assert result["redone"] == 1
     assert result["saved"] == result["kept"] and result["reopened"] == result["all"]
+    assert [c["coast_id"] for c in result["repainted"]] == [result["all"][1]["coastId"]]
     # Sea all round the square at sea, land against the other: only the
     # first says so (the build puts the cells beside it under the sea).
     assert result["sent"] == [
-        {"points": corners, "overwrite": True},
-        {"points": [[72.0, -18.0], [108.0, -18.0], [108.0, -36.0], [72.0, -36.0]],
+        {"points": corners, "overwrite": True, "coast_id": cut["coast_id"]},
+        {"coast_id": result["all"][1]["coastId"], "points": [[72.0, -18.0], [108.0, -18.0], [108.0, -36.0], [72.0, -36.0]],
          "overwrite": False, "open_sea": True}]
+
+def test_an_exact_diagonal_outline_survives_coordinate_rounding():
+    result = _run("""
+      const ctl=canvasModule.create({...base,onApply:()=>{}});
+      ctl.open();flush();
+      const s=ctl.state;
+      s.exactOutline=true;
+      s.outlines=[{points:[[110,100],[112,102],[100,110]]}];
+      nodes['world-canvas-fill-land'].listeners.click();flush();
+      process.stdout.write(JSON.stringify(ctl.drawingResult().exact_coasts));
+    """)
+    assert len(result) == 1 and len(result[0]["points"]) == 3

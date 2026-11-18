@@ -812,3 +812,12 @@ def test_islands_of_one_drawing_spare_each_other_in_both_engines():
         {"lat": 24, "lon": 10}, {"lat": 24, "lon": 19}, {"lat": 16, "lon": 19},
         {"lat": 16, "lon": 10}])
     _assert_same([first, second])
+
+
+@pytest.mark.parametrize("land_outside", [False, True])
+def test_drawn_water_cut_and_its_bank_match_the_rebuild(land_outside):
+    op = {"mode": "cut_water", "crisp": True, "ground_drawn": True, "shape": "polygon",
+          "surrounding_land": land_outside, "lat": 20, "lon": 10, "radius_km": 1200,
+          "polygon": [{"lat": 28, "lon": 0}, {"lat": 28, "lon": 22},
+                      {"lat": 12, "lon": 22}, {"lat": 12, "lon": 0}]}
+    _assert_same([op])

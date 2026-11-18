@@ -166,7 +166,9 @@
           .map(point => [Number(point?.[0]), Number(point?.[1])])
           .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat)
             && Math.abs(lon) <= 180 && Math.abs(lat) <= 90);
-        if (geo.length >= 3) coasts.push({ geo, overwrite: coast.overwrite === true });
+        if (geo.length >= 3) coasts.push({ geo, overwrite: coast.overwrite === true,
+          coastId: Number.isSafeInteger(coast.coastId) && coast.coastId > 0 ? coast.coastId : coasts.length + 1,
+          ...(coast.water === true ? { water: true } : {}) });
         if (coasts.length >= MAX_OUTLINES) break;
       }
       return coasts;

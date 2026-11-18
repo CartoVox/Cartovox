@@ -102,11 +102,11 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
     # world's, not that one's.
     from .recipe_roads import ADOPTED
     from .recipe_rivers import ADOPTED as RIVERS_ADOPTED
-    from .recipe_coasts import ADOPTED as COASTS_ADOPTED
+    from .recipe_coasts import ADOPTED as COASTS_ADOPTED, SOURCES as COAST_SOURCES
     for part in ("drawn_canvas", "map_rivers"):
         if isinstance(report.get(part), Mapping):
             report[part] = {key: value for key, value in report[part].items()
-                            if key not in (ADOPTED, RIVERS_ADOPTED, COASTS_ADOPTED)}
+                            if key not in (ADOPTED, RIVERS_ADOPTED, COASTS_ADOPTED, COAST_SOURCES)}
     completion = dict(report.get("world_completion") or {})
     completion.setdefault("enabled", bool(saved.get("terrain_complete_world")))
     completion.setdefault("fill", str(saved.get("terrain_completion_fill", "generated")))

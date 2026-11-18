@@ -513,7 +513,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 terrain_protection.restore(out)
             continue
 
-        if mode == "island" and is_outlined_island(nudge):
+        if mode in ("island", "cut_water") and is_outlined_island(nudge):
             # A crisp island, a ring or a drawn polygon: raised inside the
             # outline the author drew, with no apron beyond it
             # (world/crisp_coasts). A round one without a crisp edge is the
@@ -848,8 +848,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
             recipe_roads.mark_adopted(out_dir)
         if adopted_rivers:
             recipe_rivers.mark_adopted(out_dir)
-        if adopted_coasts:
-            recipe_coasts.mark_adopted(out_dir)
+        if recipe_coasts.SOURCES in overrides_data:
+            recipe_coasts.mark_adopted(out_dir, overrides_data[recipe_coasts.SOURCES])
 
     ctx = SimpleNamespace(
         generation=True, build_kind="new", world_build_kind="new",
@@ -1147,8 +1147,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             recipe_roads.mark_adopted(out_dir)
         if adopted_rivers:
             recipe_rivers.mark_adopted(out_dir)
-        if adopted_coasts:
-            recipe_coasts.mark_adopted(out_dir)
+        if recipe_coasts.SOURCES in overrides_data:
+            recipe_coasts.mark_adopted(out_dir, overrides_data[recipe_coasts.SOURCES])
 
     from .live_preview import emitter as _preview_emitter
     ctx = SimpleNamespace(
