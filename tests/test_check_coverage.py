@@ -29,7 +29,8 @@ def test_index_failure_defers_world_link_findings_and_reports_partial_coverage(b
     assert healthy['totals']['scene_issues'] == 1
     assert healthy['coverage']['complete'] is True
     original = gazetteer.build_gazetteer_index
-    def fail(_root):
+    def fail(_root, *, write_cache):
+        assert write_cache is False
         raise OSError('Unavailable index')
     monkeypatch.setattr(gazetteer, 'build_gazetteer_index', fail)
     report = continuity_report(str(book), 'Coverage')

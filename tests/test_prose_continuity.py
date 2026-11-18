@@ -71,8 +71,9 @@ def test_world_dossier_links_resolve_without_pages_but_bad_paths_still_fail(tmp_
     from world import gazetteer
     original = gazetteer.build_gazetteer_index
 
-    def with_fjord(world):
-        index = original(world)
+    def with_fjord(world, *, write_cache):
+        assert write_cache is False
+        index = original(world, write_cache=write_cache)
         return {**index, 'entries': [*index['entries'], {
             'id': 'coasts:F1', 'kind': 'coasts', 'name': 'Aghlun Fjords',
             'lat': 40, 'lon': 10, 'page': None}]}
