@@ -77,6 +77,40 @@ class LocalUnavailable(Exception):
     """The local rebuild cannot carry this edit; the rebuild runs in full."""
 
 
+#: What one water routing of the saved world takes beside the edited one's,
+#: a cell: the settled lakes, their budgets and the routed seasons.
+ROUTING_BYTES_PER_CELL = 1600
+
+
+def _beside(call, *args, room: int, **kwargs):
+    """``call(*args, **kwargs)`` on a worker thread, under this run's policy,
+    cancel probe and allocator; returns what has ``result()``. Run in place
+    when the run is held to one worker or the machine has not ``room`` to
+    spare beyond the build's reserve, as a drawing beside the build is
+    (world/override._drawn_beside)."""
+    from concurrent.futures import Future, ThreadPoolExecutor
+    from .allocator import allocation_scope
+    from .generation_performance import artwork_workers, current_limit, worker_limit
+    from .progress import active_check, cancel_scope
+    limit = current_limit()
+    if limit <= 1 or artwork_workers(2, room) < 2:
+        done = Future()
+        try:
+            done.set_result(call(*args, **kwargs))
+        except BaseException as exc:  # handed on by result(), as a worker's is
+            done.set_exception(exc)
+        return done
+    check = active_check()
+
+    def scoped():
+        with worker_limit(limit), allocation_scope(), cancel_scope(check):
+            return call(*args, **kwargs)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="local-rebuild-beside")
+    job = pool.submit(scoped)
+    pool.shutdown(wait=False)
+    return job
+
+
 def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNamespace:
     """The ground the world was last rebuilt on, read back for its stored edits."""
     from . import stage_checkpoint
@@ -258,8 +292,13 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
         water.run(erosion_passes=passes, water=False)
         return water.elev, getattr(water, "line_valley_cut_m", None)
 
-    before, _cut = run(unworn, removals[0], saved_held, saved_land)
+    # The two runs share only their inputs: the saved ground's beside the
+    # edited ground's.
+    saved_run = _beside(run, unworn, removals[0], saved_held, saved_land,
+                        room=int(np.size(unworn)) * ROUTING_BYTES_PER_CELL)
     after, edited_cut = run(unworn + delta, removals[1], edited_held, edited_land)
+    before, _cut = saved_run.result()
+    saved_run = None
     footprint = np.asarray(footprint, dtype=bool)
     change = after - before
     kept = np.where(footprint, change, 0.0)
@@ -725,7 +764,14 @@ def deposit_again(cfg, grid, saved: SimpleNamespace, edited: SimpleNamespace,
                              hotspots=hotspots, wear_m=wear_m, sinks=inputs.sinks,
                              walls=inputs.walls)
 
-    new, old = run(edited), run(reference)
+    if isinstance(reference, Mapping):
+        new, old = run(edited), reference
+    else:
+        # The two runs share only their inputs: the saved world's beside
+        # the edited one's.
+        old = _beside(run, reference, room=int(np.size(saved.elev)) * ROUTING_BYTES_PER_CELL)
+        new = run(edited)
+        old = old.result()
     if new is None or old is None:
         return None
     shape = np.shape(saved.elev)
@@ -952,6 +998,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     delta = np.asarray(influence.delta, dtype=np.float64)
     if delta.shape != old_elev.shape:
         raise LocalUnavailable("the edit was measured on a different grid")
+    # The climate window's solve on the saved ground reads only the saved
+    # world and the climate footprint, which nothing below widens: it runs
+    # beside the wear, the lakes and the rivers (world/local_climate.py
+    # SavedSolve), and the edited ground's solve joins it at step 2.
+    from .local_climate import solve_saved_ahead
+    saved_air = solve_saved_ahead(grid, cfg, saved.clim, old_elev, land, masks["climate"])
     # The strokes painted on continent and region maps are not worn by the
     # world: its erosion passes run on the ground without them, and they are
     # put back on the eroded ground, as a full rebuild puts them back
@@ -1171,7 +1223,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     seasonal_routing = ForestReadings(32 * 1024 * 1024)
     drainage_routing = ForestReadings(16 * 1024 * 1024)
 
-    def hydrology(height, ground_land, climate, built):
+    def fresh_readings():
+        return (ReadCache(32 * 1024 * 1024, max_entries=4096),
+                ReadCache(16 * 1024 * 1024, max_entries=4096),
+                ForestReadings(16 * 1024 * 1024), ForestReadings(32 * 1024 * 1024),
+                ForestReadings(16 * 1024 * 1024))
+
+    def hydrology(height, ground_land, climate, built, readings=None):
         # The water a full rebuild settles and routes (override.make_hydrology).
         # The rock's permeability is scaled by the shields of the continental
         # crust (Hydrology._substrate_permeability), which no edit moves, so a
@@ -1186,11 +1244,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         water.built_deltas = built
         water.estuary_mouths = estuaries
         water.course_memo = course_memo(ctx)
-        water.local_soil_readings = soil_readings
-        water.local_lake_readings = lake_readings
-        water.local_annual_routing = annual_routing
-        water.local_seasonal_routing = seasonal_routing
-        water.local_drainage_routing = drainage_routing
+        (water.local_soil_readings, water.local_lake_readings, water.local_annual_routing,
+         water.local_seasonal_routing, water.local_drainage_routing) = (
+            readings or (soil_readings, lake_readings, annual_routing, seasonal_routing,
+                         drainage_routing))
         configure_hydrology_feature_removals(grid, water, feature_removals,
                                             prepared=removal_masks)
         return water
@@ -1277,25 +1334,42 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     routed = None
     references = []
 
-    def mouths_routing(height, ground_land=None):
+    def mouths_routing(height, ground_land=None, readings=None):
         # Read for its mouths and channels only (override.py routes the
         # same way): its rivers are not drawn.
         water = hydrology(height, read_land if ground_land is None else ground_land,
-                          saved.clim, [])
+                          saved.clim, [], readings=readings)
         water.draw_courses = False
         return water.run(erosion_passes=0)
+
+    reference_job = []
+
+    def route_reference_beside():
+        # The reference reads nothing the edited routing writes, so it is
+        # routed beside it, with readings of its own: a reading is taken
+        # back only for the exact inputs it was made from, and gives the
+        # sums the full solve gives, so neither routing depends on the other.
+        if not references and not reference_job:
+            reference_job.append(_beside(
+                mouths_routing, saved_cut_ground.astype(np.float64), saved_read_land,
+                readings=fresh_readings(),
+                room=int(np.size(saved_read_land)) * ROUTING_BYTES_PER_CELL))
 
     def reference_routing():
         # The same mouths on the saved ground before its fans, on the same
         # climate: what the edit changed of them. Routed once, for the deltas
         # and the coastal deposits.
         if not references:
-            references.append(mouths_routing(saved_cut_ground.astype(np.float64),
-                                             saved_read_land))
+            if reference_job:
+                references.append(reference_job.pop().result())
+            else:
+                references.append(mouths_routing(saved_cut_ground.astype(np.float64),
+                                                 saved_read_land))
         return references[0]
 
     stage(0.55, Text("routing the rivers to the deltas at their mouths"))
     if fans_taken or (mouths & _dilate(~read_land, 1)).any():
+        route_reference_beside()
         routed = mouths_routing(repaired)
         rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
                               reference=reference_routing(), taken=fans_taken,
@@ -1515,9 +1589,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         try:
             clim, record["climate"] = solve(
                 grid, cfg, clim, old_elev, elev, land, masks["climate"], step=step,
-                old_land=None if land is saved_land else saved_land)
+                old_land=None if land is saved_land else saved_land, ahead=saved_air)
         except ValueError as exc:
             raise LocalUnavailable(str(exc)) from exc
+        saved_air = None
     else:
         clim = copy.copy(clim)
     # The climate and the ice at the archive's precision, as a full rebuild

@@ -1288,6 +1288,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(f"  the edit reaches {local_share_text(reach)} of the world, so this "
              "rebuild solves that area again and keeps the rest of the world as it was")
         saved = None
+        # The dunes' drift table is worked out beside the ground's stages,
+        # as a whole rebuild works it out beside its climate (_simulate_world).
+        from .generation_performance import current_limit
+        if current_limit() > 1:
+            from .dune_fields import work_out_ahead
+            work_out_ahead()
         try:
             # The ground read back and worn again is the bar's first phase:
             # on a Full world it is half a minute the bar used to sit at 0%.

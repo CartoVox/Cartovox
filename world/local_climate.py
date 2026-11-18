@@ -153,24 +153,12 @@ def saved_boundary(clim, shape):
         ice_offset_c=None if offset is None else float(offset))
 
 
-def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
-          land: np.ndarray, footprint: np.ndarray, *, step=None,
-          old_land: Optional[np.ndarray] = None) -> Tuple[Any, Dict[str, Any]]:
-    """The saved climate with the edit's climate footprint solved again.
-
-    ``clim`` is the saved climate (read back from the saved ground) and is not
-    changed; the result is a copy holding the new fields. ``land`` is the
-    edited world's; ``old_land``, when given, the saved world's, which the
-    saved ground is solved on (a local rebuild that drowned a valley again
-    moved the coast). Raises ``ValueError`` when the saved climate cannot be
-    a window's boundary.
-    """
-    from .climate import Climate
-    from .moisture_transport import exchange_mix
-    started = time.perf_counter()
+def _window(grid, cfg, clim, footprint: np.ndarray):
+    """The window around ``footprint``, the saved boundary and the reach of
+    the soil years the window's moisture reads."""
     cell_km = math.pi * grid.radius_km / grid.h
     window, inside = window_around(grid, footprint, int(math.ceil(WINDOW_MARGIN_KM / cell_km)))
-    boundary = saved_boundary(clim, land.shape)
+    boundary = saved_boundary(clim, footprint.shape)
     # Evaporation is consumed only after the moisture solver crops its
     # source fields. Include its entire margin and any full-width polar
     # carrier rows, not merely the edit footprint or the visible window.
@@ -178,20 +166,110 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     from .moisture_transport import eddy_offsets
     crop = MoistureCrop(grid, window, moisture_margin(
         grid, eddy_offsets(grid, cfg.eddy_length_km)))
-    soil_reach = np.zeros(land.shape, dtype=bool)
+    soil_reach = np.zeros(footprint.shape, dtype=bool)
     soil_reach[np.ix_(np.arange(crop.rows.start, crop.rows.stop), crop.cols)] = True
+    return window, inside, boundary, soil_reach
+
+
+class SavedSolve:
+    """The window's solve on the saved ground, started before the edited
+    ground is known (:func:`solve_saved_ahead`).
+
+    It reads only the saved world and the climate footprint, which the
+    ground's stages never widen, so a local rebuild starts it as it begins
+    and the wear, the lakes and the rivers run beside it. :func:`solve`
+    takes it only when the footprint, the saved ground and the saved land it
+    was given are the ones it is asked about; otherwise it solves them again.
+    """
+
+    def __init__(self, grid, cfg, clim, old_elev: np.ndarray, old_land: np.ndarray,
+                 footprint: np.ndarray):
+        from concurrent.futures import ThreadPoolExecutor
+        from .allocator import allocation_scope
+        from .generation_performance import current_limit, worker_limit
+        from .progress import active_check, cancel_scope
+        self.clim, self.elev = clim, old_elev
+        self.land = np.array(old_land, dtype=bool, copy=True)
+        self.footprint = np.array(footprint, dtype=bool, copy=True)
+        check, limit = active_check(), current_limit()
+
+        def run():
+            with worker_limit(limit), allocation_scope(), cancel_scope(check):
+                return _saved_run(grid, cfg, clim, self.elev, self.land, self.footprint)
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="local-climate-saved")
+        self._job = pool.submit(run)
+        pool.shutdown(wait=False)
+
+    def answers(self, clim, old_elev: np.ndarray, old_land: np.ndarray,
+                footprint: np.ndarray) -> bool:
+        return (clim is self.clim
+                and (old_elev is self.elev or np.array_equal(old_elev, self.elev))
+                and np.array_equal(old_land, self.land)
+                and np.array_equal(footprint, self.footprint))
+
+    def result(self):
+        return self._job.result()
+
+    def drop(self) -> None:
+        # Not wanted: it runs to its end on its own thread, and is let go.
+        self._job.cancel()
+
+
+def _saved_run(grid, cfg, clim, old_elev, old_land, footprint):
+    from .climate import Climate
+    from .soil_water import climate_evaporation
+    window, _inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
+    evaporation = climate_evaporation(grid, cfg, clim, old_land,
+                                      precip_scale=boundary.precip_scale, within=soil_reach)
+    return Climate(grid, cfg, old_elev, old_land, orbital_state=clim.orbital_state).run(
+        window=window, boundary=boundary, land_evaporation=evaporation)
+
+
+def solve_saved_ahead(grid, cfg, clim, old_elev: np.ndarray, old_land: np.ndarray,
+                      footprint: np.ndarray) -> Optional[SavedSolve]:
+    """The saved ground's window solve started on a worker thread, when the
+    two solves would run side by side anyway (memory allows); else None."""
+    from .generation_performance import workers_for
+    if not np.any(footprint) or workers_for(cfg) <= 1:
+        return None
+    return SavedSolve(grid, cfg, clim, old_elev, old_land, footprint)
+
+
+def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
+          land: np.ndarray, footprint: np.ndarray, *, step=None,
+          old_land: Optional[np.ndarray] = None,
+          ahead: Optional[SavedSolve] = None) -> Tuple[Any, Dict[str, Any]]:
+    """The saved climate with the edit's climate footprint solved again.
+
+    ``clim`` is the saved climate (read back from the saved ground) and is not
+    changed; the result is a copy holding the new fields. ``land`` is the
+    edited world's; ``old_land``, when given, the saved world's, which the
+    saved ground is solved on (a local rebuild that drowned a valley again
+    moved the coast). ``ahead``, the saved ground's solve already started
+    (:func:`solve_saved_ahead`), is taken when it answers the same question.
+    Raises ``ValueError`` when the saved climate cannot be a window's boundary.
+    """
+    from .climate import Climate
+    from .moisture_transport import exchange_mix
+    started = time.perf_counter()
+    window, inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
     # The land evaporates what the saved world's soil did, season by season,
     # as the full rebuild's final solve evaporates its first solve's soil.
     from .soil_water import climate_evaporation
     lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
              "new": land}
+    if ahead is not None and not ahead.answers(clim, old_elev, lands["old"], footprint):
+        ahead.drop()
+        ahead = None
     evaporation = {"new": climate_evaporation(
         grid, cfg, clim, lands["new"], precip_scale=boundary.precip_scale,
         within=soil_reach)}
+    # The soil years read the land only inside ``soil_reach``: the saved
+    # land's evaporation is the edited land's wherever the two agree there.
     evaporation["old"] = (evaporation["new"] if np.array_equal(
-        lands["old"][soil_reach], lands["new"][soil_reach]) else climate_evaporation(
-            grid, cfg, clim, lands["old"], precip_scale=boundary.precip_scale,
-            within=soil_reach))
+        lands["old"][soil_reach], lands["new"][soil_reach]) else None if ahead is not None
+        else climate_evaporation(grid, cfg, clim, lands["old"],
+                                 precip_scale=boundary.precip_scale, within=soil_reach))
 
     def run(key, elev):
         return Climate(grid, cfg, elev, lands[key], orbital_state=clim.orbital_state).run(
@@ -200,7 +278,9 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     # The two solves are independent: side by side when memory allows, as the
     # climate's own seasons are (world/generation_performance.py).
     from .generation_performance import workers_for
-    if workers_for(cfg) > 1:
+    if ahead is not None:
+        runs = {"new": run("new", new_elev), "old": ahead.result()}
+    elif workers_for(cfg) > 1:
         from concurrent.futures import ThreadPoolExecutor
         from .allocator import allocation_scope
         from .progress import active_check, cancel_scope

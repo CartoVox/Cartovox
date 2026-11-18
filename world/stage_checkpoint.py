@@ -2198,27 +2198,87 @@ def would_resume_climate(world_dir: str, settings: Mapping[str, Any]) -> Tuple[b
     return True, ""
 
 
+#: Threads the saved ground's arrays are inflated and checked on: zlib and
+#: the hash let go of the interpreter.
+READ_WORKERS = 4
+
+
+def _terrain_buffers(archive: zipfile.ZipFile, specs: List[Mapping[str, Any]],
+                     npz_path: str):
+    """The saved ground's arrays in order, or the reason the first that
+    cannot be taken gives.
+
+    Each is read from the checkpoint or from the world archive as its spec
+    says, and checked against it. They are read side by side, each worker
+    with its own handles on the two archives (one ``ZipFile`` cannot be
+    read from two threads); the first failure in spec order decides, as
+    reading them one by one would.
+    """
+    def read(chunk):
+        try:
+            return take(chunk)
+        except Exception as exc:  # noqa: BLE001 - raised in spec order below
+            return [exc]
+
+    def take(chunk):
+        out = []
+        data = archive.fp.getvalue() if isinstance(archive.fp, io.BytesIO) else None
+        own = zipfile.ZipFile(io.BytesIO(data)) if data is not None else archive
+        try:
+            with np.load(npz_path, allow_pickle=False) as saved:
+                for spec in chunk:
+                    if "archive" in spec:
+                        array = saved[spec["archive"]]
+                        if _array_digest(array) != spec.get("digest"):
+                            out.append("the numerical archive changed since the ground was saved")
+                            return out
+                    else:
+                        array = np.load(io.BytesIO(own.read(spec["member"])), allow_pickle=False)
+                    array = np.ascontiguousarray(array.astype(np.dtype(spec["dtype"])))
+                    if list(array.shape) != list(spec["shape"]):
+                        out.append("the saved ground does not match the archive")
+                        return out
+                    out.append(array)
+        finally:
+            if own is not archive:
+                own.close()
+        return out
+
+    specs = list(specs)
+    from .generation_performance import current_limit
+    workers = min(READ_WORKERS, current_limit(), max(1, len(specs)))
+    # One handle each on an archive held in memory; a file read through one
+    # handle stays on this thread.
+    if workers <= 1 or not isinstance(archive.fp, io.BytesIO):
+        parts = [read(specs)]
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        size = -(-len(specs) // (2 * workers))
+        chunks = [specs[start:start + size] for start in range(0, len(specs), size)]
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="checkpoint-read") as pool:
+            parts = list(pool.map(read, chunks))
+    buffers: List[np.ndarray] = []
+    for part in parts:
+        for item in part:
+            if isinstance(item, str):
+                return item
+            if isinstance(item, Exception):
+                raise item
+            buffers.append(item)
+    return buffers
+
+
 def _resume_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
                     ) -> Tuple[Optional[SimpleNamespace], str]:
     archive, meta, reason = _open_terrain(ctx, allowed=allowed)
     if archive is None:
         return None, reason
     with archive:
-        buffers: List[np.ndarray] = []
         npz_path = os.path.join(ctx.out_dir, "world_data.npz")
         try:
-            with np.load(npz_path, allow_pickle=False) as saved:
-                for spec in meta.get("buffers") or []:
-                    if "archive" in spec:
-                        array = saved[spec["archive"]]
-                        if _array_digest(array) != spec.get("digest"):
-                            return None, "the numerical archive changed since the ground was saved"
-                    else:
-                        array = np.load(io.BytesIO(archive.read(spec["member"])), allow_pickle=False)
-                    array = np.ascontiguousarray(array.astype(np.dtype(spec["dtype"])))
-                    if list(array.shape) != list(spec["shape"]):
-                        return None, "the saved ground does not match the archive"
-                    buffers.append(array)
+            buffers = _terrain_buffers(archive, meta.get("buffers") or [], npz_path)
+            if isinstance(buffers, str):
+                return None, buffers
             state = _Unpickler(io.BytesIO(archive.read("state.pickle")), ctx, buffers).load()
         except Exception as exc:  # noqa: BLE001 - a cache must never fail a rebuild
             return None, f"the saved ground could not be read ({type(exc).__name__})"
