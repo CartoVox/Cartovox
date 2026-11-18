@@ -81,7 +81,17 @@ def run_history(world_dir: str, body: Mapping[str, Any], *,
                 stop: Optional[Callable[[], bool]] = None,
                 log: Optional[Callable[[str], None]] = None,
                 resume: bool = True, write_chronicle: bool = True) -> Dict[str, Any]:
-    """Run history over the saved world and write the log, the eras and the Chronicle."""
+    """Run history over the saved world and write the log, the eras and the Chronicle.
+
+    A flat world's history is measured on its sheet (world/planar_grid.py
+    ``measuring``): straight distances, cells of one size, and the east and
+    west edges joined only on a torus (world/history_ground.py)."""
+    from .planar_grid import current_sheet, measuring, sheet_of
+    sheet = sheet_of(world_dir) if current_sheet() is None else None
+    if sheet is not None:
+        with measuring(sheet):
+            return run_history(world_dir, body, progress=progress, stop=stop, log=log,
+                               resume=resume, write_chronicle=write_chronicle)
     params = RunParams.read(body)
     started = time.perf_counter()
     say = log or (lambda _line: None)

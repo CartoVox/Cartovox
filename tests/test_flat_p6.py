@@ -399,3 +399,29 @@ def test_the_realms_of_wild_life_are_drawn_on_the_sheet(built):
     assert len(apart["realms"]) > len(joined["realms"])
     labels = np.array([[0, -1, 1]])
     assert _neighbour_pairs(labels) and not _neighbour_pairs(labels, wraps=False)
+
+
+def test_living_history_runs_on_the_sheet(built, tmp_path):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.jobs import WORLD_JOB_ROUTES
+    from world import history_ground
+    from world.living_history import history_eras, run_history
+    from world.planar_grid import Sheet, measuring
+    _cfg_, root, folder, _lines = built
+    assert history_ground.gc_km(0.0, 0.0, 0.0, 36.0, 6371.0) == pytest.approx(
+        6371.0 * math.radians(36.0))
+    labels = np.array([[0, 1, 2]])
+    assert history_ground._east(labels).tolist() == [[1, 2, 0]]
+    with measuring(Sheet(6000.0, 4000.0)):
+        assert history_ground.gc_km(0.0, 0.0, 0.0, 36.0, 6371.0) == pytest.approx(600.0)
+        assert history_ground._east(labels).tolist() == [[1, 2, 2]]
+        assert np.allclose(history_ground._cell_area_km2(4, 6, 6371.0), 1000.0 * 1000.0)
+    copy = tmp_path / "history"
+    shutil.copytree(folder, copy)
+    result = run_history(str(copy), {"span": 100})
+    assert result["events"] > 0 and result["realms_total"] > 0
+    eras = history_eras(str(copy))
+    assert eras["end_year"] > eras["start_year"]
+    world_id = os.path.basename(folder)
+    assert intercept("jobs", WORLD_JOB_ROUTES, f"/api/worlds/{world_id}/history/run", None,
+                     root, body={}) is None

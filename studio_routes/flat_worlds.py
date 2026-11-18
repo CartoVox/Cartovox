@@ -256,6 +256,12 @@ TRAVEL_READS = frozenset({
 TRAVEL_ACTIONS = frozenset({"travel/route", "travel/itinerary", "travel/roll", "city-ground",
                             "city-names"})
 
+#: Living History on a flat world (P6): the run and the border tracer are
+#: measured on the sheet (world/living_history.py ``run_history``,
+#: world/history_ground.py: straight distances, cells of one size, the
+#: east and west edges joined only on a torus).
+HISTORY_READS = frozenset({"history", "history/eras", "history/why"})
+
 #: Let through: these routes read the author's own files (writing,
 #: measurements, pins, presentation), the saved archive's plain fields, the
 #: climate a flat world saves (:data:`CLIMATE_READS`) or its peoples
@@ -267,7 +273,8 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "title-picture",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
-    }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS,
+    }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
+    | HISTORY_READS,
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
                                 "codex/zip"}),
     "world_mutations": frozenset({
@@ -275,13 +282,13 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
-    }) | NATION_MUTATIONS,
+    }) | NATION_MUTATIONS | frozenset({"history/pins"}),
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import",
                                 "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS,
     "world_tools": frozenset(),
-    "jobs": frozenset({"flat-sculpt", "duplicate"}),
+    "jobs": frozenset({"flat-sculpt", "duplicate", "history/run"}),
 }
 
 

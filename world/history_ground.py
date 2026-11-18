@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from .manifest import read_json
+from .planar_grid import current_sheet
 
 GROUND_SCHEMA_VERSION = 4
 #: 5: the fields of the food beyond the fields (history_wild.WILD_FIELDS).
@@ -122,7 +123,25 @@ def _block_mode(labels: np.ndarray, mask: np.ndarray, k: int) -> np.ndarray:
     return out.reshape(H, W)
 
 
+def _wraps() -> bool:
+    """Whether the history grid's east and west edges meet: always on a
+    globe, only on a torus on the flat world's sheet a run measures on
+    (world/planar_grid.py ``measuring``)."""
+    sheet = current_sheet()
+    return sheet is None or sheet.wraps
+
+
+def _east(labels: np.ndarray) -> np.ndarray:
+    """Each cell's east neighbour; at a flat sheet's east edge, itself."""
+    if _wraps():
+        return np.roll(labels, -1, axis=1)
+    return np.concatenate([labels[:, 1:], labels[:, -1:]], axis=1)
+
+
 def _cell_area_km2(H: int, W: int, radius_km: float) -> np.ndarray:
+    sheet = current_sheet()
+    if sheet is not None:
+        return np.full((H, W), sheet.cell_km2(H, W))
     edges = np.radians(90.0 - np.arange(H + 1) * 180.0 / H)
     band = np.abs(np.sin(edges[:-1]) - np.sin(edges[1:]))
     return (radius_km ** 2 * (2.0 * math.pi / W) * band)[:, None] * np.ones((1, W))
@@ -135,7 +154,11 @@ def _lat_lon(H: int, W: int) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def gc_km(lat1, lon1, lat2, lon2, radius_km: float):
-    """Great-circle distance, in km, between points in degrees (arrays welcome)."""
+    """Great-circle distance, in km, between points in degrees (arrays welcome);
+    straight across the flat world's sheet a run measures on."""
+    sheet = current_sheet()
+    if sheet is not None:
+        return sheet.km(lat1, lon1, lat2, lon2)
     p1, p2 = np.radians(lat1), np.radians(lat2)
     dl = np.radians(np.asarray(lon2) - np.asarray(lon1))
     cos = np.sin(p1) * np.sin(p2) + np.cos(p1) * np.cos(p2) * np.cos(dl)
@@ -275,8 +298,9 @@ def _snap(L: np.ndarray, r: int, c: int, radius: int = 3) -> Optional[Tuple[int,
 
 
 def _components(mask: np.ndarray) -> Tuple[np.ndarray, int]:
-    """Edge-connected components, wrapping east-west."""
+    """Edge-connected components, wrapping east-west (on a flat sheet, only a torus)."""
     H, W = mask.shape
+    wraps = _wraps()
     comp = np.full(mask.shape, -1, np.int32)
     n = 0
     for r0, c0 in zip(*np.nonzero(mask)):
@@ -287,6 +311,8 @@ def _components(mask: np.ndarray) -> Tuple[np.ndarray, int]:
         while stack:
             r, c = stack.pop()
             for dr, dc in _NEIGHBOURS:
+                if not wraps and not 0 <= c + dc < W:
+                    continue
                 rr, cc = r + dr, (c + dc) % W
                 if 0 <= rr < H and mask[rr, cc] and comp[rr, cc] < 0:
                     comp[rr, cc] = n
@@ -329,6 +355,7 @@ def _flood(L: np.ndarray, owner_label: np.ndarray, seeds: Sequence[Tuple[int, in
             heap.append((0.0, f, index))
     heapq.heapify(heap)
     river_step = 0.8 * dy
+    wraps = _wraps()
     while heap:
         d, f, s = heapq.heappop(heap)
         if d > dist[f] or own[f] != s:
@@ -338,6 +365,8 @@ def _flood(L: np.ndarray, owner_label: np.ndarray, seeds: Sequence[Tuple[int, in
         for di, dj in _NEIGHBOURS:
             ni = i + di
             if ni < 0 or ni >= H:
+                continue
+            if not wraps and not 0 <= j + dj < W:
                 continue
             g = ni * W + (j + dj) % W
             if not ok[g] or lab[g] != here:
@@ -462,6 +491,10 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     lat, lon = _lat_lon(H, W)
     dy = math.pi * radius / H
     dx = np.maximum(2.0 * math.pi * radius / W * np.cos(np.radians(lat)), 0.05 * dy)
+    if current_sheet() is not None:
+        # A flat world's sheet: square cells at every row.
+        dy = current_sheet().dy_km(H)
+        dx = np.full(H, current_sheet().dx_km(W))
     cost = 1.0 + 2.0 * np.clip((elev - 900.0) / 1800.0, 0.0, 1.5)
 
     land_km2 = float(area[L].sum())
@@ -489,6 +522,8 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         r0, r1 = max(0, r - reach_rows), min(H, r + reach_rows + 1)
         span = int(math.ceil(spacing / max(float(dx[r0:r1].min()), 1e-6))) + 1
         cols = np.arange(c - min(span, W // 2), c + min(span, W // 2) + 1) % W
+        if not _wraps():
+            cols = np.arange(max(0, c - span), min(W, c + span + 1))
         d = gc_km(lat[r0:r1, None], lon[None, cols], lat[r], lon[c], radius)
         window = nearest[r0:r1][:, cols]
         same = owner_label[r0:r1][:, cols] == label
@@ -608,7 +643,7 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
             market[parcel] = any(towns[i]["tier"] < 2 for i in members)
     # Adjacency: shared cell edges (4-neighbour, wrapping east-west).
     pairs: Dict[Tuple[int, int], int] = {}
-    for a, b in ((labels, np.roll(labels, -1, axis=1)), (labels[:-1], labels[1:])):
+    for a, b in ((labels, _east(labels)), (labels[:-1], labels[1:])):
         differ = (a != b) & (a >= 0) & (b >= 0)
         aa, bb = a[differ], b[differ]
         lo, hi = np.minimum(aa, bb), np.maximum(aa, bb)
@@ -728,7 +763,7 @@ def geometry(ground: Ground) -> Dict[str, Any]:
                 rings.append(_lonlat(simple, H, W))
         parcels.append(rings)
     segments: Dict[Tuple[int, int], List[Tuple[Tuple[int, int], Tuple[int, int]]]] = {}
-    right = np.roll(labels, -1, axis=1)
+    right = _east(labels)
     differ = (labels != right) & (labels >= 0) & (right >= 0)
     for r, c in zip(*np.nonzero(differ)):
         a, b = int(labels[r, c]), int(right[r, c])

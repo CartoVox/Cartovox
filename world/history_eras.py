@@ -104,6 +104,19 @@ def realms_at(realms: Sequence[Mapping[str, Any]], owner: np.ndarray, areas: np.
 
 def _point_segment_km(lon: float, lat: float, line: Sequence[Sequence[float]],
                       radius_km: float) -> float:
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        # Straight to the nearest point of each straight piece of the line,
+        # in km on the flat world's sheet.
+        points = np.array([sheet.offsets(lat, lon, y, x) for x, y in line], dtype=float)
+        if len(points) == 1:
+            return float(np.hypot(*points[0]))
+        start, end = points[:-1], points[1:]
+        step = end - start
+        share = np.clip(-(start * step).sum(axis=1) / np.maximum((step * step).sum(axis=1), 1e-12),
+                        0.0, 1.0)
+        return float(np.hypot(*(start + step * share[:, None]).T).min())
     from .measurements import spherical_polyline_distance_km
     return spherical_polyline_distance_km((lat, lon), [(y, x) for x, y in line], radius_km)
 
@@ -213,6 +226,13 @@ def edge_geography(world_dir: str, labels: np.ndarray, a: int, b: int, step: int
 def trace_border(world_dir: str, run: Mapping[str, Any], eras: Mapping[str, Any], labels: np.ndarray,
                  lon: float, lat: float, year: int, *, geography_current: bool = True) -> Dict[str, Any]:
     """Walk back through the events that put a border where it is in ``year``."""
+    from .planar_grid import current_sheet, measuring, sheet_of
+    sheet = sheet_of(world_dir) if current_sheet() is None else None
+    if sheet is not None:
+        # A flat world's borders are measured on its sheet.
+        with measuring(sheet):
+            return trace_border(world_dir, run, eras, labels, lon, lat, year,
+                                geography_current=geography_current)
     from .history_ground import gc_km
 
     timeline = eras["owners"]
