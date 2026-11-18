@@ -195,14 +195,17 @@ PALETTES = {
               (54, 84, 106), (86, 120, 142), (130, 168, 182)),
     "parchment": (_PARCHMENT_PAINT, (176, 182, 132),
                   (78, 106, 122), (104, 134, 148), (150, 180, 186)),
-    "woodcut": (_derived_paint(_ATLAS_PAINT, 0.9, 0.3, 0.12, (239, 227, 198)), (232, 220, 190),
-                (201, 203, 194), (212, 214, 204), (225, 226, 215)),
+    "woodcut": (_derived_paint(_ATLAS_PAINT, 0.9, 0.3, 0.12, (239, 227, 198)), (236, 225, 197),
+                (222, 220, 206), (228, 225, 210), (234, 230, 214)),
     "watercolour": (_derived_paint(_ATLAS_PAINT, 0.84, 0.8, 0.9, (251, 247, 238)), (208, 214, 160),
-                    (90, 134, 180), (118, 162, 198), (181, 211, 226)),
+                    (104, 150, 194), (136, 180, 212), (198, 224, 234)),
     "portolan": (_derived_paint(_ATLAS_PAINT, 0.86, 0.32, 0.3, (232, 212, 166)), (226, 206, 160),
                  (217, 207, 174), (225, 215, 184), (233, 224, 197)),
     "admiralty": (_derived_paint(_ATLAS_PAINT, 0.86, 0.28, 0.35, (230, 212, 159)), (226, 208, 156),
                   (251, 252, 251), (232, 243, 247), (144, 197, 224)),
+    # Slate land on near-black water: the ladder kept, all of it dark.
+    "night": (_derived_paint(_ATLAS_PAINT, 0.36, 0.45, 0.18, (64, 70, 82)), (62, 68, 78),
+              (12, 16, 22), (18, 25, 33), (34, 48, 60)),
 }
 
 #: Each look's paper and inks: the sheet's paper (its margin and the halo
@@ -235,8 +238,162 @@ ATLAS_INKS = {
                   "depth": (60, 111, 147), "shelf": (60, 111, 147), "shore": (250, 248, 238), "rhumb": (163, 48, 122),
                   "river": (60, 111, 147, 255), "river_case": (36, 67, 90, 165), "stamp_tone": 0.35,
                   "lake": ((172, 212, 231), (127, 188, 220), (36, 67, 90)), "forest": (70, 96, 64)},
+    # A dark sheet inverts the duotone: the stamps' linework comes out pale
+    # on the slate, as chalk on a board.
+    "night": {"paper": (20, 26, 34), "ink": (226, 222, 210), "sea_line": (111, 214, 230),
+              "depth": (70, 120, 140), "shelf": (90, 160, 180), "shore": (70, 82, 96), "rhumb": (111, 214, 230),
+              "river": (88, 184, 220, 255), "river_case": (14, 20, 28, 150), "stamp_tone": 0.85,
+              "lake": ((40, 70, 88), (22, 40, 54), (111, 214, 230)), "forest": (26, 44, 40)},
 }
 ATLAS_INKS["parchment"] = ATLAS_INKS["atlas"]
+
+#: How a look draws, beyond its colours (read by world/atlas_stages.py and
+#: ``_draw_labels``). Every key a look leaves out draws as the CartoVox
+#: atlas always has, so the two default looks are unchanged.
+#:
+#: ``ground``: ``paint`` (the biome colours), ``flat`` (one tone of the
+#: look's land, a little darker uphill; the stamps, hatching or hachures
+#: carry the terrain) or ``wash`` (the biome colours as watercolour: bled
+#: edges that dry darker, and pigment granulating in the paper).
+#: ``relief``: ``shade`` (a lit surface), ``hatch`` (engraved strokes on
+#: the shadowed slopes, thicker where it is darker) or ``hachure`` (short
+#: strokes down the fall line, heavier where the ground is steeper).
+#: ``relief_strength`` scales the lit surface. ``sea``: ``tint`` or
+#: ``lines`` (cut horizontal lines, close inshore and opening out).
+#: ``coast``: ``ink``, ``red`` (inked and edged inside with red, as a
+#: portolan colours its shores) or ``wet`` (no hard line: a soft darker
+#: edge where the wash dried). ``coast_weight`` scales the inked shore;
+#: ``coast_lines`` overrides how many lines echo it offshore.
+#: ``forest_wash`` scales the wash under forests; ``stamps`` keeps a share
+#: of each stamp group (world/atlas_plate_edits.py ``KIND_GROUP``) and
+#: ``stamp_inks`` prints a group in its own colour; ``rivers`` scales their
+#: width and ``river_case`` draws their dark bank. ``rhumb_roses`` draws a
+#: web of rhumb lines from that many wind roses over the sea; ``isobaths``
+#: are depth contours in metres and ``soundings`` scatters depths over the
+#: sea in fathoms, as a chart does. ``realm_wash`` scales the realms' tint
+#: and ``border_ink`` rules every frontier in one colour; ``uphill`` scales
+#: the warmth the highlands are painted with and ``paper_mix`` lets the
+#: paper through the land's paint. ``stamp_cut`` cuts the stamps to two
+#: hard tones, as a block prints them; ``stamp_duo`` is the dark and light
+#: a look tones its stamps between in place of its ink and paper, and
+#: ``stamp_alpha`` lets the ground show through them. ``coast_names``
+#: writes coastal places at right angles to the shore.
+PLATE_STYLE_DEFAULT = {
+    "ground": "paint", "relief": "shade", "relief_strength": 1.0, "sea": "tint",
+    "coast": "ink", "coast_weight": 1.0, "coast_lines": None, "forest_wash": 1.0,
+    "stamps": {}, "stamp_inks": {}, "rivers": 1.0, "river_case": True,
+    "rhumb_roses": 0, "isobaths": (), "soundings": False,
+    "realm_wash": 1.0, "border_ink": None, "uphill": 1.0, "paper_mix": 0.0, "coast_names": False,
+    "stamp_cut": False, "stamp_duo": None, "duo_tone": 1.0, "stamp_alpha": 1.0,
+}
+PLATE_STYLES = {
+    "woodcut": {"ground": "flat", "relief": "hatch", "relief_strength": 0.0, "sea": "lines",
+                "coast_weight": 1.7, "coast_lines": 4, "forest_wash": 0.0,
+                "stamps": {"forest": 0.55, "mountain": 0.8}, "stamp_cut": True,
+                "stamp_inks": {"settlement": (178, 54, 31)}, "rivers": 0.42, "river_case": False,
+                "realm_wash": 0.0, "border_ink": (178, 54, 31), "uphill": 0.0},
+    "watercolour": {"ground": "wash", "relief_strength": 0.7, "coast": "wet", "coast_lines": 1,
+                    "forest_wash": 0.4, "rivers": 0.7, "river_case": False, "paper_mix": 0.42,
+                    "stamp_alpha": 0.78, "stamp_duo": ((92, 66, 46), (255, 252, 244)), "duo_tone": 0.4,
+                    "realm_wash": 0.6, "uphill": 0.5},
+    "portolan": {"ground": "flat", "relief_strength": 0.35, "coast": "red", "coast_weight": 1.15,
+                 "coast_lines": 0, "forest_wash": 0.0,
+                 "stamps": {"forest": 0.12, "mountain": 0.4},
+                 "stamp_inks": {"settlement": (168, 50, 30)}, "rivers": 0.55, "river_case": False,
+                 "rhumb_roses": 9, "realm_wash": 0.0, "border_ink": (168, 50, 30), "uphill": 0.25,
+                 "coast_names": True},
+    "admiralty": {"ground": "flat", "relief": "hachure", "relief_strength": 0.0, "coast_lines": 0,
+                  "forest_wash": 0.0, "stamps": {"forest": 0.0, "mountain": 0.0},
+                  "rivers": 0.6, "river_case": False,
+                  "isobaths": (-20.0, -50.0, -100.0, -200.0, -1000.0, -2000.0), "soundings": True,
+                  "realm_wash": 0.0, "border_ink": (163, 48, 122), "uphill": 0.0},
+    "night": {"relief_strength": 1.2, "forest_wash": 0.7, "uphill": 0.0, "realm_wash": 0.25,
+              "stamp_duo": ((10, 14, 20), (150, 160, 174)),
+              "stamp_inks": {"settlement": (255, 211, 107)}},
+}
+
+#: The plate's lettering and margin by look: each name's ink and halo, the
+#: margin, frame and rule, ``faces`` mapping a ladder's face to the look's
+#: own (``display@900`` is a face at that weight), ``scale`` on every name
+#: and ``profile`` the label budget (world/labels.py) the look letters to.
+#: The default entries are the colours the atlas always lettered in.
+LETTERING_DEFAULT = {
+    "sea": (234, 242, 248), "sea_halo": (36, 60, 80),
+    "continent": (56, 42, 28), "continent_halo": (246, 238, 216),
+    "realm": (94, 70, 48), "realm_halo": (248, 242, 224),
+    "halo": (248, 242, 226), "own": (88, 52, 70),
+    "land": (84, 66, 44), "forest": (44, 72, 40), "wetland": (40, 76, 74), "sand": (122, 86, 42),
+    "range": (60, 46, 30), "wall": (52, 44, 38),
+    "power": (88, 48, 88), "power_halo": (246, 236, 246), "built_halo": (246, 240, 228),
+    "town_halo": (250, 245, 230), "capital": (32, 24, 16), "capital_leader": (70, 56, 40, 200),
+    "city": (52, 40, 28), "city_leader": (92, 76, 58, 170),
+    "village": (70, 58, 44), "village_leader": (110, 92, 70, 150),
+    "water": (30, 66, 94), "water_halo": (228, 240, 246),
+    "lane": (96, 78, 46), "lane_halo": (238, 240, 232),
+    "margin": (238, 228, 202), "frame": (124, 111, 88), "frame_inner": (206, 194, 164),
+    "rule": (190, 178, 148), "subtitle": (96, 78, 56),
+    "mark": (58, 46, 34), "mark_halo": (250, 244, 226),
+    "locator_sea": (196, 210, 214), "locator_land": (212, 196, 160),
+    "faces": {}, "scale": 1.0, "profile": None,
+}
+
+
+def _lettering(ink, halo, red, water, water_halo, margin, frame, **more):
+    """A look's lettering: one ink and halo for the land's names, a second
+    colour for what it marks out, and its water's ink and halo."""
+    out = {"sea": water, "sea_halo": water_halo, "continent": ink, "continent_halo": halo,
+           "realm": red, "realm_halo": halo, "halo": halo, "own": red,
+           "land": ink, "forest": ink, "wetland": ink, "sand": ink, "range": ink, "wall": ink,
+           "power": red, "power_halo": halo, "built_halo": halo, "town_halo": halo,
+           "capital": ink, "capital_leader": (*ink, 200), "city": ink, "city_leader": (*ink, 170),
+           "village": ink, "village_leader": (*ink, 150), "water": water, "water_halo": water_halo,
+           "lane": ink, "lane_halo": water_halo, "margin": margin, "frame": frame,
+           "frame_inner": margin, "rule": frame, "subtitle": ink, "mark": ink, "mark_halo": halo}
+    out.update(more)
+    return out
+
+
+LETTERINGS = {
+    # Woodtype capitals cut heavy, black on the land and the sea alike, the
+    # realms and capitals in the second colour; fewer names, larger.
+    "woodcut": _lettering((27, 23, 20), (241, 230, 204), (150, 40, 24), (27, 23, 20), (232, 233, 224),
+                          (241, 230, 204), (27, 23, 20), capital=(150, 40, 24),
+                          locator_sea=(212, 214, 204), locator_land=(241, 230, 204),
+                          faces={"display": "display@900", "body": "display@800",
+                                 "italic": "display@700"},
+                          scale=1.12, profile="quiet"),
+    # A light italic hand in sepia, the waters lettered in their own blue.
+    "watercolour": _lettering((92, 70, 52), (251, 247, 238), (146, 78, 92), (52, 92, 132), (246, 249, 248),
+                              (251, 247, 238), (150, 128, 104), sea=(52, 92, 132),
+                              forest=(64, 98, 60), wetland=(52, 98, 98), sand=(140, 96, 52),
+                              locator_sea=(181, 211, 226), locator_land=(227, 220, 170),
+                              faces={"display": "italic@400", "body": "italic@380"}),
+    # Red and black: the great ports and the waters in red, the rest black,
+    # in the chart-maker's hand.
+    "portolan": _lettering((43, 33, 26), (239, 227, 200), (168, 50, 30), (168, 50, 30), (239, 227, 200),
+                           (239, 227, 200), (96, 74, 52), capital=(168, 50, 30),
+                           locator_sea=(225, 215, 184), locator_land=(232, 212, 166),
+                           faces={"body": "italic@500"}, profile="quiet"),
+    # Chart conventions: upright roman for the land, sloping for the water,
+    # in black and a hydrographic navy.
+    "admiralty": _lettering((28, 35, 40), (246, 241, 227), (28, 35, 40), (36, 67, 90), (251, 252, 251),
+                            (246, 241, 227), (28, 35, 40), power=(163, 48, 122),
+                            locator_sea=(232, 243, 247), locator_land=(230, 212, 159),
+                            faces={"display": "body@600"}),
+    # Pale names on dark halos, the realms in a soft gold.
+    "night": _lettering((234, 230, 218), (13, 17, 23), (232, 196, 120), (140, 204, 224), (10, 14, 20),
+                        (20, 26, 34), (90, 104, 120), capital=(255, 222, 140), mark=(255, 211, 107),
+                        mark_halo=(13, 17, 23), rule=(60, 72, 86),
+                        locator_sea=(18, 25, 33), locator_land=(66, 72, 82)),
+}
+PLATE_STYLE = dict(PLATE_STYLE_DEFAULT)
+LETTERING = dict(LETTERING_DEFAULT)
+
+
+def _look_profile(profile):
+    """The label budget a plate letters to: the author's, unless they left
+    the default and the look letters to its own (``LETTERING["profile"]``)."""
+    return LETTERING["profile"] if LETTERING["profile"] and profile == "balanced" else profile
 
 # Module-level defaults, rebound per render by `_use_palette`.
 LAND_PAINT = _ATLAS_PAINT
@@ -251,8 +408,10 @@ def _use_palette(key):
     fall back to atlas."""
     global LAND_PAINT, SEA_DEEP, SEA_MID, SEA_SHALLOW, _FALLBACK_PAINT
     global PAPER, INK, SEA_LINE, DEPTH_LINE, SHELF_LINE, SHORE_GLOW, RHUMB
-    global RIVER_INK, RIVER_CASE, STAMP_TONE, LAKE_INKS, FOREST_WASH
+    global RIVER_INK, RIVER_CASE, STAMP_TONE, LAKE_INKS, FOREST_WASH, PLATE_STYLE, LETTERING
     key = key if key in PALETTES else "atlas"
+    PLATE_STYLE = {**PLATE_STYLE_DEFAULT, **PLATE_STYLES.get(key, {})}
+    LETTERING = {**LETTERING_DEFAULT, **LETTERINGS.get(key, {})}
     paint, fallback, deep, mid, shallow = PALETTES[key]
     LAND_PAINT = paint
     _FALLBACK_PAINT = fallback
@@ -266,21 +425,39 @@ def _use_palette(key):
     LAKE_INKS, FOREST_WASH = inks["lake"], inks["forest"]
 
 
-def toned_stamp(sprite):
+def toned_stamp(sprite, group=None):
     """A terrain stamp printed in the plate look's ink on its paper.
 
     Each pixel's lightness picks its colour between the two, so the
     drawing's shading and linework survive and only its colours go;
-    ``STAMP_TONE`` is how far. The stamp itself is returned under a look
-    that keeps its colours.
+    ``STAMP_TONE`` is how far. A stamp group the look prints in its own
+    colour (``PLATE_STYLE["stamp_inks"]``) takes that ink all the way. The
+    stamp itself is returned under a look that keeps its colours.
     """
-    if STAMP_TONE <= 0.0 or sprite is None:
+    own = PLATE_STYLE["stamp_inks"].get(group)
+    duo = PLATE_STYLE["stamp_duo"]
+    tone = 1.0 if own is not None else PLATE_STYLE["duo_tone"] if duo is not None else STAMP_TONE
+    alpha = float(PLATE_STYLE["stamp_alpha"])
+    if (tone <= 0.0 and alpha >= 1.0) or sprite is None:
         return sprite
+    dark, light = duo if duo is not None and own is None else (own if own is not None else INK, PAPER)
     pixels = np.asarray(sprite.convert("RGBA"), dtype=np.float32)
     grey = (pixels[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32)) / 255.0
-    grey = np.clip((grey - 0.12) / 0.8, 0.0, 1.0)[..., None]
-    duotone = np.array(INK, np.float32) + (np.array(PAPER, np.float32) - np.array(INK, np.float32)) * grey
-    pixels[..., :3] = pixels[..., :3] * (1.0 - STAMP_TONE) + duotone * STAMP_TONE
+    grey = np.clip((grey - 0.12) / 0.8, 0.0, 1.0)
+    if PLATE_STYLE["stamp_cut"]:
+        # Cut, not shaded: each pixel is ink or bare paper, with a pixel's
+        # width of softening so the edge is crisp but not jagged. The
+        # drawing's painted grain is smoothed first, or it cuts to speckle.
+        from PIL import ImageFilter
+        smooth = Image.fromarray(np.rint(grey * 255).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(max(0.8, sprite.width / 70.0)))
+        grey = np.asarray(smooth, dtype=np.float32) / 255.0
+        grey = np.clip((grey - 0.3) / 0.08 + 0.5, 0.0, 1.0)
+        pixels[..., 3] = np.clip((pixels[..., 3] - 150.0) / 30.0 + 0.5, 0.0, 1.0) * 255.0
+    grey = grey[..., None]
+    duotone = np.array(dark, np.float32) + (np.array(light, np.float32) - np.array(dark, np.float32)) * grey
+    pixels[..., :3] = pixels[..., :3] * (1.0 - tone) + duotone * tone
+    pixels[..., 3] *= alpha
     return Image.fromarray(np.clip(np.rint(pixels), 0, 255).astype(np.uint8), "RGBA")
 
 
@@ -963,17 +1140,30 @@ def lettering_faces():
 
 
 def _font(size, style="body"):
+    """A face at a size. ``style`` may carry a weight, ``display@900``: the
+    bundled faces are variable, and a look that letters heavy or light sets
+    its weight rather than shipping another file."""
     from PIL import ImageFont
     key = (int(size), style)
     if key in _FONT_CACHE:
         return _FONT_CACHE[key]
-    path = _face_path(style)
+    face, _, weight = str(style).partition("@")
+    path = _face_path(face)
     out = None
     if path:
         try:
             out = ImageFont.truetype(path, int(size))
         except Exception:
             out = None
+    if out is not None and weight:
+        try:
+            axes = out.get_variation_axes()
+            out.set_variation_by_axes([
+                float(weight) if bytes(axis.get("name") or b"").lower() in (b"weight", b"wght")
+                else axis.get("default", axis["minimum"]) for axis in axes])
+        except Exception:
+            # A face that is not variable letters at its own weight.
+            pass
     if out is None:
         try:
             out = ImageFont.load_default(int(size))
@@ -1481,7 +1671,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
     from .atlas_stages import (
         PlateGeometry, PlateWindow, Resampler, StageTimer, prepare_fields,
-        stage_base_paint, stage_coast_and_sea, stage_hydrography,
+        stage_base_paint, stage_coast_and_sea, stage_hydrography, stage_soundings,
         stage_leylines, stage_realms, stage_roads, stage_subject,
         stage_symbols, stage_terrain_wash, stage_walls)
 
@@ -1568,6 +1758,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             img, fields, geometry, resampler, cfg, grid, hydro, drift, rng,
             rivers=None if ground is None else ground.reaches,
             draw_rivers=look.shows("rivers"))
+        if PLATE_STYLE["soundings"]:
+            stage_soundings(img, fields, geometry)
     drift = None
     with timer.stage("roads"):
         if look.shows("roads"):
@@ -1660,7 +1852,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             # are placed afterwards, at projected positions, without warping
             # their letter shapes or their collision checks.
             base_img = project_band(base_img, plate_projection, band_south, band_north,
-                                    background=(238, 228, 202))
+                                    background=LETTERING["margin"])
             label_xy, cell_lookup, label_ppc = _projected_label_frame(
                 grid, plate_projection, W, H, r0, r1, c0, c1,
                 band_south, band_north)
@@ -1757,7 +1949,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 img = project_band(img, plate_projection,
                                    90.0 - r1 * 180.0 / grid.h,
                                    90.0 - r0 * 180.0 / grid.h,
-                                   background=(238, 228, 202))
+                                   background=LETTERING["margin"])
 
         if not furniture:
             return img
@@ -1765,7 +1957,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # ---- lay the plate onto a sheet with a margin ------------------
         sheet_height = H
         if band:
-            sheet = Image.new("RGB", (W, H + band), (238, 228, 202))
+            sheet = Image.new("RGB", (W, H + band), LETTERING["margin"])
             sheet.paste(img, (0, 0))
             img = sheet
             sheet_height = H + band
@@ -1774,13 +1966,13 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # ---- thin frame and optional named apparatus -------------------
         pad = frame_pad
         d.rectangle([0, 0, W - 1, sheet_height - 1],
-                    outline=(124, 111, 88), width=pad)
+                    outline=LETTERING["frame"], width=pad)
         d.rectangle([pad, pad, W - pad - 1, sheet_height - pad - 1],
-                    outline=(206, 194, 164), width=max(1, pad // 3))
+                    outline=LETTERING["frame_inner"], width=max(1, pad // 3))
 
         f = _legend_font(W)
         if band:
-            d.line([(pad, H), (W - pad, H)], fill=(190, 178, 148), width=1)
+            d.line([(pad, H), (W - pad, H)], fill=LETTERING["rule"], width=1)
 
         if has_names and fantasy is not None:
             _legend(d, W, sheet_height, pad, f, all_legend_entries, band=band,
@@ -1846,7 +2038,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             d.text((tx, ty), head.upper(), font=ft, anchor="lm", fill=INK)
             if sub:
                 d.text((tx, ty + int(cap * 0.26)), sub, font=fs,
-                       anchor="lm", fill=(96, 78, 56))
+                       anchor="lm", fill=LETTERING["subtitle"])
 
         save_sheet(img, target_path)
         return img
@@ -1942,8 +2134,8 @@ def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1):
     silhouette = silhouette.resize((iw, ih), Image.BILINEAR)
     mask = np.asarray(silhouette) > 96
     tile = np.empty((ih, iw, 3), dtype=np.uint8)
-    tile[...] = (196, 210, 214)
-    tile[mask] = (212, 196, 160)
+    tile[...] = LETTERING["locator_sea"]
+    tile[mask] = LETTERING["locator_land"]
     img.paste(Image.fromarray(tile), (x0, y0))
     d = ImageDraw.Draw(img, "RGBA")
     d.rectangle([x0, y0, x0 + iw - 1, y0 + ih - 1],
@@ -2167,7 +2359,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                      ppc=label_ppc or ppc, cell_lookup=cell_lookup)
     budget = label_budget_contract(
         mode,
-        getattr(cfg, "atlas_label_profile", "balanced"),
+        _look_profile(getattr(cfg, "atlas_label_profile", "balanced")),
         width_px=W,
         height_px=H,
         margin_px=margin,
@@ -2182,10 +2374,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     # Four sizes and three treatments, applied consistently: water always
     # italic, political always tracked caps, physical always small caps. That
     # consistency is what lets a reader rank a name without reading it.
-    base = max(11, int(W * 0.0115))
+    base = max(11, int(W * 0.0115 * LETTERING["scale"]))
 
     def F(mul, style="body"):
-        return _font(max(8, int(base * mul)), style)
+        return _font(max(8, int(base * mul)), LETTERING["faces"].get(style, style))
 
     # Each ladder is (size, face, tracking, small-caps size) tried in order: a
     # name that will not fit at full measure is set tighter, then smaller,
@@ -2212,9 +2404,9 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         return [(F(size * k, face), track, F(small * k, face) if small else None)
                 for size, face, track, small in spec]
 
-    INK_LAND = (52, 40, 28)
-    INK_WATER = (30, 66, 94)
-    HALO_WATER = (228, 240, 246)
+    INK_LAND = LETTERING["city"]
+    INK_WATER = LETTERING["water"]
+    HALO_WATER = LETTERING["water_halo"]
 
     # Which pass is running: the author's pinned names first, then the rest.
     phase = ["pinned"]
@@ -2295,7 +2487,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     def letter_seas():
         # An ocean name may sit over an island in its own basin, but never
         # over the continent beyond it, so the subject mask is the basin.
-        sea_colours = ((234, 242, 248), (36, 60, 80), 2)
+        sea_colours = (LETTERING["sea"], LETTERING["sea_halo"], 2)
         if mode in ("world", "continent"):
             for index, site in enumerate(names.get("ocean_sites", []), 1):
                 if not inside(site["row"], site["col"]):
@@ -2304,7 +2496,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 at = xy(site["row"], site["col"])
                 set_label("water", key, lambda k, at=at, site=site, key=key: lp.area(
                     [at], site["name"], ladder(S_SEA, k),
-                    fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2,
+                    fill=LETTERING["sea"], halo=LETTERING["sea_halo"], halo_w=2,
                     pad=12, want="water", wet_max=0.10, key=key),
                     ref=f"oceans:O{index}", category="ocean", text=site["name"],
                     at=at, spec=S_SEA, colours=sea_colours)
@@ -2318,7 +2510,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             at = xy(site["row"], site["col"])
             set_label("water", key, lambda k, at=at, site=site, key=key: lp.area(
                 [at], site["name"], ladder(S_BAY, k),
-                fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2, pad=6,
+                fill=LETTERING["sea"], halo=LETTERING["sea_halo"], halo_w=2, pad=6,
                 want="water", wet_max=0.25, key=key),
                 ref=f"waters:W{index}", category="ocean", text=site["name"],
                 at=at, spec=S_BAY, colours=sea_colours)
@@ -2348,12 +2540,12 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 set_label("continent", key,
                           lambda k, cands=cands, nm=nm, key=key,
                           subject=subject: lp.area(
-                              cands, nm, ladder(S_CONT, k), fill=(56, 42, 28),
-                              halo=(246, 238, 216), halo_w=2, pad=12,
+                              cands, nm, ladder(S_CONT, k), fill=LETTERING["continent"],
+                              halo=LETTERING["continent_halo"], halo_w=2, pad=12,
                               on=subject, on_min=0.80, key=key),
                           ref=f"continents:L{i}", category="continent", text=nm,
                           at=cands[0], spec=S_CONT,
-                          colours=((56, 42, 28), (246, 238, 216), 2))
+                          colours=(LETTERING["continent"], LETTERING["continent_halo"], 2))
 
     # --- realms --------------------------------------------------------
     def letter_realms():
@@ -2376,12 +2568,12 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 set_label("realm", key,
                           lambda k, cands=cands, nm=nm, key=key,
                           subject=subject: lp.area(
-                              cands, nm, ladder(S_REALM, k), fill=(94, 70, 48),
-                              halo=(248, 242, 224), halo_w=2, pad=9,
+                              cands, nm, ladder(S_REALM, k), fill=LETTERING["realm"],
+                              halo=LETTERING["realm_halo"], halo_w=2, pad=9,
                               on=subject, on_min=0.80, key=key),
                           ref=f"realms:C{i+1}", category="realm", text=nm,
                           at=cands[0], spec=S_REALM,
-                          colours=((94, 70, 48), (248, 242, 224), 2))
+                          colours=(LETTERING["realm"], LETTERING["realm_halo"], 2))
 
     # --- regional names ----------------------------------------------
     # Everything named that is a region (world/atlas_regions.py): the
@@ -2415,10 +2607,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     S_SAND = ((1.04, "display", 3, 0.82), (1.04, "display", 2, 0.82),
               (0.88, "display", 1, 0.70), (0.76, "display", 0, 0.62))
     REGION_STYLES = {
-        "land": (S_LAND, (84, 66, 44)), "forest": (S_WOOD, (44, 72, 40)),
-        "wetland": (S_WOOD, (40, 76, 74)), "sand": (S_SAND, (122, 86, 42)),
+        "land": (S_LAND, LETTERING["land"]), "forest": (S_WOOD, LETTERING["forest"]),
+        "wetland": (S_WOOD, LETTERING["wetland"]), "sand": (S_SAND, LETTERING["sand"]),
     }
-    HALO_LAND = (248, 242, 226)
+    HALO_LAND = LETTERING["halo"]
 
     def offer_area(m, nm, key, ref, spec, fill, *, wet_max=0.30, on_min=0.75):
         """A region named over its own ground, at its deepest points."""
@@ -2447,7 +2639,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             if m.sum() < legible_cells:
                 continue
             offer_area(m, own["name"].upper(), "own region " + own["name"],
-                       f"own_regions:{own.get('id', own['name'])}", S_OWN, (88, 52, 70),
+                       f"own_regions:{own.get('id', own['name'])}", S_OWN, LETTERING["own"],
                        wet_max=1.0)
 
     def letter_natural_regions():
@@ -2517,8 +2709,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 fonts = ladder(S_RANGE, k)
                 if len(line) >= 4:
                     box = lp.curve(
-                        line, nm, fonts, fill=(60, 46, 30),
-                        halo=(248, 242, 226), halo_w=2, pad=6, want="land",
+                        line, nm, fonts, fill=LETTERING["range"],
+                        halo=HALO_LAND, halo_w=2, pad=6, want="land",
                         wet_max=0.22, on=near, on_min=0.40, key=key)
                 if not box:
                     pts = interior_points(m, n=1)
@@ -2531,7 +2723,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                         box = lp.straight(
                             xy(pts[0][0] + r0, pts[0][1] + c0), nm,
                             fonts, max(-45, min(45, ang)),
-                            fill=(60, 46, 30), halo=(248, 242, 226), halo_w=2,
+                            fill=LETTERING["range"], halo=HALO_LAND, halo_w=2,
                             want="land", wet_max=0.25, key=key)
                 return box
 
@@ -2539,7 +2731,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             offer(ground_km2(m), "range", key, draw_range, ref=f"ranges:M{i}",
                   category="region", text=nm,
                   at=line[len(line) // 2] if line else None, spec=S_RANGE,
-                  colours=((60, 46, 30), (248, 242, 226), 2))
+                  colours=(LETTERING["range"], HALO_LAND, 2))
 
     def letter_walls():
         # The author's walls, named along their length. Author canon
@@ -2563,11 +2755,11 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             if len(run) >= 3:
                 key = "wall " + str(name)
                 offer(0.0, None, key, lambda k, run=run, name=name, key=key: lp.curve(
-                    run, str(name), ladder(S_WALL, k), fill=(52, 44, 38),
-                    halo=(248, 242, 226), pad=4, key=key),
+                    run, str(name), ladder(S_WALL, k), fill=LETTERING["wall"],
+                    halo=HALO_LAND, pad=4, key=key),
                     ref=f"walls:{name}", category="region", text=str(name),
                     at=run[len(run) // 2], spec=S_WALL,
-                    colours=((52, 44, 38), (248, 242, 226), 3))
+                    colours=(LETTERING["wall"], HALO_LAND, 3))
 
     def letter_powers():
         # The most evocative names the world owns, ranked with the regions
@@ -2588,10 +2780,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 offer(float(r.get("area_km2") or 0.0), "power", key,
                       lambda k, at=at, nm=nm, key=key: lp.area(
                           [at], nm, ladder(S_POWER, k),
-                          fill=(88, 48, 88), halo=(246, 236, 246),
+                          fill=LETTERING["power"], halo=LETTERING["power_halo"],
                           halo_w=2, pad=6, key=key),
                       ref=f"powers:P{i}", category="region", text=nm, at=at,
-                      spec=S_POWER, colours=((88, 48, 88), (246, 236, 246), 2))
+                      spec=S_POWER, colours=(LETTERING["power"], LETTERING["power_halo"], 2))
 
     def letter_built():
         # The author's manmade islands (world/built_islands.py), named as
@@ -2605,9 +2797,9 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             offer(float(site.get("area_km2") or 0.0), "power", key,
                   lambda k, at=at, nm=nm, key=key: lp.area(
                       [at], nm, ladder(S_POWER, k),
-                      fill=INK, halo=(246, 240, 228), halo_w=2, pad=6, key=key),
+                      fill=INK, halo=LETTERING["built_halo"], halo_w=2, pad=6, key=key),
                   ref=f"built:{site.get('id') or nm}", category="region", text=nm,
-                  at=at, spec=S_POWER, colours=(INK, (246, 240, 228), 2))
+                  at=at, spec=S_POWER, colours=(INK, LETTERING["built_halo"], 2))
 
     def letter_regions():
         # Offered once, set in each phase: the author's pinned names first,
@@ -2628,6 +2820,43 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     city_names = names.get("cities", {})
     rad = max(6.0, W * (0.0075 if mode == "world" else 0.010))
 
+    # A portolan writes its coastal places at right angles to the shore,
+    # reading inland from the water, the ports in red: the land behind the
+    # coast is left nearly blank, the coast itself a fringe of names.
+    shore = None
+    if PLATE_STYLE["coast_names"] and projected_xy is None:
+        land_share = _soft(LANDC.astype(np.float32), 1.6)
+        shore = (land_share, *np.gradient(land_share))
+
+    def coast_name(c, sx, sy, name, spec, radius, key, fill):
+        """The draw call that writes a coastal place across its shore, or
+        None for a place inland."""
+        rr = int(c["row"]) - r0
+        cc = int(window.col(c["col"])) - c0
+        if shore is None or not (0 <= rr < LANDC.shape[0] and 0 <= cc < LANDC.shape[1]):
+            return None
+        share, gy_, gx_ = shore
+        if share[rr, cc] > 0.93:
+            return None
+        norm = float(np.hypot(gx_[rr, cc], gy_[rr, cc]))
+        if norm < 1e-4:
+            return None
+        nx, ny = float(gx_[rr, cc]) / norm, float(gy_[rr, cc]) / norm
+        angle = float(np.degrees(np.arctan2(-ny, nx)))
+        if angle > 90.0:
+            angle -= 180.0
+        elif angle < -90.0:
+            angle += 180.0
+        port_fill = LETTERING["capital"] if c.get("port") else fill
+
+        def draw(k):
+            fonts = ladder(spec, k)
+            reach = lp.d.textlength(str(name), font=fonts[0][0]) * 0.5 + radius * 1.1
+            return lp.straight((sx + nx * reach, sy + ny * reach), str(name), fonts, angle,
+                               fill=port_fill, halo=LETTERING["town_halo"], halo_w=2,
+                               want="land", wet_max=0.5, key=key)
+        return draw
+
     def letter_settlements(rows, prefix, label_class, category, spec, fill,
                            radius, leader):
         for i, c in rows:
@@ -2638,24 +2867,31 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 continue
             key = {"capital": "capital ", "city": "city "}.get(label_class, "village ") + str(name)
             sx, sy = site_xy(c)
+            across = coast_name(c, sx, sy, name, spec, radius, key, fill)
+            if across is not None:
+                set_label(label_class, key, across,
+                          ref=f"cities:{prefix}{i}", category=category, text=str(name),
+                          at=(sx + radius, sy - 0.35 * radius), spec=spec,
+                          colours=(fill, LETTERING["town_halo"], 2), anchor="left")
+                continue
             set_label(label_class, key,
                       lambda k, sx=sx, sy=sy, name=name, key=key: lp.point(
                           (sx, sy), name, ladder(spec, k)[0][0],
-                          fill=fill, halo=(250, 245, 230),
+                          fill=fill, halo=LETTERING["town_halo"],
                           radius=radius, halo_w=2, leader=leader, key=key),
                       ref=f"cities:{prefix}{i}", category=category, text=str(name),
                       at=(sx + radius, sy - 0.35 * radius), spec=spec,
-                      colours=(fill, (250, 245, 230), 2), anchor="left")
+                      colours=(fill, LETTERING["town_halo"], 2), anchor="left")
 
     def letter_capitals():
         if civ is not None:
             letter_settlements(enumerate(civ.cradles, 1), "C", "capital", "capital",
-                               S_CITY, (32, 24, 16), rad, (70, 56, 40, 200))
+                               S_CITY, LETTERING["capital"], rad, LETTERING["capital_leader"])
 
     def letter_cities():
         if civ is not None:
             letter_settlements(enumerate(civ.secondary, 1), "s", "city", "city",
-                               S_TOWN, INK_LAND, rad * 0.75, (92, 76, 58, 170))
+                               S_TOWN, INK_LAND, rad * 0.75, LETTERING["city_leader"])
 
     def letter_towns():
         # The third tier is named wherever there is room to read it.
@@ -2670,8 +2906,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             return
         towns = list(enumerate(getattr(civ, "towns", []), 1))
         towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
-        letter_settlements(towns, "t", "village", "town", S_VILLAGE, (70, 58, 44),
-                           rad * 0.6, (110, 92, 70, 150))
+        letter_settlements(towns, "t", "village", "town", S_VILLAGE, LETTERING["village"],
+                           rad * 0.6, LETTERING["village_leader"])
 
     # --- lakes and rivers ----------------------------------------------
     riv_names = names.get("rivers", {})
@@ -2801,11 +3037,11 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             label = own or f"the {na}–{nb} passage"
             set_label("lane", key,
                       lambda k, run=run, label=label, key=key: lp.curve(
-                          run, label, ladder(S_LANE, k), fill=(96, 78, 46),
-                          halo=(238, 240, 232), pad=5, key=key),
+                          run, label, ladder(S_LANE, k), fill=LETTERING["lane"],
+                          halo=LETTERING["lane_halo"], pad=5, key=key),
                       ref=f"lanes:{ident}", category="lane", text=label,
                       at=run[len(run) // 2], spec=S_LANE,
-                      colours=((96, 78, 46), (238, 240, 232), 3))
+                      colours=(LETTERING["lane"], LETTERING["lane_halo"], 3))
 
     passes = {"capital": letter_capitals, "realm": letter_realms,
               "region": letter_regions, "ocean": letter_seas,
@@ -2977,7 +3213,7 @@ def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
     bh = int(rows * W * 0.017 + W * 0.030)
     x0 = W - pad * 3 - bw
     y0 = H - pad * 3 - bh
-    d.rectangle([x0, y0, x0 + bw, y0 + bh], fill=(238, 228, 202, 232),
+    d.rectangle([x0, y0, x0 + bw, y0 + bh], fill=(*LETTERING["margin"], 232),
                 outline=_shade(INK, 1.4), width=max(1, pad // 6))
     fh = int(W * 0.017)
     d.text((x0 + fh * 0.5, y0 + fh * 0.4), "Places of Power", fill=INK, font=font)

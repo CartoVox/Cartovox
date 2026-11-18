@@ -2,11 +2,12 @@
 
 Woodcut print, Watercolour wash, Medieval portolan, Admiralty chart and Night
 atlas are Render Studio art directions (world/cartography.py), map looks of
-their own (world/map_appearance.py) and, but for Night atlas, atlas plate
-looks (world/atlas.py). A look is only a look if every part of the map is
-decided: these tests hold each to that, draw each small, and put its line
-inks through the colour-vision check the class keys take
-(tests/test_map_colour_vision.py).
+their own (world/map_appearance.py) and atlas plate looks (world/atlas.py).
+A look is only a look if every part of the map is decided -- and drawn in its
+own tradition, not just in its own colours (world/map_print_looks.py, the
+plate styles in world/atlas.py): these tests hold each to that, draw each
+small, check the drawing joins across tiles, and put its line inks through
+the colour-vision check the class keys take (tests/test_map_colour_vision.py).
 """
 import hashlib
 from copy import deepcopy
@@ -15,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from world import atlas, map_furniture, paper_texture
+from world import atlas, map_furniture, map_print_looks, paper_texture
 from world import atlas_plate_edits as pe
 from world import cartography as cart
 from world import render_studio as rs
@@ -27,7 +28,7 @@ from test_render_studio import world  # noqa: F401  (the synthetic world fixture
 
 NEW_DIRECTIONS = ("woodcut", "watercolour", "portolan", "admiralty", "night")
 NEW_STYLES = ("woodcut", "watercolour", "portolan", "admiralty")
-PLATE_LOOKS = ("woodcut", "watercolour", "portolan", "admiralty")
+PLATE_LOOKS = ("woodcut", "watercolour", "portolan", "admiralty", "night")
 #: What a whole look decides on a world sheet.
 WORLD_LAYERS = ("relief", "coastline", "rivers", "roads", "sea_lanes", "borders", "contours",
                 "graticule", "labels", "captions", "settlements", "landmarks", "mountains",
@@ -95,6 +96,10 @@ def test_the_print_looks_offer_their_own_paper_and_rose():
         dark = paper_texture.darkness(design, xs, xs, 6.0, 11)
         assert dark.shape == (64, 64) and np.isfinite(dark).all()
         assert 0.0 <= dark.min() and dark.max() <= 1.0 and dark.std() > 0.005
+    chart = {"resolution": {"width": 800, "height": 400}, "layer_ids": ["compass"],
+             "appearance": {"layer_styles": {"compass": {"design": "chart"}}}}
+    chart_ops = map_furniture.compass(map_furniture.Look(chart, "compass"), {})
+    assert any("Var." in str(op.get("text", "")) for op in chart_ops)
     plan = {"resolution": {"width": 800, "height": 400}, "layer_ids": ["compass"],
             "appearance": {"layer_styles": {"compass": {"design": "wind_rose"}}}}
     ops = map_furniture.compass(map_furniture.Look(plan, "compass"), {})
@@ -122,6 +127,58 @@ def test_new_looks_render_small_and_differ(world, tmp_path):  # noqa: F811
         hashes.add(hashlib.sha256(pixels.tobytes()).digest())
     assert len(hashes) == len(NEW_DIRECTIONS)
     assert hashlib.sha256(source.read_bytes()).digest() == before
+
+
+@pytest.mark.parametrize("identifier", ("woodcut", "watercolour", "portolan", "admiralty"))
+def test_print_looks_draw_their_own_sea_and_relief(world, identifier):  # noqa: F811
+    """Each print look draws its sea (cut lines, a wash, a rhumb web, depth
+    contours and soundings) and the woodcut and chart their relief (engraving,
+    hachures) in their own way -- not the same drawing in other colours."""
+    appearance = composed(_direction(identifier))
+    plain = deepcopy(appearance)
+    plain["map_style"] = "natural"
+    source = rs.Source(world)
+    tile = rs.tile_grid(512, 512)[0]
+    drawn = {}
+    for name, look in (("look", appearance), ("plain", plain)):
+        plan = rs.plan(world, resolution=512, layers=["ocean", "relief"], appearance=look)
+        drawn[name] = {layer: rs.render_tile(source, plan, layer, tile, cache={})
+                       for layer in ("ocean", "relief")}
+    from world.map_appearance import ramp_stops
+    assert ramp_stops(appearance["map_style"]) != ramp_stops("natural")
+    if identifier in ("woodcut", "admiralty"):
+        assert map_print_looks.look_of({"map_style": identifier}) == identifier
+        relief = drawn["look"]["relief"]
+        # Ink lines, not a grey shade: one ink, its strength in the alpha.
+        assert len({tuple(px) for px in relief[relief[..., 3] > 0][..., :3].reshape(-1, 3)[:2000]}) <= 2
+    assert not np.array_equal(drawn["look"]["ocean"], drawn["plain"]["ocean"])
+
+
+@pytest.mark.parametrize("identifier", ("woodcut", "portolan", "admiralty", "watercolour"))
+def test_print_looks_join_across_tiles(world, identifier):  # noqa: F811
+    """Everything a print look adds is placed in whole-sheet coordinates from
+    the world's own fields, so a sheet drawn in four tiles is the sheet drawn
+    in one."""
+    plan = rs.plan(world, resolution=256, layers=["ocean", "land", "biomes", "relief"],
+                   appearance=composed(_direction(identifier)))
+    source = rs.Source(world)
+    for layer in ("ocean", "land", "biomes", "relief"):
+        whole = rs.render_tile(source, plan, layer, rs.tile_grid(256, 256)[0], cache={})
+        pieces = np.zeros_like(whole)
+        for tile in rs.tile_grid(256, 64):
+            part = rs.render_tile(source, plan, layer, tile, cache={})
+            pieces[tile["y"]:tile["y"] + tile["height"], tile["x"]:tile["x"] + tile["width"]] = part
+        difference = np.abs(whole.astype(int) - pieces.astype(int))
+        # Resampling at a tile's edge may move a value by a step or two;
+        # a seam would move it by far more.
+        assert difference.max() <= 24 and difference.mean() < 0.5, (layer, difference.max())
+
+
+def test_print_looks_keep_every_other_look_as_it_was():
+    assert map_print_looks.river_profile({"map_style": "natural"}) == (1.0, True)
+    assert map_print_looks.letter_face({"map_style": "natural"}, "serif") == "serif"
+    assert map_print_looks.river_profile({"map_style": "woodcut"})[1] is False
+    assert map_print_looks.letter_face({"map_style": "woodcut"}, "display").startswith("display@")
 
 
 @pytest.mark.parametrize("vision", sorted(MACHADO))
@@ -152,13 +209,65 @@ def test_each_plate_look_sets_ground_paper_and_inks(look):
         assert atlas.SEA_LINE == atlas.ATLAS_INKS[look]["sea_line"]
         sprite = atlas.Image.new("RGBA", (4, 4), (40, 160, 60, 200))
         toned = atlas.toned_stamp(sprite)
-        assert toned.size == sprite.size and toned.getpixel((0, 0))[3] == 200
+        assert toned.size == sprite.size and toned.getpixel((0, 0))[:3] != (40, 160, 60)
     finally:
         atlas._use_palette("atlas")
     # The default look is drawn exactly as before.
     assert (atlas.PAPER, atlas.INK) == ((232, 219, 190), (58, 46, 34))
     assert atlas.RIVER_INK == (64, 104, 132, 255) and atlas.STAMP_TONE == 0.0
     assert atlas.toned_stamp(sprite) is sprite
+    assert atlas.PLATE_STYLE == atlas.PLATE_STYLE_DEFAULT
+    assert atlas.LETTERING == atlas.LETTERING_DEFAULT
+
+
+def test_plate_looks_differ_in_how_they_draw_not_only_in_colour():
+    """Four looks that shared the atlas's stamps, lettering and land and
+    differed in their sea were the fault this guards: each look sets its
+    own ground, relief, coast or sea, stamps and lettering."""
+    drawing = {}
+    for look in PLATE_LOOKS:
+        style = atlas.PLATE_STYLES[look]
+        assert set(style) <= set(atlas.PLATE_STYLE_DEFAULT), set(style) - set(atlas.PLATE_STYLE_DEFAULT)
+        lettering = atlas.LETTERINGS[look]
+        assert set(lettering) <= set(atlas.LETTERING_DEFAULT)
+        drawing[look] = (style.get("ground"), style.get("relief"), style.get("sea"),
+                         style.get("coast"), style.get("rhumb_roses"), style.get("soundings"),
+                         repr(sorted(style.get("stamps", {}).items())), style.get("stamp_cut"),
+                         repr(style.get("stamp_duo")), repr(lettering.get("faces")))
+    print_looks = [drawing[look] for look in PLATE_LOOKS if look != "night"]
+    assert len(set(print_looks)) == len(print_looks)
+    for look in ("woodcut", "watercolour", "portolan", "admiralty"):
+        changed = [key for key, value in atlas.PLATE_STYLES[look].items()
+                   if value != atlas.PLATE_STYLE_DEFAULT[key]]
+        assert len(changed) >= 6, (look, changed)
+    # A dark sheet letters pale on dark and marks its towns in light.
+    night = atlas.LETTERINGS["night"]
+    assert sum(night["city"]) > 600 and sum(night["town_halo"]) < 100
+    assert sum(night["margin"]) < 120 and sum(night["mark"]) > 500
+
+
+def test_a_look_may_letter_at_its_own_weight():
+    regular = atlas._font(40, "display")
+    heavy = atlas._font(40, "display@900")
+    canvas = atlas.Image.new("L", (400, 80), 0)
+    draw = atlas.ImageDraw.Draw(canvas)
+    draw.text((4, 4), "WOODCUT", font=regular, fill=255)
+    light_ink = np.asarray(canvas).sum()
+    canvas = atlas.Image.new("L", (400, 80), 0)
+    draw = atlas.ImageDraw.Draw(canvas)
+    draw.text((4, 4), "WOODCUT", font=heavy, fill=255)
+    assert np.asarray(canvas).sum() > light_ink * 1.2
+    # The cache keeps the two apart.
+    assert atlas._font(40, "display") is regular
+
+
+def test_portolan_letters_its_coasts_and_the_chart_its_soundings():
+    assert atlas.PLATE_STYLES["portolan"]["coast_names"] is True
+    assert atlas.PLATE_STYLES["portolan"]["rhumb_roses"] >= 2
+    assert atlas.PLATE_STYLES["admiralty"]["soundings"] is True
+    assert atlas.PLATE_STYLES["admiralty"]["isobaths"]
+    assert atlas.PLATE_STYLES["woodcut"]["river_case"] is False
+    assert atlas.PLATE_STYLES["woodcut"]["rivers"] < 0.6
 
 
 def test_a_plate_keeps_a_look_of_its_own():

@@ -29853,6 +29853,8 @@ Portolan vellum	Portolan-Pergament	Vélin de portulan	Vitela de portulano	Velino
 Watercolour paper	Aquarellpapier	Papier aquarelle	Papel de acuarela	Papel de aguarela	Papier akwarelowy
 Woodblock grain	Holzmaserung des Druckstocks	Grain du bois gravé	Veta de la plancha	Veio da matriz de madeira	Słoje klocka drzeworytniczego
 Portolan wind rose	Portolan-Windrose	Rose des vents de portulan	Rosa de los vientos de portulano	Rosa dos ventos de portulano	Róża wiatrów portolanu
+Chart rose with variation	Seekartenrose mit Missweisung	Rose de carte marine avec déclinaison	Rosa de carta náutica con declinación	Rosa de carta náutica com declinação	Róża mapy morskiej z deklinacją
+Var. {degrees}° W	Missw. {degrees}° W	Décl. {degrees}° O	Decl. {degrees}° O	Decl. {degrees}° O	Dekl. {degrees}° W
 Plate look	Stil der Tafel	Style de la planche	Estilo de la lámina	Estilo da prancha	Styl planszy
 The atlas look	Stil des Atlas	Style de l’atlas	Estilo del atlas	Estilo do atlas	Styl atlasu
 Woodcut, watercolour, portolan and chart looks repaint this plate’s ground, sea, coast and paper.	Holzschnitt, Aquarell, Portolan und Seekarte malen Boden, Meer, Küste und Papier dieser Tafel neu.	Les styles gravure sur bois, aquarelle, portulan et carte marine repeignent le sol, la mer, la côte et le papier de cette planche.	Los estilos grabado, acuarela, portulano y carta náutica repintan el suelo, el mar, la costa y el papel de esta lámina.	Os estilos xilogravura, aguarela, portulano e carta náutica repintam o solo, o mar, a costa e o papel desta prancha.	Style drzeworytu, akwareli, portolanu i mapy morskiej malują na nowo ląd, morze, wybrzeże i papier tej planszy.

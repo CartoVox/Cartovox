@@ -203,15 +203,17 @@ ART_DIRECTIONS += (
             "map_style": "woodcut", "filter": "none", "ocean_bands": 0, "stamp_style": "line_art",
             "label_layout": {"density": "spacious"},
             "layer_styles": {
-                "relief": {"opacity": .12}, "biomes": {"opacity": .12},
-                "coastline": {"color": "#1b1714", "opacity": 1, "width": 1.9,
-                              "coast_style": "water_lines", "lines": 6, "spacing": 1.3, "fade": .82},
+                # The relief is engraved (world/map_print_looks.py), so its
+                # layer is ink at full strength, not a shade to be muted.
+                "relief": {"opacity": 1}, "biomes": {"opacity": .08},
+                "coastline": {"color": "#1b1714", "opacity": 1, "width": 1.35,
+                              "coast_style": "water_lines", "lines": 3, "spacing": 1.2, "fade": .7},
                 "rivers": {"color": "#2a2420", "width": .8}, "roads": {"color": "#b2361f", "width": 1.15},
                 "sea_lanes": {"color": "#2a2420", "width": .8},
                 "borders": {"color": "#1b1714", "width": 1.2, "dash": "dash_dot"},
                 "contours": {"color": "#2a2420", "opacity": .62, "width": .95},
                 "graticule": {"color": "#2a2420", "opacity": .35, "width": .8},
-                "labels": {"color": "#1b1714", "halo_color": "#f1e6cc", "halo_width": 1.2, "font": "display", "size": 1.05,
+                "labels": {"color": "#1b1714", "halo_color": "#f1e6cc", "halo_width": 1.2, "font": "display", "size": 1.4,
                            "water_color": "#1b1714"},
                 "captions": {"color": "#1b1714", "halo_color": "#f1e6cc", "halo_width": 1.2, "font": "display", "size": 1.2},
                 "settlements": {"color": "#b2361f", "size": 1, "symbol": "square"},
@@ -275,7 +277,7 @@ ART_DIRECTIONS += (
             "map_style": "portolan", "filter": "none", "ocean_bands": 0, "stamp_style": "line_art",
             "label_layout": {"density": "spacious"},
             "layer_styles": {
-                "relief": {"opacity": .1}, "biomes": {"opacity": .18},
+                "relief": {"opacity": .1}, "biomes": {"opacity": .1},
                 "coastline": {"color": "#2b211a", "opacity": .95, "width": 1.25},
                 "rivers": {"color": "#3f6f86", "width": .75}, "roads": {"color": "#8a5a32", "width": .75},
                 "sea_lanes": {"color": "#34704a", "width": .8},
@@ -287,7 +289,8 @@ ART_DIRECTIONS += (
                 "captions": {"color": "#a8321e", "halo_color": "#efe3c8", "halo_width": .8, "font": "display", "size": 1.15},
                 "settlements": {"color": "#a8321e", "size": .85, "symbol": "circle"},
                 "landmarks": {"color": "#2b211a", "size": .95, "symbol": "star"},
-                "mountains": {"size": .9, "density": .7}, "forests": {"size": .85, "density": .6},
+                # The interior left nearly blank: a few hills, no forests.
+                "mountains": {"size": .85, "density": .3}, "forests": {"size": .85, "density": .25, "opacity": 0},
                 **_furniture("#2b211a", "#efe3c8", "display", "wind_rose", "ticks", "scroll", "engraved", "double", "world"),
                 "paper": {"design": "parchment", "opacity": .7, "color": "#6f5232"},
                 "vignette": {"opacity": .55},
@@ -310,7 +313,9 @@ ART_DIRECTIONS += (
             "map_style": "admiralty", "filter": "none", "ocean_bands": 6, "stamp_style": "drawn",
             "label_layout": {"density": "balanced"},
             "layer_styles": {
-                "relief": {"opacity": .14}, "biomes": {"opacity": .3},
+                # Plain buff land: no cover tint, and hachures for relief
+                # (world/map_print_looks.py) in place of shading and peaks.
+                "relief": {"opacity": 1}, "biomes": {"opacity": 0},
                 "coastline": {"color": "#1c2328", "opacity": 1, "width": 1.05},
                 "rivers": {"color": "#3c6f93", "width": .9}, "roads": {"color": "#8a6a45", "width": .8},
                 "sea_lanes": {"color": "#a3307a", "width": .9},
@@ -322,10 +327,11 @@ ART_DIRECTIONS += (
                 "captions": {"color": "#1c2328", "halo_color": "#f6f1e3", "halo_width": 1, "font": "serif", "size": 1.1},
                 "settlements": {"color": "#1c2328", "size": .85, "symbol": "circle"},
                 "landmarks": {"color": "#a3307a", "size": .95, "symbol": "star"},
-                "mountains": {"size": .85, "density": .75}, "forests": {"size": .8, "density": .7},
+                "mountains": {"size": .85, "density": .5, "opacity": 0}, "forests": {"size": .8, "density": .5, "opacity": 0},
                 **_furniture("#1c2328", "#f6f1e3", "serif", "nautical", "ticks", "atlas", "plain", "atlas", "world"),
-                # Magenta is a chart's colour for what a pilot must see.
-                "compass": {"color": "#a3307a", "halo_color": "#f6f1e3", "halo_width": 1, "font": "serif", "design": "nautical"},
+                # Magenta is a chart's colour for what a pilot must see; the
+                # rose carries its magnetic ring and variation.
+                "compass": {"color": "#a3307a", "halo_color": "#f6f1e3", "halo_width": 1, "font": "serif", "design": "chart"},
                 "paper": {"design": "grain", "opacity": .15, "color": "#5a6a72"},
                 "vignette": {"opacity": 0},
             },

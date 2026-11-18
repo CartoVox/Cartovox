@@ -32,7 +32,8 @@ from .ui_text import Figure, Text, say
 
 #: The designs each piece of furniture offers, the first being the default.
 DESIGNS: Dict[str, Tuple[str, ...]] = {
-    "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved", "wind_rose"),
+    "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved", "wind_rose",
+                "chart"),
     "scale_bar": ("line", "blocks", "ticks", "dual"),
     "cartouche": ("atlas", "engraved", "scroll", "ribbon", "shield"),
     "legend": ("box", "plain", "engraved"),
@@ -44,7 +45,7 @@ DESIGNS: Dict[str, Tuple[str, ...]] = {
 DESIGN_LABELS: Dict[str, str] = {
     "simple": "Simple eight-point", "sixteen": "Sixteen-point", "fleur": "Fleur-de-lis",
     "nautical": "Nautical with rhumb lines", "arrow": "Minimal arrow", "star": "Four-point star",
-    "engraved": "Engraved", "wind_rose": "Portolan wind rose",
+    "engraved": "Engraved", "wind_rose": "Portolan wind rose", "chart": "Chart rose with variation",
     "line": "Ruled line", "blocks": "Alternating blocks", "ticks": "Graduated ticks",
     "dual": "Two units", "double": "Double rule",
     "atlas": "Atlas", "scroll": "Scroll", "ribbon": "Ribbon banner", "shield": "Shield",
@@ -61,6 +62,10 @@ RHUMB_GREEN = (52, 112, 70, 255)
 RHUMB_RED = (168, 50, 30, 255)
 #: How far the rhumb web reaches past the rose, in rose radii.
 RHUMB_REACH = 9.0
+#: A chart rose's magnetic variation, in degrees west of true north. The
+#: world keeps no magnetic field, so this is the rose's own convention,
+#: printed on it as a chart prints its variation, not a measurement.
+CHART_VARIATION = 8.0
 
 #: The furniture layers, in the order their default positions were chosen.
 LAYERS = tuple(DESIGNS)
@@ -731,6 +736,38 @@ def compass(look: Look, cache: Dict[str, Any]) -> List[Dict[str, Any]]:
             ops += _point_halves(x, y, angle, r, r * .20, ink, paper, w)
         ops.append(circle(x, y, r * .05, ink))
         letters(r * 1.0 + letter * .62)
+    elif design == "chart":
+        # A sea chart's rose: the true ring outside, graduated and figured
+        # every thirty degrees, and the magnetic ring inside it turned by the
+        # variation, with its own north arrow and the variation lettered
+        # across the middle.
+        ops.append(circle(x, y, r, paper, ink, w * 1.4))
+        ops.append(circle(x, y, r * .86, None, ink, w * .7))
+        for angle in range(0, 360, 5):
+            inner = r * (.86 if angle % 30 == 0 else .9 if angle % 10 == 0 else .94)
+            a = math.radians(angle)
+            ops.append(line([(x + math.sin(a) * inner, y - math.cos(a) * inner),
+                             (x + math.sin(a) * r, y - math.cos(a) * r)], ink, w * .6))
+        small = letter * .5
+        for angle in range(30, 360, 30):
+            if angle % 90:
+                a = math.radians(angle)
+                ops.append(text(x + math.sin(a) * r * 1.16, y - math.cos(a) * r * 1.16,
+                                str(angle), small, "serif", ink, "mm", paper, look.halo(small)))
+        turn = -CHART_VARIATION
+        ops.append(circle(x, y, r * .62, None, ink, w * 1.0))
+        ops.append(circle(x, y, r * .56, None, _alpha(ink, .7), w * .5))
+        for angle in range(0, 360, 10):
+            a = math.radians(angle + turn)
+            inner = r * (.52 if angle % 90 == 0 else .56)
+            ops.append(line([(x + math.sin(a) * inner, y - math.cos(a) * inner),
+                             (x + math.sin(a) * r * .62, y - math.cos(a) * r * .62)], ink, w * .5))
+        for angle in range(0, 360, 90):
+            ops += _point_halves(x, y, angle + turn, r * (.5 if angle else .6), r * .07, ink, paper, w)
+        ops.append(circle(x, y, r * .04, paper, ink, w))
+        ops.append(text(x, y + r * .3, look.words(Text("Var. {degrees}° W", degrees=Figure(CHART_VARIATION, ".0f"))),
+                        small, "serif", ink, "mm", paper, look.halo(small)))
+        letters(r * 1.0 + letter * .7, "N")
     elif design == "wind_rose":
         # The rhumb web first, so the rose sits on it. Its lines are
         # decoration over the map, not the piece: a drag picks the rose up

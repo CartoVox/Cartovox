@@ -58,7 +58,7 @@ from .paths import data_root
 from .sea_basins import land_heights, land_signed_elevation
 from .settlement_site import site_cell
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
-from . import map_furniture, map_painting, map_reference, oblique, paper_texture, scene_height
+from . import map_furniture, map_painting, map_print_looks, map_reference, oblique, paper_texture, scene_height
 from .windows_safe import replace_file
 
 
@@ -1348,10 +1348,36 @@ def _layer_ocean(window: _Window) -> np.ndarray:
                            rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
         if window.noise is not None:
             rgb = rgb * (1.0 + 0.05 * window.plan["detail"] * window.noise[..., None])
+        rgb = _print_sea(window, rgb)
         rgb = window.paint_texture(rgb, "ocean")
     # Opaque everywhere: this is the sheet's backing, and a hole in it would
     # show whatever the editor happens to have underneath.
-    return _rgba(rgb, np.ones(window.size[::-1]))
+    pixels = _rgba(rgb, np.ones(window.size[::-1]))
+    if base != "mono" and map_print_looks.look_of(window.plan) == "admiralty":
+        # A chart prints its soundings over the sea.
+        image = Image.fromarray(pixels)
+        map_print_looks.soundings(window, image, _PRINT_FONTS)
+        pixels = np.asarray(image)
+    return pixels
+
+
+#: Fonts the print looks letter their soundings in, shared across tiles.
+_PRINT_FONTS: Dict[str, Any] = {}
+
+
+def _print_sea(window: _Window, rgb: np.ndarray) -> np.ndarray:
+    """The sea in a print look's own tradition (world/map_print_looks.py);
+    every other look's sea is returned as it came."""
+    look = map_print_looks.look_of(window.plan)
+    if look == "woodcut":
+        return map_print_looks.engraved_sea(window, rgb, (42, 36, 32))
+    if look == "admiralty":
+        return map_print_looks.chart_isobaths(window, rgb)
+    if look == "portolan":
+        return map_print_looks.rhumb_web(window, rgb)
+    if look == "watercolour":
+        return map_print_looks.watercolour_sea(window, rgb, (52, 86, 124))
+    return rgb
 
 
 def _layer_land(window: _Window) -> np.ndarray:
@@ -1385,6 +1411,8 @@ def _layer_land(window: _Window) -> np.ndarray:
         if window.noise is not None:
             grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]
             rgb = rgb * grain
+        if map_print_looks.look_of(window.plan) == "portolan":
+            rgb = map_print_looks.red_shore(window, rgb)
         rgb = window.paint_texture(rgb, "land")
     return _rgba(rgb, window.land.astype(np.float64))
 
@@ -1404,8 +1432,12 @@ def _layer_biomes(window: _Window) -> np.ndarray:
 
     from .map_appearance import grade_colors
     palette = grade_colors(BIOME_COLORS, window.plan.get("map_style"))
-    rgb = palette[np.clip(window.biome, 0, len(palette) - 1)]
-    rgb = np.asarray(rgb, dtype=np.float64)
+    if map_print_looks.look_of(window.plan) == "watercolour":
+        # Washes, not cells: bled across their edges and dried darker there.
+        rgb = map_print_looks.watercolour_biomes(window, palette)
+    else:
+        rgb = palette[np.clip(window.biome, 0, len(palette) - 1)]
+        rgb = np.asarray(rgb, dtype=np.float64)
     canopy = window.canopy[..., None]
     rgb = rgb * (1.0 - 0.35 * canopy) + rgb * 0.72 * (0.35 * canopy)
     # Sand an author described: white gypsum, black volcanic, red...
@@ -1434,6 +1466,13 @@ def _layer_relief(window: _Window) -> np.ndarray:
     exaggeration = float(getattr(cfg, "hillshade_exaggeration", 5.0))
     azimuth = float(getattr(cfg, "hillshade_azimuth_deg", 315.0))
     shade = window.hillshade(exaggeration, azimuth)
+    # A woodcut engraves its relief and a chart hachures it, in place of
+    # the shading (world/map_print_looks.py).
+    look = map_print_looks.look_of(window.plan)
+    if look == "woodcut":
+        return map_print_looks.engraved_relief(window, shade)
+    if look == "admiralty":
+        return map_print_looks.hachured_relief(window)
     # Grey with alpha, meant to be multiplied: 0.5 grey is neutral, so the
     # layer darkens slopes facing away and lightens those facing the light
     # without carrying any colour of its own.
@@ -2302,7 +2341,9 @@ def river_buckets(source: "Source", plan_data: Dict[str, Any],
     buckets = cache.get("river_buckets")
     if buckets is None:
         chains = _drawn_channels(source, plan_data, cache)
-        weight = stroke_weight(plan_data["resolution"]["width"]) * cartography.style(plan_data, "rivers").get("width", 1)
+        weight = (stroke_weight(plan_data["resolution"]["width"])
+                  * cartography.style(plan_data, "rivers").get("width", 1)
+                  * map_print_looks.river_profile(plan_data)[0])
         threshold = float(getattr(
             source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
         buckets = {}
@@ -2368,7 +2409,9 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     casing = max(1, int(round(weight)))
     inks = water_inks(window.plan.get("map_style"), window.plan)
-    for stroke in sorted(buckets):
+    # A print look may draw its rivers uncased (world/map_print_looks.py).
+    cased = map_print_looks.river_profile(window.plan)[1]
+    for stroke in (sorted(buckets) if cased else ()):
         image = Image.alpha_composite(image, _draw_polylines(
             window, buckets[stroke], inks["river_casing"] + (190,), stroke + casing))
     for stroke in sorted(buckets):
@@ -2478,7 +2521,10 @@ def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
     fonts = cache.setdefault("fonts", {})
     key = (max(int(size), 8), face)
     if key not in fonts:
-        fonts[key] = _font(key[0], {"serif": "body", "italic": "italic", "display": "display"}.get(face, "body"))
+        # A face may carry a weight, ``display@800`` (world/atlas.py ``_font``).
+        base, _, weight = str(face).partition("@")
+        style = {"serif": "body", "italic": "italic", "display": "display"}.get(base, "body")
+        fonts[key] = _font(key[0], f"{style}@{weight}" if weight else style)
     return fonts[key]
 
 
@@ -2658,7 +2704,8 @@ def placed_labels(source: "Source", plan_data: Dict[str, Any],
             sheet_width=sheet_width,
             sheet_height=plan_data["resolution"]["height"],
             label_scale=cartography.style(plan_data, "labels").get("size", 1),
-            font_face=cartography.style(plan_data, "labels").get("font", "serif"),
+            font_face=map_print_looks.letter_face(
+                plan_data, cartography.style(plan_data, "labels").get("font", "serif")),
             halo_width=cartography.style(plan_data, "labels").get("halo_width", 1),
             density=plan_data["appearance"]["label_layout"]["density"],
             marks=cartography.painted_label_marks(source, plan_data, cache))
@@ -2773,6 +2820,9 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
                 "font-style": "italic" if record["font"] == "italic" else "normal",
                 "text-anchor": "middle", "dominant-baseline": "central",
             }
+            weight = str(record["font"]).partition("@")[2]
+            if weight:
+                attrs["font-weight"] = weight
             halo_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(halo),
                                       "stroke": svg_colour(halo), "stroke-width": str(halo_width * 2),
                                       "stroke-linejoin": "round", "opacity": str(halo[3] / 255)})

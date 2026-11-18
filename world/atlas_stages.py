@@ -485,7 +485,8 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
                      resampler: Resampler, cfg: Any, magic: bool = True) -> Canvas:
     """The ground's colours; ``magic`` False leaves the magic areas' own
     colours off (a plate whose author turned that layer off)."""
-    from .atlas import BIOME_NAMES, PAPER, SEA_DEEP, SEA_MID, SEA_SHALLOW, _paint_for, _soft
+    from .atlas import (BIOME_NAMES, PAPER, PLATE_STYLE, SEA_DEEP, SEA_MID, SEA_SHALLOW,
+                        _FALLBACK_PAINT, _paint_for, _soft)
     from .fantasy import FANTASY_COLOR
 
     up = resampler.up
@@ -495,10 +496,16 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
     Wp = geometry.Wp
 
     base = np.zeros((nrow, ncol, 3), np.float32)
-    for i, name in enumerate(BIOME_NAMES):
-        m = (B == i) & L
-        if m.any():
-            base[m] = _paint_for(name)
+    ground = PLATE_STYLE["ground"]
+    if ground == "flat":
+        # One tone of the look's land: the stamps, the hatching or the
+        # hachures carry the terrain, as on a print or a chart.
+        base[L] = _FALLBACK_PAINT
+    else:
+        for i, name in enumerate(BIOME_NAMES):
+            m = (B == i) & L
+            if m.any():
+                base[m] = _paint_for(name)
 
     sea = ~L
     dep = np.clip(-E / 4000.0, 0, 1)
@@ -518,6 +525,7 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
     # pigment toward paper without changing any biome, shore or feature mask;
     # regional sheets retain more of the close-view colour separation.
     paper_wash = {"world": 0.14, "continent": 0.10, "region": 0.04}[geometry.mode]
+    paper_wash += (1.0 - paper_wash) * float(PLATE_STYLE["paper_mix"])
     base[L] = base[L] * (1 - paper_wash) + np.array(PAPER, np.float32) * paper_wash
 
     # Filled a channel at a time: stacking three lifted planes held all three
@@ -537,10 +545,43 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
     # coastline is unaffected -- it is inked afterwards from its own distance
     # field, at its own weight.
     if cfg.atlas_ground_softness > 0:
-        r = max(1.0, (Wp / max(ncol, 1)) * cfg.atlas_ground_softness)
+        # A wash bleeds: its colours run into each other further than a
+        # painted ground's.
+        bleed = 2.4 if ground == "wash" else 1.0
+        r = max(1.0, (Wp / max(ncol, 1)) * cfg.atlas_ground_softness * bleed)
         for k in range(3):
             rgb[..., k] = _soft(rgb[..., k], r, exact=True)
+    if ground == "wash":
+        _watercolour_wash(rgb, fields, geometry, resampler)
     return Canvas(rgb)
+
+
+def _watercolour_wash(rgb: np.ndarray, fields: PlateFields, geometry: PlateGeometry,
+                      resampler: Resampler) -> None:
+    """Dry the ground as watercolour, in place: a wash pools pigment at its
+    edge as it dries, so every change of colour gets a soft darker rim, and
+    pigment settles in the paper's tooth, so the colour granulates --
+    more in the dark washes, which carry more of it."""
+    from .atlas import _soft, _value_noise
+
+    Wp, Hp = geometry.Wp, geometry.Hp
+    unit_px = geometry.unit_px
+    rng = np.random.default_rng(int(Wp) * 7919 + int(Hp))
+    L = np.asarray(resampler.up(fields.L.astype(np.float32)), np.float32) > 0.5
+    value = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+    near = _soft(value, max(1.0, unit_px * 2.5), exact=True)
+    far = _soft(value, max(2.0, unit_px * 9.0), exact=True)
+    tooth = _value_noise(rng, (Hp, Wp), max(1.5, unit_px * 0.9), octaves=2)
+    clump = _value_noise(rng, (Hp, Wp), max(4.0, unit_px * 7.0), octaves=3)
+    for rows in row_bands(Hp):
+        # The darker side of every edge, where the pigment ran to and dried.
+        rim = np.clip((far[rows] - near[rows]) / 12.0, 0.0, 1.0)
+        dark = 1.0 - value[rows] / 255.0
+        grain = np.clip(tooth[rows] * (0.6 + 0.6 * clump[rows]), -1.0, 1.0)
+        factor = 1.0 - 0.32 * rim - (0.06 + 0.16 * dark) * grain
+        # The sea granulates too, more gently: it is one broad wash.
+        sea = 1.0 - (0.03 + 0.08 * dark) * grain
+        rgb[rows] *= np.where(L[rows], factor, sea)[..., None]
 
 
 # ---------------------------------------------------------------------------
@@ -550,11 +591,24 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
 def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
                        geometry: PlateGeometry,
                        rng: np.random.Generator) -> None:
-    from .atlas import _brush, _value_noise
+    from .atlas import INK, PLATE_STYLE, _brush, _value_noise
 
     rgb = canvas.rgb
     Ep, Lp = fields.Ep, fields.Lp
     Wp, Hp = geometry.Wp, geometry.Hp
+    relief = PLATE_STYLE["relief"]
+    uphill = float(PLATE_STYLE["uphill"])
+    unit_px = geometry.unit_px
+    if relief == "hatch":
+        # Contours a typical slope spaces about five strokes apart: the
+        # hatching follows the ground's form, and steeper ground gathers
+        # its strokes closer.
+        coarse = Ep[::8, ::8].astype(np.float32)
+        gy_, gx_ = np.gradient(coarse)
+        slope = np.hypot(gx_, gy_)[Lp[::8, ::8]] / 8.0
+        typical = float(np.percentile(slope, 75)) if slope.size else 0.0
+        interval = max(typical * unit_px * 5.0, 1.0)
+        del coarse, gy_, gx_, slope
 
     # Three separate things, because one noise field does not read as paint:
     # broad tonal drift, directional brush drag, and fine paper tooth.
@@ -579,7 +633,7 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
         part *= (1.0 + contrast * 0.035 * drift[rows] * (1 - land_f))[..., None]
 
         # Elevation gradient: highlands warm and pale, lowlands deeper.
-        hi = np.clip((Ep[rows] - 200.0) / 3200.0, 0, 1) * land_f
+        hi = np.clip((Ep[rows] - 200.0) / 3200.0, 0, 1) * land_f * uphill
         part[..., 0] += hi * 26
         part[..., 1] += hi * 16
         part[..., 2] += hi * 4
@@ -596,10 +650,118 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
         # fall into shadow.
         strip, inner = with_halo(rows, Hp)
         shade = relief_shade(Ep[strip], geometry)[inner]
-        part *= np.where(Lp[rows], 1.0 + contrast * (shade - 1.0), 1.0)[..., None]
+        strength = contrast * PLATE_STYLE["relief_strength"]
+        part *= np.where(Lp[rows], 1.0 + strength * (shade - 1.0), 1.0)[..., None]
+        if relief == "hatch":
+            canvas.tint_rows(rows, _engraved_rows(Ep, strip, inner, rows, shade, Lp,
+                                                  interval, unit_px), (*INK, 235))
         del shade
     del strokes, tooth
     canvas.drift = drift
+    if relief == "hachure":
+        _hachures(canvas, fields, geometry)
+
+
+def _engraved_rows(Ep: np.ndarray, strip: slice, inner: slice, rows: slice,
+                   shade: np.ndarray, Lp: np.ndarray, interval: float,
+                   unit_px: float) -> np.ndarray:
+    """Engraved relief on one band of rows, as alpha: strokes along the
+    contours that swell in the shadow and thin to nothing in the light,
+    crossed by level cuts where the shadow is deepest."""
+    f = Ep[strip].astype(np.float32) / interval
+    gy_, gx_ = np.gradient(f)
+    f, grad = f[inner], np.hypot(gx_[inner], gy_[inner])
+    del gy_, gx_
+    dark = np.clip((1.02 - shade) / 0.17, 0.0, 1.0)
+    # Pixels from the nearest contour, and how wide the stroke is there:
+    # never so wide that neighbouring strokes merge into a blot.
+    dist = np.abs(f - np.rint(f)) / np.maximum(grad, 1e-4)
+    spacing = 1.0 / np.maximum(grad, 1e-4)
+    # Where the contours crowd closer than a cut can hold, keep every
+    # second, fourth or eighth: the engraver leaves out lines rather than
+    # let them close up into a grey smudge.
+    every = 2.0 ** np.clip(np.ceil(np.log2(unit_px * 2.6 / np.maximum(spacing, 1e-4))), 0, 3)
+    dist = np.where(np.mod(np.rint(f), every) == 0, dist, np.inf)
+    spacing = spacing * every
+    width = np.minimum(unit_px * (0.25 + 1.6 * dark), spacing * 0.4)
+    feather = max(unit_px * 0.6, 0.5)
+    alpha = np.clip((width * 0.5 + feather - dist) / feather, 0.0, 1.0)
+    alpha *= np.clip(dark * 3.0, 0.0, 1.0)
+    # The deepest shadow takes a second cut across the first.
+    y = np.arange(rows.start, rows.stop, dtype=np.float32)[:, None]
+    period = unit_px * 3.4
+    cross = np.abs((y / period) % 1.0 - 0.5) * period
+    deep = np.clip((dark - 0.55) / 0.45, 0.0, 1.0)
+    alpha = np.maximum(alpha, np.clip((unit_px * 1.2 * deep + feather - cross) / feather, 0.0, 1.0)
+                       * (deep > 0))
+    return alpha * Lp[rows]
+
+
+def _hachures(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry) -> None:
+    """Hachured relief, as a sea chart shows the land: rows of short strokes
+    down the fall line, each row filling the band between two contours, so
+    a stroke is as long as the slope is gentle and as heavy as it is steep,
+    and level ground is left bare."""
+    import contourpy
+
+    Ep, Lp = fields.Ep, fields.Lp
+    Wp, Hp = geometry.Wp, geometry.Hp
+    unit_px = geometry.unit_px
+    step = max(3.0, unit_px * 2.6)          # strokes apart along a row
+    k = 4                                   # the contours are traced at a quarter
+    coarse = Ep[::k, ::k].astype(np.float64)
+    land = Lp[::k, ::k]
+    gy_, gx_ = np.gradient(coarse)
+    grade = np.hypot(gx_, gy_)[land] / k    # metres per working pixel
+    del gy_, gx_
+    if grade.size < 16:
+        return
+    steep_grade = max(float(np.percentile(grade, 92)), 1e-6)
+    # Rows on the steep ground about two stroke-gaps deep.
+    interval = steep_grade * step * 2.2
+    ink = (104, 82, 58)
+    layer = Image.new("RGBA", (Wp, Hp), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer, "RGBA")
+    generator = contourpy.contour_generator(z=np.where(land, coarse, -1.0))
+    top = float(coarse[land].max()) if land.any() else 0.0
+    h = max(1, int(round(unit_px)))
+    level = interval * 0.5
+    while level < top:
+        for line in generator.lines(level):
+            points = np.asarray(line, dtype=np.float64) * k
+            if len(points) < 2:
+                continue
+            seg = np.hypot(*np.diff(points, axis=0).T)
+            run = np.concatenate([[0.0], np.cumsum(seg)])
+            if run[-1] < step:
+                continue
+            at = np.arange(step * 0.5, run[-1], step)
+            xs = np.interp(at, run, points[:, 0])
+            ys = np.interp(at, run, points[:, 1])
+            xi = np.clip(np.rint(xs).astype(int), h, Wp - 1 - h)
+            yi = np.clip(np.rint(ys).astype(int), h, Hp - 1 - h)
+            keep = Lp[yi, xi]
+            if not keep.any():
+                continue
+            xs, ys, xi, yi = xs[keep], ys[keep], xi[keep], yi[keep]
+            dzdx = (Ep[yi, xi + h].astype(np.float64) - Ep[yi, xi - h]) / (2 * h)
+            dzdy = (Ep[yi + h, xi].astype(np.float64) - Ep[yi - h, xi]) / (2 * h)
+            slope = np.hypot(dzdx, dzdy)
+            band = interval / np.maximum(slope, 1e-9)
+            for x, y, dx, dy, g, length in zip(xs, ys, dzdx, dzdy, slope, band):
+                if length > step * 5.0:
+                    continue                # level ground: no hachure
+                t = float(np.clip(g / steep_grade, 0.0, 1.0))
+                ux, uy = dx / g, dy / g
+                half = min(length, step * 5.0) * 0.46
+                draw.line([(x - ux * half, y - uy * half), (x + ux * half, y + uy * half)],
+                          fill=(*ink, int(90 + 120 * t)),
+                          width=max(1, int(round(unit_px * (0.3 + 0.9 * t)))))
+        level += interval
+    del draw
+    pixels = np.asarray(layer)
+    for rows in row_bands(Hp):
+        canvas.over_rows(rows, np.where(Lp[rows, :, None], pixels[rows], 0).astype(np.uint8))
 
 
 def relief_shade(Ep: np.ndarray, geometry: PlateGeometry,
@@ -669,9 +831,14 @@ def signed_px(resampler: Resampler, geometry: PlateGeometry,
 def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
                         geometry: PlateGeometry, resampler: Resampler,
                         cfg: Any) -> None:
-    from .atlas import DEPTH_LINE, INK, RHUMB, SEA_LINE, SHELF_LINE, SHORE_GLOW, _shade
+    from .atlas import (DEPTH_LINE, INK, PLATE_STYLE, RHUMB, SEA_LINE, SHELF_LINE, SHORE_GLOW,
+                        _shade)
 
     _tint_rows, _band_rows = canvas.tint_rows, canvas.band_rows
+    style = PLATE_STYLE
+    coast_px = cfg.atlas_coast_weight_px * style["coast_weight"]
+    hachures = (int(cfg.atlas_coast_hachures) if style["coast_lines"] is None
+                else int(style["coast_lines"]))
     Ep, Lp, L, Lf = fields.Ep, fields.Lp, fields.L, fields.Lf
     Wp, Hp, mode = geometry.Wp, geometry.Hp, geometry.mode
     unit_px = geometry.unit_px             # one final-image pixel, in working px
@@ -693,13 +860,26 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
     # Coastal hachures first, so the inked line lands on top of them. Concentric
     # offshore strokes fading outward are the oldest trick in the engraver's
     # book and the single cheapest thing that makes water read as water.
-    for k in range(1, int(cfg.atlas_coast_hachures) + 1):
-        off = -unit_px * cfg.atlas_coast_weight_px * (2.4 + 3.0 * k)
+    if style["sea"] == "lines":
+        # A cut sea: level lines, close and heavy inshore and opening out
+        # to hairlines in the offing, as the block was gouged.
+        period = unit_px * 3.6
+        feather = max(unit_px * 0.55, 0.5)
         for rows in row_bands(Hp):
-            a = _band_rows(rows, off, unit_px * cfg.atlas_coast_weight_px * 0.5,
+            y = np.arange(rows.start, rows.stop, dtype=np.float32)[:, None]
+            near = np.exp(-np.maximum(-sd[rows], 0.0) / (unit_px * 70.0))
+            width = unit_px * (0.3 + 1.0 * near)
+            cut = np.abs((y / period) % 1.0 - 0.5) * period
+            a = np.clip((width * 0.5 + feather - cut) / feather, 0.0, 1.0)
+            _tint_rows(rows, a * (~Lp[rows]), (*SEA_LINE, 150))
+    for k in range(1, hachures + 1):
+        off = -unit_px * coast_px * (2.4 + 3.0 * k)
+        for rows in row_bands(Hp):
+            a = _band_rows(rows, off, unit_px * coast_px * 0.5,
                            feather=unit_px * 0.7)
             _tint_rows(rows, a * (~Lp[rows]),
-                       (*SEA_LINE, int(52 * (0.50 ** (k - 1)))))
+                       (*SEA_LINE, int((150 if style["sea"] == "lines" else 52)
+                                       * (0.50 ** (k - 1)))))
 
     # The shelf break: one firmer line where the sea floor drops away. It is not
     # decoration -- the shelf is in the elevation field, so this is the map
@@ -716,7 +896,9 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
 
     # Depth contours: three engraved isobaths rather than a stipple.
     if cfg.atlas_depth_contours:
-        for depth_m, alpha in ((-2200.0, 38), (-4400.0, 30)):
+        isobaths = (tuple((depth, 150) for depth in style["isobaths"]) if style["isobaths"]
+                    else ((-2200.0, 38), (-4400.0, 30)))
+        for depth_m, alpha in isobaths:
             for rows in row_bands(Hp):
                 strip, inner = with_halo(rows, Hp)
                 f = (Ep[strip] - depth_m)
@@ -730,7 +912,9 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
     # carries one. Anchored on the deepest point in frame so the rosette never
     # lands on a continent, and kept below the threshold where it competes with
     # type.
-    if cfg.atlas_sea_rhumbs and mode != "region" and not Lp.all():
+    if style["rhumb_roses"] and not Lp.all():
+        _rhumb_web(canvas, fields, geometry, int(style["rhumb_roses"]))
+    elif cfg.atlas_sea_rhumbs and mode != "region" and not Lp.all():
         deep_idx = int(np.argmax(np.where(~Lp, -Ep, -1e9)))
         ry0, rx0 = divmod(deep_idx, Wp)
         ov = Image.new("RGBA", (Wp, Hp), (0, 0, 0, 0))
@@ -758,12 +942,75 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
         # that made the old coast read as soft.
         inner = np.clip((unit_px * 2.0 - sd[rows]) / (unit_px * 2.0), 0, 1) * Lp[rows]
         _tint_rows(rows, inner ** 1.6, (*SHORE_GLOW, 58))
+        if style["coast"] == "red":
+            # A portolan colours its shores: a ribbon of red just inside
+            # the inked line.
+            ribbon = _band_rows(rows, unit_px * coast_px * 2.2, unit_px * coast_px * 2.0,
+                                feather=unit_px * 1.2)
+            _tint_rows(rows, ribbon * Lp[rows], (178, 62, 40, 120))
+        if style["coast"] == "wet":
+            # No inked shore: the sea's wash dried darker along its edge,
+            # and a second, fainter tide line where it stopped further out.
+            edge = _band_rows(rows, -unit_px * 1.2, unit_px * 2.4, feather=unit_px * 2.0)
+            _tint_rows(rows, edge * (~Lp[rows]), (*SHELF_LINE, 70))
+            tide = _band_rows(rows, -unit_px * 16.0, unit_px * 1.4, feather=unit_px * 2.2)
+            _tint_rows(rows, tide * (~Lp[rows]), (*SHELF_LINE, 34))
+            continue
 
         # The coastline itself: one crisp dark stroke, drawn last so nothing
         # muddies it.
-        coast = _band_rows(rows, 0.0, unit_px * cfg.atlas_coast_weight_px * 0.8,
+        coast = _band_rows(rows, 0.0, unit_px * coast_px * 0.8,
                            feather=unit_px * 0.6)
         _tint_rows(rows, coast, (*_shade(INK, 0.95), 220))
+
+
+#: A portolan's rhumb lines in the chart-makers' colours: the eight
+#: principal winds black, the eight half-winds green, the sixteen
+#: quarter-winds red (world/map_furniture.py draws its rose in the same).
+RHUMB_WIND_INKS = ((43, 33, 26), (52, 112, 70), (168, 50, 30))
+
+
+def _rhumb_web(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry,
+               roses: int) -> None:
+    """A portolan's web: one wind rose near the middle of the sea and the
+    rest on a circle round it, each casting thirty-two rhumbs across the
+    sheet, so the lines cross and the chart reads as a sea chart even
+    where the coast is out of frame. Over the sea; on the land, faint."""
+    Ep, Lp = fields.Ep, fields.Lp
+    Wp, Hp, unit_px = geometry.Wp, geometry.Hp, geometry.unit_px
+    # The centre: the open-sea point nearest the sheet's middle, so the
+    # rose sits on water when there is water to sit on.
+    sea = ~Lp[::8, ::8]
+    ys, xs = np.nonzero(sea)
+    if ys.size:
+        pick = int(np.argmin((ys * 8 - Hp / 2) ** 2 + (xs * 8 - Wp / 2) ** 2))
+        cy, cx = float(ys[pick] * 8), float(xs[pick] * 8)
+    else:
+        cy, cx = Hp / 2.0, Wp / 2.0
+    radius = min(Wp, Hp) * 0.36
+    centres = [(cx, cy)] + [(cx + radius * np.cos(2 * np.pi * k / max(roses - 1, 1)),
+                             cy + radius * np.sin(2 * np.pi * k / max(roses - 1, 1)))
+                            for k in range(max(roses - 1, 0))]
+    layer = Image.new("RGBA", (Wp, Hp), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer, "RGBA")
+    reach = float(np.hypot(Wp, Hp))
+    width = max(1, int(round(unit_px * 1.0)))
+    for x0, y0 in centres:
+        for k in range(32):
+            angle = 2 * np.pi * k / 32
+            ink = RHUMB_WIND_INKS[0 if k % 4 == 0 else 1 if k % 2 == 0 else 2]
+            draw.line([(x0, y0), (x0 + np.cos(angle) * reach, y0 + np.sin(angle) * reach)],
+                      fill=(*ink, 150 if k % 4 == 0 else 115), width=width)
+        r = unit_px * 7.0
+        draw.ellipse([x0 - r, y0 - r, x0 + r, y0 + r], outline=(*RHUMB_WIND_INKS[2], 200),
+                     width=width)
+    del draw
+    web = np.asarray(layer)
+    del layer
+    for rows in row_bands(Hp):
+        part = web[rows].copy()
+        part[..., 3] = np.where(Lp[rows], part[..., 3] // 4, part[..., 3])
+        canvas.over_rows(rows, part)
 
 
 # ---------------------------------------------------------------------------
@@ -779,7 +1026,12 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
     turning a layer off moves no stamp drawn after it."""
     from .atlas import _soft, _value_noise
 
+    from .atlas import PLATE_STYLE
     _tint_rows, _over = canvas.tint_rows, canvas.over
+    # A look may wash its realms fainter, or not at all, and rule every
+    # frontier in one ink of its own.
+    wash_alpha = int(round(40 * float(PLATE_STYLE["realm_wash"])))
+    border_ink = PLATE_STYLE["border_ink"]
     up = resampler.up
     Lp, REALM, sd = fields.Lp, fields.REALM, canvas.sd
     Wp, Hp = geometry.Wp, geometry.Hp
@@ -818,10 +1070,10 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                 # Wash: the smoothed ownership itself is the coverage, so a
                 # province fades out at its frontier instead of ending on a
                 # square edge.
-                if wash:
+                if wash and wash_alpha:
                     land_f2 = Lp[rows].astype(np.float32)
                     _tint_rows(rows, np.clip(v[rows] * 1.35 - 0.18, 0, 1) * land_f2,
-                               (*col, 40))
+                               (*col, wash_alpha))
                     del land_f2
                 if not borders:
                     continue
@@ -835,7 +1087,7 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                 a = (np.abs(dist) < wid) & inland & dash[rows]
                 del dist, inland
                 if a.any():
-                    bimg[rows][a] = (*col, 205)
+                    bimg[rows][a] = (*(border_ink or col), 205)
                 del a
             del v
         _over(bimg)
@@ -855,7 +1107,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     (world/plate_zoom_finer.py), already chosen for the plate's scale and
     stopped at its own lakes: drawn in place of the saved reaches, without
     the saved deltas. ``draw_rivers`` False draws the lakes alone."""
-    from .atlas import _soft, _stroke, _value_noise
+    from .atlas import PLATE_STYLE, RIVER_INK, _soft, _stroke, _value_noise
 
     up = resampler.up
     window = resampler.window
@@ -878,8 +1130,12 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # sheet to a river valley. A trunk at four or five pixels against a
     # tributary at one is the ratio a published plate uses; wider than that and
     # the drainage reads as flooding rather than as a river.
-    thin = max(1.0, unit_px * 0.85)
-    fat = unit_px * (4.0 if mode == "world" else 5.4)
+    # A look may cut its rivers finer (``PLATE_STYLE["rivers"]``): a
+    # woodcut's are engraved lines that swell only towards the mouth.
+    scale = float(PLATE_STYLE["rivers"])
+    thin = max(1.0, unit_px * 0.85 * min(1.0, max(scale, 0.6)))
+    fat = unit_px * (4.0 if mode == "world" else 5.4) * scale
+    cased = bool(PLATE_STYLE["river_case"])
     if rivers is not None:
         reach_records = list(rivers)
         # The finer ground's courses end at its own lakes, not the saved ones.
@@ -928,7 +1184,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
         def flush() -> None:
             if len(pts) >= 2:
                 _stroke(d, pts, widths,
-                        case_extra=(unit_px * 1.5 if trunk else 0.0),
+                        case_extra=(unit_px * 1.5 if trunk and cased else 0.0),
                         refine="geometry_xy" not in riv)
 
         prev_col = None
@@ -983,6 +1239,10 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # drawn, never new ground: the fan spreads over water that is already
     # there, which is what a delta looks like on a plate and costs the map no
     # invented geography.
+    # The atlas's own distributaries are a paler blue than its rivers; a
+    # look with its own river ink draws them in that.
+    delta_ink = ((76, 118, 146, 165) if tuple(RIVER_INK) == (64, 104, 132, 255)
+                 else (*RIVER_INK[:3], 165))
     for dl in (getattr(hydro, "deltas", []) or []) if rivers is None and draw_rivers else []:
         # A built delta's arms are routed river reaches, drawn above.
         if dl.get("built") or not window.contains(dl["row"], dl["col"]):
@@ -1006,7 +1266,7 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
                             y0 + np.sin(ang + bow) * reach_px * t))
                 wid.append(max(thin * 0.7, w0 * (0.62 - 0.42 * t)
                                * (1.0 - 0.25 * abs(spread) * 2)))
-            _stroke(d, arm, wid, fill=(76, 118, 146, 165))
+            _stroke(d, arm, wid, fill=delta_ink)
 
     # Lakes are filled as a resampled mask. Stamping a circle per cell leaves
     # the individual circle edges showing along every shore. Their shores
@@ -1066,6 +1326,40 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
         img = Image.alpha_composite(img, Image.fromarray(layer))
         del layer
     return img
+
+
+def stage_soundings(img: Image.Image, fields: PlateFields, geometry: PlateGeometry) -> None:
+    """Soundings, as a chart prints them: the depth in fathoms at points
+    scattered over the sea, closer together inshore where a pilot needs
+    them, sparse in the deeps. Each figure is the saved sea floor under it;
+    nothing is drawn on land, in a lake or off the plate."""
+    from .atlas import INK, _font
+
+    Ep, Lp = fields.Ep, fields.Lp
+    Wp, Hp, SS, unit_px = geometry.Wp, geometry.Hp, geometry.SS, geometry.unit_px
+    size = max(8, int(round(geometry.W * 0.0062))) * SS
+    font = _font(size, "italic@400")
+    step = size * 4.2
+    rng = np.random.default_rng(int(Wp) * 13 + int(Hp) * 7 + 3)
+    ys, xs = np.mgrid[step * 0.5:Hp - step * 0.5:step, step * 0.5:Wp - step * 0.5:step]
+    ys = (ys.ravel() + rng.uniform(-0.3, 0.3, ys.size) * step).astype(int)
+    xs = (xs.ravel() + rng.uniform(-0.3, 0.3, xs.size) * step).astype(int)
+    roll = rng.random(ys.size)
+    d = ImageDraw.Draw(img, "RGBA")
+    clear = int(size * 0.9)
+    for y, x, r in zip(ys, xs, roll):
+        y0, y1 = max(0, y - clear), min(Hp, y + clear)
+        x0, x1 = max(0, x - clear * 2), min(Wp, x + clear * 2)
+        if Lp[y0:y1, x0:x1].any():
+            continue
+        depth = -float(Ep[y, x])
+        if depth <= 0:
+            continue
+        # Fewer figures out in the deeps: there is nothing there to strike.
+        if r > (1.0 if depth < 200 else 0.6 if depth < 2000 else 0.3):
+            continue
+        fathoms = int(round(depth / 1.8288))
+        d.text((x, y), str(fathoms), font=font, fill=(*INK, 200), anchor="mm")
 
 
 # ---------------------------------------------------------------------------
@@ -1275,7 +1569,9 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
     # ---- forest as a mass, not a tree per cell ------------------------
     # A hand-drawn forest is a filled shape with a decorated edge. Stamping a
     # crown on every cell of the canopy produces wallpaper.
-    if forest_ids:
+    from .atlas import PLATE_STYLE
+    wash_share = float(PLATE_STYLE["forest_wash"])
+    if forest_ids and wash_share > 0:
         fmask = Lp & np.isin(Bp, forest_ids) & (FIDp == 0)
         if fmask.any():
             from .atlas import FOREST_WASH
@@ -1297,7 +1593,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
                 wash = np.zeros((rows.stop - rows.start, Wp, 4), np.float32)
                 wash[..., :3] = deep
                 wash[..., 3] = np.clip(body[rows] * (0.30 + 0.20 * Cp[rows]) * 255
-                                       * (0.75 + 0.35 * stipple[rows]), 0, 150)
+                                       * (0.75 + 0.35 * stipple[rows]), 0, 150) * wash_share
                 layer[rows] = np.clip(wash, 0, 255).astype(np.uint8)
             del body, stipple, wash
             img = Image.alpha_composite(img, Image.fromarray(layer))
@@ -1547,6 +1843,16 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
         stamps = [stamp[:7] + (None, "") for stamp in stamps
                   if look is None or look.shows("magic") or stamp[8] != "magic"]
 
+    # ---- the look's share of each stamp group ---------------------------
+    # A sparser look keeps a share of the scatter, picked by each stamp's
+    # own variant so the same stamps stay at every redraw; a stamp the
+    # author edited or added is always kept.
+    from .atlas_plate_edits import KIND_GROUP
+    shares = PLATE_STYLE["stamps"]
+    if shares:
+        stamps = [stamp for stamp in stamps
+                  if stamp[8] or (stamp[5] % 1000) < 1000 * shares.get(KIND_GROUP.get(stamp[2]), 1.0)]
+
     # ---- one sorted paste sweep ---------------------------------------
     drawn: list = []
     from .atlas import toned_stamp
@@ -1559,11 +1865,10 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
         # few dozen sprites many times over.
         sprite_key = (kind, tuple(args), size, variant, flip)
         if sprite_key not in toned:
-            toned[sprite_key] = toned_stamp(spr)
+            toned[sprite_key] = toned_stamp(spr, KIND_GROUP.get(kind))
         spr = toned[sprite_key]
         img.paste(spr, (int(x - spr.width * 0.5), int(y - spr.height * 0.86)), spr)
         if key is not None:
-            from .atlas_plate_edits import KIND_GROUP
             drawn.append((key, kind, KIND_GROUP.get(kind, "landmark"), x, y,
                           spr.width, spr.height, flags))
 
@@ -1571,14 +1876,16 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
 
     if not stamped:
         # World plate: cities are dots with a ring, the way an atlas marks them.
+        from .atlas import LETTERING
+        mark, halo = LETTERING["mark"], LETTERING["mark_halo"]
         for X, Y, tier, rec in town_marks:
             r = SS * (3.4 if tier >= 3 else 2.2)
             d.ellipse([X - r * 1.9, Y - r * 1.9, X + r * 1.9, Y + r * 1.9],
-                      fill=(250, 244, 226, 210))
-            d.ellipse([X - r, Y - r, X + r, Y + r], fill=(58, 46, 34, 255))
+                      fill=(*halo, 210))
+            d.ellipse([X - r, Y - r, X + r, Y + r], fill=(*mark, 255))
             if tier >= 3:
                 d.ellipse([X - r * 2.6, Y - r * 2.6, X + r * 2.6, Y + r * 2.6],
-                          outline=(58, 46, 34, 220), width=max(1, int(SS * 1.4)))
+                          outline=(*mark, 220), width=max(1, int(SS * 1.4)))
 
     return img, town_marks, {"rows": drawn, "missing": missing}
 
