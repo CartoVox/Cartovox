@@ -200,7 +200,7 @@ def test_a_new_run_does_not_open_showing_the_last_world():
 
 def test_the_frame_is_described_rather_than_left_as_a_bare_image():
     source = _runner_source()
-    assert "image.alt = picture.alt" in source
+    assert "stagePicture(`/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`, picture.alt)" in source
     presentation = (Path(__file__).resolve().parents[1] / "web" / "job-presentation.js").read_text(
         encoding="utf-8")
     assert "drawn while the world builds" in presentation

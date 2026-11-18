@@ -409,10 +409,10 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         presentation = (ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8")
         # The build window and the dock word the time left in one place.
         self.assertIn("{level}-confidence estimate", presentation)
-        self.assertIn("high: 'high-confidence estimate'", presentation)
+        self.assertIn("high: 'a close estimate'", presentation)
         self.assertIn("presentation.timeLeft(", GENERATION_RUNNER)
         self.assertIn("presentation.timeLeft(", GENERATION_JOBS)
-        self.assertIn("current safe simulation unit", GENERATION_RUNNER)
+        self.assertIn("Cancel stops at the next safe point", GENERATION_RUNNER)
         self.assertIn("Saved. Open it now", GENERATION_JOBS)
         self.assertIn("Your recipe is kept", presentation)
         self.assertIn("dataset.interactionState = 'retrying'", GENERATION_RUNNER)

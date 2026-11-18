@@ -13,14 +13,14 @@
 
   const ATLAS_KINDS = new Set(['atlas_deferred', 'atlas_variants', 'atlas_unlabelled']);
   const OPERATIONS = Object.freeze({
-    generation: ['Simulating the world', 'World ready', 'Generation failed', 'Run cancelled'],
+    generation: ['Building your world', 'Your world is ready', 'The world could not be built', 'Build stopped'],
     city_plans: ['Drawing city plans', 'City plans ready', 'City drawing failed', 'City drawing stopped'],
-    resimulate: ['Re-simulating the world', 'World updated', 'Re-simulation failed', 'Re-simulation stopped'],
+    resimulate: ['Rebuilding the world', 'World rebuilt', 'The rebuild failed', 'Rebuild stopped'],
     version_update: ['Updating to this version', 'World updated', 'Update failed', 'Update stopped'],
     restore: ['Restoring a revision', 'Revision restored', 'Revision restore failed', 'Revision restore stopped'],
     erosion: ['Applying erosion', 'Erosion complete', 'Erosion failed', 'Erosion stopped'],
     climate: ['Applying the climate change', 'Climate change applied', 'Climate change failed', 'Climate change stopped'],
-    resolution_upgrade: ['Building full resolution', 'Full-resolution world ready', 'Resolution upgrade failed', 'Resolution upgrade stopped'],
+    resolution_upgrade: ['Building the world in full detail', 'Full-detail world ready', 'The full-detail build failed', 'Full-detail build stopped'],
     render_studio: ['Rendering a map', 'Map render ready', 'Map rendering failed', 'Map rendering stopped'],
     living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
@@ -39,6 +39,102 @@
   /* Jobs that build a world. Queued, they have not begun simulating, so the
      title says they are waiting to build rather than naming a phase. */
   const BUILDS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update', 'resolution_upgrade']);
+
+  /* Jobs whose window is the full-screen reveal: the world (or its disc,
+     region or continent map) forming stage by stage, rather than a dialog
+     with a log. Everything else (an atlas, a render, an export) keeps the
+     compact window. */
+  const REVEALS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update',
+    'resolution_upgrade', 'erosion', 'climate', 'civilisation', 'region_map', 'continent_map']);
+  /* Of those, the ones that end on a world opened on its map, where the
+     reveal offers the three first things to do with it. */
+  const NEXT_STEPS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update',
+    'resolution_upgrade', 'erosion', 'climate', 'civilisation']);
+
+  /* The stages a world passes through as the reveal tells them. The first
+     six are the ladder under the picture; the last three are said in the
+     line but stay on the ladder's last rung (the world is formed by then;
+     what remains is drawing it). */
+  const STAGES = Object.freeze([
+    { key: 'plates', name: 'Tectonic plates', line: 'The plates drift and the first land rises' },
+    { key: 'relief', name: 'Relief', line: 'Mountains lift and the coasts take shape' },
+    { key: 'climate', name: 'Climate', line: 'Winds carry the rain across the land' },
+    { key: 'rivers', name: 'Rivers', line: 'Rivers find their way to the sea' },
+    { key: 'biomes', name: 'Biomes', line: 'Forests, grasslands and deserts take root' },
+    { key: 'peoples', name: 'Peoples', line: 'Peoples settle, roads join their towns and places take names' },
+    { key: 'maps', line: 'The maps are drawn' },
+    { key: 'atlas', line: 'The atlas plates are painted' },
+    { key: 'finish', line: 'Final touches' },
+  ]);
+  const LADDER = 6;
+  /* The step a job reports (English, as the server keeps it) -> its stage.
+     Every pipeline is covered: a globe's phases (world/progress.py), a
+     flat world's (world/flat_world.py), a region's and a disc's tiles and
+     peoples (world/region_generation.py, world/region_peoples.py) and a
+     continent's (world/continent_generation.py). First match wins, so the
+     specific patterns come first; a step that matches none keeps the stage. */
+  const STAGE_RULES = Object.freeze([
+    ['plates', /^measuring the continent/i],
+    ['finish', /visual styles|vector exports|^checking the|^done$|is ready$|^finished/i],
+    ['atlas', /atlas plate|\bplate \d+ of \d+|atlas plan/i],
+    ['maps', /data maps|^maps$|novel handbooks/i],
+    ['peoples', /civili[sz]ation|impossible layer|fantasy|roads|realms|sea lanes|naming|names|dossier|lore|peoples|towns|baronies|lives by|hearths/i],
+    ['biomes', /biome|classifying the ground|forests|soils|resources|canopy/i],
+    ['rivers', /hydrology|final terrain|rivers|lakes|water routing/i],
+    ['climate', /^climate|sunlight|\brain|winds/i],
+    ['relief', /sculpt|glacial|measuring the ground|building step|building the continent|erosion|terrain/i],
+    ['plates', /tectonic|plates|reading the world|starting|preparing|initiali[sz]/i],
+  ]);
+  /* A provisional picture says how far the world has come at least
+     (world/live_preview.py FRAMES), even when the step line lags it. */
+  const FRAME_FLOOR = Object.freeze({ relief: 1, climate: 2, biomes: 4, map: 6 });
+
+  /* Where the reveal stands: the stage's index (never going back from
+     ``floor``, the index it last showed), its plain line, and the ladder's
+     rungs as done, current or to come. */
+  function buildStage(job = {}, floor = 0) {
+    const step = String(job.current_step || '').trim();
+    const rule = STAGE_RULES.find(([, pattern]) => pattern.test(step));
+    let index = rule ? STAGES.findIndex(stage => stage.key === rule[0]) : 0;
+    index = Math.max(index, Number(floor) || 0, FRAME_FLOOR[job.live_preview?.stage] || 0);
+    if (job.status === 'completed') index = STAGES.length - 1;
+    const stage = STAGES[index];
+    const rung = Math.min(index, LADDER - 1);
+    return {
+      key: stage.key,
+      index,
+      line: t(stage.line),
+      ladder: STAGES.slice(0, LADDER).map((item, at) => ({
+        key: item.key,
+        name: t(item.name),
+        state: job.status === 'completed' || at < rung ? 'done' : at === rung ? 'current' : 'next',
+      })),
+    };
+  }
+
+  /* The time left as one plain sentence for the reveal, and honest about
+     what it knows: nothing before the run has a pace ("Measuring…"), the
+     preflight's band until a phase has finished, a rough guess said so,
+     and a run past its estimate said so rather than "0s left". */
+  function plainTimeLeft(job = {}) {
+    if (!job || job.status === 'queued') return '';
+    const range = Array.isArray(job.eta_range) && job.eta_range.length === 2
+      ? job.eta_range.map(Number) : null;
+    if (range && range.every(Number.isFinite) && range[1] > 0) {
+      return `${t('About {time} left', { time: durationRange(range[0], range[1]) })} · ${t('a first guess')}`;
+    }
+    const eta = Number(job.eta);
+    if (job.eta === null || job.eta === undefined || !Number.isFinite(eta)) {
+      return t('Measuring how long this will take');
+    }
+    if (eta <= 0) return Number(job.progress) >= 99.5 ? t('Almost done') : t('Taking a little longer than expected');
+    const said = eta < 45 ? t('Less than a minute left')
+      : eta < 90 ? t('About a minute left')
+        : eta < 3600 ? t('About {count} minutes left', { count: Math.round(eta / 60) })
+          : t('About {hours} h {minutes} min left',
+            { hours: Math.floor(eta / 3600), minutes: Math.round((eta % 3600) / 60) });
+    return job.eta_confidence === 'low' ? `${said} · ${t('a rough guess')}` : said;
+  }
 
   /* A campaign's player atlas is drawn like the author's but is not the
      author's atlas: it is downloaded from the campaign, not viewed in Atlas. */
@@ -104,8 +200,11 @@
        wherever the author has gone since. */
     const file = job.kind === 'large_map_export' && job.outputs?.large_map?.url
       ? { url: String(job.outputs.large_map.url), name: String(job.outputs.large_map.name || '') } : null;
+    const kind = job.kind || 'generation';
     return {
       title, atlas, sheets, closer, file,
+      reveal: REVEALS.has(kind),
+      nextSteps: NEXT_STEPS.has(kind),
       completed: atlas
         ? deferred
           ? t(deferred === 1
@@ -187,8 +286,9 @@
     return [t('about {time} left', { time: duration(eta) }),
       ...(confidence ? [t(CONFIDENCE[confidence] || '{level}-confidence estimate', { level: confidence })] : [])];
   }
+  /* How sure the figure is, said as a person would. */
   const CONFIDENCE = Object.freeze({
-    low: 'low-confidence estimate', medium: 'medium-confidence estimate', high: 'high-confidence estimate',
+    low: 'a rough guess', medium: 'a fair guess', high: 'a close estimate',
   });
 
   /* A job's step (or another of its lines) as the server wrote it, in the
@@ -264,5 +364,6 @@
     };
   }
 
-  return { describe, workerWarning, durationRange, timeLeft, queueText, stepText, livePicture, WORKER_IDLE_WARNING_SECONDS };
+  return { describe, workerWarning, durationRange, timeLeft, plainTimeLeft, buildStage, queueText, stepText,
+    livePicture, WORKER_IDLE_WARNING_SECONDS };
 }));

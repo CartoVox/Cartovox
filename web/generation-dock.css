@@ -256,3 +256,439 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 }
 
 }
+
+
+/* ======================================================= the build window == */
+/* The build window's body in its compact form (an atlas, a render, an
+   export, and a local sculpt rebuild beside the map). Its parts are in the
+   order the window has always read: what is running, the bar, the step and
+   clock, the machine, any queue, the picture, what can be worked on, then
+   the log. Details' wrapper steps out of the layout here; it is a drawer
+   only in the reveal. */
+@layer components {
+
+#generation-modal .modal-body { display: flex; flex-direction: column; }
+#generation-modal .generation-details { display: contents; }
+#generation-modal .build-reveal,
+#generation-modal .build-stage-forming,
+#generation-modal #btn-generation-details,
+#generation-modal .generation-preview-under { display: none; }
+#generation-modal #generation-subtitle { order: 1; }
+#generation-modal .progress-bar-container { order: 2; }
+#generation-modal .progress-meta { order: 3; }
+#generation-modal #generation-health { order: 4; }
+#generation-modal #generation-queue { order: 5; }
+#generation-modal .generation-preview { order: 6; }
+#generation-modal #generation-live-work { order: 7; }
+#generation-modal #generation-operation-note { order: 8; }
+#generation-modal .log-terminal { order: 9; }
+
+}
+
+
+/* ============================================================= the reveal == */
+/* A world's build (job-presentation.js REVEALS) fills the screen. The
+   world's provisional pictures cross-fade as it forms; one plain line says
+   what is happening, the ladder how far it has come, and the time left is
+   said honestly; Details opens the engine's own account in a drawer. It is
+   a stage, dark in every theme like the map's scrims, so it takes the
+   dock's fixed palette. A local rebuild beside the map keeps its card. */
+@layer overrides {
+
+#generation-modal.is-reveal:not(.is-beside-map) {
+  --reveal-edge: 32px;
+  --reveal-top: 84px;
+  --reveal-foot: 212px;
+  --ink: var(--dock-ink);
+  --ink-2: var(--dock-ink-2);
+  --ink-3: var(--dock-ink-3);
+  --ink-inverse: var(--dock-ink-inverse);
+  --accent: var(--dock-accent);
+  --accent-hi: var(--dock-accent-hi);
+  --accent-dim: var(--dock-accent-dim);
+  --accent-line: var(--dock-accent-line);
+  --danger: var(--dock-danger);
+  --warning: var(--dock-warning);
+  --info: var(--dock-info);
+  --ok: var(--dock-ok);
+  --line: var(--dock-line);
+  --line-strong: var(--dock-line-strong);
+  --bg: var(--dock-bg);
+  --bg-sunken: var(--dock-bg-sunken);
+  --bg-raised: var(--dock-bg-raised);
+  --bg-panel: var(--dock-bg-panel);
+  --bg-hover: var(--dock-bg-hover);
+  --bg-active: var(--dock-bg-active);
+  --sheet: var(--dock-bg);
+  --sheet-2: var(--dock-bg-raised);
+  --sheet-3: var(--dock-bg-hover);
+  --sheet-4: var(--dock-bg-active);
+  --rule: var(--dock-line);
+  --rule-2: var(--dock-line-strong);
+  --control-bg: var(--dock-bg-sunken);
+  --control-ink: var(--dock-ink);
+  --control-border: var(--dock-line-strong);
+  --control-focus: var(--dock-accent);
+  --state-selected-ink: var(--dock-accent-hi);
+  --state-selected-edge: var(--dock-accent);
+  --state-selected-tint: var(--dock-accent-dim);
+  --state-selected-line: var(--dock-accent-line);
+  --state-available-ink: var(--dock-ink);
+  --state-disabled-ink: var(--dock-ink-3);
+  --state-disabled-fill: var(--dock-bg-panel);
+  --remove-ink: var(--dock-danger);
+  --remove-line: color-mix(in srgb, var(--dock-danger) 45%, transparent);
+  --remove-tint: color-mix(in srgb, var(--dock-danger) 12%, transparent);
+  color-scheme: dark;
+  place-items: stretch;
+  padding: 0;
+  background: var(--dock-bg-sunken);
+  backdrop-filter: none;
+  color: var(--ink);
+}
+#generation-modal.is-reveal:not(.is-beside-map) .modal-content {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--dock-bg-sunken);
+  overflow: hidden;
+}
+
+/* Before the first picture: a dark sea under a faint graticule, its
+   light drifting as the plates do. */
+#generation-modal.is-reveal:not(.is-beside-map) .build-stage-forming {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background:
+    var(--graticule),
+    radial-gradient(60% 50% at 30% 40%, color-mix(in srgb, var(--dock-info) 16%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 70% 62%, color-mix(in srgb, var(--dock-accent) 10%, transparent), transparent 70%),
+    var(--dock-bg-sunken);
+  background-size: 48px 48px, 140% 140%, 140% 140%, auto;
+  transition: opacity calc(var(--dur-3) * 4) var(--ease);
+  animation: reveal-forming calc(var(--dur-3) * 60) var(--ease) infinite alternate;
+}
+#generation-modal.is-reveal.has-picture .build-stage-forming { opacity: .35; }
+@keyframes reveal-forming {
+  from { background-position: 0 0, 0% 0%, 100% 100%, 0 0; }
+  to { background-position: 0 0, 100% 60%, 0% 30%, 0 0; }
+}
+
+/* The head: what is being made, as a quiet eyebrow, and the way out. */
+#generation-modal.is-reveal:not(.is-beside-map) .modal-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 7;
+  padding: var(--space-5) var(--reveal-edge) var(--space-4);
+  border: 0;
+  background: linear-gradient(to bottom, var(--map-scrim-veil), transparent);
+}
+#generation-modal.is-reveal:not(.is-beside-map) .modal-head h2 {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+#generation-modal.is-reveal:not(.is-beside-map) .modal-head .close-modal { color: var(--ink-2); }
+
+#generation-modal.is-reveal:not(.is-beside-map) .modal-body {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* The picture: as large as the stage allows between the head and the
+   words, contained (the world's own map is not quite 2:1). The one before
+   stays under it until the new one has loaded and faded in. */
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview img {
+  position: absolute;
+  top: var(--reveal-top);
+  left: var(--reveal-edge);
+  width: calc(100% - 2 * var(--reveal-edge));
+  height: calc(100% - var(--reveal-top) - var(--reveal-foot));
+  aspect-ratio: auto;
+  object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 18px 40px var(--dock-shadow-ink));
+  transition: opacity calc(var(--dur-3) * 4) var(--ease);
+}
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview-under { display: block; }
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview-under[hidden] { display: none; }
+#generation-modal.is-reveal:not(.is-beside-map) #generation-preview-image.is-arriving {
+  opacity: 0;
+  transition: none;
+}
+/* Each picture drifts a little closer as it settles: the world coming
+   into focus, never a slideshow. */
+#generation-modal.is-reveal:not(.is-beside-map) #generation-preview-image.is-settling {
+  animation: reveal-settle calc(var(--dur-3) * 25) var(--ease) both;
+}
+@keyframes reveal-settle {
+  from { transform: scale(1.035); }
+  to { transform: scale(1); }
+}
+
+/* What the picture is, honestly: provisional, and which stage drew it. */
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview figcaption {
+  position: absolute;
+  top: 56px;
+  left: var(--reveal-edge);
+  z-index: 4;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+}
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview figcaption .live-picture-tag {
+  flex: none;
+  color: var(--ink-3);
+}
+#generation-modal.is-reveal:not(.is-beside-map) .generation-preview figcaption strong {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+#generation-modal.is-reveal:not(.is-beside-map) #generation-preview-note { display: none; }
+
+/* The words: the stage's line, the ladder, the time left. */
+#generation-modal.is-reveal:not(.is-beside-map) .build-reveal {
+  position: absolute;
+  left: var(--reveal-edge);
+  right: var(--reveal-edge);
+  bottom: 84px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 1100px;
+}
+#generation-modal.is-reveal:not(.is-beside-map)::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--reveal-foot) + 40px);
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--map-scrim-strong), transparent);
+}
+.build-stage-line {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--text-5xl);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ink);
+  text-wrap: balance;
+}
+#generation-modal[data-interaction-state="failed"] .build-stage-line,
+#generation-modal[data-interaction-state="retrying"] .build-stage-line {
+  font-size: var(--text-2xl);
+  line-height: 1.4;
+}
+#generation-modal[data-interaction-state="failed"] .build-stage-line { color: var(--danger); }
+.build-stage-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.build-stage-ladder li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.build-stage-ladder li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.build-stage-ladder li[data-state="done"] { color: var(--ink-2); }
+.build-stage-ladder li[data-state="done"]::before { background: currentColor; }
+.build-stage-ladder li[data-state="current"] { color: var(--accent-hi); }
+.build-stage-ladder li[data-state="current"]::before {
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dock-accent) 25%, transparent);
+  animation: reveal-current calc(var(--dur-3) * 5) var(--ease) infinite alternate;
+}
+@keyframes reveal-current {
+  from { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dock-accent) 30%, transparent); }
+  to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--dock-accent) 8%, transparent); }
+}
+.build-time-left {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.build-time-left:empty { display: none; }
+#generation-modal.is-reveal:not(.is-beside-map) .generation-queue,
+#generation-modal.is-reveal:not(.is-beside-map) .generation-live-work {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+#generation-modal.is-reveal:not(.is-beside-map) .generation-queue.hidden,
+#generation-modal.is-reveal:not(.is-beside-map) .generation-live-work.hidden { display: none; }
+
+/* The bar: a hairline along the foot of the stage. */
+#generation-modal.is-reveal:not(.is-beside-map) .progress-bar-container {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  height: 3px;
+  border-radius: 0;
+  background: var(--dock-line);
+}
+
+/* The way out and the way on, bottom right; Cancel is always in view while
+   the build runs. */
+#generation-modal.is-reveal:not(.is-beside-map) .modal-foot {
+  position: absolute;
+  left: var(--reveal-edge);
+  right: var(--reveal-edge);
+  bottom: var(--space-5);
+  z-index: 6;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#generation-modal.is-reveal:not(.is-beside-map) #btn-generation-details { display: inline-flex; margin-right: auto; }
+#generation-modal.is-reveal:not(.is-beside-map) .generation-recipe-note {
+  position: absolute;
+  top: var(--reveal-top);
+  right: var(--reveal-edge);
+  z-index: 5;
+  max-width: 360px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--dock-panel);
+}
+
+/* Details: the engine's own account, a drawer over the right of the stage. */
+#generation-modal.is-reveal:not(.is-beside-map) .generation-details { display: none; }
+#generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(560px, 100%);
+  padding: var(--reveal-top) var(--space-5) 84px;
+  border-left: 1px solid var(--line-strong);
+  background: var(--dock-bg);
+  animation: cv-arrive-right var(--dur-2) var(--ease);
+}
+#generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details .log-terminal {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 160px;
+}
+#generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details .progress-meta {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+/* The moment: every rung lit, the world's own map settling, and the three
+   first things to do floating in under it. */
+#generation-modal.is-reveal.is-revealed:not(.is-beside-map) { --reveal-foot: 236px; }
+#generation-modal.is-reveal.is-revealed:not(.is-beside-map) .build-stage-forming { opacity: 0; }
+#generation-modal.is-reveal.is-revealed[data-interaction-state="completed"] .build-stage-line {
+  font-size: var(--text-6xl);
+  animation: cv-arrive-up calc(var(--dur-3) * 2) var(--ease) both;
+}
+#generation-modal.is-reveal:not(.is-beside-map):has(.build-next-steps:not(.hidden)) { --reveal-foot: 316px; }
+.build-next-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  max-width: 960px;
+  margin-top: var(--space-2);
+  animation: cv-arrive-up calc(var(--dur-3) * 2) var(--ease) both;
+}
+.build-next-steps.hidden { display: none; }
+.build-next-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--dock-bg-raised) 85%, transparent);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.build-next-step:hover,
+.build-next-step:focus-visible { border-color: var(--accent-line); background: var(--dock-bg-hover); }
+.build-next-step strong { font-size: var(--text-md); font-weight: 600; }
+.build-next-step span { font-size: var(--text-sm); line-height: 1.4; color: var(--ink-2); }
+
+/* A short screen keeps the words and gives the picture what is left. */
+@media (max-height: 760px) {
+  #generation-modal.is-reveal:not(.is-beside-map) { --reveal-top: 76px; --reveal-foot: 196px; }
+  .build-stage-line { font-size: var(--text-4xl); }
+}
+@media (max-width: 820px) {
+  #generation-modal.is-reveal:not(.is-beside-map) { --reveal-edge: 16px; --reveal-foot: 260px; }
+  .build-stage-line { font-size: var(--text-2xl); }
+  .build-next-steps { grid-template-columns: minmax(0, 1fr); }
+  #generation-modal.is-reveal:not(.is-beside-map) .modal-foot { flex-wrap: wrap; }
+}
+
+/* Nothing drifts, pulses or floats for a reader who asked for stillness:
+   the pictures simply change and the words say where the build is. */
+:root[data-motion="reduced"] #generation-modal .build-stage-forming,
+:root[data-motion="reduced"] #generation-modal #generation-preview-image,
+:root[data-motion="reduced"] #generation-modal .build-stage-ladder li::before,
+:root[data-motion="reduced"] #generation-modal .build-next-steps,
+:root[data-motion="reduced"] #generation-modal .build-stage-line,
+:root[data-motion="reduced"] #generation-modal .generation-details { animation: none; transition: none; }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+@layer overrides {
+  #generation-modal .build-stage-forming,
+  #generation-modal #generation-preview-image,
+  #generation-modal .build-stage-ladder li::before,
+  #generation-modal .build-next-steps,
+  #generation-modal .build-stage-line,
+  #generation-modal .generation-details { animation: none; transition: none; }
+}
+}

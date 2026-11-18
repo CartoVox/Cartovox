@@ -664,7 +664,8 @@
        when `dock`: the region's own build is, its planet is not (the planet
        is part of the region world, never a world of its own, so no "world
        ready" for it). Resolves with its last status (and the world's new
-       id, if its folder took its name). */
+       id, if its folder took its name). The region's own build is the
+       full-screen reveal too (generation-runner.js), like any world's. */
     function follow(worldId, kind, barId, stepId, { dock = true } = {}) {
       return new Promise(resolve => {
         let id = worldId;
@@ -678,7 +679,7 @@
         };
         if (dock) {
           bridge().pollGenerationLogs?.(worldId, {
-            kind, onComplete: finish, onFailure: finish, onCancel: finish,
+            kind, reveal: true, onComplete: finish, onFailure: finish, onCancel: finish,
           });
         }
         const tick = async () => {

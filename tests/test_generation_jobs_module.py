@@ -126,9 +126,9 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
     """)
     view = result.pop("view")
     assert result == {
-        "title": "Simulating the world",
+        "title": "Building your world",
         "step": "Hydrology",
-        "clock": "42% · 2m 05s · about 1m 00s left · medium-confidence estimate",
+        "clock": "42% · 2m 05s · about 1m 00s left · a fair guess",
         "width": "42%",
         "state": "loading",
         "body": ["has-generation-dock", "hidden"],
@@ -136,8 +136,8 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
     }
     # The same view, for Create's Build sheet; hiding the dock clears it.
     assert view == [{
-        "state": "loading", "title": "Simulating the world", "step": "Hydrology",
-        "clock": "42% · 2m 05s · about 1m 00s left · medium-confidence estimate",
+        "state": "loading", "title": "Building your world", "step": "Hydrology",
+        "clock": "42% · 2m 05s · about 1m 00s left · a fair guess",
         "percent": 42, "canOpen": False, "openLabel": view[0]["openLabel"],
         # No picture yet: the build has not reached a stage that draws one.
         "preview": None,
@@ -457,7 +457,7 @@ def test_a_queued_build_names_what_it_waits_behind_and_links_to_it():
     assert result["searchStep"] == "Queued behind: the candidate search · 482 of 512 seeds checked"
     assert result["searchClock"].startswith("waiting 1m 05s")
     assert "9f1c" not in result["searchStep"] and "elapsed" not in result["searchClock"]
-    assert result["buildStep"] == "Queued behind: Simulating the world (Vynatalan) · Climate · 30%"
+    assert result["buildStep"] == "Queued behind: Building your world (Vynatalan) · Climate · 30%"
     assert result["tabs"] == ["explorer"] and result["modalHidden"] is True
 
 

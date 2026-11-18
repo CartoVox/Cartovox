@@ -200,7 +200,8 @@
 
     /* Follow a job here until it ends, and in the build dock too when
        `dock`: the region's own build is, its planet is not (it is part of
-       the region world, never a world of its own). */
+       the region world, never a world of its own). The region's own build
+       is the full-screen reveal too (generation-runner.js). */
     function follow(worldId, kind, { dock = true } = {}) {
       return new Promise(resolve => {
         let id = worldId;
@@ -214,7 +215,7 @@
         };
         if (dock) {
           bridge().pollGenerationLogs?.(worldId, {
-            kind, onComplete: finish, onFailure: finish, onCancel: finish,
+            kind, reveal: true, onComplete: finish, onFailure: finish, onCancel: finish,
           });
         }
         const tick = async () => {

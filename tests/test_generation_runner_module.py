@@ -305,9 +305,9 @@ def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize("outputs,expected", [
     ("{tier:'sketch',atlas_render:{available_later:true}}",
-     "Sketch world ready — publication plates can be created later from this saved world."),
+     "Your Sketch world is saved. Its illustrated atlas plates can be drawn any time from Atlas."),
     ("{tier:'full',atlas_render:{available_later:true}}",
-     "Full world ready — publication plates can be created later from this saved world."),
+     "Your Full world is saved. Its illustrated atlas plates can be drawn any time from Atlas."),
     ("{rebuilt:'local'}", "rebuilt locally"),
     ("{rebuilt:'whole'}", "rebuilt whole"),
 ])
@@ -460,7 +460,7 @@ def test_new_simulation_resets_an_old_atlas_title_and_destination():
         destination:elements.generationModal.dataset.jobDestination,
         button:elements.btnViewGeneratedWorld.textContent})));
     """)
-    assert result == {'title': 'Simulating the world', 'destination': 'studio', 'button': 'Open the map'}
+    assert result == {'title': 'Building your world', 'destination': 'studio', 'button': 'Open the map'}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -636,8 +636,8 @@ def test_the_clock_quotes_the_band_then_the_measured_figure():
       const fallback=elements.generationClock.textContent;
       console.log(JSON.stringify({band,figure,fallback}));
     """)
-    assert result["band"] == "4%  ·  elapsed 12s  ·  about 2–5 min left  ·  low-confidence estimate"
-    assert result["figure"] == "40%  ·  elapsed 90s  ·  about 100s left  ·  medium-confidence estimate"
+    assert result["band"] == "4%  ·  elapsed 12s  ·  about 2–5 min left  ·  a rough guess"
+    assert result["figure"] == "40%  ·  elapsed 90s  ·  about 100s left  ·  a fair guess"
     assert result["fallback"] == "40%  ·  elapsed 90s  ·  about 100s left"
 
 
@@ -793,10 +793,10 @@ def test_navigation_aborts_only_the_pending_poll_and_a_cancelled_navigation_can_
     assert result["afterNavigation"]["aborted"] is True
     assert result["afterNavigation"]["state"] == {
         "isGenerating": True, "activeJobId": "world-reload"}
-    assert "Lost contact" not in result["afterNavigation"]["step"]
+    assert "Lost touch" not in result["afterNavigation"]["step"]
     assert result["afterRetry"]["errors"] == ["Poll error:"]
     assert result["afterRetry"]["aborted"] is False
-    assert "Lost contact" in result["afterRetry"]["step"]
+    assert "Lost touch" in result["afterRetry"]["step"]
     assert result["disposedAborted"] is True
     assert result["hooksAfterDispose"] == [0, 0]
     assert result["errors"] == ["Poll error:"]
@@ -911,3 +911,201 @@ def test_a_generated_world_takes_the_name_typed_on_the_build_step(typed, expecte
     """.replace('TYPED', json.dumps(typed)))
     assert len(result['requests']) == 1
     assert result['requests'][0].get('name') == expected
+
+
+# --- the build reveal (1.0 polish 2C) ------------------------------------
+
+def _presentation(script):
+    module = (WEB / "job-presentation.js").as_posix()
+    source = f"const p=require({json.dumps(module)});\n{script}"
+    out = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_every_pipeline_step_reads_as_a_stage_of_the_reveal():
+    """A globe's phases, a flat world's, a region's or disc's tiles and
+    peoples, and a continent's: each step the server reports says which of
+    plates, relief, climate, rivers, biomes and peoples the world is in."""
+    steps = {
+        "Tectonics — plates, cratons, orogeny": "plates",
+        "Applying your terrain sculpt edits": "relief",
+        "Glacial history — ice flow and terrain legacy": "relief",
+        "Climate — winds, currents, moisture transport": "climate",
+        "Hydrology — depressions, flow routing, rivers": "rivers",
+        "Final terrain — climate and water routing": "rivers",
+        "Biomes — Koeppen classification and canopy": "biomes",
+        "Resources — geological prospectivity": "biomes",
+        "Civilisation — suitability and hearths": "peoples",
+        "Forging lore, history and the Compendium vault": "peoples",
+        "Rendering the data maps": "maps",
+        "Rendering the atlas plates — plate 3 of 11": "atlas",
+        "Visual styles and vector exports": "finish",
+        "Reading the world for the disc map…": "plates",
+        "Building step 1 of 3: tile 2 of 9": "relief",
+        "Routing the rivers of step 1 of 3: tile 2 of 9": "rivers",
+        "Classifying the ground and life of step 1 of 3: tile 1 of 9": "biomes",
+        "Placing towns, villages and hamlets…": "peoples",
+        "Measuring the continent's rivers: tile 1 of 4": "plates",
+        "Growing the continent's forests, soils and farmland: tile 1 of 4": "biomes",
+        "sunlight": "climate",
+        "soils and resources": "biomes",
+        "names and lore": "peoples",
+    }
+    keys = _presentation(
+        "console.log(JSON.stringify(%s.map(step=>p.buildStage({current_step:step}).key)));"
+        % json.dumps(list(steps)))
+    assert dict(zip(steps, keys)) == steps
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_ladder_never_steps_back_and_a_picture_sets_its_floor():
+    result = _presentation("""
+      const ice=p.buildStage({current_step:'Glacial history — ice flow'}, 2);
+      const framed=p.buildStage({current_step:'Working', live_preview:{stage:'biomes'}}, 0);
+      const done=p.buildStage({status:'completed'}, 3);
+      const late=p.buildStage({current_step:'Rendering the data maps'}, 0);
+      console.log(JSON.stringify({ice:ice.key, framed:framed.key,
+        rungs:framed.ladder.map(r=>r.state), done:done.ladder.every(r=>r.state==='done'),
+        late:late.ladder.map(r=>r.state), names:late.ladder.map(r=>r.name), line:late.line}));
+    """)
+    assert result["ice"] == "climate"
+    assert result["framed"] == "biomes"
+    assert result["rungs"] == ["done", "done", "done", "done", "current", "next"]
+    assert result["done"] is True
+    # Drawing the maps keeps the ladder on its last rung and says so.
+    assert result["late"] == ["done"] * 5 + ["current"]
+    assert result["names"] == ["Tectonic plates", "Relief", "Climate", "Rivers", "Biomes", "Peoples"]
+    assert result["line"] == "The maps are drawn"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_reveal_says_the_time_left_honestly():
+    result = _presentation("""
+      console.log(JSON.stringify([
+        p.plainTimeLeft({}),
+        p.plainTimeLeft({eta_range:[150,270]}),
+        p.plainTimeLeft({eta:30}),
+        p.plainTimeLeft({eta:70}),
+        p.plainTimeLeft({eta:200, eta_confidence:'low'}),
+        p.plainTimeLeft({eta:200, eta_confidence:'high'}),
+        p.plainTimeLeft({eta:5000}),
+        p.plainTimeLeft({eta:0, progress:60}),
+        p.plainTimeLeft({eta:0, progress:100}),
+        p.plainTimeLeft({status:'queued', eta:40})]));
+    """)
+    assert result == [
+        "Measuring how long this will take",
+        "About 2–5 min left · a first guess",
+        "Less than a minute left",
+        "About a minute left",
+        "About 3 minutes left · a rough guess",
+        "About 3 minutes left",
+        "About 1 h 23 min left",
+        "Taking a little longer than expected",
+        "Almost done",
+        "",
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_only_world_builds_are_revealed_and_only_worlds_offer_next_steps():
+    result = _presentation("""
+      const kinds=['generation','resimulate','version_update','resolution_upgrade','region_map',
+        'continent_map','atlas_deferred','render_studio','atlas_pdf','large_map_export','city_plans'];
+      console.log(JSON.stringify(Object.fromEntries(kinds.map(kind=>{
+        const copy=p.describe({kind,status:'running'});return [kind,[copy.reveal,copy.nextSteps]];}))));
+    """)
+    assert result == {
+        "generation": [True, True], "resimulate": [True, True], "version_update": [True, True],
+        "resolution_upgrade": [True, True], "region_map": [True, False],
+        "continent_map": [True, False], "atlas_deferred": [False, False],
+        "render_studio": [False, False], "atlas_pdf": [False, False],
+        "large_map_export": [False, False], "city_plans": [False, False],
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_build_is_revealed_stage_by_stage_and_lands_on_its_named_world():
+    result = _run("""
+      for (const id of ['build-stage-line','build-stage-ladder','build-time-left','build-next-steps',
+          'generation-preview','generation-preview-image','generation-preview-under'])
+        nodes[id]=node(id);
+      nodes['build-next-steps'].classList.add('hidden');
+      elements.generationModal.classList.remove('hidden');
+      const answers=[
+        {status:'running',kind:'generation',world_id:'w1',progress:30,cancellable:true,
+         current_step:'Hydrology — depressions, flow routing, rivers',eta:200,eta_confidence:'low',
+         live_preview:{stage:'climate',file:'previews/live-climate.png',label:'Rain and warmth',index:2,count:4},
+         logs:[],log_from:0,log_total:0},
+        {status:'completed',kind:'generation',world_id:'w1',progress:100,elapsed:34,
+         live_preview:{stage:'map',file:'20_landmarks_routes.png',label:'Towns',index:4,count:4},
+         outputs:{tier:'quick',atlas_render:{available_later:true}},logs:[],log_from:0,log_total:0}];
+      const state={activeWorldId:null,savedWorlds:[{id:'w1',name:'Vorgunddun'}]};
+      const controller=generationRunner.create({document,state,elements,
+        fetch:async()=>({ok:true,json:async()=>answers.shift()}),
+        sessionStorage:{setItem(){}},formatDuration:value=>`${value}s`,
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        loadArchive:async()=>{},loadWorldIntoStudio:async id=>{state.activeWorldId=id;},logError(){}});
+      controller.init();controller.poll('w1');
+      (async()=>{
+        await timerCallbacks.get(2)();
+        const running={reveal:elements.generationModal.classList.contains('is-reveal'),
+          line:nodes['build-stage-line'].textContent,
+          rungs:nodes['build-stage-ladder'].children.slice(-6).map(row=>row.dataset.state),
+          picture:nodes['generation-preview-image'].src,
+          pictured:elements.generationModal.classList.contains('has-picture')};
+        await timerCallbacks.get(2)();
+        process.stdout.write(JSON.stringify({running,
+          line:nodes['build-stage-line'].textContent,
+          time:nodes['build-time-left'].textContent,
+          revealed:elements.generationModal.classList.contains('is-revealed'),
+          next:!nodes['build-next-steps'].classList.contains('hidden'),
+          // The fake list keeps every row it was given; the last six are shown.
+          rungs:nodes['build-stage-ladder'].children.slice(-6).map(row=>row.dataset.state)}));
+      })();
+    """)
+    running = result["running"]
+    assert running["reveal"] is True
+    assert running["line"] == "Rivers find their way to the sea"
+    assert running["rungs"] == ["done", "done", "done", "current", "next", "next"]
+    assert running["picture"].startswith("/api/worlds/w1/file/previews/live-climate.png?frame=")
+    assert running["pictured"] is True
+    # The finish: the world's name on the stage, every rung lit, the next
+    # three steps offered once the world is the one open.
+    assert result["line"] == "Vorgunddun"
+    assert result["time"].endswith("Built in 34s.")
+    assert result["revealed"] is True
+    assert result["next"] is True
+    assert result["rungs"] == ["done"] * 6
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cancel_stays_in_view_while_a_build_that_cannot_stop_runs():
+    result = _run("""
+      const reasons=[];
+      const controller=generationRunner.create({document,state:{},elements,
+        interactionState:{setDisabled(button,disabled,reason){button.disabled=disabled;reasons.push(reason);}},
+        setInterval,clearInterval});
+      controller.init();
+      controller.setCancellationAvailable(false,false,true);
+      const running={hidden:elements.btnCancelGeneration.hidden,disabled:elements.btnCancelGeneration.disabled,
+        elsewhere:nodes['btn-work-elsewhere'].classList.contains('hidden')};
+      controller.setCancellationAvailable(false);
+      process.stdout.write(JSON.stringify({running,reason:reasons[0],
+        endedHidden:elements.btnCancelGeneration.hidden}));
+    """)
+    assert result["running"] == {"hidden": False, "disabled": True, "elsewhere": False}
+    assert "cannot be stopped" in result["reason"]
+    assert result["endedHidden"] is True
+
+
+def test_the_reveal_holds_still_for_reduced_motion():
+    css = (WEB / "generation-dock.css").read_text(encoding="utf-8")
+    assert ':root[data-motion="reduced"] #generation-modal #generation-preview-image' in css
+    assert "@media (prefers-reduced-motion: reduce)" in css
+    # The cross-fade and the drift are timed by the motion tokens, so the
+    # reduced-motion setting reaches them too.
+    assert "transition: opacity calc(var(--dur-3) * 4) var(--ease)" in css
+    assert "animation: reveal-settle calc(var(--dur-3) * 25)" in css

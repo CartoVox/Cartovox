@@ -9562,41 +9562,30 @@
     </div>
 
     <!-- ================================================ Generation ==== -->
+    <!-- A world's build is a full-screen reveal (generation-runner.js sets
+         is-reveal for the kinds job-presentation.js names): the world's
+         provisional pictures cross-fade as it forms, one plain line says
+         what is happening, the time left is said honestly, and the log
+         waits behind Details. An atlas, a render or an export keeps this as
+         a compact window, and a local sculpt rebuild as a card beside the
+         map (is-beside-map). -->
     <div id="generation-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-content">
         <div class="modal-head">
-          <h2 id="modal-title" data-i18n="Simulating the world">Simulating the world</h2>
+          <h2 id="modal-title" data-i18n="Building your world">Building your world</h2>
           <button type="button" class="close-modal" id="btn-close-modal" data-panel-close aria-label="Close build progress" data-i18n-attrs="aria-label">&times;</button>
         </div>
+        <!-- Before the first picture: the sea the plates are moving in. -->
+        <div class="build-stage-forming" aria-hidden="true"></div>
         <div class="modal-body">
-          <p id="generation-subtitle" class="modal-subtitle"></p>
-          <div class="progress-bar-container" role="progressbar"
-               aria-labelledby="modal-title" aria-valuemin="0" aria-valuemax="100">
-            <div id="generation-progress-bar" class="progress-bar working"></div>
-          </div>
-          <div class="progress-meta">
-            <!-- The stage is announced; the clock beside it ticks every second
-                 and is deliberately not, so a screen reader is not read the
-                 time once a second for twenty minutes. -->
-            <span id="generation-step-text" class="step-text" role="status"
-                  aria-live="polite" data-i18n="Initialising…">Initialising…</span>
-            <span id="generation-clock" class="progress-clock"></span>
-          </div>
-          <!-- Whether the machine is working, paging, or stalled: the worker's
-               memory, the machine's free memory, and how long since the run
-               last said anything. A bar alone cannot tell those apart. -->
-          <p id="generation-health" class="generation-health hidden" aria-live="polite"></p>
-          <!-- A queued run names what it waits behind and links to it
-               (job-presentation.js queueText); hidden once the run starts. -->
-          <p id="generation-queue" class="generation-queue hidden">
-            <span id="generation-queue-text"></span>
-            <button type="button" id="btn-generation-queue-show" class="btn btn-ghost btn-sm" data-queue-show data-i18n="Show it">Show it</button>
-          </p>
           <!-- The world as it is being made. Drawn from fields the pipeline
                has already computed, so it costs a fraction of a second and
                changes nothing about the run. It is a look at the work, not a
-               finished map: the caption says which stage it came from. -->
+               finished map: the caption says which stage it came from. The
+               picture under it is the one before, so a new stage fades in
+               over the last rather than flashing. -->
           <figure id="generation-preview" class="generation-preview hidden">
+            <img id="generation-preview-under" class="generation-preview-under" alt="" aria-hidden="true" width="720" height="360">
             <img id="generation-preview-image" alt="" width="720" height="360">
             <figcaption>
               <span id="generation-preview-tag" class="live-picture-tag"></span>
@@ -9604,14 +9593,66 @@
               <span id="generation-preview-note"></span>
             </figcaption>
           </figure>
-          <!-- What can be worked on while the build runs, and what is staged.
-               Written by build-workbench.js; empty (and hidden) when nothing
-               is live. -->
-          <p id="generation-live-work" class="generation-live-work hidden" aria-live="polite"></p>
-          <p id="generation-operation-note" class="interaction-progress-note"></p>
-          <div class="log-terminal" id="generation-log-terminal"></div>
+          <!-- The reveal's words: one plain line for the stage, the six
+               stages as a ladder, the time left, and when the world is ready
+               the first three things to do with it. -->
+          <div id="build-reveal" class="build-reveal">
+            <p id="build-stage-line" class="build-stage-line" role="status" aria-live="polite"></p>
+            <ol id="build-stage-ladder" class="build-stage-ladder" aria-label="How far the world has come" data-i18n-attrs="aria-label"></ol>
+            <p id="build-time-left" class="build-time-left"></p>
+            <!-- A queued run names what it waits behind and links to it
+                 (job-presentation.js queueText); hidden once the run starts. -->
+            <p id="generation-queue" class="generation-queue hidden">
+              <span id="generation-queue-text"></span>
+              <button type="button" id="btn-generation-queue-show" class="btn btn-ghost btn-sm" data-queue-show data-i18n="Show it">Show it</button>
+            </p>
+            <!-- What can be worked on while the build runs, and what is staged.
+                 Written by build-workbench.js; empty (and hidden) when nothing
+                 is live. -->
+            <p id="generation-live-work" class="generation-live-work hidden" aria-live="polite"></p>
+            <div id="build-next-steps" class="build-next-steps hidden" role="group" aria-label="What to do first" data-i18n-attrs="aria-label">
+              <button type="button" class="build-next-step" data-build-next="ask">
+                <strong data-i18n="Ask why">Ask why</strong>
+                <span data-i18n="Click any place to hear why it is wet or dry, high or low, settled or wild.">Click any place to hear why it is wet or dry, high or low, settled or wild.</span>
+              </button>
+              <button type="button" class="build-next-step" data-build-next="atlas">
+                <strong data-i18n="Make an atlas plate">Make an atlas plate</strong>
+                <span data-i18n="Draw an illustrated sheet of a realm, a coast or the whole world.">Draw an illustrated sheet of a realm, a coast or the whole world.</span>
+              </button>
+              <button type="button" class="build-next-step" data-build-next="campaign">
+                <strong data-i18n="Start a campaign">Start a campaign</strong>
+                <span data-i18n="Take the world to the table and play in it.">Take the world to the table and play in it.</span>
+              </button>
+            </div>
+          </div>
+          <div class="progress-bar-container" role="progressbar"
+               aria-labelledby="modal-title" aria-valuemin="0" aria-valuemax="100">
+            <div id="generation-progress-bar" class="progress-bar working"></div>
+          </div>
+          <!-- Details: what the engine is doing, in its own words, for those
+               who want it. A drawer in the reveal; the window's body in the
+               compact window. -->
+          <div id="generation-details" class="generation-details">
+            <p id="generation-subtitle" class="modal-subtitle"></p>
+            <div class="progress-meta">
+              <!-- The stage is announced; the clock beside it ticks every second
+                   and is deliberately not, so a screen reader is not read the
+                   time once a second for twenty minutes. -->
+              <span id="generation-step-text" class="step-text" role="status"
+                    aria-live="polite" data-i18n="Initialising…">Initialising…</span>
+              <span id="generation-clock" class="progress-clock"></span>
+            </div>
+            <!-- Whether the machine is working, paging, or stalled: the worker's
+                 memory, the machine's free memory, and how long since the run
+                 last said anything. A bar alone cannot tell those apart. -->
+            <p id="generation-health" class="generation-health hidden" aria-live="polite"></p>
+            <p id="generation-operation-note" class="interaction-progress-note"></p>
+            <div class="log-terminal" id="generation-log-terminal"></div>
+          </div>
         </div>
         <div class="modal-foot">
+          <button type="button" id="btn-generation-details" class="btn btn-ghost" aria-expanded="false"
+                  aria-controls="generation-details" data-i18n="Details">Details</button>
           <button id="btn-cancel-generation" class="btn btn-danger hidden" hidden
                   aria-hidden="true" disabled data-i18n="Cancel run">Cancel run</button>
           <!-- The close button reads as "stop". This says what it does. -->

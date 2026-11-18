@@ -130,6 +130,22 @@ since Delta V16.
 
 ## Create
 
+- Building a world is a show, not a log window. The whole screen becomes
+  the world taking shape: its pictures fade one into the next as the plates
+  settle, the climate arrives, rivers find the sea, forests and deserts take
+  root and peoples settle. One plain line says what is happening, a row of
+  six stages says how far it has come, and the time left is said honestly (a
+  first guess until your computer's pace is known, and "taking a little
+  longer than expected" rather than a clock stuck at zero). It ends on the
+  world's own map with its name, and three first things to do: ask why a
+  place is the way it is, make an atlas plate, or start a campaign. Cancel is
+  always in view while it runs, the log is one click away under Details, and
+  with reduced motion the pictures simply change. Rebuilds, updates and
+  disc, region and flat worlds build the same way.
+- The build speaks plainly: "Building your world" and "Your world is ready"
+  instead of "Simulating the world", finish lines that say what was saved and
+  where the atlas is drawn later, and estimates described as a rough guess, a
+  fair guess or a close estimate rather than "medium-confidence estimate".
 - Biomes of your own. Create › Advanced › Rules of the world has a Your
   biomes list where you can add up to twelve: a name, a colour, a map symbol,
   what grows there, a priority, which generated biomes it may replace, and

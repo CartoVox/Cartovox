@@ -19,14 +19,14 @@
 
     // The finish says the tier the world was built at, which the job reports.
     const READY_WITHOUT_ATLAS = Object.freeze({
-      sketch: 'Sketch world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
-      quick: 'Quick world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
-      full: 'Full world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
+      sketch: 'Your Sketch world is saved: its maps, its places and their story. Its illustrated atlas can be drawn any time from Atlas.',
+      quick: 'Your Quick world is saved: its maps, its places and their story. Its illustrated atlas can be drawn any time from Atlas.',
+      full: 'Your Full world is saved: its maps, its places and their story. Its illustrated atlas can be drawn any time from Atlas.',
     });
     const PLATES_LATER = Object.freeze({
-      sketch: 'Sketch world ready — publication plates can be created later from this saved world.',
-      quick: 'Quick world ready — publication plates can be created later from this saved world.',
-      full: 'Full world ready — publication plates can be created later from this saved world.',
+      sketch: 'Your Sketch world is saved. Its illustrated atlas plates can be drawn any time from Atlas.',
+      quick: 'Your Quick world is saved. Its illustrated atlas plates can be drawn any time from Atlas.',
+      full: 'Your Full world is saved. Its illustrated atlas plates can be drawn any time from Atlas.',
     });
 
     // The import as the generator receives it. confirmed_inputs is the
@@ -100,6 +100,47 @@
          reported by several polls, so the image is only re-fetched when the
          file it points at actually changes. */
       let shownPreview = '';
+      let shownStage = '';
+
+      /* The picture on the stage, faded in over the one before: the last
+         picture is kept under the new one until the new one has loaded, so
+         a stage arrives as a cross-fade rather than a blank and a flash.
+         With motion reduced the fade's duration is zero (design-system.css)
+         and the picture simply changes. */
+      function stagePicture(src, alt = '', fallback = '') {
+        const figure = node('generation-preview');
+        const image = node('generation-preview-image');
+        if (!figure || !image || !src) return;
+        const under = node('generation-preview-under');
+        const before = image.getAttribute?.('src') || '';
+        if (under && before && !figure.classList?.contains('hidden')) {
+          under.src = before;
+          under.hidden = false;
+        }
+        image.classList?.add('is-arriving');
+        const arrived = event => {
+          // A picture that is not there gives way to the one that is.
+          if (event?.type === 'error' && fallback && image.getAttribute?.('src') !== fallback) {
+            image.addEventListener('load', arrived, { once: true });
+            image.src = fallback;
+            return;
+          }
+          image.classList?.remove('is-arriving');
+          image.classList?.remove('is-settling');
+          // Restarted, so each new stage drifts from the same place.
+          void image.offsetWidth;
+          image.classList?.add('is-settling');
+        };
+        if (typeof image.addEventListener === 'function') {
+          image.addEventListener('load', arrived, { once: true });
+          image.addEventListener('error', arrived, { once: true });
+        }
+        image.src = src;
+        image.alt = alt;
+        if (image.complete && image.naturalWidth > 0) arrived();
+        figure.classList.remove('hidden');
+        elements.generationModal?.classList?.add('has-picture');
+      }
 
       function showLivePreview(worldId, frame) {
         const figure = node('generation-preview');
@@ -108,25 +149,114 @@
         const key = `${worldId}:${frame.file}`;
         if (key === shownPreview) return;
         shownPreview = key;
+        shownStage = String(frame.stage || '');
         // Every frame is provisional (world/live_preview.py): the caption
         // says what it shows, that it is provisional and how far it has come.
         const picture = presentation.livePicture(frame);
-        const image = node('generation-preview-image');
-        if (image) {
-          /* One template literal, not two joined: the endpoint contract reads
-             these literally, and a split path normalises to a route that does
-             not exist. */
-          const id = encodeURIComponent(worldId);
-          image.src = `/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`;
-          image.alt = picture.alt;
-        }
+        /* One template literal, not two joined: the endpoint contract reads
+           these literally, and a split path normalises to a route that does
+           not exist. */
+        const id = encodeURIComponent(worldId);
+        stagePicture(`/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`, picture.alt);
         const label = node('generation-preview-label');
         if (label) label.textContent = picture.label;
         const tag = node('generation-preview-tag');
         if (tag) tag.textContent = picture.tag;
         const note = node('generation-preview-note');
         if (note) note.textContent = picture.note;
-        figure.classList.remove('hidden');
+      }
+
+      /* The picture a reveal opens on before the build has drawn its own:
+         the candidate card the author chose, or the world being rebuilt as
+         the Library shows it (a region world's region). A new world with
+         neither opens on the moving sea (build-stage-forming). */
+      function openingPicture(worldId, kind, candidate) {
+        if (!presentation.describe({ kind }).reveal) return;
+        const pool = [...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
+          ...(Array.isArray(state.candidateVariations) ? state.candidateVariations : [])];
+        const card = candidate ? pool.find(item => Number(item?.seed) === Number(candidate.seed)) : null;
+        if (card?.thumbnail) {
+          stagePicture(String(card.thumbnail), t('The candidate you chose'));
+          return;
+        }
+        const world = worldId ? (state.savedWorlds || []).find(row => row?.id === worldId) : null;
+        if (!world || world.project_status === 'generating') return;
+        const id = encodeURIComponent(world.id);
+        const picture = world.region_world ? world.region_world.picture
+          : `/api/worlds/${id}/file/02_biomes.png?caption=0`;
+        if (picture) stagePicture(String(picture), t('The world before this rebuild'));
+      }
+
+      /* The reveal's words for where the build stands: the stage's plain
+         line, the ladder of six stages, and the time left. ``floor`` keeps
+         the ladder from stepping back when a later step reads as an
+         earlier stage (the ice after the first climate). */
+      let stageFloor = 0;
+
+      function renderLadder(ladder) {
+        const list = node('build-stage-ladder');
+        if (!list || typeof doc.createElement !== 'function') return;
+        list.textContent = '';
+        ladder.forEach(rung => {
+          const item = doc.createElement('li');
+          item.dataset.stage = rung.key;
+          item.dataset.state = rung.state;
+          if (rung.state === 'current') item.setAttribute('aria-current', 'step');
+          item.textContent = rung.name;
+          list.appendChild(item);
+        });
+      }
+
+      function setStage(job) {
+        const stage = presentation.buildStage(job, stageFloor);
+        stageFloor = stage.index;
+        const line = node('build-stage-line');
+        if (line && line.textContent !== stage.line) line.textContent = stage.line;
+        renderLadder(stage.ladder);
+        return stage;
+      }
+
+      function resetReveal() {
+        stageFloor = 0;
+        const modal = elements.generationModal;
+        ['has-picture', 'is-details-open', 'is-revealed'].forEach(name => modal?.classList?.remove(name));
+        node('btn-generation-details')?.setAttribute?.('aria-expanded', 'false');
+        node('build-next-steps')?.classList?.add('hidden');
+        const under = node('generation-preview-under');
+        if (under) {
+          under.hidden = true;
+          under.removeAttribute?.('src');
+        }
+        node('generation-preview-image')?.removeAttribute?.('src');
+        const time = node('build-time-left');
+        if (time) time.textContent = '';
+        setStage({ current_step: '' });
+      }
+
+      /* Where the reveal lands: on the world's own map. A build that drew
+         its map frame is showing it already; one that drew no pictures of
+         its own (a disc, a region, a flat world) lands on the map the
+         world opens on, or the Library's picture of it. The world's name
+         takes the stage line. */
+      function landReveal(worldId, copy) {
+        if (!copy.reveal) return;
+        const world = (state.savedWorlds || []).find(row => row?.id === worldId);
+        if (!world) return;
+        // The name, said large where the stages were: the world arriving.
+        if (world.name) sayInReveal(world.name);
+        if (shownStage === 'map' || !(copy.nextSteps || world.region_world)) return;
+        const id = encodeURIComponent(world.id);
+        const card = world.region_world ? String(world.region_world.picture || '')
+          : `/api/worlds/${id}/file/02_biomes.png?caption=0`;
+        const map = world.region_world ? card : `/api/worlds/${id}/file/20_landmarks_routes.png`;
+        if (map) stagePicture(map, t('{name}, as it opens', { name: world.name || '' }), card);
+      }
+
+      /* Says a line in the reveal in place of the stage: a finish, an
+         error, a stop, a lost connection. */
+      function sayInReveal(text) {
+        const line = node('build-stage-line');
+        if (line) line.textContent = String(text || '');
       }
 
       /* Each poll, told to whoever else is watching the build. The workbench
@@ -191,7 +321,9 @@
 
       function hideLivePreview() {
         shownPreview = '';
+        shownStage = '';
         node('generation-preview')?.classList.add('hidden');
+        resetReveal();
       }
 
       function presentJob(job) {
@@ -199,6 +331,9 @@
         if (copy.sheets) context.setGenerationRecipeNote?.(null);
         const title = node('modal-title');
         if (title) title.textContent = copy.title;
+        // A world's build is the full-screen reveal; anything else the
+        // compact window (job-presentation.js says which).
+        elements.generationModal?.classList?.toggle('is-reveal', Boolean(copy.reveal));
         if (elements.generationModal) {
           elements.generationModal.dataset.jobKind = job.kind || 'generation';
           elements.generationModal.dataset.jobDestination = copy.destination;
@@ -274,6 +409,10 @@
             { status: 'queued', queue: { waited: queue.waited } }, formatDuration).clock;
         }
         if (text) text.textContent = queue.note;
+        // The reveal says it waits, and how long it has, in its own line.
+        sayInReveal(queue.step);
+        setRevealTime(null, presentation.queueText(
+          { status: 'queued', queue: { waited: queue.waited } }, formatDuration).clock);
         if (show) {
           show.hidden = !queue.link;
           if (queue.link) show.dataset.queueShow = queue.link.target;
@@ -294,6 +433,17 @@
         if (elements.generationClock) {
           elements.generationClock.textContent = parts.join('  ·  ');
         }
+        setRevealTime({ status: 'running', eta, progress: percent, eta_range: estimate.range,
+          eta_confidence: estimate.confidence });
+      }
+
+      /* The reveal's time left: one plain sentence (job-presentation.js
+         plainTimeLeft), or a closing line once the run has ended. */
+      function setRevealTime(job, closing = null) {
+        const line = node('build-time-left');
+        if (!line) return;
+        const text = closing ?? presentation.plainTimeLeft(job);
+        if (line.textContent !== text) line.textContent = text;
       }
 
       // "Worker active 3s ago · using 7.9 GB · 6.1 GB free of 32 GB" — and a
@@ -352,27 +502,33 @@
         line.classList?.remove('hidden');
       }
 
-      function setCancellationAvailable(available, atlasPhase = false) {
+      /* ``running``: the job is still going though it cannot be stopped
+         (a flat world's build, a rebuild past the point where it rewrites
+         the world). Cancel then stays in view, unavailable, saying why: a
+         build with no visible way out reads as a trap. */
+      function setCancellationAvailable(available, atlasPhase = false, running = false) {
         const button = elements.btnCancelGeneration;
         if (available && elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
-        node('btn-work-elsewhere')?.classList?.toggle('hidden', !available);
+        node('btn-work-elsewhere')?.classList?.toggle('hidden', !available && !running);
         const note = node('generation-operation-note');
         if (note) {
           note.textContent = available
             ? atlasPhase
               ? t('Stop saves the plates drawn so far; the rest can follow later.')
-              : t('Cancel stops after the current safe simulation unit.')
+              : t('Cancel stops at the next safe point; nothing is replaced.')
             : '';
         }
         if (!button) return;
-        button.classList?.toggle('hidden', !available);
-        button.hidden = !available;
+        const shown = available || running;
+        button.classList?.toggle('hidden', !shown);
+        button.hidden = !shown;
         interactionState?.setDisabled?.(
           button, !available,
-          'Cancellation becomes available after a run starts.');
-        button.setAttribute?.('aria-hidden', available ? 'false' : 'true');
+          running ? 'This part of the build cannot be stopped; it is safe to work elsewhere while it finishes.'
+            : 'Cancellation becomes available after a run starts.');
+        button.setAttribute?.('aria-hidden', shown ? 'false' : 'true');
         button.textContent = atlasPhase ? t('Stop after this plate') : t('Cancel run');
       }
 
@@ -404,7 +560,7 @@
         }
         if (elements.generationStepText) {
           elements.generationStepText.textContent =
-            t('Could not start the run: {error}. No world was replaced; your recipe remains available.', { error: error.message });
+            t('The build could not start: {error}. Nothing was replaced, and your settings are kept.', { error: error.message });
         }
         context.setGenerationRecipeNote?.(state.rememberedRecipe);
       }
@@ -548,6 +704,9 @@
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
         presentJob({ kind: 'generation', status: 'running' });
+        // The chosen candidate's card is the first picture: the world it
+        // promised, which the build's own pictures then replace.
+        openingPicture(null, 'generation', candidate);
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
@@ -557,8 +716,9 @@
           elements.generationProgressBar.classList.remove('failed');
         }
         if (elements.generationStepText) {
-          elements.generationStepText.textContent = t('Starting the simulation…');
+          elements.generationStepText.textContent = t('Setting the world in motion…');
         }
+        setRevealTime({ status: 'running' });
         if (elements.generationSubtitle) {
           elements.generationSubtitle.textContent =
             `${t('Seed {seed}', { seed })} · ${preset}`
@@ -626,7 +786,7 @@
           }
           poll(data.world_id || seed, {
             doneText: atlas
-              ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
+              ? 'Your world is saved, with its maps, its illustrated atlas, its places and their story.'
               : READY_WITHOUT_ATLAS[tier] || READY_WITHOUT_ATLAS.full,
           });
           return data;
@@ -656,11 +816,13 @@
         state.isGenerating = true;
         state.activeJobId = worldId;
         const kind = options.kind || 'generation';
-        const stepText = options.startText || t('Starting the simulation…');
+        const stepText = options.startText || t('Setting the world in motion…');
 
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
         presentJob({ kind, status: 'running', world_id: worldId });
+        openingPicture(worldId, kind, null);
+        setRevealTime({ status: 'running' });
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
@@ -702,6 +864,20 @@
       function poll(worldId, options = {}) {
         if (!initialized) return false;
         invalidatePoll();
+        /* A caller that builds a world of its own (a region or disc world,
+           region-create.js) asks for the reveal, which then opens on the
+           world's stages as Create's builds do. */
+        if (options.reveal) {
+          hideLivePreview();
+          elements.generationModal?.classList?.remove('hidden');
+          openingPicture(worldId, options.kind || 'generation', null);
+        } else {
+          // A new job's stages start from the first rung, whatever the
+          // last build's reveal reached; its pictures stay until replaced.
+          stageFloor = 0;
+          elements.generationModal?.classList?.remove('is-revealed');
+          node('build-next-steps')?.classList?.add('hidden');
+        }
         releaseDrawingAfterWorldSwitch();
         if (changesOpenWorld(options.kind || 'generation')
             && ![...drawingHolds].some(hold => hold.worldId === worldId)) holdDrawing(worldId);
@@ -797,10 +973,8 @@
             // cancel being ignored.
             const atlasStop = Boolean(data.atlas_phase)
               && !data.skip_remaining_atlas;
-            setCancellationAvailable(
-              Boolean(data.cancellable
-                && (data.status === 'running' || data.status === 'queued')),
-              atlasStop);
+            const going = data.status === 'running' || data.status === 'queued';
+            setCancellationAvailable(Boolean(data.cancellable && going), atlasStop, going);
             state.generationAtlasPhase = atlasStop;
 
             const followingLog = elements.generationLogTerminal
@@ -826,6 +1000,9 @@
               elements.generationStepText.textContent = presentation.stepText(data);
             }
             queued = presentation.queueText(data, formatDuration);
+            // The reveal's stage line and ladder follow the step; a queued
+            // run says what it waits for instead (setQueue).
+            if (data.status === 'running' && !queued) setStage({ ...data, kind });
             setQueue(queued);
             // A new world's folder takes its name when its first build ends
             // (world/world_move.py); the job then reports the new id. What
@@ -892,21 +1069,28 @@
                 ? options.doneText(data) : options.doneText;
               if (elements.generationStepText) {
                 elements.generationStepText.textContent = resolutionUpgrade
-                  ? t(doneText || 'Full-resolution simulation ready.')
+                  ? t(doneText || 'The world is rebuilt in full detail.')
                   : copy.sheets || copy.file ? copy.completed
                   : atlasRender.available_later
                     ? t(PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
                     : deferred
                       ? (deferred === 1
-                        ? t('World generated — 1 atlas plate deferred for later.')
-                        : t('World generated — {count} atlas plates deferred for later.', { count: deferred }))
+                        ? t('Your world is saved. 1 atlas plate is left to draw later from Atlas.')
+                        : t('Your world is saved. {count} atlas plates are left to draw later from Atlas.', { count: deferred }))
                       : t(doneText
-                        || 'Simulation completed — requested outputs are ready.');
+                        || 'Done. Everything you asked for is saved.');
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =
                   t('finished in {time}', { time: formatDuration(elapsed) });
               }
+              // The reveal's moment: every rung lit, the finish said plainly
+              // and the picture settling (is-revealed, generation-dock.css).
+              setStage({ status: 'completed' });
+              sayInReveal(copy.title);
+              setRevealTime(null, `${elements.generationStepText?.textContent || ''} `
+                + t('Built in {time}.', { time: formatDuration(elapsed) }));
+              elements.generationModal?.classList?.add('is-revealed');
               elements.btnViewGeneratedWorld?.classList?.remove('hidden');
               /* The last picture's caption said the maps and story were
                  "still being written" under "World ready" (fresh-eyes walk,
@@ -923,6 +1107,10 @@
               await refreshArchive();
               notifyBuildEnd(true, data.world_id || worldId, elements.generationStepText?.textContent);
               if (!currentRequest()) return;
+              landReveal(data.world_id || worldId, copy);
+              // A caller that asked for the reveal opens its world itself
+              // (region-create.js): the reveal gives way to that live map.
+              if (options.reveal) elements.generationModal?.classList?.add('hidden');
               invokeHook(options.onComplete, data, 'completion');
               const finishedId = data.world_id || worldId;
               // A rebuilt open world resumes drawing only after its fresh
@@ -944,6 +1132,11 @@
                   state.activeJobId = null;
                 }
               }
+              // The first three things to do, once the world is the one open.
+              if (copy.nextSteps && copy.reveal && state.activeWorldId === finishedId
+                  && !elements.generationModal?.classList?.contains('hidden')) {
+                node('build-next-steps')?.classList?.remove('hidden');
+              }
             } else if (data.status === 'failed') {
               stop();
               state.isGenerating = false;
@@ -964,6 +1157,8 @@
                 elements.generationClock.textContent =
                   t('stopped after {time}', { time: formatDuration(elapsed) });
               }
+              sayInReveal(elements.generationStepText?.textContent);
+              setRevealTime(null, '');
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               notifyBuildEnd(false, worldId, data.error || '');
               invokeHook(options.onFailure, data, 'failure');
@@ -980,12 +1175,14 @@
               }
               if (elements.generationStepText) {
                 elements.generationStepText.textContent =
-                  data.current_step ? presentation.stepText(data) : t('Run cancelled safely.');
+                  data.current_step ? presentation.stepText(data) : t('Stopped safely. Nothing was replaced.');
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =
                   t('cancelled after {time}', { time: formatDuration(elapsed) });
               }
+              sayInReveal(t('Stopped safely. Nothing was replaced.'));
+              setRevealTime(null, '');
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               await refreshArchive();
               if (!currentRequest()) return;
@@ -998,10 +1195,9 @@
             if (elements.generationModal) {
               elements.generationModal.dataset.interactionState = 'retrying';
             }
-            if (elements.generationStepText) {
-              elements.generationStepText.textContent =
-                t('Lost contact with the studio server — the run may still be going. Retrying…');
-            }
+            const lost = t('Lost touch with CartoVox for a moment; the build is probably still going. Trying again…');
+            if (elements.generationStepText) elements.generationStepText.textContent = lost;
+            sayInReveal(lost);
           } finally {
             if (activePollRequest === pending) activePollRequest = null;
             inFlight = false;
@@ -1030,11 +1226,51 @@
         }
       }
 
+      /* Details opens the engine's own account (the step, the clock, the
+         machine's memory and the log) as a drawer beside the reveal. */
+      function toggleDetails() {
+        const modal = elements.generationModal;
+        const open = !modal?.classList?.contains('is-details-open');
+        modal?.classList?.toggle('is-details-open', open);
+        node('btn-generation-details')?.setAttribute?.('aria-expanded', open ? 'true' : 'false');
+        if (open) keepLogAtEnd(true);
+      }
+
+      /* The three first things to do with a world that has just been built.
+         The world is already open behind the reveal (the finish loads it),
+         so each leaves the reveal for its own workspace. */
+      function nextStep(which) {
+        const modal = elements.generationModal;
+        modal?.classList?.add('hidden');
+        node('btn-dock-dismiss')?.click?.();
+        if (which === 'atlas') context.switchTab?.('atlas');
+        else if (which === 'campaign') context.switchTab?.('campaign');
+        else {
+          context.switchTab?.('studio');
+          interactionState?.notify?.(doc, {
+            kind: 'completed',
+            title: 'Click any place on the map to ask why',
+            detail: 'Every place can say why it is wet or dry, high or low, settled or wild.',
+          });
+        }
+      }
+
+      function onRevealClick(event) {
+        const target = event.target;
+        if (target?.closest?.('#btn-generation-details')) {
+          toggleDetails();
+          return;
+        }
+        const step = target?.closest?.('[data-build-next]');
+        if (step) nextStep(step.dataset.buildNext);
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
         win.addEventListener?.('beforeunload', abortPendingPoll);
         win.addEventListener?.('pagehide', abortPendingPoll);
+        elements.generationModal?.addEventListener?.('click', onRevealClick);
         const bar = elements.generationProgressBar;
         if (bar && !progressObserver && typeof MutationObserver === 'function') {
           progressObserver = new MutationObserver(syncProgressValue);
@@ -1049,6 +1285,7 @@
         initialized = false;
         win.removeEventListener?.('beforeunload', abortPendingPoll);
         win.removeEventListener?.('pagehide', abortPendingPoll);
+        elements.generationModal?.removeEventListener?.('click', onRevealClick);
         operationVersion += 1;
         invalidatePoll();
         for (const hold of drawingHolds) hold.release();
