@@ -30081,7 +30081,7 @@ The same world, drawn as an atlas plate	Dieselbe Welt, als Atlasblatt gezeichnet
 Back to the welcome	Zurück zur Begrüßung	Retour à l’accueil	Volver a la bienvenida	Voltar às boas-vindas	Wróć do powitania
 your rules	deine Regeln	vos règles	tus reglas	as suas regras	twoje reguły
 Use this	Übernehmen	Utiliser	Usar esto	Usar isto	Użyj tego
-Remove: {suggestion}	Entfernen: {suggestion}	Retirer : {suggestion}	Quitar: {suggestion}	Remover: {suggestion}	Usuń: {suggestion}
+Remove: {suggestion}	Entfernen: {suggestion}	Retirer : {suggestion}	Quitar: {suggestion}	Remover: {suggestion}	Usuń: {suggestion}
 1 idea in use	1 Idee übernommen	1 idée appliquée	1 idea aplicada	1 ideia aplicada	1 pomysł zastosowany
 {count} ideas in use	{count} Ideen übernommen	{count} idées appliquées	{count} ideas aplicadas	{count} ideias aplicadas	Zastosowane pomysły: {count}
 {count} waiting for you	{count} warten auf dich	{count} en attente de votre choix	{count} esperan tu decisión	{count} aguardam a sua decisão	Czeka na ciebie: {count}
@@ -30093,8 +30093,8 @@ Seed {seed}, drawn from your brief as it stands.	Seed {seed}, nach deinem aktuel
 Matches your brief	Passt zu deinem Entwurf	Correspond à votre brief	Encaja con tu planteamiento	Corresponde ao seu briefing	Pasuje do opisu
 Close match	Passt fast	Presque conforme	Casi encaja	Quase corresponde	Prawie pasuje
 Partial match	Passt teilweise	Partiellement conforme	Encaja en parte	Corresponde em parte	Pasuje częściowo
-{words}: {passed} of {total} checks	{words}: {passed} von {total} Prüfungen	{words} : {passed} contrôles sur {total}	{words}: {passed} de {total} comprobaciones	{words}: {passed} de {total} verificações	{words}: {passed} z {total} kontroli
-Each dot is a candidate. Up: {y}. Across: {x}. Click a dot to choose it.	Jeder Punkt ist ein Kandidat. Nach oben: {y}. Nach rechts: {x}. Klicke auf einen Punkt, um ihn zu wählen.	Chaque point est un candidat. Vers le haut : {y}. En travers : {x}. Cliquez sur un point pour le choisir.	Cada punto es un candidato. Hacia arriba: {y}. A lo ancho: {x}. Haz clic en un punto para elegirlo.	Cada ponto é um candidato. Para cima: {y}. Na horizontal: {x}. Clique num ponto para o escolher.	Każda kropka to kandydat. W górę: {y}. W poprzek: {x}. Kliknij kropkę, aby ją wybrać.
+{words}: {passed} of {total} checks	{words}: {passed} von {total} Prüfungen	{words} : {passed} contrôles sur {total}	{words}: {passed} de {total} comprobaciones	{words}: {passed} de {total} verificações	{words}: {passed} z {total} kontroli
+Each dot is a candidate. Up: {y}. Across: {x}. Click a dot to choose it.	Jeder Punkt ist ein Kandidat. Nach oben: {y}. Nach rechts: {x}. Klicke auf einen Punkt, um ihn zu wählen.	Chaque point est un candidat. Vers le haut : {y}. En travers : {x}. Cliquez sur un point pour le choisir.	Cada punto es un candidato. Hacia arriba: {y}. A lo ancho: {x}. Haz clic en un punto para elegirlo.	Cada ponto é um candidato. Para cima: {y}. Na horizontal: {x}. Clique num ponto para o escolher.	Każda kropka to kandydat. W górę: {y}. W poprzek: {x}. Kliknij kropkę, aby ją wybrać.
 under {count} s	unter {count} s	moins de {count} s	menos de {count} s	menos de {count} s	poniżej {count} s
 {depth} · {time}	{depth} · {time}	{depth} · {time}	{depth} · {time}	{depth} · {time}	{depth} · {time}
 {depth} · {count} seeds	{depth} · {count} Seeds	{depth} · {count} graines	{depth} · {count} semillas	{depth} · {count} sementes	{depth} · ziarna: {count}
