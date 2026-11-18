@@ -63,17 +63,32 @@ def _tree(path: str, top: bool, rows: list) -> None:
 
 
 def files_stamp(world_dir: str, roots: Iterable[str] = ()) -> str:
-    """One digest of every saved file's stamp under ``world_dir`` (and under
-    each of ``roots``, whole), as described above."""
+    """One digest of every saved file's stamp under ``world_dir`` (and of
+    each of ``roots``: a file, or a folder whole), as described above."""
     rows: list = []
     _tree(os.path.realpath(world_dir), True, rows)
     for root in roots:
         rows.append((root, "root"))
-        _tree(os.path.realpath(root), False, rows)
+        if os.path.isdir(root):
+            _tree(os.path.realpath(root), False, rows)
+            continue
+        try:
+            stat = os.stat(root)
+            rows.append((root, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino))
+        except FileNotFoundError:
+            continue
     base = os.path.realpath(world_dir)
     text = json.dumps([[os.path.relpath(row[0], base), *row[1:]] for row in rows],
                       separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def compute_settings() -> str:
+    """The compute settings beside the library (world/performance.py), a
+    root of every answer whose reader runs the compiled kernels."""
+    from .paths import data_root
+    from .performance import FILENAME
+    return os.path.join(data_root(), FILENAME)
 
 
 def _code_revision() -> str:
@@ -122,15 +137,15 @@ def kept(world_dir: str, name: str, build: Callable[[], Any], *, parts: Any = No
     """``build()``, or the answer it gave for the same saved files.
 
     ``name`` and ``parts`` (anything JSON names: the world id, a query)
-    say which answer; ``roots`` are folders outside the world its reader
-    also reads. Two requests for an answer not yet kept build it once: the
+    say which answer; ``roots`` are files and folders outside the world its
+    reader also reads. Two requests for an answer not yet kept build it once: the
     second waits for the first. An answer the files moved under while it
     was built is handed out but not kept. A kept answer comes back as
     JSON parsed it: lists for tuples, string keys, null for non-finite
     numbers, which the server sends as the same text.
     """
     from .manifest import json_safe
-    roots = tuple(roots)
+    roots = tuple(str(root) for root in roots)
     path = _path(world_dir, name, parts)
     with _LOCK:
         building = _BUILDING.setdefault(path, threading.Lock())

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Mapping
 from typing import Any
 
@@ -42,8 +43,12 @@ def get_calendars(_world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     """Every culture's calendar, with the world's year beneath them."""
     from world.calendar_designer import list_calendars
+    from world.kept_answers import kept
     try:
-        return JsonResponse(list_calendars(world_dir))
+        # Kept by the saved files it is drawn from (world/kept_answers.py):
+        # each culture's calendar is designed from the summary and lore.
+        return JsonResponse(kept(world_dir, "calendars", lambda: list_calendars(world_dir),
+                                 parts=os.path.basename(world_dir)))
     except (OSError, LookupError, ValueError) as exc:
         return _error(exc)
 

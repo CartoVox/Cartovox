@@ -10,11 +10,13 @@ the browser needs to ask for tiles. With ``kind=tile`` and ``level``, ``x``,
 ``GET /api/worlds/<id>/map-names?z=<zoom>`` answers the names the World map
 letters at one label zoom (world/world_labels.py); ``heights=metric`` or
 ``heights=imperial`` writes each summit's height after its name. It writes
-nothing either.
+nothing of the world's either; the answer is kept in its cache
+(world/kept_answers.py).
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
+import os
 import zipfile
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
@@ -70,7 +72,12 @@ def get_map_names(_world_id: str, world_dir: str, query: Query,
     try:
         zoom = _integer_query(query, "z", "0")
         heights = world_labels.clean_heights(query_value(query, "heights", ""))
-        return JsonResponse(world_labels.labels_at(world_dir, zoom, heights))
+        # Kept by the saved files it is drawn from (world/kept_answers.py);
+        # the compute settings beside the library name the kernels it uses.
+        from world.kept_answers import compute_settings, kept
+        return JsonResponse(kept(
+            world_dir, "map-names", lambda: world_labels.labels_at(world_dir, zoom, heights),
+            parts=[os.path.basename(world_dir), zoom, heights], roots=(compute_settings(),)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:

@@ -334,9 +334,15 @@ def get_campaign_starters(_world_id: str, world_dir: str, _query: Query,
     try:
         # Each starter's date read the world's calendars and cultures again,
         # parsing the summary ten times (0.5 s at Quick, on every world open).
-        with shared_reads():
-            # A generated calendar's name and date are said from sidecars.
-            return JsonResponse(sidecars(previews(world_dir)))
+        def build():
+            with shared_reads():
+                # A generated calendar's name and date are said from sidecars.
+                return sidecars(previews(world_dir))
+
+        # Kept by the saved files it is drawn from (world/kept_answers.py).
+        from world.kept_answers import kept
+        return JsonResponse(kept(world_dir, "campaign-starters", build,
+                                 parts=os.path.basename(world_dir)))
     except (OSError, KeyError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
 

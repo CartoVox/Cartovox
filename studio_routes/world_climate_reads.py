@@ -222,7 +222,13 @@ def get_climate_plausibility(
         _params: Mapping[str, str]) -> JsonResponse:
     try:
         from world.climate_lab import plausibility
-        return JsonResponse(plausibility(world_dir))
+        from world.kept_answers import compute_settings, kept
+        # Kept by the saved files it is drawn from (world/kept_answers.py),
+        # and the compute settings that name the kernels it uses.
+        return JsonResponse(kept(world_dir, "climate-plausibility",
+                                 lambda: plausibility(world_dir),
+                                 parts=os.path.basename(world_dir),
+                                 roots=(compute_settings(),)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:

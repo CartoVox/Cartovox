@@ -191,3 +191,14 @@ def test_the_warm_up_skips_a_folder_with_no_saved_world(tmp_path, monkeypatch):
 def test_kept_answers_are_a_cache_of_the_world():
     from world.storage import classify_path
     assert classify_path(f"{kept_answers.KEPT_DIR}/maps-0123.json") == "derived_cache"
+
+
+def test_a_file_outside_the_world_can_be_part_of_the_key(tmp_path):
+    world = _world(tmp_path)
+    settings = tmp_path / "performance.json"
+    build, calls = _counting({"ok": True})
+    kept_answers.kept(str(world), "map-names", build, roots=(settings,))
+    settings.write_text('{"kernels": "compiled"}')
+    kept_answers.kept(str(world), "map-names", build, roots=(settings,))
+    kept_answers.kept(str(world), "map-names", build, roots=(settings,))
+    assert len(calls) == 2
