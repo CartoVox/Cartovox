@@ -7,11 +7,6 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function mapDetailModule() {
     'use strict';
-    // A figure as the reader's language writes it (web/formatting.js): an
-    // English interface keeps the device's own, as toLocaleString() wrote it.
-    const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
-
     function create(context = {}) {
       const doc = context.document || {};
       const body = context.body || doc.body || {};
@@ -162,6 +157,10 @@
          saved simulation grid, and a saved sheet (a figure, the globes, a
          derived style) drawn again at a multiple of its own size. */
       const DENSITY_MODES = new Set(['saved_field_rerender', 'sheet_redraw']);
+      /* Screen pixels a cell from which the tiles add relief finer than a
+         cell (world/relief_detail.py: its coarsest octave, a cell,
+         shows past 2 pixels). */
+      const DETAIL_CELL_PX = 4;
 
       function capability(view) {
         const resolution = view?.resolution;
@@ -208,6 +207,13 @@
         return view?.resolution?.source_dimensions || null;
       }
 
+      /* Screen pixels a saved cell is drawn at on the tiles shown: past the
+         tiles' finest level the same tiles are only zoomed, so the cell is
+         measured at the zoom on screen, not at the drawing's. */
+      function drawnCellPixels(drawn) {
+        return drawn.cellPixels * (drawn.zoom > 0 ? (state.mapZoom || 1) / drawn.zoom : 1);
+      }
+
       function updateResolutionBadge(view = context.currentMapView?.()) {
         const summary = elements.mapResolutionSummary;
         const explanation = elements.mapResolutionExplanation;
@@ -252,7 +258,7 @@
           // That clause replaces the drawn width so the line stays one line.
           // Past the tiles' finest level the same tiles are only zoomed, so
           // the cell is measured at the zoom on screen, not at the drawing's.
-          const cellPixels = drawn.cellPixels * (drawn.zoom > 0 ? (state.mapZoom || 1) / drawn.zoom : 1);
+          const cellPixels = drawnCellPixels(drawn);
           // Sharpen as I zoom (map-sharpen.js) has laid finer ground over
           // the view: the line names where it came from instead.
           const sharpened = state.mapSharpened;
@@ -263,10 +269,17 @@
                 : 'One cell = {pixels} px, sharpened {scale}×', values)
             : cellPixels >= 2 && state.mapSharpening
               ? t('One cell = {pixels} px, sharpening…', values)
+            // From a few pixels a cell the tiles draw relief finer than a
+            // cell (world/relief_detail.py), and the line says so.
+            : cellPixels >= DETAIL_CELL_PX
+              ? t(drawn.classEdges ? 'One cell = {pixels} px, relief detail added, edges smoothed'
+                : 'One cell = {pixels} px, relief detail added', values)
             : cellPixels >= 2
               ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
                 : 'One cell = {pixels} px, magnified', values)
-              : t('Whole world drawn {width} px wide', { width: deviceNumber(drawn.width) });
+              // Drawn at the screen's own pixels, the sheet's width is no
+              // longer news: the line says it was drawn for the screen.
+              : t('Redrawn for your screen');
           // A town plan on screen is designed, not simulated, and the line
           // says so in place of the grid's size. Tiles Sharpen as I zoom or
           // Auto could not draw after their tries are said so in its place:
@@ -295,6 +308,9 @@
           explanation.textContent += ' ' + t('Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use detail preview or a refined working map.');
           if (state.mapSharpened) {
             explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
+          }
+          if (drawnCellPixels(drawn) >= DETAIL_CELL_PX) {
+            explanation.textContent += ' ' + t('Zoomed in, ridges and valleys finer than a cell are drawn for appearance, within the saved heights round each point.');
           }
           if (drawn.classEdges) {
             explanation.textContent += ' ' + t('Class edges are drawn smooth between cell centres for appearance; every cell keeps its saved class, and readings use the saved cells.');

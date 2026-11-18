@@ -56,7 +56,9 @@ BLEED = 2
 #: 16: the ground's class maps as tiles (map_tile_views.CLASS_MAPS).
 #: 17: a fractal coast and lake edge (world/coastline.py), the shared light
 #: (world/relief_light.py), crisp ice sheets, the shelf as one tone.
-VERSION = 17
+#: 18: relief finer than a cell (world/relief_detail.py), and the relief's
+#: land cover drawn with the biome map's smooth class edges.
+VERSION = 18
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -97,6 +99,10 @@ SEA_SOFTENING_CELLS = 0.8
 RIPPLE_SPACING_PX = 4.5
 RIPPLE_OPACITY = 0.55
 RIPPLE_FADE = 0.62
+#: The relief looks coloured by the land's biomes (world/render.py
+#: ``_graphical_landcover``): their classes are smoothed as the biome
+#: map's are. The others read a biome only for built ground.
+BIOME_LOOKS = frozenset(("graphical",))
 #: An author's drawn edge is the coast within this many cells of it.
 DRAWN_EDGE_BAND_CELLS = 1.5
 #: Drawn shapes considered per world; more fall back to the smoothed sign.
@@ -248,6 +254,11 @@ def _source(world_dir: str, stamp: str):
     source.land_side = _extend(source.elevation, coast_cells)
     source.sea_side = _smooth(_extend(sea_floor, ~coast_cells), SEA_SOFTENING_CELLS)
     source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
+    # The bounds relief finer than a cell keeps to (world/relief_detail.py).
+    from . import relief_detail
+    source.land_envelope = relief_detail.envelope(source.land_side)
+    source.sea_envelope = relief_detail.envelope(source.sea_side)
+    source.class_edges = {}
     # The shared light's ambient and valley terms (world/relief_light.py),
     # on the ground each side draws: the land's heights, the sea's floor.
     from . import relief_light
@@ -767,7 +778,7 @@ def _project_courses(source, projection, runs, sheet_width=None):
     return source.projected_courses
 
 
-def _smoothed_classes(field, cell_land, nearest, land, continuous):
+def _smoothed_classes(field, cell_land, nearest, land, continuous, values=None):
     """Class boundaries drawn as curves between cell centres, for appearance.
 
     Each class present in the tile is interpolated as a 0/1 indicator and a
@@ -781,7 +792,7 @@ def _smoothed_classes(field, cell_land, nearest, land, continuous):
     result = nearest.copy()
     for side, cells in ((land, cell_land), (~land, ~cell_land)):
         best = np.zeros(nearest.shape, dtype=np.float64)
-        for value in np.unique(nearest):
+        for value in (np.unique(nearest) if values is None else values):
             indicator = (field == value) & cells
             if not indicator.any():
                 continue
@@ -790,6 +801,45 @@ def _smoothed_classes(field, cell_land, nearest, land, continuous):
             result[wins] = value
             best = np.where(wins, weight, best)
     return result
+
+
+def _class_edge_cells(source, name: str, field, cell_land) -> np.ndarray:
+    """The cells of ``field`` beside another class or across the coast,
+    kept on the source: only pixels of these can change class when edges
+    are smoothed (a pixel's warped bilinear reads stay in the 3 x 3 cells
+    round its nearest one)."""
+    edges = getattr(source, "class_edges", None)
+    if edges is not None and name in edges:
+        return edges[name]
+    field = np.asarray(field)
+    differs = np.zeros(field.shape, dtype=bool)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx == dy == 0:
+                continue
+            index = np.clip(np.arange(field.shape[0]) + dy, 0, field.shape[0] - 1)
+            differs |= np.roll(field[index], dx, axis=1) != field
+            differs |= np.roll(cell_land[index], dx, axis=1) != cell_land
+    if edges is not None:
+        edges[name] = differs
+    return differs
+
+
+def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, categorical):
+    """``nearest`` (a class field read nearest at a tile's pixels) with its
+    class edges smoothed between cell centres (``_smoothed_classes``),
+    worked only on the pixels of cells beside another class: the same
+    classes as smoothing every pixel, at a fraction of the cost."""
+    pixels = categorical(_class_edge_cells(source, name, field, cell_land)).astype(bool)
+    if not pixels.any():
+        return nearest
+    shape = nearest.shape
+    sampler = _class_sampler(np.broadcast_to(sx, shape)[pixels], np.broadcast_to(sy, shape)[pixels],
+                             int(getattr(source.cfg, "seed", 0) or 0), source.columns)
+    out = np.array(nearest, copy=True)
+    out[pixels] = _smoothed_classes(field, cell_land, nearest[pixels], land[pixels], sampler,
+                                    values=np.unique(nearest))
+    return out
 
 
 def _class_sampler(sx, sy, seed: int, columns: int, origin=(0.0, 0.0)):
@@ -1002,6 +1052,52 @@ def _lit(image, source, grid, continuous, land, water, shallows, *, ice=None,
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
 
 
+#: Pixels a cell from which a tile's finer relief is laid every other pixel
+#: (``_fine_relief``): its coarsest two octaves then still span several.
+FINE_HALF_FROM = 24.0
+
+
+def _fine_relief(sx, sy, columns: int, scale: float):
+    """Relief finer than a cell at a tile's pixels (world/relief_detail.py
+    ``detail``), or None when a cell is too few pixels for it. Laid every
+    other pixel and read up between once a cell is FINE_HALF_FROM pixels:
+    its finest octave is a few pixels, and a quarter of the points cost a
+    quarter of the time."""
+    from . import relief_detail
+    if not relief_detail.shows(scale):
+        return None
+    shape = np.broadcast_shapes(np.shape(sx), np.shape(sy))
+    x, y = np.broadcast_to(sx, shape), np.broadcast_to(sy, shape)
+    if scale < FINE_HALF_FROM:
+        return relief_detail.detail(x, y, columns, scale)
+    half = relief_detail.detail(x[::2, ::2], y[::2, ::2], columns, scale / 2.0)
+    # Read up so each half-resolution point stays on the pixel it was laid
+    # at: point (i, j) is pixel (2i, 2j).
+    rows, cols = half.shape
+    grown = Image.fromarray(np.pad(half, 2, mode="edge"), mode="F").resize(
+        (cols * 2, rows * 2), Image.Resampling.BICUBIC,
+        box=(2.25, 2.25, cols + 2.25, rows + 2.25))
+    return np.asarray(grown, dtype=np.float32)[:shape[0], :shape[1]]
+
+
+def sample_linear(field, box, size) -> np.ndarray:
+    """``field`` read bilinearly over ``box`` (cell units) at ``size``
+    pixels, as render_studio.sample_continuous reads it bicubic: longitude
+    wraps, the poles repeat."""
+    source = np.asarray(field, dtype=np.float32)
+    height, width = source.shape
+    x0, y0, x1, y1 = (float(v) for v in box)
+    overhang = max(0.0, -x0, x1 - width, -y0, y1 - height)
+    pad = min(max(2, int(math.ceil(overhang)) + 2), width, height)
+    padded = np.concatenate([source[:, -pad:], source, source[:, :pad]], axis=1)
+    padded = np.concatenate([padded[:1].repeat(pad, axis=0), padded,
+                             padded[-1:].repeat(pad, axis=0)], axis=0)
+    grown = Image.fromarray(padded, mode="F").resize(
+        (int(size[0]), int(size[1])), Image.Resampling.BILINEAR,
+        box=(x0 + pad, y0 + pad, x1 + pad, y1 + pad))
+    return np.asarray(grown, dtype=np.float32)
+
+
 def _draw(source, view: str, bounds: dict, options: dict):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
@@ -1068,6 +1164,20 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # round every island, and the land's edge a slope into the sea.
     z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
     z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
+    # Relief finer than a cell, once the tile draws a cell over a few
+    # pixels (world/relief_detail.py): a share of the local relief, held
+    # within the saved heights round each point. Shading and colour only.
+    fine = _fine_relief(sx, sy, source.columns, scale)
+    if fine is not None:
+        from . import relief_detail
+        if latitude is None:
+            linear = lambda a: sample_linear(a, box, size)
+        else:
+            linear = lambda a: _sample_points(a, sx, sy)
+        z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope),
+                                   relief_detail.LAND_SHARE)
+        z_sea = relief_detail.add(z_sea, fine, *map(linear, source.sea_envelope),
+                                  relief_detail.SEA_SHARE)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
@@ -1115,12 +1225,23 @@ def _draw(source, view: str, bounds: dict, options: dict):
                 grain_field=grain(sx, sy, scale, seed=int(getattr(source.cfg, "seed", 0) or 0),
                                   columns=source.columns))
         ice = _crisp_ice(source, continuous, scale)
+        # The land cover (Graphical relief's biomes, the sand tint) with the
+        # biome map's smooth class edges once a cell is a few pixels wide:
+        # read nearest, every cell was a square of colour at 4x.
+        biome_px = categorical(source.biome_id)
+        if scale >= SMOOTH_CLASSES_FROM:
+            if style in BIOME_LOOKS:
+                biome_px = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, biome_px,
+                                          land, sx, sy, categorical)
+            if ground is not None:
+                ground = _edge_smoothed(source, "ground_surface", source.ground_surface, coast > 0,
+                                        ground, land, sx, sy, categorical)
         # The relief's own sun is left out: the shared light below is the
         # map's (world/relief_light.py), on every terrain view alike.
         cfg = source.cfg if satellite_look else replace(source.cfg, hillshade_exaggeration=0.0)
         image = render_relief(grid, cfg, z, land, hydro, None,
                               map_style=style, shallows=shallows,
-                              biome_id=classes_of(categorical(source.biome_id)),
+                              biome_id=classes_of(biome_px),
                               canopy=continuous(source.canopy), ground_surface=ground,
                               draw_geography=False, ice_thickness=ice,
                               satellite=satellite)
@@ -1154,10 +1275,8 @@ def _draw(source, view: str, bounds: dict, options: dict):
                        else (row["key"] for row in categories))
         classes = categorical(source.biome_id)
         if scale >= SMOOTH_CLASSES_FROM:
-            sampler = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
-                                     source.columns)
-            classes = _smoothed_classes(source.biome_id, coast > 0, classes,
-                                        land, sampler)
+            classes = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, classes,
+                                     land, sx, sy, categorical)
         classes = classes_of(classes)
         rgb = _paint_categories(rgb, shade, classes,
                                 categories, selected, land, view)

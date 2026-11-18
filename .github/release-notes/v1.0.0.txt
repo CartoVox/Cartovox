@@ -356,6 +356,26 @@ since Delta V16.
 
 ## Maps and exports
 
+- Zoomed in, the World map's terrain is no longer a soft blur: ridges,
+  spurs and gullies finer than the simulation's cells are drawn and lit,
+  so a range looks like a range at 4x and beyond. The detail is held
+  within the simulated heights around each point: plains stay plains and
+  no peak is raised higher than the world made it. The map styles gain
+  the same texture when you zoom into them.
+
+- The map is drawn at your screen's real pixels. A map style zoomed in on
+  a Retina laptop or a 2560-pixel screen is no longer drawn smaller and
+  stretched to fit, and the line under the map no longer counts pixels.
+
+- The Graphical relief's land cover has smooth edges up close, like the
+  biome map's, instead of blocky squares at 4x.
+
+- Every class map shares one palette per look: climates, biomes, realms,
+  tongues, faiths and the ground's class maps keep their familiar hues
+  but in balanced, atlas-like tones, on the same sea and paper, so
+  switching layers feels like turning the pages of one atlas. Colours you
+  chose for a realm are kept.
+
 - Coastlines on the World map and in every map style are drawn as a pen
   draws them: a smooth line with a natural, slightly ragged edge that
   gains detail as you zoom in, instead of a staircase of squares. The line

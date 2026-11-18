@@ -953,7 +953,10 @@ def test_a_style_sheet_is_drawn_again_over_a_window_at_the_asked_width(tmp_path)
     assert isinstance(picture, FileResponse)
     with Image.open(picture.path) as image:
         assert image.size == (body["width"], body["height"])
-    plate, extent = styles.draw_style_window(str(world), "tolkien", (24.0, 0.0, -36.0, 0.0), 1024)
+    # Drawn at the asked width rounded up to a step, never a power of two
+    # (styles.style_window_pixels): 600 asked is 768, not 1,024.
+    assert styles.style_window_pixels(600) == 768
+    plate, extent = styles.draw_style_window(str(world), "tolkien", (24.0, 0.0, -36.0, 0.0), 768)
     assert extent == body["extent"] and plate.size == (body["width"], body["height"])
     refused = get_downscale_sharpen("w", str(world), {**query, "view": ["style_nope"]}, {})
     assert isinstance(refused, JsonResponse) and refused.status == 400

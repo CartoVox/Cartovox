@@ -156,11 +156,13 @@
   // stretched over a wider screen (2560 or Retina), it is drawn at the
   // screen's own pixels.
   const STYLE_MAGNIFIED = 1.02;
-  // A style's window is drawn whole up to the server's widest plate
-  // (world/downscale.py MAX_DRAWN_WIDTH, studio_routes ``_sharpened_style``):
-  // capped at 2,048 pixels, at 6x on a Retina screen it had half a pixel
-  // for each of the screen's.
-  const STYLE_MAX_PIXELS = 4096;
+  // A style's window is drawn whole at the screen's own device pixels,
+  // rounded up to STYLE_STEP, up to the server's widest window
+  // (world/styles.py STYLE_WINDOW_MAX_PX, ``style_window_pixels``): rounded
+  // to a power of two, a Retina laptop's 2,880 pixels were drawn 2,048 wide
+  // and stretched, and a 2560 screen at 2x was capped at 4,096.
+  const STYLE_MAX_PIXELS = 6144;
+  const STYLE_STEP = 256;
   // The views that follow the World map's Rivers switch, as their tiles do.
   const SWITCHED_RIVERS = ['relief', 'biomes'];
   // The choices a plate follows, read off its map's picture URL: the
@@ -293,6 +295,14 @@
       }
     }
     return parts;
+  }
+
+  /* A style window's width: the screen's device pixels, never fewer,
+     rounded up to STYLE_STEP, at most STYLE_MAX_PIXELS. */
+  function stylePixels(screenWidth, dpr = 1) {
+    const wanted = screenWidth * Math.max(1, dpr);
+    if (!(wanted > 0)) return 0;
+    return Math.min(STYLE_MAX_PIXELS, Math.max(STYLE_STEP, Math.ceil(wanted / STYLE_STEP) * STYLE_STEP));
   }
 
   /* A tile's plate width: its width on the screen in device pixels, to the
@@ -535,15 +545,15 @@
       const parted = !lens && VIEWS.includes(sharpenedId(view)) && wanted > MAX_PIXELS;
       const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
-        : tilePixels(screen, dpr, styled ? STYLE_MAX_PIXELS : MAX_PIXELS);
+        : styled ? stylePixels(screen, dpr) : tilePixels(screen, dpr, MAX_PIXELS);
       if (!pixels) return { reason: 'coarse' };
       const base = { world: host.worldId(), view: sharpenedId(view), choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
       // The coarser first step, a whole plate at its width on the screen.
       const quick = first < scale ? {
         scale: first,
-        pixels: tilePixels(cellPixels * (tileCells(first, size) + 2 * OVERLAP_CELLS), dpr,
-          styled ? STYLE_MAX_PIXELS : MAX_PIXELS),
+        pixels: styled ? stylePixels(cellPixels * (tileCells(first, size) + 2 * OVERLAP_CELLS), dpr)
+          : tilePixels(cellPixels * (tileCells(first, size) + 2 * OVERLAP_CELLS), dpr, MAX_PIXELS),
       } : null;
       return { ...base, seen, scale, pixels, split, cellPixels, quick, base };
     }
@@ -1564,6 +1574,6 @@
   }
 
   return { create, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, partCells,
-    MAX_PIXELS, MAX_PARTS, STORE_KEY,
+    MAX_PIXELS, MAX_PARTS, STORE_KEY, STYLE_MAX_PIXELS, stylePixels,
     CACHE_BYTES, TILE_FINE, SCALES, VIEWS };
 }));

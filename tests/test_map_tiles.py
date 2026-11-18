@@ -286,6 +286,24 @@ def test_smoothed_class_edges_keep_every_cell_centre_and_invent_no_class():
             assert smooth[y, x] != 0
 
 
+def test_edge_smoothing_only_the_pixels_beside_another_class_draws_the_same_classes():
+    """``_edge_smoothed`` works only on the pixels of cells beside another
+    class or the coast; every pixel comes out as smoothing them all."""
+    from types import SimpleNamespace
+    rng = np.random.default_rng(9)
+    field = rng.choice(np.array([3, 7, 12], dtype=np.int16), size=(12, 24))
+    field[3:9, 10:20] = 7
+    cell_land = np.ones(field.shape, dtype=bool)
+    cell_land[:, :5] = False
+    field[:, :5] = 0
+    whole, nearest, land = _sampled(field, cell_land, per_cell=10, seed=0)
+    sx, sy = np.meshgrid(2 + np.arange(80) / 10, 2 + np.arange(80) / 10)
+    source = SimpleNamespace(cfg=SimpleNamespace(seed=0), columns=field.shape[1], class_edges={})
+    part = map_tiles._edge_smoothed(source, "c", field, cell_land, nearest, land, sx, sy,
+                                    lambda a: map_tiles._sample_points(a, sx, sy, nearest=True))
+    assert np.array_equal(part, whole)
+
+
 def test_a_lone_cell_is_an_irregular_patch_not_a_disc():
     """Interpolated alone, a single cell of a class drew as a perfect disc.
     The seeded warp makes it a patch whose edge wanders, differently in

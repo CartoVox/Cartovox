@@ -891,6 +891,14 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     }
 
 
+#: Classes that are the water every map shares (the biome map's sea and
+#: lakes): they keep the look's own colours, not the palette family's.
+SHARED_WATER_CLASSES = frozenset(("ocean", "shelf", "reef", "lake"))
+#: Class maps whose colours mean the thing itself (ice is white, the clean
+#: waterways map is its exact greys and blues): graded with the look only.
+OWN_COLOUR_VIEWS = frozenset(("sea_ice", "waterways"))
+
+
 def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     """The palette and class controls share the renderer's color grading."""
     spec = _base_dynamic_map_spec(world_dir, view_id)
@@ -948,8 +956,22 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         spec["reading_note"] = BY_ID[view_id]["limitation"]
     if view_id == "landmark_sites":
         spec["reading_note"] = "Grid-scale peaks and candidate waterfalls/oases. River drops span cells; groundwater salinity is unknown."
+    # Every class map's colours in the look's one palette family
+    # (map_appearance.categorical_colors), so switching from climates to
+    # realms to tongues reads as one atlas. The water's own classes keep
+    # the look's sea, which every map shares, and the sea ice its ice; a
+    # colour an author chose for a realm is theirs: graded with the look,
+    # not reset.
+    from .map_appearance import categorical_hex
+    authored = set(SHARED_WATER_CLASSES)
+    if view_id in OWN_COLOUR_VIEWS:
+        authored = {row["key"] for row in spec.get("categories", [])}
+    if view_id == "realms":
+        from .nations import author_colours
+        authored |= {f"realm_{value}" for value in author_colours(world_dir)}
     for row in spec.get("categories", []):
-        row["color"] = grade_hex(row["color"], style)
+        grade = grade_hex if row["key"] in authored else categorical_hex
+        row["color"] = grade(row["color"], style)
     if view_id == "biomes":
         spec["categories"] = order_biome_categories(spec["categories"])
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):

@@ -173,6 +173,12 @@ def _cut_corners(points, widths, rounds=3):
     return [tuple(point) for point in pts], list(wid)
 
 
+#: The most pixels a cell the styles' light is taken at (``_Sheet._fine_light``);
+#: drawn wider, it is read up from there, as fine as the eye needs and a
+#: quarter of the work of a 6,000 pixel window at its own pixels.
+FINE_LIGHT_MAX_PPC = 12.0
+
+
 class _Sheet:
     """The fields every style needs, computed once at output resolution."""
 
@@ -243,6 +249,16 @@ class _Sheet:
                                            terms["ambient"], terms["valley"]))
         self.hill2 = up(relief_light.shaded(
             _hillshade(grid, ground, vert_exag=6.0, az_deg=225.0), terms["ambient"]))
+        # Drawn a cell over a few pixels (a window zoomed in), the light is
+        # taken again at the pixels from relief finer than a cell
+        # (world/relief_detail.py): read up from the cells, a range was a
+        # soft blur at 4x.
+        fine = self._fine_light(ground, terms, grid)
+        if fine is not None:
+            self.hill, self.hill2, heights = fine
+            # The land's colour follows the same finer relief, so a tint by
+            # height is not a smooth swell under a textured light.
+            self.elev = np.where(self.elev > 0.0, np.maximum(heights, 0.0), self.elev).astype(np.float32)
         self.river = up(getattr(hydro, "is_river", np.zeros_like(land)).astype(np.float32),
                         Image.BILINEAR)
         self.lake = up(getattr(hydro, "lake", np.zeros_like(land)).astype(np.float32),
@@ -256,6 +272,57 @@ class _Sheet:
             for value in fields.values():
                 value.flags.writeable = False
             prepared.key, prepared.fields = key, fields
+
+    def _fine_light(self, ground, terms, grid):
+        """``hill``, ``hill2`` and the land's heights at the sheet's own
+        pixels (taken at most FINE_LIGHT_MAX_PPC a cell, read up from
+        there): the cells' heights with relief finer than a cell, held within
+        the saved heights round each point, and lit there; None when the
+        sheet is drawn too small for it."""
+        from . import relief_detail, relief_light
+        h, w = ground.shape
+        ppc = min(float(self.ppc), FINE_LIGHT_MAX_PPC)
+        if not relief_detail.shows(ppc):
+            return None
+        wrap = self.anchor is None
+        fw, fh = max(1, int(round(w * ppc))), max(1, int(round(h * ppc)))
+
+        def at(a, mode=Image.BICUBIC, size=(fw, fh)):
+            return np.asarray(Image.fromarray(np.asarray(a, np.float32), mode="F")
+                              .resize(size, mode), np.float32)
+        if self.anchor is None:
+            left = top = 0
+            columns = w
+        else:
+            left = self.anchor.x0 // self.anchor.cell_px
+            top = self.anchor.y0 // self.anchor.cell_px
+            columns = self.anchor.world_w // self.anchor.cell_px
+        low, high = relief_detail.envelope(ground, wrap=wrap)
+        gx = (np.arange(fw) + 0.5) * (w / fw) - 0.5 + left
+        gy = (np.arange(fh) + 0.5) * (h / fh) - 0.5 + top
+        noise = relief_detail.detail(*np.meshgrid(gx, gy), columns, ppc)
+        z = relief_detail.add(at(ground), noise, at(low, Image.BILINEAR),
+                              at(high, Image.BILINEAR), relief_detail.LAND_SHARE)
+        # Each fine row's cell size, its cell row's.
+        dlon = np.asarray(grid.dlon_km, dtype=np.float64)
+        dlon = dlon.reshape(-1) if dlon.ndim < 2 else dlon[:, 0]
+        if dlon.size == 1:
+            dlon = np.full(h, float(dlon[0]))
+        row = np.clip(((np.arange(fh) + 0.5) * h / fh).astype(int), 0, h - 1)
+        km_x = dlon[row] * (w / fw)
+        km_y = float(np.mean(grid.dlat_km)) * (h / fh)
+        east, south = relief_light.slopes(z, km_x, km_y, wrap=wrap)
+        ambient, valley = at(terms["ambient"]), at(terms["valley"])
+        hill = relief_light.shaded(relief_light.hillshade(east, south), ambient, valley)
+        fine_grid = SimpleNamespace(
+            dlon_km=km_x[:, None], dlat_km=km_y,
+            roll_y=lambda field, shift: np.concatenate([field[:1], field[:-1]], axis=0)
+            if shift > 0 else np.concatenate([field[1:], field[-1:]], axis=0))
+        hill2 = relief_light.shaded(_hillshade(fine_grid, z, vert_exag=6.0, az_deg=225.0),
+                                    ambient)
+        if (fw, fh) != (self.W, self.H):
+            hill, hill2, z = (at(a, size=(self.W, self.H)) for a in (hill, hill2, z))
+        return hill.astype(np.float32), hill2.astype(np.float32), z.astype(np.float32)
 
     def shore_sign(self, land):
         """The coast's sign (world/coastline.py ``sign_field``) at the
@@ -1403,6 +1470,19 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
 #: the most pixels a saved cell is drawn with.
 STYLE_WINDOW_MARGIN_PX = 96
 STYLE_WINDOW_MAX_CELL_PX = 256
+#: The widest window a style is drawn at, and the step its width is rounded
+#: up to: the screen's own device pixels (a 2560 screen at 2x is 5,120),
+#: never fewer. Rounded to a power of two, a Retina laptop's 2,880 pixels
+#: were drawn 2,048 wide and stretched.
+STYLE_WINDOW_MAX_PX = 6144
+STYLE_WINDOW_STEP_PX = 256
+
+
+def style_window_pixels(pixels):
+    """The width a style's window is drawn at for ``pixels`` asked for:
+    rounded up to STYLE_WINDOW_STEP_PX, at most STYLE_WINDOW_MAX_PX."""
+    step = STYLE_WINDOW_STEP_PX
+    return int(min(STYLE_WINDOW_MAX_PX, max(step, math.ceil(float(pixels) / step) * step)))
 #: The rivers a sheet draws (``_Sheet.river_lines``), the world's largest:
 #: a window draws the same ones, not the largest of its own.
 STYLE_RIVERS = 44

@@ -560,14 +560,14 @@ def _sharpened_style(world_dir: str, query: Query, style: str) -> RouteResponse:
     import json
 
     from world import styles
-    from world.downscale import MAX_DRAWN_WIDTH
 
     if style not in styles.STYLE_RENDERERS:
         raise ValueError(f"style must be one of {', '.join(sorted(styles.STYLE_RENDERERS))}")
     pixels = _integer_query(query, "px", "1024")
     if not 64 <= pixels <= 65536:
         raise ValueError("px must be 64 to 65536")
-    pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+    # The screen's own pixels, never fewer (world/styles.py ``style_window_pixels``).
+    pixels = styles.style_window_pixels(pixels)
     bounds, scale, _token = _downscale_window(query)
     (row0, row1), (col0, col1), _cell_px, size = styles.style_window_size(
         _sharpen_grid(world_dir), bounds, pixels)

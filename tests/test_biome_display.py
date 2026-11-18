@@ -67,6 +67,8 @@ class BiomeDisplayTests(unittest.TestCase):
                 patch("world.presentation.load_presentation", return_value={
                     "map_style": "natural", "shallows": "glow", "rivers": True}), \
                 patch("world.map_appearance.grade_hex", side_effect=lambda color, style:
+                      {"#1234ab": "#128834", "#128834": "#1234ab"}[color]), \
+                patch("world.map_appearance.categorical_hex", side_effect=lambda color, style:
                       {"#1234ab": "#128834", "#128834": "#1234ab"}[color]):
             spec = dynamic_map_spec("", "biomes")
         self.assertEqual([row["key"] for row in spec["categories"]], ["forest", "ocean"])

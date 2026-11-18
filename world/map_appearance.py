@@ -531,6 +531,62 @@ def grade_hex(color, style):
     return "#%02x%02x%02x" % tuple(rgb)
 
 
+#: One categorical palette family per look (``categorical_colors``): the
+#: band of OKLab lightness a class's colour is set in, and the chroma it
+#: approaches but never passes. Every class keeps its own hue, so Köppen's
+#: deserts stay warm and its ice cold, and the order of their lightness; but
+#: no class shouts over another, and a realm, a tongue, a faith and a climate
+#: are set in the same weight of ink on the same paper and sea.
+PALETTE_FAMILIES = {
+    "atlas": {"lightness": (0.50, 0.86), "chroma": 0.12},
+    "vivid": {"lightness": (0.48, 0.86), "chroma": 0.16},
+    "paper": {"lightness": (0.60, 0.90), "chroma": 0.09},
+    "dark": {"lightness": (0.42, 0.72), "chroma": 0.10},
+}
+#: The looks in each family; the rest are "atlas".
+PALETTE_FAMILY_OF = {
+    **{look: "vivid" for look in ("tropical", "ember", "aurora", "illustrated", "graphical",
+                                  "verdant")},
+    **{look: "paper" for look in ("parchment", "paper", "vintage", "ink_wash", "minimal",
+                                  "fantasy", "woodcut", "watercolour", "portolan", "admiralty")},
+    **{look: "dark" for look in ("night", "blueprint")},
+}
+#: The source lightness the band is laid over: darker or paler than these,
+#: a class is set at the band's end.
+_SOURCE_LIGHTNESS = (0.25, 0.97)
+
+
+def palette_family(style=DEFAULT_MAP_STYLE) -> dict:
+    """The categorical palette family a look sets its classes in."""
+    return PALETTE_FAMILIES[PALETTE_FAMILY_OF.get(normalise_map_style(style), "atlas")]
+
+
+def categorical_colors(colors, style=DEFAULT_MAP_STYLE):
+    """Class colours (RGB, 0..255, any leading shape) set in the look's
+    palette family, then graded as the look grades every colour
+    (``grade_colors``): the same hue, its lightness laid into the family's
+    band in order, its chroma eased under the family's ceiling."""
+    colors = np.asarray(colors, dtype=float)
+    family = palette_family(style)
+    lab = _to_oklab(colors)
+    lightness = lab[..., 0]
+    chroma = np.hypot(lab[..., 1], lab[..., 2])
+    hue = np.arctan2(lab[..., 2], lab[..., 1])
+    low, high = family["lightness"]
+    source_low, source_high = _SOURCE_LIGHTNESS
+    share = np.clip((lightness - source_low) / (source_high - source_low), 0.0, 1.0)
+    ceiling = family["chroma"]
+    eased = ceiling * np.tanh(chroma / ceiling)
+    out = np.stack([low + (high - low) * share, eased * np.cos(hue), eased * np.sin(hue)], axis=-1)
+    return grade_colors(_from_oklab(out), style)
+
+
+def categorical_hex(color, style):
+    """``categorical_colors`` of one ``#rrggbb``."""
+    rgb = np.rint(categorical_colors(ImageColor.getrgb(color), style)).astype(int)
+    return "#%02x%02x%02x" % tuple(rgb)
+
+
 def style_options():
     def stops(rows):
         return [[height, "#%02x%02x%02x" % tuple(color)] for height, color in rows]
