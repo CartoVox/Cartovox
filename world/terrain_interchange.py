@@ -904,7 +904,33 @@ def mesh_plan(elevation, detail='full'):
     }
 
 
-def terrain_mesh(elevation, width=None, detail='full'):
+def _sheet_surface(rows, cols, elevation, grid):
+    """Sample flat terrain at cell centres and omit quads spanning the void."""
+    h, w = elevation.shape
+    if (h, w) != grid.inside.shape:
+        raise ValueError('Saved terrain and sheet outline must use the same grid')
+    x, y = np.meshgrid(grid.x_km[cols] + grid.width_km / 2, grid.y_km[rows] + grid.height_km / 2)
+    vertices = np.column_stack((1000 * x.ravel(), 1000 * y.ravel(), elevation[np.ix_(rows, cols)].ravel()))
+    faces = _grid_faces(len(rows), len(cols))
+    if grid.inside.all():
+        return vertices, faces
+
+    # Count outside cells over each sampled quad, including between its
+    # four corners. A lower detail must never stitch across a narrow gap.
+    void = np.pad(~grid.inside, ((1, 0), (1, 0))).cumsum(0, dtype=np.int32).cumsum(1, dtype=np.int32)
+    north, south = rows[:-1], rows[1:] + 1
+    west, east = cols[:-1], cols[1:] + 1
+    count = (void[np.ix_(south, east)] - void[np.ix_(north, east)]
+             - void[np.ix_(south, west)] + void[np.ix_(north, west)])
+    keep = (count == 0).ravel()
+    faces = faces[np.tile(keep, 2)]
+    if not faces.size:
+        raise ValueError('No terrain faces fit inside the sheet at this detail')
+    used, indices = np.unique(faces.ravel(), return_inverse=True)
+    return vertices[used], indices.reshape(faces.shape)
+
+
+def terrain_mesh(elevation, width=None, detail='full', *, grid=None):
     elevation = np.asarray(elevation, dtype=float)
     if elevation.ndim != 2 or min(elevation.shape) < 2 or not np.isfinite(elevation).all():
         raise ValueError('Saved terrain must be a finite 2D elevation grid')
@@ -918,6 +944,8 @@ def terrain_mesh(elevation, width=None, detail='full'):
             f'{MAX_EXPORT_TRIANGLES:,} triangles. Choose a lower detail.')
     cols = np.unique(np.linspace(0, w-1, min(w, width)).round().astype(int))
     rows = np.unique(np.linspace(0, h-1, min(h, max(2, round(width*h/w)))).round().astype(int))
+    if grid is not None:
+        return _sheet_surface(rows, cols, elevation, grid)
     # Flat equirectangular terrain in metres. No extra simulation detail is invented.
     x, y = np.meshgrid(cols / max(w-1, 1) * 40_000_000, (1-rows / max(h-1, 1)) * 20_000_000)
     vertices = np.column_stack((x.ravel(), y.ravel(), elevation[np.ix_(rows, cols)].ravel()))
@@ -1057,10 +1085,10 @@ def _encode(vertices, faces, kind, header):
     return header.encode('ascii', 'replace')[:80].ljust(80, b'\0') + struct.pack('<I', len(faces)) + records.tobytes()
 
 
-def mesh_bytes(elevation, kind: str, detail: str = 'full'):
+def mesh_bytes(elevation, kind: str, detail: str = 'full', *, grid=None):
     if kind not in {'obj', 'stl'}:
         raise ValueError('Choose OBJ or STL')
-    vertices, faces = terrain_mesh(elevation, detail=detail)
+    vertices, faces = terrain_mesh(elevation, detail=detail, grid=grid)
     header = ('CartoVox terrain: X east, Y north, Z up; metres; open surface' if kind == 'obj'
               else 'CartoVox terrain; metres; X east Y north Z up; open surface')
     return _encode(vertices, faces, kind, header)
@@ -1083,7 +1111,7 @@ def _vertex_normals(positions, faces):
     return normals
 
 
-def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None):
+def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None, *, grid=None):
     """The terrain as binary glTF 2.0, textured with the relief sheet if given.
 
     Same grid and metres as the STL/OBJ surface, turned to glTF's axes (X
@@ -1091,11 +1119,13 @@ def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None):
     it. ``texture`` is JPEG bytes of a whole-world equirectangular sheet; the
     UVs lay it exactly over the grid.
     """
-    vertices, faces = terrain_mesh(elevation, detail=detail)
+    vertices, faces = terrain_mesh(elevation, detail=detail, grid=grid)
     x, y, z = vertices[:, 0], vertices[:, 1], vertices[:, 2]
-    positions = np.column_stack((x - 20_000_000.0, z, 10_000_000.0 - y))
+    width, height = ((grid.width_km * 1000, grid.height_km * 1000)
+                     if grid is not None else (40_000_000.0, 20_000_000.0))
+    positions = np.column_stack((x - width / 2, z, height / 2 - y))
     normals = _vertex_normals(positions, faces).astype('<f4')
-    uvs = np.column_stack((x / 40_000_000.0, 1.0 - y / 20_000_000.0)).astype('<f4')
+    uvs = np.column_stack((x / width, 1.0 - y / height)).astype('<f4')
     positions = positions.astype('<f4')
     indices = faces.astype('<u4').ravel()
 
@@ -1207,10 +1237,19 @@ def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
             from .ice_sheets import ice_surface
             elevation = ice_surface(elevation, saved['land'] if 'land' in saved.files else elevation > 0,
                                     saved['ice_thickness_m'])
+        from .grid_for import world_config
+        from .planar_grid import saved_planar_grid
+        config = world_config(world_dir) or {}
+        grid = None
+        if config.get('world_shape') == 'flat':
+            if printed is not None:
+                raise ValueError('Choose an open terrain surface for this flat world')
+            h, w = elevation.shape
+            grid = saved_planar_grid(config, w, h, inside=saved.get('flat_inside'))
         if kind == 'glb':
-            data = glb_bytes(elevation, detail, _relief_texture(world_dir))
+            data = glb_bytes(elevation, detail, _relief_texture(world_dir), grid=grid)
         elif printed is None:
-            data = mesh_bytes(elevation, kind, detail)
+            data = mesh_bytes(elevation, kind, detail, grid=grid)
         else:
             radius = 6371.0
             try:

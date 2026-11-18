@@ -434,7 +434,9 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
     | HISTORY_READS | ATLAS_READS | RENDER_READS,
-    "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
+    "world_exports": frozenset({"export/heightmap", "export/obj", "export/stl", "export/glb",
+                                "export/project_backup", "export/mbtiles",
+                                "export/xyz-tiles", "recipe",
                                 "codex/zip"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "", "calendars", "bestiary", "map-measurements", "presentation", "manuscript", "lore_overrides",

@@ -235,6 +235,10 @@ since Delta V16.
 - On flat worlds, cultures can name their months, keep festivals and print
   a calendar that follows their sun. A circling sun with a changing path
   marks the widest and nearest turns of its year.
+- Flat-world terrain exports at true scale in OBJ, STL and textured glTF.
+  Gaps in the world's outline stay open in the mesh.
+- Flat worlds export as MBTiles or XYZ tiles. The whole map keeps its
+  proportions and the download gives its size in kilometres.
 - Close-up reads distances on a flat sheet and follows its edges. A campaign
   can open a flat region as its table with its roads, places and party tokens.
 - Mountains, forests, reefs and other map symbols follow the ground of a

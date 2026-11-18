@@ -86,3 +86,34 @@ def test_the_tile_folders_hold_the_same_tiles_counted_from_the_north(tmp_path):
                 stored = db.execute("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? "
                                     "AND tile_row=?", (zoom, column, 2 ** zoom - 1 - row)).fetchone()[0]
                 assert archive.read(f"tiles/{zoom}/{column}/{row}.jpg") == stored
+
+
+def test_flat_pyramids_keep_the_full_sheet_and_register_its_kilometres(tmp_path):
+    import json
+    import zipfile
+    from studio_routes.world_exports import dispatch_world_export_route
+    world = tmp_path / "world_test"
+    world.mkdir()
+    _world(world, width=512)
+    (world / "world_config.json").write_text(json.dumps({
+        "world_shape": "flat", "flat_width_km": 6000, "flat_height_km": 3000,
+        "flat_edge": "wrap"}))
+    def export(kind):
+        return dispatch_world_export_route("/api/worlds/world_test/export/" + kind,
+                                           query={}, worlds_root=str(tmp_path)).path
+
+    db_path, zip_path = export("mbtiles"), export("xyz-tiles")
+    with sqlite3.connect(db_path) as db, zipfile.ZipFile(zip_path) as archive:
+        meta = dict(db.execute("SELECT name, value FROM metadata"))
+        frame = json.loads(meta["cartovox:sheet"])
+        assert frame == {"width_km": 6000, "height_km": 3000, "wraps": True,
+                         "tile_bounds": [0, .25, 1, .75]}
+        assert json.loads(archive.read("tiles.json"))["cartovox:sheet"] == frame
+        assert "Flat sheet" in archive.read("README.txt").decode()
+        for zoom, col, row, data in db.execute("SELECT zoom_level,tile_column,tile_row,tile_data FROM tiles"):
+            assert archive.read(f"tiles/{zoom}/{col}/{2 ** zoom - 1 - row}.jpg") == data
+        jpg = archive.read("tiles/0/0/0.jpg")
+        assert jpg == db.execute("SELECT tile_data FROM tiles WHERE zoom_level=0").fetchone()[0]
+        pixels = np.asarray(Image.open(io.BytesIO(jpg)).convert("RGB"))
+        assert max(pixels[10, 10]) < 40 and max(pixels[245, 10]) < 40
+        assert pixels[66, 10, 1] > 150 and pixels[189, 245, 2] > 150

@@ -177,3 +177,41 @@ def test_the_glb_route_names_its_file_and_a_printed_glb_is_refused(tmp_path):
     refused = dispatch_world_export_route("/api/worlds/world_test/export/glb",
                                           query={"print": ["solid"]}, worlds_root=str(tmp_path))
     assert refused.status == 400
+
+
+def test_flat_surface_exports_measure_cell_centres_and_exclude_void(tmp_path):
+    import json
+    from pathlib import Path
+    from studio_routes.world_exports import dispatch_world_export_route
+    from world.terrain_interchange import mesh_triangles
+
+    folder = tmp_path / 'world_test'
+    folder.mkdir()
+    shape = (12, 24)
+    (folder / 'world_config.json').write_text(json.dumps({
+        'world_shape': 'flat', 'flat_width_km': 2400, 'flat_height_km': 1200}))
+    inside = np.ones(shape, dtype=bool)
+    inside[:, 5] = False
+    elevation = np.where(inside, 20, -9999)
+    np.savez(folder / 'world_data.npz', elevation=elevation, flat_inside=inside)
+
+    def export(kind, **query):
+        return dispatch_world_export_route(f'/api/worlds/world_test/export/{kind}',
+            query={k: [v] for k, v in query.items()}, worlds_root=str(tmp_path))
+
+    for kind in ('obj', 'stl'):
+        terrain = mesh_triangles(Path(export(kind, detail='half').path).read_bytes(), '.' + kind)
+        assert np.all(terrain[:, :, 2] == 20)
+        assert np.all((terrain[:, :, 0].max(axis=1) < 550000)
+                      | (terrain[:, :, 0].min(axis=1) > 550000))
+        assert list(terrain.min(axis=(0, 1))) == [50000, 50000, 20]
+        assert list(terrain.max(axis=(0, 1))) == [2350000, 1150000, 20]
+
+    document, binary = _glb(Path(export('glb').path).read_bytes())
+    position, _, uv, _ = document['accessors']
+    assert position['min'] == [-1150000, 20, -550000]
+    assert position['max'] == [1150000, 20, 550000]
+    coords = np.frombuffer(binary, '<f4', uv['count'] * 2,
+                           document['bufferViews'][2]['byteOffset']).reshape(-1, 2)
+    assert np.allclose(coords.min(axis=0), [.5 / 24, .5 / 12])
+    assert export('stl', print='solid', shape='globe').status == 400
