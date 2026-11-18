@@ -398,3 +398,21 @@ def test_no_lake_crossing_runs_through_the_sea():
     walled[:, 15] = False
     assert rc.lake_crossing(start, goal, width, height, ground=walled, lake=lake & walled,
                             elevation=elevation) is None
+
+
+def test_one_point_is_read_as_the_array_path_reads_it():
+    """The single-point path a coast crossing's bisection takes gives the
+    same answer as the array path, on cell centres and edges too."""
+    import numpy as np
+    from world.river_display import heights_sea
+    rng = np.random.default_rng(7)
+    field = rng.normal(size=(30, 60))
+    field[np.abs(field) < 0.05] = 0.0
+    is_sea = heights_sea(field)
+    points = np.concatenate([rng.uniform(-70, 130, size=(4000, 2)),
+                             rng.integers(-3, 70, size=(800, 2)) + 0.5,
+                             rng.integers(-3, 70, size=(800, 2)).astype(float)])
+    together = is_sea(points)
+    one_by_one = np.array([is_sea(point)[0] for point in points])
+    assert (together == one_by_one).all()
+    assert is_sea(points[0]).shape == (1,)

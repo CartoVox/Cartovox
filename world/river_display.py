@@ -440,6 +440,20 @@ def heights_sea(signed: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     height, width = field.shape
 
     def is_sea(points: np.ndarray) -> np.ndarray:
+        if isinstance(points, np.ndarray) and points.shape == (2,):
+            # One point, as a coast crossing's bisection asks for ten at a
+            # time (2,700 reaches at Quick): the same sums in Python floats,
+            # without the dozen array calls around them.
+            px, py = float(points[0]), float(points[1])
+            if math.isfinite(px) and math.isfinite(py):
+                x, y = px - 0.5, py - 0.5
+                x0, y0 = math.floor(x), math.floor(y)
+                fx, fy = x - x0, y - y0
+                top, bottom = min(max(y0, 0), height - 1), min(max(y0 + 1, 0), height - 1)
+                left, right = x0 % width, (x0 + 1) % width
+                value = ((field[top, left] * (1 - fx) + field[top, right] * fx) * (1 - fy)
+                         + (field[bottom, left] * (1 - fx) + field[bottom, right] * fx) * fy)
+                return np.array([value <= 0.0])
         points = np.asarray(points, dtype=float).reshape(-1, 2)
         x = points[:, 0] - 0.5
         y = points[:, 1] - 0.5
