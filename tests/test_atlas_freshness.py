@@ -246,3 +246,19 @@ def test_provenance_publication_failure_restores_previous_edition(tmp_path, monk
     with pytest.raises(OSError, match='Disk write'):
         export_pdf_atlas(world)
     assert target.read_bytes() == pdf and Path(str(target) + '.json').read_bytes() == record
+
+
+def test_moving_the_world_folder_keeps_its_plates_current(tmp_path):
+    # A new world is renamed after its name once its plates are stamped,
+    # which rewrites the saved config's out_dir; that is where the world is
+    # kept, not what its plates were drawn from.
+    world = _world(tmp_path)
+    rewrite(world, 'world_config.json', lambda row: row.update(out_dir=str(tmp_path / 'old-folder')))
+    stamp_atlas(world)
+    assert atlas_plan(world)['ready']
+    moved = tmp_path / 'renamed-world'
+    shutil.move(world, moved)
+    rewrite(str(moved), 'world_config.json', lambda row: row.update(out_dir=str(moved)))
+    plan = atlas_plan(str(moved))
+    assert plan['ready'] and plan['freshness']['status'] == 'current'
+    assert all(row['status'] == 'current' for row in plan['freshness']['plates'])

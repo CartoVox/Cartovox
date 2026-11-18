@@ -53,11 +53,26 @@ def _ground(value):
             and not key.endswith('_names')}
 
 
+#: Keys of world_config.json that say where the world is kept, not how it is
+#: drawn. A new world is built in a provisional folder and renamed after its
+#: name once its plates are stamped, which rewrites ``out_dir``: counted as
+#: ground, every plate of every new world read "Needs refresh" the moment it
+#: opened (the example world included).
+CONFIG_LOCATION_KEYS = ('out_dir',)
+
+
+def _config_ground(world_dir):
+    config = _ground(_json(world_dir, 'world_config.json'))
+    for key in CONFIG_LOCATION_KEYS:
+        config.pop(key, None)
+    return config
+
+
 def sources(world_dir):
     summary = _json(world_dir, 'world_summary.json')
     ground = {
         'fields': file_hash(os.path.join(world_dir, 'world_data.npz')),
-        'config': _ground(_json(world_dir, 'world_config.json')),
+        'config': _config_ground(world_dir),
         'linework': _ground(_json(world_dir, 'atlas_source.json')),
         'projection': _json(world_dir, 'presentation.json').get('projection', 'equirectangular'),
     }

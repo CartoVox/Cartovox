@@ -457,6 +457,10 @@ since Delta V16.
   over "180°".
 - On a flat world, the Atlas form no longer offers a stretched-rectangle
   world sheet: the flat world's own sheet is already that map.
+- Atlas plates no longer all read Needs refresh the moment a new world (the
+  example world included) finishes building. Naming the world moved its
+  folder, and the plates counted the folder as something they were drawn
+  from; they now stay current until something they show really changes.
 
 ## Editing a built world
 
