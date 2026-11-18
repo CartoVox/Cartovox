@@ -4,7 +4,7 @@
 .tabletop-page{margin:0;background:var(--bg-sunken);color:var(--ink);height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .tabletop-page [hidden]{display:none!important}
 .tabletop-head{display:flex;gap:var(--space-4);align-items:center;padding:var(--space-4) var(--space-5);border-bottom:1px solid var(--line);background:var(--bg)}
-.tabletop-brand{margin-right:auto;flex-shrink:0}.tabletop-brand h1{font-family:'Newsreader',Georgia,serif;font-size:var(--text-2xl);margin:2px 0 0;}
+.tabletop-brand{margin-right:auto;flex-shrink:0}.tabletop-brand h1{font-family:var(--serif);font-size:var(--text-2xl);margin:2px 0 0;}
 .tabletop-page label{display:flex;flex-direction:column;gap:6px;font-size:var(--text-base);color:var(--ink-2)}
 .tabletop-page input:not([type=checkbox]):not([type=color]),.tabletop-page select,.tabletop-page textarea{width:100%;min-width:0;padding:var(--space-2);border:1px solid var(--line);border-radius:6px;background:var(--control-bg);color:var(--ink);font:inherit}
 /* Selects wear the app's own chevron, not the browser's arrow (the World
@@ -26,7 +26,7 @@
 /* Names kept clear of each other (tabletop-marks.js spreadLabels): over the token, a row further, or tucked away. */
 .tabletop-token-label.is-above{top:auto;bottom:calc(100% + 4px)}.tabletop-token-label[data-row="2"]{transform:translateY(calc(100% + 2px))}.tabletop-token-label.is-above[data-row="2"]{transform:translateY(calc(-100% - 2px))}.tabletop-token-label.is-tucked{display:none}
 .tabletop-door-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:var(--tabletop-map-label);color:var(--tabletop-door-closed);border:1px solid var(--tabletop-door-closed);border-radius:4px;padding:2px 6px;font-size:var(--text-sm)}.tabletop-door-marker[data-state=open]{border-color:var(--tabletop-door-open);color:var(--tabletop-door-open)}
-#tabletop-empty{max-width:440px;position:absolute;inset:0;margin:auto;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:var(--space-5);gap:20px;color:var(--ink-2)}#tabletop-empty h2{font-size:var(--text-3xl);font-family:'Newsreader',Georgia,serif;color:var(--ink)}
+#tabletop-empty{max-width:440px;position:absolute;inset:0;margin:auto;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:var(--space-5);gap:20px;color:var(--ink-2)}#tabletop-empty h2{font-size:var(--text-4xl);font-family:var(--serif);color:var(--ink)}
 .tabletop-map-foot{display:flex;align-items:center;gap:var(--space-4);padding:6px var(--space-4);border-top:1px solid var(--line);font-size:var(--text-base);color:var(--ink-2);background:var(--bg)}#tabletop-measure{margin-left:auto;color:var(--accent-hi)}
 #tabletop-inspector{overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:0 var(--space-4) 20px;}.tabletop-tabs{position:sticky;top:0;display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-1);background:var(--bg);padding:var(--space-3) 0;z-index:8;border-bottom:1px solid var(--line)}
 .tabletop-tabs button{padding:10px var(--space-1);font-size:var(--text-sm);border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-2);cursor:pointer}.tabletop-page button[aria-pressed=true]{color:var(--state-selected-ink);border-color:var(--state-selected-line);background:var(--state-selected-tint)}.tabletop-tabs button[aria-pressed=true]{border-color:transparent;border-bottom-color:var(--state-selected-edge);background:transparent}

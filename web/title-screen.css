@@ -386,7 +386,7 @@
 }
 .title-item-label {
   grid-column: 2;
-  font-size: var(--text-3xl);
+  font-size: var(--text-4xl);
   font-weight: 600;
   letter-spacing: .06em;
   line-height: 1.2;

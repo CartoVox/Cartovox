@@ -105,7 +105,7 @@ body[data-active-workspace="home"].layout-hide-submenu:not(.layout-hide-topbar) 
   font: 600 var(--text-base)/1 var(--sans);
   cursor: pointer;
   white-space: nowrap;
-  transition: color .12s ease, background .12s ease;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .workspace-btn:hover { background: var(--bg-hover); color: var(--ink); }
 .workspace-btn.active { background: var(--accent-dim); color: var(--accent-hi); }
@@ -445,7 +445,7 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   border-radius: var(--r-pill);
   background: var(--bg-active);
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  transition: background .12s ease;
+  transition: background var(--dur-1) var(--ease);
 }
 .layout-option-track::after {
   content: '';
@@ -456,7 +456,7 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   height: 12px;
   border-radius: 50%;
   background: var(--ink-3);
-  transition: transform .12s ease, background .12s ease;
+  transition: transform var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .layout-option[aria-checked="true"] .layout-option-track { background: var(--accent-dim); }
 .layout-option[aria-checked="true"] .layout-option-track::after {
@@ -682,7 +682,7 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color .12s ease, background .12s ease, transform .12s ease;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
 
 .home-start-card > .icon {
@@ -722,7 +722,7 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   right: 18px;
   bottom: 18px;
   z-index: 85;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-1) var(--ease);
   width: min(360px, calc(100vw - 36px));
   padding: var(--space-4) 18px var(--space-4);
   border: 1px solid var(--accent-line);
@@ -819,7 +819,7 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   right: 18px;
   bottom: 18px;
   z-index: 85;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-1) var(--ease);
   width: min(360px, calc(100vw - 36px));
   max-height: calc(100vh - 80px);
   overflow-y: auto;

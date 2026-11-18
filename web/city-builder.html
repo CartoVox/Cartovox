@@ -49,7 +49,7 @@
       }
     } catch (_error) { appearance = {}; }
 
-    var choice = pick(THEMES, appearance.theme, 'cartovox-dark');
+    var choice = pick(THEMES, appearance.theme, 'system');
     var light = media('(prefers-color-scheme: light)');
     var resolved = choice === 'system'
       ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
@@ -78,7 +78,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
 <main class="city-builder" data-city-builder data-surface="everything">
 <header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1><p data-i18n="Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.">Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.</p></div>
 <div class="city-actions"><button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div></header>

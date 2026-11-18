@@ -61,26 +61,8 @@
    Part one: the cartographer's desk
    ########################################################################## */
 
-:where(:root):not(:has(> .scene-page)) {
-  /* A modern instrument face for workspace headings. Newsreader stays with
-     stories and authored pages; Cinzel keeps the CartoVox wordmark. */
-  --display: 'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif;
-  --rail-w: 76px;
-  --context-nav-h: 52px;
-  --tip-bg: #f3f0e8;
-  --tip-ink: #1b1d22;
-  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(255,255,255,.03)' stroke-width='1'/></svg>");
-}
 }
 
-@layer theme {
-
-:where(:root):not(:has(> .scene-page))[data-app-theme="parchment-light"] {
-  --tip-bg: #2a241b;
-  --tip-ink: #f7f1e6;
-  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(60,46,24,.09)' stroke-width='1'/></svg>");
-}
-}
 
 @layer components {
 
@@ -196,7 +178,7 @@ body {
      than clipped into a circle and ringed. */
   .brand-group { flex-direction: column; align-items: stretch; gap: 0; }
   .brand-start { padding-top: var(--space-1); }
-  .brand-mark { transition: transform .25s ease, filter .25s ease; }
+  .brand-mark { transition: transform var(--dur-2) var(--ease), filter var(--dur-2) var(--ease); }
   .brand-start:hover .brand-mark, .brand-start:focus-visible .brand-mark {
     transform: scale(1.06);
     filter: drop-shadow(0 0 7px rgba(214, 176, 96, .55));
@@ -374,7 +356,7 @@ body {
   letter-spacing: 0;
   text-transform: none;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shadow-ink) 20%, transparent);
-  transition: border-color .12s, box-shadow .12s;
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
 }
 #app select[multiple] {
   border: 1px solid var(--line-strong);
@@ -436,7 +418,7 @@ body {
   background: var(--state-expand-mark);
   -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
           mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
-  transition: transform .15s;
+  transition: transform var(--dur-1);
 }
 #app details[open] > summary::before { transform: translateY(-50%) rotate(0deg); }
 /* A finding's explanation is a line inside a finding, not a section head:
@@ -491,7 +473,7 @@ body {
   text-transform: none;
   cursor: help;
   flex: none;
-  transition: color .12s, border-color .12s, background .12s;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
 }
 .hint-mark:hover, .hint-mark:focus-visible { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-dim); }
 
@@ -510,7 +492,7 @@ body {
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
-  transition: opacity .1s ease, transform .1s ease;
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
 .ui-tip.is-visible { opacity: 1; transform: none; }
 .ui-tip strong { display: block; margin-bottom: 2px; font-weight: 650; }
@@ -844,7 +826,7 @@ body {
 #app .settings-group { margin-bottom: var(--space-1); border-bottom: 1px solid var(--line); }
 #app .settings-group > summary { padding: var(--space-3) var(--space-2); min-height: 46px; border-radius: var(--r); }
 #app .settings-group > summary::before { display: none; }
-#app .settings-group > summary::after { content: ''; width: 14px; height: 14px; background: currentColor; opacity: .55; transform: rotate(-90deg); transition: transform .15s;
+#app .settings-group > summary::after { content: ''; width: 14px; height: 14px; background: currentColor; opacity: .55; transform: rotate(-90deg); transition: transform var(--dur-1);
   -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
           mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat; }
 #app .settings-group[open] > summary::after { content: ''; transform: rotate(0deg); }
@@ -990,7 +972,7 @@ body {
   border-radius: 0;
   border: 1px solid var(--dock-line-strong);
   background: var(--dock-surface);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.35);
+  box-shadow: var(--dock-shadow), 0 0 0 1px var(--dock-shadow-ink);
   backdrop-filter: blur(16px) saturate(1.1);
 }
 #app #tab-studio .map-head .title-group,
@@ -1033,7 +1015,7 @@ body {
   border-radius: var(--r-md);
   border: 1px solid var(--dock-line-strong);
   background: var(--dock-surface);
-  box-shadow: 0 10px 28px -8px rgba(0,0,0,.6);
+  box-shadow: var(--dock-shadow);
   backdrop-filter: blur(16px);
 }
 #app #tab-studio .map-hud-tools { gap: 1px; }
@@ -1192,7 +1174,7 @@ body {
 #app .home-start-card strong { font-size: var(--text-base); font-weight: 600; }
 #app .home-start-card small { font-size: var(--text-sm); }
 
-#app #tab-archive .page-head h1 { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-3xl); }
+#app #tab-archive .page-head h1 { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-4xl); }
 #app #tab-archive .page-head p { display: none; }
 
 #app .trash-head h2 { font-family: var(--display); font-size: var(--text-xl); font-weight: 500; letter-spacing: 0; }
@@ -1271,9 +1253,7 @@ body {
 #app .composer-field select,
 #app .composer-field input:not([type=range]) { background-color: transparent; box-shadow: none; }
 .ui-tip { box-shadow: var(--tip-shadow); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .btn { box-shadow: 0 1px 0 rgba(60,46,24,.08); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .btn-primary { background: linear-gradient(180deg, var(--accent), var(--accent-hi)); box-shadow: 0 1px 0 rgba(60,46,24,.2); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .context-nav-row .tab-btn.active { box-shadow: 0 1px 2px rgba(60,46,24,.12), inset 0 0 0 1px var(--line-strong); }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .context-nav-row .tab-btn.active { box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 27%, transparent), inset 0 0 0 1px var(--line-strong); }
 :root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .interaction-state,
 :root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .empty-state,
 :root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .workspace-empty-state { background-color: var(--bg-raised); }
@@ -1347,7 +1327,7 @@ body {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color .12s, background-color .12s, transform .12s;
+  transition: border-color var(--dur-1), background-color var(--dur-1), transform var(--dur-1);
 }
 #app .create-choice:hover { border-color: var(--accent-line); background-color: var(--bg-hover); }
 #app .create-choice::before {
@@ -1424,10 +1404,6 @@ body {
 .layout-drawer .eyebrow { color: var(--ink-3); font-size: var(--text-2xs); letter-spacing: .1em; }
 .layout-drawer h2 { font-family: var(--display); font-weight: 500; letter-spacing: 0; }
 
-/* Pressed state for every toggle button, wherever it lives: the selected
-   mode of the shared state language (styles.css --state-*). */
-#app .btn[aria-pressed="true"],
-#app .btn.active { background: var(--state-selected-tint); border-color: var(--state-selected-line); color: var(--state-selected-ink); }
 #app .editor-tool-btn[aria-pressed="true"],
 #app .director-map-tool[aria-pressed="true"] { background: var(--state-selected-tint); border-color: var(--state-selected-line); color: var(--state-selected-ink); }
 
@@ -1563,7 +1539,7 @@ body {
 #app .custom-theme-swatch {
   position: relative; display: block; width: 28px; height: 24px; padding: 0; border-radius: 0;
   border: 1px solid var(--line-strong); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); cursor: pointer;
-  transition: transform .12s ease, box-shadow .12s ease;
+  transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 #app .custom-theme-swatch::after {
   /* A small pencil in the corner says the swatch is a control, not a legend. */
@@ -1599,7 +1575,7 @@ body {
 #app .travel-map { overflow: hidden; touch-action: none; }
 #app .travel-map-stage { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; cursor: grab; }
 #app .travel-map-stage.is-panning { cursor: grabbing; }
-#app .travel-map-stage.is-settling { transition: transform .45s cubic-bezier(.2,.7,.2,1); }
+#app .travel-map-stage.is-settling { transition: transform var(--dur-3) var(--ease); }
 #app .travel-map-stage > img, #app .travel-map-stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #app .travel-map-stage > img { object-fit: fill; opacity: .9; }
 #app .travel-map-stage > svg { overflow: visible; }
@@ -1801,7 +1777,7 @@ body.cmdk-open .ui-tip { display: none; }
   width: 232px; padding: var(--space-1);
   border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55);
+  box-shadow: var(--dock-shadow);
   cursor: crosshair; user-select: none;
 }
 #app .map-minimap-close, #app .map-split-close {
@@ -1817,13 +1793,13 @@ body.cmdk-open .ui-tip { display: none; }
   box-sizing: border-box;
   border: 1.5px solid var(--dock-accent-hi); border-radius: 0;
   background: color-mix(in srgb, var(--dock-accent) 14%, transparent);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 0 2000px rgba(6, 8, 12, .38);
+  box-shadow: 0 0 0 1px var(--dock-shadow-ink), 0 0 0 2000px var(--map-dim);
   pointer-events: none;
-  transition: left .08s linear, top .08s linear, width .08s linear, height .08s linear;
+  transition: left var(--dur-1) linear, top var(--dur-1) linear, width var(--dur-1) linear, height var(--dur-1) linear;
 }
 #app .map-minimap { overflow: hidden; }
-#app .map-minimap.is-whole .map-minimap-frame { box-shadow: 0 0 0 1px rgba(0,0,0,.6); background: transparent; }
-#app .map-minimap-hint { position: absolute; left: 10px; bottom: 8px; color: var(--dock-ink-3); font-size: var(--text-2xs); opacity: 0; transition: opacity .15s; pointer-events: none; }
+#app .map-minimap.is-whole .map-minimap-frame { box-shadow: 0 0 0 1px var(--dock-shadow-ink); background: transparent; }
+#app .map-minimap-hint { position: absolute; left: 10px; bottom: 8px; color: var(--dock-ink-3); font-size: var(--text-2xs); opacity: 0; transition: opacity var(--dur-1); pointer-events: none; }
 #app .map-minimap:hover .map-minimap-hint { opacity: 1; }
 #app #map-viewport:has(.cell-inspector:not(.hidden), .region-explorer:not(.hidden), .climate-lab-panel:not(.hidden), .weather-year-panel:not(.hidden), .erosion-lab-panel:not(.hidden), .coast-lab-panel:not(.hidden), .director-audit-panel:not(.hidden), .lore-feature-card:not(.hidden)) .map-minimap { display: none; }
 
@@ -1835,7 +1811,7 @@ body.cmdk-open .ui-tip { display: none; }
 #app .map-split-divider {
   position: absolute; top: 0; bottom: 0; z-index: 6; width: 0;
   border-left: 2px solid var(--dock-accent-hi);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 18px rgba(0,0,0,.6);
+  box-shadow: 0 0 0 1px var(--dock-shadow-ink), 0 0 18px rgba(0,0,0,.6);
   cursor: col-resize;
 }
 #app .map-split-divider::before { content: ''; position: absolute; top: 0; bottom: 0; left: -8px; width: 16px; }
@@ -1883,7 +1859,7 @@ body.cmdk-open .ui-tip { display: none; }
   padding: 10px 14px var(--space-2);
   border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); backdrop-filter: blur(16px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.6);
+  box-shadow: var(--dock-shadow);
   color: var(--dock-ink);
 }
 #app .map-timeline-head { display: flex; align-items: center; gap: 10px; min-height: 30px; }
@@ -2069,7 +2045,7 @@ body.cmdk-open .ui-tip { display: none; }
   width: 232px; padding: 0;
   border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.6);
+  box-shadow: var(--dock-shadow);
   cursor: crosshair; user-select: none; overflow: hidden;
 }
 #app .world-canvas-minimap canvas { display: block; width: 100%; height: auto; border-radius: 0; background: #0b1526; pointer-events: none; }
@@ -2077,7 +2053,7 @@ body.cmdk-open .ui-tip { display: none; }
   position: absolute; left: 0; top: 0; box-sizing: border-box;
   border: 1.5px solid var(--dock-accent-hi); border-radius: 0;
   background: color-mix(in srgb, var(--dock-accent) 14%, transparent);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 0 2000px rgba(6, 8, 12, .38);
+  box-shadow: 0 0 0 1px var(--dock-shadow-ink), 0 0 0 2000px var(--map-dim);
   pointer-events: none;
 }
 /* The thesis reading offers its own example link; the standing one hides. */
@@ -2256,7 +2232,7 @@ body.cmdk-open .ui-tip { display: none; }
 #app .map-hd-img {
   position: absolute; z-index: 2; object-fit: fill; pointer-events: none;
   image-rendering: auto;
-  transition: opacity .2s;
+  transition: opacity var(--dur-2);
 }
 /* The region's edge, drawn over the viewport rather than inside the zoomed
    stage (map-extras.js fitHdImage), so it stays a hairline at any zoom. */
@@ -2277,7 +2253,7 @@ body.cmdk-open .ui-tip { display: none; }
 #app .map-sharpen-layer {
   position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible;
 }
-#app .map-sharpen-plate { position: absolute; overflow: visible; transition: opacity .18s ease-out; }
+#app .map-sharpen-plate { position: absolute; overflow: visible; transition: opacity var(--dur-2) var(--ease); }
 /* A new tile fades in over the ground it replaces (map-sharpen.js FADE_MS). */
 #app .map-sharpen-plate.is-entering { opacity: 0; }
 #app .map-sharpen-piece { position: absolute; overflow: visible; }
@@ -2296,7 +2272,7 @@ body.cmdk-open .ui-tip { display: none; }
   position: absolute; box-sizing: border-box; pointer-events: none;
   border: 1.5px solid var(--dock-accent-hi); border-radius: 0;
   background: color-mix(in srgb, var(--dock-accent) 16%, transparent);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 0 4000px rgba(6, 8, 12, .28);
+  box-shadow: 0 0 0 1px var(--dock-shadow-ink), 0 0 0 4000px var(--map-dim);
 }
 #app .map-hd-prompt {
   position: absolute; left: 50%; top: 68px; transform: translateX(-50%);
@@ -2304,7 +2280,7 @@ body.cmdk-open .ui-tip { display: none; }
   border: 1px solid var(--dock-line-strong); border-radius: var(--r);
   background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(12px);
   font: 550 var(--text-sm)/1.35 var(--sans); text-align: center; pointer-events: none;
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55);
+  box-shadow: var(--dock-shadow);
 }
 #app .map-hd-select.is-nudged .map-hd-prompt { border-color: var(--dock-accent); color: var(--dock-accent-hi); }
 
@@ -2313,7 +2289,7 @@ body.cmdk-open .ui-tip { display: none; }
   width: min(420px, calc(100% - 24px)); padding: 10px var(--space-3);
   border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55);
+  box-shadow: var(--dock-shadow);
   display: grid; gap: var(--space-2);
 }
 #app .map-hd-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) 10px; }
@@ -2387,7 +2363,7 @@ body.cmdk-open .ui-tip { display: none; }
   max-width: calc(100% - 24px); padding: 6px var(--space-2) 6px var(--space-3);
   border: 1px solid var(--dock-accent); border-radius: var(--r);
   background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55);
+  box-shadow: var(--dock-shadow);
   font: 500 var(--text-sm)/1.3 var(--sans);
 }
 #app .world-canvas-hd-banner strong { color: var(--dock-accent-hi); font-weight: 650; white-space: nowrap; }
@@ -2403,7 +2379,7 @@ body.cmdk-open .ui-tip { display: none; }
   overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
   border-radius: 0; border: 1px solid var(--dock-line-strong);
   background: var(--dock-surface); color: var(--dock-ink);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.35);
+  box-shadow: var(--dock-shadow), 0 0 0 1px var(--dock-shadow-ink);
   backdrop-filter: blur(16px) saturate(1.1);
 }
 #app #map-viewport .planet-advisor-panel.hidden { display: none; }
@@ -2493,7 +2469,7 @@ body.cmdk-open .ui-tip { display: none; }
   display: flex; align-items: center; gap: 6px; padding: 6px var(--space-2);
   border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55);
+  box-shadow: var(--dock-shadow);
 }
 /* Top centre, clear of the Planet panel: at top right it sat behind it and
    the grid's own controls were half hidden. */
@@ -2636,7 +2612,7 @@ body.cmdk-open .ui-tip { display: none; }
   max-width: min(620px, calc(100% - 24px)); padding: var(--space-2) var(--space-3);
   border: 1px solid var(--dock-line-strong); border-radius: var(--r);
   background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px -8px rgba(0,0,0,.55);
+  box-shadow: var(--dock-shadow);
   font: 500 var(--text-sm)/1.35 var(--sans); pointer-events: none;
 }
 #app #map-viewport.has-timeline .map-reading-chip { bottom: 290px; }
@@ -3393,7 +3369,7 @@ body {
   letter-spacing: -.025em;
   font-optical-sizing: auto;
 }
-#app .page-head h1 { font-size: var(--text-3xl); line-height: 1.2; }
+#app .page-head h1 { font-size: var(--text-4xl); line-height: 1.2; }
 #app .page-head.compact h2 { font-size: var(--text-xl); }
 #app .side-head h1 { font-size: var(--text-xl); line-height: 1.25; }
 #app .side-head h2 { font-size: var(--text-lg); }
@@ -3455,7 +3431,7 @@ body {
     font-stretch: 84%;
     letter-spacing: .10em;
     text-transform: uppercase;
-    transition: color .08s ease, background .08s ease;
+    transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
   }
   #app .workspace-btn .icon,
   #app .workspace-nav > button .icon { width: 20px; height: 20px; opacity: 1; stroke-width: 1.4; }
@@ -3703,38 +3679,6 @@ body {
 @layer components {
 
 
-/* ================================================================ controls */
-/* Two heights, two radii, no fills except brass. */
-#app .btn {
-  border: 1px solid var(--rule-2);
-  border-radius: var(--r);
-  background: transparent;
-  color: var(--ink);
-  box-shadow: none;
-  font-weight: 500;
-  letter-spacing: 0;
-  transition: background .08s, border-color .08s, color .08s;
-}
-#app .btn:hover { background: var(--sheet-3); border-color: var(--ink-3); color: var(--ink); }
-#app .btn-secondary { background: transparent; }
-#app .btn-ghost { border-color: var(--rule-2); color: var(--state-available-ink); }
-#app .btn-ghost:hover { color: var(--ink); }
-#app .btn-primary,
-#app .btn.btn-primary {
-  border-color: transparent;
-  background: var(--brass);
-  color: var(--ink-inverse);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--brass-edge);
-}
-#app .btn-primary:hover, #app .btn.btn-primary:hover { background: var(--brass-hi); border-color: transparent; }
-#app .btn-danger { border-color: var(--remove-line); color: var(--remove-ink); background: transparent; }
-#app .btn-danger:hover { border-color: var(--remove-ink); background: var(--remove-tint); color: var(--remove-ink); }
-#app .btn:disabled, #app .btn.disabled { opacity: .4; }
-#app .text-btn { color: var(--plate); font-weight: 500; text-decoration: underline; text-decoration-color: var(--plate-dim); text-underline-offset: 3px; }
-#app .text-btn:hover { text-decoration-color: var(--plate); }
-#app .icon-btn { border-radius: var(--r); }
-#app .icon-btn:hover { background: var(--sheet-3); border-color: var(--rule-2); }
 
 /* Form controls sit in a well; focus is a brass rule, not a glow. */
 #app select:not([multiple]),
@@ -3868,7 +3812,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   border: 1px solid var(--rule);
   border-radius: 0;
   background: var(--sheet-2);
-  transition: border-color .12s, transform .12s;
+  transition: border-color var(--dur-1), transform var(--dur-1);
 }
 #app .world-card:hover { border-color: var(--rule-2); transform: translateY(-1px); box-shadow: none; }
 #app .world-card:hover .card-media img { transform: none; }
@@ -4396,7 +4340,7 @@ body { --graticule: none; }
     background: var(--sheet-2);
     counter-increment: ways;
     position: relative;
-    transition: border-color .12s, transform .12s;
+    transition: border-color var(--dur-1), transform var(--dur-1);
   }
   #app .create-choice:hover { border-color: var(--rule-2); background-color: var(--sheet-2); transform: translateY(-1px); }
   #app .create-choice::before {
@@ -4602,7 +4546,7 @@ body { --graticule: none; }
     width: 16px; height: 16px; margin-right: var(--space-2);
     background: url("app-icon-192.png") center / contain no-repeat;
   }
-  #tour-modal .modal-head h2.tour-title { font-family: var(--serif); font-weight: 500; font-size: var(--text-3xl); line-height: 1.15; letter-spacing: -.01em; }
+  #tour-modal .modal-head h2.tour-title { font-family: var(--serif); font-weight: 500; font-size: var(--text-4xl); line-height: 1.15; letter-spacing: -.01em; }
   /* Inside the card, where a reader looks for it; it used to be positioned
      against the viewport and landed in the app header. */
   #tour-modal .close-modal { position: static; margin: -6px -6px 0 0; }
@@ -4774,7 +4718,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
   box-shadow: none;
   text-align: left;
   counter-increment: ways;
-  transition: background .08s;
+  transition: background var(--dur-1);
 }
 #app .home-start-card:last-child { border-bottom: 1px solid var(--rule); }
 #app .home-start-card::before { content: counter(ways, decimal-leading-zero); font: 400 var(--text-xs)/1 var(--mono); color: var(--ink-3); }
@@ -4958,11 +4902,6 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 
 /* stamps and the revision mark keep their edge: they are pressed or read as marks */
 
-/* secondary buttons are tone, not line; only primaries and inputs keep an edge */
-/* Full ink: an enabled secondary control must never read as a disabled one
-   (the disabled look is the muted ink on the neutral fill, styles.css). */
-#app .btn-ghost, #app .btn-secondary { border-color: transparent; background: var(--sheet-3); color: var(--state-available-ink); }
-#app .btn-ghost:hover, #app .btn-secondary:hover { background: var(--sheet-4); color: var(--ink); border-color: transparent; }
 #app #tab-archive .page-head .btn-primary { border-color: transparent; background: var(--sheet-3); }
 }
 
@@ -5008,11 +4947,13 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 
 }
 
-/* wide screens: the page centres itself instead of leaving a margin on one side */
+/* wide screens: the page centres itself instead of leaving a margin on one
+   side, and keeps growing with the screen (1.0: a fixed 1480px column left
+   half of a 2560px screen empty). Below about 1680px it is the full width. */
 @media (min-width: 821px) {
 @layer components {
 
-  #app .page { max-width: 1480px; margin-inline: auto; }
+  #app .page { max-width: max(1480px, 88vw); margin-inline: auto; }
   #app .home-hero { max-width: none; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
 }
 
@@ -5032,7 +4973,7 @@ html:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"])
 #app .atlas-thumb {
   background: var(--sheet-3);
   box-shadow: inset 0 1px 0 var(--lift-edge), var(--lift-shadow);
-  transition: transform .12s ease, box-shadow .12s ease;
+  transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 #app .world-card:hover,
 #app .create-choice:hover,
@@ -5082,7 +5023,7 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
     left: 0; bottom: -1px;
     height: var(--state-edge-width); width: 0;
     background: var(--state-selected-edge);
-    transition: transform .18s ease-in-out, width .18s ease-in-out, opacity .12s;
+    transition: transform var(--dur-2) var(--ease), width var(--dur-2) var(--ease), opacity var(--dur-1);
     pointer-events: none;
   }
   #app .sheet-meta {

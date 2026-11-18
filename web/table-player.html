@@ -54,7 +54,7 @@
       }
     } catch (_error) { appearance = {}; }
 
-    var choice = pick(THEMES, appearance.theme, 'cartovox-dark');
+    var choice = pick(THEMES, appearance.theme, 'system');
     var light = media('(prefers-color-scheme: light)');
     var resolved = choice === 'system'
       ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
@@ -83,7 +83,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css"><link rel="stylesheet" href="table-player.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="tabletop.css"><link rel="stylesheet" href="table-player.css">
 <script src="tabletop-marks.js" defer></script><script src="table-player.js" defer></script>
 </head><body class="tabletop-page tabletop-player table-player">
 <main id="table-join" class="table-player-card" hidden>

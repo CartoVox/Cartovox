@@ -214,270 +214,6 @@
 }
 }
 
-@layer tokens {
-
-
-:root {
-  /* =====================================================================
-     The Survey Sheet (2026-09-16). Three layers, always in this order:
-       the desk  -- the table everything lies on; rail, title block, gutters
-       the sheet -- a workspace body, square, with a neatline
-       the instruments -- floating cards over a map, fixed dark in every theme
-     Old token names stay defined as aliases of the new ones so the forty
-     sheets and any custom theme keep resolving. New rules use the new names.
-     ===================================================================== */
-
-  /* --- the desk and what lies on it --------------------------------- */
-  --desk:        #090c12;
-  --desk-grid:   rgba(160, 178, 205, .075);
-  /* registration crosses at 160px, the desk's only ornament */
-  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 73v14M73 80h14' stroke='rgba(160,178,205,.16)' stroke-width='1'/></svg>");
-  --sheet:       #12161e;
-  --sheet-2:     #171c26;
-  --sheet-3:     #1e2431;
-  --sheet-4:     #242b39;
-  --well:        #0b0e14;
-  --instrument:  rgba(10, 12, 17, .92);
-
-  /* --- lines: hairlines are the structure, tone is the fill ---------- */
-  --rule:        rgba(214, 222, 235, .10);
-  --rule-2:      rgba(214, 222, 235, .18);
-  --neat:        rgba(214, 222, 235, .24);
-
-  /* --- ink ------------------------------------------------------------ */
-  --ink:         #e9ecf1;
-  --ink-2:       #b6bdc9;
-  --ink-3:       #8d95a3;
-  --ink-inverse: #14171d;
-
-  /* --- brass: action and selection, nothing else ---------------------- */
-  --brass:       #d6ad57;
-  --brass-hi:    #ecc878;
-  --brass-edge:  #9a7a33;
-  --brass-dim:   rgba(214, 173, 87, .13);
-  --brass-line:  rgba(214, 173, 87, .48);
-
-  /* --- plate blue: measured data, links, progress --------------------- */
-  --plate:       #8fbbe0;
-  --plate-dim:   rgba(143, 187, 224, .14);
-
-  /* --- stamp red: marginalia only (revision stamps, step numbers) ----- */
-  --stamp:       #de6b52;
-
-  /* --- the surface ramp every existing rule reads, as aliases --------- */
-  --bg:           var(--sheet);
-  --bg-sunken:    var(--desk);
-  --bg-raised:    var(--sheet-2);
-  --bg-panel:     var(--sheet-2);
-  --bg-hover:     var(--sheet-3);
-  --bg-active:    var(--sheet-4);
-  --line:         var(--rule);
-  --line-strong:  var(--rule-2);
-  --accent:       var(--brass);
-  --accent-hi:    var(--brass-hi);
-  --accent-dim:   var(--brass-dim);
-  --accent-line:  var(--brass-line);
-  --accent-secondary: var(--brass);
-  --chrome-texture: none;
-
-  /* --- status ----------------------------------------------------------- */
-  --danger:       #e08b86;
-  --warning:      #e6b07f;
-  --info:         var(--plate);
-  --ok:           #7cbd8f;
-  --success:      var(--ok);
-
-  /* --- map scrims: deliberately outside the theme ----------------------- */
-  /* These sit on top of the rendered map, so their contrast partner is the
-     image, not a surface. They stay dark in every theme. */
-  --map-scrim:      rgba(18, 20, 26, .96);
-  --map-scrim-strong: rgba(10, 11, 13, .85);
-  --map-scrim-soft:   rgba(10, 11, 13, .8);
-  --map-scrim-thin:   rgba(10, 11, 13, .7);
-  --map-scrim-veil:   rgba(10, 11, 13, .62);
-  --map-rail-symbol: #ece4d2;
-  --map-canvas:     #0a0d13;
-  --surface-veil:   rgba(255, 255, 255, .02);
-
-  /* --- the printed page: paper in every theme --------------------------
-     The Read view and print show the author's book as it will print, so
-     its page is paper under both themes, like the map is the map. The
-     running head and figure captions are page furniture and read from
-     here, never from the chrome's inks (an --ink-3 there would be pale
-     grey on paper at night). */
-  --page-paper:       #fbf8f2;
-  --page-ink:         #1c1a17;
-  --page-ink-3:       #6b655b;
-  --page-rule:        #d9d0c1;
-  --page-rule-strong: #b7ae9f;
-
-  /* --- map dock: the palette of the panels that sit on the scrims -------
-     The instruments do not follow the theme, so their text must not either.
-     These carry the night values as their own literals and are aliased over
-     the themed names once, below, for the whole dock. */
-  --dock-ink:       #e9ecf1;
-  --dock-ink-2:     #b6bdc9;
-  --dock-ink-3:     #8d95a3;
-  --dock-ink-inverse: #14171d;
-  --dock-accent:    #d6ad57;
-  --dock-danger:    #e08b86;
-  --dock-accent-hi:   #ecc878;
-  --dock-accent-dim:  rgba(214, 173, 87, .13);
-  --dock-accent-line: rgba(214, 173, 87, .48);
-  --dock-warning:     #e6b07f;
-  --dock-info:        #8fbbe0;
-  --dock-ok:          #7cbd8f;
-  --dock-line:      rgba(214, 222, 235, .10);
-  --dock-surface:   rgba(10, 12, 17, .92);
-  /* The inspector, lore and region panels: a touch more opaque than the
-     dock, because their text runs longest. */
-  --dock-panel:     rgba(18, 20, 24, .95);
-  /* The dock ramp is the night ramp exactly (test_theme_tokens holds it). */
-  --dock-bg:          #12161e;
-  --dock-bg-sunken:   #090c12;
-  --dock-bg-raised:   #171c26;
-  --dock-bg-panel:    #171c26;
-  --dock-bg-hover:    #1e2431;
-  --dock-bg-active:   #242b39;
-  --dock-line-strong: rgba(214, 222, 235, .18);
-
-  /* Chrome that is not over the map but is still a wash or a scrim. */
-  --surface-recessed:   rgba(9, 12, 18, .55);
-  --overlay-scrim:      rgba(4, 6, 10, .62);
-  --bar-scrim:          rgba(18, 22, 30, .97);
-  --scroll-thumb:       rgba(214, 222, 235, .12);
-  --scroll-thumb-hover: rgba(214, 222, 235, .24);
-
-  /* --- focus: one ring, so it cannot drift per component ---------------- */
-  --focus-ring:   var(--brass);
-  --focus-width:  2px;
-  --focus-offset: 2px;
-
-  /* Native fields share one semantic contract. These resolve through the
-     themeable surface ramp so a validated custom theme reaches fields too;
-     fixed-dark map instruments replace the same seven names below. */
-  --control-bg:           var(--bg-sunken);
-  --control-bg-disabled:  var(--bg-raised);
-  --control-bg-selected:  var(--bg-active);
-  --control-ink:          var(--ink);
-  --control-ink-muted:    var(--ink-3);
-  --control-border:       var(--line-strong);
-  --control-focus:        var(--focus-ring);
-
-  /* --- interactive state: one look per meaning, on every surface --------
-     Selected (the current tab, mode or card) is brass ink over a brass edge
-     on the side that faces what it selects: an underline on a tab row, the
-     inline edge on a list, the whole outline on a card. Available (an
-     enabled secondary control) is full ink, so it never reads as disabled;
-     disabled is the muted ink on the neutral disabled fill. Expandable is a
-     chevron in --state-expand-mark. test_theme_tokens measures the
-     available/disabled difference in every theme. */
-  --state-selected-ink:   var(--accent-hi);
-  --state-selected-edge:  var(--accent);
-  --state-selected-tint:  var(--accent-dim);
-  --state-selected-line:  var(--accent-line);
-  --state-edge-width:     2px;
-  --state-available-ink:  var(--ink);
-  --state-disabled-ink:   var(--control-ink-muted);
-  --state-disabled-fill:  var(--control-bg-disabled);
-  --state-expand-mark:    var(--ink-2);
-
-  /* --- removal: quiet but plainly destructive, and never navigation -----
-     Move to trash, Delete and Remove take `.btn-danger` (the scene
-     inspector's Delete object is the model) and sit apart from the
-     everyday actions beside them (`.action-apart`). */
-  --remove-ink:   var(--danger);
-  --remove-line:  color-mix(in srgb, var(--danger) 45%, transparent);
-  --remove-tint:  color-mix(in srgb, var(--danger) 12%, transparent);
-
-  /* --- save state: the mark beside "Saved · version 15" and its kin ----- */
-  --save-saved:   var(--ok);
-  --save-pending: var(--warning);
-  --save-kept:    var(--info);
-  --save-error:   var(--danger);
-
-  /* --- type scale ------------------------------------------------------- */
-  /* Sizes are rem, so the single root value moves all of them at once. */
-  --text-scale: 1;
-  /* The twelve steps every interface size is drawn from. There were 98
-     distinct sizes, twelve of them inside one 4px band, so neighbouring
-     rules disagreed by half a pixel for no reason a reader could name.
-     test_theme_tokens rejects a rem size written as a literal. */
-  --text-2xs:  0.65625rem; /* 10.5px  stamps, folios, micro labels */
-  --text-xs:   0.6875rem;  /* 11px  metadata, captions, eyebrows */
-  --text-sm:   0.75rem;    /* 12px  secondary text, compact controls */
-  --text-base: 0.8125rem;  /* 13px  body and controls */
-  --text-md:   0.875rem;   /* 14px  emphasised body, panel titles */
-  --text-lg:   1rem;       /* 16px  section titles */
-  --text-xl:   1.125rem;   /* 18px  dialog and card titles */
-  --text-2xl:  1.25rem;    /* 20px  panel headings */
-  --text-3xl:  1.375rem;   /* 22px  page titles */
-  --text-4xl:  1.5rem;     /* 24px  workspace headings */
-  --text-5xl:  1.875rem;   /* 30px  display */
-  --text-6xl:  2.625rem;   /* 42px  expressive Library titles */
-
-  /* --- heading scale: the steps every working screen shares -------------
-     A panel's title, a section inside it and an item are the shell's
-     instrument face at one weight; the names of the author's own works
-     (worlds, scenes) keep the reading serif; the Library's own name is the
-     one expressive title, and it is capped so a long name does not fill
-     two huge lines at laptop width. tests/test_heading_scale.py holds the
-     surfaces to these steps. */
-  --heading-face:    var(--sans);
-  --heading-weight:  550;
-  --heading-page:    var(--text-3xl);
-  --heading-panel:   var(--text-xl);
-  --heading-section: var(--text-lg);
-  --heading-item:    var(--text-md);
-  --heading-work:    var(--text-xl);
-  --heading-hero:    clamp(var(--text-3xl), 2.2vw, var(--text-6xl));
-
-  /* --- density ---------------------------------------------------------- */
-  /* Two control tiers only: primary controls and the smaller controls that
-     live inside panels and sub-menus. */
-  --control-h:    32px;
-  --control-h-sm: 28px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-
-  /* --- geometry --------------------------------------------------------- */
-  /* Square is the default: 0 on sheets and instruments, 2px on controls,
-     1px on stamps. The old radius names stay defined so nothing rounds. */
-  --r-stamp: 1px;
-  --r-sm: 2px;
-  --r:    2px;
-  --r-md: 2px;
-  --r-lg: 0px;
-  --r-pill: 0px;
-  --title-h: 48px;
-  --gutter: 14px;
-  --neat-inset: 10px;
-
-  /* The colour every chrome shadow is mixed from, so a shadow keeps its
-     geometry and its strength and changes only its ink with the theme:
-     black at night, a shallow warm brown on paper. Shadows on the map dock
-     stay black in every theme, because they fall on the map. */
-  --shadow-ink: #000;
-  --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .35), 0 12px 32px -14px rgba(0, 0, 0, .7);
-  --shadow-instrument: 0 10px 28px -12px rgba(0, 0, 0, .8);
-  --shadow-1: none;
-  --shadow-2: var(--shadow-instrument);
-  --shadow-3: var(--shadow-sheet);
-
-  --header-h: 60px;
-
-  --sans: 'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif;
-  --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
-  /* Scene Studio keeps its engraved display face. The main workbench's
-     modern headings override --display in survey-sheet.css. */
-  --display: 'Cinzel', 'Newsreader', Georgia, serif;
-  --wordmark: 'Cinzel', 'Newsreader', Georgia, serif;
-  --mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-}
-}
 
 @layer reset {
 
@@ -505,212 +241,6 @@
 
 }
 
-/* Built-in moods share the surface/ink/action contract above. Only colours,
-   background textures and shadow treatments change; geometry and map/page
-   output tokens deliberately remain untouched. */
-@layer theme {
-:root[data-app-theme="abyssal-cartographer"] {
-  --desk: #030e15;
-  --desk-grid: rgba(100, 206, 212, .08);
-  --desk-tile: repeating-radial-gradient(ellipse at 0 50%, transparent 0 38px, rgba(89, 199, 207, .055) 39px 40px, transparent 41px 76px);
-  --sheet: #061820;
-  --sheet-2: #0a2029;
-  --sheet-3: #102b35;
-  --sheet-4: #183641;
-  --well: #041219;
-  --rule: rgba(111, 195, 201, .14);
-  --rule-2: rgba(111, 195, 201, .26);
-  --neat: rgba(201, 162, 39, .38);
-  --ink: #e6f1ef;
-  --ink-2: #b3cecf;
-  --ink-3: #9bbabc;
-  --ink-inverse: #031519;
-  --brass: #69d6df;
-  --brass-hi: #a1edf0;
-  --brass-edge: #3f939c;
-  --brass-dim: rgba(105, 214, 223, .12);
-  --brass-line: rgba(105, 214, 223, .46);
-  --accent-secondary: #c9a227;
-  --plate: #9bcff0;
-  --plate-dim: rgba(155, 207, 240, .12);
-  --stamp: #eeaa81;
-  --surface-veil: rgba(105, 214, 223, .025);
-  --surface-recessed: rgba(3, 14, 21, .6);
-  --overlay-scrim: rgba(1, 9, 14, .7);
-  --bar-scrim: rgba(6, 24, 32, .97);
-  --scroll-thumb: rgba(111, 195, 201, .24);
-  --scroll-thumb-hover: rgba(111, 195, 201, .4);
-  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(66, 172, 181, .065), transparent 65%);
-}
-
-:root[data-app-theme="ember-forge"] {
-  --desk: #0d0c0b;
-  --desk-grid: rgba(227, 169, 96, .07);
-  --desk-tile: repeating-linear-gradient(125deg, transparent 0 5px, rgba(224, 164, 93, .025) 6px, transparent 7px 12px);
-  --sheet: #191511;
-  --sheet-2: #231c16;
-  --sheet-3: #30251b;
-  --sheet-4: #3a2d20;
-  --well: #100e0c;
-  --rule: rgba(229, 179, 112, .15);
-  --rule-2: rgba(229, 179, 112, .28);
-  --neat: rgba(201, 162, 39, .4);
-  --ink: #f2e7d5;
-  --ink-2: #d4c2a8;
-  --ink-3: #baa88e;
-  --ink-inverse: #201308;
-  --brass: #f0b568;
-  --brass-hi: #ffd49a;
-  --brass-edge: #a67232;
-  --brass-dim: rgba(240, 181, 104, .12);
-  --brass-line: rgba(240, 181, 104, .48);
-  --accent-secondary: #c9a227;
-  --plate: #accacd;
-  --plate-dim: rgba(172, 202, 205, .12);
-  --stamp: #e9a681;
-  --surface-veil: rgba(240, 181, 104, .025);
-  --surface-recessed: rgba(13, 12, 11, .6);
-  --overlay-scrim: rgba(10, 7, 4, .7);
-  --bar-scrim: rgba(25, 21, 17, .97);
-  --scroll-thumb: rgba(229, 179, 112, .24);
-  --scroll-thumb-hover: rgba(229, 179, 112, .4);
-  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(219, 136, 55, .065), transparent 65%);
-}
-
-:root[data-app-theme="sage-observatory"] {
-  --desk: #d8d6c2;
-  --desk-grid: rgba(57, 76, 49, .08);
-  --desk-tile: repeating-linear-gradient(0deg, transparent 0 3px, rgba(65, 75, 44, .035) 4px, transparent 5px 8px);
-  --sheet: #f0ead8;
-  --sheet-2: #e9e4d1;
-  --sheet-3: #dfdfcb;
-  --sheet-4: #d5d8c2;
-  --well: #f7f1e2;
-  --rule: rgba(49, 66, 42, .16);
-  --rule-2: rgba(49, 66, 42, .3);
-  --neat: rgba(107, 82, 34, .4);
-  --ink: #202e25;
-  --ink-2: #3d4b3b;
-  --ink-3: #53604c;
-  --ink-inverse: #fbf7ec;
-  --brass: #3f603e;
-  --brass-hi: #2c4c30;
-  --brass-edge: #263e29;
-  --brass-dim: rgba(63, 96, 62, .1);
-  --brass-line: rgba(63, 96, 62, .46);
-  --accent-secondary: #715820;
-  --plate: #305e68;
-  --plate-dim: rgba(48, 94, 104, .12);
-  --stamp: #94482d;
-  --danger: #953e32;
-  --warning: #765018;
-  --ok: #356044;
-  --shadow-ink: rgba(38, 48, 28, .4);
-  --shadow-sheet: 0 1px 0 rgba(38, 48, 28, .1), 0 12px 32px -14px rgba(38, 48, 28, .26);
-  --shadow-instrument: 0 10px 28px -12px rgba(38, 48, 28, .3);
-  --surface-veil: rgba(49, 66, 42, .035);
-  --surface-recessed: rgba(49, 66, 42, .05);
-  --overlay-scrim: rgba(24, 36, 27, .45);
-  --bar-scrim: rgba(240, 234, 216, .97);
-  --scroll-thumb: rgba(49, 66, 42, .24);
-  --scroll-thumb-hover: rgba(49, 66, 42, .4);
-  --tip-bg: #25382b;
-  --tip-ink: #f7f1e2;
-  --field-bg: var(--well);
-  --field-shadow: inset 0 1px 0 rgba(49, 66, 42, .04);
-  --tip-shadow: 0 10px 30px -8px rgba(38, 48, 28, .3), 0 0 0 1px rgba(38, 48, 28, .12);
-  --graticule: repeating-linear-gradient(0deg, transparent 0 47px, rgba(49, 66, 42, .04) 48px);
-  --chrome-texture: repeating-linear-gradient(100deg, transparent 0 3px, rgba(90, 79, 41, .018) 4px, transparent 5px 9px);
-}
-}
-
-@layer theme {
-/* ---------------------------------------------------------- Parchment Light --
-   Warm paper, not a white inversion, and not the dark ramp run backwards.
-   A light theme has to re-decide three things rather than flip them:
-
-     * the surface ramp reverses direction, so --bg-active is now the *darkest*
-       surface and therefore the worst case for text contrast, not the best;
-     * brass at #d8b163 is unreadable on paper, so the accent goes dark. It
-       still has to serve as both text on the canvas and the fill behind a
-       primary button, which pull the same way once it is dark — and
-       --ink-inverse flips light to sit on it;
-     * shadow and line are warm and shallow. Black shadows on paper read as
-       dirt, and white hairlines are invisible.
-
-   Map scrims are deliberately absent from this block: section 7.3 keeps them
-   dark in every theme, because their contrast partner is the rendered map. */
-:root[data-app-theme="parchment-light"] {
-  /* Daylight desk: warm paper, built from the same three layers as night.
-     The surface ramp reverses direction, so --bg-active is now the darkest
-     surface and the worst case for text; brass goes bronze so it reads on
-     paper and still carries a primary button; shadows are warm and shallow,
-     because black shadow on paper reads as dirt. Map scrims and the dock
-     palette are deliberately absent: instruments stay dark in every theme. */
-  --desk:        #e7dfd0;
-  --desk-grid:   rgba(70, 58, 38, .10);
-  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 73v14M73 80h14' stroke='rgba(70,58,38,.22)' stroke-width='1'/></svg>");
-  --sheet:       #f8f4ec;
-  --sheet-2:     #f1ebe0;
-  --sheet-3:     #e9e1d3;
-  --sheet-4:     #e4dbc9;
-  --well:        #fffdf8;
-
-  --rule:        rgba(60, 48, 28, .13);
-  --rule-2:      rgba(60, 48, 28, .24);
-  --neat:        rgba(60, 48, 28, .34);
-
-  --ink:         #1d1a15;
-  --ink-2:       #4a4438;
-  --ink-3:       #5f5849;
-  --ink-inverse: #fbf8f2;
-
-  --brass:       #74550f;
-  --brass-hi:    #5e440d;
-  --brass-edge:  #4a3608;
-  --brass-dim:   rgba(116, 85, 15, .12);
-  --brass-line:  rgba(116, 85, 15, .45);
-
-  --plate:       #22557c;
-  --plate-dim:   rgba(34, 85, 124, .12);
-  --stamp:       #a33a21;
-
-  --bg:           var(--sheet);
-  --bg-sunken:    var(--desk);
-  --bg-raised:    var(--sheet-2);
-  --bg-panel:     var(--sheet-2);
-  --bg-hover:     var(--sheet-3);
-  --bg-active:    var(--sheet-4);
-  --line:         var(--rule);
-  --line-strong:  var(--rule-2);
-  --accent:       var(--brass);
-  --accent-hi:    var(--brass-hi);
-  --accent-dim:   var(--brass-dim);
-  --accent-line:  var(--brass-line);
-
-  --danger:       #9c3228;
-  --warning:      #7d4d0f;
-  --info:         var(--plate);
-  --ok:           #27603e;
-
-  --focus-ring:   var(--brass);
-
-  --shadow-ink: rgba(60, 48, 28, .45);
-  --shadow-sheet: 0 1px 0 rgba(60, 48, 28, .10), 0 12px 32px -14px rgba(60, 48, 28, .28);
-  --shadow-instrument: 0 10px 28px -12px rgba(60, 48, 28, .30);
-  --shadow-1: none;
-  --shadow-2: var(--shadow-instrument);
-  --shadow-3: var(--shadow-sheet);
-
-  /* A white wash is invisible on paper; lift with warm tone instead. */
-  --surface-veil:     rgba(60, 48, 28, .045);
-  --surface-recessed: rgba(60, 48, 28, .06);
-  --overlay-scrim:      rgba(60, 48, 28, .42);
-  --bar-scrim:          rgba(248, 244, 236, .97);
-  --scroll-thumb:       rgba(60, 48, 28, .20);
-  --scroll-thumb-hover: rgba(60, 48, 28, .38);
-}
-}
 
 @layer base {
 
@@ -725,21 +255,6 @@ html, body { height: 100%; }
 html { font-size: calc(100% * var(--text-scale)); }
 }
 
-@layer tokens {
-
-:root[data-text-scale="1.1"] { --text-scale: 1.1; }
-:root[data-text-scale="1.25"] { --text-scale: 1.25; }
-
-/* Compact trims chrome, never content, and never below the 44px touch target
-   the plan requires on phone layouts. */
-:root[data-ui-density="compact"] {
-  --control-h: 32px;
-  --control-h-sm: 30px;
-  --space-3: 10px;
-  --space-4: 14px;
-  --space-5: 18px;
-}
-}
 
 @layer base {
 
@@ -919,7 +434,7 @@ a { color: inherit; text-decoration: none; }
   font-weight: 500;
   border-radius: var(--r-sm);
   cursor: pointer;
-  transition: color .12s, background .12s;
+  transition: color var(--dur-1), background var(--dur-1);
   white-space: nowrap;
 }
 .tab-btn:hover { color: var(--ink-2); background: var(--bg-hover); }
@@ -1068,7 +583,7 @@ a { color: inherit; text-decoration: none; }
   margin-top: 2px;
   border-radius: var(--r-pill);
   background: var(--bg-active);
-  transition: background .15s;
+  transition: background var(--dur-1);
   display: block;
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
@@ -1078,7 +593,7 @@ a { color: inherit; text-decoration: none; }
   margin: 2px;
   border-radius: 50%;
   background: var(--ink-2);
-  transition: transform .15s, background .15s;
+  transition: transform var(--dur-1), background var(--dur-1);
 }
 .switch input:checked + .switch-track { background: var(--accent); box-shadow: none; }
 .switch input:checked + .switch-track .switch-thumb {
@@ -1122,55 +637,8 @@ a { color: inherit; text-decoration: none; }
    for the one note most worth reading. */
 .tier-note { margin: 2px 10px 0; }
 
-/* ============================================================== buttons == */
+/* Buttons, .text-btn and .icon-btn: the grammar lives in design-system.css. */
 
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-  height: var(--control-h);
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r);
-  background: var(--bg-panel);
-  color: var(--ink);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--shadow-ink) 25%, transparent);
-  font: inherit;
-  font-size: var(--text-base);
-  font-weight: 550;
-  letter-spacing: 0;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background .12s, border-color .12s, color .12s, box-shadow .12s;
-}
-.btn:hover { background: var(--bg-hover); border-color: var(--line-strong); }
-.btn:active { transform: none; box-shadow: none; }
-.btn:disabled, .btn.disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
-.btn .icon { width: 15px; height: 15px; }
-
-.btn-primary {
-  border-color: transparent;
-  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
-  color: var(--ink-inverse);
-  font-weight: 650;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--shadow-ink) 35%, transparent), inset 0 1px 0 rgba(255,255,255,.28);
-}
-.btn-primary:hover { background: var(--accent-hi); border-color: transparent; }
-
-.btn-ghost {
-  background: transparent;
-  border-color: var(--line-strong);
-  color: var(--state-available-ink);
-  box-shadow: none;
-}
-.btn-ghost:hover { background: var(--bg-hover); color: var(--ink); }
-
-.btn-secondary { background: var(--bg-raised); color: var(--state-available-ink); }
-
-/* Removal: the one look for Move to trash, Delete and Remove. Quieter than
-   an everyday action (no fill) and plainly not navigation (red ink, a red
-   edge); `.action-apart` sets it away from the actions beside it. */
-.btn-danger { background: transparent; border-color: var(--remove-line); color: var(--remove-ink); box-shadow: none; font-weight: 500; }
-.btn-danger:hover { background: var(--remove-tint); border-color: var(--remove-ink); color: var(--remove-ink); }
-.action-apart { margin-inline-start: var(--space-5); }
 
 /* The save line every workspace shares ("Saved with this scene · version
    15", "Changes not saved yet", "Recovery draft kept"): its words say what is
@@ -1185,47 +653,6 @@ a { color: inherit; text-decoration: none; }
 .save-state:is([data-save-state="pending"], [data-state="unsaved"], [data-state="saving"])::before { background: var(--save-pending); }
 .save-state[data-save-state="kept"]::before { background: var(--save-kept); }
 .save-state:is([data-save-state="error"], [data-state="error"], [data-state="conflict"])::before { background: var(--save-error); }
-/* An icon-only removal is the red glyph alone; its tint arrives on hover. */
-.icon-btn.btn-danger { border-color: transparent; color: var(--remove-ink); }
-.icon-btn.btn-danger:hover, .icon-btn.btn-danger:focus-visible { background: var(--remove-tint); border-color: transparent; color: var(--remove-ink); }
-
-.btn-sm { height: var(--control-h-sm); padding: 0 10px; font-size: var(--text-sm); }
-.btn-block { width: 100%; }
-
-.text-btn {
-  display: inline-flex;
-  align-items: center;
-  width: max-content;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-hi);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-.text-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-.icon-btn {
-  display: grid; place-items: center;
-  width: var(--control-h-sm); height: var(--control-h-sm);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink-3);
-  /* A button inherits no font, so this one had never declared a size and sat
-     at the browser's 13.333px default — the one control the text-size setting
-     could not move. Stated here as the same size in rem: identical today,
-     and it scales from now on. */
-  font-size: var(--text-base);
-  cursor: pointer;
-  transition: background .12s, color .12s;
-}
-.icon-btn:hover { background: var(--bg-hover); color: var(--ink); border-color: var(--line); }
-
-.btn-row { display: flex; align-items: center; gap: var(--space-2); }
 
 /* =============================================================== layout == */
 
@@ -1253,7 +680,7 @@ a { color: inherit; text-decoration: none; }
 .history-controls .side-head h1 {
   margin-top: var(--space-1);
   font-family: var(--display);
-  font-size: var(--text-3xl);
+  font-size: var(--text-4xl);
   line-height: 1.2;
 }
 .history-controls .side-head p,
@@ -1287,7 +714,7 @@ a { color: inherit; text-decoration: none; }
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color .12s, background .12s, transform .12s;
+  transition: border-color var(--dur-1), background var(--dur-1), transform var(--dur-1);
 }
 .history-start-summary:hover { border-color: var(--accent-line); background: var(--bg-hover); }
 .history-start-summary:active { transform: translateY(1px); }
@@ -1875,7 +1302,7 @@ a { color: inherit; text-decoration: none; }
   font: 500 var(--text-sm)/1 var(--sans);
   font-size: var(--text-base);
   cursor: pointer;
-  transition: background .12s, color .12s, border-color .12s;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2012,7 +1439,7 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   overflow: hidden;
-  transition: border-color .14s, transform .14s, box-shadow .14s;
+  transition: border-color var(--dur-1), transform var(--dur-1), box-shadow var(--dur-1);
 }
 .world-card:hover {
   border-color: var(--line-strong);
@@ -2031,7 +1458,7 @@ a { color: inherit; text-decoration: none; }
   width: 100%; height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform .5s cubic-bezier(.2,.7,.3,1);
+  transition: transform var(--dur-3) var(--ease);
 }
 .world-card:hover .card-media img { transform: scale(1.035); }
 .world-card-pending:hover { transform: none; box-shadow: none; }
@@ -2054,7 +1481,7 @@ a { color: inherit; text-decoration: none; }
   backdrop-filter: blur(6px);
   color: var(--ink-3);
   cursor: pointer;
-  transition: color .12s, background .12s;
+  transition: color var(--dur-1), background var(--dur-1);
 }
 .card-fav:hover { color: var(--ink); background: var(--map-scrim-strong); }
 .card-fav.starred { color: var(--accent); }
@@ -2233,7 +1660,7 @@ a { color: inherit; text-decoration: none; }
 }
 .map-head { flex-wrap: wrap; }
 .world-panel-toggle { flex: none; }
-.world-panel-toggle .icon { transition: transform .15s ease; }
+.world-panel-toggle .icon { transition: transform var(--dur-1) var(--ease); }
 .world-panel-collapsed .world-panel-toggle .icon { transform: scaleX(-1); }
 .world-panel-toggle-label,
 .map-library-toggle .panel-collapse-label { font-size: var(--text-xs); }
@@ -2484,7 +1911,7 @@ a { color: inherit; text-decoration: none; }
   width: 13px;
   height: 13px;
   color: var(--map-evidence-colour);
-  transition: transform .14s ease;
+  transition: transform var(--dur-1) var(--ease);
 }
 .active-map-evidence[open] .map-evidence-disclosure .icon {
   transform: rotate(90deg);
@@ -2621,7 +2048,7 @@ a { color: inherit; text-decoration: none; }
   background: linear-gradient(90deg, var(--bg-raised), color-mix(in srgb, var(--bg-raised) 92%, transparent));
   color: var(--ink-2);
   cursor: pointer;
-  transition: background .12s, color .12s, opacity .12s;
+  transition: background var(--dur-1), color var(--dur-1), opacity var(--dur-1);
 }
 .layer-scroll-btn:hover:not(:disabled) {
   background: var(--bg-hover);
@@ -2668,7 +2095,7 @@ a { color: inherit; text-decoration: none; }
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .12s, color .12s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .layer-btn:hover { background: var(--bg-hover); color: var(--ink-2); }
 .layer-btn.active { background: var(--bg-active); color: var(--ink); }
@@ -3225,7 +2652,7 @@ a { color: inherit; text-decoration: none; }
   border-right: 1.4px solid currentColor;
   border-bottom: 1.4px solid currentColor;
   transform: rotate(45deg) translate(-2px, -2px);
-  transition: transform .15s;
+  transition: transform var(--dur-1);
 }
 .sculptor[open] > summary { color: var(--ink); }
 .sculptor[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
@@ -3578,7 +3005,7 @@ a { color: inherit; text-decoration: none; }
   font: inherit;
   font-size: var(--text-base);
   cursor: pointer;
-  transition: background .12s, color .12s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .editor-tool-btn:hover { color: var(--ink); }
 .editor-tool-btn.active { background: var(--accent-dim); color: var(--accent-hi); }
@@ -4110,7 +3537,7 @@ g.plate-mark * { vector-effect: none; }
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .95));
-  transition: fill .12s, r .12s, stroke .12s, stroke-width .12s;
+  transition: fill var(--dur-1), r var(--dur-1), stroke var(--dur-1), stroke-width var(--dur-1);
 }
 .map-point-hit {
   fill: rgba(255, 255, 255, .001);
@@ -4118,7 +3545,7 @@ g.plate-mark * { vector-effect: none; }
   stroke: transparent;
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
-  transition: fill .12s, stroke .12s;
+  transition: fill var(--dur-1), stroke var(--dur-1);
 }
 .map-point-label {
   fill: #fff3cf;
@@ -4233,7 +3660,7 @@ g.plate-mark * { vector-effect: none; }
   stroke: rgba(12, 14, 18, .92);
   stroke-width: 2.3;
   vector-effect: non-scaling-stroke;
-  transition: r .12s, filter .12s;
+  transition: r var(--dur-1), filter var(--dur-1);
 }
 .lore-marker .lore-marker-glyph path {
   fill: none;
@@ -4929,7 +4356,7 @@ g.plate-mark * { vector-effect: none; }
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background .12s, border-color .12s;
+  transition: background var(--dur-1), border-color var(--dur-1);
 }
 .atlas-thumb:hover { background: var(--bg-hover); }
 .atlas-thumb.active { background: var(--accent-dim); border-color: var(--accent-line); }
@@ -5716,7 +5143,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .close-modal {
   border: 0; background: none;
   color: var(--ink-3);
-  font-size: var(--text-3xl);
+  font-size: var(--text-4xl);
   line-height: 1;
   cursor: pointer;
   padding: 0 var(--space-1);
@@ -6075,7 +5502,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   width: 0;
   background: var(--accent);
   border-radius: 2px;
-  transition: width .35s ease;
+  transition: width var(--dur-3) var(--ease);
 }
 
 /* A single atlas plate is a minute of work. The bar is genuinely still
@@ -6322,7 +5749,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .brief-panel .side-head h1 {
   margin-top: var(--space-1);
   font-family: var(--display);
-  font-size: var(--text-3xl);
+  font-size: var(--text-4xl);
   line-height: 1.2;
 }
 .brief-panel .side-head p { margin-top: var(--space-2); font-size: var(--text-base); }
@@ -8405,7 +7832,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .create-primary-note { text-align: left; }
   .page { padding: 22px 14px 72px; }
   .page-head { margin-bottom: 20px; }
-  .page-head h1 { font-size: var(--text-3xl); }
+  .page-head h1 { font-size: var(--text-4xl); }
   .brief-panel { padding: 22px 14px var(--space-5); }
   .brief-panel .side-head h1 { font-size: var(--text-2xl); }
   .brief-grid { grid-template-columns: minmax(0, 1fr); }
@@ -8673,7 +8100,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 }
 .campaign-unavailable h2 {
   font-family: var(--display);
-  font-size: var(--text-3xl);
+  font-size: var(--text-4xl);
   margin: 0;
 }
 .campaign-unavailable p { margin: 0; max-width: 46ch; color: var(--ink-2); }
@@ -8727,7 +8154,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   text-align: left; padding: 14px var(--space-4); border-radius: 0;
   border: 1px solid var(--line); background: transparent;
   color: inherit; cursor: pointer; display: block; width: 100%;
-  transition: border-color .12s ease, background .12s ease;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .create-choice:hover, .create-choice:focus-visible {
   border-color: var(--accent);
@@ -8803,7 +8230,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .route-highlight {
   outline: 2px solid var(--accent);
   outline-offset: 3px; border-radius: 0;
-  transition: outline-color .3s ease;
+  transition: outline-color var(--dur-3) var(--ease);
 }
 
 /* "Why is the climate here?" — attribution, with its residual shown. */
@@ -12012,7 +11439,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   list-style: none; display: flex; align-items: center; gap: 6px;
 }
 .ms-section > summary::-webkit-details-marker { display: none; }
-.ms-section > summary::before { content: '›'; display: inline-block; color: var(--ink-3); transition: transform .15s; }
+.ms-section > summary::before { content: '›'; display: inline-block; color: var(--ink-3); transition: transform var(--dur-1); }
 .ms-section[open] > summary::before { transform: rotate(90deg); }
 .ms-section > summary small { color: var(--ink-3); font-family: inherit; font-weight: normal; font-size: var(--text-xs); }
 .ms-section > :not(summary) { margin: 0 10px 10px; }
@@ -12852,7 +12279,7 @@ body.has-beside-build #map-build-preview { display: none; }
   stroke: rgba(10, 12, 16, .95);
   stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
-  transition: filter .12s;
+  transition: filter var(--dur-1);
 }
 .deposit-pin.is-undiscovered .deposit-pin-halo { stroke-width: 3.4; opacity: .7; }
 .deposit-pin.is-undiscovered .deposit-pin-shape {

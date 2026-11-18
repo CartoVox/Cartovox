@@ -66,6 +66,14 @@
   width: min(100%, calc((100dvh - 40px) * 2));
 }
 #app :is(.travel-map, .campaign-map):is(:fullscreen, .map-surface-fallback) > .map-view-controls { width: 100%; }
+
+/* A map layer change settles in rather than snapping. The last sheet stays
+   on screen while the next one loads (map-catalog.js marks it is-filtering),
+   so there is never a blank frame; when the new sheet arrives it rises from
+   the dark sea under it on the slow motion step. Reduced motion makes the
+   step zero, so the sheet simply appears. */
+#app #active-map-img:not(.is-filtering) { animation: cv-map-settle var(--dur-3) var(--ease); }
+@keyframes cv-map-settle { from { opacity: .72; } }
 }
 
 @media (min-width: 900px) {

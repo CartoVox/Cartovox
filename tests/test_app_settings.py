@@ -492,7 +492,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             }));
         """)
         self.assertEqual(result["first"], "vandalised")
-        self.assertEqual(result["second"], "cartovox-dark",
+        self.assertEqual(result["second"], "system",
                          "defaults() handed out a shared object")
         self.assertTrue(result["frozen"])
 
@@ -532,7 +532,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                               units: 'nautical' },
             }).appearance));
         """)
-        self.assertEqual(result, {"theme": "cartovox-dark", "density": "compact",
+        self.assertEqual(result, {"theme": "system", "density": "compact",
                                   "language": "en",
                                   "textScale": 1.25, "motion": "reduced",
                                   "units": "metric", "explanations": "folded"})
@@ -545,7 +545,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                 somethingFromLater: { keep: 'me' },
             })));
         """)
-        self.assertEqual(result["appearance"]["theme"], "cartovox-dark")
+        self.assertEqual(result["appearance"]["theme"], "system")
         self.assertTrue(result["appearance"]["experimentalGlow"],
                         "an unknown key inside a known section was dropped")
         self.assertEqual(result["somethingFromLater"], {"keep": "me"},
@@ -567,9 +567,9 @@ class PreferenceSchemaTests(unittest.TestCase):
                 missing: settings.read(null).appearance.theme,
             }));
         """)
-        self.assertEqual(result, {"read": "cartovox-dark", "wrote": "compact",
-                                  "cleared": "cartovox-dark",
-                                  "missing": "cartovox-dark"})
+        self.assertEqual(result, {"read": "system", "wrote": "compact",
+                                  "cleared": "system",
+                                  "missing": "system"})
 
     def test_following_the_system_is_stored_as_a_choice_not_a_result(self):
         result = _run_settings("""

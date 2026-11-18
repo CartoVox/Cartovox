@@ -22,8 +22,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 STYLES = (WEB / "styles.css").read_text(encoding="utf-8")
-CHROME_SHEETS = ("styles.css", "dashboard-shell.css", "creation-checklist.css",
-                 "generation-dock.css", "settings-help.css", "survey-sheet.css")
+#: The design system (1.0): every token, both themes and the built-in moods,
+#: the type roles, the button grammar and motion live here.
+DESIGN = (WEB / "design-system.css").read_text(encoding="utf-8")
+CHROME_SHEETS = ("design-system.css", "styles.css", "dashboard-shell.css",
+                 "creation-checklist.css", "generation-dock.css",
+                 "settings-help.css", "survey-sheet.css")
 
 #: Files that may declare a custom property. A token can be introduced by a
 #: stylesheet, by the inline theme bootstrap in index.html, or at runtime by
@@ -167,7 +171,8 @@ def _without_comments(source):
 
 
 def _root_block(source):
-    start = source.index(":root {")
+    """The sheet's top-level `:root {` token block (not one inside @media)."""
+    start = re.search(r"^:root \{", source, re.M).start()
     return source[start:source.index("\n}", start)]
 
 
@@ -188,14 +193,14 @@ def _tokens(theme="cartovox-dark"):
         source = (WEB / name).read_text(encoding="utf-8")
         # Only a plain `:root {` block is a token block. survey-sheet.css
         # names the root in guarded and themed selectors without one.
-        if ":root {" not in source:
+        if not re.search(r"^:root \{", source, re.M):
             continue
         for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", _root_block(source)):
             values[match.group(1)] = match.group(2).strip()
     if theme != "cartovox-dark":
         marker = THEME_SELECTORS[theme]
-        start = STYLES.index(marker)
-        overrides = STYLES[start:STYLES.index("\n}", start)]
+        start = DESIGN.index(marker)
+        overrides = DESIGN[start:DESIGN.index("\n}", start)]
         for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", overrides):
             values[match.group(1)] = match.group(2).strip()
     return values
@@ -245,7 +250,7 @@ class TokenCompletenessTests(unittest.TestCase):
         seen = {}
         for name in CHROME_SHEETS:
             source = (WEB / name).read_text(encoding="utf-8")
-            if ":root {" not in source:
+            if not re.search(r"^:root \{", source, re.M):
                 continue
             for match in re.finditer(r"(--[\w-]+):", _root_block(source)):
                 seen.setdefault(match.group(1), []).append(name)
@@ -298,8 +303,13 @@ COLOUR_LITERAL_BUDGET = {
     # 305: the Deep Time viewer (V16) keys its frame, rock-age, height and
     # cycle colours to what the frame draws, and draws arrows on the map.
     # 313: its fossils and ore-belts views key their eight frame colours.
-    "scene-studio.css": 6, "styles.css": 313,
-    "survey-sheet.css": 66, "voxels.css": 13, "world-workspace.css": 9,
+    # 310 (1.0 design system): the brass button's lit edge went with the
+    # one button grammar, and token data URIs no longer count as literals.
+    # survey-sheet.css 39 (was 66): the dock's repeated shadows are
+    # --dock-shadow/--dock-shadow-ink, the dimmed map --map-dim, and the
+    # daylight button overrides went with the grammar.
+    "scene-studio.css": 6, "styles.css": 310,
+    "survey-sheet.css": 39, "voxels.css": 13, "world-workspace.css": 9,
 }
 
 #: What a colour literal is allowed to paint. The audit kept literals only
@@ -325,13 +335,16 @@ CONTENT_SELECTORS = re.compile(
 #: Sheets that are a viewer of their own rather than the app's chrome.
 CONTENT_SHEETS = ("scene-player.css", "voxels.css")
 
-#: Single rules kept on purpose: the brass button's lit top edge is a
-#: highlight on the accent, not a surface a theme should recolour.
-CONTENT_RULES = (".btn-primary",)
+#: Single rules kept on purpose. The brass button's lit top edge was the one
+#: (until the 1.0 button grammar, which has none); the hook stays for the
+#: next such decision, which must be named here.
+CONTENT_RULES = ()
 
 
 def _colour_literals(source):
-    body = re.sub(r"--[\w-]+\s*:[^;{}]*;", "", _without_comments(source))
+    # A token's value may hold a quoted data URI with ';' in it; the whole
+    # declaration is a token, so none of it counts.
+    body = re.sub(r'--[\w-]+\s*:(?:[^;{}"]|"[^"]*")*;?', "", _without_comments(source))
     return len(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", body))
 
 
@@ -395,7 +408,7 @@ class ColourLiteralTests(unittest.TestCase):
           .btn-primary { box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
         """
         self.assertEqual([found.split(" ", 1)[1] for found in _chrome_literals(sample)],
-                         [".candidate-note"])
+                         [".candidate-note", ".btn-primary"])
 
     def test_the_printed_page_is_paper_in_every_theme(self):
         # The running head was flagged as unthemed. It is page furniture on
@@ -406,8 +419,8 @@ class ColourLiteralTests(unittest.TestCase):
         for theme, marker in THEME_SELECTORS.items():
             if theme == "cartovox-dark":
                 continue
-            start = STYLES.index(marker)
-            block = STYLES[start:STYLES.index("\n}", start)]
+            start = DESIGN.index(marker)
+            block = DESIGN[start:DESIGN.index("\n}", start)]
             self.assertNotIn("--page-", block)
         paper = _rgb(tokens["--page-paper"], tokens)
         for ink in ("--page-ink", "--page-ink-3"):
@@ -496,8 +509,8 @@ class ParchmentLightTests(unittest.TestCase):
     """The light theme is designed, not inverted."""
 
     def setUp(self):
-        start = STYLES.index(THEME_SELECTORS["parchment-light"])
-        self.block = STYLES[start:STYLES.index("\n}", start)]
+        start = DESIGN.index(THEME_SELECTORS["parchment-light"])
+        self.block = DESIGN[start:DESIGN.index("\n}", start)]
         self.tokens = _tokens("parchment-light")
 
     def test_it_redefines_every_colour_group_rather_than_inheriting_dark_ones(self):
@@ -626,8 +639,8 @@ class MapDockContrastTests(unittest.TestCase):
         for theme, marker in THEME_SELECTORS.items():
             if theme == "cartovox-dark":
                 continue
-            start = STYLES.index(marker)
-            block = STYLES[start:STYLES.index("\n}", start)]
+            start = DESIGN.index(marker)
+            block = DESIGN[start:DESIGN.index("\n}", start)]
             for token in DOCK_INKS + ("--dock-line",):
                 self.assertNotIn(f"{token}:", block,
                                  f"{token} must not follow the theme")
@@ -720,8 +733,8 @@ class MapDockContrastTests(unittest.TestCase):
         for theme, marker in THEME_SELECTORS.items():
             if theme == "cartovox-dark":
                 continue
-            start = STYLES.index(marker)
-            block = STYLES[start:STYLES.index("\n}", start)]
+            start = DESIGN.index(marker)
+            block = DESIGN[start:DESIGN.index("\n}", start)]
             for token in DOCK_FILLS + DOCK_TINTS:
                 self.assertNotIn(f"{token}:", block,
                                  f"{token} must not follow the theme")
@@ -857,11 +870,14 @@ class TypeAndSpaceScaleTests(unittest.TestCase):
                          "a width that is both a max and a min applies two "
                          "layouts at once")
 
-    def test_the_scale_is_twelve_rising_steps_in_rem(self):
+    def test_the_scale_is_eleven_rising_steps_in_rem(self):
+        """Twelve steps became eleven in the 1.0 design system: 22px page
+        titles sat a step from both 20px panel headings and 24px workspace
+        headings, a distinction no reader saw. Page titles are 24px now."""
         tokens = _tokens()
         names = ["--text-2xs", "--text-xs", "--text-sm", "--text-base",
                  "--text-md", "--text-lg", "--text-xl", "--text-2xl",
-                 "--text-3xl", "--text-4xl", "--text-5xl", "--text-6xl"]
+                 "--text-4xl", "--text-5xl", "--text-6xl"]
         values = []
         for name in names:
             self.assertRegex(tokens.get(name, ""), r"^\d*\.?\d+rem$", name)
@@ -885,16 +901,123 @@ class TypeAndSpaceScaleTests(unittest.TestCase):
     def test_the_scale_drives_the_root_and_the_choices_are_bounded(self):
         self.assertIn("font-size: calc(100% * var(--text-scale))", STYLES)
         for scale in ("1.1", "1.25"):
-            self.assertIn(f':root[data-text-scale="{scale}"]', STYLES)
-        self.assertIn(':root[data-ui-density="compact"]', STYLES)
+            self.assertIn(f':root[data-text-scale="{scale}"]', DESIGN)
+        self.assertIn(':root[data-ui-density="compact"]', DESIGN)
 
     def test_compact_density_keeps_a_reachable_touch_target(self):
-        block = STYLES[STYLES.index(':root[data-ui-density="compact"]'):]
+        block = DESIGN[DESIGN.index(':root[data-ui-density="compact"]'):]
         block = block[:block.index("}")]
         for match in re.finditer(r"--control-h[\w-]*:\s*(\d+)px", block):
             self.assertGreaterEqual(int(match.group(1)), 30,
                                     "compact must not shrink a control to a "
                                     "size the phone layout cannot pad to 44px")
+
+
+#: The three type roles (UI sans, reading serif, measured-number mono), the
+#: heading voice and the brand wordmark, as the only faces a rule may name.
+FONT_ROLES = ("var(--sans)", "var(--serif)", "var(--mono)", "var(--display)",
+              "var(--heading-face)", "var(--wordmark)", "inherit")
+
+#: Faces that are content rather than chrome: the author's own book (their
+#: chosen face, with its fallbacks), the printed homebrew layouts, the reading
+#: faces offered in the Write tab and the brand faces themselves.
+FONT_CONTENT = re.compile(r"var\(--ms-|data-page-layout|\.reading-face-|\.lore-label|"
+                          r"\.manuscript-|\.ms-|\.atlas-plate|\.sheet-title|"
+                          r"\.wordmark|\.brand-")
+
+#: Every button variant the grammar defines. Markup and scripts may use only
+#: these: a new look is a decision for design-system.css, not a new class.
+BUTTON_GRAMMAR = ("btn-primary", "btn-secondary", "btn-ghost", "btn-quiet",
+                  "btn-danger", "btn-sm", "btn-block", "btn-row")
+
+
+class DesignSystemTests(unittest.TestCase):
+    """The 1.0 design system: one sheet decides the look, and these caps keep
+    the surface sheets from deciding it again one screen at a time."""
+
+    def test_every_colour_token_lives_in_the_design_system(self):
+        for theme, marker in THEME_SELECTORS.items():
+            self.assertIn(marker, DESIGN, theme)
+            for name in CHROME_SHEETS[1:]:
+                if theme == "cartovox-dark":
+                    continue
+                self.assertNotIn(marker + " {", (WEB / name).read_text(encoding="utf-8"),
+                                 f"{name} declares the {theme} theme again")
+        for token in ("--ink", "--accent", "--sheet", "--text-base", "--space-3",
+                      "--shadow-2", "--r", "--dur-2", "--ease"):
+            self.assertRegex(_root_block(DESIGN), rf"\n\s*{re.escape(token)}:", token)
+
+    def test_chrome_faces_are_the_three_roles(self):
+        offenders = []
+        for path in sorted(WEB.glob("*.css")):
+            source = re.sub(r"@font-face\s*\{[^}]*\}", "",
+                            _without_comments(path.read_text(encoding="utf-8")))
+            for match in re.finditer(r"([^{}]*)\{([^{}]*)\}", source):
+                selector, body = match.group(1), match.group(2)
+                for face in re.findall(r"font-family\s*:\s*([^;}]+)", body):
+                    face = face.strip()
+                    if face in FONT_ROLES or FONT_CONTENT.search(selector + face):
+                        continue
+                    offenders.append(f"{path.name}: {' '.join(selector.split())[-50:]} -> {face}")
+        self.assertEqual(offenders, [], "name a role token, not a face")
+
+    def test_the_type_roles_are_the_bundled_faces(self):
+        tokens = _tokens()
+        self.assertTrue(tokens["--sans"].startswith("'Archivo'"))
+        self.assertTrue(tokens["--serif"].startswith("'Newsreader'"))
+        self.assertTrue(tokens["--mono"].startswith("'DM Mono'"))
+        # In the studio the heading voice is the UI sans, not a fourth face.
+        self.assertRegex(DESIGN, r"--display:\s*var\(--sans\);")
+
+    def test_chrome_motion_is_drawn_from_the_motion_tokens(self):
+        tokens = _tokens()
+        self.assertEqual([tokens[name] for name in ("--dur-1", "--dur-2", "--dur-3")],
+                         ["120ms", "200ms", "320ms"])
+        offenders = []
+        for name in CHROME_SHEETS + ("map-view.css",):
+            source = _without_comments((WEB / name).read_text(encoding="utf-8"))
+            for value in re.findall(r"(?<![\w-])transition(?:-duration|-timing-function)?"
+                                    r"\s*:\s*([^;{}]+)", source):
+                literal = re.sub(r"var\(--(dur-[123]|ease)\)", "", value)
+                if re.search(r"\d*\.?\d+m?s\b|ease|cubic-bezier", literal):
+                    offenders.append(f"{name}: {value.strip()[:60]}")
+        self.assertEqual(offenders, [], "a duration is var(--dur-1..3) and "
+                         "the easing var(--ease), so reduced motion reaches it")
+
+    def test_reduced_motion_stops_every_token_timed_movement(self):
+        block = DESIGN[DESIGN.index(':root[data-motion="reduced"]'):]
+        block = block[:block.index("}")]
+        for token in ("--dur-1", "--dur-2", "--dur-3"):
+            self.assertIn(f"{token}: 0ms", block)
+
+    def test_buttons_are_one_grammar(self):
+        used = set()
+        for path in list(WEB.glob("*.html")) + list(WEB.glob("*.js")):
+            text = path.read_text(encoding="utf-8")
+            for attr in re.findall(r"class(?:Name)?\s*[=:]\s*['\"`]([^'\"`]*)", text):
+                used |= set(re.findall(r"(?<![\w-])(btn-[a-z]+)(?![\w-])", attr))
+        self.assertEqual(used - set(BUTTON_GRAMMAR), set(),
+                         "a button variant outside the grammar")
+        # Each kind's look is written once, in the design system.
+        for variant in ("btn-primary", "btn-quiet", "btn-danger"):
+            self.assertIn(f".{variant}, #app .{variant}", DESIGN, variant)
+        # No other sheet paints a bare button kind again (a context may
+        # still resize or recolour a button where it lives).
+        for name in CHROME_SHEETS[1:]:
+            source = _without_comments((WEB / name).read_text(encoding="utf-8"))
+            for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", source):
+                if not re.search(r"(?<![\w-])(background|color|border(-color)?|box-shadow)\s*:", body):
+                    continue
+                for part in (" ".join(p.split()) for p in selector.split(",")):
+                    self.assertNotRegex(
+                        part, r"^(#app )?\.btn(-primary|-secondary|-ghost|-quiet|-danger)?(:hover)?$",
+                        f"{name} restates the button grammar: {part}")
+
+    def test_secondary_buttons_are_a_tone_not_an_outline(self):
+        rule = DESIGN[DESIGN.index(".btn, #app .btn,"):]
+        rule = rule[:rule.index("}")]
+        self.assertIn("border: 1px solid transparent", rule)
+        self.assertIn("background: var(--sheet-3)", rule)
 
 
 if __name__ == "__main__":

@@ -51,7 +51,11 @@ class StylesheetStackTests(unittest.TestCase):
         body = _without_comments(SURVEY)
         self.assertNotIn(":root {", body)
         self.assertGreaterEqual(
-            body.count(":where(:root):not(:has(> .scene-page)) {"), 6)
+            body.count(":where(:root):not(:has(> .scene-page)) {"), 5)
+        # The desk's own tokens moved to the design system with the guard.
+        design = _without_comments((WEB / "design-system.css").read_text(encoding="utf-8"))
+        self.assertIn(":where(:root):not(:has(> .scene-page)) {", design)
+        self.assertIn('--display: var(--sans);', design)
         self.assertIn(":where(body:not(.scene-page)) :is(h1, h2, h3, h4)", body)
         self.assertIn(":where(body:not(.scene-page)) .icon", body)
 

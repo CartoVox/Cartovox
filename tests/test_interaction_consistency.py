@@ -62,15 +62,16 @@ def test_enabled_secondary_controls_never_read_as_disabled(theme):
 
 
 def test_secondary_buttons_and_the_disabled_look_read_the_state_tokens():
-    assert "var(--state-available-ink)" in rule("styles.css", ".btn-ghost")
-    assert "var(--state-available-ink)" in rule("survey-sheet.css", "#app .btn-ghost, #app .btn-secondary")
+    # One grammar (design-system.css): the secondary tone, its ghost and
+    # secondary names, inside the studio and on the standalone pages.
+    assert "var(--state-available-ink)" in rule("design-system.css", ".btn-ghost, #app .btn-ghost")
     disabled = css("styles.css")[css("styles.css").index(":is(button, select, textarea):disabled"):]
     disabled = disabled[:disabled.index("}")]
     assert "var(--state-disabled-ink)" in disabled and "var(--state-disabled-fill)" in disabled
 
 
 @pytest.mark.parametrize("sheet,selector", [
-    ("survey-sheet.css", '#app .btn[aria-pressed="true"]'),
+    ("design-system.css", '#app .btn[aria-pressed="true"]'),
     ("survey-sheet.css", "#app .context-nav-row .tab-btn.active"),
     ("survey-sheet.css", "#app .workspace-btn.active,"),
     ("scene-studio.css", '.scene-inspector-tab[aria-selected="true"]'),
@@ -103,11 +104,11 @@ def test_campaign_section_links_read_as_links_not_tabs():
 # --- action priority (U09) -----------------------------------------------
 
 def test_removal_has_one_style_read_from_the_removal_tokens():
-    assert "var(--remove-ink)" in rule("styles.css", ".btn-danger")
-    assert "var(--remove-line)" in rule("styles.css", ".btn-danger")
-    assert "var(--remove-ink)" in rule("survey-sheet.css", "#app .btn-danger")
-    assert "var(--remove-ink)" in rule("styles.css", ".icon-btn.btn-danger")
-    assert "margin-inline-start" in rule("styles.css", ".action-apart")
+    # Written once (design-system.css) for the studio and the standalone pages.
+    assert "var(--remove-ink)" in rule("design-system.css", ".btn-danger, #app .btn-danger")
+    assert "var(--remove-line)" in rule("design-system.css", ".btn-danger, #app .btn-danger")
+    assert "var(--remove-ink)" in rule("design-system.css", ".icon-btn.btn-danger")
+    assert "margin-inline-start" in rule("design-system.css", ".action-apart")
 
 
 @pytest.mark.parametrize("name,pattern", [
@@ -158,7 +159,7 @@ def test_the_heading_scale_is_drawn_from_the_type_steps():
     # The Library's own name is expressive but capped: never above the
     # largest step, and smaller than that at laptop width (2.2vw of 1280px).
     hero = tokens["--heading-hero"]
-    assert hero.startswith("clamp(var(--text-3xl),") and hero.endswith("var(--text-6xl))")
+    assert hero.startswith("clamp(var(--text-4xl),") and hero.endswith("var(--text-6xl))")
     assert float(re.search(r"([\d.]+)vw", hero).group(1)) * 12.8 <= 30
 
 

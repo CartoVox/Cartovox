@@ -453,12 +453,15 @@ class OfflineAssetTests(unittest.TestCase):
         self.assertNotIn("fonts.gstatic.com", self.index)
 
     def test_dashboard_bundles_licensed_local_type_without_remote_requests(self):
+        # The type roles are tokens of the design system (1.0); the faces
+        # they name are declared, bundled, in styles.css.
+        roles = (REPO / "web" / "design-system.css").read_text(encoding="utf-8")
+        self.assertIn("--display: 'Cinzel'", roles)
+        self.assertIn("Georgia, serif", roles)
+        self.assertIn("--sans: 'Archivo'", roles)
+        self.assertIn("--mono: 'DM Mono'", roles)
+        self.assertIn("sans-serif", roles)
         styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
-        self.assertIn("--display: 'Cinzel'", styles)
-        self.assertIn("Georgia, serif", styles)
-        self.assertIn("--sans: 'Archivo'", styles)
-        self.assertIn("--mono: 'DM Mono'", styles)
-        self.assertIn("sans-serif", styles)
         expected_fonts = {
             "Archivo-Variable.ttf": "0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053",
             "Archivo-Italic-Variable.ttf": "305d13b4eb80e62f7d517f78d7c045250d977552a420f2dbed906f314e761305",

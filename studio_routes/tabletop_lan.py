@@ -42,6 +42,7 @@ ASSETS = {'table-player.js': 'application/javascript; charset=utf-8',
           'campaign-player.css': 'text/css; charset=utf-8',
           'table-player.css': 'text/css; charset=utf-8',
           'styles.css': 'text/css; charset=utf-8',
+          'design-system.css': 'text/css; charset=utf-8',
           'tabletop.css': 'text/css; charset=utf-8'}
 FONT = re.compile(r'vendor/fonts/[A-Za-z0-9-]{1,60}\.(woff2|ttf)')
 LANGUAGES = ('en', 'de', 'fr', 'es', 'pt', 'pl')

@@ -1019,7 +1019,7 @@ body.write-workspace-ready {
   text-align: center;
 }
 #app .manuscript-empty-copy { display: grid; justify-items: start; gap: var(--space-2); }
-#app .manuscript-empty-copy .manuscript-empty-title { margin: 0; font-size: var(--text-3xl); }
+#app .manuscript-empty-copy .manuscript-empty-title { margin: 0; font-size: var(--text-4xl); }
 #app .manuscript-empty-copy .manuscript-empty-message { margin: 0 0 var(--space-2); max-width: 36ch; }
 }
 

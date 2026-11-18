@@ -70,7 +70,10 @@
   const DEFAULTS = Object.freeze({
     version: SCHEMA_VERSION,
     appearance: Object.freeze({
-      theme: 'cartovox-dark',
+      // Follows the system's light or dark setting (1.0): a Mac in light
+      // mode opens on Parchment Light. With no preference known it
+      // resolves to CartoVox Dark (resolveTheme).
+      theme: 'system',
       language: 'en',
       density: 'comfortable',
       textScale: 1,

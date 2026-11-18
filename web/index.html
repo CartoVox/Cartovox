@@ -157,7 +157,7 @@
         }
       } catch (_error) { appearance = {}; }
 
-      var choice = pick(THEMES, appearance.theme, 'cartovox-dark');
+      var choice = pick(THEMES, appearance.theme, 'system');
       var light = media('(prefers-color-scheme: light)');
       var resolved = choice === 'system'
         ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
@@ -267,6 +267,10 @@
        tiers and hover hints, then the Survey Sheet's desk, sheet and
        instruments. Shared chrome sits in components; workspace-owned layout
        uses workspaces and themes use theme, independent of link order. -->
+  <!-- The design system: tokens for both themes, the type roles, the one
+       button grammar and motion. Placed before survey-sheet.css so the
+       grammar keeps the cascade position the survey sheet's buttons had. -->
+  <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="survey-sheet.css">
   <link rel="stylesheet" href="rock-editor.css">
   <!-- The title screen: shown over the Library at launch (title-screen.js). -->

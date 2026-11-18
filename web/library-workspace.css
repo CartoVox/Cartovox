@@ -196,7 +196,7 @@
   #app .library-continue-lead { grid-area: lead; gap: var(--space-2); }
   #app .library-continue-figures { grid-area: figures; align-self: end; }
   #app .library-continue-actions { grid-area: actions; align-self: end; }
-  #app .library-continue-body h2 { font-size: clamp(var(--text-3xl), 2.6vw, var(--text-5xl)); }
+  #app .library-continue-body h2 { font-size: clamp(var(--text-4xl), 2.6vw, var(--text-5xl)); }
   #app .library-continue-details {
     grid-area: details;
     align-self: stretch;

@@ -5210,7 +5210,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     min-height: 64px;
   }
   :where(body.create-workspace-ready) #tab-explorer .create-stage-head h1 {
-    font-size: var(--text-3xl); letter-spacing: -.015em;
+    font-size: var(--text-4xl); letter-spacing: -.015em;
   }
   :where(body.create-workspace-ready) #tab-explorer .create-describe-foot {
     padding-block: var(--space-2);
@@ -5372,7 +5372,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 /* A search has its own waiting view, with no contradictory idle message
    or invented percentage. The quiet illustrations are placeholders. */
 .candidate-search-loading { grid-column: 1 / -1; width: 100%; min-width: 0; }
-.candidate-search-intro h3 { margin: 0 0 var(--space-3); font: 500 var(--text-3xl)/1.2 var(--serif); }
+.candidate-search-intro h3 { margin: 0 0 var(--space-3); font: 500 var(--text-4xl)/1.2 var(--serif); }
 .candidate-search-intro p { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.6; max-width: 32ch; }
 .candidate-search-world { width: 200px; max-width: 100%; color: var(--accent); margin-bottom: var(--space-4); }
 .candidate-search-world g:first-child { stroke-opacity: .3; }

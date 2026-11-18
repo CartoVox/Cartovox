@@ -34,7 +34,7 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 .generation-dock.is-collapsed .dock-text span,
 .generation-dock.is-collapsed .dock-reassurance,
 .generation-dock.is-collapsed .dock-live-work { display: none; }
-.dock-collapse .icon { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 120ms ease; }
+.dock-collapse .icon { width: 14px; height: 14px; transform: rotate(90deg); transition: transform var(--dur-1) var(--ease); }
 .generation-dock.is-collapsed .dock-collapse .icon { transform: rotate(-90deg); }
 
 .dock-bar {
@@ -105,7 +105,7 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
   height: 100%;
   width: 0;
   background: var(--accent);
-  transition: width .4s ease;
+  transition: width var(--dur-3) var(--ease);
 }
 .generation-dock.is-done .dock-progress-bar { background: var(--ok); }
 .generation-dock.is-failed .dock-progress-bar { background: var(--danger); }

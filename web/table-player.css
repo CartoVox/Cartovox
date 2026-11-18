@@ -2,7 +2,7 @@
 @layer workspaces {
 .table-player { display: flex; flex-direction: column; }
 .table-player-card { max-width: 440px; margin: auto; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
-.table-player-card h1 { font-family: 'Newsreader', Georgia, serif; font-size: var(--text-2xl); margin: 0; }
+.table-player-card h1 { font-family: var(--serif); font-size: var(--text-2xl); margin: 0; }
 .table-player-card form { display: flex; flex-direction: column; gap: var(--space-3); }
 .table-player .table-player-color { flex-direction: row; align-items: center; gap: var(--space-3); }
 .table-player-play { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
