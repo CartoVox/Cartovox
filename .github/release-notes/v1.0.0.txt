@@ -690,6 +690,14 @@ since Delta V16.
   first time the lore map or the gazetteer reads them, so opening either again
   in a later session no longer measures them again: most of a second sooner
   on a large world. Rebuilding the world measures them afresh.
+- Opening a world shows its map sooner: the list of the world's maps, the
+  lore on the map, the calendars, the campaign starters, the place names and
+  the gazetteer pages are kept beside the world once read, and the list of
+  maps is made as soon as a build finishes. On a Quick world opened in a new
+  session the map appears in about half a second instead of more than one
+  and a half, and every panel has filled in half the time. The realms map
+  draws its tiles almost twice as fast. Any change to the world makes them
+  again.
 
 ## Campaigns and the tabletop
 
