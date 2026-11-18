@@ -574,7 +574,8 @@
         const choices = state.createMakeChoices;
         (doc.querySelectorAll?.('[data-make-cost]') || []).forEach(cost => {
           const row = choices?.[cost.dataset?.makeCost];
-          cost.textContent = row?.time ? shortRange(row.time) : t('Checking…');
+          cost.textContent = timeText(row?.time_known === false ? null : row?.time, row?.reference_time)
+            || t('Checking…');
           if (cost.dataset) cost.dataset.tip = row?.time_note || '';
         });
         (doc.querySelectorAll?.('[data-make-memory]') || []).forEach(memory => {
@@ -585,6 +586,16 @@
           memory.textContent = peak ? t('{amount} memory', { amount: peak }) : '';
           memory.classList?.toggle('is-warning', row.fits === false);
         });
+      }
+
+      /* A build's time as the Build step says it: what builds of this
+         kind took on this machine, or, before one has been timed here, the
+         reference builds' range as an estimate ("about 30–60 s"). Never
+         "Not measured": that told a newcomer nothing at the moment they
+         choose what to build. */
+      function timeText(measured, reference) {
+        if (measured) return shortRange(measured);
+        return reference ? t('about {time}', { time: shortRange(reference) }) : '';
       }
 
       /* "15 sec–45 sec" reads as "15–45 sec": one unit said once. */
@@ -626,7 +637,9 @@
         }
         // The chosen run's time and peak memory, as its own preflight
         // quotes them, beside it and in the action bar.
-        const time = state.createPreflight?.time?.range_text || '';
+        const timing = state.createPreflight?.time || {};
+        const time = timeText(timing.known === false ? null : timing.range_text,
+          timing.reference_range_text);
         const memory = String(state.createPreflight?.memory?.estimate_text || '')
           .replace(/^\D+(?=\d)/, '');
         const takes = node('create-build-time');
@@ -777,15 +790,85 @@
         return model;
       }
 
-      /* Measured on an Apple Silicon Mac, 2026-10-02: 24 seeds 17.4 s,
-         36 seeds 26 s, 72 seeds 52 s, the same for twelve matches as for
-         six -- every seed tried is drawn on the way. The deeper searches
-         were measured on an M5 Pro on 2026-10-22 (36 seeds 18 s, 120 seeds
-         55 s, 256 seeds 116 s) and scaled to the same machine as the first
-         three, so the menu keeps one ratio. */
+      /* How long each search depth takes on this machine. The menu said
+         "Thorough · about 25 s", measured in October with one card at a
+         time; cards are now drawn side by side and a Thorough search takes
+         about a second on the Mac it was timed on. The server times one
+         card here and says how many workers each depth is admitted
+         (POST /api/search/pace, world/preview.py search_pace); a depth then
+         takes the workers' start plus its cards in rounds of that many.
+         Once a search has finished, its own pace replaces the estimate.
+         Until either is known the menu names the seeds, not a time. The
+         pace is asked for once Describe has read a description
+         (app-create-brief.js), before the first search. */
+      const DEPTH_NAMES = Object.freeze({
+        24: 'Quick', 36: 'Thorough', 72: 'Deep', 120: 'Extended',
+        256: 'Exhaustive', 512: 'Maximum',
+      });
+      //: Ranking and the polls around the cards, over the cards themselves.
+      const PACE_MARGIN = 1.15;
+      let searchPace = null;
+      let seenPace = null;
+      let paceAsked = false;
+
+      async function loadSearchPace() {
+        if (paceAsked || !request) return null;
+        paceAsked = true;
+        try {
+          const response = await request('/api/search/pace', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          });
+          const data = await response.json();
+          if (response.ok && Number(data?.per_card_seconds) > 0) {
+            searchPace = data;
+            renderSearchCost();
+          }
+          return searchPace;
+        } catch (_error) {
+          return null;
+        }
+      }
+
+      function startupFor(depth) {
+        const workers = Math.max(1, Number(searchPace?.workers?.[String(depth)]) || 1);
+        return workers > 1 ? Math.max(0, Number(searchPace?.startup_seconds) || 0) : 0;
+      }
+
+      function searchSeconds(depth) {
+        const seeds = Number(depth);
+        if (!(seeds > 0)) return null;
+        if (seenPace) return startupFor(seeds) + seeds * seenPace;
+        if (!searchPace) return null;
+        const workers = Math.max(1, Number(searchPace.workers?.[String(seeds)]) || 1);
+        return startupFor(seeds)
+          + Math.ceil(seeds / workers) * Number(searchPace.per_card_seconds) * PACE_MARGIN;
+      }
+
+      /* A finished search's own pace: seconds per seed, past the start. */
+      function recordSearchPace(budget, seconds) {
+        const seeds = Number(budget);
+        const took = Number(seconds);
+        if (!(seeds > 0) || !(took > 0)) return null;
+        seenPace = Math.max(0.001, (took - startupFor(seeds)) / seeds);
+        renderSearchCost();
+        return seenPace;
+      }
+
+      function durationText(seconds) {
+        if (seconds === null || !Number.isFinite(seconds)) return '';
+        if (seconds < 2) return t('under {count} s', { count: 2 });
+        if (seconds < 60) return t('about {count} s', { count: Math.round(seconds) });
+        return t('about {count} min', { count: Math.max(1, Math.round(seconds / 60)) });
+      }
+
+      function depthLabel(depth) {
+        const name = t(DEPTH_NAMES[depth] || 'Search');
+        const time = durationText(searchSeconds(depth));
+        return time ? t('{depth} · {time}', { depth: name, time })
+          : t('{depth} · {count} seeds', { depth: name, count: depth });
+      }
+
       function searchCost() {
-        const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t(key, values)
-          ?? key.replace('{count}', String(values?.count ?? ''));
         if (node('candidate-seed-source')?.value === 'list') {
           try {
             return t('{count} listed seeds · time not measured', { count: SeedControls.read(doc).seeds.length });
@@ -793,13 +876,26 @@
             return t('Check the seed list');
           }
         }
-        const depth = node('brief-budget')?.value || '36';
-        const time = { 24: 'about 20 s', 36: 'about 25 s', 72: 'about 50 s', 120: 'about 1½ min',
-          256: 'about 3 min', 512: 'about 5 min' }[depth];
-        return time ? t(time) : `${depth} seeds · time not measured`;
+        const depth = Number(node('brief-budget')?.value || 36);
+        return durationText(searchSeconds(depth)) || t('{count} seeds', { count: depth });
+      }
+
+      /* The depth menu's own words follow the pace; the menu is written
+         here, so the page's translation pass no longer owns them. */
+      function renderDepthOptions() {
+        for (const id of ['candidate-search-depth', 'brief-budget']) {
+          for (const option of node(id)?.options || []) {
+            const depth = Number(option.value);
+            if (!DEPTH_NAMES[depth]) continue;
+            option.removeAttribute?.('data-i18n');
+            const text = id === 'brief-budget' ? t(DEPTH_NAMES[depth]) : depthLabel(depth);
+            if (option.textContent !== text) option.textContent = text;
+          }
+        }
       }
 
       function renderSearchCost() {
+        renderDepthOptions();
         const text = searchCost();
         const cost = node('candidate-rail-cost');
         if (cost) cost.textContent = text;
@@ -1303,6 +1399,9 @@
         setSeedShortcut,
         searchCost,
         renderSearchCost,
+        recordSearchPace,
+        loadSearchPace,
+        searchSeconds,
         briefSignature,
         seedValue,
         renderContract,

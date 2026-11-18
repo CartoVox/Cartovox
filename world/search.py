@@ -319,6 +319,9 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              "nearest_selected_distance", "parent_seed", "variation_kind",
              "choice_id", "variation_overrides", "parent_distance",
              "story_affordances",
+             # The card's own name, in the brief's naming style
+             # (world/preview.py candidate_name).
+             "name",
              # The build reads these back from the chosen card to keep its
              # promise (web/app-create-generation.js chosenCandidate,
              # world/candidate_promise.py): the search that found it and

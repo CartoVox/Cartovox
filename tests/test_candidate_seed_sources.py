@@ -91,7 +91,10 @@ def test_list_cost_counts_unique_entries_instead_of_the_disabled_depth():
       const valid=controller.renderSearchCost();
       controls['candidate-seed-list'].value='-1';const invalid=controller.renderSearchCost();
       controls['candidate-seed-source'].value='auto';const automatic=controller.searchCost();
-      process.stdout.write(JSON.stringify({valid,invalid,automatic}));
+      // A finished Thorough search of 2 s sets the pace for every depth.
+      controller.recordSearchPace(36,2);const paced=controller.searchCost();
+      process.stdout.write(JSON.stringify({valid,invalid,automatic,paced}));
     """)
+    # Until this machine's pace is known the depth names its seeds, not a time.
     assert result==dict(valid='2 listed seeds · time not measured',invalid='Check the seed list',
-                        automatic='about 5 min')
+                        automatic='512 seeds',paced='about 28 s')

@@ -166,7 +166,15 @@
         // domain replaces that signature only when new candidates arrive;
         // a failed request must leave the previous set's signature intact.
         actions.collectBrief();
+        const started = performance.now();
         const result = await services.candidateResultsDomain.search(count, baseSeed);
+        // A finished search's own pace becomes the search-depth menu's
+        // estimate (create-generation-controls.js recordSearchPace).
+        const finished = baseSeed === null ? state.searchResult : null;
+        if (result && finished?.status === 'completed' && Number(finished.budget) > 0) {
+          services.createGenerationControlsDomain?.recordSearchPace?.(
+            finished.budget, (performance.now() - started) / 1000);
+        }
         actions.syncGenerationAction();
         return result;
       }

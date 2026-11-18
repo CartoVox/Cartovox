@@ -362,8 +362,9 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     # The fit line says it missed; its tip says what, and what was wanted.
     assert ('Must-have missed: Three continents measured 5 major continents; '
             'wanted exactly 3 major continents') in result['html']
-    assert '1 check missed' in result['html']
-    assert 'contract-badge failed' in result['html']
+    # A match meter in place of the red "1 check missed" stamp.
+    assert 'candidate-match is-partial' in result['html'] and 'Partial match' in result['html']
+    assert 'check missed' not in result['html']
     assert 'from your description not applied' not in result['html']
 
 
@@ -391,7 +392,7 @@ def test_card_signatures_use_measured_geography_and_keep_unscored_checks_in_deta
                 'Extensive inner seas', 'Geography not measured', 'Geography not measured']
     for index, (card, signature) in enumerate(zip(result['cards'], expected)):
         assert f'class="candidate-signature">{signature}</span>' in card
-        assert ('candidate-fit' in card) is (index == 1)
+        assert ('candidate-match-judge' in card) is (index == 1)
         assert 'A coast' not in card  # narrative affordances stay in the detail panel
     assert '1 to judge' in result['detail']['text']
     assert 'An ancient rivalry' in result['detail']['detail']
@@ -733,7 +734,7 @@ def test_a_card_that_passes_every_measure_still_shows_what_is_left_to_judge():
       const controller=candidateResults.create({{document,state,elements,escapeHtml}});
       process.stdout.write(JSON.stringify({{html:controller.cardMarkup(state.candidateWorlds[0])}}));
     """)
-    assert 'contract-badge review' in result['html'] and '>Check</span>' in result['html']
+    assert 'candidate-match is-full' in result['html'] and '1 to judge' in result['html']
     assert '1 left for you to judge' in result['html'] and 'A smooth coast' in result['html']
     assert 'check missed' not in result['html']
 

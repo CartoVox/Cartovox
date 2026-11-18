@@ -946,6 +946,9 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
             "atlas": atlas,
             "time": report["time"]["range_text"],
             "time_known": report["time"]["known"],
+            # Before a build of this kind is timed here, the reference
+            # builds' range, so a choice never reads "Not measured".
+            "reference_time": report["time"].get("reference_range_text"),
             "time_note": report["time"]["note"],
             "memory": memory.get("estimate_text", ""),
             "fits": memory.get("fits"),

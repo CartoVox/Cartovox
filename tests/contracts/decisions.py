@@ -135,6 +135,12 @@ from __future__ import annotations
 # Players checkbox (data-regional-pin-visible) saving the pin's existing
 # player_visible through the existing save_pin action; nothing is renamed.
 
+# 1.0 polish 2B: one read-only route is added, POST /api/search/pace, which
+# times one candidate card on this machine and names the workers each search
+# depth is admitted (world/preview.py search_pace); Create's search-depth
+# labels are worked out from it. The suggestions dialog described below was
+# retired with the same change (see RETIRED).
+
 # Delta V8 placed climates: the two existing search buttons (Describe's Search
 # candidates and the Candidates step's search) ask about the reading's
 # suggestions not yet applied in #search-suggestions-modal
@@ -755,6 +761,9 @@ RETIRED: dict[str, str] = {
     'id:tour-back': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'id:tour-next': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'id:tour-skip': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
+    'id:btn-apply-suggestions-search': "1.0 polish 2B (18 November 2026): the description's words apply as they are typed (world-brief.js liveApply) and the search waits for the reading (web/search-suggestions.js), so the 'Apply these suggestions first?' dialog and its three buttons are gone; there is nothing left to ask before a search.",
+    'id:btn-search-suggestions-close': "1.0 polish 2B (18 November 2026): the description's words apply as they are typed (world-brief.js liveApply) and the search waits for the reading (web/search-suggestions.js), so the 'Apply these suggestions first?' dialog and its three buttons are gone; there is nothing left to ask before a search.",
+    'id:btn-search-without-suggestions': "1.0 polish 2B (18 November 2026): the description's words apply as they are typed (world-brief.js liveApply) and the search waits for the reading (web/search-suggestions.js), so the 'Apply these suggestions first?' dialog and its three buttons are gone; there is nothing left to ask before a search.",
     'GET /api/flat-world/map': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
     'data:button:data-flat-map=biomes': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
     'data:button:data-flat-map=plates': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",

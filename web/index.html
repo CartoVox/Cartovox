@@ -2149,7 +2149,7 @@
               </details>
               <div class="candidate-search-toolbar" role="group" aria-label="Search controls" data-i18n-attrs="aria-label">
                 <label id="candidate-search-depth-field" class="candidate-head-field" for="candidate-search-depth"><span data-i18n="Search depth">Search depth</span>
-                  <select id="candidate-search-depth"><option value="24" data-i18n="Quick · about 20 s">Quick · about 20 s</option><option value="36" selected data-i18n="Thorough · about 25 s">Thorough · about 25 s</option><option value="72" data-i18n="Deep · about 50 s">Deep · about 50 s</option><option value="120" data-i18n="Extended · about 1½ min">Extended · about 1½ min</option><option value="256" data-i18n="Exhaustive · about 3 min">Exhaustive · about 3 min</option><option value="512" data-i18n="Maximum · about 5 min">Maximum · about 5 min</option></select>
+                  <select id="candidate-search-depth"><option value="24" data-i18n="Quick · 24 seeds">Quick · 24 seeds</option><option value="36" selected data-i18n="Thorough · 36 seeds">Thorough · 36 seeds</option><option value="72" data-i18n="Deep · 72 seeds">Deep · 72 seeds</option><option value="120" data-i18n="Extended · 120 seeds">Extended · 120 seeds</option><option value="256" data-i18n="Exhaustive · 256 seeds">Exhaustive · 256 seeds</option><option value="512" data-i18n="Maximum · 512 seeds">Maximum · 512 seeds</option></select>
                 </label>
                 <!-- Retain the brief's stored field for existing search and
                      autosave readers; Candidates is its only visible editor. -->
@@ -10411,33 +10411,6 @@
       </form>
     </div>
 
-    <!-- Suggestions from the description not yet applied, asked about before
-         a search (web/search-suggestions.js). Its x and Escape close it with
-         nothing searched; the two buttons both search. -->
-    <div id="search-suggestions-modal" class="modal hidden" role="dialog" aria-modal="true"
-         aria-labelledby="search-suggestions-title" aria-describedby="search-suggestions-lead"
-         aria-hidden="true">
-      <div class="modal-content text-input-content">
-        <div class="modal-head">
-          <div>
-            <span class="eyebrow" data-i18n="Before you search">Before you search</span>
-            <h2 id="search-suggestions-title" data-i18n="Apply these suggestions first?">Apply these suggestions first?</h2>
-          </div>
-          <button type="button" id="btn-search-suggestions-close" class="close-modal"
-                  data-panel-close aria-label="Close suggestions" data-i18n-attrs="aria-label">&times;</button>
-        </div>
-        <div class="modal-body text-input-body">
-          <p id="search-suggestions-lead" data-i18n="CartoVox read these in your description and rules, but they are not applied, so the search would not look for them.">CartoVox read these in your description and rules,
-            but they are not applied, so the search would not look for them.</p>
-          <ul id="search-suggestions-list"></ul>
-        </div>
-        <div class="modal-foot text-input-foot">
-          <button type="button" id="btn-search-without-suggestions" class="btn btn-ghost" data-i18n="Search without them">Search without them</button>
-          <button type="button" id="btn-apply-suggestions-search" class="btn btn-primary" data-i18n="Apply suggestions and search">Apply suggestions and search</button>
-        </div>
-      </div>
-    </div>
-
     <!-- Create › Mark your mountains: a blank sheet of the planet, the land
          shape's sample coast faint under it (web/create-mountain-sketch.js).
          Every way out keeps the marks. -->
@@ -11297,6 +11270,7 @@
   <script src="brief-ledger.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="world-brief.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="search-suggestions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="brief-live-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-seeds.js" defer></script>
   <script src="candidate-variations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

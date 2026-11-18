@@ -319,6 +319,33 @@ since Delta V16.
 - The note about collectible card editions (how rare each edition is) moved
   from the Build step to the World collection in the Library, beside the
   cards it describes. Discover a world stays on the Build step.
+- The words of your description now apply as you type. Each word CartoVox
+  understands shows as a small chip under it ("archipelago → a shattered
+  archipelago"); the × on a chip takes it back, and deleting the words does
+  too. There is no Apply per word and no "Apply these suggestions first?"
+  question before a search. A word that would replace something you set by
+  hand waits for you with Use this.
+- Your world so far is a real map now: a moment after you stop typing, it
+  redraws a quick map of your seed with everything your brief says.
+- Search candidates on Describe always starts the search. It no longer
+  stops on an empty "Ready to search" page that needed a second press.
+- Candidate pictures are lit relief maps with smooth coasts, in the atlas's
+  colours, instead of a heat-map ramp.
+- Candidates have names in your world's naming style instead of "World A"
+  to "World L", and the name you choose is offered as the world's name on
+  the Build step.
+- A short match bar says how well each candidate fits your brief ("Matches
+  your brief", "Close match", "Partial match") in place of red "1 check
+  missed" stamps; the checks themselves are a hover away.
+- The search depth menu gives times worked out on your computer, now that
+  candidates are drawn side by side (a Thorough search takes a second or
+  two on a recent Mac), and corrects itself after your first search.
+- The Build step gives an estimated time for every size before you have
+  built one, instead of "Not measured".
+- The scatter of candidates says what it shows: each dot is a candidate,
+  placed by the two figures that set them apart most.
+- Create uses the whole of a large screen: the steps stretch to 2560 pixels,
+  the candidates grow to four across, and the side column gets more room.
 
 ## Maps and exports
 

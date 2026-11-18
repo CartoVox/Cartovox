@@ -119,12 +119,27 @@
         state.activeSeed = numeric;
         if (elements.headerSeedInput) elements.headerSeedInput.value = String(numeric);
         if (world.preset) syncPresetUI(world.preset);
+        offerName(world);
         saveWorkspace();
         results.markSelected?.();
         syncGenerationAction();
         sync();
         if (options.focus) pickFor(state.candidateSelected)?.focus?.();
         return true;
+      }
+
+      /* The card's name goes into Build's "Name this world", so the world
+         is built under the name it was chosen by. Only a field the author
+         left blank, or one still holding an earlier card's name, is
+         written: a name typed by hand is theirs. */
+      function offerName(world) {
+        const field = node('create-world-name');
+        const name = String(world?.name ? results.candidateName?.(world) || world.name : '').trim();
+        if (!field || !name) return;
+        const current = String(field.value || '').trim();
+        if (current && current !== field.dataset?.fromCandidate) return;
+        field.value = name;
+        if (field.dataset) field.dataset.fromCandidate = name;
       }
 
       /* The seed field was changed on purpose (a recipe, a typed seed), so

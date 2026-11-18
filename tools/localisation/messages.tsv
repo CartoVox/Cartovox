@@ -30079,3 +30079,30 @@ This map is a finished world, simulated from its plates up. Click its land and i
 The example world: deserts, grassland and forest around an inland sea. Click its land to ask why it is wet or dry	Die Beispielwelt: Wüsten, Grasland und Wald um ein Binnenmeer. Klicke auf ihr Land, um zu fragen, warum es feucht oder trocken ist	Le monde d’exemple : déserts, prairies et forêts autour d’une mer intérieure. Cliquez sur ses terres pour demander pourquoi elles sont humides ou sèches	El mundo de ejemplo: desiertos, praderas y bosques alrededor de un mar interior. Haz clic en su tierra para preguntar por qué es húmeda o seca	O mundo de exemplo: desertos, pradarias e florestas à volta de um mar interior. Clique na terra para perguntar porque é húmida ou seca	Przykładowy świat: pustynie, łąki i lasy wokół morza śródlądowego. Kliknij jego ląd, aby zapytać, dlaczego jest wilgotny lub suchy
 The same world, drawn as an atlas plate	Dieselbe Welt, als Atlasblatt gezeichnet	Le même monde, dessiné en planche d’atlas	El mismo mundo, dibujado como lámina de atlas	O mesmo mundo, desenhado como prancha de atlas	Ten sam świat narysowany jako plansza atlasu
 Back to the welcome	Zurück zur Begrüßung	Retour à l’accueil	Volver a la bienvenida	Voltar às boas-vindas	Wróć do powitania
+your rules	deine Regeln	vos règles	tus reglas	as suas regras	twoje reguły
+Use this	Übernehmen	Utiliser	Usar esto	Usar isto	Użyj tego
+Remove: {suggestion}	Entfernen: {suggestion}	Retirer : {suggestion}	Quitar: {suggestion}	Remover: {suggestion}	Usuń: {suggestion}
+1 idea in use	1 Idee übernommen	1 idée appliquée	1 idea aplicada	1 ideia aplicada	1 pomysł zastosowany
+{count} ideas in use	{count} Ideen übernommen	{count} idées appliquées	{count} ideas aplicadas	{count} ideias aplicadas	Zastosowane pomysły: {count}
+{count} waiting for you	{count} warten auf dich	{count} en attente de votre choix	{count} esperan tu decisión	{count} aguardam a sua decisão	Czeka na ciebie: {count}
+Words CartoVox understood	Wörter, die CartoVox verstanden hat	Mots compris par CartoVox	Palabras que CartoVox entendió	Palavras que o CartoVox entendeu	Słowa zrozumiane przez CartoVox
+Words apply as you type. Remove a chip if it is not what you meant.	Wörter wirken schon beim Tippen. Entferne ein Kärtchen, wenn es nicht gemeint war.	Les mots s’appliquent pendant la saisie. Retirez une étiquette si ce n’est pas ce que vous vouliez dire.	Las palabras se aplican mientras escribes. Quita una etiqueta si no es lo que querías decir.	As palavras aplicam-se enquanto escreve. Remova uma etiqueta se não for o que queria dizer.	Słowa działają już podczas pisania. Usuń etykietę, jeśli nie o to ci chodziło.
+Drawing a map of your brief	Karte deines Entwurfs wird gezeichnet	Dessin d’une carte de votre brief	Dibujando un mapa de tu planteamiento	A desenhar um mapa do seu briefing	Rysowanie mapy według opisu
+Seed {seed}, drawn with your brief	Seed {seed}, mit deinem Entwurf gezeichnet	Graine {seed}, dessinée avec votre brief	Semilla {seed}, dibujada con tu planteamiento	Semente {seed}, desenhada com o seu briefing	Ziarno {seed}, narysowane według twojego opisu
+Seed {seed}, drawn from your brief as it stands.	Seed {seed}, nach deinem aktuellen Entwurf gezeichnet.	Graine {seed}, dessinée d’après votre brief actuel.	Semilla {seed}, dibujada a partir de tu planteamiento actual.	Semente {seed}, desenhada a partir do seu briefing atual.	Ziarno {seed}, narysowane według obecnego opisu.
+Matches your brief	Passt zu deinem Entwurf	Correspond à votre brief	Encaja con tu planteamiento	Corresponde ao seu briefing	Pasuje do opisu
+Close match	Passt fast	Presque conforme	Casi encaja	Quase corresponde	Prawie pasuje
+Partial match	Passt teilweise	Partiellement conforme	Encaja en parte	Corresponde em parte	Pasuje częściowo
+{words}: {passed} of {total} checks	{words}: {passed} von {total} Prüfungen	{words} : {passed} contrôles sur {total}	{words}: {passed} de {total} comprobaciones	{words}: {passed} de {total} verificações	{words}: {passed} z {total} kontroli
+Each dot is a candidate. Up: {y}. Across: {x}. Click a dot to choose it.	Jeder Punkt ist ein Kandidat. Nach oben: {y}. Nach rechts: {x}. Klicke auf einen Punkt, um ihn zu wählen.	Chaque point est un candidat. Vers le haut : {y}. En travers : {x}. Cliquez sur un point pour le choisir.	Cada punto es un candidato. Hacia arriba: {y}. A lo ancho: {x}. Haz clic en un punto para elegirlo.	Cada ponto é um candidato. Para cima: {y}. Na horizontal: {x}. Clique num ponto para o escolher.	Każda kropka to kandydat. W górę: {y}. W poprzek: {x}. Kliknij kropkę, aby ją wybrać.
+under {count} s	unter {count} s	moins de {count} s	menos de {count} s	menos de {count} s	poniżej {count} s
+{depth} · {time}	{depth} · {time}	{depth} · {time}	{depth} · {time}	{depth} · {time}	{depth} · {time}
+{depth} · {count} seeds	{depth} · {count} Seeds	{depth} · {count} graines	{depth} · {count} semillas	{depth} · {count} sementes	{depth} · ziarna: {count}
+{count} seeds	{count} Seeds	{count} graines	{count} semillas	{count} sementes	Ziarna: {count}
+Quick · 24 seeds	Schnell · 24 Seeds	Rapide · 24 graines	Rápido · 24 semillas	Rápido · 24 sementes	Szybkie · 24 ziaren
+Thorough · 36 seeds	Gründlich · 36 Seeds	Approfondie · 36 graines	Exhaustiva · 36 semillas	Exaustiva · 36 sementes	Dokładne · 36 ziaren
+Deep · 72 seeds	Tief · 72 Seeds	Profonde · 72 graines	Profunda · 72 semillas	Profunda · 72 sementes	Głębokie · 72 ziaren
+Extended · 120 seeds	Erweitert · 120 Seeds	Étendue · 120 graines	Ampliada · 120 semillas	Ampliada · 120 sementes	Rozszerzone · 120 ziaren
+Exhaustive · 256 seeds	Umfassend · 256 Seeds	Exhaustive · 256 graines	Completa · 256 semillas	Completa · 256 sementes	Wyczerpujące · 256 ziaren
+Maximum · 512 seeds	Maximum · 512 Seeds	Maximum · 512 graines	Máximo · 512 semillas	Máximo · 512 sementes	Maksimum · 512 ziaren
+{count} to judge	{count} zu beurteilen	{count} à évaluer	{count} por evaluar	{count} por avaliar	Do oceny: {count}

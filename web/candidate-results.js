@@ -140,6 +140,18 @@
         return `World ${String.fromCharCode(65 + (index % 26))}`;
       }
 
+      /* A card's own name, drawn by the server in the brief's naming style
+         (world/preview.py candidate_name), kept unique within the set with
+         a numeral; a card without one falls back to "World A". */
+      function ownName(row, taken, fallback) {
+        const base = String(row?.name || '').trim();
+        if (!base) return fallback;
+        let name = base;
+        for (let count = 2; taken.has(name); count += 1) name = `${base} ${ROMAN[count] || count}`;
+        return name;
+      }
+      const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
       /* Where a name sits in the run World A … Z, World 27 …; -1 for none. */
       function nameIndex(label) {
         const letter = /^World ([A-Z])$/.exec(String(label || ''));
@@ -262,7 +274,12 @@
         const ranked = list.map((item, index) => ({ item, index }))
           .sort((left, right) => byBriefMatch(left.item, right.item)
             || left.index - right.index);
-        const names = new Map(ranked.map((entry, rank) => [entry.index, nameOf(rank)]));
+        const taken = new Set();
+        const names = new Map(ranked.map((entry, rank) => {
+          const name = ownName(entry.item, taken, nameOf(rank));
+          taken.add(name);
+          return [entry.index, name];
+        }));
         return list.map((item, index) =>
           Object.assign({}, item, { label: names.get(index) }));
       }
@@ -446,7 +463,8 @@
             rows = [...rows, ...kept].map(row => {
               const seed = candidateKey(row);
               if (!names.has(seed)) names.set(seed, baseSeed === null
-                ? (names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
+                ? ownName(row, new Set(names.values()),
+                  names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
                 : variationName(names.size));
               return Object.assign({}, row, { label: names.get(seed) });
             });
@@ -918,6 +936,44 @@
         return t('Geography not measured');
       }
 
+      /* How well a card meets the brief, as a meter rather than a red
+         "1 check missed": nine of twelve cards carried that stamp on a
+         good search, so the search read as a failure. The share is of the
+         scored checks passed; the words say it plainly and the tip lists
+         each check. A card with no scored checks has no meter. */
+      function matchMeter(contract) {
+        const checks = Array.isArray(contract?.checks) ? contract.checks : [];
+        const scored = checks.filter(check => check?.scored !== false);
+        if (!scored.length) return null;
+        const passed = scored.filter(check => check.passed).length;
+        const share = passed / scored.length;
+        const words = passed === scored.length ? 'Matches your brief'
+          : share >= 0.5 ? 'Close match' : 'Partial match';
+        // What the checks cannot measure is still the author's to judge.
+        const judge = reviewCount(contract) || (contract?.fully_evaluated === false ? 1 : 0);
+        return {
+          share,
+          passed,
+          total: scored.length,
+          judge,
+          words,
+          tone: passed === scored.length ? 'full' : share >= 0.5 ? 'close' : 'partial',
+          detail: fitSummary(contract).detail,
+        };
+      }
+
+      function meterMarkup(contract) {
+        const meter = matchMeter(contract);
+        if (!meter) return '';
+        const said = t('{words}: {passed} of {total} checks', {
+          words: t(meter.words), passed: meter.passed, total: meter.total });
+        return `<span class="candidate-match is-${meter.tone}" style="--match:${
+          Math.round(meter.share * 100)}%" role="img" aria-label="${escapeHtml(said)}"${
+          meter.detail ? ` data-tip="${escapeHtml(meter.detail)}"` : ''}><span class="candidate-match-bar" aria-hidden="true"><i></i></span><span class="candidate-match-words">${
+          escapeHtml(t(meter.words))}</span>${meter.judge ? `<span class="candidate-match-judge">${
+          escapeHtml(t('{count} to judge', { count: meter.judge }))}</span>` : ''}</span>`;
+      }
+
       function cardWarning(contract) {
         const missed = (contract.checks || []).filter(check =>
           check.scored !== false && check.passed === false);
@@ -980,8 +1036,8 @@
                 <span data-tip="${escapeHtml(t('Share of the land in the largest landmass'))}">${escapeHtml(t('largest'))} <b>${
                   escapeHtml(facts.largest)}</b></span>
               </span>
-              ${warning ? `<span class="candidate-fit contract-badge ${warning.tone}"${warning.detail
-                ? ` data-tip="${escapeHtml(warning.detail)}"` : ''}>${escapeHtml(warning.text)}</span>` : ''}
+              ${meterMarkup(contract) || (warning ? `<span class="candidate-fit contract-badge ${warning.tone}"${warning.detail
+                ? ` data-tip="${escapeHtml(warning.detail)}"` : ''}>${escapeHtml(warning.text)}</span>` : '')}
             </button>
             <button class="card-fav ${decision.favorite ? 'starred' : ''}"
                     type="button"
@@ -1382,6 +1438,8 @@
         renderCompare,
         clearComparison,
         fitSummary,
+        matchMeter,
+        meterMarkup,
         checkRow,
         leftOutRow,
         figures,

@@ -417,9 +417,12 @@ def test_describe_opens_candidates_where_search_depth_lives(page, width, height,
         assert page.locator(f'#{control}').is_visible()
         box = _rect(page, f'#{control}')
         assert box['x'] >= 0 and box['x'] + box['width'] <= width
-    assert page.locator('#candidate-search-depth option').all_text_contents() == [
-        'Quick · about 20 s', 'Thorough · about 25 s', 'Deep · about 50 s',
-        'Extended · about 1½ min', 'Exhaustive · about 3 min', 'Maximum · about 5 min']
+    # Each depth names its time on this machine (POST /api/search/pace), or
+    # its seeds until that is known.
+    labels = page.locator('#candidate-search-depth option').all_text_contents()
+    assert [label.split(' · ')[0] for label in labels] == [
+        'Quick', 'Thorough', 'Deep', 'Extended', 'Exhaustive', 'Maximum']
+    assert all(re.search(r' · (about \d+ (s|min)|under 2 s|\d+ seeds)$', label) for label in labels)
     assert not page.locator('#brief-budget').is_visible()
 
 
@@ -1440,7 +1443,8 @@ def test_the_side_panel_is_the_chosen_world_or_what_the_set_spans(browser):
         assert detail.get_attribute("data-detail") == "chosen"
         assert page.locator("#candidate-detail-name").inner_text() == "World C"
         assert page.locator("#candidate-detail-image").is_visible()
-        assert page.locator("#candidate-detail-fit").inner_text() == "1 of 1 active checks passed"
+        # The chosen card's meter, its checks listed whole below it.
+        assert page.locator("#candidate-detail-fit").inner_text() == "Matches your brief"
         assert page.locator("#candidate-detail-figures dt").count() == 6
         assert page.locator("#candidate-detail-checks li").count() == 1
         assert page.locator("#candidate-detail-stories li").count() == 1

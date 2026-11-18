@@ -156,6 +156,14 @@ def post_search(body: Body, _params: Mapping[str, str],
     return JsonResponse(wire_result(result))
 
 
+def post_search_pace(_body: Body, _params: Mapping[str, str],
+                     _context: Context) -> JsonResponse:
+    """What a candidate search costs on this machine (world/preview.py
+    search_pace): Create's search-depth labels are worked out from it."""
+    from world.preview import search_pace
+    return JsonResponse(search_pace())
+
+
 def post_variations(body: Body, _params: Mapping[str, str],
                     _context: Context) -> JsonResponse:
     from world.search import controlled_variations, wire_result
@@ -1133,6 +1141,7 @@ def _exact(path: str, adapter: Callable[..., JsonResponse]) -> ActionRoute:
 ACTION_ROUTES = (
     _exact("/api/scan", post_scan),
     _exact("/api/search", post_search),
+    _exact("/api/search/pace", post_search_pace),
     _exact("/api/variations", post_variations),
     _exact("/api/preview", post_preview),
     _exact("/api/edit-plan", post_edit_plan),

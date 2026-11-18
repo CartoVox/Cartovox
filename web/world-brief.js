@@ -263,6 +263,21 @@
       // Whether the reading shows its checkboxes (renderReading).
       let choosingCues = false;
       let cueApplyStatus = '';
+      /* Words apply as you type (the app passes ``liveApply``). Every
+         suggestion the reading makes that would not replace something the
+         author set by hand is applied as soon as it is read, and shown as a
+         chip under the description: "archipelago → shattered archipelago ×".
+         The × takes it back and keeps it dismissed; deleting the words takes
+         it back too. Each applied word keeps how to undo itself, recorded
+         just before it was applied. A word is tried at most LIVE_ATTEMPTS
+         times while it stays in the description, so a control that will not
+         take a value cannot loop the reading. */
+      const liveApply = Boolean(context.liveApply);
+      const LIVE_ATTEMPTS = 2;
+      const liveApplied = new Map();
+      const liveAttempts = new Map();
+      let liveRunning = false;
+      let liveAgain = false;
       const placeDrafts = new Map();
       const areaEffects = BriefAreaEffects.create({escapeHtml,catalog:()=>state.briefAreaEffects || [],
         host:()=>doc.getElementById?.('brief-placed-features'),rows:placeRows,
@@ -1327,6 +1342,44 @@
           </li>`;
       }
 
+      /* One understood word as a chip under the description: the words,
+         what they set, and the way back. Applied words carry a ×; a word
+         that would replace the author's own value waits with "Use this";
+         a dismissed one can be offered again. */
+      function chipMarkup(cue) {
+        const index = (lastReading?.cues || []).indexOf(cue);
+        const field = String(cue.field || '');
+        const reading = sayField(cue, 'label');
+        const previewable = index >= 0 && !field.startsWith('must_have.')
+          && !field.startsWith('prefer.') && !field.startsWith('climate_zones.')
+          && !field.startsWith('settings.continent_') && cue.kind !== 'output'
+          && cue.keyword_preview !== false && cue.source !== 'rules';
+        const words = cue.source === 'rules'
+          ? escapeHtml(t('your rules'))
+          : previewable
+            ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
+                 title="Preview this phrase alone" data-i18n-attrs="title">“${escapeHtml(cue.evidence)}”</button>`
+            : `“${escapeHtml(cue.evidence)}”`;
+        const said = `<span class="thesis-chip-word">${words}</span><span class="thesis-chip-arrow" aria-hidden="true">→</span>`;
+        const close = (attribute, label) => `<button type="button" class="thesis-chip-remove" ${attribute}="${index}" aria-label="${
+          escapeHtml(t(label, { suggestion: reading }))}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>`;
+        if (cue.dismissed) {
+          return `<li class="thesis-chip is-dismissed">${said}<s class="thesis-chip-reading">${escapeHtml(reading)}</s>
+            <button type="button" class="thesis-chip-action" data-thesis-restore="${index}">${escapeHtml(t('Offer again'))}</button></li>`;
+        }
+        if (!cue.agrees) {
+          const value = typeof cue.value === 'string' ? ` data-thesis-value="${escapeHtml(cue.value)}"` : '';
+          const why = cue.overrides?.current
+            ? t(OVERRIDE_NOTES[cue.overrides.by] || OVERRIDE_NOTES.limits, { current: sayField(cue.overrides, 'current') })
+            : t('Not applied yet.');
+          return `<li class="thesis-chip is-waiting" data-tip="${escapeHtml(why)}">${said}<span class="thesis-chip-reading">${escapeHtml(reading)}</span>
+            <button type="button" class="thesis-chip-action" data-thesis-apply="${escapeHtml(cue.field)}"${value}>${escapeHtml(t('Use this'))}</button>${
+            close('data-thesis-dismiss', 'Not what I meant: {suggestion}')}</li>`;
+        }
+        return `<li class="thesis-chip is-applied">${said}<span class="thesis-chip-reading">${escapeHtml(reading)}</span>${
+          close('data-thesis-chip-remove', 'Remove: {suggestion}')}</li>`;
+      }
+
       /* A fold's attributes: its key, and whether it is open. The author's
          own last answer wins over the fallback the reading would choose. */
       function foldAttr(key, fallback) {
@@ -1498,6 +1551,44 @@
         }
         const strength = { thin: 'Thin description', workable: 'Good description',
           strong: 'Strong description' }[data.strength] || 'Description';
+        if (liveApply) {
+          // Applied first, then what waits for the author, then dismissed.
+          const order = cue => (cue.dismissed ? 2 : cue.agrees ? 0 : 1);
+          const chips = all.map((cue, at) => ({ cue, at }))
+            .sort((a, b) => order(a.cue) - order(b.cue) || a.at - b.at).map(row => row.cue);
+          const used = all.filter(cue => cue.agrees && !cue.dismissed).length;
+          const waiting = all.filter(cue => !cue.agrees && !cue.dismissed).length;
+          const settle = (data.ambiguities || []).length
+            + (data.echoes || []).filter(echo => !echo.same && !echo.dismissed).length;
+          paint(host, `
+            <div class="thesis-reading-head">
+              <strong>${escapeHtml(t(empty ? 'From your rules' : strength))}</strong>
+              <span>${escapeHtml([
+                empty ? '' : data.word_count === 1 ? t('1 word') : t('{count} words', { count: data.word_count }),
+                used === 1 ? t('1 idea in use') : t('{count} ideas in use', { count: used }),
+                waiting ? t('{count} waiting for you', { count: waiting }) : '',
+                settle ? t('{count} to settle', { count: settle }) : '',
+              ].filter(Boolean).join(' · '))}</span>
+            </div>
+            ${chips.length ? `<ul class="thesis-chips" aria-label="${escapeHtml(t('Words CartoVox understood'))}">${
+              chips.map(chipMarkup).join('')}</ul>
+            <p class="side-note thesis-chips-note">${escapeHtml(t('Words apply as you type. Remove a chip if it is not what you meant.'))}</p>` : ''}
+            ${ReviewTools.setupMarkup(data.setup_checks)}
+            ${searchContract}
+            ${ledger}
+            ${composition}
+            ${ambiguities}
+            ${echoes}
+            ${unsupported}
+            ${data.note ? `<p class="thesis-channel-note">${escapeHtml(sayField(data, 'note'))}</p>` : ''}
+            ${(data.advice || []).length
+              ? `<details class="thesis-writing-help"${foldAttr('writing-help', false)}>
+                  <summary data-i18n="Writing help">Writing help</summary>
+                  <ul class="thesis-advice">${data.advice.map((_line, at) =>
+                    `<li>${escapeHtml(sayItem(data, 'advice', at))}</li>`).join('')}</ul>
+                </details>` : ''}`);
+          return;
+        }
         const filtered=all.filter(cue=>ReviewTools.matches(cue,reviewFilter));
         const filtering=ReviewTools.active(reviewFilter);
         // One group's "Select this group" is "Select all suggestions" again.
@@ -1904,6 +1995,190 @@
         }
       }
 
+      /* ---- words applied as they are typed -------------------------------- */
+
+      /* How to take one suggestion back, read before it is applied. Each
+         undo leaves alone a control the author has changed since. */
+      function liveUndo(cue) {
+        const field = String(cue.field || '');
+        if (/^(must_have|prefer)\./.test(field)) {
+          const id = field.startsWith('prefer.') ? 'brief-prefer' : 'brief-must-have';
+          const rule = cue.rule || cue.label;
+          const replaced = cue.replace_rules || [];
+          return () => {
+            const control = doc.getElementById?.(id);
+            if (!control) return;
+            const rules = control.value.split(',').map(item => item.trim())
+              .filter(item => item && item !== rule);
+            control.value = [...new Set([...rules, ...replaced])].join(', ');
+            collect(id);
+          };
+        }
+        if (field === 'topology.archetype') {
+          const before = state.activePreset;
+          return async () => {
+            if (!before || before === state.activePreset || !liveOwnsOverrides()) return;
+            await applyArchetype(before, { confirmed: true });
+          };
+        }
+        if (cue.kind === 'output' && field === 'outputs.city_maps') {
+          const before = doc.getElementById?.('header-city-maps')?.checked;
+          return () => {
+            const control = doc.getElementById?.('header-city-maps');
+            if (!control || before === undefined) return;
+            control.checked = before;
+            control.dispatchEvent?.(new Event('change', { bubbles: true }));
+          };
+        }
+        if (cue.kind === 'planet') {
+          const before = context.planetProfile?.() || null;
+          return async () => {
+            if (before && context.applyPlanetProfile) await context.applyPlanetProfile(before);
+          };
+        }
+        if (cue.kind === 'setting') {
+          const overrides = context.settingsOverrides?.() || {};
+          const names = Object.keys(cue.value || {});
+          const kept = Object.fromEntries(names.filter(name => Object.hasOwn(overrides, name))
+            .map(name => [name, overrides[name]]));
+          return async () => {
+            if (Object.keys(kept).length) await context.applySettings?.(kept);
+            names.filter(name => !Object.hasOwn(kept, name))
+              .forEach(name => context.revertSetting?.(name));
+          };
+        }
+        if (field.startsWith('climate_zones.')) {
+          const zone = cue.value || {};
+          return () => {
+            if (!state.activeBrief) return;
+            state.activeBrief.climate_zones = (state.activeBrief.climate_zones || []).filter(item =>
+              !(item.climate === zone.climate && item.where === (zone.where || 'centre')));
+            renderZones();
+            renderPlaces();
+          };
+        }
+        const control = doc.getElementById?.(cue.control || '');
+        const before = control?.value;
+        const wasTouched = touched.has(cue.control);
+        return () => {
+          const now = doc.getElementById?.(cue.control || '');
+          if (!now || before === undefined || now.value !== cue.value) return;
+          now.value = before;
+          if (!wasTouched && touched.delete(cue.control)) saveTouched();
+          collect(cue.control);
+        };
+      }
+
+      /* Whether every Advanced change on the sheet came from the
+         description's own words: then a new land shape, which resets the
+         sheet, loses nothing the author set, and the words go on again. */
+      function liveOwnsOverrides() {
+        const owned = new Map();
+        for (const { cue } of liveApplied.values()) {
+          if (cue.kind !== 'setting') continue;
+          for (const [name, value] of Object.entries(cue.value || {})) owned.set(name, value);
+        }
+        return Object.entries(context.settingsOverrides?.() || {})
+          .every(([name, value]) => owned.has(name) && String(owned.get(name)) === String(value));
+      }
+
+      async function applyLive(data) {
+        if (!liveApply || !initialized) return 0;
+        if (liveRunning) {
+          liveAgain = true;
+          return 0;
+        }
+        liveRunning = true;
+        let applied = 0;
+        let retracted = false;
+        try {
+          const present = new Set((data?.cues || []).filter(cue => !cue.dismissed).map(cueKey));
+          // Words no longer written take their change back with them.
+          for (const [key, record] of [...liveApplied]) {
+            if (present.has(key)) continue;
+            liveApplied.delete(key);
+            try {
+              await record.undo();
+              retracted = true;
+            } catch (error) {
+              logError('Could not take a suggestion back:', error);
+            }
+          }
+          for (const key of [...liveAttempts.keys()]) if (!present.has(key)) liveAttempts.delete(key);
+          const waiting = unappliedCues()
+            .filter(cue => (liveAttempts.get(cueKey(cue)) || 0) < LIVE_ATTEMPTS)
+            .filter(cue => cue.field !== 'region_briefs')
+            // A new land shape resets Advanced, so it waits for the author
+            // when Advanced holds changes of their own.
+            .filter(cue => cue.field !== 'topology.archetype' || liveOwnsOverrides())
+            .map((cue, index) => ({ cue, index }))
+            .sort((a, b) => cueRank(a.cue) - cueRank(b.cue) || a.index - b.index);
+          for (const { cue } of waiting) {
+            if (!initialized) break;
+            const key = cueKey(cue);
+            liveAttempts.set(key, (liveAttempts.get(key) || 0) + 1);
+            const undo = liveUndo(cue);
+            if (!await applyCueRow(cue, { live: true })) continue;
+            applied += 1;
+            liveApplied.set(key, { cue, undo });
+            if (cue.kind === 'planet' || cue.field === 'topology.archetype') {
+              // The sheet's baseline was reloaded: Advanced words go on again.
+              for (const [other, record] of [...liveApplied]) {
+                if (record.cue.kind !== 'setting') continue;
+                liveApplied.delete(other);
+                liveAttempts.delete(other);
+              }
+            }
+          }
+          if (retracted && !applied) {
+            updateOverrideCount();
+            loadCreationChecklist();
+            scheduleReading();
+          }
+          return applied;
+        } finally {
+          liveRunning = false;
+          if (liveAgain) {
+            liveAgain = false;
+            scheduleReading();
+          }
+        }
+      }
+
+      /* Resolves once the reading has caught up with what was written and
+         its words are applied: what a search waits for. Bounded, so a
+         reading that keeps changing cannot hold a search forever. */
+      async function settled(rounds = 40) {
+        for (let round = 0; round < rounds && initialized; round += 1) {
+          if (readingPending() && !liveRunning) {
+            if (readingTimer) cancel(readingTimer);
+            readingTimer = null;
+            await readThesis();
+            continue;
+          }
+          if (liveRunning || applyingCues || readingInFlight) {
+            await new Promise(resolve => schedule(resolve, 40));
+            continue;
+          }
+          return true;
+        }
+        return false;
+      }
+
+      /* The chip's ×: the change goes back and the word stays dismissed. */
+      async function removeLive(cue) {
+        if (!cue) return false;
+        const key = cueKey(cue);
+        const record = liveApplied.get(key);
+        liveApplied.delete(key);
+        if (record) {
+          await record.undo();
+          updateOverrideCount();
+          loadCreationChecklist();
+        }
+        return setDismissed(cue, true);
+      }
+
       async function readThesis() {
         const host = doc.getElementById?.('brief-thesis-reading');
         if (!host || !request) return null;
@@ -1944,6 +2219,8 @@
           renderPlaces({background:true});
           renderMessages(data.messages || []);
           limits.reading(data.search_contract);
+          await applyLive(data);
+          context.onReadingSettled?.(data);
           return data;
         } catch (error) {
           if (initialized && version === readingVersion) {
@@ -2060,7 +2337,7 @@
         return cue ? (await applyCueBatch([cue]))===1 : false;
       }
 
-      async function applyCueRow(cue) {
+      async function applyCueRow(cue, options = {}) {
         if (!cue) return false;
         const field = cue.field;
         if (/^(must_have|prefer)\./.test(String(field))) {
@@ -2074,7 +2351,7 @@
         } else if (field === 'topology.archetype') {
           // A silhouette rebuilds the settings baseline, so it is awaited:
           // it may ask the author first, and it may be declined.
-          if (await applyArchetype(cue.value) === false) return false;
+          if (await applyArchetype(cue.value, options.live ? { confirmed: true } : {}) === false) return false;
         } else if (cue.kind === 'output' && cue.field === 'outputs.city_maps') {
           const control = doc.getElementById?.('header-city-maps');
           if (!control) return false;
@@ -2093,8 +2370,9 @@
           const control = doc.getElementById?.(cue.control || '');
           if (!control) return false;
           control.value = cue.value;
-          // Applied by the author's own hand, so it is theirs to keep.
-          markTouched(cue.control);
+          // Applied by the author's own hand, so it is theirs to keep; a
+          // word applied as it was typed stays the description's.
+          if (!options.live) markTouched(cue.control);
         }
         collect(cue.control);
         updateOverrideCount();
@@ -2252,6 +2530,12 @@
         if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
         if (target?.closest?.('[data-thesis-choose-several]')) {chooseSeveral();return;}
         if (target?.closest?.('[data-thesis-disc]')) {beginDisc();return;}
+        const chipRemove=target?.closest?.('[data-thesis-chip-remove]');
+        if (chipRemove) {
+          trackWork(() => removeLive(lastReading?.cues?.[Number(chipRemove.dataset.thesisChipRemove)]),
+            { control: chipRemove, notice: false });
+          return;
+        }
         const dismiss=target?.closest?.('[data-thesis-dismiss]');
         if (dismiss) {setDismissed(lastReading?.cues?.[Number(dismiss.dataset.thesisDismiss)],true);return;}
         const restore=target?.closest?.('[data-thesis-restore]');
@@ -2375,6 +2659,8 @@
         lastAccountMarkup = null;
         initialized = false;
         selectedCues.clear();
+        liveApplied.clear();
+        liveAttempts.clear();
         limits.dispose();
         positioning.dispose();
         sizing.dispose();
@@ -2399,6 +2685,10 @@
         unappliedCues,
         actionableCues,
         dismissCue: (cue, dismissed = true) => setDismissed(cue, dismissed),
+        removeLive,
+        settled,
+        liveBusy: () => liveRunning,
+        liveApplied: () => [...liveApplied.values()].map(record => record.cue),
         renderAccount,
         keptChoices,
         useStarterValue,

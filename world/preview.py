@@ -9,6 +9,7 @@ import base64
 import dataclasses
 import io
 import logging
+import threading
 import time
 from typing import Dict, List, Optional, Any
 
@@ -110,6 +111,198 @@ def render_fast_relief(grid: Grid, elev: np.ndarray, land: np.ndarray) -> Image.
     
     img_arr = np.clip(shaded, 0, 255).astype(np.uint8)
     return Image.fromarray(img_arr, mode="RGB")
+
+
+# ---------------------------------------------------------------------------
+# Lit relief for the candidate cards
+# ---------------------------------------------------------------------------
+#
+# The cards were drawn with the hypsometric ramp above under a single strong
+# hillshade: at 240 x 120 cells that read as a heat map (tan and orange
+# speckle on saturated blue), not as a place. The cards now share the
+# illustrated atlas's palette -- sage lowlands, parchment uplands, grey rock,
+# a calm sea with a soft shelf step -- under the light a relief map uses:
+# several suns blended (multi-directional hillshade), a little ambient
+# occlusion in hollows, warm lit slopes and cool shadowed ones, and a coast
+# drawn once, as an ink line with a pale glow on the water side.
+# ``render_fast_relief`` stays as it is: Sculpt's live preview draws the same
+# ramp in the browser (web/sculpt-live.js) and must match it pixel for pixel.
+
+ATLAS_LAND_STOPS = [
+    (0.0,    (136, 160, 112)),
+    (200.0,  (150, 168, 118)),
+    (600.0,  (170, 174, 128)),
+    (1200.0, (184, 174, 138)),
+    (2000.0, (172, 158, 134)),
+    (2900.0, (152, 144, 136)),
+    (3800.0, (180, 178, 174)),
+    (4600.0, (232, 232, 228)),
+    (9000.0, (248, 248, 246)),
+]
+
+ATLAS_SEA_STOPS = [
+    (-11000.0, (34, 58, 84)),
+    (-5000.0,  (44, 72, 100)),
+    (-3000.0,  (56, 88, 116)),
+    (-900.0,   (74, 110, 136)),
+    (-260.0,   (98, 136, 156)),
+    (-140.0,   (134, 170, 178)),
+    (0.0,      (160, 192, 192)),
+]
+
+#: The suns of the multi-directional hillshade: azimuth in degrees and weight.
+#: The north-west light leads, as on a printed relief map.
+_LIT_SUNS = ((315.0, 0.46), (270.0, 0.20), (0.0, 0.20), (225.0, 0.14))
+_LIT_WARM = np.array([255.0, 238.0, 206.0], dtype=np.float32)
+_LIT_COOL = np.array([92.0, 104.0, 140.0], dtype=np.float32)
+_LIT_INK = np.array([70.0, 62.0, 52.0], dtype=np.float32)
+_LIT_GLOW = np.array([214.0, 228.0, 222.0], dtype=np.float32)
+
+
+def _box3(grid: Grid, field: np.ndarray) -> np.ndarray:
+    """A 3 x 3 mean on the sphere (longitude wraps, poles reflect)."""
+    rows = field + grid.roll_y(field, 1) + grid.roll_y(field, -1)
+    return (rows + np.roll(rows, 1, 1) + np.roll(rows, -1, 1)) / 9.0
+
+
+def _multi_hillshade(grid: Grid, elev: np.ndarray, vert_exag: float = 3.2) -> np.ndarray:
+    dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
+    dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
+    dzdx = dzdx * vert_exag
+    dzdy = dzdy * vert_exag
+    slope = np.arctan(np.hypot(dzdx, dzdy))
+    aspect = np.arctan2(dzdy, -dzdx)
+    alt = np.deg2rad(45.0)
+    shade = np.zeros_like(elev, dtype=np.float32)
+    for azimuth, weight in _LIT_SUNS:
+        az = np.deg2rad(360.0 - azimuth + 90.0)
+        one = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
+        shade += weight * np.clip(one, 0.0, 1.0).astype(np.float32)
+    return shade
+
+
+def _upsample(field: np.ndarray, scale: int) -> np.ndarray:
+    """Bilinear upsampling of a 2-D float field by an integer factor."""
+    height, width = field.shape
+    image = Image.fromarray(np.ascontiguousarray(field, dtype=np.float32), mode="F")
+    return np.asarray(image.resize((width * scale, height * scale), Image.BILINEAR),
+                      dtype=np.float32)
+
+
+#: Card pictures are drawn at twice the grid's size, so the coast can follow
+#: the land between cells instead of stepping with them.
+LIT_RELIEF_SCALE = 2
+
+
+def _carry_up(picture: Image.Image, base: Image.Image, painted: Image.Image) -> Image.Image:
+    """``picture`` (drawn finer than the grid) with what painting changed of
+    ``base`` (drawn on the grid) carried up to its size."""
+    change = (np.asarray(painted.convert("RGB"), dtype=np.float32)
+              - np.asarray(base.convert("RGB"), dtype=np.float32))
+    scale = picture.width // max(1, base.width)
+    if scale > 1:
+        change = np.stack([_upsample(change[..., c], scale) for c in range(3)], axis=-1)
+    pixels = np.asarray(picture.convert("RGB"), dtype=np.float32) + change
+    return Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def render_lit_relief(grid: Grid, elev: np.ndarray, land: np.ndarray,
+                      scale: int = LIT_RELIEF_SCALE) -> Image.Image:
+    """The candidate card picture: lit relief in the atlas palette.
+
+    Drawn ``scale`` times the grid's size. The coast is where the land's
+    share, interpolated between cells, crosses one half, so it never moves
+    more than half a cell from the simulation's own coast.
+    """
+    elev = np.asarray(elev, dtype=np.float32)
+    land = np.asarray(land, dtype=bool)
+    land_rgb = np.where((elev < 0.0)[..., None], BELOW_SEA_LAND,
+                        _fast_ramp(np.maximum(elev, 0.0), ATLAS_LAND_STOPS))
+    # The sea is coloured from slightly smoothed depths, so the shelf reads
+    # as one soft step rather than cell-sized blotches.
+    sea_rgb = _fast_ramp(np.minimum(_box3(grid, np.minimum(elev, 0.0)), 0.0), ATLAS_SEA_STOPS)
+
+    # Light from slightly smoothed heights: the cells' own steps are noise
+    # at card size.
+    soft = _box3(grid, elev)
+    light = _multi_hillshade(grid, np.where(land, soft, soft * 0.25))
+    flat = float(np.sin(np.deg2rad(45.0)))
+    lit = np.clip((light - flat) * 2.2, -1.0, 1.0)[..., None]
+    # Hollows a little darker than the ground around them.
+    occlusion = np.clip((soft - _box3(grid, soft)) / 500.0, -1.0, 0.0)[..., None]
+
+    warm = np.clip(lit, 0.0, 1.0)
+    cool = np.clip(-lit, 0.0, 1.0)
+    ground = land_rgb * (1.0 - 0.26 * warm) + _LIT_WARM * 0.26 * warm
+    ground = ground * (1.0 - 0.45 * cool) + _LIT_COOL * 0.20 * cool
+    ground = ground * (1.0 + 0.25 * occlusion)
+    # The sea floor's relief is a whisper, not a texture.
+    water = sea_rgb * (1.0 + 0.08 * lit)
+
+    scale = max(1, int(scale))
+    if scale > 1:
+        ground = np.stack([_upsample(ground[..., c], scale) for c in range(3)], axis=-1)
+        water = np.stack([_upsample(water[..., c], scale) for c in range(3)], axis=-1)
+        share = _upsample(land.astype(np.float32), scale)
+    else:
+        share = _box3(grid, land.astype(np.float32)) * 0.5 + land * 0.5
+    # One coast: land blended in across the half-share line, an ink line on
+    # it, and a pale glow on the water just off it.
+    alpha = np.clip((share - 0.38) / 0.24, 0.0, 1.0)[..., None]
+    rgb = ground * alpha + water * (1.0 - alpha)
+    ink = np.clip(1.0 - np.abs(share - 0.5) / 0.14, 0.0, 1.0)[..., None] * 0.42
+    glow = (np.clip(share / 0.42, 0.0, 1.0) * (share < 0.42))[..., None] * 0.30
+    rgb = rgb * (1.0 - glow) + _LIT_GLOW * glow
+    rgb = rgb * (1.0 - ink) + _LIT_INK * ink
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
+
+
+# ---------------------------------------------------------------------------
+# A card's name
+# ---------------------------------------------------------------------------
+
+#: How many names a card draws before it settles for the shortest.
+_NAME_TRIES = 8
+
+
+def candidate_name(cfg: PlanetConfig, seed: int) -> str:
+    """A name for a candidate card, in the brief's naming style.
+
+    "World A" to "World L" said nothing about the world. The card is named
+    by one of the language families the brief allows (the forbidden ones
+    left out), chosen by the seed, kept within the brief's syllable limit
+    and without apostrophes when the brief forbids them. It is the card's
+    name, not a promise about the finished world's own place names: the
+    Build step offers it as the world's name, and the author can change it.
+    """
+    import re
+    from .names import Language, family_order
+
+    families = list(family_order())
+    allowed = [family for family in (getattr(cfg, "name_allowed_families", ()) or ())
+               if family in families]
+    forbidden = set(getattr(cfg, "name_forbidden_families", ()) or ())
+    pool = [family for family in (allowed or families) if family not in forbidden] or families
+    rng = np.random.default_rng([int(seed) & 0x7FFFFFFF, 0x6E616D65])
+    family = pool[int(rng.integers(len(pool)))]
+    language = Language(family, int(seed) & 0x7FFFFFFF)
+    limit = max(2, int(getattr(cfg, "name_max_syllables", 4) or 4))
+    forbid = str(getattr(cfg, "name_apostrophe_policy", "rare")).lower() in ("forbid", "never", "none")
+    best = ""
+    for _ in range(_NAME_TRIES):
+        word = str(language.stem(rng, "continent")[0] or "")
+        if forbid:
+            word = word.replace("'", "").replace("\u2019", "")
+        if not word:
+            continue
+        if len(language.syllables(word)) <= limit:
+            return word
+        if not best or len(word) < len(best):
+            best = word
+    if not best:
+        return ""
+    parts = language.syllables(best)[:limit]
+    return re.sub(r"^.", lambda match: match.group(0).upper(), "".join(parts).lower())
 
 
 def image_to_base64(img: Image.Image, format: str = "JPEG", quality: int = 85) -> str:
@@ -400,16 +593,29 @@ def generate_preview(
             "are approximate and still require suitable land and climate.")
 
     if include_image:
-        img = render_fast_relief(grid, elev, land)
-        if placed_climates is not None:
-            from .card_climate import paint
-            img = paint(img, placed_climates["tint"])
-        if region_tint is not None:
-            from .card_climate import paint
-            img = paint(img, region_tint)
-        if cfg.illumination_mode == "fixed":
-            img = shade_fixed_illumination(img, grid, cfg)
+        img = render_lit_relief(grid, elev, land)
+        overlaid = (placed_climates is not None or region_tint is not None
+                    or cfg.illumination_mode == "fixed")
+        if overlaid:
+            # Placed climates and a fixed star are painted on the grid, as
+            # they always were; what they change is carried up to the
+            # card's finer picture, so its coast stays smooth.
+            base = render_lit_relief(grid, elev, land, scale=1)
+            painted = base
+            if placed_climates is not None:
+                from .card_climate import paint
+                painted = paint(painted, placed_climates["tint"])
+            if region_tint is not None:
+                from .card_climate import paint
+                painted = paint(painted, region_tint)
+            if cfg.illumination_mode == "fixed":
+                painted = shade_fixed_illumination(painted, grid, cfg)
+            img = _carry_up(img, base, painted)
         result["thumbnail"] = image_to_base64(img, format="JPEG", quality=82)
+    try:
+        result["name"] = candidate_name(cfg, seed)
+    except Exception:  # a card's name is decoration; it never fails a search
+        logging.getLogger(__name__).debug("candidate name failed", exc_info=True)
         
     return result
 
@@ -433,3 +639,48 @@ def scan_batch(
         )
         for s in seeds
     ]
+
+
+# ---------------------------------------------------------------------------
+# How long a search takes on this machine
+# ---------------------------------------------------------------------------
+
+#: The search depths Create offers (web/index.html #candidate-search-depth).
+SEARCH_DEPTHS = (24, 36, 72, 120, 256, 512)
+#: Starting the card workers before the first card, measured on an M5 Pro
+#: (world/search_workers.py MIN_PARALLEL_CARDS): about half a second.
+WORKER_STARTUP_SECONDS = 0.5
+_PACE: Dict[str, float] = {}
+_PACE_LOCK = threading.Lock()
+
+
+def search_pace(width: int = 240, height: int = 120) -> Dict[str, Any]:
+    """What a candidate search costs here, for Create's search-depth labels.
+
+    The search-depth menu said "Thorough · about 25 s" from a 2026-10 Mac
+    with one card at a time; with the cards drawn side by side a Thorough
+    search takes about a second on that Mac and longer on a small laptop.
+    So the labels are worked out on this machine: one card is drawn and
+    timed (once per process, the faster of two, as the first pays for its
+    imports) and each depth gets the workers the search would be admitted
+    now (:func:`world.search_workers.workers_for`). The browser turns these
+    into seconds and replaces them with the pace of a real search once one
+    has run.
+    """
+    with _PACE_LOCK:
+        if "per_card" not in _PACE:
+            times = []
+            for seed in (60613, 60614):
+                started = time.perf_counter()
+                generate_preview(seed, preset="balanced", width=int(width), height=int(height))
+                times.append(time.perf_counter() - started)
+            _PACE["per_card"] = min(times)
+        per_card = _PACE["per_card"]
+    from .search_workers import workers_for
+    workers = {str(depth): int(workers_for(depth, int(width), int(height)))
+               for depth in SEARCH_DEPTHS}
+    return {
+        "per_card_seconds": round(float(per_card), 4),
+        "workers": workers,
+        "startup_seconds": WORKER_STARTUP_SECONDS,
+    }

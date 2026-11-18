@@ -1383,8 +1383,14 @@
         const placed = DOOR_PATHS.includes(tab()?.dataset.createPath || '')
           ? doc.querySelector?.('#import-workshop img[data-world-placement]')?.getAttribute?.('src') || ''
           : '';
-        picture('brief-reading-land-img', placed || (land ? `shapes/${land}.jpg` : ''),
-          placed ? t('Your map on the planet') : land ? name('preset-pills', 'preset', land) : '');
+        // Once the brief has been drawn (brief-live-preview.js), the land
+        // picture is that map, not the land shape's example.
+        const live = node('brief-reading-land-img')?.dataset?.live === '1';
+        if (placed || !live) {
+          picture('brief-reading-land-img', placed || (land ? `shapes/${land}.jpg` : ''),
+            placed ? t('Your map on the planet') : land ? name('preset-pills', 'preset', land) : '');
+          if (placed) delete node('brief-reading-land-img')?.dataset?.live;
+        }
         picture('brief-reading-planet-img',
           planet ? `assets/create/planets/${planet}.webp` : '',
           planet ? name('planet-pills', 'profile', planet) : '');

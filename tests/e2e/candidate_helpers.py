@@ -111,19 +111,12 @@ def search_and_choose(atlas_page):
     sent = []
     page.on("request", lambda request: sent.append(request.post_data_json)
             if request.url.endswith("/api/search") and request.method == "POST" else None)
-    # Wait for the actual reading: a hint already satisfied by the route's
-    # defaults needs no question. Do not infer that every description asks.
-    should_ask = page.evaluate('worldBriefDomain.pendingSuggestions().then(cues => cues.length > 0)')
+    # The description's words apply as they are typed; the search waits for
+    # the reading and never asks (web/search-suggestions.js).
     with page.expect_response(lambda response: response.url.endswith("/api/search")
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-batch").click()
-        # The description's suggestions are not applied, so the search asks
-        # first (web/search-suggestions.js); this journey searches as written.
-        if should_ask:
-            assert atlas_page.answer_suggestions("without")
-        else:
-            assert not page.locator('#search-suggestions-modal').is_visible()
     data = whole_search(atlas_page, pending.value.json())
     assert data["budget"] == 24 and len(data["results"]) == 12
     # The search is drawn from the build's own structural inputs, and every

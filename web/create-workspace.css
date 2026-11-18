@@ -282,13 +282,15 @@ body.create-workspace-ready #app #tab-explorer .create-step[aria-disabled="true"
   height: auto;
 }
 
-/* On a very wide screen the steps keep a reading width, centred: at 2560 px
-   the story box ran 1,500 px across and the candidates floated in an empty
-   band (screen-size pass, Delta V16). The strip above keeps the same edges. */
+/* The steps fill the screen up to 2560 px (1.0 polish: a 1,760 px column
+   left a third of a 2560 screen empty). Wide screens give the side column
+   more of the twelve, so the story stays a reading width and "Your world
+   so far" and the candidates' spread get the room; the candidate grid
+   grows to four across by itself. The strip above keeps the same edges. */
 :where(body.create-workspace-ready) #tab-explorer > :is(.create-contract, .create-workspace) {
   box-sizing: border-box;
   width: 100%;
-  max-width: 1760px;
+  max-width: 2560px;
   margin-inline: auto;
 }
 
@@ -1751,10 +1753,13 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   padding: var(--space-1);
 }
 
-/* Three roomy previews per row; twelve worlds fill four rows. */
+/* Three roomy previews per row; four once a quarter of the grid is at
+   least 18rem (a 2200 px screen and wider). Twelve worlds fill four rows,
+   or three. */
 :where(body.create-workspace-ready) #tab-explorer .candidate-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(calc((100% - 3 * var(--space-3)) / 4),
+    min(18rem, calc((100% - 2 * var(--space-3)) / 3))), 1fr));
   align-content: start;
   gap: var(--space-3);
 }
@@ -6218,4 +6223,139 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .flat-world-form :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 .flat-world-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .flat-world-actions .side-note { margin: 0; }
+}
+
+/* ---- 1.0 polish: wide screens, chips, the match meter -------------------- */
+
+@media (min-width: 1521px) {
+@layer workspaces {
+  body.create-workspace-ready { --create-main-cols: 7; }
+}
+}
+
+@layer workspaces {
+
+/* The words the reading understood, as chips under it. Applied words read
+   plainly; a word waiting for the author is marked with the accent; a
+   dismissed one is struck through and quiet. */
+.thesis-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.thesis-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-veil);
+  color: var(--ink);
+  font: 400 var(--text-sm)/1.35 var(--sans);
+}
+
+.thesis-chip-word,
+.thesis-chip-word .thesis-keyword-quote {
+  color: var(--ink-2);
+  font: inherit;
+}
+
+.thesis-chip-arrow { margin-inline: var(--space-1); color: var(--ink-3); }
+.thesis-chip-reading { overflow-wrap: anywhere; }
+.thesis-chip.is-waiting { border-color: var(--accent-line); }
+.thesis-chip.is-dismissed { color: var(--ink-3); background: transparent; }
+.thesis-chip.is-dismissed .thesis-chip-reading { color: var(--ink-3); }
+
+.thesis-chip-remove,
+.thesis-chip-action {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-start: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.2 var(--sans);
+  cursor: pointer;
+}
+
+.thesis-chip-action { color: var(--accent); }
+.thesis-chip-remove:hover,
+.thesis-chip-action:hover,
+.thesis-chip-remove:focus-visible,
+.thesis-chip-action:focus-visible { color: var(--ink); background: var(--surface-recessed); }
+.thesis-chip-remove .icon { width: 12px; height: 12px; }
+.thesis-chips-note { margin: 0 0 var(--space-2); }
+
+/* "Your world so far" once it is a map of this brief. */
+.brief-reading-live-note { margin: var(--space-1) 0 0; }
+.brief-reading-live-note[data-state="failed"] { color: var(--warning); }
+#brief-reading[data-live-preview="1"] .brief-reading-preview-note { display: none; }
+
+/* The match meter: a short bar and plain words, in place of a red stamp. */
+.candidate-match {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink-2);
+  font: 500 var(--text-xs)/1.25 var(--sans);
+  white-space: nowrap;
+}
+
+.candidate-match-bar {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 4px;
+  border-radius: var(--r);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.candidate-match-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--match, 0%);
+  background: var(--ok);
+}
+
+.candidate-match.is-close .candidate-match-bar > i { background: var(--accent); }
+.candidate-match.is-partial .candidate-match-bar > i { background: var(--ink-3); }
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-pick .candidate-match {
+  grid-area: fit;
+  padding: 0 var(--space-2);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-fit.has-meter { color: inherit; }
+
+/* In Build's strip of the twelve the meter sits under a narrow map. */
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour .candidate-match {
+  align-items: baseline;
+  min-width: 0;
+  white-space: normal;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour .candidate-match-bar { width: 24px; }
+
+/* What a dot of the spread is, said above it. */
+.candidate-spread-caption {
+  margin: 0 0 var(--space-1);
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.35 var(--sans);
+}
+
+}
+
+@layer workspaces {
+.candidate-match-judge { color: var(--warning); }
 }

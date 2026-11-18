@@ -22,7 +22,7 @@ import numpy as np
 from .brief import (THESIS_CUES, THESIS_FIELD_CONTROLS, THESIS_PLANET_CUES,
                     THESIS_SETTING_CUES, _plain_value, _readable,
                     _resolved_config, normalize_brief)
-from .preview import image_to_base64, render_fast_relief, structure_for_config
+from .preview import image_to_base64, render_lit_relief, structure_for_config
 
 WIDTH, HEIGHT = 360, 180
 DEFAULT_SEED = 7
@@ -75,7 +75,7 @@ def _picture(cfg, seed: int):
     area = grid.cell_area_km2
     land_share = float(area[land].sum() / grid.total_area_km2)
     shown = {
-        "image": image_to_base64(render_fast_relief(grid, elev, land),
+        "image": image_to_base64(render_lit_relief(grid, elev, land),
                                  format="JPEG", quality=82),
         "land_percent": round(land_share * 100.0, 1),
         "highest_m": round(float(elev[land].max())) if land.any() else 0,

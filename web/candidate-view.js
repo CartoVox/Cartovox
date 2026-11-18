@@ -215,6 +215,18 @@
         };
         axis('candidate-spread-x', xKey, xMin, xMax);
         axis('candidate-spread-y', yKey, yMin, yMax);
+        /* Unlabelled dots read as decoration. The caption says what a dot
+           is and what places it, in the reader's words. */
+        let caption = figure.querySelector?.('.candidate-spread-caption');
+        if (!caption && doc.createElement) {
+          caption = doc.createElement('p');
+          caption.className = 'candidate-spread-caption';
+          figure.insertBefore?.(caption, figure.firstChild);
+        }
+        if (caption) {
+          caption.textContent = t('Each dot is a candidate. Up: {y}. Across: {x}. Click a dot to choose it.', {
+            y: t(figureLabel(yKey).label), x: t(figureLabel(xKey).label) });
+        }
         if (figure.dataset) {
           figure.dataset.x = xKey;
           figure.dataset.y = yKey;
@@ -323,8 +335,15 @@
         if (name) name.textContent = nameOf(world);
         const summary = results.fitSummary?.(world.contract || {});
         if (fit) {
-          fit.textContent = summary?.text || '';
-          fit.className = `candidate-fit ${summary?.tone || ''}`.trim();
+          // The chosen card's meter, with the checks listed whole below it.
+          const meter = results.meterMarkup?.(world.contract || {}) || '';
+          if (meter) {
+            fit.innerHTML = meter;
+            fit.className = 'candidate-fit has-meter';
+          } else {
+            fit.textContent = summary?.text || '';
+            fit.className = `candidate-fit ${summary?.tone || ''}`.trim();
+          }
         }
         if (figures) figures.innerHTML = figureRows(world);
         renderWhy(world);
@@ -380,8 +399,8 @@
         const summary = results.fitSummary?.(world.contract || {});
         peek.innerHTML = `${world.thumbnail
           ? `<img src="${escapeHtml(world.thumbnail)}" alt="">` : ''}<span class="candidate-peek-head"><strong>${
-          escapeHtml(nameOf(world))}</strong><span class="candidate-fit ${escapeHtml(summary?.tone || '')}">${
-          escapeHtml(summary?.text || '')}</span></span><span class="candidate-peek-numbers">${
+          escapeHtml(nameOf(world))}</strong>${results.meterMarkup?.(world.contract || {})
+          || `<span class="candidate-fit ${escapeHtml(summary?.tone || '')}">${escapeHtml(summary?.text || '')}</span>`}</span><span class="candidate-peek-numbers">${
           escapeHtml(t('{continents} continents · {islands} islands · {largest} in the largest landmass · {land} land', {
             continents: facts.continents ?? '—', islands: facts.islands, largest: facts.largest, land: facts.land }))}</span>`;
         // Prefer beside the card, then above or below when the middle
@@ -796,8 +815,9 @@
             decision.rejected ? ' is-rejected' : ''}" role="radio" aria-checked="${selected}"
             tabindex="${selected ? 0 : -1}" data-seed="${seed}"><span class="create-choose-neighbour-map">${
             item.thumbnail ? `<img src="${escapeHtml(item.thumbnail)}" alt="">` : ''}</span><span
-            class="create-choose-neighbour-name">${escapeHtml(nameOf(item))}</span><span
-            class="candidate-fit ${escapeHtml(fit?.tone || '')}">${escapeHtml(fit?.text || '')}</span></button>`;
+            class="create-choose-neighbour-name">${escapeHtml(nameOf(item))}</span>${
+            results.meterMarkup?.(item.contract || {})
+            || `<span class="candidate-fit ${escapeHtml(fit?.tone || '')}">${escapeHtml(fit?.text || '')}</span>`}</button>`;
         }).join('');
         // The chosen one in view, centred where the strip allows, by
         // scrolling the strip alone (never the page).

@@ -170,11 +170,15 @@
              left `state.settingsPreset` naming the old preset: the next time
              Advanced Settings opened, it noticed the mismatch and quietly wiped
              every value the author had changed. */
-          applyArchetype: async (archetype) => {
+          /* ``confirmed`` comes from a word applied as it was typed, and only
+             when every Advanced change came from the description's own words
+             (world-brief.js liveOwnsOverrides): nothing of the author's is
+             lost, and those words go on again after the switch. */
+          applyArchetype: async (archetype, options = {}) => {
             if (!archetype || archetype === state.activePreset) return true;
             const label = (state.presets || []).find(preset => preset.id === archetype)
               ?.name || 'That shape';
-            if (!await actions.confirmPresetChange(label)) return false;
+            if (!options.confirmed && !await actions.confirmPresetChange(label)) return false;
             // syncPresetUI already rebuilds this control's own option and selects
             // it; the list no longer carries every shape, so writing the value past
             // it would set an option that is not there.
@@ -207,6 +211,14 @@
           requestConfirmation: actions.requestConfirmation,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           clearTimeout: timer => window.clearTimeout(timer),
+          // Words apply as they are typed, shown as chips.
+          liveApply: true,
+          // "Your world so far" draws this brief once the reading settles.
+          onReadingSettled: () => {
+            briefLivePreview?.schedule?.();
+            // The search-depth menu's times, worked out on this machine.
+            services.createGenerationControlsDomain?.loadSearchPace?.();
+          },
         });
       }
 
@@ -286,17 +298,32 @@
         return services.worldBriefDomain.save();
       }
 
-      /* A search asks about the reading's suggestions not yet applied
-         (web/search-suggestions.js). One per app, owned here with the brief. */
-      let searchSuggestions = null;
+      /* Search candidates waits for the reading and always starts the
+         search (web/search-suggestions.js); "Your world so far" draws a
+         quick map of this brief (web/brief-live-preview.js). One each per
+         app, owned here with the brief. */
+      let searchGate = null;
+      let briefLivePreview = null;
 
       function setupBriefComposer() {
         const controller = services.worldBriefDomain.init();
         services.tonguesDomain.init();
-        if (!searchSuggestions && window.AtlasSearchSuggestions) {
-          searchSuggestions = window.AtlasSearchSuggestions.create({
+        if (!searchGate && window.AtlasSearchSuggestions) {
+          searchGate = window.AtlasSearchSuggestions.create({
             document,
             brief: () => services.worldBriefDomain,
+            scanning: () => Boolean(state.isScanning),
+          }).init();
+        }
+        if (!briefLivePreview && window.AtlasBriefLivePreview) {
+          briefLivePreview = window.AtlasBriefLivePreview.create({
+            document,
+            fetch: (...args) => window.fetch(...args),
+            setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+            clearTimeout: timer => window.clearTimeout(timer),
+            inputs: () => actions.generationInputs(),
+            seed: () => actions.generationSeedValue?.(),
+            preset: () => state.activePreset || 'balanced',
           }).init();
         }
         return controller;
