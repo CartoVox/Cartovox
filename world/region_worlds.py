@@ -42,6 +42,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import region_maps as rm
+from .flat_closer import on_world_sheet
 
 MANIFEST_KEY = "region_world"
 SCHEMA_VERSION = 1
@@ -596,13 +597,17 @@ def inverse_laea(lat0, lon0, x_km, y_km, radius_km: float = EARTH_RADIUS_KM):
     return np.rad2deg(lat), (np.rad2deg(lon) + 180.0) % 360.0 - 180.0
 
 
-def sample_global(field: np.ndarray, lat, lon) -> np.ndarray:
+def sample_global(field: np.ndarray, lat, lon, sheet=None) -> np.ndarray:
     """An equirectangular field at latitudes and longitudes, bilinear,
-    wrapping east-west and clamped at the poles."""
+    wrapping east-west and clamped at the poles. On a flat world's
+    ``sheet`` (frame degrees) the columns wrap only round a torus and are
+    held at the sheet's edges otherwise."""
     height, width = field.shape
     row = (90.0 - np.asarray(lat, dtype=float)) / 180.0 * height - 0.5
     col = (np.asarray(lon, dtype=float) + 180.0) / 360.0 * width - 0.5
     row = np.clip(row, 0.0, height - 1.0)
+    if sheet is not None and not sheet.wraps:
+        col = np.clip(col, 0.0, width - 1.0)
     r0 = np.minimum(np.floor(row).astype(np.int64), max(height - 2, 0))
     r1 = np.minimum(r0 + 1, height - 1)
     fr = row - r0
@@ -647,17 +652,23 @@ def _centres(spacing_km: float, max_lat: float = 85.0) -> Tuple[np.ndarray, np.n
 
 
 def window_stats(fields: Mapping[str, np.ndarray], lat, lon, width_km: float,
-                 height_km: float, samples: int) -> Dict[str, np.ndarray]:
+                 height_km: float, samples: int, sheet=None) -> Dict[str, np.ndarray]:
     """What a window of the host planet holds, for windows centred on each
     (lat, lon): its land share, the land's mean temperature and rainfall,
     its mean and greatest height and relief, whether a river crosses it or a
     lake lies in it, and
-    the land share of a ring as wide again round it."""
+    the land share of a ring as wide again round it. On a flat world's
+    ``sheet`` the windows are straight km on it."""
     lat = np.asarray(lat, dtype=float)[:, None]
     lon = np.asarray(lon, dtype=float)[:, None]
     t = (np.arange(samples) + 0.5) / samples - 0.5
     gx, gy = np.meshgrid(t * width_km, t * height_km)
-    pl, po = inverse_laea(lat, lon, gx.ravel()[None, :], gy.ravel()[None, :])
+    inverse = _inverse_for(sheet)
+    pl, po = inverse(lat, lon, gx.ravel()[None, :], gy.ravel()[None, :])
+
+    def sample_global(field, a, b):
+        return _sample(field, a, b, sheet)
+
     land = np.clip(sample_global(fields["land"], pl, po), 0.0, 1.0)
     elevation = sample_global(fields["elevation"], pl, po)
     temp = sample_global(fields["temp_annual"], pl, po)
@@ -692,9 +703,21 @@ def window_stats(fields: Mapping[str, np.ndarray], lat, lon, width_km: float,
                edge * width_km, np.full(samples, -width_km)]
     ry = np.r_[np.full(samples, height_km), edge * height_km,
                np.full(samples, -height_km), edge * height_km]
-    rl, ro = inverse_laea(lat, lon, rx[None, :], ry[None, :])
+    rl, ro = inverse(lat, lon, rx[None, :], ry[None, :])
     out["ring_land_share"] = np.clip(sample_global(fields["land"], rl, ro), 0.0, 1.0).mean(axis=1)
     return out
+
+
+def _inverse_for(sheet):
+    """The host's plane round a centre: the globe's equal-area plane, or a
+    flat world's sheet read straight (world/frames.py ``sheet_degrees``)."""
+    if sheet is None:
+        return inverse_laea
+    from .frames import sheet_degrees
+    return lambda lat0, lon0, x, y: sheet_degrees(sheet, lat0, lon0, x, y)
+
+
+_sample = sample_global
 
 
 def _ramp(value, good, bad):
@@ -772,30 +795,45 @@ def penalties(stats: Mapping[str, np.ndarray], lat: np.ndarray,
     return out
 
 
-def window_samples(fields: Mapping[str, np.ndarray], size: Mapping[str, Any]) -> int:
+def window_samples(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
+                   sheet=None) -> int:
     """Samples across a window: half a host cell apart, 7 to 15."""
     cell_km = math.pi * EARTH_RADIUS_KM / fields["land"].shape[0]
+    if sheet is not None:
+        cell_km = sheet.height_km / fields["land"].shape[0]
     side = max(float(size["width_km"]), float(size["height_km"]))
     return int(np.clip(round(side / cell_km * 1.5), 7, 15))
 
 
 def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
-                  aim_reading: Mapping[str, Any], *, count: int = DEFAULT_CANDIDATES
-                  ) -> List[Dict[str, Any]]:
+                  aim_reading: Mapping[str, Any], *, count: int = DEFAULT_CANDIDATES,
+                  sheet=None) -> List[Dict[str, Any]]:
     """The best windows of the region's size on the host planet's fields,
     apart from one another: each with its centre, score (0-100), what it
-    holds and which asks it meets."""
+    holds and which asks it meets. On a flat world's ``sheet`` the windows
+    are laid straight across it, and a latitude asked for is not read (a
+    sheet has none)."""
     count = int(min(MAX_CANDIDATES, max(1, count)))
     height, _width = fields["land"].shape
     cell_km = math.pi * EARTH_RADIUS_KM / height
     width_km, height_km = float(size["width_km"]), float(size["height_km"])
     side = max(width_km, height_km)
-    spacing = max(side / 3.0, cell_km / 2.0, math.sqrt(4.0 * math.pi * EARTH_RADIUS_KM ** 2
-                                                       / MAX_CENTRES))
-    lat, lon = _centres(spacing)
-    samples = window_samples(fields, size)
-    stats = window_stats(fields, lat, lon, width_km, height_km, samples)
+    if sheet is not None:
+        from .flat_closer import sheet_centres
+        cell_km = sheet.height_km / height
+        spacing = max(side / 3.0, cell_km / 2.0,
+                      math.sqrt(sheet.width_km * sheet.height_km / MAX_CENTRES))
+        lat, lon = sheet_centres(sheet, spacing, width_km, height_km)
+    else:
+        spacing = max(side / 3.0, cell_km / 2.0, math.sqrt(4.0 * math.pi * EARTH_RADIUS_KM ** 2
+                                                           / MAX_CENTRES))
+        lat, lon = _centres(spacing)
+    samples = window_samples(fields, size, sheet)
+    stats = window_stats(fields, lat, lon, width_km, height_km, samples, sheet)
     aim = aim_reading.get("aim") or {}
+    if sheet is not None:
+        aim = {kind: value for kind, value in aim.items()
+               if kind not in ("latitude", "hemisphere")}
     asks = penalties(stats, lat, aim, bool(aim_reading.get("latitude_chosen")))
     total_weight = sum(weight for weight, _p in asks.values()) or 1.0
     miss = sum(weight * p for weight, p in asks.values()) / total_weight
@@ -817,7 +855,11 @@ def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
     for index in order:
         if score[index] < 0 or len(chosen) >= count:
             break
-        if chosen and (centres[chosen] @ centres[index]).max() > cos_apart:
+        if chosen and sheet is not None:
+            # Straight km apart on the sheet.
+            if np.min(sheet.km(lat[chosen], lon[chosen], lat[index], lon[index])) < apart_km:
+                continue
+        elif chosen and (centres[chosen] @ centres[index]).max() > cos_apart:
             continue
         chosen.append(int(index))
     out = []
@@ -845,7 +887,8 @@ def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
 
 
 def preview_png(fields: Mapping[str, np.ndarray], lat: float, lon: float,
-                width_km: float, height_km: float, *, pixels: int = PREVIEW_PIXELS) -> bytes:
+                width_km: float, height_km: float, *, pixels: int = PREVIEW_PIXELS,
+                sheet=None) -> bytes:
     """A small relief picture of the host planet round a window, the window
     outlined: at least five host cells across, so a region smaller than a
     cell still shows the ground it sits in."""
@@ -853,15 +896,16 @@ def preview_png(fields: Mapping[str, np.ndarray], lat: float, lon: float,
     from .continent_views import hill_shade
     from .map_appearance import land_ramp, ramp, ramp_stops
     height, _width = fields["land"].shape
-    cell_km = math.pi * EARTH_RADIUS_KM / height
+    cell_km = math.pi * EARTH_RADIUS_KM / height if sheet is None else sheet.height_km / height
     context = max(2.0 * max(width_km, height_km), 6.0 * cell_km)
     t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * context
     gx, gy = np.meshgrid(t, -t)
-    pl, po = inverse_laea(lat, lon, gx, gy)
+    pl, po = _inverse_for(sheet)(lat, lon, gx, gy)
     # The coast traced where the planet's signed height crosses zero between
     # its cell centres, not cell by cell.
     from .continent_views import signed_height
-    signed = sample_global(signed_height(fields["elevation"], fields["land"] > 0.5), pl, po)
+    signed = sample_global(signed_height(fields["elevation"], fields["land"] > 0.5), pl, po,
+                           sheet)
     land = signed > 0
     shade = hill_shade(signed, context / pixels)
     land_stops, sea_stops = ramp_stops("natural")
@@ -1060,16 +1104,20 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
 
 
 def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[Mapping[str, Any]],
-              size: Mapping[str, Any]) -> List[str]:
+              size: Mapping[str, Any], sheet=None) -> List[str]:
     """Each candidate's picture as a data URL, refined in parallel; a
-    window the refinement cannot frame keeps the host planet's own ground."""
+    window the refinement cannot frame keeps the host planet's own ground.
+    A flat world's candidates show its own ground on the sheet (the
+    refinement frames a globe's windows)."""
     from concurrent.futures import ThreadPoolExecutor
     from .downscale import _saved_fields
-    try:
-        saved_fields, cfg, _stamp = _saved_fields(world_dir)
-        saved = (saved_fields, cfg)
-    except (OSError, ValueError, KeyError):
-        saved = None
+    saved = None
+    if sheet is None:
+        try:
+            saved_fields, cfg, _stamp = _saved_fields(world_dir)
+            saved = (saved_fields, cfg)
+        except (OSError, ValueError, KeyError):
+            saved = None
 
     def one(row):
         if saved is not None:
@@ -1079,7 +1127,8 @@ def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[M
                 return "data:image/jpeg;base64," + base64.b64encode(body).decode("ascii")
             except ValueError:
                 pass
-        body = preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"])
+        body = preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"],
+                           sheet=sheet)
         return "data:image/png;base64," + base64.b64encode(body).decode("ascii")
 
     if not rows:
@@ -1095,15 +1144,21 @@ def search(world_dir: str, size: Mapping[str, Any], text: Any,
            choices: Any = None) -> Dict[str, Any]:
     """Candidate regions on a saved host planet, best first, each with a
     preview of its ground refined in the window (a data URL)."""
+    from .flat_closer import sheet_for
+    sheet = sheet_for(world_dir)
     reading = read_aim(text, latitude_band, choices)
     fields = read_host(world_dir)
-    found = search_fields(fields, size, reading, count=count)
-    for row, picture in zip(found, _previews(world_dir, fields, found, size)):
+    found = search_fields(fields, size, reading, count=count, sheet=sheet)
+    for row, picture in zip(found, _previews(world_dir, fields, found, size, sheet)):
         row["preview"] = picture
     height, _width = fields["land"].shape
-    return {"size": dict(size), "label": size_label(size), "reading": reading,
-            "host_cell_km": round(math.pi * EARTH_RADIUS_KM / height, 2),
-            "candidates": found}
+    cell_km = math.pi * EARTH_RADIUS_KM / height if sheet is None else sheet.height_km / height
+    out = {"size": dict(size), "label": size_label(size), "reading": reading,
+           "host_cell_km": round(cell_km, 2), "candidates": found}
+    if sheet is not None:
+        from .flat_closer import sheet_record
+        out["sheet"] = sheet_record(sheet)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1276,6 +1331,7 @@ def _word(value: Optional[float], bands) -> Optional[str]:
     return next(word for most, word in bands if float(value) < most)
 
 
+@on_world_sheet(0)
 def region_facts(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     """What a region world's overview and card say of its region, from its
     record and its settled peoples: its size and area, its detail, its
@@ -1320,6 +1376,7 @@ def region_facts(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     }
 
 
+@on_world_sheet(0)
 def save_card(world_dir: str, rid: Optional[str] = None, level: Optional[str] = None, *,
               picture: bool = True) -> Optional[Dict[str, Any]]:
     """Write a region world's card for its home region: its facts and, with
@@ -1350,6 +1407,7 @@ def save_card(world_dir: str, rid: Optional[str] = None, level: Optional[str] = 
     return facts
 
 
+@on_world_sheet(1)
 def library_summary(world_id: str, world_dir: str,
                     manifest: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     """What the Library card says of a region world: its size and, once the
@@ -1404,6 +1462,7 @@ def library_summary(world_id: str, world_dir: str,
     return out
 
 
+@on_world_sheet(0)
 def home_state(world_dir: str, rid: str, level: str) -> str:
     """``ready`` when the region's level is built from the world as it is,
     with every tile on disk and its peoples settled on them; else
@@ -1423,6 +1482,7 @@ def home_state(world_dir: str, rid: str, level: str) -> str:
     return "ready"
 
 
+@on_world_sheet(0)
 def rebuild_home(world_dir: str, *, log=None, progress=None, stop=None) -> Optional[Dict[str, Any]]:
     """Build a region world's region again on the world as it is now (after
     Update to this version): framed again from its saved extent, its tiles
@@ -1454,6 +1514,7 @@ def rebuild_home(world_dir: str, *, log=None, progress=None, stop=None) -> Optio
             "measured": built.get("measured")}
 
 
+@on_world_sheet(0)
 def home(world_dir: str) -> Dict[str, Any]:
     """The region a region world opens on."""
     from .manifest import load_manifest

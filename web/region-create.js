@@ -290,12 +290,15 @@
           ...(Object.keys(own).length ? { orbit: own } : {}),
         };
       }
+      // A region of a flat world: its host is a sheet, with no latitude.
+      const flat = el('region-host-shape')?.value === 'flat';
       return {
         ...sizeBody(),
         level: level(),
         choices: choices(),
         brief: String(el('region-brief')?.value || '').trim(),
-        latitude_band: el('region-latitude')?.value || 'auto',
+        latitude_band: flat ? 'auto' : el('region-latitude')?.value || 'auto',
+        ...(flat ? { shape: 'flat' } : {}),
         ...(Object.keys(own).length ? { orbit: own } : {}),
       };
     }
@@ -380,6 +383,12 @@
       }
     }
 
+    /* A flat world's sheet has no latitude: the band waits while one is chosen. */
+    function syncHostShape() {
+      const latitude = el('region-latitude');
+      if (latitude) latitude.disabled = el('region-host-shape')?.value === 'flat';
+    }
+
     function storage() {
       try { return win.localStorage || null; } catch (_error) { return null; }
     }
@@ -389,6 +398,7 @@
       const kept = {
         size: picked, level: level(), choices: choices(),
         latitude_band: el('region-latitude')?.value || 'auto',
+        host_shape: el('region-host-shape')?.value || 'globe',
         brief: String(el('region-brief')?.value || ''),
         width: el('region-width')?.value, height: el('region-height')?.value,
         unit: el('region-unit')?.value, orbit: orbitChanges(), disc: discBody(),
@@ -434,6 +444,8 @@
       }
       syncDiscSun();
       set(el('region-latitude'), kept.latitude_band);
+      set(el('region-host-shape'), kept.host_shape);
+      syncHostShape();
       for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
         set(select, (kept.choices || {})[select.dataset.regionChoice]);
       }
@@ -1046,6 +1058,7 @@
           status('region-surprise-note', '');
         }
         if (['disc-warm', 'disc-band', 'disc-cold'].includes(event.target.id)) syncDiscSun();
+        if (event.target.id === 'region-host-shape') syncHostShape();
         if (event.target.name === 'disc-sun') syncDiscSun();
         else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
           || event.target.dataset?.regionChoice || event.target.dataset?.discSetting) schedulePlan();

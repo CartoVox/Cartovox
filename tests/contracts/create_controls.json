@@ -290,6 +290,7 @@
       "region-climate": "MODE:region",
       "region-coast": "MODE:region",
       "region-height": "MODE:region",
+      "region-host-shape": "MODE:region",
       "region-latitude": "MODE:region",
       "region-level-high": "MODE:region",
       "region-level-standard": "MODE:region",

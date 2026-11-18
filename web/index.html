@@ -1025,6 +1025,13 @@
                         <option value="tribes" data-i18n="Tribes">Tribes</option>
                         <option value="wild" data-i18n="None/wild">None/wild</option>
                       </select></label>
+                    <!-- On a planet, or on a flat world's sheet (docs/design/flat-worlds.md
+                         section 14): a sheet has no latitude band. -->
+                    <label class="region-select region-only"><span data-i18n="Lies on">Lies on</span>
+                      <select id="region-host-shape">
+                        <option value="globe" data-i18n="A planet">A planet</option>
+                        <option value="flat" data-i18n="A flat world">A flat world</option>
+                      </select></label>
                     <label class="region-select region-only"><span data-i18n="Latitude band">Latitude band</span>
                       <select id="region-latitude">
                         <option value="auto" data-i18n="Any">Any</option>

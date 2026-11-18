@@ -325,6 +325,8 @@
                   && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
                 actions.switchTab('studio');
               }
+              // A region world on a flat sheet opens on its region (continent-maps.js).
+              if (fresh && world.region_world) window.AtlasContinentMaps?.instance?.openHome(world);
               return;
             }
             // Each panel reads its own route and renders only itself, so they

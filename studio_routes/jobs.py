@@ -652,6 +652,13 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         level = str(body.get("level") or "standard")
         record = rw.host_record(size, level, body.get("brief"), body.get("latitude_band"),
                                 body.get("choices"), body.get("orbit"), disc=disc)
+        flat = None
+        if body.get("shape") == "flat" and disc is None:
+            # A region of a flat world (docs/design/flat-worlds.md section 14):
+            # its host is a flat sheet that holds the region.
+            from .flat_worlds import region_host_settings
+            flat = region_host_settings(body, size)
+            record["shape"] = "flat"
         rw.read_aim(body.get("brief"), body.get("latitude_band"), body.get("choices"))
         planet = rw.clean_planet(body.get("choices"))
         orbit = rw.clean_orbit(body.get("orbit"))
@@ -677,6 +684,8 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
     # shape and globe win over them.
     if orbit or disc:
         request["overrides"] = {**dict(orbit or {}), **(dw.host_overrides(disc) if disc else {})}
+    if flat:
+        request["overrides"] = {**request.get("overrides", {}), **flat}
     name = body.get("name")
     if isinstance(name, str) and name.strip():
         request["name"] = name

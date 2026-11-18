@@ -1903,6 +1903,7 @@
     "id:region-climate": "select",
     "id:region-coast": "select",
     "id:region-height": "input",
+    "id:region-host-shape": "select",
     "id:region-latitude": "select",
     "id:region-level-high": "input",
     "id:region-level-standard": "input",
