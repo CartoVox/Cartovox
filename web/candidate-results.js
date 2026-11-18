@@ -497,6 +497,10 @@
         try {
           // Nearby choices preserve the parent seed and carry their own settings.
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
+          // Low memory draws the cards one at a time; otherwise the server
+          // draws them side by side when it has room (world/search_workers.py).
+          const memory_profile = doc.getElementById?.('header-memory-profile')?.value === 'low_memory'
+            ? 'low_memory' : 'standard';
           const payload = baseSeed === null
             ? {
               ...inputs, count, budget, search_seed: seeding.seed,
@@ -504,12 +508,14 @@
               diversity_weight:Number(doc.getElementById?.('candidate-search-diversity')?.value || 48),
               width: 240, height: 120,
               taste_profile: buildTasteProfile(),
+              memory_profile,
               progressive: true,
             }
             : {
               ...inputs, count, parent_seed: parentSeed, width: 240, height: 120,
               variation_options,
               taste_profile: buildTasteProfile(),
+              memory_profile,
               progressive: true,
             };
           const response = await request(endpoint, {

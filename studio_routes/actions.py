@@ -71,9 +71,21 @@ def progressive_search(body: Body, runner: Callable) -> JsonResponse | None:
                                            since=body.get("since") or 0)
         return JsonResponse(payload, status)
     if body.get("progressive"):
-        payload, status = SEARCH_JOBS.launch(runner)
+        def held(progress, cancelled):
+            # The job's own thread, where the policy is read.
+            with card_policy(body):
+                return runner(progress, cancelled)
+        payload, status = SEARCH_JOBS.launch(held)
         return JsonResponse(payload, status)
     return None
+
+
+def card_policy(body: Body):
+    """Low memory draws a search's cards one at a time; any other run draws
+    them side by side when the machine has room (world/search_workers.py)."""
+    from world.low_memory import worker_policy
+    return worker_policy(body.get("memory_profile"))
+
 
 def post_scan(body: Body, _params: Mapping[str, str],
               _context: Context) -> JsonResponse:
@@ -128,18 +140,20 @@ def post_search(body: Body, _params: Mapping[str, str],
     if progressive is not None:
         return progressive
 
-    return JsonResponse(wire_result(search_candidates(
-        body.get("brief"),
-        diversity_weight=body.get('diversity_weight',48.),
-        count=count,
-        budget=budget,
-        search_seed=body.get("search_seed", 60613),
-        seed_plan=seed_plan,
-        width=body.get("width", 240),
-        height=body.get("height", 120),
-        **_search_inputs(body),
-        taste_profile=body.get("taste_profile") or {},
-    )))
+    with card_policy(body):
+        result = search_candidates(
+            body.get("brief"),
+            diversity_weight=body.get('diversity_weight',48.),
+            count=count,
+            budget=budget,
+            search_seed=body.get("search_seed", 60613),
+            seed_plan=seed_plan,
+            width=body.get("width", 240),
+            height=body.get("height", 120),
+            **_search_inputs(body),
+            taste_profile=body.get("taste_profile") or {},
+        )
+    return JsonResponse(wire_result(result))
 
 
 def post_variations(body: Body, _params: Mapping[str, str],
@@ -176,16 +190,18 @@ def post_variations(body: Body, _params: Mapping[str, str],
         on_progress=progress, cancelled=cancelled)))
     if progressive is not None:
         return progressive
-    return JsonResponse(wire_result(controlled_variations(
-        parent_seed, body.get("brief"),
-        variation_options=variation_options,
-        count=count,
-        budget=budget,
-        width=width,
-        height=height,
-        **_search_inputs(body),
-        taste_profile=body.get("taste_profile") or {},
-    )))
+    with card_policy(body):
+        result = controlled_variations(
+            parent_seed, body.get("brief"),
+            variation_options=variation_options,
+            count=count,
+            budget=budget,
+            width=width,
+            height=height,
+            **_search_inputs(body),
+            taste_profile=body.get("taste_profile") or {},
+        )
+    return JsonResponse(wire_result(result))
 
 
 def post_import_candidates(body: Body, _params: Mapping[str, str],

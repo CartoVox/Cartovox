@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bisect
+import contextlib
 import copy
 import hashlib
 import json
@@ -28,11 +29,11 @@ _PREVIEW_CACHE_MAX = 384
 _PREVIEW_CACHE_LOCK = threading.Lock()
 
 
-def _cached_preview(seed: int, archetype: str, width: int, height: int,
-                    overrides: Dict[str, Any], include_image: bool,
-                    tectonic_intent: Optional[Dict[str, Any]] = None,
-                    zones: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Bounded process cache for repeatable structure searches and variations.
+def _preview_options(seed: int, archetype: str, width: int, height: int,
+                     overrides: Dict[str, Any], include_image: bool,
+                     tectonic_intent: Optional[Dict[str, Any]] = None,
+                     zones: Optional[Dict[str, Any]] = None) -> tuple:
+    """A card's cache key and its ``generate_preview`` options.
 
     ``zones`` is the brief's ``climate_zones.zone_plan``: the climates a
     card applies and the zones its checks measure, with the brief's placed
@@ -43,25 +44,99 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
                       bool(include_image), overrides, tectonic_intent]
                      + ([zones] if _layered(zones) else []),
                      sort_keys=True, default=str)
+    options = {"seed": seed, "preset": archetype, "width": width, "height": height,
+               "overrides": overrides, "include_image": include_image,
+               "tectonic_intent": tectonic_intent,
+               "climate_zones": zones.get("applied"),
+               "measured_zones": zones.get("measured"),
+               "region_briefs": zones.get("region_briefs"),
+               **({"mountain_guide": zones["mountain_guide"]}
+                  if zones.get("mountain_guide") else {})}
+    return key, options
+
+
+def _cache_get(key: str) -> Optional[Dict[str, Any]]:
     with _PREVIEW_CACHE_LOCK:
         cached = _PREVIEW_CACHE.get(key)
-        if cached is not None:
-            _PREVIEW_CACHE.move_to_end(key)
-            return copy.deepcopy(cached)
-    value = generate_preview(seed, preset=archetype, width=width, height=height,
-                             overrides=overrides, include_image=include_image,
-                             tectonic_intent=tectonic_intent,
-                             climate_zones=zones.get("applied"),
-                             measured_zones=zones.get("measured"),
-                             region_briefs=zones.get("region_briefs"),
-                             **({"mountain_guide": zones["mountain_guide"]}
-                                if zones.get("mountain_guide") else {}))
+        if cached is None:
+            return None
+        _PREVIEW_CACHE.move_to_end(key)
+        return copy.deepcopy(cached)
+
+
+def _cache_put(key: str, value: Dict[str, Any]) -> None:
     with _PREVIEW_CACHE_LOCK:
         _PREVIEW_CACHE[key] = copy.deepcopy(value)
         _PREVIEW_CACHE.move_to_end(key)
         while len(_PREVIEW_CACHE) > _PREVIEW_CACHE_MAX:
             _PREVIEW_CACHE.popitem(last=False)
+
+
+def _cached_preview(seed: int, archetype: str, width: int, height: int,
+                    overrides: Dict[str, Any], include_image: bool,
+                    tectonic_intent: Optional[Dict[str, Any]] = None,
+                    zones: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Bounded process cache for repeatable structure searches and variations."""
+    key, options = _preview_options(seed, archetype, width, height, overrides,
+                                    include_image, tectonic_intent, zones)
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+    value = generate_preview(**options)
+    _cache_put(key, value)
     return value
+
+
+_OWN_CACHED_PREVIEW = _cached_preview
+
+
+def _cached_previews(calls: List[tuple],
+                     cancelled: Callable[[], bool] | None = None):
+    """Each call's card (``_cached_preview``'s ``(args, kwargs)``), in order.
+
+    Cards in the cache are taken from it; the rest are drawn side by side
+    in worker processes when this machine has room for them now
+    (:mod:`world.search_workers`), and otherwise one at a time here, as Low
+    memory always draws them. They come back in the calls' order whichever
+    finished first, so the ranking reads the cards a one-at-a-time search
+    would, in the same order. A stand-in for :func:`_cached_preview` (the
+    fixed cards of the tests and browser journeys) is asked for every card,
+    one at a time.
+    """
+    def one_at_a_time(rest):
+        for args, kwargs in rest:
+            if cancelled and cancelled():
+                raise InterruptedError("Candidate search cancelled")
+            yield _cached_preview(*args, **kwargs)
+
+    if _cached_preview is not _OWN_CACHED_PREVIEW:
+        yield from one_at_a_time(calls)
+        return
+    from .search_workers import draw_cards, workers_for
+    requests = [_preview_options(*args, **kwargs) for args, kwargs in calls]
+    cached = [_cache_get(key) for key, _options in requests]
+    missing = [index for index, value in enumerate(cached) if value is None]
+    workers = 1
+    if missing:
+        sample = requests[missing[0]][1]
+        workers = workers_for(len(missing), sample["width"], sample["height"],
+                              climate=bool(sample.get("climate_zones")
+                                           or sample.get("measured_zones")))
+    if workers <= 1:
+        yield from one_at_a_time(calls)
+        return
+    drawn = draw_cards((requests[index][1] for index in missing), workers, cancelled)
+    try:
+        for index, (key, _options) in enumerate(requests):
+            if cancelled and cancelled():
+                raise InterruptedError("Candidate search cancelled")
+            value = cached[index]
+            if value is None:
+                value = next(drawn)
+                _cache_put(key, value)
+            yield value
+    finally:
+        drawn.close()
 
 
 def _card_layers(brief: Dict[str, Any]) -> Dict[str, Any]:
@@ -374,36 +449,39 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     pool: List[Dict[str, Any]] = []
     shortlist = _Shortlist(count, diversity_weight)
     rows: List[Dict[str, Any]] = []
-    for seed in seeds:
-        if cancelled and cancelled():
-            raise InterruptedError("Candidate search cancelled")
-        candidate = _cached_preview(seed, archetype, width, height, compiled,
-                                    include_image=True, tectonic_intent=intent,
-                                    **({"zones": zones} if _layered(zones) else {}))
-        # Which search found it and which inputs drew it: the build of this
-        # card records both, and says whether it was given the same inputs.
-        candidate["search_seed"] = search_seed
-        candidate["inputs_hash"] = stamp
-        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"],
-                                                        planet_profile, effective_config=effective_cfg)
-        candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
-        candidate["story_affordances"] = story_affordances(
-            candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
-        candidate["taste"] = assess_candidate_taste(candidate, taste)
-        candidate["quality_score"] = round(_quality(candidate), 2)
-        pool.append(candidate)
-        if candidate["contract"]["passed"] and shortlist.add(candidate):
-            rows = [wire_candidate(row) for row in shortlist.rows()]
-        if on_progress:
-            # Fresh containers throughout, so nothing a listener does to
-            # them can reach the ranking.
-            on_progress({**copy.deepcopy({
-                "brief": brief, "archetype": archetype,
-                **source_metadata,"search_seed": search_seed, "compiled_overrides": compiled,
-                "inputs_hash": stamp, "search_contract": plan, "diversity_weight":diversity_weight}),
-                "completed": len(pool), "budget": budget,
-                "pass_count": len(shortlist.order),
-                "results": copy.deepcopy(rows)})
+    # The cards are drawn side by side when the machine has room
+    # (world/search_workers.py) and read here in the seeds' order, so the
+    # ranking and every progress report are those of a one-at-a-time search.
+    layers = {"zones": zones} if _layered(zones) else {}
+    calls = [((seed, archetype, width, height, compiled),
+              {"include_image": True, "tectonic_intent": intent, **layers})
+             for seed in seeds]
+    with contextlib.closing(_cached_previews(calls, cancelled)) as cards:
+        for candidate in cards:
+            # Which search found it and which inputs drew it: the build of this
+            # card records both, and says whether it was given the same inputs.
+            candidate["search_seed"] = search_seed
+            candidate["inputs_hash"] = stamp
+            candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"],
+                                                            planet_profile, effective_config=effective_cfg)
+            candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
+            candidate["story_affordances"] = story_affordances(
+                candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
+            candidate["taste"] = assess_candidate_taste(candidate, taste)
+            candidate["quality_score"] = round(_quality(candidate), 2)
+            pool.append(candidate)
+            if candidate["contract"]["passed"] and shortlist.add(candidate):
+                rows = [wire_candidate(row) for row in shortlist.rows()]
+            if on_progress:
+                # Fresh containers throughout, so nothing a listener does to
+                # them can reach the ranking.
+                on_progress({**copy.deepcopy({
+                    "brief": brief, "archetype": archetype,
+                    **source_metadata,"search_seed": search_seed, "compiled_overrides": compiled,
+                    "inputs_hash": stamp, "search_contract": plan, "diversity_weight":diversity_weight}),
+                    "completed": len(pool), "budget": budget,
+                    "pass_count": len(shortlist.order),
+                    "results": copy.deepcopy(rows)})
 
     passing = [item for item in pool if item["contract"]["passed"]]
     selected = shortlist.rows()
@@ -506,9 +584,11 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
             order = (row["parent_distance"], -row["quality_score"]) if options['ranking'] == 'likeness' else (-row["quality_score"], row["parent_distance"])
             return (not row["contract"]["passed"], *order, row["choice_id"])
         return sorted(pool, key=rank)[:count]
+    # Every trial's settings are drawn first, in order, from the one stream;
+    # their cards are then drawn side by side when the machine has room
+    # (world/search_workers.py) and read back in the trials' order.
+    trials = []
     for index in range(budget):
-        if cancelled and cancelled():
-            raise InterruptedError("Candidate search cancelled")
         changes = {}
         for name, (delta_low, delta_high) in intervals.items():
             value = float(getattr(cfg, name))
@@ -532,36 +612,46 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
         changed_inputs = {**inputs, "overrides": {**inputs["overrides"], **changes}}
         stamp = inputs_hash(changed_inputs)
         if stamp in seen or all(changes[name] == float(getattr(cfg, name)) for name in changes):
+            trials.append((index, None, None, None))
+            continue
+        seen.add(stamp)
+        _, changed = compiled_overrides(changed_inputs)
+        trials.append((index, changes, stamp, changed))
+    calls = [((parent_seed, archetype, width, height, changed),
+              {"include_image": True, **preview_options})
+             for _index, _changes, _stamp, changed in trials if changed is not None]
+    with contextlib.closing(_cached_previews(calls, cancelled)) as cards:
+        for index, changes, stamp, changed in trials:
+            if cancelled and cancelled():
+                raise InterruptedError("Candidate search cancelled")
+            if changed is None:
+                if on_progress:
+                    on_progress(copy.deepcopy({**metadata, "completed": index + 1,
+                                "budget": budget, "pass_count": sum(row["contract"]["passed"] for row in pool),
+                                "results": [wire_candidate(row) for row in nearest()]}))
+                continue
+            candidate = next(cards)
+            # Outside the legal seed range, but within JavaScript's exact integer
+            # range. This is a browser choice identity, never a simulation seed.
+            choice_id = 2_147_483_648 + int(hashlib.sha256(
+                f"{parent_seed}:{stamp}".encode()).hexdigest()[:12], 16)
+            candidate.update(choice_id=choice_id, parent_seed=parent_seed,
+                             variation_kind="neighbour", variation_overrides=changes,
+                             search_seed=parent_seed, inputs_hash=stamp,
+                             parent_distance=shape_distance(parent, candidate))
+            if sampling: candidate['variation_sampling']=copy.deepcopy(sampling)
+            changed_cfg = apply_dict_overrides(get_preset_config(archetype), changed)
+            candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile,
+                                                            effective_config=changed_cfg)
+            candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
+            candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
+            candidate["taste"] = assess_candidate_taste(candidate, taste)
+            candidate["quality_score"] = round(_quality(candidate), 2)
+            pool.append(candidate)
             if on_progress:
                 on_progress(copy.deepcopy({**metadata, "completed": index + 1,
                             "budget": budget, "pass_count": sum(row["contract"]["passed"] for row in pool),
                             "results": [wire_candidate(row) for row in nearest()]}))
-            continue
-        seen.add(stamp)
-        _, changed = compiled_overrides(changed_inputs)
-        candidate = _cached_preview(parent_seed, archetype, width, height, changed,
-                                    include_image=True, **preview_options)
-        # Outside the legal seed range, but within JavaScript's exact integer
-        # range. This is a browser choice identity, never a simulation seed.
-        choice_id = 2_147_483_648 + int(hashlib.sha256(
-            f"{parent_seed}:{stamp}".encode()).hexdigest()[:12], 16)
-        candidate.update(choice_id=choice_id, parent_seed=parent_seed,
-                         variation_kind="neighbour", variation_overrides=changes,
-                         search_seed=parent_seed, inputs_hash=stamp,
-                         parent_distance=shape_distance(parent, candidate))
-        if sampling: candidate['variation_sampling']=copy.deepcopy(sampling)
-        changed_cfg = apply_dict_overrides(get_preset_config(archetype), changed)
-        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile,
-                                                        effective_config=changed_cfg)
-        candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
-        candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
-        candidate["taste"] = assess_candidate_taste(candidate, taste)
-        candidate["quality_score"] = round(_quality(candidate), 2)
-        pool.append(candidate)
-        if on_progress:
-            on_progress(copy.deepcopy({**metadata, "completed": index + 1,
-                        "budget": budget, "pass_count": sum(row["contract"]["passed"] for row in pool),
-                        "results": [wire_candidate(row) for row in nearest()]}))
     selected = nearest()
     if not selected:
         metadata["messages"].append({"level": "warning", "message":
