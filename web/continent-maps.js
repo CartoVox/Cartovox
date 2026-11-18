@@ -749,7 +749,8 @@
       const f = row?.frame;
       if ((status !== 'generated' && status !== 'partial') || !f || !(f.width_km > 0) || !(f.height_km > 0)) continue;
       const frame = { lat0: f.lat0, lon0: f.lon0, radius_km: f.radius_km, cell_km: 1,
-        width: f.width_km, height: f.height_km, x_min_km: f.x_min_km, y_max_km: f.y_max_km };
+        width: f.width_km, height: f.height_km, x_min_km: f.x_min_km, y_max_km: f.y_max_km,
+        sheet: f.sheet || null };
       const at = laea.toFraction(frame, lat, lon);
       if (!at || !(at.fx > 0.04 && at.fx < 0.96 && at.fy > 0.04 && at.fy < 0.96)) continue;
       const area = f.width_km * f.height_km;
@@ -1828,10 +1829,18 @@
       syncFiner();
       // A disc is drawn on its own plane only: its globe's projections
       // would show the globe.
-      el('continent-projection-control').hidden = Boolean(open.info.disc);
+      // A flat world's map is its sheet: nothing to project.
+      const sheetMap = Boolean(open.info.frame?.sheet);
+      el('continent-projection-control').hidden = Boolean(open.info.disc) || sheetMap;
       // A disc's world is its disc: no exports of a globe behind it.
-      const worldItem = el('continent-export-items')?.querySelector('[data-continent-export="world"]');
-      if (worldItem) worldItem.hidden = Boolean(open.info.disc);
+      const exports = el('continent-export-items');
+      const worldItem = exports?.querySelector('[data-continent-export="world"]');
+      if (worldItem) worldItem.hidden = Boolean(open.info.disc) || sheetMap;
+      // A flat world's closer maps export their ground, not plates or a large map yet.
+      for (const kind of ['large-map', 'plates']) {
+        const item = exports?.querySelector(`[data-continent-export="${kind}"]`);
+        if (item) item.hidden = sheetMap;
+      }
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();
@@ -1845,7 +1854,7 @@
       if (!open || !open.info.views.some(row => row.id === view)) return;
       open.view = view;
       open.season = open.info.views.find(row => row.id === view)?.seasonal ? season : null;
-      if (projection !== undefined) open.projection = open.info.disc ? 'laea' : projection || 'laea';
+      if (projection !== undefined) open.projection = open.info.disc || open.info.frame?.sheet ? 'laea' : projection || 'laea';
       syncBar();
       markLibrary();
       win.renderMapLayerLegend?.(null);
@@ -1960,7 +1969,7 @@
 
     function setProjection(projection) {
       if (!open) return;
-      open.projection = open.info.disc ? 'laea' : projection || 'laea';
+      open.projection = open.info.disc || open.info.frame?.sheet ? 'laea' : projection || 'laea';
       syncBar();
       draw();
     }
@@ -2142,7 +2151,7 @@
         handoff: subject.handoff || null,
         info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
         // The map's own frame, or a reprojected sheet of it (and that sheet).
-        projection: (!body.disc && catalogue?.projection) || 'laea', sheet: null,
+        projection: (!body.disc && !body.frame?.sheet && catalogue?.projection) || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
         tiles: tileStore(), coasts: new Map(), shown: new Map(), places: null, lines: null, cities: null,
         // Each view's key as its tiles draw it, by view, season and choices.
@@ -2398,7 +2407,9 @@
     function worldCellPx() {
       const geometry = win.AtlasMapGeometry;
       const image = el('active-map-img');
-      const columns = Number(win.currentMapView?.()?.resolution?.simulation_dimensions?.width);
+      const resolution = win.currentMapView?.()?.resolution;
+      // A flat world's sheet names its cells as its simulation's (world/flat_library.py).
+      const columns = Number(resolution?.simulation_dimensions?.width ?? resolution?.simulation?.width);
       if (!geometry?.geoRectInLayout || !image || !(columns > 0)) return 0;
       // A map between views has no laid-out picture yet: nothing to measure.
       const plate = geometry.geoRectInLayout(image, null);

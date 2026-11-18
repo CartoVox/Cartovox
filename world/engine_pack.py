@@ -664,6 +664,11 @@ def _reach_rivers(path: str, frame, discharge_floor: float = MIN_REACH_DISCHARGE
 
 
 def _frame_facts(frame) -> Dict[str, Any]:
+    from .flat_closer import sheet_facts
+    flat = sheet_facts(frame)
+    if flat is not None:
+        # A flat world's closer map: a window of its sheet, no projection.
+        return {**flat, "projection": "Flat sheet (no projection)"}
     return {"projection": "Lambert azimuthal equal-area", "lat0": round(float(frame.lat0), 6),
             "lon0": round(float(frame.lon0), 6), "radius_km": float(frame.radius_km)}
 

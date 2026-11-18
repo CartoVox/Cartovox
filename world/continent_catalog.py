@@ -259,7 +259,11 @@ def views(world_dir: str, *, region: bool = False) -> List[Dict[str, Any]]:
         title, group = titles.get(view, (view, "terrain"))
         out.append({"id": view, "title": title, "group": group, "detail": detail,
                     "seasonal": False})
+    from .flat_closer import missing_figures
+    absent = missing_figures(world_dir)
     for view, row in FIGURES.items():
+        if view in absent:
+            continue
         out.append({"id": view, "title": row["title"], "group": row["group"],
                     "detail": row.get("detail", WORLD), "seasonal": bool(row.get("seasonal"))})
     for key in STYLES:
@@ -1576,6 +1580,7 @@ def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
     draw, then this path's), each with its World map group and detail; the
     groups in the World map's order; each catalogue view's continent view
     (``catalog_views``) and the projections."""
+    from .flat_closer import sheet_for
     from .map_catalog import MAP_GROUPS
     titles = catalogue_titles()
     group_of: Dict[str, str] = {}
@@ -1608,6 +1613,8 @@ def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
         "groups": [{"id": group["id"], "title": group["title"]} for group in MAP_GROUPS
                    if group["id"] in used],
         "catalog_views": catalog,
-        "projections": [{"id": key, "title": title} for key, title in PROJECTIONS],
+        # A flat world's map is the sheet itself: no projection to choose.
+        "projections": [] if sheet_for(world_dir) is not None else
+        [{"id": key, "title": title} for key, title in PROJECTIONS],
         "detail_note": key_note(WORLD),
     }

@@ -1721,6 +1721,10 @@ def continent_heightmap(world_dir: str, number: int, bits: int = 16) -> tuple:
     scale.update({"projection": "laea", "cell_m": round(frame.cell_km * 1000.0, 3),
                   "lat0": round(float(frame.lat0), 6), "lon0": round(float(frame.lon0), 6),
                   "detail": "standard"})
+    from .flat_closer import sheet_facts
+    if sheet_facts(frame) is not None:
+        # A flat world's closer map: a window of its sheet, no projection.
+        scale.update(sheet_facts(frame))
     buffer = io.BytesIO()
     heightmap_png(levels, scale).save(
         buffer, format="PNG", pnginfo=heightmap_pnginfo(scale, str(continent.get("name") or "")))
@@ -1735,6 +1739,7 @@ def describe(world_dir: str, number: int) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views on offer and the catalogue
     views each stands for: what the browser needs to open a continent."""
     from .continents import analyse, _find
+    from .flat_closer import with_sheet
     from .continent_detail import summary
     record = _record(world_dir, number)
     continent = _find(analyse(world_dir), number)
@@ -1748,10 +1753,11 @@ def describe(world_dir: str, number: int) -> Dict[str, Any]:
     return {
         "number": int(number), "name": continent.get("name"),
         "status": record.get("status"), "revision": revision(world_dir, number, record),
-        "frame": {"lat0": frame.lat0, "lon0": frame.lon0, "radius_km": frame.radius_km,
-                  "cell_km": frame.cell_km, "width": frame.w, "height": frame.h,
-                  "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km,
-                  "reach_km": cf.reach_km},
+        "frame": with_sheet(frame, {
+            "lat0": frame.lat0, "lon0": frame.lon0, "radius_km": frame.radius_km,
+            "cell_km": frame.cell_km, "width": frame.w, "height": frame.h,
+            "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km,
+            "reach_km": cf.reach_km}),
         **pyramid(frame.w, frame.h, _extra(detail)),
         "standard_max_level": pyramid(frame.w, frame.h)["max_level"],
         "detail": finer,

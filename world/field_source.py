@@ -258,6 +258,13 @@ class WorldFieldSource(FieldSource):
             from .species_ranges import saved_radius_km
             with np.load(self.data_path, allow_pickle=False) as data:
                 height, width = np.asarray(data["elevation"]).shape
+            from .grid_for import is_flat
+            if is_flat(self.world_dir):
+                # A flat world's sheet (docs/design/flat-worlds.md section
+                # 14): its own grid, whose radius is the sheet's equivalent.
+                from .grid_for import grid_for
+                self._frame = GlobalFrame.of(grid_for(self.world_dir, width, height, 0.0))
+                return self._frame
             self._frame = GlobalFrame(width, height, saved_radius_km(self.world_dir))
         return self._frame
 

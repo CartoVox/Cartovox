@@ -67,11 +67,42 @@
     return ((((lon + 180) % 360) + 360) % 360) - 180;
   }
 
+  /* A flat world's closer map is a window of its sheet, not a projection
+     (world/frames.py LAEAFrame with a sheet, docs/design/flat-worlds.md
+     section 14): `sheet` is {width_km, height_km, wraps}. Plane km from
+     the frame's centre are its frame degrees read straight, the nearest
+     way round a torus; past the edge of a sheet that is not one, a point
+     reads the edge. */
+  function sheetForward(lat, lon, lat0, lon0, sheet) {
+    let x = (lon - lon0) / 360 * sheet.width_km;
+    let y = (lat - lat0) / 180 * sheet.height_km;
+    if (sheet.wraps) {
+      x -= sheet.width_km * Math.round(x / sheet.width_km);
+      y -= sheet.height_km * Math.round(y / sheet.height_km);
+    }
+    return { x, y };
+  }
+
+  function sheetInverse(x, y, lat0, lon0, sheet) {
+    let lat = lat0 + y / sheet.height_km * 180;
+    let lon = lon0 + x / sheet.width_km * 360;
+    if (sheet.wraps) {
+      lat = ((((lat + 90) % 180) + 180) % 180) - 90;
+      lon = wrap(lon);
+    } else {
+      lat = Math.max(-90, Math.min(90, lat));
+      lon = Math.max(-180, Math.min(180, lon));
+    }
+    return { lat, lon };
+  }
+
   /* Fractions of a frame ({lat0, lon0, radius_km, cell_km, width, height,
-     x_min_km, y_max_km}, as GET …/continent-map gives it): (0, 0) the
-     frame's north-west corner, (1, 1) its south-east, as Frame.fractions. */
+     x_min_km, y_max_km}, as GET …/continent-map gives it, with `sheet` on a
+     flat world): (0, 0) the frame's north-west corner, (1, 1) its
+     south-east, as Frame.fractions. */
   function toFraction(frame, lat, lon) {
-    const point = forward(lat, lon, frame.lat0, frame.lon0, frame.radius_km);
+    const point = frame.sheet ? sheetForward(lat, lon, frame.lat0, frame.lon0, frame.sheet)
+      : forward(lat, lon, frame.lat0, frame.lon0, frame.radius_km);
     if (!point) return null;
     return {
       fx: (point.x - frame.x_min_km) / (frame.width * frame.cell_km),
@@ -80,10 +111,11 @@
   }
 
   function fromFraction(frame, fx, fy) {
-    return inverse(frame.x_min_km + fx * frame.width * frame.cell_km,
-      frame.y_max_km - fy * frame.height * frame.cell_km,
-      frame.lat0, frame.lon0, frame.radius_km);
+    const x = frame.x_min_km + fx * frame.width * frame.cell_km;
+    const y = frame.y_max_km - fy * frame.height * frame.cell_km;
+    if (frame.sheet) return sheetInverse(x, y, frame.lat0, frame.lon0, frame.sheet);
+    return inverse(x, y, frame.lat0, frame.lon0, frame.radius_km);
   }
 
-  return { forward, inverse, toFraction, fromFraction };
+  return { forward, inverse, sheetForward, sheetInverse, toFraction, fromFraction };
 }));

@@ -327,13 +327,22 @@ class LAEAFrame(Frame):
     Equal-area means every cell covers exactly ``cell_km**2`` of the sphere.
     The frame never wraps: a centre on the pole or the date line is an
     ordinary point of the plane.
+
+    **On a flat world's sheet** (docs/design/flat-worlds.md section 14) a
+    frame made while :func:`world.planar_grid.measuring` holds the sheet,
+    or given ``sheet``, is a window of the sheet itself: no projection, x
+    and y are straight km from the centre (its frame degrees), the cells
+    are the sheet's own size everywhere, and a point past a sheet that is
+    not a torus reads the sheet's edge (the edge cells repeat, as the
+    sheet's own stencils do). On a torus the window wraps east-west and
+    north-south.
     """
 
     wraps = False
 
     def __init__(self, lat0: float, lon0: float, cell_km: float, width: int, height: int,
                  radius_km: float, *, x_min_km: float | None = None,
-                 y_max_km: float | None = None):
+                 y_max_km: float | None = None, sheet=None):
         if not (math.isfinite(lat0) and abs(lat0) <= 90.0 and math.isfinite(lon0)):
             raise ValueError("an LAEA frame needs a finite centre on the sphere")
         if not (cell_km > 0 and radius_km > 0 and int(width) > 0 and int(height) > 0):
@@ -350,6 +359,12 @@ class LAEAFrame(Frame):
         self.crs = CRS(name="Continent frame", kind=LAMBERT_AZIMUTHAL_EQUAL_AREA,
                        datum="sphere", a=self.radius_km * 1000.0, f=0.0,
                        lat0=self.lat0, lon0=self.lon0)
+        if sheet is None:
+            from .planar_grid import current_sheet
+            sheet = current_sheet()
+        #: A flat world's sheet (world/planar_grid.py ``Sheet``), or None on
+        #: a globe or a disc.
+        self.sheet = sheet
 
     def __repr__(self) -> str:
         return (f"LAEAFrame({self.w}x{self.h} of {self.cell_km:g} km at "
@@ -360,19 +375,22 @@ class LAEAFrame(Frame):
                 and (other.lat0, other.lon0, other.cell_km, other.w, other.h,
                      other.radius_km, other.x_min_km, other.y_max_km)
                 == (self.lat0, self.lon0, self.cell_km, self.w, self.h,
-                    self.radius_km, self.x_min_km, self.y_max_km))
+                    self.radius_km, self.x_min_km, self.y_max_km)
+                and other.sheet == self.sheet)
 
     def scaled(self, scale: int) -> "LAEAFrame":
         scale = int(scale)
         return LAEAFrame(self.lat0, self.lon0, self.cell_km / scale, self.w * scale,
                          self.h * scale, self.radius_km, x_min_km=self.x_min_km,
-                         y_max_km=self.y_max_km)
+                         y_max_km=self.y_max_km, sheet=self.sheet)
 
     # -- the plane --------------------------------------------------------
 
     def forward_km(self, lat, lon):
         """Plane (x, y) in km of latitude/longitude in degrees; NaN at the
         antipode, which the projection spreads into a circle."""
+        if self.sheet is not None:
+            return self.sheet.offsets(self.lat0, self.lon0, lat, lon)
         east, north = self.crs.from_lonlat(np.asarray(lon, dtype=float),
                                            np.asarray(lat, dtype=float), datum=False)
         return east / 1000.0, north / 1000.0
@@ -380,6 +398,8 @@ class LAEAFrame(Frame):
     def inverse_km(self, x, y):
         """Latitude and longitude (degrees) of plane km; NaN beyond the
         projection's reach (2 radii from the centre). Returns (lat, lon)."""
+        if self.sheet is not None:
+            return sheet_degrees(self.sheet, self.lat0, self.lon0, x, y)
         lon, lat = self.crs.to_lonlat(np.asarray(x, dtype=float) * 1000.0,
                                       np.asarray(y, dtype=float) * 1000.0, datum=False)
         return lat, lon
@@ -408,6 +428,8 @@ class LAEAFrame(Frame):
         return self._centres[1]
 
     def _ground_km(self, x0, y0, x1, y1):
+        if self.sheet is not None:
+            return np.hypot(np.asarray(x1) - np.asarray(x0), np.asarray(y1) - np.asarray(y0))
         lat0, lon0 = self.inverse_km(x0, y0)
         lat1, lon1 = self.inverse_km(x1, y1)
         return _great_circle_km(lat0, lon0, lat1, lon1, self.radius_km)
@@ -524,6 +546,27 @@ class WindowFrame(Frame):
         if source is not None and source.same_grid(self.parent):
             return cols + 0.5 - self.col0, rows + 0.5 - self.row0
         return super().cell_xy(rows, cols, source)
+
+
+#: How far inside a sheet's edge a point past it is read, in frame degrees:
+#: the edge cell itself, never the cell across the sheet.
+_EDGE_DEG = 1e-9
+
+
+def sheet_degrees(sheet, lat0: float, lon0: float, x, y):
+    """Frame degrees (lat, lon) of a point ``x``, ``y`` km east and north of
+    the frame point ``lat0``, ``lon0`` on a flat world's sheet. Past the
+    edge of a sheet that is not a torus a point reads the edge; on a torus
+    it comes round the other side."""
+    lat = lat0 + np.asarray(y, dtype=float) / sheet.height_km * 180.0
+    lon = lon0 + np.asarray(x, dtype=float) / sheet.width_km * 360.0
+    if sheet.wraps:
+        lat = (lat + 90.0) % 180.0 - 90.0
+        lon = (lon + 180.0) % 360.0 - 180.0
+    else:
+        lat = np.clip(lat, -90.0 + _EDGE_DEG, 90.0 - _EDGE_DEG)
+        lon = np.clip(lon, -180.0 + _EDGE_DEG, 180.0 - _EDGE_DEG)
+    return lat, lon
 
 
 def _great_circle_km(lat0, lon0, lat1, lon1, radius_km):

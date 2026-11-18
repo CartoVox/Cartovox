@@ -981,6 +981,10 @@ def region_heightmap(world_dir: str, rid: str, level: str, bits: int = 16) -> tu
     scale.update({"projection": "laea", "cell_m": round(frame.cell_km * 1000.0, 3),
                   "lat0": round(float(frame.lat0), 6), "lon0": round(float(frame.lon0), 6),
                   "detail": level})
+    from .flat_closer import sheet_facts
+    if sheet_facts(frame) is not None:
+        # A flat world's closer map: a window of its sheet, no projection.
+        scale.update(sheet_facts(frame))
     buffer = io.BytesIO()
     heightmap_png(levels, scale).save(
         buffer, format="PNG", pnginfo=heightmap_pnginfo(scale, str(plan["spec"].get("name") or "")))
@@ -1123,9 +1127,11 @@ def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: in
 # ---------------------------------------------------------------------------
 
 def _frame_fields(frame) -> Dict[str, Any]:
-    return {"lat0": frame.lat0, "lon0": frame.lon0, "radius_km": frame.radius_km,
-            "cell_km": frame.cell_km, "width": frame.w, "height": frame.h,
-            "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km}
+    from .flat_closer import with_sheet
+    return with_sheet(frame, {"lat0": frame.lat0, "lon0": frame.lon0,
+                              "radius_km": frame.radius_km, "cell_km": frame.cell_km,
+                              "width": frame.w, "height": frame.h,
+                              "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km})
 
 
 def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:

@@ -88,6 +88,24 @@ def generate_body(body: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+#: A region world's flat host is at least this many times the region's
+#: longer side across, so the search has places to choose between.
+REGION_HOST_SIDES = 3.0
+
+
+def region_host_settings(body: Mapping[str, Any], size: Mapping[str, Any]) -> dict[str, Any]:
+    """The settings of a region world's flat host (Create's region path on
+    a flat world): the sheet the author set (``settings``, as the flat-world
+    sheet takes them), widened where it would not hold the region
+    :data:`REGION_HOST_SIDES` times over."""
+    from world.config import clamp_field
+    values = sheet_settings(body)
+    side = max(float(size["width_km"]), float(size["height_km"])) * REGION_HOST_SIDES
+    for name, default in (("flat_width_km", 6000.0), ("flat_height_km", 4000.0)):
+        values[name] = clamp_field(name, max(float(values.get(name, default)), side))[0]
+    return values
+
+
 def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]
                           ) -> JsonResponse:
     """Build a flat world from Create's sheet into the Library, as a job."""
@@ -175,6 +193,34 @@ def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
     return BinaryResponse(body, "image/png", cache_control="no-store")
 
 
+def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
+    """Sharpen as I zoom on a flat world (docs/design/flat-worlds.md section
+    14): where a built continent or region map holds the window, its own
+    finer ground, drawn on the sheet as the map lies; anywhere else nothing
+    yet (the World map keeps its own cells), as the window's re-simulation
+    reads a globe."""
+    from world.flat_closer import sheet_for
+    from world.planar_grid import measuring
+    from world.sharpen_views import SETTLEMENT
+    from world.sharpen_window import built_cover, has_view
+    from world.ui_text import error_body
+    from .parsers import query_value
+    from .world_map_reads import _downscale_window, _flat_sharpen
+    view = query_value(query, "view", "relief") or "relief"
+    plain = {name: value for name, value in query.items()
+             if name not in ("projection", "centre_lon", "sheet", "piece")}
+    with measuring(sheet_for(world_dir)):
+        try:
+            bounds, _scale, _token = _downscale_window(plain)
+        except ValueError as exc:
+            return JsonResponse(error_body(exc), 400)
+        subject = None if view.startswith("style_") or view == SETTLEMENT \
+            else built_cover(world_dir, bounds)
+        if subject is None or not has_view(subject, view):
+            return JsonResponse(unavailable(), 200)
+        return _flat_sharpen(world_id, world_dir, plain, {"world_id": world_id})
+
+
 #: Answered by the flat world's own readers: (family, route tail) -> answer.
 FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "cell"): _cell,
@@ -182,6 +228,7 @@ FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "place-finder"): _places,
     ("world_read", "flat-world"): _record,
     ("world_read", "flat-world/night"): _night,
+    ("world_read", "downscale/sharpen"): _sharpen,
     ("world_exports", "export/geojson"): _geojson,
 }
 
@@ -285,6 +332,38 @@ ATLAS_EXPORTS = frozenset({"export/atlas_pdf", "export/atlas_pdf/plan"})
 ATLAS_JOBS = frozenset({"atlas/render-deferred", "atlas/render-unlabelled",
                         "atlas/render-variants", "export/atlas_pdf"})
 
+#: Closer maps of a flat world (docs/design/flat-worlds.md section 14): its
+#: continent and region maps, re-simulated 2, 4 and 8 times finer on the
+#: sheet. They run the globe's own routes and engines measured on the sheet
+#: (world/flat_closer.py): every frame is a window of the sheet, straight
+#: km and no projection, and the world they read is the sheet's grid. A
+#: job's runner is measured too (:class:`Measured`). Their projection
+#: sheets, drawn atlas plates, campaign sheets and the old close-up are
+#: not opened: a flat map has no projection to choose.
+CLOSER_MAP_READS = frozenset({
+    "continents", "continents/{path}", "continent-map", "continent-tile", "continent-cell",
+    "continent-heightmap", "continent-engine-pack", "continent-overlays", "continent-weather",
+    "continents/{path}/labels", "continents/{path}/features", "continents/{path}/feature",
+    "continents/{path}/focus",
+    "region-maps", "region-maps/{path}", "region-maps/{path}/places", "region-maps/{path}/roads",
+    "region-maps/{path}/labels", "region-maps/{path}/features", "region-maps/{path}/feature",
+    "region-maps/{path}/focus", "region-world", "region-world/picture",
+    "region-heightmap", "region-engine-pack", "region-view", "region-tile", "region-cell",
+    "region-overlays", "region-weather",
+})
+CLOSER_MAP_ACTIONS = frozenset({"region-maps", "region-world/candidates", "continent-sculpt",
+                                "region-sculpt"})
+CLOSER_MAP_JOBS = frozenset({"continents/{path}/generate", "continents/{path}/detail",
+                             "region-maps/{path}/generate", "region-world"})
+#: (family -> route tails) run measured on the flat world's sheet. The
+#: Regions panel's own regions are among them: on a closer map they read
+#: its frame.
+MEASURED: dict[str, frozenset[str]] = {
+    "world_read": CLOSER_MAP_READS | frozenset({"own-regions", "own-regions/field"}),
+    "world_actions": CLOSER_MAP_ACTIONS | frozenset({"own-regions"}),
+    "jobs": CLOSER_MAP_JOBS,
+}
+
 #: Let through: these routes read the author's own files (writing,
 #: measurements, pins, presentation), the saved archive's plain fields, the
 #: climate a flat world saves (:data:`CLIMATE_READS`) or its peoples
@@ -367,6 +446,9 @@ def intercept(family: str, routes, path: str, method: str | None, worlds_root: s
         if error:
             return JsonResponse(error.body, error.status)
         return answer(world_id, resolved, query or {}, body)
+    if tail in MEASURED.get(family, frozenset()):
+        from world.flat_closer import sheet_for
+        return Measured(sheet_for(world_dir))
     if tail in PASS_THROUGH.get(family, frozenset()):
         return None
     if _reads(family, tail, body):
@@ -376,6 +458,42 @@ def intercept(family: str, routes, path: str, method: str | None, worlds_root: s
         **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),
         **unavailable(),
     }, 409)
+
+
+class Measured:
+    """The answer of :func:`intercept` for a route a flat world runs the
+    globe's way measured on its sheet (:data:`MEASURED`): the family's own
+    dispatcher runs inside :func:`world.planar_grid.measuring`, and a job it
+    starts runs its runner inside it too (a job runs on its own thread,
+    which does not carry the measure)."""
+
+    __slots__ = ("sheet",)
+
+    def __init__(self, sheet) -> None:
+        self.sheet = sheet
+
+    def run(self, dispatcher: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
+        from world.planar_grid import measuring
+        context = kwargs.get("context")
+        if isinstance(context, Mapping) and callable(context.get("launch")):
+            kwargs = dict(kwargs, context=_measured_context(context, self.sheet))
+        with measuring(self.sheet):
+            return dispatcher(*args, **kwargs)
+
+
+def _measured_context(context: Mapping[str, Any], sheet) -> dict[str, Any]:
+    """The job routes' context with a launch whose runner is measured."""
+    launch = context["launch"]
+
+    def measured_launch(spec):
+        runner = spec.runner
+
+        def on_sheet(handle):
+            from world.planar_grid import measuring
+            with measuring(sheet):
+                return runner(handle)
+        return launch(dataclasses.replace(spec, runner=on_sheet))
+    return {**context, "launch": measured_launch}
 
 
 #: The families whose every route only reads (GET). A read a flat world has

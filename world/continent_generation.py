@@ -652,6 +652,13 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
     builds one task (default :func:`run_tile`; a module-level function, so
     a worker process can import it)."""
     runner = run_tile if runner is None else runner
+    from .planar_grid import current_sheet
+    if current_sheet() is not None:
+        # A flat world's closer map: every tile, here or in a worker
+        # process, is built on the sheet (world/flat_closer.py).
+        import functools
+        from .flat_closer import on_sheet
+        runner = functools.partial(on_sheet, current_sheet(), runner)
     finished_ids = set()
 
     def deliver(result):

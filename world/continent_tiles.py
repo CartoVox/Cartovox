@@ -253,7 +253,12 @@ class WorldCrop:
                                  for dy in (-1, 0, 1) for dx in (-1, 0, 1)]), axis=0)
 
     def cell_area_km2(self) -> np.ndarray:
-        """Each crop row's world cell area, km² (as ``sphere.Grid``)."""
+        """Each crop row's world cell area, km² (as ``sphere.Grid``; a flat
+        world's sheet has cells of one size)."""
+        from .planar_grid import current_sheet
+        sheet = current_sheet()
+        if sheet is not None:
+            return np.full(self.rows.shape, sheet.cell_km2(self.height, self.width))
         lat = np.deg2rad(90.0 - (self.rows + 0.5) * self.dlat)
         dlat = math.pi / self.height
         dlon = 2.0 * math.pi / self.width

@@ -193,7 +193,12 @@ def frame_centre(grid, mask) -> tuple:
     the sphere holding every corner of its boundary cells, found from its
     area centroid. Equal-area cells stretch with the distance from the
     centre (1 / cos of half the angle), so this keeps the most-stretched
-    cell as little stretched as one frame allows."""
+    cell as little stretched as one frame allows. On a flat world's sheet
+    there is no stretch: the centre is the middle of the land's box
+    (world/flat_closer.py)."""
+    if getattr(grid, "plane", False):
+        from .flat_closer import box_centre
+        return box_centre(grid, mask)
     rows, cols = _boundary_cells(grid, mask)
     points = _unit_vectors(*_corners(grid, rows, cols))
     centre = _unit_vectors(*_centroid(grid, *np.nonzero(mask)))
@@ -351,9 +356,11 @@ def _extent(grid, mask, lat0, lon0, std_cell_km):
     y1 = float(y[keep].max()) + SEA_MARGIN_KM
     i0, i1 = math.floor(x0 / std_cell_km), math.ceil(x1 / std_cell_km)
     j0, j1 = math.floor(y0 / std_cell_km), math.ceil(y1 / std_cell_km)
-    # The plane holds the sphere inside two radii of the centre.
-    reach = min(float(np.hypot(x[keep], y[keep]).max()) + SEA_MARGIN_KM,
-                2.0 * float(grid.radius_km))
+    # The plane holds the sphere inside two radii of the centre (a flat
+    # world's sheet is the plane itself).
+    reach = float(np.hypot(x[keep], y[keep]).max()) + SEA_MARGIN_KM
+    if not getattr(grid, "plane", False):
+        reach = min(reach, 2.0 * float(grid.radius_km))
     return {"x_cells": (i0, i1), "y_cells": (j0, j1), "reach_km": reach,
             "unreached_corners": int((~keep).sum())}
 
@@ -453,14 +460,19 @@ def frame_continent(world_dir: str, number: int, level: str = "standard") -> Con
 
 def frame_description(cf: ContinentFrame) -> Dict[str, Any]:
     """The frame's parameters, shared by every level."""
+    from .flat_closer import with_sheet
     f = cf.frame
-    return {"projection": "lambert_azimuthal_equal_area",
-            "lat0": f.lat0, "lon0": f.lon0, "radius_km": f.radius_km,
-            "x_min_km": round(f.x_min_km, 6), "y_max_km": round(f.y_max_km, 6),
-            "width_km": round(f.w * f.cell_km, 6), "height_km": round(f.h * f.cell_km, 6),
-            "reach_km": round(cf.reach_km, 6),
-            "sea_margin_km": SEA_MARGIN_KM, "tile_cells": TILE_CELLS,
-            "halo_cells": HALO_CELLS}
+    described = {"projection": "lambert_azimuthal_equal_area",
+                 "lat0": f.lat0, "lon0": f.lon0, "radius_km": f.radius_km,
+                 "x_min_km": round(f.x_min_km, 6), "y_max_km": round(f.y_max_km, 6),
+                 "width_km": round(f.w * f.cell_km, 6), "height_km": round(f.h * f.cell_km, 6),
+                 "reach_km": round(cf.reach_km, 6),
+                 "sea_margin_km": SEA_MARGIN_KM, "tile_cells": TILE_CELLS,
+                 "halo_cells": HALO_CELLS}
+    if getattr(f, "sheet", None) is not None:
+        # A flat world's sheet is the plane (world/flat_closer.py).
+        described["projection"] = "flat_sheet"
+    return with_sheet(f, described)
 
 
 def in_frame(grid, cf: ContinentFrame, labels) -> Dict[int, Dict[str, int]]:
@@ -589,6 +601,15 @@ _ANALYSES_KEPT = 4
 
 
 def _analyse(world_dir: str, digest: str) -> Dict[str, Any]:
+    from .flat_closer import sheet_for
+    from .planar_grid import measuring
+    # A flat world's continents are framed on its sheet, whoever asks
+    # first (world/flat_closer.py).
+    with measuring(sheet_for(world_dir)):
+        return _analysed(world_dir, digest)
+
+
+def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
     from .field_source import WorldFieldSource
     from .manifest import read_json
     source = WorldFieldSource(world_dir)
@@ -601,6 +622,10 @@ def _analyse(world_dir: str, digest: str) -> Dict[str, Any]:
     labels = np.asarray(fields[LANDMASS_FIELD])
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     bounds = [row for row in summary.get("continent_bounds") or [] if isinstance(row, Mapping)]
+    if not bounds and getattr(grid, "plane", False):
+        # A flat world's summary lists its landmasses its own way.
+        from .flat_closer import continent_bounds as sheet_bounds
+        bounds = sheet_bounds(grid, labels, summary.get("landmasses") or [])
     continent_labels = {int(row["label"]): int(row["number"]) for row in bounds}
     membership = island_membership(
         grid, labels, continent_labels,
@@ -608,6 +633,9 @@ def _analyse(world_dir: str, digest: str) -> Dict[str, Any]:
         plate=fields["plate_id"] if "plate_id" in fields.files else None,
         realm=fields["realm"] if "realm" in fields.files else None)
     rows = summary.get("landmasses") or []
+    if getattr(grid, "plane", False):
+        from .flat_closer import landmass_rows
+        rows = landmass_rows(rows)
     label_numbers = {label: number for number, label in number_labels(rows).items()}
     names = ((summary.get("names") or {}).get("continents") or {})
     continents = []

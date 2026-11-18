@@ -424,6 +424,13 @@ def region_shape(extent: Mapping[str, Any], radius_km: float,
     continent's Standard frame (world/continents.py) for a continent preset."""
     radius_km = float(radius_km)
     kind = extent["kind"]
+    from .planar_grid import current_sheet
+    if current_sheet() is not None and kind != "continent":
+        # A flat world's sheet is the plane (world/flat_closer.py).
+        from .flat_closer import sheet_shape
+        shape = sheet_shape(extent, current_sheet(), radius_km)
+        _check_size(shape)
+        return shape
     if kind == "continent":
         if continent is None:
             raise RegionError("Continents are read from a saved world")
@@ -489,6 +496,9 @@ def _check_size(shape: RegionShape) -> None:
     if side > MAX_SIDE_KM:
         raise RegionError(f"A region may be at most {MAX_SIDE_KM:,.0f} km across; "
                           "a larger one is a whole-world map")
+    if getattr(shape, "sheet", None) is not None:
+        # A flat world's map reaches no farther than its sheet.
+        return
     # The plane distance of a point at MAX_ARC_DEG from the centre.
     reach = 2.0 * shape.radius_km * math.sin(math.radians(MAX_ARC_DEG) / 2.0)
     if float(np.hypot(shape.outline_km[:, 0], shape.outline_km[:, 1]).max()) > reach:
@@ -966,6 +976,11 @@ def build_spec(world_dir: str, extent: Any, name: Optional[str] = None,
              "side_km": round(shape.side_km, 6),
              "outline_km": [[round(float(x), 3), round(float(y), 3)]
                             for x, y in shape.outline_km[::step]]}
+    if getattr(shape, "sheet", None) is not None:
+        # A flat world's sheet is the plane: no projection (world/flat_closer.py).
+        from .flat_closer import sheet_record
+        frame["projection"] = "flat_sheet"
+        frame["sheet"] = sheet_record(shape.sheet)
     if shape.outline_latlon is not None:
         frame["outline_latlon"] = [[round(float(a), 5), round(float(b), 5)]
                                    for a, b in shape.outline_latlon[::step]]

@@ -13172,13 +13172,13 @@ body.has-beside-build #map-build-preview { display: none; }
 
 /* A flat world (experimental) (flat-world-map.js, docs/design/flat-worlds.md):
    the sheet is the world, so the planet's card, its toggle and the globe's
-   projections, turns and pictures give way to the flat world's own card;
+   projections, turns and pictures give way to the flat world's own card
+   (its continent and region maps stay: they are windows of the sheet);
    the exports kept are its heightmaps, GeoJSON in km and project backup
    (the map on screen downloads from the card). */
 body.flat-world-open #app #world-planet,
 body.flat-world-open #app #btn-toggle-planet,
 body.flat-world-open #app #btn-turn-world,
-body.flat-world-open #app #btn-continents,
 body.flat-world-open #app #btn-region-lens,
 body.flat-world-open #app #btn-atlas-rectangle,
 body.flat-world-open #app #btn-saved-child-maps,
