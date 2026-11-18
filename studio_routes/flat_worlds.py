@@ -204,7 +204,7 @@ def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
     anywhere else the window re-simulated on the sheet as the globe's HD
     region re-simulates one (world/downscale.py ``downscale_window`` with
     the sheet: cells one size at every row), for the relief, biomes,
-    temperature and rainfall. The land views a closer map draws, the
+    temperature, rainfall and monthly Köppen climates. The other land views a closer map draws, the
     Settlement view and the cartographers' styles are answered only from a
     built map."""
     from world.downscale import MAP_STYLES
@@ -225,7 +225,7 @@ def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
             return JsonResponse(error_body(exc), 400)
         subject = None if view.startswith("style_") or view == SETTLEMENT \
             else built_cover(world_dir, bounds)
-        if (subject is None or not has_view(subject, view)) and view not in MAP_STYLES:
+        if (subject is None or not has_view(subject, view)) and view not in (*MAP_STYLES, "koppen"):
             return JsonResponse(unavailable(), 200)
         return _flat_sharpen(world_id, world_dir, plain, {"world_id": world_id})
 

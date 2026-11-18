@@ -203,9 +203,42 @@ def test_sharpen_falls_back_to_the_sheets_re_simulation(flat_world):
     plate = dispatch_world_read_route(f"/api/worlds/{name}/downscale/sharpen", query=query,
                                       worlds_root=root)
     assert isinstance(plate, FileResponse)
+    climates = dispatch_world_read_route(f"/api/worlds/{name}/downscale/sharpen",
+                                         query={**query, "view": ["koppen"]}, worlds_root=root)
+    assert isinstance(climates, FileResponse), getattr(climates, "body", None)
+    from PIL import Image
+    with Image.open(plate.path) as relief, Image.open(climates.path) as classified:
+        assert classified.size == relief.size
+        assert classified.convert("RGB").tobytes() != relief.convert("RGB").tobytes()
     soils = dispatch_world_read_route(f"/api/worlds/{name}/downscale/sharpen",
                                       query={**query, "view": ["soils"]}, worlds_root=root)
     assert soils.status == 200 and soils.body["available"] is False
+
+
+def test_sharpened_flat_climates_distinguish_the_wet_half_of_the_year(tmp_path):
+    from world.koppen import KOPPEN_INDEX
+    from world.sharpen_views import _flat_koppen
+
+    h, w = 8, 12
+    inside = np.ones((h, w), bool)
+    inside[0, 0] = False
+    temperatures = np.full((12, h, w), 8.0)
+    temperatures[6:] = 26.0
+    rain = np.full_like(temperatures, 150.0)
+    rain[:6, :, :6] = 4.0
+    rain[6:, :, 6:] = 4.0
+    np.savez(tmp_path / "world_data.npz", flat_koppen=np.zeros((h, w), int),
+             flat_inside=inside, flat_temp_monthly=temperatures, flat_precip_monthly=rain)
+    result = {"bounds": (90, -90, -180, 180), "scale": 2,
+              "land": np.ones((2*h, 2*w), bool), "elevation": np.zeros((2*h, 2*w)),
+              "temperature_c": np.full((2*h, 2*w), 17.0),
+              "precip_mm": np.full((2*h, 2*w), 924.0)}
+    for wraps in (False, True):
+        fields = _flat_koppen(result, str(tmp_path), Sheet(6000, 4000, wraps))
+        assert fields["koppen_class"].shape == result["land"].shape
+        assert np.all(fields["koppen_class"][:, 4] == KOPPEN_INDEX["Cwa"])
+        assert np.all(fields["koppen_class"][:, -5] == KOPPEN_INDEX["Csa"])
+        assert np.array_equal(fields["flat_inside"], inside.repeat(2, axis=0).repeat(2, axis=1))
 
 
 # -- Living History at the sheet's edges -------------------------------------

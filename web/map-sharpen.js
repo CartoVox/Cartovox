@@ -143,7 +143,7 @@
   // as the globe's of the same name: its window re-simulated on the sheet
   // (docs/design/flat-worlds.md section 15).
   const FLAT_VIEWS = { flat_relief: 'relief', flat_biomes: 'biomes',
-    flat_temperature: 'temperature', flat_rain: 'precipitation' };
+    flat_temperature: 'temperature', flat_rain: 'precipitation', flat_koppen: 'koppen' };
   const sharpenedId = view => FLAT_VIEWS[view?.id] || view?.id;
   // The sheets drawn in a cartographer's style (world/styles.py
   // STYLE_RENDERERS): once magnified, the window on screen is drawn again in

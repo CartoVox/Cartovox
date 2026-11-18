@@ -92,7 +92,7 @@ class WindowCells:
     the padded window and cropped, so the values at the reported cells are
     the ones the window's solve saw."""
 
-    def __init__(self, result: Mapping[str, Any], world_shape):
+    def __init__(self, result: Mapping[str, Any], world_shape, sheet=None):
         from . import downscale as ds
 
         height, width = int(world_shape[0]), int(world_shape[1])
@@ -101,12 +101,19 @@ class WindowCells:
         row0, row1, col0, col1 = ds._window_slice(
             result["bounds"], height, width, self.lat_step, self.lon_step, ds.MARGIN_CELLS)
         self.rows = np.arange(row0, row1)
-        self.cols = np.arange(col0, col1) % width
+        columns = np.arange(col0, col1)
+        self.cols = (columns % width if sheet is None or sheet.wraps
+                     else np.clip(columns, 0, width - 1))
         self.row0 = row0
         self.trim = ds.MARGIN_CELLS * self.scale
         # Beside a pole the window has no margin rows there to trim, only
         # the pole (downscale ``_pole_margins``), as its own fields have.
         top, bottom = ds._pole_margins(result["bounds"], height, self.lat_step, ds.MARGIN_CELLS)
+        if sheet is not None and sheet.wraps:
+            # Joined north and south edges supply the rest of the margin.
+            self.row0 -= ds.MARGIN_CELLS - top
+            self.rows = np.arange(self.row0, row1 + ds.MARGIN_CELLS - bottom) % height
+            top = bottom = ds.MARGIN_CELLS
         self.top, self.bottom = top * self.scale, bottom * self.scale
         self.shape = tuple(np.shape(result["elevation"]))
         self.world_shape = (height, width)
@@ -615,6 +622,36 @@ def _season_weights(world_dir: str):
     return season_weights_for(world_dir)
 
 
+def _flat_koppen(result, world_dir, sheet):
+    """Reclassify the sheet's twelve months on the refined relief and rainfall."""
+    from .config import load_saved_config
+    from .flat_climate import koppen
+    from .manifest import read_json
+
+    saved = _read(os.path.join(world_dir, "world_data.npz"),
+                  ("flat_temp_monthly", "flat_precip_monthly", "flat_inside", "flat_koppen"))
+    land = np.asarray(result["land"], dtype=bool)
+    lake = np.zeros_like(land) if result.get("lake") is None else np.asarray(result["lake"], bool)
+    base = {"land": land, "lake": lake, "elevation": result["elevation"]}
+    if "flat_koppen" not in saved:
+        raise ValueError("This world saves no flat climate map to sharpen")
+    cells = WindowCells(result, saved["flat_koppen"].shape, sheet)
+    if "flat_inside" in saved:
+        base["flat_inside"] = cells.cells(saved["flat_inside"])
+    if "flat_temp_monthly" not in saved or "flat_precip_monthly" not in saved:
+        return {**base, "koppen_class": np.where(land, cells.cells(saved["flat_koppen"]), -1)}
+    temperatures = np.stack([cells.smooth(month) for month in saved["flat_temp_monthly"]])
+    temperatures += result["temperature_c"] - temperatures.mean(axis=0)
+    rain = np.stack([cells.smooth(month) for month in saved["flat_precip_monthly"]])
+    total = rain.sum(axis=0)
+    # A formerly dry cell receiving fine rain has no saved seasonal preference.
+    shares = np.divide(rain, total, out=np.full_like(rain, 1.0 / 12), where=total > 0)
+    rain = shares * _softened_rain(result["precip_mm"], cells.scale)
+    cfg, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+    classes, _ = koppen(temperatures, rain, land, cfg)
+    return {**base, "koppen_class": classes}
+
+
 def read_view(view: str, result: Mapping[str, Any], world_dir: str,
               season: str = "annual") -> Dict[str, np.ndarray]:
     """The view's field on the window's fine cells, by name: its class
@@ -624,6 +661,11 @@ def read_view(view: str, result: Mapping[str, Any], world_dir: str,
         raise ValueError(f"{view} is not drawn on a sharpened window")
     if result.get("temperature_c") is None or result.get("precip_mm") is None:
         raise ValueError("This world saves no climate to read the view from")
+    if view == "koppen":
+        from .planar_grid import sheet_of
+        sheet = sheet_of(world_dir)
+        if sheet is not None:
+            return _flat_koppen(result, world_dir, sheet)
     if result.get("biome_id") is None:
         raise ValueError("The window was solved without its biomes")
     from .upsample import SCALED_VIEW_REGISTRY
@@ -700,12 +742,19 @@ def choices(world_dir: str, view: str, options: Mapping[str, Any]) -> Dict[str, 
     classes shown, its season and gradient, whether it shows rivers and
     lakes, and the map's look. ``options`` is the picture's query as
     studio_routes reads it (``_dynamic_map_options``)."""
-    from .dynamic_map_controls import dynamic_map_spec
+    from .dynamic_map_controls import _category, dynamic_map_spec
+    from .planar_grid import sheet_of
     from .upsample import validate_view_variant
 
     spec = dynamic_map_spec(world_dir, view)
     if not spec:
         raise ValueError(f"{view} is unavailable for this saved world")
+    if view == "koppen" and sheet_of(world_dir) is not None:
+        # Refined relief can produce a climate absent from the native sheet.
+        from .koppen import KOPPEN_CLASSES
+        spec = {**spec, "categories": [
+            _category(code, f"{code} · {name}", colour, index)
+            for index, (code, name, colour) in enumerate(KOPPEN_CLASSES)]}
     chosen = {"variant": str(validate_view_variant(view, options.get("variant")) or ""),
               "season": "annual", "palette": "default"}
     for parameter in spec.get("parameters") or []:
@@ -735,17 +784,15 @@ def choices(world_dir: str, view: str, options: Mapping[str, Any]) -> Dict[str, 
     return {"spec": spec, **chosen}
 
 
-def _shade(elevation: np.ndarray, gradients, km: float, lat: np.ndarray,
-           lon_per_lat: float, vert_exag: float) -> np.ndarray:
+def _shade(elevation: np.ndarray, gradients, dy_km: float, dx_km, vert_exag: float) -> np.ndarray:
     """The World map's hill light (render ``hillshade``) on a window's
     pixels: its slopes per fine cell, each axis over its own ground."""
     from types import SimpleNamespace
 
     from .render import hillshade
     gy, gx = gradients if gradients is not None else np.gradient(elevation)
-    metres = km * 1000.0
-    across = metres * lon_per_lat * np.maximum(np.cos(np.deg2rad(lat)), 0.01)[:, None]
-    slopes = (np.asarray(gx, dtype=float) / across, np.asarray(gy, dtype=float) / metres)
+    slopes = (np.asarray(gx, dtype=float) / (dx_km * 1000.0),
+              np.asarray(gy, dtype=float) / (dy_km * 1000.0))
     return hillshade(SimpleNamespace(terrain_slopes=slopes), elevation, vert_exag=vert_exag)
 
 
@@ -837,8 +884,13 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
     km = float(result.get("km_per_cell") or 1.0)
     elevation = np.asarray(drawn["elevation"], dtype=float)
     exag = NATURAL_VERT_EXAG if view == "natural_colour" else VERT_EXAG
-    shade = _shade(elevation, drawn.get("gradients"), km, lat,
-                   cells.lon_step / cells.lat_step, exag)
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir)
+    if sheet is None:
+        dx = km * (cells.lon_step / cells.lat_step) * np.maximum(np.cos(np.deg2rad(lat)), 0.01)[:, None]
+    else:
+        dx = sheet.dx_km(cells.world_shape[1]) / cells.scale
+    shade = _shade(elevation, drawn.get("gradients"), km, dx, exag)
     if view == "natural_colour":
         colour = np.stack([measure(read["natural_colour_rgb"][..., k], soften=True)
                            for k in range(3)], -1)
@@ -848,7 +900,7 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         if drawn.get("lake") is not None:
             bundle["lake"] = np.asarray(drawn["lake"], dtype=bool)
         for name, value in read.items():
-            if name in ("elevation", "land", "lake"):
+            if name in ("elevation", "land", "lake", "flat_inside"):
                 continue
             value = np.asarray(value)
             bundle[name] = classes(value) if value.dtype.kind in "iub" else measure(value)
@@ -858,6 +910,9 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
                          variant_key=chosen.get("variant") or "",
                          palette_key=chosen.get("palette") or "default")
         rgb = _paint_lakes(rgb, _FieldBundle(bundle), bool(chosen.get("lakes")))
+    if "flat_inside" in read:
+        from .flat_world import VOID_RGB
+        rgb[nearest(read["flat_inside"]) < 0.5] = VOID_RGB
     if box is not None:
         rgb = rgb[box[1]:box[3], box[0]:box[2]]
     buffer = io.BytesIO()
