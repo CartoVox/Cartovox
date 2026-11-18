@@ -668,12 +668,15 @@
           }) : [];
         removeListeners(renderListeners);
         const plates = data.plates || [];
+        // A flat world has no atlas yet: said plainly, not as an older world
+        // that needs a rebuild (web/shared-helpers.js notOnFlatWorld).
+        const unavailable = Helpers.notOnFlatWorld?.(data) || '';
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = !data.atlas_generation_available;
         const generateNote = doc.getElementById('atlas-generate-note');
-        if (generateNote) generateNote.textContent = data.atlas_generation_available
+        if (generateNote) generateNote.textContent = unavailable || (data.atlas_generation_available
           ? t('Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept.')
-          : t('This older world needs one rebuild to save the geography used for atlas drawing.');
+          : t('This older world needs one rebuild to save the geography used for atlas drawing.'));
         const deferredAction = renderAtlasFreshnessCard(data.atlas_freshness, data.atlas_freshness_by_lettering?.unlabelled)
           + renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
@@ -695,7 +698,9 @@
           sheetView.review = false;
         }
         renderSheetBar();
-        if (!plates.length) {
+        if (!plates.length && unavailable) {
+          list.innerHTML = `<div class="empty-state"><p>${escapeHtml(unavailable)}</p></div>`;
+        } else if (!plates.length) {
           list.innerHTML = deferredAction || '<div class="empty-state"><p data-i18n="No illustrated sheets yet. Choose Generate atlas sheets above to draw them.">No illustrated sheets yet. Choose Generate atlas sheets above to draw them.</p></div>';
         } else {
           list.innerHTML = deferredAction + variantAction

@@ -162,7 +162,10 @@ def test_the_route_guard_answers_a_flat_world_and_passes_a_globe(flat_world, tmp
                      None, root) is None
     refused = intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/climate-why",
                         None, root)
-    assert refused.status == 409 and refused.body["reason"] == "flat_world"
+    assert refused.status == 200
+    assert refused.body["available"] is False and refused.body["flat_world"] is True
+    assert refused.body["reason"] == "Not on flat worlds yet"
+    assert refused.body["i18n"]["reason"]["key"] == "Not on flat worlds yet"
     exported = intercept("world_exports", WORLD_EXPORT_ROUTES,
                          "/api/worlds/flat-one/export/geojson", None, root)
     assert exported.content_type == "application/geo+json"
@@ -171,6 +174,34 @@ def test_the_route_guard_answers_a_flat_world_and_passes_a_globe(flat_world, tmp
     # A path the family does not own is left to the family that does.
     assert intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/flat-one/export/geojson",
                      None, root) is None
+
+
+def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(flat_world):
+    """A read a flat world has no reader for yet is one quiet 200 answer the
+    client recognises (web/shared-helpers.js notOnFlatWorld); a write stays a
+    409, so nothing reads as saved."""
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.jobs import WORLD_JOB_ROUTES
+    from studio_routes.world_mutations import WORLD_MUTATION_ROUTES
+    from studio_routes.world_read import WORLD_READ_ROUTES
+    root = os.path.dirname(flat_world)
+    for tail in ("nation-brief", "map-symbols", "calendars", "campaigns/starters", "meaning"):
+        answer = intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/flat-one/{tail}",
+                           None, root)
+        assert answer.status == 200, tail
+        assert answer.body == {"available": False, "reason": "Not on flat worlds yet",
+                               "i18n": {"reason": {"key": "Not on flat worlds yet", "values": {}}},
+                               "flat_world": True}, tail
+    # The rebuild drafts' list is a read asked for by POST; starting one is not.
+    listed = intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/rebuild-drafts", None,
+                       root, body={"action": "list"})
+    assert listed.status == 200 and listed.body["available"] is False
+    started = intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/rebuild-drafts", None,
+                        root, body={"action": "start"})
+    assert started.status == 409 and started.body["flat_world"] is True and started.body["error"]
+    written = intercept("world_mutations", WORLD_MUTATION_ROUTES,
+                        "/api/worlds/flat-one/calendars", "PATCH", root, body={})
+    assert written.status == 409 and written.body["available"] is False
 
 
 def test_the_climate_readers_open_on_a_flat_world(flat_world):

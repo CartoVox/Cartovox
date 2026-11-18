@@ -9466,6 +9466,9 @@ class MapEditor {
     if (!this.isCurrent(lifecycle)) return;
     let held = await current.json();
     if (!this.isCurrent(lifecycle)) return;
+    // A flat world has no realm roster yet: say so before writing anything.
+    const unavailable = globalThis.AtlasHelpers?.notOnFlatWorld?.(held);
+    if (unavailable) throw new Error(unavailable);
     if (!current.ok) throw new Error(held.error || editorText('the realm roster could not be read'));
     // Saved whole, naming the revision it was read at; when another window
     // saved the roster first, this one realm is put into that roster instead.

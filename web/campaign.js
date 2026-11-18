@@ -618,6 +618,14 @@ async function loadCampaigns(options = {}) {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`);
     const result = await response.json();
     if (!ownsView()) return;
+    // A flat world has no campaigns yet: a quiet line, not a failed read.
+    const unavailable = globalThis.AtlasHelpers?.notOnFlatWorld?.(result);
+    if (unavailable) {
+      state.campaignData = null;
+      renderCampaignStudio();
+      setCampaignStatus(unavailable);
+      return;
+    }
     if (!response.ok) throw new Error(result.error || t('Could not load campaigns'));
     result.worldId = worldId;
     state.campaignData = result;
@@ -1615,6 +1623,10 @@ function loadCampaignStarters(force = false) {
   const job = Promise.resolve(state.worldMapShown).then(() =>
     request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns/starters`)).then(async response => {
     const result = await response.json();
+    // A flat world has no templates yet: said in the empty state's own quiet
+    // line (web/shared-helpers.js notOnFlatWorld), and not asked again.
+    const unavailable = globalThis.AtlasHelpers?.notOnFlatWorld?.(result);
+    if (unavailable) throw new Error(unavailable);
     if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error) ?? result.error);
     return result.starters || [];
   });

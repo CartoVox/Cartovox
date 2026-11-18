@@ -97,6 +97,9 @@
     const tiles = new Map();
     let initialized = false;
     let enabled = false;
+    // What a flat world says it does not have yet (web/shared-helpers.js
+    // notOnFlatWorld): the toggle is off and says why, nothing is asked again.
+    let unavailable = '';
     let explicit = false;
     let drawing = '';
     let capability = null;
@@ -146,7 +149,7 @@
     }
 
     function load(options = {}) {
-      if (!state.activeWorldId) return Promise.resolve(null);
+      if (!state.activeWorldId || unavailable) return Promise.resolve(null);
       if (capability && capability.worldId === state.activeWorldId && !stale && !options.force) {
         return Promise.resolve(capability);
       }
@@ -157,6 +160,11 @@
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || t('Could not read the map symbols'));
         if (version !== loadVersion || state.activeWorldId !== worldId) return null;
+        unavailable = globalThis.AtlasHelpers?.notOnFlatWorld?.(body) || '';
+        if (unavailable) {
+          updateControl();
+          return null;
+        }
         const { library: drawings, ...rest } = body;
         if (capability?.revision !== rest.revision || capability?.set !== rest.set) tiles.clear();
         capability = { ...rest, worldId };
@@ -195,13 +203,14 @@
     function updateControl() {
       const input = node('map-symbols-toggle');
       if (input) {
-        input.checked = enabled;
-        input.disabled = !state.activeWorldId;
+        input.checked = enabled && !unavailable;
+        input.disabled = !state.activeWorldId || Boolean(unavailable);
+        input.title = unavailable;
       }
       const select = node('map-symbols-drawing');
       if (select) {
         select.value = drawing;
-        select.disabled = !state.activeWorldId;
+        select.disabled = !state.activeWorldId || Boolean(unavailable);
       }
     }
 
@@ -485,6 +494,7 @@
     function reset() {
       worldOf = state.activeWorldId || null;
       loadVersion += 1;
+      unavailable = '';
       capability = null;
       library = null;
       loading = null;

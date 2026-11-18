@@ -29,6 +29,10 @@
     const response = await fetch(`/api/worlds/${world}/rebuild-drafts`, {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(30000)});
     const data = await response.json();
+    // A flat world has no comparison drafts yet: an empty list that says so
+    // (web/shared-helpers.js notOnFlatWorld), not a failure.
+    const unavailable = window.AtlasHelpers?.notOnFlatWorld?.(data);
+    if (unavailable) return {drafts:[], unavailable};
     if (!response.ok) {const error=Error(data.error || uiText('The draft request failed.')); error.serverResponse=true; throw error;}
     return data;
   }
@@ -313,6 +317,7 @@
     try {
       const data=await api(world,{action:'list'});
       if(!current(world,ticket) || sequence!==refreshSequence) return;
+      if(data.unavailable){render(world,[]);message(data.unavailable);return;}
       const handover = pendingHandover;
       if (handover && current(handover.world,handover.ticket)) {
         const completed = data.drafts.find(row=>row.id===handover.id);

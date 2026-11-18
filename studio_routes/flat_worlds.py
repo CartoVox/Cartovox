@@ -301,11 +301,37 @@ def intercept(family: str, routes, path: str, method: str | None, worlds_root: s
         return answer(world_id, resolved, query or {}, body)
     if tail in PASS_THROUGH.get(family, frozenset()):
         return None
+    if _reads(family, tail, body):
+        return JsonResponse(unavailable(), 200)
     from world.ui_text import Text, error_body
     return JsonResponse({
         **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),
-        "reason": "flat_world", "flat_world": True,
+        **unavailable(),
     }, 409)
+
+
+#: The families whose every route only reads (GET). A read a flat world has
+#: no reader for yet is not a failure: it is answered 200 with
+#: :func:`unavailable`, and the panel asking says so quietly
+#: (web/shared-helpers.js ``notOnFlatWorld``). A write is still refused
+#: with 409, so nothing reads as saved.
+READ_FAMILIES = frozenset({"world_read", "world_exports", "world_tools"})
+
+
+def _reads(family: str, tail: str, body: Any) -> bool:
+    if family in READ_FAMILIES:
+        return True
+    # The rebuild drafts' list is asked for by POST (studio_routes/jobs.py).
+    action = body.get("action", "list") if isinstance(body, Mapping) else None
+    return family == "jobs" and tail == "rebuild-drafts" and action == "list"
+
+
+def unavailable() -> dict[str, Any]:
+    """The one answer for what a flat world does not have yet."""
+    from world.ui_text import Text
+    reason = Text("Not on flat worlds yet")
+    return {"available": False, "reason": str(reason), "i18n": {"reason": reason.message()},
+            "flat_world": True}
 
 
 # ---------------------------------------------------------------------------

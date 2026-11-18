@@ -643,8 +643,20 @@
     return { rows, card };
   }
 
+  /* A read a flat world (experimental) has no reader for yet answers 200
+     with {available: false, flat_world: true, reason} (studio_routes/
+     flat_worlds.py unavailable); a refused write carries the same fields on
+     its 409. The panel that asked shows this quiet line, in the reader's
+     language, instead of an error; anything else gives ''. */
+  function notOnFlatWorld(body) {
+    if (!body || body.available !== false || body.flat_world !== true) return '';
+    return globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.reason, body.reason)
+      ?? body.reason ?? t('Not on flat worlds yet');
+  }
+
   return {
     regionFacts,
+    notOnFlatWorld,
     PROVENANCE,
     BUILD_KINDS,
     BUILD_TIERS,
