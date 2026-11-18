@@ -943,16 +943,21 @@ def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
     """Owner report (2026-11-18): the latest-world card showed a disc small
     in a big frame. A disc's card is framed a little past its rim, so its
     picture is enlarged by the rim share's inverse; a globe, a flat sheet and
-    a region fill the frame as they are."""
+    a region fill the frame as they are. The Continue band shows the world's
+    sharp title picture, a disc's already cut at its rim, so it is not
+    enlarged again; the card's picture behind it is, should it be needed."""
     result = _run_library("""
-        const node = {innerHTML: '', hidden: true, classList: {add() {}, remove() {}},
-                      style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; }};
+        const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
+                             style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
+                             setAttribute() {}});
         const shown = world => {
+          const band = node();
+          const grid = node();
           library.create({
-            document: {getElementById: id => id === 'library-continue' ? node : null},
-            state: {}, elements: {}, value: String, displayUnit: () => '',
+            document: {getElementById: id => id === 'library-continue' ? band : null},
+            state: {}, elements: {archiveGrid: grid}, value: String, displayUnit: () => '',
           }).render([world]);
-          return node.innerHTML;
+          return {band: band.innerHTML, card: grid.innerHTML};
         };
         return {
           disc: shown({id: 'd', name: 'D', ready: true, stats: {}, region_world: {
@@ -962,11 +967,48 @@ def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
           flat: shown({id: 'f', name: 'F', ready: true, stats: {}, flat_world: {sheet_km: [6000, 4000]}}),
         };
     """)
-    assert 'class="card-picture-rim" style="--card-picture-zoom: 1.0600"' in result["disc"]
-    assert 'src="/api/worlds/d/region-world/picture"' in result["disc"]
+    disc = result["disc"]
+    assert 'class="card-picture-rim" style="--card-picture-zoom: 1.0600"' in disc["card"]
+    assert 'src="/api/worlds/d/region-world/picture"' in disc["card"]
+    assert 'src="/api/worlds/d/title-picture?size=1600"' in disc["band"]
+    assert "card-picture-rim" not in disc["band"]
+    assert 'data-fallback-zoom="1.0600" data-thumb-fallback="/api/worlds/d/region-world/picture"' in disc["band"]
     for shape in ("region", "flat"):
-        assert "card-picture-rim" not in result[shape]
-    assert 'src="/api/worlds/f/file/02_biomes.png?caption=0"' in result["flat"]
+        assert "card-picture-rim" not in result[shape]["card"] + result[shape]["band"]
+    assert 'src="/api/worlds/f/file/02_biomes.png?caption=0"' in result["flat"]["card"]
+    assert 'src="/api/worlds/f/title-picture?size=1600"' in result["flat"]["band"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_with_an_atlas_plate_leads_with_it_on_its_card_and_band():
+    """1.0 polish: a world's illustrated plate (studio_routes/library.py
+    ``cover``) is its card and Continue picture, the biomes sheet behind it;
+    a world without one keeps its card and shows its sharp map in the band."""
+    result = _run_library("""
+        const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
+                             style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
+                             setAttribute() {}});
+        const shown = world => {
+          const band = node();
+          const grid = node();
+          library.create({
+            document: {getElementById: id => id === 'library-continue' ? band : null},
+            state: {}, elements: {archiveGrid: grid}, value: String, displayUnit: () => '',
+          }).render([world]);
+          return {band: band.innerHTML, card: grid.innerHTML};
+        };
+        return {
+          art: shown({id: 'a', name: 'A', ready: true, stats: {}, cover: {kind: 'plate', v: '17'}}),
+          plain: shown({id: 'g', name: 'G', ready: true, stats: {}}),
+        };
+    """)
+    art, plain = result["art"], result["plain"]
+    assert ('src="/api/worlds/a/cover?size=720&amp;v=17" alt="" class="card-picture-art"'
+            ' data-thumb-fallback="/api/worlds/a/file/02_biomes.png?caption=0"') in art["card"]
+    assert 'src="/api/worlds/a/cover?size=1600&amp;v=17"' in art["band"]
+    assert 'src="/api/worlds/g/file/02_biomes.png?caption=0"' in plain["card"]
+    assert 'src="/api/worlds/g/title-picture?size=1600"' in plain["band"]
+    assert 'data-thumb-fallback="/api/worlds/g/file/02_biomes.png?caption=0"' in plain["band"]
 
 
 def test_every_card_picture_fills_its_frame():

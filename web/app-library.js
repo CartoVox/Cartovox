@@ -159,8 +159,13 @@
           });
         }
         const open = { worldId, promise: null };
+        // The world chip names the world while it opens (atlas-command.js).
+        state.openingWorldId = worldId;
         open.promise = openWorldNow(worldId, options).finally(() => {
-          if (pendingOpen === open) pendingOpen = null;
+          if (pendingOpen === open) {
+            pendingOpen = null;
+            state.openingWorldId = null;
+          }
         });
         pendingOpen = open;
         return open.promise;
@@ -317,6 +322,17 @@
             const flatWorld = Boolean(world.flat_world);
             window.AtlasFlatWorldMap?.instance?.worldOpened(world);
             await actions.loadMapCatalog();
+            // The author who opened a world sees it on its map at once: a
+            // card click used to leave them on the Library behind a spinner
+            // until every panel had read (1.0 polish audit). The panels go
+            // on filling behind the map. A region world waits for its region
+            // (openHome below), so its host planet is never what greets them.
+            // The switch moves the navigation on, so the later switches
+            // below see it was done and leave the author where they are.
+            if (!world.region_world && options.restoreTab !== false
+                && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
+              await actions.switchTab('studio');
+            }
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
             await mapPictureShown(world.id, 2500);

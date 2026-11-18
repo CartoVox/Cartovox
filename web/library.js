@@ -362,24 +362,61 @@
        no picture. Every picture fills its frame as a globe's does; a disc's
        card is framed a little past its rim, so it is enlarged until the rim
        meets the frame's sides (world/region_worlds.py picture_rim_share). */
+    /* A world's drawn art leads its card when it has some (1.0): its
+       illustrated atlas plate (studio_routes/library.py ``cover``), with
+       the biomes sheet behind it should the plate not load. */
     function coverFor(w) {
       const encodedWorldId = encodeURIComponent(w.id);
       const showcase = w.showcase;
       const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
       const region = w.region_world;
-      const rim = !coverUrl && Number(region?.picture_rim_share);
+      const art = !coverUrl && w.cover ? artUrl(w, 720) : '';
+      const sheet = `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`;
+      const rim = !coverUrl && !art && Number(region?.picture_rim_share);
       return {
         showcase,
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
-        thumb: coverUrl || (region ? region.picture || '' : `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`),
-        fallback: region ? '' : `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
+        thumb: coverUrl || art || (region ? region.picture || '' : sheet),
+        fallback: art ? sheet : region ? '' : `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
         zoom: rim > 0 && rim < 1 ? 1 / rim : 0,
+        art: Boolean(art),
+        chosen: Boolean(coverUrl),
+      };
+    }
+
+    function artUrl(w, size) {
+      return `/api/worlds/${encodeURIComponent(w.id)}/cover?size=${size}&v=${encodeURIComponent(String(w.cover?.v ?? ''))}`;
+    }
+
+    /* The Continue band's picture: the card's art drawn for the band's size,
+       else the world's own map drawn sharp (the title screen's picture,
+       world/title_picture.py) rather than the simulation-sized biomes sheet
+       a card makes do with. A disc's title picture is cut at its rim already,
+       so it is not enlarged again. The card's picture stands behind both. */
+    function heroCover(w) {
+      const cover = coverFor(w);
+      if (cover.book || cover.chosen) return cover;
+      const wide = (globalThis.innerWidth || 0) * (globalThis.devicePixelRatio || 1) > 3000;
+      const size = wide ? 2560 : 1600;
+      const region = w.region_world;
+      if (region && !region.picture) return cover;
+      return {
+        ...cover,
+        thumb: w.cover ? artUrl(w, size)
+          : `/api/worlds/${encodeURIComponent(w.id)}/title-picture?size=${size}`,
+        fallback: cover.thumb,
+        fallbackZoom: cover.zoom,
+        zoom: 0,
       };
     }
 
     function coverImage(cover) {
-      const zoom = cover.zoom ? ` class="card-picture-rim" style="--card-picture-zoom: ${cover.zoom.toFixed(4)}"` : '';
-      return `<img src="${escapeHtml(cover.thumb)}" alt=""${zoom} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+      const classes = [cover.zoom ? 'card-picture-rim' : '', cover.art ? 'card-picture-art' : ''].filter(Boolean);
+      const zoom = cover.zoom ? ` style="--card-picture-zoom: ${cover.zoom.toFixed(4)}"` : '';
+      // A disc's card picture is framed past its rim: should the band's
+      // sharp picture fail, the card's comes enlarged as it is on the card.
+      const fallbackZoom = cover.fallbackZoom ? ` data-fallback-zoom="${cover.fallbackZoom.toFixed(4)}"` : '';
+      return `<img src="${escapeHtml(cover.thumb)}" alt=""${classes.length ? ` class="${classes.join(' ')}"` : ''}${zoom}${fallbackZoom} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
     }
 
     function wireThumbFallbacks(rootNode) {
@@ -391,6 +428,11 @@
             const fallback = img.getAttribute('data-thumb-fallback');
             img.removeAttribute('data-thumb-fallback');
             if (fallback && img.getAttribute('src') !== fallback) {
+              const zoom = img.getAttribute('data-fallback-zoom');
+              if (zoom) {
+                img.classList.add('card-picture-rim');
+                img.style.setProperty('--card-picture-zoom', zoom);
+              }
               img.src = fallback;
               return;
             }
@@ -604,7 +646,7 @@
         section.innerHTML = '';
         return;
       }
-      const cover = coverFor(world);
+      const cover = heroCover(world);
       const worldId = escapeHtml(world.id);
       const name = escapeHtml(world.name || world.id);
       const saved = when(lastActivity(world));
@@ -1511,6 +1553,13 @@
         renderArchiveGrid(state.savedWorlds);
         doc?.getElementById?.('library-search')?.focus?.();
       },
+      // The Continue band follows the open world: a card opened from the
+      // shelf left the band naming the world before it (1.0 polish audit).
+      worldOpened: () => {
+        if (!listed) return;
+        renderContinue(state.savedWorlds);
+        arrangeLibrary(state.savedWorlds);
+      },
       showTrash: () => {
         const section = trashElements().section;
         if (section) section.open = true;
@@ -1552,6 +1601,7 @@
       doc?.getElementById?.('btn-open-project-trash')?.addEventListener('click', handlers.showTrash);
       doc?.addEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       doc?.defaultView?.addEventListener?.('atlas:interface-language-changed', handlers.language);
+      doc?.defaultView?.addEventListener?.('cartovox:world-opened', handlers.worldOpened);
       collectionListeners(true);
       initialized = true;
       return controller;
@@ -1574,6 +1624,7 @@
       doc?.getElementById?.('btn-open-project-trash')?.removeEventListener('click', handlers.showTrash);
       doc?.removeEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       doc?.defaultView?.removeEventListener?.('atlas:interface-language-changed', handlers.language);
+      doc?.defaultView?.removeEventListener?.('cartovox:world-opened', handlers.worldOpened);
       initialized = false;
     }
 

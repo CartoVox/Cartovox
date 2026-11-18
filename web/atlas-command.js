@@ -884,12 +884,19 @@
       chipMenu.appendChild(foot);
     }
 
+    /* The chip names the open world, or the one opening (app-library.js
+       openingWorldId): it said "No world open" while the app was reopening
+       the last world, and beside a Library offering to continue one (1.0
+       polish audit). With nothing open it asks for a choice when the
+       Library has worlds to choose from. */
     function syncChip() {
       if (!ensureChip()) return;
-      const id = activeWorld();
+      const open = activeWorld();
+      const id = open || appState().openingWorldId || null;
       const world = worlds().find(row => row.id === id);
-      const title = doc.getElementById('active-world-title')?.textContent?.trim();
-      const label = world?.name || (id && title && title !== 'World map' ? title : null) || (id ? id : uiText('No world open'));
+      const title = open ? doc.getElementById('active-world-title')?.textContent?.trim() : '';
+      const empty = worlds().length ? uiText('Choose a world') : uiText('No world open');
+      const label = world?.name || (title && title !== 'World map' ? title : null) || id || empty;
       const key = `${id || ''}|${label}`;
       if (key === lastWorldKey) return;
       lastWorldKey = key;

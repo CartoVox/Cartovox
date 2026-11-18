@@ -6,6 +6,13 @@ since Delta V16.
 
 ## Settings and the app
 
+- The Library and the map gallery use the whole of a large screen. On a
+  2560 or 4K display they sat in a narrow column with half the screen
+  empty; now the page spans the window, Library cards grow larger instead
+  of shrinking into more columns, the Continue band's picture grows with
+  the screen, and sentences still stop at a comfortable reading length.
+  Text also grows a little on very large screens (about 8% at 2560 pixels
+  across, about 23% at 4K); laptop screens are unchanged.
 - CartoVox follows your computer's light or dark setting from the start: a
   computer in light mode opens on Parchment Light, one in dark mode on
   CartoVox Dark. Choose a theme in Settings › Appearance to keep one.
@@ -1024,3 +1031,14 @@ since Delta V16.
   ones nobody has edited, and by the names each people gives them. A small
   list of names is kept with each world when it is built or opened, so
   searching stays quick.
+- The Library leads with each world's best art. A world whose atlas has
+  drawn its illustrated world plate shows that plate on its card and in the
+  Continue band; a world without one shows its map in the band drawn sharp
+  rather than as the blocky biome sheet. Disc, region and flat worlds keep
+  their own pictures, filling their frames as before.
+- Clicking a world's card opens it straight on its map. It used to keep you
+  on the Library behind a spinner until every panel had loaded; the panels
+  now finish filling behind the map. The Continue band follows the world
+  you opened, and the world switcher at the top names the world while it
+  opens and asks you to choose one when none is open, instead of saying
+  "No world open" beside a Library full of worlds.

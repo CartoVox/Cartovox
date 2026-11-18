@@ -27,6 +27,10 @@ keyed by the files they are drawn from, so a rebuilt world is drawn again
 and an unchanged one is read back. WebP, as the title screen's other art:
 a 2560-pixel relief is a few hundred kilobytes rather than several
 megabytes of PNG.
+
+The Library draws on the same pictures (web/library.js): its Continue band
+shows a world's title picture, and :func:`cover` gives its card and band the
+world's illustrated atlas plate when the atlas has drawn one.
 """
 
 from __future__ import annotations
@@ -54,6 +58,13 @@ GLOBE_MAX_PX = 4096
 GLOBE_LEVEL = 1
 CONTENT_TYPE = "image/webp"
 WEBP_QUALITY = 88
+#: The Library's pictures of a world's art (:func:`cover`), in pixels
+#: across: a card, the Continue band, and the band on a 4K screen.
+COVER_SIZES = (720, 1600, 2560)
+#: The world's whole illustrated atlas plate, unlabelled first: on a card
+#: or the Continue band names at a tenth of their size are noise, and the
+#: art is the drawing (world/plates.py ``WORLD_PLATE_FILENAME``).
+COVER_PLATES = ("00-world-unlabelled", "00-world")
 
 
 class NotPictured(LookupError):
@@ -128,6 +139,90 @@ def _draw(world_dir: str, kind: str, size: int) -> bytes:
         image = _flat(world_dir, size)
     else:
         image = _region(world_dir, size, kind == "disc")
+    buffer = io.BytesIO()
+    image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
+    return buffer.getvalue()
+
+
+def cover_art(world_dir: str) -> str | None:
+    """The world's best drawn art, relative to its folder, or None.
+
+    The Library leads with it (1.0 polish audit: the hero was the
+    natural-colour map with a white polar band while the world's illustrated
+    plate sat unseen in the Atlas). That is the whole-world atlas plate when
+    the atlas has drawn one and the author has not taken it off the plate
+    list. A region or disc world's whole plate is its hidden host planet's,
+    never its own, so such a world has none and keeps its region's picture.
+    """
+    from . import atlas_plate_edits
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    from .sheet_files import find_sheet
+    if isinstance((load_manifest(world_dir) or {}).get(MANIFEST_KEY), dict):
+        return None
+    removed = set(atlas_plate_edits.load(world_dir).get("removed") or ())
+    for stem in COVER_PLATES:
+        source = stem[:-len("-unlabelled")] if stem.endswith("-unlabelled") else stem
+        found = find_sheet(os.path.join(world_dir, "plates", stem))
+        if found and source not in removed:
+            return os.path.relpath(found, world_dir).replace(os.sep, "/")
+    return None
+
+
+def cover(world_dir: str, size: int) -> bytes:
+    """:func:`cover_art` at ``size`` pixels across (never enlarged), WebP,
+    from the display cache or drawn now. :class:`NotPictured` when the
+    world has no art yet; ``ValueError`` for a size not in
+    :data:`COVER_SIZES`."""
+    from . import render_cache
+    from .freshness import stat_stamp
+    size = int(size)
+    if size not in COVER_SIZES:
+        raise ValueError(f"A cover is {', '.join(str(s) for s in COVER_SIZES)} pixels")
+    art = cover_art(world_dir)
+    if art is None:
+        raise NotPictured("This world has no drawn art yet")
+    path = os.path.join(world_dir, art)
+    key = render_cache.key("library-cover", VERSION, art, size, stat_stamp(path))
+    return render_cache.cached(world_dir, key, lambda: _cover(world_dir, path, size))
+
+
+def _map_share(world_dir: str, image_width: int) -> float | None:
+    """How much of the whole plate's height its map takes, above the title
+    and key band along its foot: the plate's own record of the room its
+    labels had (world/atlas.py ``usable_map``) plus the frame round it.
+    None when the record does not say."""
+    from .manifest import read_json
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    for row in summary.get("atlas_plates") or ():
+        if not isinstance(row, dict) or row.get("file") != "00-world":
+            continue
+        usable = ((row.get("label_audit") or {}).get("budget") or {}).get("usable_map") or {}
+        try:
+            width, map_w, map_h = (float(row["width_px"]), float(usable["width_px"]),
+                                   float(usable["height_px"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not (0 < map_w <= width and map_h > 0) or image_width <= 0:
+            return None
+        return (map_h + (width - map_w)) / width
+    return None
+
+
+def _cover(world_dir: str, path: str, size: int) -> bytes:
+    """The plate without its title and key band (a card names its world
+    already), at ``size`` across."""
+    from PIL import Image
+    with Image.open(path) as opened:
+        image = opened.convert("RGB")
+    share = _map_share(world_dir, image.width)
+    if share:
+        height = round(image.width * share)
+        if 0 < height < image.height:
+            image = image.crop((0, 0, image.width, height))
+    if image.width > size:
+        image = image.resize((size, max(1, round(image.height * size / image.width))),
+                             Image.Resampling.LANCZOS)
     buffer = io.BytesIO()
     image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
     return buffer.getvalue()

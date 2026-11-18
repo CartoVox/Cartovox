@@ -140,6 +140,9 @@
       panPointerStart: { x: 0, y: 0 },
       mapWasDragged: false,
       previewReturnWorldId: null,
+      // The world an open is under way for (app-library.js), named by the
+      // world chip until it is the open world.
+      openingWorldId: null,
       // The Create sheet advances its one emphasized action only after this exact
       // seed and shape have been previewed. Changing either makes Preview current
       // again without hiding Search or Generate.

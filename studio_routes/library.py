@@ -10,7 +10,8 @@ import re
 import threading
 from typing import Any, Literal
 
-from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
+from studio_routes.parsers import (
+    BinaryResponse, JsonResponse, RouteResponse, query_flag, query_value)
 from studio_routes.request import resolve_world_directory
 from studio_routes.animation_exports import get_animation
 from world.manifest import load_manifest, read_json
@@ -219,9 +220,43 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     # Where the worlds are on disk, so the Library can show a world's folder
     # (each world's folder is its id inside this one).
     from world.manager import worlds_dir
-    return JsonResponse({"worlds": list_worlds(),
-                         "folder": os.path.realpath(worlds_dir()),
+    root = worlds_dir()
+    return JsonResponse({"worlds": [_with_cover(world, root) for world in list_worlds()],
+                         "folder": os.path.realpath(root),
                          "separator": os.sep})
+
+
+def _with_cover(world: dict, root: str) -> dict:
+    """The listed world with ``cover`` when it has drawn art the Library
+    leads with (world/title_picture.py ``cover_art``): the version its
+    picture is asked for under, so a redrawn plate is fetched again."""
+    from world.title_picture import cover_art
+    world_dir = os.path.join(root, str(world.get("id") or ""))
+    art = cover_art(world_dir) if os.path.isdir(world_dir) else None
+    if art is None:
+        return world
+    try:
+        version = os.stat(os.path.join(world_dir, art)).st_mtime_ns
+    except OSError:
+        return world
+    return {**world, "cover": {"kind": "plate", "v": str(version)}}
+
+
+def get_cover(_world_id: str | None, world_dir: str | None, query: Query,
+              _params: Mapping[str, str], _context_map: Context) -> RouteResponse:
+    """GET /api/worlds/<id>/cover?size=S: the world's drawn art for its
+    Library card (720) or the Continue band (1600, 2560), WebP."""
+    from world.title_picture import CONTENT_TYPE, NotPictured, cover
+    assert world_dir is not None
+    try:
+        body = cover(world_dir, int(query_value(query, "size", "720") or 720))
+    except NotPictured as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 503)
+    return BinaryResponse(body, CONTENT_TYPE, cache_control="private, no-cache", body_etag=True)
 
 
 def get_gallery(_world_id: str | None, _world_dir: str | None, _query: Query,
@@ -493,6 +528,7 @@ LIBRARY_ROUTES = (
     _exact("GET", "/api/gallery", get_gallery),
     _exact("GET", "/api/trash", get_trash),
     _exact("GET", "/api/generate/status", get_generation_status),
+    _world_route("GET", "/api/worlds/{world_id}/cover", "/cover", get_cover),
     _world_route("GET", "/api/worlds/{world_id}", "", get_world_detail),
     _world_route("DELETE", "/api/worlds/{world_id}", "", delete_saved_world,
                  requires_world=False),
