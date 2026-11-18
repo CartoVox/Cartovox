@@ -161,3 +161,94 @@ def test_the_recipe_is_fixed_so_every_install_sees_the_same_world(field):
     assert RECIPE["seed"] == 20260914
     assert RECIPE["atlas"] is True
     assert RECIPE["atlas_options"]["quality"] == "draft"
+
+
+# --- the example the installer ships ----------------------------------------
+
+def _built_example(root):
+    """A finished example world with a cache, a revision and a drawn plate."""
+    import json
+    import numpy as np
+    directory = _world(root, "eofordal-1234abcd", example=True)
+    update_manifest(str(directory), {"name": "Eofordal"})
+    np.savez_compressed(directory / "world_data.npz", land=np.ones((4, 8), bool))
+    (directory / "world_config.json").write_text(json.dumps(
+        {"seed": RECIPE["seed"], "out_dir": str(directory)}))
+    (directory / "world_summary.json").write_text(json.dumps(
+        {"atlas_plates": [{"file": "00-world", "path": "plates/00-world.webp"}]}))
+    (directory / "plates").mkdir()
+    (directory / "plates" / "00-world.webp").write_bytes(b"plate")
+    (directory / "atlas-provenance.json").write_text("{}")
+    (directory / ".stage-cache").mkdir()
+    (directory / ".stage-cache" / "products.json").write_text("{}")
+    (directory / "revisions").mkdir()
+    (directory / "revisions" / "r0001.json").write_text("{}")
+    return directory
+
+
+def test_the_packed_example_leaves_caches_history_and_plates_behind(tmp_path):
+    import zipfile
+    from world.example_world import ARCHIVE_RECORD, pack_example
+    built = _built_example(tmp_path / "build")
+    archive = tmp_path / "example-world.zip"
+    record = pack_example(str(built), str(archive))
+    names = set(zipfile.ZipFile(archive).namelist())
+    assert {"world.json", "world_data.npz", "world_config.json", ARCHIVE_RECORD} <= names
+    assert not any(name.startswith((".stage-cache/", "revisions/", "plates/")) for name in names)
+    # Provenance would vouch for plates that are not there.
+    assert "atlas-provenance.json" not in names
+    assert record["archive_bytes"] == archive.stat().st_size
+    with_plates = pack_example(str(built), str(tmp_path / "with-plates.zip"), plates=True)
+    assert "plates/00-world.webp" in zipfile.ZipFile(tmp_path / "with-plates.zip").namelist()
+    assert with_plates["files"] > record["files"]
+
+
+def test_only_a_finished_example_is_packed(tmp_path):
+    from world.example_world import pack_example
+    ordinary = _world(tmp_path, "world_a")
+    with pytest.raises(ValueError):
+        pack_example(str(ordinary), str(tmp_path / "x.zip"))
+
+
+def test_the_shipped_example_opens_as_a_world_of_the_authors_own(tmp_path, monkeypatch):
+    # Its collection card is kept with the author's data, not the library.
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    from world.example_world import install_example, pack_example, plates_missing
+    archive = tmp_path / "example-world.zip"
+    pack_example(str(_built_example(tmp_path / "build")), str(archive))
+    library = tmp_path / "library"
+    world_id = install_example(str(library), str(archive))
+    world = library / world_id
+    manifest = load_manifest(str(world))
+    assert world_id.startswith("eofordal-") and manifest["id"] == world_id
+    assert manifest[MANIFEST_KEY] is True and manifest["project_status"] == "completed"
+    # A first revision of its own: the build machine's history stayed behind.
+    assert manifest["active_revision"]
+    assert any((world / "revisions").iterdir())
+    assert example_state(str(library))["status"] == "ready"
+    # Its plates are drawn after it opens.
+    assert plates_missing(str(world))
+    assert not any(name.endswith(".unpacking") for name in __import__("os").listdir(library))
+
+
+def test_the_route_opens_the_shipped_example_and_draws_its_plates(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    from world.example_world import pack_example
+    archive = tmp_path / "example-world.zip"
+    pack_example(str(_built_example(tmp_path / "build")), str(archive))
+    library = tmp_path / "library"
+    library.mkdir()
+    drawing = JsonResponse({"status": "started"}, 200)
+    with patch("world.example_world.bundled_archive", return_value=str(archive)), \
+            patch("studio_routes.jobs.post_atlas_render_variants", return_value=drawing) as plates, \
+            patch("studio_routes.jobs.post_generate") as generate:
+        response = post_example_world({}, _context(library))
+    assert response.status == 200 and response.body["status"] == "installed"
+    assert response.body["plates"] == "drawing"
+    generate.assert_not_called()
+    assert plates.call_args.args[2] == {"label_output": "both", "missing_only": True}
+    assert find_example(str(library)) == response.body["world_id"]
+
+
+def test_a_copy_without_the_archive_says_so(tmp_path):
+    assert example_state(str(tmp_path))["bundled"] is False

@@ -39,6 +39,12 @@ MACOS_CODESIGN_IDENTITY = os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY") or Non
 PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
 PLATFORM_DATA = copy_metadata("uharfbuzz") + copy_metadata("python-bidi")
 PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-party-licenses/contextual"))
+# The example world, built and packed by the freeze (build.py
+# build_example_archive, tools/build_example_world.py): a newcomer opens it in
+# seconds (world/example_world.py bundled_archive).
+EXAMPLE_ARCHIVE = DESKTOP / ".build" / "example-world" / "example-world.zip"
+if EXAMPLE_ARCHIVE.is_file():
+    PLATFORM_DATA.append((str(EXAMPLE_ARCHIVE), "assets/example-world"))
 # Optional bridges are binaries so PyInstaller signs them with the application.
 # The transport kernel is loaded by path at run time (world/transport_kernel.py)
 # and is optional everywhere: without it the simulation takes its unchanged

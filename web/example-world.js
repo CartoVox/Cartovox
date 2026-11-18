@@ -103,12 +103,18 @@
             && (Date.now() - startedAt) < SETTLE_MS) {
           status = 'building';
         }
-        const copy = COPY[status] || {
+        /* An installer ships the example built: opening it is the whole
+           cost, and its plates arrive while the author looks around. */
+        const copy = COPY[status] || (state?.bundled ? {
+          label: t('Open the example world'),
+          note: t('Opens in a few seconds. Its illustrated plates are drawn while you look around.'),
+          disabled: false,
+        } : {
           label: 'Build the example world',
           /* The cost is stated before the click, not after it. */
           note: state?.cost?.text ? `Takes ${state.cost.text}.` : '',
           disabled: false,
-        };
+        });
         buttons().forEach(action => {
           /* A card re-rendered while the example is opening must not wipe
              the "Opening…" state; the busy state restores the label itself. */
@@ -182,6 +188,16 @@
             notes().forEach(message => {
               message.textContent = body.error
                 || t('The example world could not be started just now.');
+            });
+            return;
+          }
+          if (body.status === 'installed' && body.world_id) {
+            /* Unpacked already: open it, as a finished example opens. */
+            startedAt = 0;
+            render({ ...state, ...body, status: 'ready' });
+            await trackWork(() => openWorld(body.world_id), {
+              control: buttons(), working: 'Opening…',
+              notice: { title: 'Still opening the example world', detail: 'Its maps and dossier are being read from the library.' },
             });
             return;
           }

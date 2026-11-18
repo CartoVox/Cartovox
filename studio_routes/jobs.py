@@ -1515,7 +1515,8 @@ def post_example_world(_body: Body, context: Context) -> JsonResponse:
     about 275 MB of the author's disk (``COST``), and an app that quietly spends
     either on first launch has decided something that was not its to decide.
     """
-    from world.example_world import MANIFEST_KEY, RECIPE, find_example
+    from world.example_world import (MANIFEST_KEY, RECIPE, bundled_archive, find_example,
+                                     install_example, plates_missing)
     from world.manifest import ensure_manifest, update_manifest
 
     worlds_root = str(_context(context, "worlds_root")())
@@ -1525,6 +1526,23 @@ def post_example_world(_body: Body, context: Context) -> JsonResponse:
             {"status": "exists", "world_id": existing,
              **error_body(Text("This library already has an example world. Delete it first if you want a "
                                "fresh one."))}, 409)
+
+    # An installer ships the example built (world/example_world.py): it is
+    # unpacked into the Library in a few seconds, and its atlas plates are
+    # drawn in the background while the author looks at the map.
+    if bundled_archive():
+        try:
+            world_id = install_example(worlds_root)
+        except (OSError, ValueError, KeyError) as exc:
+            return JsonResponse(error_body(Text("The example world could not be opened: {error}",
+                                                error=str(exc))), 500)
+        world_dir = os.path.join(worlds_root, world_id)
+        plates = None
+        if plates_missing(world_dir):
+            plates = post_atlas_render_variants(
+                world_id, world_dir, {"label_output": "both", "missing_only": True}, context).status
+        return JsonResponse({"status": "installed", "world_id": world_id,
+                             "plates": "drawing" if plates == 200 else None})
 
     # No name override: the simulation names the world, as it does for every
     # other project, and the recipe is deterministic so it is always the same.

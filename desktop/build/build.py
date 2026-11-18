@@ -823,6 +823,28 @@ def prepare_protected_inputs() -> dict:
             "service_url": url}
 
 
+EXAMPLE_ARCHIVE = BUILD_ROOT / "example-world" / "example-world.zip"
+
+
+def build_example_archive() -> Path | None:
+    """Build the example world from its recipe and pack it for the bundle
+    (tools/build_example_world.py), so the installer opens it in seconds.
+
+    About 80 seconds on an M5 Pro; ``CARTOVOX_BUILD_EXAMPLE=0`` leaves it
+    out, and the app then builds the example when it is first asked for.
+    """
+    try:
+        EXAMPLE_ARCHIVE.unlink()
+    except FileNotFoundError:
+        pass
+    if os.environ.get("CARTOVOX_BUILD_EXAMPLE", "1") == "0":
+        print("Leaving the example world out (CARTOVOX_BUILD_EXAMPLE=0).")
+        return None
+    run([sys.executable, str(ROOT / "tools" / "build_example_world.py"),
+         "--out", str(EXAMPLE_ARCHIVE)])
+    return EXAMPLE_ARCHIVE
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     prepare_windows_build_output()
@@ -843,6 +865,7 @@ def freeze() -> Path:
         PROVENANCE_BUILD_DIR, require_installed=True,
         transport_kernel=transport_kernel_record(transport_kernel))
     prepare_protected_inputs()
+    build_example_archive()
     generate_icons(BUILD_ROOT / "icons")
     write_windows_version_info()
     run([

@@ -13,29 +13,33 @@ It is generated from a fixed recipe into the author's own library, so every
 part of the app works on it -- open it, sculpt it, rename its realms, export
 its plates, throw it away. Nothing downstream needs to know it was the example.
 
-Why it is generated rather than shipped
----------------------------------------
+Shipped in the installer, built when it is not
+-----------------------------------------------
 
-The obvious alternative is to put a finished world in the installer. Measured,
-this recipe produces **238 MB**; the macOS disk image is currently 96.9 MB in
-total, so bundling one would more than triple every download to carry a world
-most people will replace within the hour. Downloading it on first run instead
-would mean the app reaching out to a server, which it otherwise never does.
-Generating it locally keeps both properties: no installer weight, and no
-network. It took **101.8 seconds** and saved 227 MiB (238 MB) when built from
-the Library on 16 October 2026 (generator epoch 61), on an Apple M5 Pro MacBook
-Pro (18-core CPU, 48 GB memory, macOS 27.0.1). It had measured 112.5 seconds
-and 262 MiB on 14 October, and 83.9 seconds on an earlier generator.
+An installer carries the example already built (:func:`bundled_archive`),
+packed at build time by tools/build_example_world.py from exactly the world
+the recipe below makes: "Build the example world" (80 seconds) became "Open
+the example world" (a few seconds). Only what the first open needs ships --
+the saved fields, records, lore and maps (:func:`pack_example`) -- and not the
+caches, the revision history or the illustrated plates, which are drawn in
+the background once it is in the Library. Measured on the epoch-198 example
+(18 November 2026): 292 MB on disk built; 152 files of 101 MB packed into a
+67 MB archive, against 134 MB with the plates.
 
-The cost is disclosed and the build is started by the author, never silently.
+A copy of CartoVox without the archive (a source checkout) still builds the
+example from the recipe, at the cost below, started by the author, never
+silently.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import time
+import zipfile
 from typing import Any, Dict, Optional
 
-from .manifest import load_manifest
+from .manifest import atomic_write_json, load_manifest
 
 
 #: Marks the project as the generated example. It is an ordinary manifest key,
@@ -83,6 +87,9 @@ COST: Dict[str, Any] = {
 #: (epoch 61) and "Beinnorn" until Delta V16, each time long after the
 #: generator had changed what the seed is called; tools/build_tour_why.py
 #: checks it against the world it bakes the welcome's first panel from.
+#: At epoch 198 the seed is called Eofordal again; this follows when the
+#: welcome's panel is baked again from it (web/tour/why.json), which the
+#: first-run tour's test holds the two to.
 NAME = "Mearhoheim"
 
 
@@ -119,8 +126,10 @@ def example_state(worlds_root: str, *, busy_world_ids=()) -> Dict[str, Any]:
     """
     world_id = find_example(worlds_root)
     if world_id is None:
+        # ``bundled``: this copy ships the example built, so opening it
+        # takes seconds rather than the build's ``cost``.
         return {"status": "absent", "world_id": None, "recipe": dict(RECIPE),
-                "cost": dict(COST), "name": NAME}
+                "cost": dict(COST), "name": NAME, "bundled": bundled_archive() is not None}
 
     manifest = load_manifest(os.path.join(str(worlds_root), world_id)) or {}
     status = str(manifest.get("project_status") or "")
@@ -138,3 +147,162 @@ def example_state(worlds_root: str, *, busy_world_ids=()) -> Dict[str, Any]:
         # to build a second one beside it.
         "project_status": status or None,
     }
+
+
+# ---------------------------------------------------------------------------
+# The example that ships in the installer
+# ---------------------------------------------------------------------------
+
+#: Where an installer keeps the packed example (world/paths.resource_path).
+BUNDLED_ARCHIVE = ("assets", "example-world", "example-world.zip")
+#: The archive's own record: the folder name and world name it was packed
+#: from, the generator epoch that built it and whether its plates came too.
+ARCHIVE_RECORD = "example-world.json"
+#: Storage categories (world/storage.py ``classify_path``) the archive
+#: carries. Caches are drawn again on demand, revisions are history the
+#: Library's copy starts afresh, and plates come only when asked for.
+PACKED_CATEGORIES = frozenset({"canonical", "authored", "exports"})
+#: Files the archive leaves out besides the caches: the plates' provenance
+#: when the plates stay behind (it would vouch for sheets that are not
+#: there), the build machine's edit-session claim, and the original's
+#: collection card and kept-version record.
+UNPACKED_FILES = frozenset({"atlas-provenance.json"})
+#: Suffixes already compressed, stored as they are.
+_STORED_SUFFIXES = (".npz", ".png", ".webp", ".jpg", ".jpeg", ".zip", ".gz")
+
+
+def bundled_archive() -> Optional[str]:
+    """The packed example this copy of CartoVox ships with, or None."""
+    from .paths import resource_path
+    path = str(resource_path(*BUNDLED_ARCHIVE))
+    return path if os.path.isfile(path) else None
+
+
+def _packed_files(world_dir: str, *, plates: bool):
+    from .edit_session import FILENAME as SESSION_MARKER
+    from .storage import scan_world
+    from .version_update import RECORD_NAME
+    from .world_collection import MARKER
+    skip = UNPACKED_FILES | {MARKER, RECORD_NAME, SESSION_MARKER}
+    if plates:
+        skip = skip - {"atlas-provenance.json"}
+    for entry in sorted(scan_world(world_dir), key=lambda row: row.relative):
+        relative = entry.relative.replace(os.sep, "/")
+        wanted = entry.category in PACKED_CATEGORIES or (plates and entry.category == "atlas_plates")
+        if wanted and relative not in skip:
+            yield relative
+
+
+def pack_example(world_dir: str, archive_path: str, *, plates: bool = False) -> Dict[str, Any]:
+    """Pack a built example world into ``archive_path`` for an installer.
+
+    Returns what went in: ``files``, ``bytes`` before packing and the
+    archive's ``archive_bytes``. ``plates`` carries the drawn atlas plates
+    and their provenance as well; without them the plates are drawn after
+    the example is opened (:func:`install_example` leaves them missing, which
+    the Atlas reads as not drawn yet, never as stale).
+    """
+    from .build_stamp import GENERATOR_EPOCH
+    manifest = load_manifest(world_dir) or {}
+    if not manifest.get(MANIFEST_KEY) or manifest.get("project_status") != "completed":
+        raise ValueError("Only a finished example world can be packed")
+    files = list(_packed_files(world_dir, plates=plates))
+    os.makedirs(os.path.dirname(os.path.abspath(archive_path)), exist_ok=True)
+    partial = archive_path + ".partial"
+    total = 0
+    with zipfile.ZipFile(partial, "w") as archive:
+        record = {"world_id": os.path.basename(os.path.normpath(world_dir)),
+                  "name": manifest.get("name") or NAME, "epoch": GENERATOR_EPOCH,
+                  "recipe": dict(RECIPE), "plates": bool(plates)}
+        archive.writestr(ARCHIVE_RECORD, json.dumps(record, indent=1, sort_keys=True))
+        for relative in files:
+            path = os.path.join(world_dir, relative)
+            total += os.path.getsize(path)
+            stored = relative.lower().endswith(_STORED_SUFFIXES)
+            archive.write(path, relative, compress_type=(
+                zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED))
+    os.replace(partial, archive_path)
+    return {"files": len(files), "bytes": total,
+            "archive_bytes": os.path.getsize(archive_path), "plates": bool(plates)}
+
+
+def _safe_members(archive: zipfile.ZipFile):
+    for member in archive.infolist():
+        name = member.filename
+        if name == ARCHIVE_RECORD or member.is_dir():
+            continue
+        parts = name.split("/")
+        if name.startswith("/") or "\\" in name or ".." in parts or ":" in parts[0]:
+            raise ValueError(f"The example archive holds an unsafe path: {name}")
+        yield member
+
+
+def install_example(worlds_root: str, archive_path: Optional[str] = None) -> str:
+    """Put the shipped example into the Library and return its world id.
+
+    The archive is unpacked into a staging folder beside the library and
+    moved into place whole, so a half-unpacked example never shows. It
+    becomes an ordinary world of the author's, born now, with a first
+    revision of its own; the folder path its config recorded on the build
+    machine is never read back (``override._resolved_config_for_world``).
+    """
+    from .manager import create_world_identity, invalidate_search_index, rebuild_index
+    from .manifest import read_json, record_revision
+    from .ui_text import Text
+    from .windows_safe import remove_tree, rename_path
+    archive_path = archive_path or bundled_archive()
+    if not archive_path:
+        raise FileNotFoundError("This copy of CartoVox has no example world to open")
+    with zipfile.ZipFile(archive_path) as archive:
+        record = json.loads(archive.read(ARCHIVE_RECORD))
+        world_id = create_world_identity(worlds_root, str(record.get("name") or NAME))
+        target = os.path.join(worlds_root, world_id)
+        staging = os.path.join(worlds_root, f".{world_id}.unpacking")
+        os.makedirs(worlds_root, exist_ok=True)
+        try:
+            for member in _safe_members(archive):
+                archive.extract(member, staging)
+            manifest = load_manifest(staging) or {}
+            now = int(time.time())
+            manifest.update(id=world_id, created_at=now, updated_at=now,
+                            project_status="completed", is_favorite=False,
+                            **{MANIFEST_KEY: True})
+            for key in ("former_ids", "archived_at", "interrupted_job", "collection_card_id",
+                        "collection_discovery", "active_revision", "duplicated_from"):
+                manifest.pop(key, None)
+            atomic_write_json(os.path.join(staging, "world.json"), manifest)
+            rename_path(staging, target)
+        except BaseException:
+            if os.path.isdir(staging):
+                remove_tree(staging)
+            raise
+    try:
+        record_revision(target, kind="example", label=Text("The example world, as CartoVox ships it"),
+                        resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
+    except BaseException:
+        remove_tree(target)
+        raise
+    try:
+        from .world_collection import ensure
+        ensure(target)
+    except (OSError, ValueError, RuntimeError):
+        pass
+    rebuild_index(worlds_root)
+    invalidate_search_index(worlds_root)
+    return world_id
+
+
+def plates_missing(world_dir: str) -> bool:
+    """Whether the example's recorded atlas plates still need drawing."""
+    from .sheet_files import find_sheet
+    summary = {}
+    try:
+        with open(os.path.join(world_dir, "world_summary.json"), encoding="utf-8") as handle:
+            summary = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    for row in summary.get("atlas_plates") or []:
+        stem = os.path.splitext(os.path.basename(str(row.get("path") or row.get("file") or "")))[0]
+        if stem and not find_sheet(os.path.join(world_dir, "plates", stem)):
+            return True
+    return False

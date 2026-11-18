@@ -125,5 +125,8 @@ def get_example_world(snapshot: Mapping[str, Any]) -> JsonResponse:
     from world.example_world import example_state
 
     running = (snapshot or {}).get("running") or []
-    busy = [str(row.get("world_id") or "") for row in running]
+    # Only a build is the example being made: the shipped example draws its
+    # plates in a job of its own once it is already open.
+    busy = [str(row.get("world_id") or "") for row in running
+            if str(row.get("kind") or "generation") == "generation"]
     return JsonResponse(example_state(worlds_dir(), busy_world_ids=busy))
