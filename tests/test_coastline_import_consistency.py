@@ -92,3 +92,84 @@ def test_generation_upload_retains_auto_polarity_after_the_preview_is_confirmed(
     prepared = _terrain_upload(upload, str(tmp_path))
     pixels = np.asarray(Image.open(io.BytesIO(prepared["bytes"])))
     assert np.array_equal(pixels[..., 0] == 255, decode(inspected["land_mask_data_url"]))
+
+
+@pytest.mark.parametrize("kind,land_tone,sea_tone", [
+    ("heightfield", 224, 125), ("heightfield", 130, 31), ("land-water", 255, 0),
+])
+@pytest.mark.parametrize("placed", [False, True])
+def test_image_coast_keeps_the_reviewed_cell_centres(tmp_path, kind, land_tone, sea_tone, placed):
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.sphere import Grid
+    from world.terrain_import import import_heightfield
+
+    mask = np.zeros((88, 156), dtype=bool)
+    mask[18:64, 29:103] = True
+    mask[18:37, 55:60] = False  # a narrow inlet still open to sea
+    mask[44:53, 121:128] = True  # a separate island
+    pixels = np.where(mask, land_tone, sea_tone).astype(np.uint8)
+    if kind == "land-water":
+        pixels = np.where(mask[..., None], [255, 255, 255], [24, 72, 156]).astype(np.uint8)
+    prepared = iw.prepare_generation(png(Image.fromarray(pixels)), "drawing.png", kind=kind, sea_level=0.5,
+                                  complete_world=placed, coverage_fraction=0.23, ocean_margin=1.0,
+                                  centre_latitude=24, crop_frame=False)
+    source = tmp_path / "prepared.png"
+    source.write_bytes(prepared["data"])
+    world_mask = Image.fromarray(mask)
+    if placed:
+        record = prepared["report"]["world_completion"]
+        top, left, bottom, right = record["placed_bounds_pixels"]
+        patch = world_mask.resize((right - left, bottom - top), Image.Resampling.NEAREST)
+        world_mask = Image.new("1", tuple(reversed(record["canvas_shape"])))
+        world_mask.paste(patch, (left, top))
+        with Image.open(source) as saved:
+            np.testing.assert_array_equal(np.asarray(saved.convert("L")) > 127, np.asarray(world_mask))
+    cfg = replace(CONFIG, width=120, height=60, out_dir=str(tmp_path / "world"),
+                  terrain_heightmap_path=str(source), terrain_image_mode=prepared["terrain_image_mode"],
+                  terrain_sea_level_auto=False, terrain_sea_level_fraction=0.5,
+                  terrain_complete_world=placed, terrain_completion_fill="ocean")
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    expected = np.asarray(world_mask.resize((grid.w, grid.h), Image.Resampling.NEAREST))
+    imported = import_heightfield(cfg, grid, reference_elevation=np.where(expected, 400.0, -500.0))
+    np.testing.assert_array_equal(imported.land, expected)
+    np.testing.assert_array_equal(imported.elevation > 0.0, expected)
+
+
+def test_bounding_a_large_sheet_keeps_source_pixels_for_coast_review(monkeypatch):
+    monkeypatch.setattr(iw, "MAX_WORKING_WIDTH", 80)
+    monkeypatch.setattr(iw, "MAX_WORKING_HEIGHT", 40)
+    mask = np.zeros((80, 160), dtype=bool)
+    mask[13:52, 37:101] = True
+    pixels = np.where(mask, 224, 125).astype(np.uint8)
+    data = png(Image.fromarray(pixels))
+    source = iw.read_source(data, "low-shore.png", crop_frame=False)
+    expected = np.asarray(Image.fromarray(mask).resize((80, 40), Image.Resampling.NEAREST))
+    np.testing.assert_array_equal(source["field"] > 0.5, expected)
+    # A height guide supplies relief inside the main map's coast and keeps
+    # its filtered tones between the two original levels.
+    guide = iw.read_source(data, "guide.png", crop_frame=False, categorical=False)
+    assert np.unique(guide["field"]).size > 2
+
+
+def test_heightfield_keeps_filtered_relief_inside_the_reviewed_coast(tmp_path):
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.sphere import Grid
+    from world.terrain_import import import_heightfield
+
+    y, x = np.indices((64, 128))
+    greys = np.where(x < 64, 40, np.where((x + y) % 2, 168, 242)).astype(np.uint8)
+    image = Image.fromarray(greys)
+    grid = Grid(64, 32, CONFIG.radius_km)
+    source = tmp_path / "relief.png"
+    image.save(source)
+    cfg = replace(CONFIG, width=grid.w, height=grid.h, terrain_heightmap_path=str(source),
+                  terrain_image_mode="heightfield", terrain_sea_level_auto=False,
+                  terrain_height_range="raw", terrain_ground="as_supplied", out_dir=str(tmp_path))
+    imported = import_heightfield(cfg, grid)
+    filtered = image.resize((grid.w, grid.h), Image.Resampling.BILINEAR)
+    filtered.save(source)
+    reference = import_heightfield(cfg, grid)
+    np.testing.assert_array_equal(imported.elevation[:, 35:60], reference.elevation[:, 35:60])
+    assert np.asarray(filtered)[10, 40] not in (168, 242)

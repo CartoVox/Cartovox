@@ -718,6 +718,9 @@ since Delta V16.
 
 ## Imported and drawn worlds
 
+- A world built from a drawing or imported picture follows the coastline you
+  confirmed. Shallow water beside bright land stays water, and low islands
+  beside deep water keep their width when the picture changes size.
 - On an ink or parchment map, the names lettered beside a forest no longer
   widen it: letters of a name are no longer read as tree marks. Names whose
   letters run into each other, or two names written over one another, are no

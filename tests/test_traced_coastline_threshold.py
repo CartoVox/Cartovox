@@ -22,8 +22,8 @@ def test_resized_binary_trace_uses_confirmed_midpoint_without_land_fringe(tmp_pa
     shape = source["working_shape"]
     assert shape == [1024, 2048]
     expected = np.asarray(picture.resize((shape[1], shape[0]), Image.Resampling.NEAREST)) > 127
-    # The authored binary threshold distinguishes the interpolation fringe
-    # from land; it is independent of inferred numeric terrain water levels.
+    # Both thresholds lie between the two actual source tones. Bounding
+    # the review sheet must preserve the island, its lake and its coastline.
     correct = iw.inspect(raw, "accepted-trace.png", kind="land-water",
                          sea_level=.5, complete_world=False, import_rivers="water")
     inferred = iw.inspect(raw, "accepted-trace.png", kind="land-water",
@@ -33,11 +33,11 @@ def test_resized_binary_trace_uses_confirmed_midpoint_without_land_fringe(tmp_pa
         data = base64.b64decode(review["land_mask_data_url"].split(",", 1)[1])
         return np.asarray(Image.open(io.BytesIO(data)).convert("L")) > 127
 
-    accepted, old_guess = mask(correct), mask(inferred)
+    accepted = mask(correct)
     assert correct["sea_level_source"]["method"] == "author"
     assert inferred["sea_level"] < .05
-    assert np.count_nonzero(accepted & ~expected) < np.count_nonzero(old_guess & ~expected)
-    assert np.count_nonzero(accepted & expected) / np.count_nonzero(accepted | expected) > .998
+    np.testing.assert_array_equal(accepted, expected)
+    np.testing.assert_array_equal(mask(inferred), expected)
     # This is the upload envelope produced when Apply trace accepts the
     # midpoint: the production preparation adapter must retain that coast.
     upload = {

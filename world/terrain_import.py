@@ -690,9 +690,14 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             with Image.open(source) as image:
                 source_shape = (int(image.height), int(image.width))
                 stored_span = _stored_tone_span(image)
-                rgba_image = image.convert("RGBA").resize(
-                    (grid.w, grid.h), Image.Resampling.BILINEAR)
-                rgba = np.asarray(rgba_image, dtype=np.float32) / 255.0
+                # A grid cell reads the coast and coverage at its centre.
+                # Averaging the ocean colour with adjacent land can move
+                # either shore by a whole cell before height calibration.
+                source_rgba = image.convert("RGBA")
+                size = (grid.w, grid.h)
+                centres = (source_rgba if source_rgba.size == size else
+                           source_rgba.resize(size, Image.Resampling.NEAREST))
+                rgba = np.asarray(centres, dtype=np.float32) / 255.0
                 rgb = rgba[..., :3]
                 coverage = rgba[..., 3] >= 0.5
         except (OSError, ValueError) as exc:
@@ -728,6 +733,13 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             requested_mode == "auto"
             and float(whiteness.mean()) > 0.03
             and float(blue_water.mean()) > 0.03)
+        hypsometric = (requested_mode == "hypsometric-map"
+                       or detected_kind == "hypsometric-map")
+        relief_rgb = rgb
+        if source_rgba.size != size and (hypsometric or not categorical):
+            filtered = source_rgba.resize(size, Image.Resampling.BILINEAR)
+            relief_rgb = np.asarray(filtered, dtype=np.float32)[..., :3] / 255.0
+        del source_rgba, centres
         interpretation = None
         height_sources = None
         guide_mapping = None
@@ -741,10 +753,9 @@ def import_heightfield(cfg, grid, reference_elevation=None,
         elif colour_map:
             from .import_workshop import _colour_map_land, _hypsometric_field
             categorical_land, interpretation = _colour_map_land(rgb)
-            if requested_mode == "hypsometric-map" \
-                    or detected_kind == "hypsometric-map":
+            if hypsometric:
                 normalized = _hypsometric_field(
-                    rgb, categorical_land).astype(np.float32)
+                    relief_rgb, categorical_land).astype(np.float32)
                 applied_mode = "hypsometric-map"
                 categorical = False
             else:
@@ -768,9 +779,14 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             normalized = np.where(categorical_land, 0.72, 0.16).astype(np.float32)
             applied_mode = "land-water"
         else:
-            normalized = (rgb[:, :, 0] * 0.299 + rgb[:, :, 1] * 0.587
-                          + rgb[:, :, 2] * 0.114).astype(np.float32)
+            centre_tone = (rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
+                           + rgb[..., 2] * 0.114)
+            normalized = centre_tone
+            if relief_rgb is not rgb:
+                normalized = (relief_rgb[..., 0] * 0.299 + relief_rgb[..., 1] * 0.587
+                              + relief_rgb[..., 2] * 0.114)
             applied_mode = "heightfield"
+        del relief_rgb
 
         from .hypsometry import (HYPSOMETRIC_CEILING_SHARE, _latitude_weights,
                                  elevation_from_tone, water_tone)
@@ -789,8 +805,12 @@ def import_heightfield(cfg, grid, reference_elevation=None,
                 weights = None
                 if coverage is not None and not coverage.all():
                     weights = _latitude_weights(normalized.shape) * coverage
-                sea, water_line = water_tone(normalized, weights=weights, stated=sea)
-            land = normalized > sea
+                sea, water_line = water_tone(centre_tone, weights=weights, stated=sea)
+            land = centre_tone > sea
+            # Keep the interpolated relief wherever it agrees with the drawn
+            # coast. At a crossing use the actual source tone on this side.
+            if normalized is not centre_tone:
+                normalized = np.where((normalized > sea) == land, normalized, centre_tone)
         if plate_guide is not None:
             known_plates = plate_guide["plate_id"] >= 0
             land = np.where(known_plates, plate_guide["authored_land"], land)

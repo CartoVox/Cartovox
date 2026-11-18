@@ -176,17 +176,20 @@ def test_resized_transparent_placement_never_reinterprets_the_confirmed_water(fi
                                   coverage_fraction=0.68, completion_fill=fill)
     path = tmp_path / "prepared.png"
     path.write_bytes(prepared["data"])
-    pixels = np.asarray(Image.open(path).convert("RGBA").resize(
-        (256, 128), Image.Resampling.BILINEAR))
-    coverage = pixels[..., 3] >= 128
-    expected = (pixels[..., :3] @ np.array([.299, .587, .114])) > 127.5
+    with Image.open(path) as image:
+        pixels = np.asarray(image.convert("RGBA"))
+    on_sheet = pixels[..., 3] >= 128
+    drawn_land = (pixels[..., :3] @ np.array([.299, .587, .114])) > 127.5
+    coverage = np.asarray(Image.fromarray(on_sheet).resize((256, 128), Image.Resampling.NEAREST))
+    expected = np.asarray(Image.fromarray(drawn_land).resize((256, 128), Image.Resampling.NEAREST))
     cfg = replace(CONFIG, out_dir=str(tmp_path), width=256, height=128,
                   terrain_heightmap_path=str(path), terrain_image_mode="land-water",
                   terrain_complete_world=True, terrain_completion_fill=fill)
     y, x = np.mgrid[:128, :256]
     result = import_heightfield(cfg, Grid(256, 128, cfg.radius_km),
                                 3500 * np.sin(x / 19) * np.cos(y / 15))
-    assert np.array_equal(result.land[coverage], expected[coverage])
+    np.testing.assert_array_equal(result.coverage, coverage)
+    np.testing.assert_array_equal(result.land[coverage], expected[coverage])
     assert (coverage & ~result.land).sum() > coverage.sum() * 0.7
 
 

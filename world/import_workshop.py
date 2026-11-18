@@ -257,13 +257,14 @@ def _crs_record(found: Mapping[str, Any], *,
 def read_source(data: bytes, filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES,
                 crop_frame: bool = True,
-                categorical: bool = False) -> Dict[str, Any]:
+                categorical: bool = True) -> Dict[str, Any]:
     """Decode an uploaded file into a normalised working field.
 
     Returns the field scaled to 0..1 for images, or metres for numeric data,
-    with enough about the original to describe it honestly. A
-    ``categorical`` picture (a Köppen map, whose colours are codes) is
-    shrunk by nearest neighbour, so no two zones blend into a third colour.
+    with enough about the original to describe it honestly. A main picture
+    supplies a coastline: keep real source pixels when bounding the review
+    sheet, before its water line or palette is chosen. Continuous guide
+    layers can request filtered samples with ``categorical=False``.
     """
     if not data:
         raise ValueError("No file was supplied")
@@ -521,7 +522,8 @@ def read_source(data: bytes, filename: str = "", *,
             if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
                 scalar = image.copy()
                 scalar.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
-                                 Image.Resampling.BILINEAR)
+                                 Image.Resampling.NEAREST if categorical else Image.Resampling.BILINEAR,
+                                 reducing_gap=None if categorical else 2.0)
                 values = np.asarray(scalar, dtype=np.float64)
                 finite = values[np.isfinite(values)]
                 if not finite.size:
@@ -3727,14 +3729,27 @@ def prepare_generation(data: bytes, filename: str = "",
             water = min(float(guided["sea_level"]) - 0.02, 0.45)
             field = np.where(known, field, np.minimum(field, max(water, 0.0)))
         coverage = None
+        prepared_land = land
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
                 field, coverage_fraction, centre_latitude=centre_latitude,
                 trim=trim)
+            prepared_land, _, _ = _place_on_world_canvas(
+                land, coverage_fraction, categorical=True,
+                centre_latitude=centre_latitude, trim=trim)
             if unknown_gaps:
                 coverage = _mosaic_coverage(coverage, known, completion, coverage_fraction,
                                             centre_latitude, trim)
         pixels = np.rint(field * 255.0).astype(np.uint8)
+        # Regional placement filters heights; rounding to PNG can also move
+        # a grey across the confirmed water line. Encode the nearest legal
+        # grey on its own side, including where the author cleaned the mask.
+        greys = np.arange(256, dtype=np.float32) / 255.0
+        luminance = greys * 0.299 + greys * 0.587 + greys * 0.114
+        first_land = int(np.searchsorted(luminance, guided["sea_level"], side="right"))
+        if 0 < first_land < 256:
+            pixels = np.where(prepared_land, np.maximum(pixels, first_land),
+                              np.minimum(pixels, first_land - 1))
         if coverage is not None:
             pixels = np.dstack((pixels, pixels, pixels,
                                 coverage.astype(np.uint8) * 255))

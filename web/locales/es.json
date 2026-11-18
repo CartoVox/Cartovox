@@ -6498,6 +6498,7 @@
     "Drawing…": "Dibujando…",
     "Drawn": "Dibujado",
     "Drawn (ink outlines)": "Dibujado (contornos a tinta)",
+    "Drawn and imported coasts keep their confirmed shape when a picture is resized.": "Las costas dibujadas e importadas conservan su forma confirmada al cambiar el tamaño de la imagen.",
     "Drawn area": "Zona dibujada",
     "Drawn artwork, lettering and lighting sit on top of the simulation; they never change the world's saved data.": "Las ilustraciones dibujadas, la rotulación y la iluminación se superponen a la simulación; nunca cambian los datos guardados del mundo.",
     "Drawn at world detail": "Dibujado con el detalle del mundo",

@@ -6498,6 +6498,7 @@
     "Drawing…": "Wird gezeichnet…",
     "Drawn": "Gezeichnet",
     "Drawn (ink outlines)": "Gezeichnet (Tuschekonturen)",
+    "Drawn and imported coasts keep their confirmed shape when a picture is resized.": "Gezeichnete und importierte Küsten behalten beim Skalieren eines Bildes ihre bestätigte Form.",
     "Drawn area": "Gezeichnetes Gebiet",
     "Drawn artwork, lettering and lighting sit on top of the simulation; they never change the world's saved data.": "Gezeichnete Grafik, Beschriftung und Beleuchtung liegen über der Simulation; sie ändern nie die gespeicherten Daten der Welt.",
     "Drawn at world detail": "In Weltdetail gezeichnet",
