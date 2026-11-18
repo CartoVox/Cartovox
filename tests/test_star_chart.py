@@ -83,3 +83,21 @@ def test_unnamed_figures_take_names_from_the_worlds_tongues(world):
     seen = sky.view(world, layer="stars")
     assert [row["name"] for row in seen["constellations"]] == list(
         sky.named_setup(world, cfg, setup)["constellation_names"])
+
+
+def test_the_degrees_stand_inside_the_rim_and_the_months_outside(world):
+    """The handout's two scales never print over each other: the degrees of
+    right ascension inside the rim, the month numbers outside it."""
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib.figure import Figure
+    data = sc.catalogue(world)
+    months = [{"label": str(index + 1), "ra": index * 30.0, "day": 1.0} for index in range(12)]
+    axes = Figure().add_subplot()
+    sc._hemisphere(axes, data, True, sc.INKS["print"], "en", months)
+    reach = 90.0 + sc.CHART_REACH_DEG
+    degrees = [math.hypot(*text.get_position()) for text in axes.texts if text.get_text().endswith("°")]
+    numbers = [math.hypot(*text.get_position()) for text in axes.texts
+               if text.get_text() in {row["label"] for row in months}]
+    assert len(degrees) == 12 and len(numbers) == 12
+    assert max(degrees) < reach < min(numbers)

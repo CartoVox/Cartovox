@@ -23,6 +23,55 @@
   const STAR_INK = '#e3eafa';
   const DEG = Math.PI / 180;
 
+  /* Where each figure's name goes on the chart: beside the middle of its
+     stars, clear of every name already placed. The chosen figure goes first,
+     then the brightest; a name pushed away from its stars gets a leader line
+     back to them, and a name with no free place nearby is left off (the
+     chosen figure's name is always drawn). ``items`` carry the figure's
+     middle (x, y), the name's measured width and a rank (lower goes first);
+     ``taken`` are boxes already in use, such as the pole's label. */
+  function placeLabels(items, size, bounds, taken = []) {
+    const boxes = taken.slice();
+    const placed = [];
+    const height = size + 2;
+    const clear = box => box.x0 >= bounds.x0 && box.x1 <= bounds.x1 && box.y0 >= bounds.y0 && box.y1 <= bounds.y1
+      && !boxes.some(other => box.x0 < other.x1 && other.x0 < box.x1 && box.y0 < other.y1 && other.y0 < box.y1);
+    const sides = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    for (const item of items.slice().sort((a, b) => a.rank - b.rank)) {
+      const width = item.width + 4;
+      let found = null;
+      for (const reach of [1, 2, 3, 4]) {
+        const gap = reach * (size * 0.5 + 3);
+        for (const [dx, dy] of sides) {
+          const x = item.x + dx * (width / 2 + gap);
+          const y = item.y + dy * (height / 2 + gap);
+          const box = {x0: x - width / 2, x1: x + width / 2, y0: y - height / 2, y1: y + height / 2};
+          if (clear(box)) {
+            found = {x, y, box, reach};
+            break;
+          }
+        }
+        if (found) break;
+      }
+      if (!found && item.keep) {
+        const y = item.y + height / 2 + size * 0.5 + 3;
+        found = {x: item.x, y, box: {x0: item.x - width / 2, x1: item.x + width / 2, y0: y - height / 2, y1: y + height / 2}, reach: 1};
+      }
+      if (!found) continue;
+      boxes.push(found.box);
+      const label = {id: item.id, name: item.name, x: found.x, y: found.y, leader: null, from: {x: item.x, y: item.y}};
+      if (found.reach > 1) {
+        // The leader runs from the figure's middle to the nearest point of the name's box.
+        label.leader = {
+          x: Math.max(found.box.x0, Math.min(found.box.x1, item.x)),
+          y: Math.max(found.box.y0, Math.min(found.box.y1, item.y)),
+        };
+      }
+      placed.push(label);
+    }
+    return placed;
+  }
+
   /* A star's catalogue place as a unit vector, and back. */
   function toVector(ra, dec) {
     return [Math.cos(dec * DEG) * Math.cos(ra * DEG), Math.cos(dec * DEG) * Math.sin(ra * DEG), Math.sin(dec * DEG)];
@@ -380,14 +429,50 @@
       const font = Math.max(12, parseFloat(win.getComputedStyle?.(canvas)?.fontSize) || 12);
       ctx.font = `${font}px sans-serif`;
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const pole = north ? t('North celestial pole') : t('South celestial pole');
+      const poleWidth = ctx.measureText(pole).width;
+      const poleBox = {x0: g.cx - poleWidth / 2, x1: g.cx + poleWidth / 2, y0: g.cy - 8 - font, y1: g.cy - 8 + 2};
+      const magnitudes = new Map(sky.stars.map(star => [star.id, Number(star.magnitude)]));
+      const named = [];
       for (const figure of sky.figures) {
-        const anchor = figure.edges.map(edge => at.get(edge[0])).find(Boolean);
-        if (!anchor) continue;
-        ctx.fillStyle = figure.id === selectedFigure ? '#ffd27a' : '#94b3c6';
-        ctx.fillText(figure.name, anchor.x, anchor.y + font + 4);
+        const points = [...new Set(figure.edges.flat())].map(id => [id, at.get(id)]).filter(([, p]) => p);
+        if (!points.length) continue;
+        const brightest = Math.min(...points.map(([id]) => magnitudes.get(id) ?? 6));
+        named.push({
+          id: figure.id,
+          name: figure.name,
+          x: points.reduce((sum, [, p]) => sum + p.x, 0) / points.length,
+          y: points.reduce((sum, [, p]) => sum + p.y, 0) / points.length,
+          width: ctx.measureText(figure.name).width,
+          rank: figure.id === selectedFigure ? -Infinity : brightest,
+          keep: figure.id === selectedFigure,
+        });
+      }
+      const bounds = {x0: 0, y0: 0, x1: g.width, y1: g.height};
+      for (const label of placeLabels(named, font, bounds, [poleBox])) {
+        const chosen = label.id === selectedFigure;
+        if (label.leader) {
+          ctx.strokeStyle = chosen ? '#ffd27a' : '#94b3c6';
+          ctx.globalAlpha = 0.6;
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(label.from.x, label.from.y);
+          ctx.lineTo(label.leader.x, label.leader.y);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        // A halo of the sky's own ink keeps a name readable over lines and stars.
+        ctx.strokeStyle = '#0d1526';
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(label.name, label.x, label.y);
+        ctx.fillStyle = chosen ? '#ffd27a' : '#94b3c6';
+        ctx.fillText(label.name, label.x, label.y);
       }
       ctx.fillStyle = '#d4dce8';
-      ctx.fillText(north ? t('North celestial pole') : t('South celestial pole'), g.cx, g.cy - 8);
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(pole, g.cx, g.cy - 8);
     }
 
     /* --- The side panel ------------------------------------------------ */
@@ -980,5 +1065,5 @@
     }
     return Object.freeze({open, close, requestClose, isOpen, dispose, isDirty: dirty});
   }
-  return {create, project, unproject, forward, backward, toVector, toRaDec};
+  return {create, project, unproject, forward, backward, toVector, toRaDec, placeLabels};
 }));

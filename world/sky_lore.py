@@ -369,6 +369,68 @@ def _state(world_dir: str) -> Dict[str, Any]:
             "figures": figures, "stars": copy.deepcopy(sky["stars"]), "cultures": cultures}
 
 
+# --- The names a library search reads ----------------------------------------
+
+#: Every figure's name and the names the peoples give it, for the library's
+#: search (world/search_index.py). Written when a world is built or opened,
+#: and read without drawing the sky; one whose sky files changed since is
+#: not read until it is written again.
+NAMES_INDEX = "sky_names.json"
+NAMES_INDEX_VERSION = 1
+
+
+def _names_key(world_dir: str) -> str:
+    from .freshness import digest
+    return digest([NAMES_INDEX_VERSION, sky_inputs(world_dir)], default=str)
+
+
+def write_names_index(world_dir: str) -> bool:
+    """Write :data:`NAMES_INDEX` when it is missing or stale (this draws
+    the sky once); True when it was written."""
+    from .manifest import atomic_write_json, load_json
+    target = os.path.join(world_dir, NAMES_INDEX)
+    key = _names_key(world_dir)
+    held = load_json(target) if os.path.isfile(target) else None
+    if isinstance(held, dict) and held.get("inputs") == key:
+        return False
+    figures = []
+    for row in constellations(world_dir):
+        said = sorted({str(item["name"]) for item in row.get("names") or []
+                       if item.get("name") and item["name"] != row["name"]})
+        figures.append({"id": str(row["id"]), "name": str(row["name"]), "names": said})
+    atomic_write_json(target, {"schema_version": NAMES_INDEX_VERSION, "inputs": key, "figures": figures})
+    return True
+
+
+def names_index(world_dir: str) -> List[Dict[str, Any]]:
+    """The figures :data:`NAMES_INDEX` holds while it is current, else none."""
+    from .manifest import load_json
+    target = os.path.join(world_dir, NAMES_INDEX)
+    if not os.path.isfile(target):
+        return []
+    try:
+        held = load_json(target)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(held, dict) or held.get("inputs") != _names_key(world_dir):
+        return []
+    return [row for row in held.get("figures") or [] if isinstance(row, dict) and row.get("name")]
+
+
+def refresh_names_index(world_dir: str) -> None:
+    """Bring :data:`NAMES_INDEX` up to date in the background (a world just
+    opened or built), and let the library's search read it next time. A
+    world without a sky to draw is passed over."""
+    def run():
+        try:
+            if write_names_index(world_dir):
+                from .manager import invalidate_search_index
+                invalidate_search_index(os.path.dirname(os.path.realpath(world_dir)))
+        except Exception:  # noqa: BLE001 - a search index is never worth a failed open
+            pass
+    threading.Thread(target=run, name="sky-names-index", daemon=True).start()
+
+
 def day_of(state: Mapping[str, Any], longitude_deg: float) -> float:
     """The day of the year (0-based) the sun reaches a solar longitude."""
     from .calendar import day_for_solar_longitude

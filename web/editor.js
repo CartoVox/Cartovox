@@ -504,8 +504,10 @@ class MapEditor {
       else if (this.currentWorldId) this.ensureLive();
       this.layoutLive();
       this.scheduleBrushCursor();
-      // The landmarks come with the Sculptor and go when it closes.
+      // The landmarks come with the Sculptor and go when it closes, and so
+      // do the pending edits' footprints.
       this.refreshLandmarks();
+      this.syncPreviewOverlay();
     });
     this.listen(document.getElementById('editor-show-landmarks'),
       'change', event => this.setLandmarksShown(event.target.checked));
@@ -8750,17 +8752,20 @@ class MapEditor {
       .forEach(overlay => this.fitOverlay(overlay, plate));
     svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
 
-    const placed = this.previewVisible
+    // The selected feature's cross and pictures are the Sculptor's: they go
+    // when it closes, as the live terrain and the staged places do. So do
+    // the footprints of the edits waiting to be applied: they stay in the
+    // pending list and come back when Sculpt opens again.
+    const open = Boolean(this.currentWorldId
+      && document.getElementById('editor-toolbar')?.open);
+    const footprints = open && this.previewVisible;
+    const placed = footprints
       ? (this.pendingEdits.elevation_nudges || []).map((operation, index) =>
         this.operationMarkup(operation, index, plate)).join('') : '';
     const proposed = this.prospectiveOperation();
     const prospective = proposed
       ? this.operationMarkup(proposed, -1, plate, { prospective: true })
         + this.gestureReadoutMarkup(plate) : '';
-    // The selected feature's cross and pictures are the Sculptor's: they go
-    // when it closes, as the live terrain and the staged places do.
-    const open = Boolean(this.currentWorldId
-      && document.getElementById('editor-toolbar')?.open);
     const selectedFeature = open ? this.featureSelectionMarkup(plate) : '';
     // These rasters come in degrees (equirectangular). Laid over the sheet
     // as they came they matched only the Stretched view; on any other
@@ -8794,14 +8799,14 @@ class MapEditor {
     }
     const selectedApplied = this.appliedEdits.find(operation =>
       String(operation.id) === this.selectedAppliedEditId);
-    const applied = this.previewVisible ? this.appliedEdits.filter(operation =>
+    const applied = footprints ? this.appliedEdits.filter(operation =>
       operation.bucket === 'elevation_nudges' && (operation === selectedApplied
         || (operation.mode === 'protect' && operation.enabled !== false)))
       .map(operation => this.operationMarkup(operation, -1, plate, { applied: true }))
       .join('') : '';
     // Described regions have always been saved and never drawn; an author
     // could not see where the words they wrote were meant to apply.
-    const regions = this.previewVisible
+    const regions = footprints
       ? (this.pendingEdits.region_briefs || []).map(described =>
         this.regionMarkup(described, plate, { label: described.name || '' })).join('')
         + (this.drawnRealms || []).filter(realm => !realm.founded).map(realm =>
@@ -8825,7 +8830,7 @@ class MapEditor {
         : '';
     // Roads waiting to be applied, and the one being drawn: drawn whatever
     // the projection, since the rebuild is what lays them on the map.
-    const roads = this.previewVisible || this.gesture?.phase === 'road'
+    const roads = footprints || (open && this.gesture?.phase === 'road')
       ? this.roadsMarkup(plate) : '';
     // The island the Move island tool holds, with its turning handle.
     const held = this.islandMove && this.activeTool === 'move-island'
@@ -8842,11 +8847,11 @@ class MapEditor {
     // The live layer replaces the server's pictures; they remain only as the
     // fallback for a world whose saved terrain could not be loaded.
     const live = Boolean(this.live?.ready);
-    const showResult = !live && this.previewVisible
+    const showResult = !live && footprints
       && this.previewMode === 'result'
       && Boolean(this.cumulativePreview?.terrain_preview)
       && (this.pendingEdits.elevation_nudges || []).length > 0;
-    const showDelta = !live && this.previewVisible
+    const showDelta = !live && footprints
       && this.previewMode === 'current'
       && Boolean(this.cumulativePreview?.overlay)
       && (this.pendingEdits.elevation_nudges || []).length > 0;

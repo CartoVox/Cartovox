@@ -217,3 +217,41 @@ def test_the_editors_chart_is_the_printed_planisphere_and_turns_back():
         x, y, _ = star_chart._project([row["now"][0]], [row["now"][1]], north)
         assert (row["p"]["x"], row["p"]["y"]) == pytest.approx((float(x[0]), float(y[0])), abs=1e-6)
         assert row["back"] == pytest.approx([ra, dec], abs=1e-6)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_the_editors_names_keep_clear_of_each_other():
+    """Figure names on the editor's chart never overlap: each is moved to a
+    free side of its figure (with a leader line when pushed away), the
+    chosen figure's name is always drawn, and a name with no room near its
+    figure is left off, the faintest first."""
+    import json as _json
+    import subprocess
+    from pathlib import Path
+    module = (Path(__file__).resolve().parents[1] / "web" / "sky-constellation-editor.js").as_posix()
+    script = f"""
+        const ed = require({_json.dumps(module)});
+        const bounds = {{x0: 0, y0: 0, x1: 400, y1: 400}};
+        // Six figures whose middles all but coincide.
+        const crowd = [0, 1, 2, 3, 4, 5].map(i => ({{id: 'f' + i, name: 'Name' + i, x: 200 + i, y: 200,
+          width: 60, rank: i, keep: false}}));
+        crowd[5].keep = true; crowd[5].rank = -Infinity;
+        const placed = ed.placeLabels(crowd, 12, bounds, [{{x0: 180, x1: 220, y0: 150, y1: 160}}]);
+        // A hundred in a small box: most are dropped, the brightest kept.
+        const many = Array.from({{length: 100}}, (_, i) => ({{id: 'm' + i, name: 'M', x: 50, y: 50,
+          width: 30, rank: i}}));
+        const kept = ed.placeLabels(many, 12, {{x0: 0, y0: 0, x1: 100, y1: 100}});
+        process.stdout.write(JSON.stringify({{placed, kept: kept.map(row => row.id)}}));
+    """
+    result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    out = _json.loads(result.stdout)
+    boxes = [(row["x"] - 32, row["x"] + 32, row["y"] - 7, row["y"] + 7) for row in out["placed"]]
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            assert not (a[0] < b[1] and b[0] < a[1] and a[2] < b[3] and b[2] < a[3])
+    assert out["placed"][0]["id"] == "f5"
+    assert len(out["placed"]) == 6
+    assert any(row["leader"] for row in out["placed"])
+    assert 0 < len(out["kept"]) < 100 and out["kept"][0] == "m0"
+    assert out["kept"] == sorted(out["kept"], key=lambda name: int(name[1:]))

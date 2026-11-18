@@ -453,3 +453,36 @@ def test_the_title_picture_route_is_served_on_every_kind_of_world():
     assert "title-picture" in PASS_THROUGH["world_read"]
     contract = _response_contract("GET", "/api/worlds/{world_id}/title-picture")
     assert contract["media_type"] == "image/webp"
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads title-backdrop.js")
+def test_the_footer_says_the_version_once_and_a_globe_asks_for_a_sharper_texture():
+    script = ("const b=require('./web/title-backdrop.js');process.stdout.write(JSON.stringify(["
+              "b.versionLine('CartoVox 1.0','1.0.0'),b.versionLine('Delta V16.1','0.9.18'),"
+              "b.versionLine('','1.0.0'),b.versionLine('CartoVox 1.0.1','1.0.1'),"
+              "b.textureSize(1512,982,2,360),b.textureSize(1920,1080,1,1440),"
+              "b.textureSize(1512,982,2,2560),b.textureSize(0,0,2,360),b.TEXTURE_SIZES]));")
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out[:4] == ["CartoVox 1.0", "Delta V16.1 · 0.9.18", "1.0.0", "CartoVox 1.0.1"]
+    # A Retina laptop and a 1080p screen want more than the relief sheet; a
+    # texture already that sharp, or no screen, asks for nothing.
+    assert out[4:8] == [2560, 2048, 0, 0]
+    from world.title_picture import SIZES
+    assert out[8] == list(SIZES)
+    backdrop = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
+    assert "/title-picture?size=" in backdrop
+
+
+def test_a_globe_world_is_pictured_from_the_world_maps_relief(tmp_path):
+    from world import title_picture as tp
+    (tmp_path / "world.json").write_text(json.dumps({"name": "Globe"}))
+    assert tp._kind(str(tmp_path)) == "globe"
+    # A region world whose region is not chosen yet stays unpictured.
+    from world.region_worlds import MANIFEST_KEY
+    (tmp_path / "world.json").write_text(json.dumps({"name": "Host", MANIFEST_KEY: {}}))
+    with pytest.raises(tp.NotPictured):
+        tp._kind(str(tmp_path))
+    assert tp._ink_lines("M1,2 L3,4 L5,6 M7,8 L9,10") == [[(1, 2), (3, 4), (5, 6)], [(7, 8), (9, 10)]]
+    assert tp._ink_lines("M1.5,2") == []

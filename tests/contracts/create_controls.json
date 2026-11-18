@@ -152,6 +152,7 @@
       "btn-settings-export-recipe": "NESTED:brief-tab-advanced",
       "btn-settings-import-recipe": "NESTED:brief-tab-advanced",
       "btn-settings-load-code": "NESTED:brief-tab-advanced",
+      "btn-settings-questions": "NESTED:brief-tab-advanced",
       "btn-settings-redo": "NESTED:brief-tab-advanced",
       "btn-settings-reset": "NESTED:brief-tab-advanced",
       "btn-settings-save-recipe": "NESTED:brief-tab-advanced",

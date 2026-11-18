@@ -177,14 +177,21 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
         if ring <= reach:
             axes.add_patch(Circle((0, 0), ring, facecolor="none", edgecolor=ink["grid"],
                                   linewidth=0.6 if ring != 90.0 else 1.0, zorder=1))
+    # The degrees of right ascension stand just inside the rim and the
+    # months outside it, as a printed planisphere sets its two scales: side
+    # by side outside the rim, a month falling near a 30-degree mark printed
+    # its number over the degrees ("8" on "180°").
+    from matplotlib import patheffects
+    halo = [patheffects.withStroke(linewidth=2.0, foreground=ink["paper"])]
     for step in range(0, 360, 30):
         gx, gy, _ = _project([step, step], [90.0 if north else -90.0, -CHART_REACH_DEG if north else CHART_REACH_DEG], north)
         axes.plot(gx, gy, color=ink["grid"], linewidth=0.5, zorder=1)
-        lx, ly, _ = _project([step], [-(CHART_REACH_DEG + 4.0) if north else CHART_REACH_DEG + 4.0], north)
-        axes.text(lx[0], ly[0], f"{step}°", ha="center", va="center", fontsize=6, color=ink["text"])
+        lx, ly, _ = _project([step], [-(CHART_REACH_DEG - 6.0) if north else CHART_REACH_DEG - 6.0], north)
+        axes.text(lx[0], ly[0], f"{step}°", ha="center", va="center", fontsize=5.5, color=ink["text"],
+                  path_effects=halo, zorder=4.5)
     # The months on the rim, where the sun stands on their first day.
     for month in months:
-        mx, my, _ = _project([month["ra"]], [-(CHART_REACH_DEG + 10.0) if north else CHART_REACH_DEG + 10.0], north)
+        mx, my, _ = _project([month["ra"]], [-(CHART_REACH_DEG + 6.0) if north else CHART_REACH_DEG + 6.0], north)
         tx, ty, _ = _project([month["ra"]] * 2, [-(CHART_REACH_DEG - 1.0), -CHART_REACH_DEG] if north
                              else [CHART_REACH_DEG - 1.0, CHART_REACH_DEG], north)
         axes.plot(tx, ty, color=ink["ecliptic"], linewidth=1.0, zorder=2)

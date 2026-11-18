@@ -27,6 +27,16 @@
     return Boolean(Number(nav.hardwareConcurrency) && nav.hardwareConcurrency <= 4);
   }
 
+  /* The footer's release: the label and the version, or the label alone
+     when it already says the version ("CartoVox 1.0" for 1.0.0, not
+     "CartoVox 1.0 · 1.0.0"); "Delta V16.1 · 0.9.18" keeps both. */
+  function versionLine(label, version) {
+    const trimmed = number => String(number || '').replace(/(\.0+)+$/, '');
+    const said = String(label || '').match(/\d+(?:\.\d+)*/g) || [];
+    if (label && version && said.some(number => trimmed(number) === trimmed(version))) return String(label);
+    return [label, version].filter(Boolean).join(' · ');
+  }
+
   function safeStorage(win) {
     try { return win.localStorage || null; } catch (_error) { return null; }
   }
@@ -51,6 +61,23 @@
     'Make turns a world into guides for the table, chapter maps and finished artwork.',
     'A .cartovox project backup carries a whole world to another computer.',
   ]);
+
+  /* The sizes the server draws a title picture at (world/title_picture.py
+     SIZES); a globe's is its texture, at most 2048 across. */
+  const TEXTURE_SIZES = Object.freeze([1600, 2048, 2560]);
+  /* Texture pixels across a globe's map per device pixel of the planet's
+     box, min(76vh, 46vw) (title-screen.css): the planet fills about three
+     quarters of the box and its map runs pi times round it. */
+  const TEXELS_PER_BOX_PX = 2.4;
+
+  /* The globe texture a screen of width x height CSS pixels at this
+     density asks for, or 0 when a texture ``shown`` pixels wide will do. */
+  function textureSize(width, height, ratio, shown = 0) {
+    const need = Math.min(0.76 * (height || 0), 0.46 * (width || 0)) * (ratio || 1) * TEXELS_PER_BOX_PX;
+    if (!(need > (shown || 0))) return 0;
+    const size = TEXTURE_SIZES.find(value => value >= need) || TEXTURE_SIZES[TEXTURE_SIZES.length - 1];
+    return size > (shown || 0) ? size : 0;
+  }
 
   /* The current release's bullets as plain sentences: markdown dropped,
      wrapped lines joined, long ones left for the release notes. */
@@ -97,7 +124,7 @@
     function showWorld(world) {
       if (world === undefined) return;
       if (!globeShown()) dispose();
-      else if (globe) wrap(texture(world));
+      else if (globe) wrap(texture(world), world);
       else planet().catch(() => {});
     }
 
@@ -111,13 +138,34 @@
       })), Promise.reject());
     }
 
-    function wrap(urls) {
+    /* The sharper texture this screen asks for, or '' when the world's
+       relief sheet will do. Sized for the screen rather than the window,
+       as title-screen.js sizes a sheet's picture. */
+    function sharpTexture(world, shown) {
+      if (!world?.id || world.shape !== 'globe') return '';
+      const device = win.screen || {};
+      const size = textureSize(Math.max(device.width || 0, win.innerWidth || 0),
+        Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio, shown);
+      return size ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}` : '';
+    }
+
+    function wrap(urls, world) {
       firstImage(urls).then(image => {
         if (!globe || !title.isShown() || !globeShown()) return;
         globe.updateTexture(image.getAttribute('src'), image);
         screen.classList.add('has-globe');
         const postcard = doc.getElementById?.('title-postcard');
         if (postcard) postcard.hidden = false;
+        // The relief sheet is up; the sharper texture replaces it once it
+        // is here, after the first paint and never in its way.
+        const sharp = sharpTexture(world, image.naturalWidth);
+        if (!sharp) return;
+        firstImage([sharp]).then(better => {
+          const now = title.world();
+          if (!globe || !title.isShown() || !globeShown() || now?.id !== world.id) return;
+          if (better.getAttribute('src') !== sharp) return;
+          globe.updateTexture(sharp, better);
+        }).catch(() => { /* the relief sheet stays */ });
       }).catch(() => { /* the still planet stays */ });
     }
 
@@ -154,7 +202,7 @@
       // Back a little from the World map's framing, so the planet's
       // atmosphere fits inside the canvas instead of being cut square.
       globe.camera.position.z = 2.62;
-      wrap(texture(title.world()));
+      wrap(texture(title.world()), title.world());
     }
 
     /* --- parallax --------------------------------------------------------- */
@@ -286,7 +334,7 @@
       const release = (notes.releases || []).find(note => note.version === notes.current_version)
         || (notes.releases || [])[0];
       const label = notes.current_label || release?.label || '';
-      doc.getElementById('title-version').textContent = [label, notes.current_version].filter(Boolean).join(' · ');
+      doc.getElementById('title-version').textContent = versionLine(label, notes.current_version);
       // The notes are written in English: an English reader gets them among
       // the tips; any other reader keeps the tips in their own language.
       if (!release || !String(html.lang || 'en').startsWith('en')) return;
@@ -322,5 +370,5 @@
     showWorld(title.world());
   }
 
-  return { attach, releaseLines, TIPS, TIPS_KEY };
+  return { attach, releaseLines, versionLine, textureSize, TEXTURE_SIZES, TIPS, TIPS_KEY };
 }));

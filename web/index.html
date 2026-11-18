@@ -1742,7 +1742,10 @@
               </div>
               <!-- The sheet by question (world/setting_help.py QUESTIONS):
                    each chip shows the settings that answer it, from every
-                   group (settings-questions.js). -->
+                   group (settings-questions.js). On a short desk the chips
+                   fold behind this button so the list keeps the height. -->
+              <button type="button" id="btn-settings-questions" class="btn btn-ghost btn-sm advanced-questions-toggle"
+                      aria-expanded="false" aria-controls="settings-questions" hidden data-i18n="Questions">Questions</button>
               <div id="settings-questions" class="settings-questions" role="group"
                    aria-label="Show the settings that answer a question" data-i18n-attrs="aria-label" hidden></div>
               <div class="advanced-sheet" id="settings-layout">
@@ -5162,6 +5165,8 @@
               <div class="panel-head">
                 <h2 id="flat-world-card-title" data-i18n="Flat world">Flat world</h2>
                 <span class="flat-world-badge" data-i18n="Experimental">Experimental</span>
+                <button id="btn-close-flat-world" class="icon-btn" type="button"
+                        data-panel-close aria-label="Close flat world" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </div>
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
@@ -5944,6 +5949,11 @@
                   <button id="btn-toggle-planet" class="hud-action" type="button"
                           aria-pressed="true" aria-controls="world-planet"
                           title="Show or hide the rotating planet" data-i18n="Planet" data-i18n-attrs="title">Planet</button>
+                  <!-- A flat world's card stands in the planet's place
+                       (flat-world-map.js); this brings it back once closed. -->
+                  <button id="btn-toggle-flat-world" class="hud-action" type="button" hidden
+                          aria-pressed="true" aria-controls="flat-world-card"
+                          title="Show or hide the flat world's card" data-i18n="Flat world" data-i18n-attrs="title">Flat world</button>
                   <div class="dropdown-container">
                     <button id="btn-export-dropdown" class="btn btn-ghost btn-sm"
                             type="button" aria-expanded="false" aria-haspopup="menu"

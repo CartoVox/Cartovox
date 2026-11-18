@@ -42,6 +42,12 @@ MOUNTAIN_WIDTH_DIVISOR = 66.0
 TREE_COLUMNS = 330
 RELIEF_COLUMNS = 150
 
+#: A watercolour's soft washes swallow stamps drawn at the usual fraction of
+#: a whole-world sheet: its trees read as specks and its ranges as grit. On a
+#: whole-world watercolour sheet they are drawn this much larger (and, since
+#: the lattice spacing follows the size, that much fewer), so they read.
+WATERCOLOUR_WHOLE_SHEET_SCALE = {"forests": 1.8, "mountains": 1.35}
+
 #: Smallest stamp worth drawing, in pixels.
 MIN_TREE_PX = 3
 MIN_RELIEF_PX = 6
@@ -720,8 +726,12 @@ def _wraps(plan) -> Tuple[int, ...]:
 
 def _style(plan, layer: str) -> Tuple[float, float]:
     from .cartography import style
+    from .map_print_looks import look_of
     spec = style(plan, layer)
-    return float(spec.get("size", 1)), float(spec.get("density", 1))
+    size = float(spec.get("size", 1))
+    if look_of(plan) == "watercolour" and (plan.get("window") or {}).get("whole_world", True):
+        size *= WATERCOLOUR_WHOLE_SHEET_SCALE.get(layer, 1.0)
+    return size, float(spec.get("density", 1))
 
 
 def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:

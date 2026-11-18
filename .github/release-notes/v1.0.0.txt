@@ -107,6 +107,11 @@ since Delta V16.
   instead of spilling out of its row.
 - An Atlas sheet's status line ("Current. Matches the saved drawing inputs")
   reads in the app's language.
+- The title screen's footer says the version once ("CartoVox 1.0", not
+  "CartoVox 1.0 · 1.0.0"). A globe world turns on the title planet in a
+  sharp map with its rivers and coasts, drawn for your screen, instead of
+  the blurred simulation-sized picture it wore before; it arrives a moment
+  after the title screen opens, so opening is no slower.
 
 ## Create
 
@@ -231,6 +236,10 @@ since Delta V16.
   Panels whose tools are not on flat worlds yet (the calendar designer, map
   symbols, rebuilt-world comparisons and the like) now say quietly "Not on
   flat worlds yet" instead of showing an error.
+- Create › Advanced on a laptop-sized window (1180 × 720) gives most of its
+  height to the settings: the search sits at the top, the question chips
+  fold behind a Questions button that opens them over the list, and the
+  settings list shows more than twice as many rows as before.
 
 ## Maps and exports
 
@@ -401,6 +410,14 @@ since Delta V16.
   barns, granaries and warehouses one tall floor under a big roof, and
   chapels stand lower than churches. In Delta V16 every building but a
   church or a stall stood at its storeys alone.
+- The constellation editor's chart no longer prints names over each other:
+  each name moves to a free side of its figure, with a thin line back to it
+  when it has to move further, and when the sky is crowded the faintest
+  figures' names give way. On the star-chart handout the degrees now stand
+  inside the rim and the month numbers outside it, so "8" no longer prints
+  over "180°".
+- On a flat world, the Atlas form no longer offers a stretched-rectangle
+  world sheet: the flat world's own sheet is already that map.
 
 ## Editing a built world
 
@@ -510,6 +527,11 @@ since Delta V16.
   constellation is seen from that people's homeland. A printable star-chart
   handout (PDF or PNG) shows your constellations named as one people names
   them, with their stories on the back if you want them.
+- Edits waiting to be applied no longer leave their outlines on the World
+  map once Sculpt is closed; they wait in the pending list and their
+  outlines come back when you open Sculpt again.
+- A flat world's card on the World map has a close button, as the Planet
+  card does; the Flat world button in the map's View bar brings it back.
 
 ## Render Studio
 
@@ -552,6 +574,9 @@ since Delta V16.
 - Two new papers, watercolour paper and woodblock grain, and two new
   compass roses, a portolan wind rose and a chart rose with magnetic
   variation, for any sheet.
+- The Watercolour look draws its trees and mountains larger on a whole-world
+  sheet, so they read as forests and ranges among the washes instead of
+  specks; regional sheets keep their size.
 
 ## Speed and memory
 
@@ -765,3 +790,7 @@ since Delta V16.
   the list. A flat world or a region whose map is not twice as wide as it is
   tall fills the Continue card instead of sitting beside an empty band, and
   every row of the list view is the same height whatever the world's shape.
+- Library search finds every world's constellations by name, including the
+  ones nobody has edited, and by the names each people gives them. A small
+  list of names is kept with each world when it is built or opened, so
+  searching stays quick.

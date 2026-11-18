@@ -65,6 +65,26 @@
         fields.disabled = fields.hidden;
       }
     }
+    /* A flat world's world sheet is the sheet itself (world/flat_atlas.py):
+       no projection, so a stretched rectangle (or both) would only draw it
+       twice. Those choices go while one is open and come back after. */
+    function syncFlatWorldFormats() {
+      const format = doc.getElementById('atlas-generate-world-format');
+      if (!format) return;
+      const flat = Boolean(doc.body?.classList?.contains('flat-world-open'));
+      for (const option of format.options || []) {
+        if (option.value === 'projected') continue;
+        option.hidden = flat;
+        option.disabled = flat;
+      }
+      if (flat && format.value !== 'projected') {
+        format.dataset.beforeFlat = format.value;
+        format.value = 'projected';
+      } else if (!flat && format.dataset.beforeFlat) {
+        format.value = format.dataset.beforeFlat;
+        delete format.dataset.beforeFlat;
+      }
+    }
     function rectangleHint(message = '') {
       state.atlasRectangleHint = message;
       doc.getElementById('map-viewport')?.classList?.toggle('is-selecting-atlas', Boolean(state.atlasRectangleArmed));
@@ -671,6 +691,7 @@
         // A flat world has no atlas yet: said plainly, not as an older world
         // that needs a rebuild (web/shared-helpers.js notOnFlatWorld).
         const unavailable = Helpers.notOnFlatWorld?.(data) || '';
+        syncFlatWorldFormats();
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = !data.atlas_generation_available;
         const generateNote = doc.getElementById('atlas-generate-note');

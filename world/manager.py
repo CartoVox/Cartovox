@@ -678,6 +678,10 @@ def register_world(world_id: str, seed: int, name: str, preset: str,
         update_manifest(world_dir, {"notes": notes})
     rebuild_index()
     invalidate_search_index()
+    # The constellations' names for the library's search, drawn once now
+    # rather than at every search (world/sky_lore.py NAMES_INDEX).
+    from .sky_lore import refresh_names_index
+    refresh_names_index(world_dir)
     return _entry_from_dir(world_id, {"stats": stats})
 
 

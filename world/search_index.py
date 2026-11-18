@@ -347,6 +347,7 @@ def build_world_records(world_dir: str, world_id: str,
     # (world/sky_constellations.py) are read, so a library search never
     # draws a world's sky. Every figure is in the world's own gazetteer.
     edits = _json(os.path.join(world_dir, "sky_constellations.json"), {}) or {}
+    written = set()
     for figure in _rows(edits.get("figures")):
         if figure.get("deleted") or not figure.get("name"):
             continue
@@ -354,6 +355,18 @@ def build_world_records(world_dir: str, world_id: str,
         names = [str(name) for name in (lore.get("names") or {}).values() if name]
         add("constellation", figure.get("name"),
             " ".join(filter(None, ["Constellation.", ", ".join(names), _text(lore.get("story"), 400)])),
+            reference=f"sky:{figure.get('id')}")
+        written.update({str(figure.get("id")), str(figure.get("name"))})
+    # The generated figures nobody touched, and the names the peoples give
+    # them, from the small index written when the world was built or opened
+    # (world/sky_lore.py NAMES_INDEX), never by drawing the sky here.
+    from .sky_lore import names_index
+    for figure in names_index(world_dir):
+        if str(figure.get("id")) in written or str(figure.get("name")) in written:
+            continue
+        said = [str(name) for name in figure.get("names") or [] if name]
+        add("constellation", figure.get("name"),
+            " ".join(filter(None, ["Constellation.", ", ".join(said)])),
             reference=f"sky:{figure.get('id')}")
 
     # Anything user extensions contributed when the world was built.

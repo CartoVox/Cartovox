@@ -452,3 +452,21 @@ def test_the_admiralty_chart_offers_cyan_on_navy():
     assert "admiralty_navy" in {key for key, _label in SETTING_CHOICES["palette"]}
     letters = atlas.LETTERINGS["admiralty_navy"]
     assert sum(letters["city"]) > 600 and sum(letters["town_halo"]) < 100
+
+
+def test_watercolour_symbols_read_on_a_whole_world_sheet():
+    """A whole-world watercolour sheet draws its trees and mountains larger
+    (and so fewer) than the usual fraction of the sheet, which its washes
+    swallowed; a regional sheet, and every other look, keeps theirs."""
+    from world import map_illustration as mi
+    look = composed(_direction("watercolour"))
+    plain = composed(_direction("woodcut"))
+    whole = {**look, "window": {"whole_world": True}}
+    region = {**look, "window": {"whole_world": False}}
+    for layer, scale in mi.WATERCOLOUR_WHOLE_SHEET_SCALE.items():
+        size, density = mi._style(region, layer)
+        bigger, same = mi._style(whole, layer)
+        assert bigger == pytest.approx(size * scale) and same == density
+        assert scale > 1
+        assert mi._style({**plain, "window": {"whole_world": True}}, layer) \
+            == mi._style({**plain, "window": {"whole_world": False}}, layer)

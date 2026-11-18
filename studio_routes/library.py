@@ -286,6 +286,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     if not world:
         return JsonResponse(error_body(Text("World not found")), 404)
     world["config_migration"] = _config_migration_note(world_dir)
+    # Opened: the constellations' names reach the library's search, written
+    # in the background when missing or stale (world/sky_lore.py).
+    from world.sky_lore import refresh_names_index
+    refresh_names_index(world_dir)
     # The folder it is saved in, named for it (world/world_ids.py): shown in
     # its details, and opened by Show folder.
     world["folder"] = {"name": os.path.basename(world_dir),

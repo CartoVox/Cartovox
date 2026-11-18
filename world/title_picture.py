@@ -14,7 +14,13 @@ one the screen asks for:
   past it, world/disc_worlds.py ``FRAME_PAST_RIM``), the rim's diameter the
   size asked for;
 * a flat world: its relief drawn again from its saved fields at the size
-  asked for, ground and coasts interpolated rather than each cell enlarged.
+  asked for, ground and coasts interpolated rather than each cell enlarged;
+* a globe: the texture the title planet wears, from the World map's own
+  sharpened relief (world/map_tiles.py) rather than the saved relief sheet,
+  which is the simulation grid's size (360 pixels across for a Sketch).
+  Drawn at most :data:`GLOBE_MAX_PX` wide; its rivers, lakes and coasts are
+  the tiles' own ink, and the rows at each pole are blended as the World
+  map's globe blends them (world/globe_texture.py).
 
 Pictures are kept in the world's display cache (world/render_cache.py),
 keyed by the files they are drawn from, so a rebuilt world is drawn again
@@ -37,6 +43,11 @@ import numpy as np
 SIZES = (1600, 2048, 2560)
 #: Bumped when the drawing changes, so kept pictures are drawn again.
 VERSION = 1
+#: The widest globe texture: the World map's relief at tile level 1 (eight
+#: tiles). A larger size asked for gets this one; the title planet is never
+#: shown wider than about 1,400 device pixels.
+GLOBE_MAX_PX = 2048
+GLOBE_LEVEL = 1
 CONTENT_TYPE = "image/webp"
 WEBP_QUALITY = 88
 
@@ -56,6 +67,19 @@ def shape(world_dir: str) -> str:
     if isinstance(record, dict) and record.get("region"):
         return "disc" if isinstance(record.get("disc"), dict) else "region"
     raise NotPictured("The title screen shows a globe world on its planet")
+
+
+def _kind(world_dir: str) -> str:
+    """:func:`shape`, or ``globe`` for a world that is neither a region nor
+    flat; a region world whose region is not chosen yet stays unpictured."""
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    try:
+        return shape(world_dir)
+    except NotPictured:
+        if isinstance((load_manifest(world_dir) or {}).get(MANIFEST_KEY), dict):
+            raise
+        return "globe"
 
 
 def _sources(world_dir: str, kind: str) -> Tuple[str, ...]:
@@ -81,14 +105,23 @@ def picture(world_dir: str, size: int) -> bytes:
     size = int(size)
     if size not in SIZES:
         raise ValueError(f"A title picture is {', '.join(str(s) for s in SIZES)} pixels")
-    kind = shape(world_dir)
-    stamps = [(name, stat_stamp(os.path.join(world_dir, name))) for name in _sources(world_dir, kind)]
+    kind = _kind(world_dir)
+    if kind == "globe":
+        from .map_tiles import revision
+        stamps = [("relief-tiles", revision(world_dir, "relief"))]
+    else:
+        stamps = [(name, stat_stamp(os.path.join(world_dir, name))) for name in _sources(world_dir, kind)]
     key = render_cache.key("title-picture", VERSION, kind, size, stamps)
     return render_cache.cached(world_dir, key, lambda: _draw(world_dir, kind, size))
 
 
 def _draw(world_dir: str, kind: str, size: int) -> bytes:
-    image = _flat(world_dir, size) if kind == "flat" else _region(world_dir, size, kind == "disc")
+    if kind == "globe":
+        image = _globe(world_dir, size)
+    elif kind == "flat":
+        image = _flat(world_dir, size)
+    else:
+        image = _region(world_dir, size, kind == "disc")
     buffer = io.BytesIO()
     image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
     return buffer.getvalue()
@@ -175,3 +208,55 @@ def _flat(world_dir: str, size: int):
         ImageDraw.Draw(image).rectangle([0, 0, width - 1, height - 1], outline=fw.WALL_RGB,
                                         width=max(3, int(round(scale * 2))))
     return image
+
+
+def _ink_lines(path: str):
+    """The polylines of an SVG path of M and L commands, as point lists."""
+    lines, current = [], []
+    for token in path.replace(",", " ").split():
+        if token in ("M", "L") or token[0] in "ML":
+            command, token = token[0], token[1:]
+            if command == "M" and current:
+                lines.append(current)
+                current = []
+            if not token:
+                continue
+        current.append(float(token))
+    if current:
+        lines.append(current)
+    return [list(zip(line[0::2], line[1::2])) for line in lines if len(line) >= 4]
+
+
+def _globe(world_dir: str, size: int):
+    """The title planet's texture: the World map's relief tiles at
+    :data:`GLOBE_LEVEL`, their ink drawn on at twice the size and reduced,
+    then sized to ``size`` across (at most :data:`GLOBE_MAX_PX`)."""
+    import json
+    from PIL import Image, ImageDraw
+    from .globe_texture import spherical_pixels
+    from .map_tiles import TILE_SIZE, render_tile
+    columns, rows = 2 ** (GLOBE_LEVEL + 1), 2 ** GLOBE_LEVEL
+    width, height = columns * TILE_SIZE, rows * TILE_SIZE
+    ground = Image.new("RGB", (width, height))
+    ink = Image.new("RGBA", (width * 2, height * 2), (0, 0, 0, 0))
+    pen = ImageDraw.Draw(ink)
+    for y in range(rows):
+        for x in range(columns):
+            with Image.open(render_tile(world_dir, "relief", GLOBE_LEVEL, x, y)) as tile:
+                bleed = (tile.width - TILE_SIZE) // 2
+                ground.paste(tile.convert("RGB").crop((bleed, bleed, bleed + TILE_SIZE, bleed + TILE_SIZE)),
+                             (x * TILE_SIZE, y * TILE_SIZE))
+            with open(render_tile(world_dir, "relief", GLOBE_LEVEL, x, y, geography=True),
+                      encoding="utf-8") as handle:
+                drawn = json.load(handle)
+            for row in drawn.get("paths") or []:
+                stroke = max(1, int(round(float(row.get("width") or 1) * 2)))
+                for line in _ink_lines(str(row.get("d") or "")):
+                    points = [((x * TILE_SIZE + px) * 2, (y * TILE_SIZE + py) * 2) for px, py in line]
+                    pen.line(points, fill=str(row.get("colour") or "#476f88"), width=stroke, joint="curve")
+    ground = ground.convert("RGBA")
+    ground.alpha_composite(ink.resize((width, height), Image.Resampling.LANCZOS))
+    across = min(int(size), GLOBE_MAX_PX)
+    if across < width:
+        ground = ground.resize((across, across // 2), Image.Resampling.LANCZOS)
+    return spherical_pixels(ground, None).convert("RGB")

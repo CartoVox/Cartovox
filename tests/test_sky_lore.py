@@ -189,3 +189,33 @@ def test_a_festival_keeps_a_constellations_rising():
     assert row["kind"] == "rising" and row["constellation"] == "g3"
     assert "constellation" not in cd._festival({"name": "x", "day_of_year": 1, "constellation": "../x"},
                                                design, world_cal)
+
+
+def test_library_search_finds_untouched_generated_constellations(world, monkeypatch):
+    """Every figure's name, and the names the peoples give it, reach the
+    library's search from a small index written when the world is built or
+    opened; the search itself never draws a sky, and a stale index is not
+    read."""
+    from world.search_index import build_world_records
+    figures = sky_lore.constellations(world)
+    first = figures[0]
+    assert sky_lore.write_names_index(world) is True
+    assert sky_lore.write_names_index(world) is False
+    # Searching draws nothing.
+    monkeypatch.setattr(sky_lore, "constellations", lambda *_: pytest.fail("the search drew the sky"))
+    records = [row for row in build_world_records(world, "w") if row["kind"] == "constellation"]
+    assert {row["title"] for row in records} == {row["name"] for row in figures}
+    said = {item["name"] for item in first["names"]} - {first["name"]}
+    row = next(row for row in records if row["reference"] == f"sky:{first['id']}")
+    assert all(name in row["body"] for name in said)
+    monkeypatch.undo()
+    # An authored figure is found once, by its own record.
+    sc.update_lore(world, {first["id"]: {"story": "Told at the fire."}})
+    sky_lore.write_names_index(world)
+    records = [row for row in build_world_records(world, "w") if row["kind"] == "constellation"]
+    assert [row["title"] for row in records].count(first["name"]) == 1
+    # A sky changed since the index was written: the index is not read.
+    sc.update_lore(world, {first["id"]: {"story": "Told again."}})
+    assert sky_lore.names_index(world) == []
+    from world.storage import classify_path
+    assert classify_path(sky_lore.NAMES_INDEX) == "derived_cache"

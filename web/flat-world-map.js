@@ -41,6 +41,9 @@
   const SUN_WORDS = Object.freeze({
     circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
   });
+  /* The card stands in the planet card's place, so closing it is putting
+     the planet away (world-panel-manager.js keeps the same preference). */
+  const PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible';
   /* A press that moves further than this is a pan of the map, not a mark. */
   const CLICK_SLOP_PX = 5;
 
@@ -106,6 +109,7 @@
     let busy = false;
     let measuring = false;
     let pressed = null;
+    let putAway = false;
 
     function status(text, tone = '') {
       const line = el('flat-sculpt-status');
@@ -138,11 +142,35 @@
       }
     }
 
+    function storedPutAway() {
+      try {
+        return win.localStorage?.getItem(PLANET_VISIBLE_KEY) === 'false';
+      } catch (_error) {
+        return false;
+      }
+    }
+
+    /* Close and the View bar's Flat world button, as the planet card's. */
+    function setPutAway(next) {
+      putAway = Boolean(next);
+      // Marks are placed from the card, so a closed card places none.
+      if (putAway) setPlacing(false);
+      try { win.localStorage?.setItem(PLANET_VISIBLE_KEY, String(!putAway)); }
+      catch (_error) { /* private browsing: it works, it just will not last */ }
+      renderCard();
+      if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
+    }
+
     function renderCard() {
       const section = el('flat-world-card');
       if (!section) return;
-      section.hidden = !open();
-      if (!open()) return;
+      const toggle = el('btn-toggle-flat-world');
+      if (toggle) {
+        toggle.hidden = !open();
+        toggle.setAttribute('aria-pressed', String(open() && !putAway));
+      }
+      section.hidden = !open() || putAway;
+      if (section.hidden) return;
       const list = el('flat-world-card-facts');
       if (list) {
         list.replaceChildren();
@@ -389,6 +417,7 @@
       const sheet = flat ? sheetOf(flat) : null;
       world = flat && sheet ? record : null;
       card = world ? flat : null;
+      putAway = world ? storedPutAway() : false;
       saved = world ? [...(flat.sculpt?.marks || [])] : [];
       added = [];
       globalThis.AtlasFlatSheet = world ? sheet : null;
@@ -415,6 +444,13 @@
         renderMarks();
       });
       el('flat-sculpt-rebuild')?.addEventListener('click', () => rebuild());
+      el('btn-close-flat-world')?.addEventListener('click', () => setPutAway(true));
+      el('btn-toggle-flat-world')?.addEventListener('click', () => setPutAway(!putAway));
+      el('flat-world-card')?.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        setPutAway(true);
+      });
       el('flat-night-show')?.addEventListener('change', () => renderNight());
       for (const id of ['flat-night-month', 'flat-night-hour']) {
         // The readout follows the slider; the picture is asked for once it rests.
@@ -445,7 +481,7 @@
 
     return Object.freeze({
       init, worldOpened, rebuild, setPlacing,
-      state: () => ({ open: open(), placing, busy, saved: [...saved], added: [...added] }),
+      state: () => ({ open: open(), putAway, placing, busy, saved: [...saved], added: [...added] }),
     });
   }
 
