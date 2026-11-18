@@ -1496,7 +1496,10 @@
   function clearIslandMargin(grid, out, op, corners, plane, outline, keep) {
     const radius = Math.max(10, Number(op.radius_km ?? 200));
     const cellKm = Math.PI * grid.radiusKm / grid.h;
-    const margin = Math.max(OVERWRITE_MARGIN_CELLS * cellKm, OVERWRITE_MARGIN_SHARE * radius);
+    // Drawn ground (crisp_coasts.margin_km): the canvas cleared the old
+    // coast at its own scale, so only a few cells round it here.
+    const margin = op.ground_drawn === true ? OVERWRITE_MARGIN_CELLS * cellKm
+      : Math.max(OVERWRITE_MARGIN_CELLS * cellKm, OVERWRITE_MARGIN_SHARE * radius);
     const reachDeg = margin / (Math.PI * grid.radiusKm / 180);
     const lats = corners.map(c => c[0]);
     const lo = Math.min(...lats) - reachDeg;
@@ -1665,8 +1668,19 @@
     const edges = loops.filter(loop => loop.corners).map(loop => loop.corners.map(([la, lo]) => plane(la, lo)));
     const cells = [];
     const distances = [];
+    // Drawn ground (crisp_coasts.ground_drawn): only the cells along the
+    // inside of the edge are made land; the drawing's own ground is kept.
+    const drawn = op.ground_drawn === true;
+    const rim = drawn ? grownMask(grid, Uint8Array.from(inside, value => (value ? 0 : 1))) : null;
     for (let i = 0; i < grid.size; i += 1) {
       if (!inside[i]) continue;
+      if (drawn) {
+        if (rim[i]) out[i] = Math.max(out[i], ISLAND_SHORE_M);
+        const row = Math.floor(i / grid.w);
+        if (row < r0) r0 = row;
+        if (row > r1) r1 = row;
+        continue;
+      }
       const row = Math.floor(i / grid.w);
       const [x, y] = plane(grid.latDeg[row], grid.lonDeg[i - row * grid.w]);
       let best = Infinity;
@@ -1706,9 +1720,12 @@
       const shore = grownMask(grid, open);
       for (let i = 0; i < grid.size; i += 1) if (lagoon[i] && shore[i]) shelf[i] = 1;
     }
+    // Drawn ground with sea all round (crisp_coasts.apply): the cells beside
+    // the line are sea, on the shelf, where the import read land.
+    const openSea = drawn && op.open_sea === true;
     for (let i = 0; i < grid.size; i += 1) {
       if (!shelf[i] || inside[i]) continue;
-      out[i] = Math.max(out[i], ISLAND_SHELF_M);
+      out[i] = openSea ? ISLAND_SHELF_M : Math.max(out[i], ISLAND_SHELF_M);
       const row = Math.floor(i / grid.w);
       if (row < r0) r0 = row;
       if (row > r1) r1 = row;

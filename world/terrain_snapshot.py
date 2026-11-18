@@ -62,11 +62,16 @@ def drawn_geometry(raw):
         ('rivers', normalise_rivers), ('labels', normalise_labels),
         ('realms', normalise_realms), ('cities', normalise_cities),
         ('roads', normalise_roads), ('sea_lanes', normalise_roads))}
-    if not any(geometry.values()):
+    # The Outline tool's Exact shape coasts (world/recipe_coasts.py).
+    from .recipe_coasts import normalise_coasts
+    coasts = normalise_coasts(raw.get('exact_coasts'), int(raw.get('canvas_width') or 0))
+    if not any(geometry.values()) and not coasts:
         return None
     return {**geometry, 'rivers_mode': 'generated' if raw.get('rivers_mode') == 'generated' else 'author',
             'roads_adopted': raw.get('roads_adopted') is True,
             'rivers_adopted': raw.get('rivers_adopted') is True,
+            **({'exact_coasts': coasts, 'canvas_width': int(raw.get('canvas_width') or 0),
+                'coasts_adopted': raw.get('coasts_adopted') is True} if coasts else {}),
             **({'source': raw['source']} if raw.get('source') in {'geojson', 'azgaar', 'merak'} else {})}
 
 

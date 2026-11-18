@@ -836,14 +836,20 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     # So are its rivers: the River line tool's records (world/recipe_rivers.py).
     overrides_data, adopted_rivers = recipe_rivers.adopt(
         out_dir, overrides_data, ground_kept=ground_as_supplied(cfg))
+    # And its Exact shape coasts: Sculpt's crisp islands (world/recipe_coasts.py).
+    from . import recipe_coasts
+    overrides_data, adopted_coasts = recipe_coasts.adopt(
+        out_dir, overrides_data, radius_km=float(cfg.radius_km))
 
     def _write_author_edits() -> None:
-        if adopted_roads or adopted_rivers:
+        if adopted_roads or adopted_rivers or adopted_coasts:
             save_world_overrides(out_dir, overrides_data)
         if adopted_roads:
             recipe_roads.mark_adopted(out_dir)
         if adopted_rivers:
             recipe_rivers.mark_adopted(out_dir)
+        if adopted_coasts:
+            recipe_coasts.mark_adopted(out_dir)
 
     ctx = SimpleNamespace(
         generation=True, build_kind="new", world_build_kind="new",
@@ -881,6 +887,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
         step(recipe_roads.describe(adopted_roads))
     if adopted_rivers:
         step(recipe_rivers.describe(adopted_rivers))
+    if adopted_coasts:
+        step(recipe_coasts.describe(adopted_coasts))
     from . import publication
     publication.begin(out_dir)
     ctx.commit_callback = lambda: publication.writing(out_dir)
@@ -1091,6 +1099,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     overrides_data, adopted_roads = recipe_roads.adopt(out_dir, overrides_data)
     overrides_data, adopted_rivers = recipe_rivers.adopt(
         out_dir, overrides_data, ground_kept=ground_as_supplied(cfg))
+    from . import recipe_coasts
+    overrides_data, adopted_coasts = recipe_coasts.adopt(
+        out_dir, overrides_data, radius_km=float(cfg.radius_km))
     # Read before this rebuild restamps the world: which build made the
     # ground the edits were drawn on (world/build_stamp.py).
     from .build_stamp import log_line as _generator_line, world_generator_notice
@@ -1136,6 +1147,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             recipe_roads.mark_adopted(out_dir)
         if adopted_rivers:
             recipe_rivers.mark_adopted(out_dir)
+        if adopted_coasts:
+            recipe_coasts.mark_adopted(out_dir)
 
     from .live_preview import emitter as _preview_emitter
     ctx = SimpleNamespace(
@@ -1217,6 +1230,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(recipe_roads.describe(adopted_roads))
     if adopted_rivers:
         step(recipe_rivers.describe(adopted_rivers))
+    if adopted_coasts:
+        step(recipe_coasts.describe(adopted_coasts))
     if (generator_line and resumed is None and terrain is None and climate_ground is None
             and influence is None):
         step(generator_line)

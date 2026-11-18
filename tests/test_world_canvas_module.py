@@ -650,7 +650,8 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
       nodes['btn-draw-world'].listeners.click({});
       const refused=controller.applyDrawing({data_url:'data:image/png;base64,AAAA',land_share:0});
       const applied=controller.applyDrawing({name:'drawn-world.png',data_url:'data:image/png;base64,AAAA',
-        width:1024,height:512,land_share:.31,strokes:4,tools:['land','raise'],starter_seed:77});
+        width:1024,height:512,land_share:.31,strokes:4,tools:['land','raise'],starter_seed:77,
+        exact_coasts:[{points:[[-90,45],[0,45],[0,0]],overwrite:true},{points:[[1,1],['x',2]]}]});
       await new Promise(resolve=>setTimeout(resolve,0));
       const html=nodes['import-workshop'].innerHTML;
       nodes['import-workshop'].listeners.click({target:{closest:selector=>
@@ -677,7 +678,8 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
     assert upload["drawn"] == {
         "width": 1024, "height": 512, "strokes": 4, "tools": ["land", "raise"],
         "starter_seed": 77, "land_share": 0.31, "rivers": [], "labels": [],
-        "realms": [], "cities": [], "roads": [], "sea_lanes": [], "cover": None}
+        "realms": [], "cities": [], "roads": [], "sea_lanes": [], "cover": None,
+        "exact_coasts": [{"points": [[-90, 45], [0, 45], [0, 0]], "overwrite": True}]}
     assert upload["interpretation"]["kind"] == "heightfield"
     assert upload["interpretation"]["sea_level"] == 0.5
     assert upload["interpretation"]["confirmed"] is False
@@ -1938,3 +1940,61 @@ def test_the_options_bar_offers_overwrite_and_exact_shape_for_their_tools():
     assert result["land"]["checked"] is False, "each tool keeps its own answer"
     assert "lowland" in result["land"]["tip"] and result["land"]["hidden"] is True
     assert result["outline"] == {"hidden": False, "exact": True, "overwrite": True, "shape": True}
+
+
+def test_an_exact_land_fill_travels_with_the_drawing_into_the_build():
+    """Exact shape outlines filled as land are kept, in longitude and
+    latitude, through Undo, the draft and the hand-off, so the build makes
+    each the world's exact coast (world/recipe_coasts.py); a plain fill and
+    an exact cut are not."""
+    result = _run("""
+      const m=canvasModule;const applied=[];
+      const controller=m.create({...base,onApply:result=>applied.push(result)});
+      controller.open();flush();
+      const s=controller.state;
+      const square=()=>[{points:[[s.width*0.25,s.height*0.25],[s.width*0.5,s.height*0.25],
+        [s.width*0.5,s.height*0.5],[s.width*0.25,s.height*0.5]]}];
+      const fill=id=>nodes[id].listeners.click();
+      s.outlines=square();fill('world-canvas-fill-land');flush();
+      const plain=s.exactCoasts.length;
+      nodes['world-canvas-outline-exact'].listeners.change({target:{checked:true}});
+      s.outlines=square();fill('world-canvas-fill-water');flush();
+      const cut=s.exactCoasts.length;
+      nodes['world-canvas-outline-overwrite'].listeners.change({target:{checked:true}});
+      s.outlines=square();fill('world-canvas-fill-land');flush();
+      const kept=JSON.parse(JSON.stringify(s.exactCoasts));
+      controller.undo();flush();
+      const undone=s.exactCoasts.length;
+      controller.redo();flush();
+      const redone=s.exactCoasts.length;
+      runTimers();
+      const draft=JSON.parse(stored.get(m.DRAFT_KEY));
+      // A second exact square far out at sea, and plain land drawn against
+      // the first one's east side.
+      nodes['world-canvas-outline-overwrite'].listeners.change({target:{checked:false}});
+      s.outlines=[{points:[[s.width*0.7,s.height*0.6],[s.width*0.8,s.height*0.6],
+        [s.width*0.8,s.height*0.7],[s.width*0.7,s.height*0.7]]}];
+      fill('world-canvas-fill-land');flush();
+      nodes['world-canvas-outline-exact'].listeners.change({target:{checked:false}});
+      s.outlines=[{points:[[s.width*0.5,s.height*0.3],[s.width*0.55,s.height*0.3],
+        [s.width*0.55,s.height*0.45],[s.width*0.5,s.height*0.45]]}];
+      fill('world-canvas-fill-land');flush();
+      controller.apply();flush();
+      const all=JSON.parse(JSON.stringify(s.exactCoasts));
+      const again=m.create({...base,onApply:()=>{}});again.open();flush();
+      const reopened=again.state.exactCoasts;
+      again.dispose();
+      process.stdout.write(JSON.stringify({plain,cut,kept,undone,redone,all,
+        saved:draft.exact_coasts,reopened,sent:applied[0]?.exact_coasts}));
+    """)
+    assert result["plain"] == 0 and result["cut"] == 0
+    corners = [[-90.0, 45.0], [0.0, 45.0], [0.0, 0.0], [-90.0, 0.0]]
+    assert result["kept"] == [{"geo": corners, "overwrite": True}]
+    assert result["undone"] == 0 and result["redone"] == 1
+    assert result["saved"] == result["kept"] and result["reopened"] == result["all"]
+    # Sea all round the square at sea, land against the other: only the
+    # first says so (the build puts the cells beside it under the sea).
+    assert result["sent"] == [
+        {"points": corners, "overwrite": True},
+        {"points": [[72.0, -18.0], [108.0, -18.0], [108.0, -36.0], [72.0, -36.0]],
+         "overwrite": False, "open_sea": True}]

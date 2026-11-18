@@ -1755,7 +1755,10 @@ RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
                      ("drawn_canvas", "roads_adopted"),
                      # The mark that its rivers are the world's river lines
                      # now (world/recipe_rivers.py): the edits hold them.
-                     ("drawn_canvas", "rivers_adopted"), ("map_rivers", "rivers_adopted"))
+                     ("drawn_canvas", "rivers_adopted"), ("map_rivers", "rivers_adopted"),
+                     # Its Exact shape coasts are the world's crisp islands
+                     # from its first build (world/recipe_coasts.py).
+                     ("drawn_canvas", "exact_coasts"), ("drawn_canvas", "coasts_adopted"))
 
 
 #: Settings the ground reads only from the climate onward: the planet's

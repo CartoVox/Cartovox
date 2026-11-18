@@ -1156,12 +1156,19 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         cities = normalise_cities(drawn.get("cities"))
         roads = normalise_roads(drawn.get("roads"))
         sea_lanes = normalise_roads(drawn.get("sea_lanes"))
+        # The Outline tool's Exact shape land fills: the first build makes
+        # them Sculpt's crisp islands (world/recipe_coasts.py).
+        from world.recipe_coasts import normalise_coasts
+        exact_coasts = normalise_coasts(drawn.get("exact_coasts"), int(drawn.get("width") or 0))
         source_geometry = {"rivers": rivers, "labels": labels, "realms": realms,
                            "cities": cities, "roads": roads, "sea_lanes": sea_lanes}
+        if exact_coasts:
+            source_geometry["exact_coasts"] = exact_coasts
         geometry = _place_drawn_geometry(source_geometry, preparation)
         rivers, labels, realms, cities, roads, sea_lanes = (
             geometry[key] for key in
             ("rivers", "labels", "realms", "cities", "roads", "sea_lanes"))
+        exact_coasts = geometry.get("exact_coasts") or []
         cover = _drawn_cover(drawn.get("cover"), preparation) or None
         preparation["report"]["drawn_canvas"] = {
             **({"source_geometry": source_geometry}
@@ -1178,6 +1185,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "cities": cities,
             "roads": roads,
             "sea_lanes": sea_lanes,
+            **({"exact_coasts": exact_coasts} if exact_coasts else {}),
             # Where the geometry came from: a drawing, or (a replicated
             # world's) the GeoJSON or Azgaar map it was imported from, so its
             # roads still say so (world/recipe_roads.py).

@@ -49,6 +49,20 @@ centres, rounding a square's corners. A crisp island (``crisp: true`` on a
   drawn over an old one is the new coast alone. Islands placed together
   from one drawing share an ``overwrite_group``, and none clears another.
 
+- **Drawn ground.** ``ground_drawn: true`` is an outline whose ground was
+  drawn with it: an Exact shape outline filled on the Draw canvas before the
+  world was built (world/recipe_coasts.py), its heights already in the
+  heightmap the world was imported from. The island makes only its edge:
+  the cells along the inside of the line are land (:data:`SHORE_M` at
+  least) and the cells touching it outside stand on the shelf; nothing
+  further in is raised or replaced, so the relief and the lakes the author
+  painted inside it are theirs. With ``open_sea`` (the canvas has sea all
+  round the line) the cells touching it outside are sea, on the shelf, even
+  where the import read them as land: the importer's resampling widens the
+  drawing's land by a cell. Overwriting, it clears only
+  :data:`OVERWRITE_MARGIN_CELLS` cells round it, since the canvas cleared
+  the old coast at its own scale already (:func:`margin_km`).
+
 A round island without ``crisp`` is the tool's old dome, cell for cell, and
 nothing here runs for it. A ring or a polygon island without ``crisp`` is
 built the same way as a crisp one but its coast is drawn as a natural one.
@@ -234,6 +248,21 @@ def overwrite_margin_km(grid, radius_km: float) -> float:
     """How far beyond its outline an overwriting island clears old land."""
     cell_km = math.pi * float(grid.radius_km) / float(grid.h)
     return max(OVERWRITE_MARGIN_CELLS * cell_km, OVERWRITE_MARGIN_SHARE * float(radius_km))
+
+
+def ground_drawn(operation: Any) -> bool:
+    """True when the island's ground was drawn with its outline (the Draw
+    canvas's Exact shape) and the island makes only its edge."""
+    return is_island(operation) and operation.get("ground_drawn") is True
+
+
+def margin_km(grid, operation: Mapping[str, Any]) -> float:
+    """How far beyond its outline this overwriting island clears old land:
+    :func:`overwrite_margin_km`, or a few cells for drawn ground."""
+    if ground_drawn(operation):
+        return OVERWRITE_MARGIN_CELLS * math.pi * float(grid.radius_km) / float(grid.h)
+    radius = max(10.0, float(operation.get("radius_km", 200.0)))
+    return overwrite_margin_km(grid, radius)
 
 
 def surrounding_sea_m(heights: np.ndarray) -> float:
@@ -488,8 +517,9 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
     the cells touching the edge outside stand at least on the shelf. Only
     ever raises, as the round dome does -- unless it overwrites
     (:func:`overwrites`): then the inside is the dome exactly and the margin
-    is cleared (:func:`_clear_margin`), sparing the cells of ``keep``.
-    Answers the cells the outline holds."""
+    is cleared (:func:`_clear_margin`), sparing the cells of ``keep``. Drawn
+    ground (:func:`ground_drawn`) raises only the cells along the inside of
+    the edge. Answers the cells the outline holds."""
     summit = max(SUMMIT_MIN_M, abs(float(operation.get("delta_m", 1500.0))))
     shapes = loops(operation, grid.radius_km)
     plane = plane_of(operation)
@@ -499,7 +529,12 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
     if replace:
         # Read before the island is raised: the margin lies outside it.
         _clear_margin(grid, out, operation, shapes[0][0], project, plane, keep)
-    if inside.any():
+    if ground_drawn(operation):
+        # Its ground is the drawing's: only the inside of the line is made
+        # land, so the coast is on it whatever the import did to that cell.
+        rim = inside & _grown(~inside)
+        out[rim] = np.maximum(out[rim], SHORE_M)
+    elif inside.any():
         rows, cols = np.nonzero(inside)
         x, y = project(grid.lat_deg[rows], grid.lon_deg[cols])
         distance = np.full(rows.shape, np.inf)
@@ -517,6 +552,9 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any],
             # A lagoon drawn over old land is a lagoon: water on the shelf.
             out[lagoon] = np.minimum(out[lagoon], SHELF_M)
         shelf |= lagoon & _grown(~lagoon)
+    if ground_drawn(operation) and operation.get("open_sea") is True:
+        # The drawing has sea there; the import read a cell of land.
+        out[shelf] = np.minimum(out[shelf], SHELF_M)
     out[shelf] = np.maximum(out[shelf], SHELF_M)
     return inside
 
@@ -529,8 +567,7 @@ def _clear_margin(grid, out: np.ndarray, operation: Mapping[str, Any], corners: 
     sea's floor -- fading back into the old ground over the margin's outer
     part. Deeper sea is left as it is: a trench there would ring the island.
     ``project`` is the plane its distances are measured on (:func:`_projector`)."""
-    radius = max(10.0, float(operation.get("radius_km", 200.0)))
-    margin = overwrite_margin_km(grid, radius)
+    margin = margin_km(grid, operation)
     lat_deg = np.asarray(grid.lat_deg, dtype=np.float64)
     vx, vy = project(corners[:, 0], corners[:, 1])
     if plane == DISC:

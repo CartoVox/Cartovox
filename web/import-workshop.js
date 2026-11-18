@@ -2886,6 +2886,17 @@
                 .filter(road => road.points.length >= 2)])),
             cover: result.cover && typeof result.cover.data_url === 'string'
               ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
+            // Land filled with Exact shape: the first build makes each its
+            // exact coast (world/recipe_coasts.py).
+            exact_coasts: (Array.isArray(result.exact_coasts) ? result.exact_coasts : []).slice(0, 64)
+              .map(coast => ({
+                points: (coast.points || []).slice(0, 600)
+                  .map(point => [Number(point[0]), Number(point[1])])
+                  .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
+                overwrite: coast.overwrite === true,
+                ...(coast.open_sea === true ? { open_sea: true } : {}),
+              }))
+              .filter(coast => coast.points.length >= 3),
           },
         };
         const coastOnly = result.tools?.includes('detect-coast')

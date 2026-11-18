@@ -6,7 +6,7 @@
   if (root) root.AtlasWorldCanvasDraftCodec = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function draft_codecModule() {
     'use strict';
-    const { DRAFT_VERSION, OVERWRITE_TOOLS, TOOL_IDS } = typeof module !== 'undefined' && module.exports
+    const { DRAFT_VERSION, MAX_OUTLINES, MAX_OUTLINE_POINTS, OVERWRITE_TOOLS, TOOL_IDS } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
     const {
       normaliseCities, normaliseLabels, normaliseOutlines, normaliseRanges, normaliseRealms,
@@ -53,6 +53,9 @@
         rivers_mode: extra.riversMode === 'generated' ? 'generated' : 'author',
         labels: normaliseLabels(extra.labels, width, height),
         outlines: normaliseOutlines(extra.outlines, width, height),
+        // Land filled with Exact shape, in longitude and latitude, which the
+        // build makes the world's own exact coasts (world/recipe_coasts.py).
+        exact_coasts: normaliseExactCoasts(extra.exactCoasts),
         realms: normaliseRealms(extra.realms, width, height),
         cities: normaliseCities(extra.cities, width, height),
         roads: normaliseRoads(extra.roads, width, height),
@@ -141,6 +144,7 @@
         riversMode: draft.rivers_mode === 'generated' ? 'generated' : 'author',
         labels: normaliseLabels(draft.labels, width, height),
         outlines: normaliseOutlines(draft.outlines, width, height),
+        exactCoasts: normaliseExactCoasts(draft.exact_coasts),
         pending,
         tool: TOOL_IDS.includes(draft.tool) || draft.tool === 'pan' ? draft.tool : 'land',
         shapeOptions: shapeOptionsFrom(draft.shape_options),
@@ -150,6 +154,23 @@
       };
     }
     function clampOpacity(value) { return Math.min(1, Math.max(0, value)); }
+
+
+    /* Exact coasts as the draft keeps them: finite corners on the globe,
+       as many as the canvas holds outlines, each its Overwrite box. */
+    function normaliseExactCoasts(raw) {
+      if (!Array.isArray(raw)) return [];
+      const coasts = [];
+      for (const coast of raw) {
+        const geo = (Array.isArray(coast?.geo) ? coast.geo : []).slice(0, MAX_OUTLINE_POINTS)
+          .map(point => [Number(point?.[0]), Number(point?.[1])])
+          .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat)
+            && Math.abs(lon) <= 180 && Math.abs(lat) <= 90);
+        if (geo.length >= 3) coasts.push({ geo, overwrite: coast.overwrite === true });
+        if (coasts.length >= MAX_OUTLINES) break;
+      }
+      return coasts;
+    }
 
 
     /* The canvas's shape boxes as the draft writes them: the tools with

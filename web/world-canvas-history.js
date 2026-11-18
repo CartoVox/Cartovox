@@ -39,6 +39,7 @@
           rivers: cloneVectors(state.rivers),
           labels: cloneVectors(state.labels),
           outlines: cloneVectors(state.outlines),
+          exactCoasts: cloneVectors(state.exactCoasts || []),
           realms: state.realms.map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) })),
           cities: state.cities.map(city => ({ ...city })),
           roads: cloneVectors(state.roads),
@@ -62,6 +63,7 @@
         state.rivers = cloneVectors(entry.rivers || []);
         state.labels = cloneVectors(entry.labels || []);
         state.outlines = cloneVectors(entry.outlines || []);
+        state.exactCoasts = cloneVectors(entry.exactCoasts || []);
         state.realms = (entry.realms || []).map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) }));
         state.cities = (entry.cities || []).map(city => ({ ...city }));
         state.roads = cloneVectors(entry.roads || []);
@@ -119,6 +121,7 @@
         state.cities = [];
         state.roads = [];
         state.ranges = [];
+        state.exactCoasts = [];
         state.rangeLayer = null;
         state.regions = [];
         state.regionMask = null;
@@ -265,6 +268,7 @@
               riversMode: actions.riversMode(),
               labels: whole.labels,
               outlines: whole.outlines,
+              exactCoasts: state.exactCoasts,
               realms: state.realms,
               cities: state.cities,
               roads: state.roads,
@@ -347,6 +351,7 @@
         state.riversMode = draft.riversMode || 'author';
         state.labels = draft.labels;
         state.outlines = draft.outlines || [];
+        state.exactCoasts = draft.exactCoasts || [];
         state.realms = draft.realms || [];
         state.cities = draft.cities || [];
         state.roads = draft.roads || [];

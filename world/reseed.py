@@ -102,10 +102,11 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
     # world's, not that one's.
     from .recipe_roads import ADOPTED
     from .recipe_rivers import ADOPTED as RIVERS_ADOPTED
+    from .recipe_coasts import ADOPTED as COASTS_ADOPTED
     for part in ("drawn_canvas", "map_rivers"):
         if isinstance(report.get(part), Mapping):
             report[part] = {key: value for key, value in report[part].items()
-                            if key not in (ADOPTED, RIVERS_ADOPTED)}
+                            if key not in (ADOPTED, RIVERS_ADOPTED, COASTS_ADOPTED)}
     completion = dict(report.get("world_completion") or {})
     completion.setdefault("enabled", bool(saved.get("terrain_complete_world")))
     completion.setdefault("fill", str(saved.get("terrain_completion_fill", "generated")))
@@ -223,13 +224,16 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
         raise ValueError("This world has no saved simulation settings. Replicate it instead.")
     edits = read_json(os.path.join(world_dir, "overrides.json"), {})
     edits = dict(edits) if isinstance(edits, Mapping) else {}
-    # The roads and rivers the drawing or the imported map brought are edits
-    # only because the build put them there; the reseeded world lays them
+    # The roads, rivers and exact coasts the drawing or the imported map
+    # brought are edits only because the build put them there; the reseeded world lays them
     # again from the same recipe.
     from .recipe_roads import is_recipe_road
     from .recipe_rivers import is_recipe_river
+    from .recipe_coasts import is_recipe_coast
     edits["feature_removals"] = [operation for operation in edits.get("feature_removals") or []
                                  if not (is_recipe_road(operation) or is_recipe_river(operation))]
+    edits["elevation_nudges"] = [operation for operation in edits.get("elevation_nudges") or []
+                                 if not is_recipe_coast(operation)]
     if any(edits.get(key) for key in ("elevation_nudges", "feature_removals", "custom_pois")):
         raise ValueError(
             "This world has sculpt or feature edits that reseeding cannot replay. "

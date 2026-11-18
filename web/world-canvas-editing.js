@@ -16,7 +16,7 @@
       buildRangeLayer, decimatePoints, pointInPolygon, rangeBounds, riverBounds, unionRect,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-vectors.js') : globalThis.AtlasWorldCanvasVectors;
-    const { canvasToScreen, screenToCanvas, wrapX } = typeof module !== 'undefined' && module.exports
+    const { canvasToGeo, canvasToScreen, screenToCanvas, wrapX } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
     const {
       fillOutlines, raiseRange, rangeSnapPoint, roughenCoasts, weatherField,
@@ -157,6 +157,9 @@
         const rect = fillOutlines(state.field, state.width, state.height,
           state.outlines, mode, seed, feather,
           { exact: state.exactOutline, overwrite: Boolean(state.overwrite?.outline) });
+        // An exact land fill travels with the drawing, so the built world's
+        // coast is the drawn line on every map (world/recipe_coasts.py).
+        if (mode === 'land' && state.exactOutline) keepExactCoasts(state.outlines);
         state.outlines = [];
         state.selected = null;
         state.strokes += 1;
@@ -165,6 +168,23 @@
         actions.requestDraw();
         actions.scheduleDraft();
         return true;
+      }
+
+
+      /* The outlines just filled with Exact shape, as longitude and
+         latitude on the whole canvas (a finer patch's points folded back
+         first), with their Overwrite box. */
+      function keepExactCoasts(outlines) {
+        const hd = state.hd;
+        const width = hd ? hd.parent.width : state.width;
+        const height = hd ? hd.parent.height : state.height;
+        const whole = point => (hd ? [point[0] / hd.factor + hd.x0, point[1] / hd.factor + hd.y0] : point);
+        const overwrite = Boolean(state.overwrite?.outline);
+        for (const outline of outlines) {
+          if ((state.exactCoasts || []).length >= MAX_OUTLINES) break;
+          const geo = outline.points.map(point => canvasToGeo(...whole(point), width, height));
+          state.exactCoasts = [...(state.exactCoasts || []), { geo, overwrite }];
+        }
       }
 
 

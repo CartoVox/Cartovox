@@ -136,6 +136,7 @@
         labels: [],
         activeRiver: null,    // river being drawn
         outlines: [],         // closed coasts waiting to be filled
+        exactCoasts: [],      // { geo: [[lon, lat], ...], overwrite }: land filled with Exact shape, carried into the build
         activeOutline: null,  // outline being traced
         cover: null,          // one class per cell, COVER_NONE where unpainted
         coverSurface: null,   // its tinted image

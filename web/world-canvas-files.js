@@ -7,9 +7,11 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function filesModule() {
     'use strict';
     const {
-      COVER_TOOLS, LAND_LEVEL, MAX_LAND_SHARE, MIN_LAND_SHARE, OCEAN_LEVEL, ROAD_RANKS,
+      COVER_TOOLS, LAND_LEVEL, MAX_LAND_SHARE, MIN_LAND_SHARE, OCEAN_LEVEL, ROAD_RANKS, SEA_LEVEL,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
+    const { rasterOutline } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-terrain.js') : globalThis.AtlasWorldCanvasTerrain;
     const {
       coverDataUrl, coverSummary, fieldFromPixels, fieldSummary, heightfieldDataUrl,
     } = typeof module !== 'undefined' && module.exports
@@ -193,6 +195,51 @@
       }
 
 
+      /* Whether the drawing has sea all round an exact coast, at every
+         pixel within two of the line outside it: then the built world puts
+         the cells beside the line under the sea too, where the import's
+         resampling would have read a cell of land (world/crisp_coasts.py
+         ``open_sea``). A coast drawn against other land says nothing. */
+      function seaAllRound(geo, field) {
+        const width = state.width;
+        const height = state.height;
+        const points = [];
+        for (const [lon, lat] of geo) {
+          let x = (lon + 180) / 360 * width;
+          // Carried on from the previous corner, over the seam.
+          if (points.length) {
+            const previous = points[points.length - 1][0];
+            while (x - previous > width / 2) x -= width;
+            while (x - previous < -width / 2) x += width;
+          }
+          points.push([x, (90 - lat) / 180 * height]);
+        }
+        const mask = new Uint8Array(width * height);
+        rasterOutline(points, width, height, mask);
+        const xs = points.map(point => point[0]);
+        const ys = points.map(point => point[1]);
+        const x0 = Math.floor(Math.min(...xs)) - 3;
+        const x1 = Math.ceil(Math.max(...xs)) + 3;
+        const y0 = Math.max(0, Math.floor(Math.min(...ys)) - 3);
+        const y1 = Math.min(height - 1, Math.ceil(Math.max(...ys)) + 3);
+        const at = (px, py) => py * width + (((px % width) + width) % width);
+        for (let py = y0; py <= y1; py += 1) {
+          for (let px = x0; px <= x1; px += 1) {
+            if (mask[at(px, py)] || field[at(px, py)] < SEA_LEVEL) continue;
+            // Land outside the line: is it within two pixels of it?
+            for (let dy = -2; dy <= 2; dy += 1) {
+              const ny = py + dy;
+              if (ny < 0 || ny >= height) continue;
+              for (let dx = -2; dx <= 2; dx += 1) {
+                if (mask[at(px + dx, ny)]) return false;
+              }
+            }
+          }
+        }
+        return true;
+      }
+
+
       function drawingResult() {
         actions.ensureField();
         const summary = fieldSummary(actions.shownField());
@@ -214,6 +261,11 @@
           // Whose rivers this world gets. The surface above already agrees:
           // it carries the drawn valleys only when the answer is "mine".
           rivers_mode: actions.riversMode(),
+          // Land filled with Exact shape: the built world's coast follows
+          // each line exactly (world/recipe_coasts.py).
+          exact_coasts: (state.exactCoasts || []).map(coast => ({
+            points: coast.geo.map(point => [point[0], point[1]]), overwrite: coast.overwrite === true,
+            ...(seaAllRound(coast.geo, actions.shownField()) ? { open_sea: true } : {}) })),
           labels: state.labels.map((label) => {
             const [lon, lat] = canvasToGeo(label.x, label.y, state.width, state.height);
             return { text: label.text, kind: label.kind, x: label.x, y: label.y, lon, lat };

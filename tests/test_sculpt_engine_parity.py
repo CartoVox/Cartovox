@@ -190,6 +190,17 @@ def test_shaped_brushes_over_a_pole_and_the_seam_agree():
     {"shape": "polygon", "polygon": [
         {"lat": 30, "lon": 170}, {"lat": 25, "lon": -170}, {"lat": 10, "lon": -175},
         {"lat": 14, "lon": 175}, {"lat": 20, "lon": 178}]},
+    # A Draw canvas Exact shape fill (world/recipe_coasts.py): only its edge.
+    {"shape": "polygon", "crisp": True, "ground_drawn": True, "open_sea": True, "polygon": [
+        {"lat": 28, "lon": 0}, {"lat": 28, "lon": 22}, {"lat": 12, "lon": 22},
+        {"lat": 12, "lon": 0}]},
+    {"shape": "polygon", "crisp": True, "ground_drawn": True, "polygon": [
+        {"lat": 28, "lon": 0}, {"lat": 28, "lon": 22}, {"lat": 12, "lon": 22},
+        {"lat": 12, "lon": 0}]},
+    {"shape": "polygon", "crisp": True, "ground_drawn": True, "overwrite": True,
+     "overwrite_group": "canvas_drawing", "polygon": [
+        {"lat": 28, "lon": 0}, {"lat": 28, "lon": 22}, {"lat": 12, "lon": 22},
+        {"lat": 12, "lon": 0}]},
 ])
 def test_an_outlined_island_is_the_same_in_both_engines(island):
     """A crisp island, a ring and a drawn polygon (world/crisp_coasts.py),
