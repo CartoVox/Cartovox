@@ -320,6 +320,9 @@ def _window_from_km(grid, lat_c, lon_c, height_km, aspect=1.35, wrap=False):
     eastern edge past 180 degrees, and the renderer carries the sheet on
     over the line (``world.atlas.plate_window``).
     """
+    if getattr(grid, "plane", False):
+        from .flat_atlas import window_km
+        return window_km(grid, lat_c, lon_c, height_km, aspect, wrap=wrap)
     kpd = _km_per_deg_lat(grid)
     lat_span = height_km / kpd
     coslat = max(0.22, np.cos(np.deg2rad(lat_c)))
@@ -398,6 +401,9 @@ def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
     edge past 180 degrees), not from the westmost to the eastmost cell --
     which was the whole width of the world.
     """
+    if getattr(grid, "plane", False):
+        from .flat_atlas import bbox_window
+        return bbox_window(grid, cells, margin, min_height_km, aspect, max_expand)
     lat = grid.lat2d_deg[cells[:, 0], cells[:, 1]]
     lon = grid.lon2d_deg[cells[:, 0], cells[:, 1]]
     lat0, lat1 = float(lat.min()), float(lat.max())
@@ -453,6 +459,9 @@ def _whole_window(grid, cells, min_height_km, aspect=(0.9, 1.6), margin=0.08):
     ``aspect`` (width over height, in kilometres at the subject's middle
     latitude) and is then made large enough to hold all of it.
     """
+    if getattr(grid, "plane", False):
+        from .flat_atlas import whole_window
+        return whole_window(grid, cells, min_height_km, aspect, margin)
     lat = grid.lat2d_deg[cells[:, 0], cells[:, 1]]
     lon = grid.lon2d_deg[cells[:, 0], cells[:, 1]]
     # Cell centres to cell edges, so the subject's outermost cells are whole.
@@ -504,7 +513,12 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
     # ---- world plate --------------------------------------------------
     rows = np.nonzero(land.any(axis=1))[0]
     wregion = None
-    if len(rows):
+    plane = getattr(grid, "plane", False)
+    if plane:
+        # A flat world's sheet is the world: drawn whole, nothing cropped.
+        from .flat_atlas import world_window
+        wregion = world_window(grid)
+    elif len(rows):
         pad_deg = 6.0
         lat_hi = 90 - rows.min() * 180.0 / grid.h + pad_deg
         lat_lo = 90 - rows.max() * 180.0 / grid.h - pad_deg
@@ -516,7 +530,8 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
         "mode": "world",
         "region": wregion,
         "width_px": int(cfg.plate_width_world),
-        "why": "the whole known world, cropped to the band that holds land",
+        "why": ("the whole sheet, drawn flat" if plane
+                else "the whole known world, cropped to the band that holds land"),
     })
 
     # ---- one plate per continent ---------------------------------------
@@ -557,9 +572,15 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
 
             # Pull the frame toward nearby coast and relief, so the sheet shows
             # a coastline and a range instead of a thousand km of interior.
-            p = grid.xyz[cr["row"], cr["col"]]
-            d = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p), -1, 1)) \
-                * grid.radius_km
+            if plane:
+                # Straight across the sheet (the nearest way round a torus).
+                east, north = grid.offsets_km(float(grid.x_km[cr["col"]]),
+                                              float(grid.y_km[cr["row"]]))
+                d = np.hypot(east, north)
+            else:
+                p = grid.xyz[cr["row"], cr["col"]]
+                d = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p), -1, 1)) \
+                    * grid.radius_km
             reach = cfg.plate_region_km * 0.75
             pull_lat, pull_lon, wt = 0.0, 0.0, 0.0
             for field, weight in ((coast, 1.0), (relief, 0.8)):

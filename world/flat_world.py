@@ -115,6 +115,9 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     # its places and their names (world/flat_publish.py).
     from . import flat_publish
     previous = flat_publish.before(out_dir)
+    # The atlas the world had: its drawn plates and its choices carry on.
+    from .manifest import read_json
+    previous_summary = read_json(os.path.join(out_dir, "world_summary.json"), {}) or {}
     grid = planar_grid_for(cfg)
     say(f"flat world (experimental): {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
         f"{grid.edge} edge, {flat_sun.clean_sun(cfg.flat_sun)} sun")
@@ -196,6 +199,9 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     fields.update(flat_publish.archive_fields(peoples))
     fields.update(flat_regions.archive_fields(physiography))
     _save_world_data(out_dir, fields)
+    # The rivers, places and routes the atlas plates draw (world/flat_atlas.py).
+    from . import flat_atlas
+    flat_atlas.write_source(out_dir, fields, peoples)
     t = lap("peoples", t)
     flat_regions.write(out_dir, physiography)
     atomic_write_json(os.path.join(out_dir, "aquifers.json"), ground_reports["aquifers"])
@@ -228,6 +234,11 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     summary["timings_s"] = dict(timings, total=round(time.time() - started, 3),
                                 climate_parts=climate_timings)
     atomic_write_json(os.path.join(out_dir, "flat_world.json"), summary)
+    atomic_write_json(os.path.join(out_dir, "world_summary.json"), world_summary)
+    # The atlas plates framed on the sheet, waiting to be drawn: framed from
+    # the world as just saved, so the summary is written again with them.
+    progress(0.96, "atlas plan")
+    world_summary.update(flat_atlas.plan(out_dir, previous_summary))
     atomic_write_json(os.path.join(out_dir, "world_summary.json"), world_summary)
     progress(1.0, "done")
     say(f"  done in {summary['timings_s']['total']:.1f} s")
@@ -474,6 +485,8 @@ def world_fields(grid, tec, sun, clim, landmass_id) -> Dict[str, np.ndarray]:
         precip_annual=clim.precipitation_mm.astype(np.float32),
         wind_u=clim.wind_e.astype(np.float32), wind_v=clim.wind_n.astype(np.float32),
         is_river=clim.river & land, lake=clim.lake,
+        # A flat world's closed lakes are lakes; none is a dry pan.
+        salt_pan=np.zeros(land.shape, dtype=bool),
         discharge_mean_m3s=clim.discharge_m3s.astype(np.float32),
         **river_fields(clim.water),
         biome_id=biome,
