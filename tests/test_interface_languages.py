@@ -470,7 +470,9 @@ def _unmarked(node):
                 or 'data-i18n-ignore' in item.attrs:
             return
         words = ' '.join(''.join(item.text).split())
-        if re.search('[A-Za-z]{2}', words) and 'data-i18n' not in item.attrs:
+        # data-i18n-html says the whole sentence, its buttons as {c1}, {c2}.
+        if re.search('[A-Za-z]{2}', words) and 'data-i18n' not in item.attrs \
+                and 'data-i18n-html' not in item.attrs:
             found.append(f'<{item.tag}> {words[:50]}')
         marked = (item.attrs.get('data-i18n-attrs') or '').split()
         for name in SPOKEN:

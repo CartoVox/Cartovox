@@ -431,7 +431,8 @@ def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
     data = _tutorials()
     assert {row["id"] for row in data["tutorials"]} | {"resume"} == starts
     assert re.search(r'data-resume-tutorial[^>]*hidden', INDEX)
-    welcome = INDEX[INDEX.index('id="tour-modal"'):INDEX.index('id="manual-modal"')]
+    welcome = INDEX[INDEX.index('id="title-welcome"'):]
+    welcome = welcome[:welcome.index("</aside>")]
     assert 'data-start-tutorial="first-world"' in welcome
     command = (WEB / "command-actions.js").read_text(encoding="utf-8")
     for action in ("act:tutorial", "act:tutorial-resume", "act:tutorial-gm",

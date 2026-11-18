@@ -57,14 +57,20 @@ def test_the_welcome_and_the_manual_give_focus_back_on_escape(atlas_page):
     assert help_button is not None
     _escape_returns_focus(page, help_button, "#manual-modal",
                           lambda panel: expect(panel).to_have_class("modal hidden"))
-    help_button.focus()
+    # The welcome is a card on the title screen (1.0): offered, it puts the
+    # title screen back; Esc closes the card first and the menu has the keys.
     page.evaluate("firstRunTourDomain.offer('e2e-panel-contract')")
-    tour = page.locator("#tour-modal")
-    expect(tour).to_be_visible()
-    expect(tour.get_by_role("button", name="Close welcome tour", exact=True)).to_be_visible()
+    welcome = page.locator("#title-welcome")
+    expect(welcome).to_be_visible()
+    expect(welcome.get_by_role("button", name="Close welcome", exact=True)).to_be_visible()
+    welcome.get_by_role("button", name="Start my own world", exact=True).focus()
     page.keyboard.press("Escape")
-    expect(tour).to_have_class("modal hidden")
-    expect(help_button).to_be_focused()
+    expect(welcome).to_be_hidden()
+    expect(page.locator("#title-screen")).to_be_visible()
+    page.wait_for_function(
+        "document.getElementById('title-screen').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    page.wait_for_function("document.documentElement.dataset.titleScreen === 'left'")
 
 
 def test_a_floating_tool_panel_closes_on_escape_and_focus_returns_to_tools(atlas_page):

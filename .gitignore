@@ -202,9 +202,10 @@ node_modules/
 !web/brand-logo.png
 !web/brand-logo-light.png
 !web/app.webmanifest
-# The first-run tour's plates. These are shipped artwork the app renders, not
-# generated map output, and the blanket *.webp rule above would drop them from
-# the build. Regenerate with tools/build_tour_art.py.
+# The welcome's plates (the title screen's welcome card and What's new). These
+# are shipped artwork the app renders, not generated map output, and the
+# blanket *.webp rule above would drop them from the build. Regenerate with
+# tools/build_tour_why.py and tools/build_tour_art.py.
 !web/tour/*.webp
 # Create's Import and Draw door pictures; tools/build_door_art.py.
 !web/assets/create/*.webp

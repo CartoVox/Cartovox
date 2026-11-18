@@ -134,7 +134,7 @@
           document,
           window,
           storage: localStorage,
-          /* "Start my own world" on the last panel: the brief is where that begins. */
+          /* "Start my own world": the brief is where that begins. */
           onOwnWorld: () => switchTab('explorer'),
           /* A returning author's first launch of a release with a What's new. */
           onWhatsNew: version => {
@@ -142,7 +142,11 @@
             openWhatsNew().catch(() => { /* Help still offers it */ });
           },
           whenClear: whenTitleScreenClear,
-          /* The last panel offers Tools shown once; it is the preferences record's
+          /* The welcome is a card on the title screen: offered with the title
+             screen gone, it puts it back; closed, the menu has the keys. */
+          showTitle: () => services.titleScreenDomain?.show(),
+          onClose: ({ hadFocus } = {}) => { if (hadFocus) services.titleScreenDomain?.focusMenu?.(); },
+          /* The welcome offers Tools shown once; it is the preferences record's
              setting, the same one Layout and App settings carry. */
           toolsShown: () => window.atlasAppSettings?.get?.()?.workspace?.surface || 'everything',
           chooseToolsShown: surface => window.atlasAppSettings?.set?.({ workspace: { surface } }),

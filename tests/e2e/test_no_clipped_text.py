@@ -450,17 +450,22 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.scan("layout-drawer")
 
     def tour():
+        # The welcome: a card on the title screen (1.0), before and after
+        # the map is asked why.
         _wait_for_saved_world(atlas_page)
-        page.evaluate("() => localStorage.removeItem('cartovox.tourSeenVersion.v1')")
+        page.evaluate("""() => {
+          localStorage.removeItem('cartovox.tourSeenVersion.v1');
+          sessionStorage.removeItem('cartovox.titleScreenSeen');
+        }""")
         atlas_page.reload()
-        page.locator("#tour-modal:not(.hidden)").wait_for(state="visible")
-        for step in range(8):
-            sweep.scan(f"tour-{step}")
-            following = page.locator("#tour-next")
-            if not following.is_visible() or following.is_disabled():
-                break
-            following.click()
-        page.locator("#tour-modal [data-close-tour]").first.click()
+        page.locator("#title-welcome").wait_for(state="visible")
+        sweep.scan("welcome")
+        page.wait_for_function(
+            "() => !document.querySelector('[data-tour-why-pick=\"dry\"]').disabled")
+        page.locator('[data-tour-why-pick="dry"]').click()
+        sweep.scan("welcome-asked")
+        page.locator("#title-welcome-close").click()
+        page.keyboard.press("Escape")
         page.evaluate("version => localStorage.setItem("
                       "'cartovox.tourSeenVersion.v1', version)",
                       atlas_page.server.version)

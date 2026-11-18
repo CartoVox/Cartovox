@@ -25,8 +25,14 @@ def _bootstrap():
     return match.group(1)
 
 
-def _decide(local=None, session=None, search=""):
+#: An author who has seen this version's welcome: the bootstrap's own
+#: decisions, without the newcomer's card.
+SEEN_WELCOME = {"cartovox.tourSeenVersion.v1": "1.0.0"}
+
+
+def _decide(local=None, session=None, search="", newcomer=False):
     """Run the head bootstrap against fake storage; what it set on <html>."""
+    local = dict(local or {}) if newcomer else {**SEEN_WELCOME, **(local or {})}
     script = f"""
       const vm = require('vm');
       const attributes = {{}}, style = {{}};
@@ -68,6 +74,31 @@ def test_the_head_decides_the_title_screen_before_first_paint():
     assert damaged["attributes"] == {"data-title-screen": "shown"}
 
 
+@pytest.mark.skipif(not NODE, reason="Node runs the head bootstrap")
+def test_a_newcomer_opens_on_the_title_screen_with_its_welcome_card():
+    """1.0: one first-run path. The welcome is a card on the title screen
+    from the first frame, never a modal after it."""
+    first = _decide(newcomer=True)
+    assert first["attributes"] == {"data-title-screen": "shown", "data-title-welcome": "shown"}
+    # No title screen (turned off, or seen this window): no card either.
+    assert _decide(session={"cartovox.titleScreenSeen": "1"}, newcomer=True)["attributes"] == {}
+
+
+def test_the_example_world_is_the_first_door_and_opens_under_the_menu():
+    section = INDEX[INDEX.index('<nav class="title-menu"'):INDEX.index("</nav>")]
+    doors = re.findall(r'data-title-action="([a-z]+)"', section)
+    assert doors[:3] == ["continue", "example", "new"]
+    assert re.search(r'data-title-action="example" hidden', section)
+    script = (WEB / "title-screen.js").read_text(encoding="utf-8")
+    # Built or shipped built, it opens in place and the menu leaves with the
+    # map; only a build leaves at once.
+    assert "state.status === 'ready' || (state.status === 'absent' && state.bundled)" in script
+    assert "openExample: () => exampleWorldDomain.activate()" in (WEB / "app.js").read_text(encoding="utf-8")
+    # Esc closes the welcome first; its close button never leaves the menu.
+    assert "if (event.key === 'Escape' && welcoming())" in script
+    assert "!welcomeCard()?.contains(event.target)) library();" in script
+
+
 def test_the_menu_loads_at_startup_and_everything_that_moves_waits():
     scripts = re.findall(r"<script src=\"([^\"]+)\"([^>]*)>", INDEX)
     order = [src for src, _ in scripts]
@@ -87,7 +118,7 @@ def test_the_menu_loads_at_startup_and_everything_that_moves_waits():
 def test_every_way_on_is_on_the_menu_and_quit_waits_for_the_desktop():
     section = INDEX[INDEX.index('<section id="title-screen"'):INDEX.index('<div id="app">')]
     actions = re.findall(r'data-title-action="([a-z]+)"', section)
-    assert actions == ["continue", "new", "library", "write", "make", "settings", "help",
+    assert actions == ["continue", "example", "new", "library", "write", "make", "settings", "help",
                        "discord", "quit"]
     assert re.search(r'data-title-action="quit" hidden', section)
     assert 'href="https://discord.gg/Y5aRPkk8g2"' in section
@@ -97,7 +128,8 @@ def test_every_way_on_is_on_the_menu_and_quit_waits_for_the_desktop():
         (ROOT / "assets/app-icon").glob("*/CartoVox-Atlas-Compass-Reverse.svg")).read_bytes()
     assert (WEB / "brand-wordmark-light.svg").read_bytes() == next(
         (ROOT / "assets/app-icon").glob("*/CartoVox-Atlas-Compass-Primary.svg")).read_bytes()
-    assert (WEB / "title" / "starter-world.webp").stat().st_size < 160_000
+    # The example world at 4,096 round: sharp coasts on the turning planet.
+    assert (WEB / "title" / "starter-world.webp").stat().st_size < 320_000
 
 
 @pytest.mark.skipif(not NODE, reason="Node loads the backdrop module")
@@ -467,10 +499,10 @@ def test_the_footer_says_the_version_once_and_a_globe_asks_for_a_sharper_texture
     out = json.loads(result.stdout)
     assert out[:4] == ["CartoVox 1.0", "Delta V16.1 · 0.9.18", "1.0.0", "CartoVox 1.0.1"]
     # A Retina laptop and a 1080p screen want more than the relief sheet; a
-    # texture already that sharp, or no screen, asks for nothing.
-    assert out[4:8] == [2560, 2048, 0, 0]
-    from world.title_picture import SIZES
-    assert out[8] == list(SIZES)
+    # Retina laptop wants more than 2,560 too; no screen asks for nothing.
+    assert out[4:8] == [4096, 2048, 4096, 0]
+    from world.title_picture import GLOBE_SIZES
+    assert out[8] == list(GLOBE_SIZES)
     backdrop = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
     assert "/title-picture?size=" in backdrop
 
@@ -486,3 +518,22 @@ def test_a_globe_world_is_pictured_from_the_world_maps_relief(tmp_path):
         tp._kind(str(tmp_path))
     assert tp._ink_lines("M1,2 L3,4 L5,6 M7,8 L9,10") == [[(1, 2), (3, 4), (5, 6)], [(7, 8), (9, 10)]]
     assert tp._ink_lines("M1.5,2") == []
+
+
+def test_a_globe_texture_may_be_4096_round_and_a_sheet_may_not(tmp_path):
+    """1.0: a Retina laptop or a 4K screen shows about 4,000 texture pixels
+    round the planet's equator, so a globe's texture is drawn from the
+    relief tiles a level finer; a disc, region or flat sheet keeps its sizes."""
+    from world import title_picture as tp
+    from world.map_tiles import TILE_SIZE
+    assert tp.GLOBE_SIZES == tp.SIZES + (4096,)
+    assert [tp._globe_level(size) for size in (1600, 2048, 2560, 4096)] == [1, 1, 2, 2]
+    assert 2 ** (tp._globe_level(4096) + 1) * TILE_SIZE == 4096
+    from world.flat_library import FLAT_FILE
+    (tmp_path / FLAT_FILE).write_text("{}")
+    (tmp_path / "world.json").write_text(json.dumps({"name": "Flat"}))
+    assert tp._kind(str(tmp_path)) == "flat"
+    with pytest.raises(ValueError):
+        tp.picture(str(tmp_path), 4096)
+    with pytest.raises(ValueError):
+        tp.picture(str(tmp_path), 3000)

@@ -52,7 +52,7 @@ OWN_ESCAPE = {
     "world-planet": "world-panel-manager.js closes and refocuses Appearance",
     "app-settings": "app-settings.js closes and refocuses its launcher",
     "layout-drawer": "dashboard-shell.js closes and refocuses its launcher",
-    "tour-modal": "first-run-tour.js: the arrow keys and Escape are the tour's",
+    "title-welcome": "title-screen.js: Esc closes the welcome first, then goes to the Library",
     "world-canvas": "Escape cancels a stroke before it closes the canvas",
     "import-viewer": "Escape cancels a trace before it closes the reading",
     "nation-pin-modal": "Escape drops a pin in progress first",
@@ -214,7 +214,7 @@ def _first_element(panel):
 
 
 def test_the_inventory_found_every_kind_of_panel():
-    for expected in ("app-settings", "layout-drawer", "tour-modal",
+    for expected in ("app-settings", "layout-drawer", "title-welcome",
                      "manual-modal", "atlas-pdf-modal", "climate-lab-panel",
                      "erosion-lab-panel", "gallery-lightbox", "world-context-panel",
                      "generated-map-library", "world-planet"):

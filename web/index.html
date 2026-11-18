@@ -232,6 +232,11 @@
             ? 'url("/api/worlds/' + encodeURIComponent(world) + '/file/01_relief.png?globe=1")' : 'none');
         }
         root.setAttribute('data-title-screen', 'shown');
+        // Someone new: the welcome is a card on this screen from the first
+        // frame (first-run-tour.js binds it), not a second greeting after it.
+        if (!window.localStorage.getItem('cartovox.tourSeenVersion.v1')) {
+          root.setAttribute('data-title-welcome', 'shown');
+        }
       } catch (_error) { /* no storage: no title screen, the Library as before */ }
     }());
   </script>
@@ -496,6 +501,12 @@
           <span class="title-continue-world" id="title-continue-world" data-i18n-ignore></span>
           <span class="title-item-note" id="title-continue-when" role="status" data-i18n="Opening the library…">Opening the library…</span>
         </button>
+        <!-- A finished world to look around: a newcomer's first door, and
+             there for anyone with no world to continue (title-screen.js). -->
+        <button type="button" class="title-item title-example" data-title-action="example" hidden>
+          <span class="title-item-label" data-i18n="Example world">Example world</span>
+          <span class="title-item-note" data-i18n="A finished world to look around">A finished world to look around</span>
+        </button>
         <button type="button" class="title-item" data-title-action="new" data-open-workspace="create">
           <span class="title-item-label" data-i18n="New world">New world</span>
           <span class="title-item-note" data-i18n="Describe it, then choose from candidates">Describe it, then choose from candidates</span>
@@ -530,6 +541,66 @@
         </button>
       </nav>
     </div>
+    <!-- The welcome (first-run-tour.js): one card on this screen, shown to
+         someone new from the first frame (the head's bootstrap). The example
+         world's map to click and ask why, three sentences, and its three
+         ways on always in view beside its close. Leaving the title screen
+         by any door counts as having seen it. -->
+    <aside class="title-welcome" id="title-welcome" aria-labelledby="title-welcome-heading"
+           data-panel="floating" data-panel-escape="own">
+      <div class="title-welcome-head">
+        <div class="title-welcome-heading">
+          <span class="title-welcome-eyebrow" data-i18n="Welcome to CartoVox">Welcome to CartoVox</span>
+          <h2 class="title-welcome-title" id="title-welcome-heading" data-i18n="Click a place. Ask it why.">Click a place. Ask it why.</h2>
+        </div>
+        <button type="button" class="title-welcome-close" id="title-welcome-close" data-close-tour data-panel-close
+                  aria-label="Close welcome" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <figure class="title-welcome-map" id="tour-figure">
+        <img class="title-welcome-picture" data-tour-why-map src="tour/why.webp" width="960" height="840"
+             decoding="async" alt="The example world: deserts, grassland and forest around an inland sea. Click its land to ask why it is wet or dry"
+             data-i18n-attrs="alt">
+        <span class="tour-why-mark hidden" id="tour-why-mark" aria-hidden="true"></span>
+      </figure>
+      <div class="title-welcome-body">
+        <p class="title-welcome-text" id="tour-text" data-i18n="This map is a finished world, simulated from its plates up. Click its land and it tells you why a place is wet or dry. Describe your own in a few words, then draw it as an illustrated atlas.">This map is a finished world, simulated from its plates up. Click its land and it tells you why a place is wet or dry. Describe your own in a few words, then draw it as an illustrated atlas.</p>
+        <!-- What the cell inspector says about the place clicked; it takes
+             the sentences' place, and "Back" brings them again. -->
+        <div class="tour-why title-welcome-why" id="tour-why" data-disabled-hint="Wait for the map to load its reading.">
+          <div class="tour-why-reading" id="tour-why-reading" aria-live="polite"></div>
+          <p class="tour-why-try" data-i18n-html="Try {c1} or {c2}.">Try
+            <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place">a dry place</button>
+            or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place">a wet place</button>.</p>
+          <button type="button" class="text-btn title-welcome-again hidden" id="tour-why-again"
+                  data-i18n="Back to the welcome">Back to the welcome</button>
+        </div>
+        <div class="title-welcome-actions">
+          <button type="button" id="tour-example" class="btn btn-primary btn-sm"
+                  data-example-world-action data-i18n="Open the example world">Open the example world</button>
+          <button type="button" id="tour-own" class="btn btn-secondary btn-sm" data-i18n="Start my own world">Start my own world</button>
+          <button type="button" class="text-btn title-welcome-guided" data-start-tutorial="first-world"
+                  data-i18n="New here? Your first world in ten minutes">New here? Your first world in ten minutes</button>
+        </div>
+        <p class="title-welcome-note" id="tour-example-note" data-example-world-note aria-live="polite"></p>
+        <!-- Offered once (first-run-tour.js): the same Tools shown setting
+             App settings carries. Answering is optional; leaving it is
+             Everything. -->
+        <fieldset id="tour-tools-shown" class="tour-tools-shown title-welcome-tools hidden">
+          <legend data-i18n="Tools shown">Tools shown</legend>
+          <label data-tools-shown="essentials" data-i18n="Essentials"><input type="radio"
+                 name="tour-tools-shown" value="essentials"> Essentials</label>
+          <label data-tools-shown="everything" data-i18n="Everything"><input type="radio"
+                 name="tour-tools-shown" value="everything"> Everything</label>
+          <small data-i18n="You can change this later in App settings.">You can change this later in App settings.</small>
+        </fieldset>
+      </div>
+      <!-- On a wide screen: the example world's own illustrated plate of the
+           same continent, as the door to it. -->
+      <button type="button" class="title-welcome-plate" data-tour-example-plate tabindex="-1" aria-hidden="true">
+        <img src="tour/example.webp" width="960" height="840" alt="" loading="lazy" decoding="async">
+        <span class="title-welcome-plate-caption" data-i18n="The same world, drawn as an atlas plate">The same world, drawn as an atlas plate</span>
+      </button>
+    </aside>
     <footer class="title-foot">
       <!-- Two small chips on the menu's side, never over the planet: What's
            new in 1.0 (whats-new.js), and the tips, closed until asked for
@@ -10506,74 +10577,6 @@
     </div>
 
     <!-- ===================================================== Manual ==== -->
-    <!-- ============================================= First-run tour ==== -->
-    <!-- What replaced the auto-opened field guide: 1,587 words, twenty
-         paragraphs and no pictures, in a product whose whole value is
-         visual. The manual is still here, and still good, but it is
-         reference rather than a welcome. Six panels, each one image and two
-         sentences, ending on a finished world the reader can actually open --
-         or on their own, through Create, if they would rather not. -->
-    <div id="tour-modal" class="modal hidden" role="dialog" aria-modal="true" data-modal-escape="own"
-         aria-labelledby="tour-title" aria-hidden="true">
-      <div class="modal-content tour-content">
-        <div class="modal-head">
-          <div>
-            <span class="eyebrow" data-i18n="Welcome to CartoVox">Welcome to CartoVox</span>
-            <h2 id="tour-title" class="tour-title" data-i18n="A world, not a picture of one">A world, not a picture of one</h2>
-          </div>
-          <button type="button" class="close-modal" data-close-tour data-panel-close
-                  aria-label="Close welcome tour" data-i18n-attrs="aria-label">&times;</button>
-        </div>
-
-        <div class="modal-body tour-body">
-          <div class="tour-figure" id="tour-figure" aria-hidden="true"></div>
-          <p class="tour-text" id="tour-text"></p>
-          <!-- The first panel's answer: what the cell inspector says about
-               the place the reader clicked (first-run-tour.js). -->
-          <div class="tour-why hidden" id="tour-why" data-disabled-hint="Wait for the map to load its reading.">
-            <p class="tour-why-try" data-i18n-html="Try {c1} or {c2}.">Try
-              <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place">a dry place</button>
-              or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place">a wet place</button>.</p>
-            <div class="tour-why-reading" id="tour-why-reading" aria-live="polite"></div>
-          </div>
-          <p class="side-note tour-note" id="tour-example-note"
-             data-example-world-note aria-live="polite"></p>
-          <!-- Offered once, on the last panel, to someone meeting CartoVox
-               (first-run-tour.js): the same Tools shown setting App settings
-               carries. Answering is optional; leaving it is
-               Everything, as before. -->
-          <fieldset id="tour-tools-shown" class="tour-tools-shown hidden">
-            <legend data-i18n="Tools shown">Tools shown</legend>
-            <label data-tools-shown="essentials" data-i18n="Essentials"><input type="radio"
-                   name="tour-tools-shown" value="essentials"> Essentials</label>
-            <label data-tools-shown="everything" data-i18n="Everything"><input type="radio"
-                   name="tour-tools-shown" value="everything"> Everything</label>
-            <small data-i18n="Essentials tucks the specialist labs behind More.">Essentials tucks the specialist labs behind More.</small>
-            <small data-i18n="You can change this later in App settings.">You can change this later in App settings.</small>
-          </fieldset>
-          <!-- The guided path from the welcome (guided-tutorial.js): the
-               same first world, made a step at a time on the real controls. -->
-          <p id="tour-tutorial-offer" class="tour-tutorial-offer hidden">
-            <button type="button" class="text-btn" data-start-tutorial="first-world"
-                    data-i18n="New here? Your first world in ten minutes">New here? Your first world in ten minutes</button>
-          </p>
-        </div>
-
-        <div class="modal-foot tour-foot">
-          <div class="tour-dots" id="tour-dots" role="tablist"
-               aria-label="Tour panels" data-i18n-attrs="aria-label"></div>
-          <div class="tour-actions">
-            <button type="button" id="tour-skip" class="btn btn-ghost btn-sm" data-i18n="Skip">Skip</button>
-            <button type="button" id="tour-back" class="btn btn-ghost btn-sm" data-i18n="Back">Back</button>
-            <button type="button" id="tour-next" class="btn btn-primary btn-sm" data-i18n="Next">Next</button>
-            <button type="button" id="tour-own" class="btn btn-ghost btn-sm hidden" data-i18n="Start my own world">Start my own world</button>
-            <button type="button" id="tour-example" class="btn btn-primary btn-sm hidden"
-                    data-example-world-action data-i18n="Build the example world">Build the example world</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- ============================================== What's new ==== -->
     <!-- What came in 1.0 (whats-new.js, loaded on demand): shown once to an
          author who used an earlier build, and from Help at any time. A card

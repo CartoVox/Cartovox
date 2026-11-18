@@ -513,6 +513,7 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    'data:button:data-close-tour=;data-panel-close=': ('id:title-welcome-close', "1.0 polish 2A (18 November 2026): the welcome's close moved with the welcome onto the title screen and carries an id."),
     'name:input:flat_height_km': ('id:flat-world-flat-height-km', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
     'name:input:flat_season_swing': ('id:flat-world-flat-season-swing', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
     'name:input:flat_sun_height_km': ('id:flat-world-flat-sun-height-km', "Flat worlds P2 (17 November 2026): the flat-world sheet's fields carry ids, so the contracts hold every one of them, not only its menus."),
@@ -751,6 +752,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    'id:tour-back': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
+    'id:tour-next': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
+    'id:tour-skip': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'GET /api/flat-world/map': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
     'data:button:data-flat-map=biomes': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",
     'data:button:data-flat-map=plates': "Flat worlds P2 (17 November 2026): a flat world is built into the Library and opens on the World map, whose map list shows its maps; Create's sheet no longer keeps a scratch folder of the last eight builds or shows their maps itself.",

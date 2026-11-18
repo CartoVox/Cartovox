@@ -62,9 +62,10 @@
     'A .cartovox project backup carries a whole world to another computer.',
   ]);
 
-  /* The sizes the server draws a title picture at (world/title_picture.py
-     SIZES); a globe's is its texture, at most 2048 across. */
-  const TEXTURE_SIZES = Object.freeze([1600, 2048, 2560]);
+  /* The sizes the server draws a globe's title texture at
+     (world/title_picture.py GLOBE_SIZES): a Retina laptop or a 4K screen
+     shows about 4,000 texture pixels round the planet's equator. */
+  const TEXTURE_SIZES = Object.freeze([1600, 2048, 2560, 4096]);
   /* Texture pixels across a globe's map per device pixel of the planet's
      box, min(76vh, 46vw) (title-screen.css): the planet fills about three
      quarters of the box and its map runs pi times round it. */

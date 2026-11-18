@@ -93,8 +93,8 @@ since Delta V16.
 - The title screen's tips are a small Tips chip beside What's new, closed
   until you open it. Open, it shows one tip at a time beside the menu, and
   it remembers whether you left it open; the tips used to run along the
-  bottom of the screen under the planet. The welcome and What's new now
-  wait until you leave the title screen instead of covering it.
+  bottom of the screen under the planet. What's new now waits until you
+  leave the title screen instead of covering it.
 - The title screen's planet is lit by a sun: a soft line between day and
   night, sun glint on the sea, a glowing rim of air and the lights of towns
   on the night side. It gathers its turn slowly, leans a little toward the
@@ -127,6 +127,26 @@ since Delta V16.
   sharp map with its rivers and coasts, drawn for your screen, instead of
   the blurred simulation-sized picture it wore before; it arrives a moment
   after the title screen opens, so opening is no slower.
+- A first launch is one screen. The welcome is a card on the title screen
+  instead of a six-page window that opened over the Library afterwards: the
+  example world's map (click a place and it tells you why it is wet or
+  dry), three short sentences, and Open the example world, Start my own
+  world and the guided first world always in view beside its close. Esc
+  closes the card first; leaving the title screen any way counts as having
+  seen it.
+- Example world is the title screen's first choice for someone new, and
+  for anyone with no world to continue. It opens straight from the title
+  screen: the menu says it is opening and goes when the map is up, with no
+  other window on the way.
+- With no world yet, the title planet is the example world drawn four times
+  finer, with smooth coasts and fine rivers instead of a staircase of
+  cells, and a globe world's planet is drawn up to 4,096 pixels round on
+  Retina and 4K screens. The planet's halo is a thin rim of blue air
+  instead of an orange glow, and on large screens the menu and wordmark
+  grow with the window.
+- The welcome's map is today's example world, Eofordal, with smooth
+  borders between its deserts, grassland and forests instead of square
+  cells, and on wide screens its illustrated atlas plate sits beside it.
 
 ## Create
 

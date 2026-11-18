@@ -1,8 +1,9 @@
 """The welcome, and the explanations a newcomer needs to read it.
 
-Two features that only matter on someone's first hour: the illustrated tour
-that replaced a 1,587-word text modal, and the decision to leave every control's
-explanation standing until the app is familiar.
+Two features that only matter on someone's first hour: the welcome (since 1.0
+one card on the title screen, the example world's map to ask why and three
+ways on), and the decision to leave every control's explanation standing until
+the app is familiar.
 """
 
 from app_composition_probe import run_app_section
@@ -60,15 +61,25 @@ def _run(script, module_name="first-run-tour.js", extra=""):
           }};
         }}
 
-        const ids = ['tour-modal', 'tour-title', 'tour-text', 'tour-figure',
-                     'tour-dots', 'tour-back', 'tour-next', 'tour-skip',
+        const ids = ['title-welcome', 'tour-text', 'tour-figure', 'tour-why-again',
                      'tour-own', 'tour-example', 'tour-example-note',
-                     'tour-why', 'tour-why-reading'];
+                     'tour-why', 'tour-why-reading', 'tour-why-mark'];
         const nodes = Object.fromEntries(ids.map(id => [id, node(id)]));
+        nodes['tour-why-mark'].style = {{}};
         const docListeners = new Map();
+        /* The root: the title screen is up, as it is when the welcome shows. */
+        const root = {{
+          attributes: new Map([['data-title-screen', 'shown']]),
+          getAttribute(name) {{ return this.attributes.get(name) ?? null; }},
+          setAttribute(name, value) {{ this.attributes.set(name, String(value)); }},
+          hasAttribute(name) {{ return this.attributes.has(name); }},
+          removeAttribute(name) {{ this.attributes.delete(name); }},
+        }};
         const document = {{
+          documentElement: root,
           getElementById: id => nodes[id] || null,
           activeElement: null,
+          querySelectorAll: () => [],
           addEventListener(type, handler) {{
             const rows = docListeners.get(type) || [];
             rows.push(handler);
@@ -86,19 +97,18 @@ def _run(script, module_name="first-run-tour.js", extra=""):
           removeItem: key => records.delete(key),
         }};
 
-        /* A click on `target`, reported the way the real listener reads it. */
-        const clickOn = id => nodes['tour-modal'].fire('click', {{
+        /* A click on `id` inside the card, read the way the listener reads it. */
+        const clickOn = id => nodes['title-welcome'].fire('click', {{
           target: {{ closest: selector => (
-            selector === `#${{id}}` || (selector === '[data-tour-go]' && id.startsWith('go:'))
-              ? (id.startsWith('go:')
-                 ? {{ getAttribute: () => id.slice(3) }}
-                 : nodes[id])
+            selector === `#${{id}}` ? nodes[id]
               : (selector === '[data-close-tour]' && id === 'close' ? {{}} : null)
           ) }},
         }});
+        let titleShows = 0;
 
         let ownWorldCalls = 0;
         const controller = tour.create({{ document, storage,
+          showTitle: () => {{ titleShows += 1; root.setAttribute('data-title-screen', 'shown'); }},
           onOwnWorld: () => {{ ownWorldCalls += 1; }} }});
         {extra}
         (async () => {{
@@ -112,63 +122,63 @@ def _run(script, module_name="first-run-tour.js", extra=""):
     return json.loads(result.stdout)
 
 
-# --- the panels themselves --------------------------------------------------
+# --- the card itself ----------------------------------------------------------
 
-def test_the_tour_is_six_illustrated_panels_not_a_wall_of_text():
-    """The guide it replaced was 1,587 words, 20 paragraphs and zero images."""
-    panels = re.findall(r"id: '([a-z]+)',", TOUR)
-    assert len(panels) == 6, panels
-    # Every panel carries a real plate: four map renders and, since the
-    # Survey Sheet, two captures of the interface for the panels that are
-    # about controls. The drawings they replaced read as placeholders.
-    assert TOUR.count("<svg ") == 0, "no panel is a diagram any more"
-    assert len(re.findall(r"art: plate\(", TOUR)) == 6, "six panels show real plates"
-    assert len(re.findall(r"art: plate\(", TOUR)) == len(panels)
+def _welcome_markup():
+    card = INDEX[INDEX.index('<aside class="title-welcome" id="title-welcome"'):]
+    return card[:card.index("</aside>")]
 
 
-def _panel_art():
-    """The art each panel actually renders, with the helper already applied."""
-    return _run("console.log(JSON.stringify("
-                "tour.PANELS.map(p => ({ id: p.id, art: p.art }))));")
+def test_the_welcome_is_a_card_on_the_title_screen_not_a_second_greeting():
+    """1.0: the title screen, a six-panel modal over a dimmed Library, the
+    example's build and the Library again were four greetings. The welcome
+    is one card inside the title screen, and the modal is gone."""
+    title = INDEX[INDEX.index('<section id="title-screen"'):INDEX.index('<div id="app">')]
+    assert 'id="title-welcome"' in title
+    assert 'id="tour-modal"' not in INDEX
+    assert "PANELS" not in TOUR and "tour-next" not in TOUR
+    # Shown from the first frame for someone new: the head decides it.
+    head = INDEX[:INDEX.index("</head>")]
+    assert "root.setAttribute('data-title-welcome', 'shown');" in head
+    assert "localStorage.getItem('cartovox.tourSeenVersion.v1')" in head
+    css = (WEB / "title-screen.css").read_text(encoding="utf-8")
+    assert ":root[data-title-welcome] #title-screen .title-welcome {" in css
 
 
-def test_every_plate_is_a_map_and_is_on_disk():
-    """Four plates are world renders, which do not age when the dashboard is
-    redesigned. Two are captures of the brief and the tier control, framed on
-    the well by tools/build_tour_art.py; they are the panels about controls,
-    and they are recaptured whenever the chrome changes."""
-    sources = []
-    for panel in _panel_art():
-        sources += re.findall(r'src="tour/([a-z-]+)\.webp"', panel["art"])
-    assert len(sources) == 6, sources
-    banned = ("dashboard", "screen", "panel", "window", "settings")
-    assert not [name for name in sources
-                if any(word in name for word in banned)], sources
-    for name in sources:
-        plate = ROOT / "web" / "tour" / f"{name}.webp"
-        assert plate.exists(), f"{plate} is referenced but not shipped"
-        assert plate.stat().st_size < 120_000, f"{plate} is heavy for a modal"
+def test_the_card_keeps_its_three_ways_on_and_its_close_in_view():
+    """Onboarding never traps: close, the reader's own world and the guided
+    path are always on the card, beside the example."""
+    card = _welcome_markup()
+    for marker in ('id="tour-example"', 'data-example-world-action', 'id="tour-own"',
+                   'data-start-tutorial="first-world"', 'data-close-tour', 'data-panel-close',
+                   'aria-label="Close welcome"'):
+        assert marker in card, marker
+    actions = card[card.index('class="title-welcome-actions"'):]
+    actions = actions[:actions.index("</div>")]
+    assert "hidden" not in actions
 
 
-def test_every_illustration_is_described_for_a_reader_who_cannot_see_it():
-    """Whether it is a drawing or a photograph, it needs a sentence."""
-    described = []
-    for panel in _panel_art():
-        for text in (re.findall(r'aria-label="([^"]+)"', panel["art"])
-                     + re.findall(r'alt="([^"]+)"', panel["art"])):
-            if len(text.split()) >= 4:
-                described.append((panel["id"], text))
-    ids = {panel_id for panel_id, _ in described}
-    assert len(ids) == 6, f"every panel needs a description, got {sorted(ids)}"
+def test_three_sentences_say_what_the_panels_said():
+    """Panels two to five (describe, candidates, build, draw) became the
+    card's three sentences; nobody reads an essay on a first screen."""
+    text = re.search(r'id="tour-text"[^>]*>([^<]+)</p>', _welcome_markup()).group(1)
+    sentences = [part for part in re.split(r"(?<=\.)\s+", text.strip()) if part]
+    assert len(sentences) == 3, sentences
+    assert len(text.split()) <= 45
 
 
-def test_no_panel_outstays_a_first_reading():
-    """Two sentences a panel. Someone who wanted an essay has the manual."""
-    texts = re.findall(r"text: '(.+?)',\n\s+art:", TOUR, re.S)
-    assert len(texts) == 6
-    for text in texts:
-        words = len(re.sub(r"['\s+]+", " ", text).split())
-        assert words <= 60, f"{words} words is a paragraph, not a panel"
+def test_the_map_and_the_plate_are_shipped_and_described():
+    card = _welcome_markup()
+    for name in ("why", "example"):
+        plate = WEB / "tour" / f"{name}.webp"
+        assert f'src="tour/{name}.webp"' in card
+        assert plate.stat().st_size < 120_000, f"{plate} is heavy for a first screen"
+    alt = re.search(r'data-tour-why-map[^>]*alt="([^"]+)"', card, re.S)
+    assert alt and len(alt.group(1).split()) >= 8
+    # The panels' other art went with the panels; What's new keeps its plate.
+    for gone in ("brief", "build", "seeds"):
+        assert not (WEB / "tour" / f"{gone}.webp").exists()
+    assert (WEB / "tour" / "draw.webp").exists()
 
 
 def test_the_manual_is_still_reachable_now_that_it_is_not_the_greeting():
@@ -204,22 +214,24 @@ def test_a_new_version_earns_a_new_welcome():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_closing_halfway_still_counts_as_seen():
-    """The bug this pins: the handlers are bound before the version is known,
-    so marking it seen under the wrong name reopened the tour every launch."""
+def test_closing_it_counts_as_seen_and_leaves_the_menu():
+    """The handlers are bound before the version is known, so marking it
+    seen under the wrong name reopened it every launch. Closing the card
+    leaves the title screen up."""
     result = _run("""
       controller.init();
       controller.offer('0.8.4');
-      controller.show(2);
-      document.fire('keydown', { key: 'Escape' });
+      const shown = root.getAttribute('data-title-welcome');
+      clickOn('close');
       process.stdout.write(JSON.stringify({
+        shown, after: root.getAttribute('data-title-welcome'),
+        title: root.getAttribute('data-title-screen'),
         seen: records.get(tour.SEEN_KEY),
         reopens: controller.offer('0.8.4'),
         open: controller.isOpen() }));
     """)
-    assert result["seen"] == "0.8.4"
-    assert result["reopens"] is False
-    assert result["open"] is False
+    assert result == {"shown": "shown", "after": None, "title": "shown", "seen": "0.8.4",
+                      "reopens": False, "open": False}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -236,47 +248,46 @@ def test_without_a_version_it_does_not_offer_something_it_cannot_dismiss():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_last_panel_hands_over_the_world_instead_of_describing_it():
+def test_put_up_before_first_paint_it_is_open_and_closed_early_it_stays_closed():
+    """The head's bootstrap shows the card before this script runs. Left
+    before the version was read, the later offer only marks it seen: the
+    title screen is never put back over the app."""
     result = _run("""
-      controller.offer('0.8.4');
-      controller.show(5);
-      process.stdout.write(JSON.stringify({
-        title: nodes['tour-title'].textContent,
-        nextHidden: nodes['tour-next'].classList.contains('hidden'),
-        exampleHidden: nodes['tour-example'].classList.contains('hidden'),
-        skipHidden: nodes['tour-skip'].classList.contains('hidden') }));
+      root.setAttribute('data-title-welcome', 'shown');
+      controller.init();
+      const open = controller.isOpen();
+      clickOn('close');
+      const offered = controller.offer('1.0.0');
+      process.stdout.write(JSON.stringify({ open, offered, titleShows,
+        card: root.getAttribute('data-title-welcome'), seen: records.get(tour.SEEN_KEY) }));
     """)
-    assert "already finished" in result["title"]
-    # A "Next" on the last panel would be a button that lies.
-    assert result["nextHidden"] is True
-    assert result["exampleHidden"] is False
-    assert result["skipHidden"] is True
+    assert result == {"open": True, "offered": True, "titleShows": 0, "card": None,
+                      "seen": "1.0.0"}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_last_panel_also_offers_the_readers_own_world():
-    """A tester reached the end and found one button: build the example. No
-    way to close, no way to start their own. The close control was there but
-    positioned against the viewport, up in the app header; the own-world
-    action did not exist. Now both are in the card."""
+def test_offered_with_the_title_screen_gone_it_puts_the_title_screen_back():
+    result = _run("""
+      root.setAttribute('data-title-screen', 'left');
+      controller.init();
+      controller.offer('1.0.0');
+      process.stdout.write(JSON.stringify({ titleShows,
+        card: root.getAttribute('data-title-welcome'), open: controller.isOpen() }));
+    """)
+    assert result == {"titleShows": 1, "card": "shown", "open": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_starting_your_own_world_closes_it_and_hands_over():
     result = _run("""
       controller.init();
       controller.offer('0.8.4');
-      const onFirst = nodes['tour-own'].classList.contains('hidden');
-      controller.show(5);
-      const onLast = nodes['tour-own'].classList.contains('hidden');
       clickOn('tour-own');
-      process.stdout.write(JSON.stringify({
-        onFirst, onLast, ownWorldCalls,
-        open: controller.isOpen(),
-        seen: records.get(tour.SEEN_KEY) }));
+      process.stdout.write(JSON.stringify({ ownWorldCalls,
+        open: controller.isOpen(), seen: records.get(tour.SEEN_KEY) }));
     """)
-    assert result["onFirst"] is True
-    assert result["onLast"] is False
-    assert result["ownWorldCalls"] == 1
     # Leaving for Create counts as having read the welcome.
-    assert result["open"] is False
-    assert result["seen"] == "0.8.4"
+    assert result == {"ownWorldCalls": 1, "open": False, "seen": "0.8.4"}
 
 
 TOOLS_SHOWN_EXTRA = """
@@ -291,41 +302,34 @@ TOOLS_SHOWN_EXTRA = """
 """
 
 
-def test_the_last_panel_offers_tools_shown_once_and_it_is_a_choice_not_a_step():
-    """Design audit 2026-10-01: offer Essentials at first use. On the last
-    panel only, beside (never instead of) the two ways forward; answering is
-    the preference itself; leaving it is Everything; and a later version's
-    welcome does not ask again."""
+def test_the_welcome_offers_tools_shown_once_and_it_is_a_choice_not_a_step():
+    """Design audit 2026-10-01: offer Essentials at first use, beside (never
+    instead of) the ways forward; answering is the preference itself;
+    leaving it is Everything; and a later version's welcome does not ask
+    again."""
     result = _run("""
       offering.init();
       offering.offer('0.9.6');
       const box = nodes['tour-tools-shown'];
-      const onFirst = box.classList.contains('hidden');
-      offering.show(5);
-      const onLast = !box.classList.contains('hidden');
+      const shown = !box.classList.contains('hidden');
       const checked = radios.filter(radio => radio.checked).map(radio => radio.value);
-      const ownVisible = !nodes['tour-own'].classList.contains('hidden');
-      nodes['tour-modal'].fire('change', { target: {
+      nodes['title-welcome'].fire('change', { target: {
         name: 'tour-tools-shown', value: 'essentials', checked: true } });
       offering.setOpen(false);
       offering.offer('0.9.7');
-      offering.show(5);
       const again = !box.classList.contains('hidden');
-      process.stdout.write(JSON.stringify({ onFirst, onLast, checked, ownVisible,
-        chosen, again, offered: records.get(tour.TOOLS_OFFERED_KEY) }));
+      process.stdout.write(JSON.stringify({ shown, checked, chosen, again,
+        offered: records.get(tour.TOOLS_OFFERED_KEY) }));
     """, extra=TOOLS_SHOWN_EXTRA)
-    assert result == {
-        "onFirst": True, "onLast": True, "checked": ["everything"],
-        "ownVisible": True, "chosen": ["essentials"], "again": False,
-        "offered": "true"}
+    assert result == {"shown": True, "checked": ["everything"], "chosen": ["essentials"],
+                      "again": False, "offered": "true"}
 
 
 def test_a_welcome_without_the_preferences_store_never_offers_it():
     result = _run("""
-      controller.init();
       nodes['tour-tools-shown'] = node('tour-tools-shown');
+      controller.init();
       controller.offer('0.9.6');
-      controller.show(5);
       process.stdout.write(JSON.stringify({
         hidden: nodes['tour-tools-shown'].classList.contains('hidden'),
         offered: records.get(tour.TOOLS_OFFERED_KEY) ?? null }));
@@ -344,56 +348,21 @@ def test_starting_your_own_world_lands_on_the_brief():
     assert calls == ['explorer']
 
 
-def test_the_welcome_is_a_card_not_a_sheet_that_covers_the_desk():
-    """It was 1180x720 with the plate cropped mid-label by a stretched column
-    and the close button absolutely positioned outside the card. The plates
-    are 960x840; the frame keeps that 8:7 so nothing is cropped."""
-    sheet = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
-    base = (WEB / "styles.css").read_text(encoding="utf-8")
-    block = sheet[sheet.index("sheet 0 */"):sheet.index("The guided tour, when summoned")]
-    assert "width: min(840px, 92vw);" in block
-    assert "1180px" not in block
-    assert "grid-template-columns: 420px" in block
-    assert "min-height: calc(420px * 7 / 8);" in block
-    assert "position: absolute" not in block
-    assert "#tour-modal .close-modal { position: static;" in block
-    assert "aspect-ratio: 8 / 7;" in base
-
-
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_example_button_belongs_to_the_module_that_owns_that_world():
-    """The tour never learns whether the world exists; it only gets out of the
-    way once the reader has acted."""
+    """The welcome never learns whether the world exists; it only counts as
+    seen once the reader has acted."""
     assert "data-example-world-action" in INDEX
     assert "example_world" not in TOUR.lower().replace("example-world.js", "")
     result = _run("""
       controller.init();
       controller.offer('0.8.4');
-      controller.show(5);
-      nodes['tour-modal'].fire('click', { target: {
+      nodes['title-welcome'].fire('click', { target: {
         closest: selector => selector === '[data-example-world-action]'
           ? nodes['tour-example'] : null } });
       process.stdout.write(JSON.stringify({ open: controller.isOpen() }));
     """)
     assert result["open"] is False
-
-
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_arrow_keys_walk_the_panels_and_stop_at_the_ends():
-    result = _run("""
-      controller.init();
-      controller.offer('0.8.4');
-      const seen = [];
-      document.fire('keydown', { key: 'ArrowLeft' });
-      seen.push(controller.at());
-      for (let step = 0; step < 7; step += 1) {
-        document.fire('keydown', { key: 'ArrowRight' });
-      }
-      seen.push(controller.at());
-      process.stdout.write(JSON.stringify({ seen }));
-    """)
-    # Clamped at both ends rather than wrapping or running off.
-    assert result["seen"] == [0, 5]
 
 
 # --- explanations live on hover ---------------------------------------------
@@ -442,17 +411,17 @@ def test_the_familiar_record_is_read_where_the_key_contract_can_see_it():
     assert "?.setItem" not in code
 
 
-# --- the first panel asks the map why (Delta V5) -----------------------------
+# --- the map asks why (Delta V5; on the title screen since 1.0) ----------------
 
 WHY = json.loads((WEB / "tour" / "why.json").read_text(encoding="utf-8"))
 
 
-def test_the_first_panel_demonstrates_instead_of_describing():
+def test_the_welcome_demonstrates_instead_of_describing():
     """POSITIONING-AND-ONBOARDING 5.3: one gesture, and the thesis lands."""
-    first = re.search(r"id: '([a-z]+)',", TOUR).group(1)
-    assert first == "why"
-    assert "A world, not a picture of one" not in TOUR
-    assert "why: true" in TOUR
+    card = _welcome_markup()
+    assert "data-tour-why-map" in card
+    assert "Click a place. Ask it why." in card
+    assert "A world, not a picture of one" not in INDEX
 
 
 def test_the_readings_are_baked_small_and_beside_their_plate():
@@ -491,14 +460,14 @@ def test_the_suggested_places_are_dry_and_wet_land_with_a_named_cause():
     assert not wet["lines"][1].startswith("Unexplained")
 
 
-def test_the_baked_world_is_the_example_the_last_panel_offers():
+def test_the_baked_world_is_the_example_the_welcome_offers():
     from world import example_world
     assert WHY["world"]["name"] == example_world.NAME
     assert WHY["world"]["recipe"] == example_world.RECIPE
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_asking_answers_in_the_same_column_and_the_panel_keeps_its_ways_out():
+def test_asking_answers_in_the_same_column_and_back_brings_the_sentences():
     result = _run("""
       const fs = require('fs');
       const path = require('path');
@@ -508,41 +477,34 @@ def test_asking_answers_in_the_same_column_and_the_panel_keeps_its_ways_out():
       asking.init();
       asking.offer('0.9.6');
       await asking.loadWhy();
-      const before = { why: nodes['tour-why'].classList.contains('hidden'),
-                       intro: nodes['tour-text'].classList.contains('hidden'),
-                       figure: nodes['tour-figure'].getAttribute('aria-hidden') };
+      const before = { intro: nodes['tour-text'].classList.contains('hidden'),
+                       again: nodes['tour-why-again'].classList.contains('hidden'),
+                       asking: nodes['tour-figure'].classList.contains('is-asking') };
       asking.askSuggested('dry');
       const dry = nodes['tour-why-reading'].innerHTML;
       const introAfter = nodes['tour-text'].classList.contains('hidden');
-      asking.ask(0.999, 0.999);
-      const corner = nodes['tour-why-reading'].innerHTML;
-      asking.show(1);
-      const away = { why: nodes['tour-why'].classList.contains('hidden'),
-                     intro: nodes['tour-text'].classList.contains('hidden'),
-                     figure: nodes['tour-figure'].getAttribute('aria-hidden') };
-      asking.show(0);
-      const back = nodes['tour-why-reading'].innerHTML === dry || corner === nodes['tour-why-reading'].innerHTML;
-      process.stdout.write(JSON.stringify({ before, dry, introAfter, away, back,
-        skipHidden: nodes['tour-skip'].classList.contains('hidden'),
-        nextHidden: nodes['tour-next'].classList.contains('hidden') }));
+      const mark = nodes['tour-why-mark'].classList.contains('hidden');
+      nodes['title-welcome'].fire('click', { target: { closest: selector =>
+        selector === '#tour-why-again' ? nodes['tour-why-again'] : null } });
+      process.stdout.write(JSON.stringify({ before, dry, introAfter, mark,
+        back: nodes['tour-text'].classList.contains('hidden'),
+        cleared: nodes['tour-why-reading'].innerHTML,
+        own: nodes['tour-own'].classList.contains('hidden') }));
     """ % json.dumps(str(ROOT)))
-    assert result["before"] == {"why": False, "intro": False, "figure": "false"}
+    assert result["before"] == {"intro": False, "again": True, "asking": True}
     assert "Why is it dry here?" in result["dry"]
     assert "Annual rainfall is" in result["dry"]
-    assert result["introAfter"] is True
-    assert result["away"] == {"why": True, "intro": False, "figure": "true"}
-    assert result["back"] is True
-    # Close, skip and the way forward stay where they were.
-    assert result["skipHidden"] is False and result["nextHidden"] is False
+    assert result["introAfter"] is True and result["mark"] is False
+    assert result["back"] is False and result["cleared"] == ""
+    # The ways on stay where they were.
+    assert result["own"] is False
 
 
-def test_the_why_panel_has_a_keyboard_and_guided_way_in():
+def test_the_why_map_has_a_keyboard_and_guided_way_in():
+    card = _welcome_markup()
     for kind in ("dry", "wet"):
-        assert f'data-tour-why-pick="{kind}"' in INDEX
-    assert 'id="tour-why-reading" aria-live="polite"' in INDEX
-    sheet = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
-    # The answer takes the free rows and never grows the card.
-    assert "contain: size;" in sheet[sheet.index("#tour-modal .tour-why {"):][:200]
+        assert f'data-tour-why-pick="{kind}"' in card
+    assert 'id="tour-why-reading" aria-live="polite"' in card
 
 
 def test_the_bake_refuses_a_world_that_is_not_the_example(tmp_path):

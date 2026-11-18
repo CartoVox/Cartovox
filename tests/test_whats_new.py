@@ -31,8 +31,13 @@ def _tour(script):
           setAttribute() {{}}, getAttribute: () => null, addEventListener() {{}},
           focus() {{}}, querySelectorAll: () => [] }});
         const nodes = {{}};
-        const document = {{ getElementById: id => (nodes[id] ||= node(id)),
-          activeElement: null, addEventListener() {{}} }};
+        /* The title screen is up: the welcome is a card on it. */
+        const attributes = new Map([['data-title-screen', 'shown']]);
+        const documentElement = {{ getAttribute: name => attributes.get(name) ?? null,
+          setAttribute: (name, value) => attributes.set(name, String(value)),
+          hasAttribute: name => attributes.has(name), removeAttribute: name => attributes.delete(name) }};
+        const document = {{ documentElement, getElementById: id => (nodes[id] ||= node(id)),
+          activeElement: null, addEventListener() {{}}, querySelectorAll: () => [] }};
         const records = new Map();
         const storage = {{ getItem: key => (records.has(key) ? records.get(key) : null),
           setItem: (key, value) => records.set(key, String(value)),
@@ -101,16 +106,31 @@ def test_the_welcome_chooses_by_release_not_by_build():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_welcome_waits_for_what_it_would_cover():
+def test_whats_new_waits_for_the_title_screen_and_the_welcome_is_on_it():
+    """What's new is a card over the app, so it waits for the title screen
+    to go. The welcome (1.0) is a card on the title screen itself: it opens
+    at once, with nothing held back."""
     result = _tour("""
       let release = null;
-      const held = tour.create({ document, storage, whenClear: open => { release = open; } });
-      const offered = held.offer('1.0.0');
-      const before = held.isOpen();
+      const hold = open => { release = open; };
+      const welcome = tour.create({ document, storage, whenClear: hold });
+      const offered = welcome.offer('1.0.0');
+      const welcomeOpen = welcome.isOpen();
+      const heldWelcome = release !== null;
+      welcome.setOpen(false);
+      records.clear();
+      records.set(tour.SEEN_KEY, '0.9.18');
+      const seenNews = [];
+      const news = tour.create({ document, storage, whenClear: hold,
+        onWhatsNew: version => seenNews.push(version) });
+      news.offer('1.0.0');
+      const before = seenNews.length;
       release();
-      process.stdout.write(JSON.stringify({ offered, before, after: held.isOpen() }));
+      process.stdout.write(JSON.stringify({ offered, welcomeOpen, heldWelcome, before,
+        after: seenNews.length }));
     """)
-    assert result == {"offered": True, "before": False, "after": True}
+    assert result == {"offered": True, "welcomeOpen": True, "heldWelcome": False,
+                      "before": 0, "after": 1}
 
 
 def _whats_new():

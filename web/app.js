@@ -225,6 +225,7 @@ Object.defineProperties(appServices, {
   candidatePreviewDomain: { get: () => candidatePreviewDomain },
   storageManagerDomain: { get: () => storageManagerDomain },
   firstRunTourDomain: { get: () => firstRunTourDomain },
+  titleScreenDomain: { get: () => titleScreenDomain },
   desktopIntegrationDomain: { get: () => desktopIntegrationDomain },
   worldPanelDomain: { get: () => worldPanelDomain },
   worldExplorationDomain: { get: () => worldExplorationDomain },
@@ -704,8 +705,10 @@ const firstRunTourDomain = appActions.composeFirstRunTourDomain();
 const desktopIntegrationDomain = appActions.composeDesktopIntegrationDomain();
 
 /* What CartoVox opens on (title-screen.js), over the Library, until the
-   author chooses a way in. Its planet and tips load later, as `title`. */
-window.CartoVoxTitleScreen.create({
+   author chooses a way in. Its planet and tips load later, as `title`. A
+   newcomer's welcome is a card on it (first-run-tour.js), and its example
+   world opens from there (example-world.js). */
+const titleScreenDomain = window.CartoVoxTitleScreen.create({
   document, window, localStorage, sessionStorage, switchTab,
   activeTab: () => document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'archive',
   continueWorld: () => libraryDomain.continueSummary(),
@@ -715,6 +718,8 @@ window.CartoVoxTitleScreen.create({
   loadBackdrop: () => workspaceAssets.ensure('title'),
   ensurePlanet: () => workspaceAssets.ensure('planet'),
   preferences: () => window.atlasAppSettings,
+  exampleState: () => exampleWorldDomain.state(),
+  openExample: () => exampleWorldDomain.activate(),
 }).init();
 
 const worldPanelDomain = appActions.composeWorldPanelDomain();

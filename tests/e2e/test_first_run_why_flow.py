@@ -1,7 +1,8 @@
-"""The welcome's first panel: click a place on a finished map, read why.
+"""The welcome's map: click a place on a finished world, read why.
 
-The suite's start-up script marks the welcome as seen; this journey forgets
-that, so the first run is the first run again.
+The suite's start-up script marks the welcome and the title screen as seen;
+this journey forgets both, so the first run is the first run again. Since 1.0
+the welcome is a card on the title screen.
 """
 
 import pytest
@@ -12,34 +13,37 @@ pytestmark = pytest.mark.e2e
 
 def _welcome(atlas_page):
     page = atlas_page.page
-    page.evaluate("() => localStorage.removeItem('cartovox.tourSeenVersion.v1')")
+    page.evaluate("""() => {
+      localStorage.removeItem('cartovox.tourSeenVersion.v1');
+      sessionStorage.removeItem('cartovox.titleScreenSeen');
+    }""")
     atlas_page.reload()
-    page.locator("#tour-modal:not(.hidden)").wait_for(state="visible")
-    page.locator("#tour-why").wait_for(state="visible")
+    page.locator("#title-welcome").wait_for(state="visible")
     # The readings are baked; the buttons wake as soon as they have arrived.
     page.wait_for_function(
         "() => !document.querySelector('[data-tour-why-pick=\"dry\"]').disabled")
     return page
 
 
-def _card(page):
-    return page.evaluate("""() => JSON.stringify(
-        document.querySelector('#tour-modal .tour-content').getBoundingClientRect())""")
+def _inside_the_window(page):
+    return page.evaluate("""() => {
+      const box = document.getElementById('title-welcome').getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth;
+    }""")
 
 
-@pytest.mark.viewports('desktop', 'laptop', reason='the narrow welcome is a scrolling sheet, not the card')
-def test_a_click_on_the_map_answers_why_without_moving_the_card(atlas_page):
+@pytest.mark.viewports('desktop', 'laptop', reason='the narrow welcome flows under the menu')
+def test_a_click_on_the_map_answers_why_and_back_brings_the_welcome(atlas_page):
     page = _welcome(atlas_page)
-    before = _card(page)
 
     page.locator('[data-tour-why-pick="dry"]').click()
     reading = page.locator("#tour-why-reading")
     assert "why is it dry here?" in reading.inner_text().lower()
     assert "Annual rainfall is" in reading.inner_text()
     assert page.locator("#tour-why-mark").is_visible()
-    assert _card(page) == before, "the answer grew or moved the card"
+    assert _inside_the_window(page)
 
-    # Now anywhere on the map: the answer changes, the card does not.
+    # Now anywhere on the map: the answer changes.
     image = page.locator("#tour-figure img[data-tour-why-map]")
     box = image.bounding_box()
     first = reading.inner_text()
@@ -50,23 +54,24 @@ def test_a_click_on_the_map_answers_why_without_moving_the_card(atlas_page):
             clicked = reading.inner_text()
             break
     assert clicked, "clicking the map never changed the answer"
-    assert _card(page) == before
+    assert _inside_the_window(page)
 
-    # Close, Skip and Next are where they were.
-    assert page.locator("#tour-next").is_visible()
-    assert page.locator("#tour-skip").is_visible()
-    page.locator("#tour-modal [data-close-tour]").click()
-    page.locator("#tour-modal").wait_for(state="hidden")
+    # The three ways on never moved out of view.
+    for way in ("#tour-example", "#tour-own", "#title-welcome-close"):
+        assert page.locator(way).is_visible(), way
+    page.locator("#tour-why-again").click()
+    assert page.locator("#tour-text").is_visible()
+    page.locator("#title-welcome-close").click()
+    page.locator("#title-welcome").wait_for(state="hidden")
+    assert page.locator("#title-screen").is_visible()
     seen = page.evaluate("() => localStorage.getItem('cartovox.tourSeenVersion.v1')")
     assert seen
 
 
-def test_the_rest_of_the_welcome_is_unchanged(atlas_page):
+def test_leaving_the_title_screen_counts_as_seeing_the_welcome(atlas_page):
     page = _welcome(atlas_page)
-    page.locator("#tour-next").click()
-    page.locator("#tour-why").wait_for(state="hidden")
-    assert page.locator("#tour-text").is_visible()
-    page.keyboard.press("Escape")
-    page.locator("#tour-modal").wait_for(state="hidden")
+    page.locator('[data-title-action="library"]').click()
+    page.wait_for_function("document.documentElement.dataset.titleScreen === 'left'")
     assert page.evaluate(
         "() => Boolean(localStorage.getItem('cartovox.tourSeenVersion.v1'))")
+    assert page.evaluate("() => !document.documentElement.hasAttribute('data-title-welcome')")

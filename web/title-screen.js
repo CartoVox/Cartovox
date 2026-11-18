@@ -12,7 +12,15 @@
    back over whatever is open ([data-open-start-screen]). Nothing beneath is
    closed or stopped -- a build keeps running, a world stays open, as when
    the author switches workspaces -- and Continue goes back to the world and
-   the workspace it was opened from. */
+   the workspace it was opened from.
+
+   1.0: a newcomer's first run is this one screen. The welcome is a card on
+   it (first-run-tour.js binds #title-welcome; the head's bootstrap shows it
+   from first paint), and the menu's first door is the example world, which
+   opens straight from here: built already or shipped built, it opens under
+   the menu and the menu leaves as its map shows, so nothing else greets the
+   author on the way. Only a copy that must build the example first leaves
+   at once, for the build to be watched. */
 (function attach(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -35,6 +43,9 @@
      Library card's 1200 pixels keeps the card. */
   const PICTURE_SIZES = Object.freeze([1600, 2048, 2560]);
   const CARD_PX = 1200;
+  /* Interface text in the reader's language (web/interface-language.js). */
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* The picture a screen of width x height CSS pixels at this density
      needs: the planet's box at its largest, min(76vh, 46vw)
@@ -68,6 +79,9 @@
     const libraryRead = new Promise(resolve => { answered = resolve; });
 
     const shown = () => root.getAttribute('data-title-screen') === 'shown';
+    /* The newcomer's welcome card (first-run-tour.js), while it shows. */
+    const welcoming = () => root.getAttribute('data-title-welcome') !== null;
+    const welcomeCard = () => doc.getElementById('title-welcome');
     const items = () => [...screen.querySelectorAll('.title-item')].filter(item => !item.hidden);
     const action = item => item?.dataset.titleAction;
     const reduced = () => root.getAttribute('data-motion') === 'reduced';
@@ -262,9 +276,22 @@
       win.requestAnimationFrame(() => win.requestAnimationFrame(() => { art.src = ART; }));
     }
 
+    /* The example world's door: the first one for a newcomer, and there
+       for anyone with no world to continue. Continue already is the
+       example once it has been opened. */
+    function renderExample() {
+      const item = screen.querySelector('[data-title-action="example"]');
+      if (!item) return;
+      const wasHidden = item.hidden;
+      item.hidden = !(welcoming() || summary === null);
+      if (item.hidden && current === item) select(items()[0], screen.contains(doc.activeElement));
+      else if (wasHidden && !item.hidden && !touched && !summary) select(items()[0], screen.contains(doc.activeElement));
+    }
+
     function renderContinue() {
       const item = screen.querySelector('[data-title-action="continue"]');
       const note = doc.getElementById('title-continue-when');
+      renderExample();
       if (summary === undefined) {
         // Before the list: offered when a world was open last time.
         item.hidden = !context.localStorage?.getItem('fantasymap.activeWorldId');
@@ -320,10 +347,52 @@
       win.setTimeout(() => observer.disconnect(), 10000);
     }
 
+    /* Whether the example opens in place: built already, or shipped
+       built and only to be unpacked. Then the menu stays, saying so, until
+       its map shows (watchNavigation leaves); a build leaves at once. */
+    function exampleOpensHere() {
+      const state = context.exampleState?.();
+      return Boolean(state && (state.status === 'ready' || (state.status === 'absent' && state.bundled)));
+    }
+
+    /* The example's door says it is opening until the work is done: the
+       map shows and the menu leaves, or a notice says why it could not. */
+    function markOpening(done) {
+      const item = screen.querySelector('[data-title-action="example"]');
+      const note = item?.querySelector('.title-item-note');
+      if (!item || item.hidden || item.getAttribute('aria-busy') === 'true') return;
+      const said = note?.textContent;
+      select(item, screen.contains(doc.activeElement));
+      item.setAttribute('aria-busy', 'true');
+      if (note) note.textContent = t('Opening the example world…');
+      Promise.resolve(done).catch(() => {}).finally(() => {
+        item.removeAttribute('aria-busy');
+        if (note && said !== undefined) note.textContent = said;
+      });
+    }
+
+    function openExample() {
+      if (!exampleOpensHere()) {
+        context.openExample?.();
+        leave();
+        return;
+      }
+      markOpening(context.openExample?.());
+    }
+
+    /* The welcome's own button is example-world.js's: it says when it is
+       done. */
+    function exampleSettled() {
+      return new Promise(resolve => {
+        doc.addEventListener('cartovox:example-world-settled', resolve, { once: true });
+      });
+    }
+
     function activate(item, event) {
       emit('activate', item);
       const kind = action(item);
       if (kind === 'continue') resume();
+      else if (kind === 'example') openExample();
       else if (kind === 'library') library();
       else if (kind === 'quit') bridge()?.quit_app?.();
       else if (kind === 'discord' && bridge()?.open_feedback_page) {
@@ -346,6 +415,14 @@
       const target = event.target;
       if (target !== doc.body && target !== root && !screen.contains(target)) return;
       settle();
+      // The welcome is the top panel: Esc closes it first, then goes to
+      // the Library. Its own buttons keep their arrow keys and Enter.
+      if (event.key === 'Escape' && welcoming()) {
+        doc.getElementById('title-welcome-close')?.click();
+        event.preventDefault();
+        return;
+      }
+      if (welcomeCard()?.contains(target) && event.key !== 'Tab') return;
       const list = items();
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') move(event.key === 'ArrowDown' ? 1 : -1);
       else if (event.key === 'Home' || event.key === 'End') select(event.key === 'Home' ? list[0] : list[list.length - 1]);
@@ -438,6 +515,11 @@
         show();
       });
       watchLibrary();
+      // The welcome coming or going moves the example's door with it.
+      if (typeof win.MutationObserver === 'function') {
+        new win.MutationObserver(renderExample)
+          .observe(root, { attributes: true, attributeFilter: ['data-title-welcome'] });
+      }
       win.addEventListener('cartovox:world-opened', noteOpened);
       if (shown()) {
         renderContinue();
@@ -451,7 +533,7 @@
         if (item) {
           select(item, false);
           activate(item, event);
-        } else if (event.target.closest('[data-panel-close]')) library();
+        } else if (event.target.closest('[data-panel-close]') && !welcomeCard()?.contains(event.target)) library();
       });
       screen.addEventListener('pointermove', event => {
         const item = event.target.closest('.title-item');
@@ -464,10 +546,16 @@
         if (event.target.classList.contains('title-item')) select(event.target, false);
       });
       doc.addEventListener('keydown', onKey);
-      // The welcome's own ways on (start my own world, build the example)
-      // go on from the title screen too; its close comes back to the menu.
+      // The welcome's own ways on go on from the title screen: Start my own
+      // world and the guided first world leave it; the example leaves it
+      // only when it must be built, and otherwise opens under it. Its close
+      // comes back to the menu.
       doc.addEventListener('click', event => {
-        if (event.target.closest?.('#tour-own, #tour-modal [data-example-world-action]')) leave();
+        if (event.target.closest?.('#tour-own, #title-welcome [data-start-tutorial]')) leave();
+        else if (event.target.closest?.('#title-welcome [data-example-world-action]')) {
+          if (exampleOpensHere()) markOpening(exampleSettled());
+          else leave();
+        }
       });
       doc.getElementById('title-screen-start')?.addEventListener('change', event => {
         context.preferences()?.set?.({ workspace: { titleScreen: event.target.checked } });
@@ -485,8 +573,14 @@
       return controller;
     }
 
+    /* The menu takes the keys back (the welcome closed under focus). */
+    function focusMenu() {
+      if (!shown()) return;
+      select(current && !current.hidden ? current : items()[0]);
+    }
+
     const controller = Object.freeze({
-      init, leave, library, select, show, isShown: shown,
+      init, leave, library, select, show, focusMenu, isShown: shown,
       move: step => { settle(); move(step); },
       activate: () => { settle(); current?.click(); },
       world: () => summary,

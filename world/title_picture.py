@@ -41,12 +41,16 @@ import numpy as np
 #: The sizes the title screen may ask for, in pixels across the picture's
 #: longer side (a disc's rim). Below the smallest, the card is sharp enough.
 SIZES = (1600, 2048, 2560)
+#: A globe's texture may also be asked for this wide: it wraps the whole
+#: planet, so a planet about 1,300 device pixels across (a 2560 x 1440
+#: screen at 2x, or a 4K one) shows a little over 4,000 texture pixels round
+#: its equator. At 2,048 the coasts on the turning planet were soft steps.
+GLOBE_SIZES = SIZES + (4096,)
 #: Bumped when the drawing changes, so kept pictures are drawn again.
-VERSION = 1
-#: The widest globe texture: the World map's relief at tile level 1 (eight
-#: tiles). A larger size asked for gets this one; the title planet is never
-#: shown wider than about 1,400 device pixels.
-GLOBE_MAX_PX = 2048
+VERSION = 2
+#: The widest globe texture: the World map's relief at tile level 2
+#: (thirty-two tiles); up to 2,048 wide it is drawn from level 1 (eight).
+GLOBE_MAX_PX = 4096
 GLOBE_LEVEL = 1
 CONTENT_TYPE = "image/webp"
 WEBP_QUALITY = 88
@@ -103,9 +107,11 @@ def picture(world_dir: str, size: int) -> bytes:
     from . import render_cache
     from .freshness import stat_stamp
     size = int(size)
-    if size not in SIZES:
+    if size not in GLOBE_SIZES:
         raise ValueError(f"A title picture is {', '.join(str(s) for s in SIZES)} pixels")
     kind = _kind(world_dir)
+    if kind != "globe" and size not in SIZES:
+        raise ValueError(f"A title picture is {', '.join(str(s) for s in SIZES)} pixels")
     if kind == "globe":
         from .map_tiles import revision
         stamps = [("relief-tiles", revision(world_dir, "relief"))]
@@ -227,26 +233,38 @@ def _ink_lines(path: str):
     return [list(zip(line[0::2], line[1::2])) for line in lines if len(line) >= 4]
 
 
+def _globe_level(size: int) -> int:
+    """The relief tiles' level a texture ``size`` wide is drawn from: the
+    first whose whole world is at least that wide."""
+    from .map_tiles import TILE_SIZE
+    level = GLOBE_LEVEL
+    while 2 ** (level + 1) * TILE_SIZE < min(int(size), GLOBE_MAX_PX):
+        level += 1
+    return level
+
+
 def _globe(world_dir: str, size: int):
-    """The title planet's texture: the World map's relief tiles at
-    :data:`GLOBE_LEVEL`, their ink drawn on at twice the size and reduced,
-    then sized to ``size`` across (at most :data:`GLOBE_MAX_PX`)."""
+    """The title planet's texture: the World map's relief tiles at the
+    level :func:`_globe_level` picks, their ink drawn on at twice the size
+    and reduced, then sized to ``size`` across (at most
+    :data:`GLOBE_MAX_PX`)."""
     import json
     from PIL import Image, ImageDraw
     from .globe_texture import spherical_pixels
     from .map_tiles import TILE_SIZE, render_tile
-    columns, rows = 2 ** (GLOBE_LEVEL + 1), 2 ** GLOBE_LEVEL
+    level = _globe_level(size)
+    columns, rows = 2 ** (level + 1), 2 ** level
     width, height = columns * TILE_SIZE, rows * TILE_SIZE
     ground = Image.new("RGB", (width, height))
     ink = Image.new("RGBA", (width * 2, height * 2), (0, 0, 0, 0))
     pen = ImageDraw.Draw(ink)
     for y in range(rows):
         for x in range(columns):
-            with Image.open(render_tile(world_dir, "relief", GLOBE_LEVEL, x, y)) as tile:
+            with Image.open(render_tile(world_dir, "relief", level, x, y)) as tile:
                 bleed = (tile.width - TILE_SIZE) // 2
                 ground.paste(tile.convert("RGB").crop((bleed, bleed, bleed + TILE_SIZE, bleed + TILE_SIZE)),
                              (x * TILE_SIZE, y * TILE_SIZE))
-            with open(render_tile(world_dir, "relief", GLOBE_LEVEL, x, y, geography=True),
+            with open(render_tile(world_dir, "relief", level, x, y, geography=True),
                       encoding="utf-8") as handle:
                 drawn = json.load(handle)
             for row in drawn.get("paths") or []:

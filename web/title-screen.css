@@ -15,7 +15,7 @@
   inset: 0;
   z-index: 180;
   display: grid;
-  grid-template-columns: minmax(0, clamp(360px, 40vw, 600px)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, clamp(360px, 40vw, 860px)) minmax(0, 1fr);
   /* The wordmark and the menu sit together in the middle of the left
      column; the foot runs along the bottom. */
   grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
@@ -117,13 +117,15 @@
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
   animation: title-planet-in 1500ms cubic-bezier(.16, .8, .24, 1) 120ms both;
 }
-/* A halo, so the planet reads as lit against either theme's paper. */
+/* A halo, so the planet reads as lit against either theme's paper: the
+   cool blue of air, thin and close to the limb. It was the brass accent at
+   a quarter strength and twice as wide, and read as the planet on fire. */
 .title-planet::before {
   content: "";
   position: absolute;
-  inset: -9%;
+  inset: -5%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 24%, transparent) 72%, transparent);
+  background: radial-gradient(closest-side, transparent 80%, color-mix(in srgb, var(--info) 16%, transparent) 88%, transparent);
   animation: title-glow 2600ms ease-out 400ms both;
 }
 /* The planet before (or without) WebGL: the same map turning round a
@@ -138,8 +140,8 @@
   /* A thin rim of air round the still planet too (no WebGL, or safe
      graphics): lit on the day side, gone on the night side. */
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
-    calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 28px color-mix(in srgb, var(--accent) 34%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--info) 24%, transparent),
+    calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 28px color-mix(in srgb, var(--info) 22%, transparent);
   transition: opacity 900ms ease;
 }
 /* Four discs wide, a map every two: one turn is one map's width. */
@@ -310,7 +312,7 @@
 .title-wordmark { margin: 0; animation: title-arrive 900ms cubic-bezier(.16, .8, .24, 1) both; }
 .title-wordmark img {
   display: block;
-  width: clamp(240px, 24vw, 380px);
+  width: clamp(240px, 24vw, 520px);
   height: auto;
   filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--shadow-ink) 45%, transparent));
 }
@@ -386,7 +388,9 @@
 }
 .title-item-label {
   grid-column: 2;
-  font-size: var(--text-4xl);
+  /* Laptop size up to a 1500 px window, then with the window to the
+     largest step: on a 2560 screen the menu was a corner of it. */
+  font-size: clamp(var(--text-4xl), 1.6vw, var(--text-6xl));
   font-weight: 600;
   letter-spacing: .06em;
   line-height: 1.2;
@@ -399,7 +403,7 @@
   margin-top: var(--space-1);
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: var(--text-xs);
+  font-size: clamp(var(--text-xs), .62vw, var(--text-md));
   letter-spacing: .04em;
   line-height: 1.4;
 }
@@ -419,7 +423,9 @@
 /* The highlight is the focus mark when it is on the focused item. */
 .title-item.is-current:focus-visible { outline: none; }
 /* Continue is the one with a world in it: its name, and when it was saved. */
-.title-continue .title-item-label { font-size: var(--text-5xl); }
+.title-continue .title-item-label { font-size: clamp(var(--text-5xl), 2vw, var(--text-6xl)); }
+.title-item[aria-busy="true"] { cursor: progress; }
+.title-item[aria-busy="true"] .title-item-note { display: block; color: var(--ink-2); }
 .title-continue-world {
   grid-column: 2;
   color: var(--ink);
@@ -564,6 +570,162 @@
 .title-postcard[aria-busy="true"] { cursor: progress; opacity: .6; }
 .title-postcard .icon { width: 14px; height: 14px; }
 
+/* --- the welcome: a newcomer's card on this screen ----------------------- */
+/* first-run-tour.js binds it; html[data-title-welcome] shows it, from first
+   paint for someone new (the head's bootstrap). It sits under the planet on
+   the planet's side, never over the menu, and the planet makes room. The
+   map is the welcome's 8:7 plate, so nothing in it is cropped. */
+.title-welcome { display: none; }
+:root[data-title-welcome] #title-screen .title-welcome {
+  --title-welcome-h: clamp(168px, 24vh, 360px);
+  grid-column: 2;
+  grid-row: 2 / 5;
+  align-self: end;
+  justify-self: end;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  /* The head is the card's first row (the panel contract) and sits over the
+     text; the map and the plate run the card's whole height. */
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  box-sizing: border-box;
+  width: min(100% - var(--space-5), 860px);
+  margin: 0 var(--space-5) var(--space-2) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: blur(14px);
+  animation: title-rise 900ms cubic-bezier(.16, .8, .24, 1) 480ms both;
+}
+:root[data-title-welcome] #title-screen .title-planet {
+  top: 40%;
+  width: min(60vh, 42vw);
+}
+.title-welcome-head { grid-column: 2; grid-row: 1; }
+.title-welcome-map,
+.title-welcome-plate { grid-row: 1 / 3; }
+.title-welcome-body { grid-column: 2; grid-row: 2; }
+.title-welcome-map {
+  grid-column: 1;
+  position: relative;
+  height: var(--title-welcome-h);
+  aspect-ratio: 8 / 7;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.title-welcome-picture { display: block; width: 100%; height: 100%; object-fit: cover; }
+.title-welcome-map.is-asking .title-welcome-picture { cursor: crosshair; }
+.title-welcome-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.title-welcome-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.title-welcome-heading { display: grid; gap: var(--space-2); min-width: 0; }
+.title-welcome-eyebrow {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.title-welcome-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.title-welcome-close:hover { color: var(--ink); border-color: var(--line-strong); }
+.title-welcome-close:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.title-welcome-close .icon { width: 14px; height: 14px; }
+.title-welcome-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: clamp(var(--text-2xl), 1.5vw, var(--text-5xl));
+  font-weight: 500;
+  line-height: 1.15;
+}
+.title-welcome-text {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: clamp(var(--text-sm), .8vw, var(--text-lg));
+  line-height: 1.5;
+}
+.title-welcome-text.hidden { display: none; }
+#title-welcome .title-welcome-why { overflow: visible; gap: var(--space-1); }
+#title-welcome .tour-why-reading:empty { display: none; }
+#title-welcome .tour-why-try { font-size: clamp(var(--text-sm), .72vw, var(--text-md)); }
+.title-welcome-again { justify-self: start; padding: 0; font-size: var(--text-xs); }
+.title-welcome-again.hidden { display: none; }
+.title-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+.title-welcome-guided { padding: 0; font-size: var(--text-sm); }
+.title-welcome-note { margin: 0; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+.title-welcome-note:empty { display: none; }
+.title-welcome-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+.title-welcome-tools.hidden { display: none; }
+.title-welcome-tools legend { float: left; margin-right: var(--space-1); padding: 0; color: var(--ink-2); }
+.title-welcome-tools label { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
+.title-welcome-tools input { margin: 0; accent-color: var(--accent); }
+/* The example's own plate, as its door: only where there is room for it. */
+.title-welcome-plate { display: none; }
+@media (min-width: 1521px) {
+  :root[data-title-welcome] #title-screen .title-welcome {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    width: min(100% - var(--space-5), 1320px);
+  }
+  .title-welcome-plate {
+    grid-column: 3;
+    position: relative;
+    display: block;
+    height: var(--title-welcome-h);
+    aspect-ratio: 8 / 7;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    cursor: pointer;
+  }
+  .title-welcome-plate img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform var(--dur-3) var(--ease); }
+  .title-welcome-plate:hover img { transform: scale(1.03); }
+  .title-welcome-plate-caption {
+    position: absolute;
+    inset: auto 0 0;
+    padding: var(--space-4) var(--space-3) var(--space-2);
+    background: linear-gradient(0deg, color-mix(in srgb, var(--map-scrim) 80%, transparent), transparent);
+    color: var(--ink);
+    font-size: var(--text-xs);
+    text-align: left;
+  }
+}
+
 /* --- the entrance, and leaving ------------------------------------------ */
 
 @keyframes title-fade { from { opacity: 0; } }
@@ -581,7 +743,7 @@
 @keyframes title-sway { to { transform: rotateX(50deg) rotateZ(-4deg); } }
 @keyframes title-disc-turn { to { rotate: 360deg; } }
 /* A key or click during the entrance finishes it at once. */
-#title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close, .title-stars) { animation: none; }
+#title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close, .title-stars, .title-welcome) { animation: none; }
 #title-screen.is-settled .title-planet::before { animation: none; }
 #title-screen.is-settled .title-map { animation: title-drift 90s ease-in-out infinite alternate; }
 /* Reduced motion (the app's setting or the system's): a still frame. */
@@ -595,6 +757,9 @@
 :root[data-motion="reduced"] #title-screen :is(.title-pan, .title-planet) { transition: none; }
 
 /* --- smaller windows ---------------------------------------------------- */
+
+:root[data-motion="reduced"] #title-screen .title-welcome,
+:root[data-motion="reduced"] #title-screen .title-welcome-plate img { animation: none; transition: none; }
 
 @media (max-height: 760px) {
   .title-wordmark img { width: clamp(220px, 21vw, 300px); }
@@ -622,6 +787,20 @@
   .title-tagline { margin-left: 0; }
   .title-foot { grid-row: 4; padding: var(--space-3) var(--space-5) var(--space-4); }
   .title-keys { display: none; }
+  :root[data-title-welcome] #title-screen .title-welcome {
+    grid-column: 1;
+    grid-row: 3;
+    align-self: start;
+    justify-self: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    width: auto;
+    margin: 0 var(--space-5) var(--space-3);
+  }
+  .title-welcome-head,
+  .title-welcome-map,
+  .title-welcome-body { grid-column: 1; grid-row: auto; }
+  .title-welcome-map { height: auto; width: 100%; }
 }
 
 }

@@ -1,9 +1,12 @@
 /* CartoVox example world: the finished world a newcomer can look at.
 
    Three states, one control. The example is absent until the author asks for
-   it, because building it spends a measured minute and a half and about 180 MB
-   of their disk -- neither of which is ours to spend quietly. While it builds
-   the control reports progress; once it exists the control opens it.
+   it, because it spends their disk (and, in a copy without the shipped
+   archive, a minute and a half of building) -- neither of which is ours to
+   spend quietly. An installer ships it built, so asking unpacks and opens it
+   in seconds; the title screen's first door and its welcome card are where
+   a newcomer asks (title-screen.js). While it builds the control reports
+   progress; once it exists the control opens it.
 
    The server owns the recipe, the cost and the answer to "does one exist"; this
    module only asks and renders. That keeps the disclosed cost and the recipe in
@@ -29,6 +32,10 @@
     /* Dispatched on `document` by any view that has just drawn a mount point
        into fresh markup. */
     const MOUNT_EVENT = 'cartovox:example-world-mount';
+    /* Dispatched on `document` when a click on the example's button has
+       done all it will (opened, started building, or refused), so a view
+       that showed it as busy (the title screen) can stop. */
+    const SETTLED_EVENT = 'cartovox:example-world-settled';
 
     /* How long after starting a build we keep asking even when the answer is
        still "absent". Comfortably longer than the few seconds the generator
@@ -249,7 +256,11 @@
           const action = event.target?.closest?.('[data-example-world-action]');
           if (!action) return;
           event.preventDefault();
-          activate();
+          activate().finally(() => {
+            if (typeof globalThis.CustomEvent === 'function') {
+              doc.dispatchEvent?.(new globalThis.CustomEvent(SETTLED_EVENT));
+            }
+          });
         });
         doc.addEventListener?.(MOUNT_EVENT, () => {
           if (latest) render(latest); else refresh();
@@ -266,5 +277,5 @@
                state: () => latest };
     }
 
-    return { create, POLL_MS, MOUNT_EVENT, SETTLE_MS };
+    return { create, POLL_MS, MOUNT_EVENT, SETTLED_EVENT, SETTLE_MS };
   }));

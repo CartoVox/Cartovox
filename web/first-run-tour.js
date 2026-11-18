@@ -43,7 +43,19 @@
    measured cause, where the air came from. The readings are baked by
    tools/build_tour_why.py into tour/why.json, fetched as the welcome opens
    (about 10 ms from the local server), so a first run never waits. "A dry
-   place" and "a wet place" are the guided and keyboard way in. */
+   place" and "a wet place" are the guided and keyboard way in.
+
+   1.0: the welcome stopped being a second greeting. A newcomer met the title
+   screen, then a six-panel modal over a dimmed Library, then the example's
+   build, then the Library again. Now the welcome is one card on the title
+   screen itself (#title-welcome in index.html, title-screen.css): the map
+   to ask why, three short sentences that say what panels two to five said,
+   and the three ways on that are always in view -- open the example world,
+   start my own world, or the guided first world -- with its close beside
+   them. Its markup is static and the head's bootstrap shows it from first
+   paint for a newcomer (data-title-welcome), so nothing pops in; this
+   module binds it, answers the map and remembers that it was seen. Leaving
+   the title screen by any door counts as seen. */
 (function attachCartoVoxFirstRunTour(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -131,119 +143,64 @@
       } catch (_error) { /* a blocked store only means it shows again */ }
     }
 
-    /* A real plate for every panel: four map renders and two captures of
-       the interface, built by tools/build_tour_art.py from docs/screenshots
-       so the art is regenerated rather than retouched. */
-    function plate(name, alt) {
-      return `<img class="tour-art tour-plate" src="tour/${name}.webp"
-                   width="960" height="840" decoding="async" alt="${alt}" data-i18n-attrs="alt">`;
-    }
-
-    /* The first panel's readings, baked by tools/build_tour_why.py from the
-       example world: per sampled cell, what the cell inspector and its "Why
-       is the climate here?" section say. Fetched when the welcome opens, so
-       it is there before anyone can click; nothing is computed live. */
+    /* The welcome's map: the example world's biome map, baked with its
+       readings by tools/build_tour_why.py. Fetched when the welcome
+       opens, so it is there before anyone can click; nothing is computed
+       live. */
     const WHY_URL = 'tour/why.json';
 
-    const PANELS = Object.freeze([
-      {
-        /* It used to say "a world, not a picture of one" over a relief
-           plate. Saying it is the weaker half; the reader now asks the map
-           why and the map answers, before they have made anything. */
-        id: 'why',
-        title: 'Click a place. Ask it why.',
-        text: 'A finished world, simulated from its plates up. Click its '
-          + 'land and it tells you why a place is wet or dry.',
-        art: plate('why',
-          'A finished world: deserts, grassland and forest around an inland sea. Click its land to ask why it is wet or dry'),
-        why: true,
-      },
-      {
-        id: 'brief',
-        title: 'Say what the world is for',
-        text: 'Say what the story needs. CartoVox steers the simulation '
-          + 'toward worlds that could carry it.',
-        art: plate('brief',
-          'Describe your world: Story and the other sections beside the reading of your idea'),
-      },
-      {
-        id: 'seeds',
-        title: 'Look before you commit',
-        text: 'Preview a dozen candidate worlds in seconds and keep a shortlist. Only the one '
-          + 'you like is simulated in full.',
-        art: plate('seeds',
-          'Two candidate worlds shown side by side as globes'),
-      },
-      {
-        id: 'build',
-        title: 'Build it at the size you need',
-        text: 'Sketch takes about 15 seconds, Quick about 30 seconds, '
-          + 'Full about 1½ minutes. Rebuild finer later.',
-        art: plate('build',
-          'What to make: Sketch world, Quick world, Full world or a publication atlas'),
-      },
-      {
-        id: 'draw',
-        title: 'Then draw it properly',
-        text: 'The illustrated atlas draws the simulation as published '
-          + 'map plates, in the style you choose.',
-        art: plate('draw',
-          'An illustrated atlas plate drawn in ink on parchment, its coasts named'),
-      },
-      {
-        id: 'example',
-        title: 'Here is one already finished',
-        text: 'The world from the first page is the example. It joins your '
-          + 'library like any other world.',
-        art: plate('example',
-          'A finished atlas plate with named seas, a compass rose and a legend'),
-        final: true,
-      },
-    ]);
+    /* Set on the root while the welcome card shows on the title screen:
+       by the head's bootstrap for a newcomer, before first paint, or by
+       `offer` for a version that earns a welcome later. */
+    const WELCOME_ATTRIBUTE = 'data-title-welcome';
 
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || context;
       const storage = context.storage;
+      const root = doc.documentElement || null;
       const onClose = context.onClose || (() => {});
-      /* Where "Start my own world" leads. The tour does not know the tabs;
-         app.js does, and hands over a function that opens Create. */
+      /* Where "Start my own world" leads. The welcome does not know the
+         tabs; app.js does, and hands over a function that opens Create. */
       const onOwnWorld = context.onOwnWorld || (() => {});
       /* A returning author's What's new (whats-new.js, loaded on demand);
          without it they get the welcome as before. */
       const onWhatsNew = context.onWhatsNew || null;
-      /* Holds the welcome back while something it would cover is up (the
-         title screen): called with the opening, it opens when that has
-         gone. Without it the welcome opens at once. */
+      /* Holds What's new back while the title screen is up: called with the
+         opening, it opens when that has gone. Without it, at once. */
       const whenClear = context.whenClear || (open => open());
-      /* Tools shown is the preferences record's; the tour only reads and
+      /* Puts the title screen back up when the welcome is offered with it
+         gone (turned off, or left before the version was known): the card
+         lives there and nowhere else. */
+      const showTitle = context.showTitle || (() => {});
+      /* Tools shown is the preferences record's; the welcome only reads and
          writes it through these. Without them the offer is never made. */
       const toolsShown = context.toolsShown || null;
       const chooseToolsShown = context.chooseToolsShown || null;
       const request = context.fetch
         || (typeof win.fetch === 'function' ? url => win.fetch(url) : null);
 
-      let index = 0;
       let open = false;
-      let returnFocus = null;
-      /* The version this tour is being shown for. Held here rather than
-         captured by `init`, because the handlers are bound before the version
-         is known: marking it seen under the wrong name would mean the tour
+      /* Closed in this page already: an offer that arrives later (the
+         version is read after first paint) only marks it seen. */
+      let dismissed = false;
+      /* The version this welcome is being shown for. Held here rather than
+         captured by `init`, because the card is up before the version is
+         known: marking it seen under the wrong name would mean it
          reappeared on every launch. */
       let version = '';
-      /* Decided as the tour opens and kept for its length, so going back
-         and forth past the last panel does not take the choice away. */
+      /* Decided as the welcome opens and kept while it shows. */
       let offering = false;
 
       function node(id) { return doc.getElementById?.(id) || null; }
 
-      function panel() { return PANELS[index] || PANELS[0]; }
+      const titleShown = () => root?.getAttribute?.('data-title-screen') === 'shown';
+      const cardShown = () => Boolean(root?.hasAttribute?.(WELCOME_ATTRIBUTE));
 
-      /* --- the first panel: ask the map why -------------------------------- */
+      /* --- the map: ask it why ---------------------------------------------- */
       let why = null;
       let whyLoading = null;
-      /* The reading on screen, so a revisit to the panel shows it again
-         rather than starting the reader over. */
+      /* The reading on screen. */
       let asked = null;
 
       function loadWhy() {
@@ -254,7 +211,7 @@
             ? response.json() : null))
           .then(data => {
             why = data && Array.isArray(data.cells) ? data : null;
-            if (open && panel().why) render();
+            render();
             return why;
           })
           .catch(() => null);
@@ -317,7 +274,7 @@
       function ask(fx, fy, index = sampleAt(fx, fy)) {
         if (!why || index < 0) return;
         asked = { fx, fy, index };
-        renderWhy();
+        render();
       }
 
       function askSuggested(kind) {
@@ -328,29 +285,24 @@
         ask((col + 0.5) / why.columns, (row + 0.5) / why.rows, index);
       }
 
-      function renderWhy() {
-        const box = node('tour-why');
+      /* Back to the three sentences from a reading. */
+      function unask() {
+        asked = null;
+        render();
+      }
+
+      function render() {
         const figure = node('tour-figure');
-        const showing = Boolean(panel().why);
-        box?.classList.toggle('hidden', !showing);
-        figure?.classList.toggle('is-asking', showing && Boolean(why));
-        /* The figure is decoration on every other panel; here it is the
-           thing to click, and the two buttons beside it are its keyboard
-           way in. */
-        figure?.setAttribute?.('aria-hidden', String(!showing));
-        /* Once the reader has asked, the answer takes the introduction's
-           place in the same column, so the card never grows to hold both. */
-        node('tour-text')?.classList.toggle('hidden', showing && Boolean(asked));
-        if (!showing || !box) return;
-        const reading = node('tour-why-reading');
-        for (const button of box.querySelectorAll?.('[data-tour-why-pick]') || []) {
+        figure?.classList.toggle('is-asking', Boolean(why));
+        /* Once the reader has asked, the answer takes the sentences' place
+           in the same column, so the card never grows to hold both. */
+        node('tour-text')?.classList.toggle('hidden', Boolean(asked));
+        node('tour-why-again')?.classList.toggle('hidden', !asked);
+        for (const button of doc.querySelectorAll?.('[data-tour-why-pick]') || []) {
           button.disabled = !why;
         }
-        if (reading) {
-          reading.innerHTML = asked && why
-            ? readingHtml(why.cells[asked.index])
-            : '';
-        }
+        const reading = node('tour-why-reading');
+        if (reading) reading.innerHTML = asked && why ? readingHtml(why.cells[asked.index]) : '';
         const mark = node('tour-why-mark');
         if (mark) {
           mark.classList.toggle('hidden', !asked);
@@ -359,9 +311,10 @@
             mark.style.top = `${(asked.fy * 100).toFixed(2)}%`;
           }
         }
+        renderToolsShown();
       }
 
-      /* The plate fills its frame by `object-fit: cover`; a click is read
+      /* The map fills its frame by `object-fit: cover`; a click is read
          against the drawn picture, not the box around it. */
       function fractionOf(event) {
         const image = event.target?.closest?.('[data-tour-why-map]');
@@ -377,62 +330,13 @@
         return { fx, fy };
       }
 
-      function render() {
-        const current = panel();
-        const title = node('tour-title');
-        const text = node('tour-text');
-        const figure = node('tour-figure');
-        if (title) title.textContent = t(current.title);
-        if (text) text.textContent = t(current.text);
-        // The plate's description is a catalog message too.
-        const art = current.art.replace(/alt="([^"]*)"/, (match, alt) => `alt="${escapeText(t(alt))}"`);
-        if (figure) {
-          figure.innerHTML = current.why
-            ? art.replace('<img ', '<img data-tour-why-map ')
-              + '<span class="tour-why-mark hidden" id="tour-why-mark" aria-hidden="true"></span>'
-            : art;
-        }
-        renderWhy();
-
-        const back = node('tour-back');
-        const next = node('tour-next');
-        const example = node('tour-example');
-        const own = node('tour-own');
-        if (back) back.disabled = index === 0;
-        /* On the last panel the forward actions are the two worlds the reader
-           could have next: the example, or their own. A "Next" that closes
-           the modal would be a button that lies. */
-        next?.classList.toggle('hidden', Boolean(current.final));
-        example?.classList.toggle('hidden', !current.final);
-        own?.classList.toggle('hidden', !current.final);
-        node('tour-example-note')?.classList.toggle(
-          'hidden', !current.final);
-        node('tour-skip')?.classList.toggle('hidden', Boolean(current.final));
-        /* The guided path: the same first world, a step at a time on the
-           real controls (guided-tutorial.js starts it from the button). */
-        node('tour-tutorial-offer')?.classList.toggle('hidden', !current.final);
-        renderToolsShown(Boolean(current.final));
-
-        const dots = node('tour-dots');
-        if (dots) {
-          dots.innerHTML = PANELS.map((entry, position) => (
-            `<button type="button" role="tab" class="tour-dot${
-              position === index ? ' is-current' : ''}"
-              data-tour-go="${position}"
-              aria-selected="${position === index}"
-              aria-label="${escapeText(t('Panel {number} of {count}: {title}', {
-                number: position + 1, count: PANELS.length, title: t(entry.title) }))}">${String(position + 1).padStart(2, '0')}</button>`
-          )).join('');
-        }
-      }
-
-      /* The last panel asks how much of CartoVox to show, once. It is a
-         choice, not a step: Build the example and Start my own world work
-         without it, and leaving it leaves Everything. */
-      function renderToolsShown(onFinal) {
+      /* The welcome asks how much of CartoVox to show, once. It is a
+         choice, not a step: the three ways on work without it, and leaving
+         it leaves Everything. */
+      function renderToolsShown() {
         const box = node('tour-tools-shown');
         if (!box) return;
-        const showing = onFinal && offering;
+        const showing = open && offering;
         box.classList.toggle('hidden', !showing);
         if (!showing) return;
         markOffered();
@@ -456,11 +360,6 @@
         } catch (_error) { /* a blocked store only means it is offered again */ }
       }
 
-      function show(position) {
-        index = Math.max(0, Math.min(Number(position) || 0, PANELS.length - 1));
-        render();
-      }
-
       /* Written without optional chaining on the receiver: the storage-key
          contract in `tests/test_app_settings.py` resolves keys by reading
          `<receiver>.setItem(...)`, and `storage?.setItem(...)` is invisible to
@@ -479,104 +378,130 @@
         } catch (_error) { return false; }
       }
 
+      /* Shows the card on the title screen, or takes it away. Closing it
+         leaves the title screen's menu where it was. */
       function setOpen(next) {
-        const modal = node('tour-modal');
-        if (!modal) return;
-        open = Boolean(next);
-        modal.classList.toggle('hidden', !open);
-        modal.setAttribute('aria-hidden', String(!open));
+        const showing = Boolean(next);
+        if (showing === open && showing === cardShown()) return;
+        open = showing;
         if (open) {
-          returnFocus = doc.activeElement || null;
+          root?.setAttribute?.(WELCOME_ATTRIBUTE, 'shown');
           asked = null;
           offering = typeof chooseToolsShown === 'function' && !hasOffered();
+          if (!titleShown()) showTitle();
           loadWhy();
-          show(0);
-          node('tour-next')?.focus?.();
+          render();
           return;
         }
-        /* Seen means seen: closing at panel two must not reopen it tomorrow. */
+        dismissed = true;
+        const card = node('title-welcome');
+        const hadFocus = Boolean(card?.contains?.(doc.activeElement));
+        root?.removeAttribute?.(WELCOME_ATTRIBUTE);
+        /* Seen means seen: closing it without a click must not reopen it
+           tomorrow. */
         markSeen();
-        if (typeof returnFocus?.focus === 'function') returnFocus.focus();
-        returnFocus = null;
-        onClose();
+        render();
+        onClose({ hadFocus });
       }
 
-      function isOpen() { return open; }
+      function isOpen() { return open && titleShown(); }
 
-      /* Opened once per version, and only when the author has not already
-         dismissed that version's tour. */
+      /* Offered once per version, and only when the author has not already
+         dismissed that version's welcome. */
       function offer(candidate) {
         const name = String(candidate || '').trim();
         /* Without a version there is nothing to remember having seen, and a
-           tour that cannot be dismissed for good is worse than no tour. */
-        if (!name || hasSeen(name)) return false;
+           welcome that cannot be dismissed for good is worse than none. */
+        if (!name || hasSeen(name)) {
+          if (cardShown() && !open) setOpen(false);
+          return false;
+        }
         const welcome = welcomeFor(name, storage);
         if (!welcome) return false;
         version = name;
         if (welcome === 'whats-new' && typeof onWhatsNew === 'function') {
           // The welcome for this version is answered by What's new: seen
           // once it is offered, so the next launch opens on neither.
+          if (cardShown()) setOpen(false);
           markSeen();
           markWhatsNewSeen(storage, name);
           whenClear(() => onWhatsNew(name));
           return true;
         }
-        whenClear(() => { if (!open && !hasSeen(name)) setOpen(true); });
+        if (dismissed) {
+          // Already closed, or the title screen already left, before the
+          // version was known: that was seeing it.
+          markSeen();
+          return true;
+        }
+        setOpen(true);
         return true;
       }
 
       function init() {
-        const modal = node('tour-modal');
-        if (!modal) return;
-        modal.addEventListener('change', event => {
+        const card = node('title-welcome');
+        if (!card) return;
+        card.addEventListener('change', event => {
           const input = event.target;
           if (input?.name !== 'tour-tools-shown' || !input.checked) return;
           chooseToolsShown?.(input.value);
         });
-        modal.addEventListener('click', event => {
-          const dot = event.target?.closest?.('[data-tour-go]');
-          if (dot) { show(dot.getAttribute('data-tour-go')); return; }
+        card.addEventListener('click', event => {
           const pick = event.target?.closest?.('[data-tour-why-pick]');
           if (pick) { askSuggested(pick.getAttribute('data-tour-why-pick')); return; }
+          if (event.target?.closest?.('#tour-why-again')) { unask(); return; }
           if (event.target?.closest?.('[data-tour-why-map]')) {
             const at = fractionOf(event);
             if (at) ask(at.fx, at.fy);
             return;
           }
-          if (event.target?.closest?.('[data-close-tour]')
-              || event.target?.closest?.('#tour-skip')) {
+          /* The example's plate opens it, as its button does; the button
+             belongs to example-world.js, which owns its label and click. */
+          if (event.target?.closest?.('[data-tour-example-plate]')) {
+            node('tour-example')?.click();
+            return;
+          }
+          if (event.target?.closest?.('[data-close-tour]')) {
             setOpen(false);
             return;
           }
-          if (event.target?.closest?.('#tour-back')) { show(index - 1); return; }
-          if (event.target?.closest?.('#tour-next')) { show(index + 1); return; }
           if (event.target?.closest?.('#tour-own')) {
             setOpen(false);
             onOwnWorld();
             return;
           }
-          /* The example button belongs to `example-world.js`, and the
-             tutorial's to app-help.js; closing here lets the reader watch
-             the world build, or the tutorial's first step, unobstructed. */
+          /* The example's button belongs to `example-world.js`, and the
+             guided tutorial's to app-help.js; the welcome only counts as
+             seen. The title screen decides whether it leaves with them. */
           if (event.target?.closest?.('[data-example-world-action]')
               || event.target?.closest?.('[data-start-tutorial]')) {
             setOpen(false);
           }
         });
-        doc.addEventListener?.('keydown', event => {
-          if (!open) return;
-          if (event.key === 'Escape') { setOpen(false); return; }
-          if (event.key === 'ArrowRight') show(index + 1);
-          if (event.key === 'ArrowLeft') show(index - 1);
-        });
+        /* Leaving the title screen by any door is seeing the welcome. */
+        if (root && typeof win.MutationObserver === 'function') {
+          new win.MutationObserver(() => {
+            if (open && !titleShown()) setOpen(false);
+          }).observe(root, { attributes: true, attributeFilter: ['data-title-screen'] });
+        }
+        /* Put up by the head's bootstrap before this script ran: it is open
+           already, and fetches its readings now. */
+        if (cardShown() && titleShown()) {
+          open = true;
+          offering = typeof chooseToolsShown === 'function' && !hasOffered();
+          loadWhy();
+        } else if (cardShown()) {
+          // The title screen left before this script ran: seen.
+          root.removeAttribute(WELCOME_ATTRIBUTE);
+          dismissed = true;
+        }
         render();
       }
 
-      return { init, offer, setOpen, show, render, isOpen,
-               panels: () => PANELS, at: () => index,
+      return { init, offer, setOpen, render, isOpen,
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, PANELS, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_RELEASES,
-             WHY_URL, whyLines, releaseOf, welcomeFor, markWhatsNewSeen };
+    return { create, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_RELEASES,
+             WELCOME_ATTRIBUTE, WHY_URL, whyLines, releaseOf, welcomeFor, markWhatsNewSeen };
   }));

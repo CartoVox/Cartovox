@@ -223,24 +223,29 @@ def test_reduced_motion_shows_a_still_frame(atlas_page):
     wait_until_left(page)
 
 
-def test_a_first_launch_opens_the_welcome_over_the_title_screen(atlas_page):
+def test_a_first_launch_opens_on_the_welcome_card_and_the_example_door(atlas_page):
     from playwright.sync_api import expect
 
     page = launch(atlas_page, first_run=True)
-    tour = page.locator("#tour-modal")
-    expect(tour).to_be_visible()
-    expect(page.locator("#title-screen")).to_be_visible()
-    # Its close comes back to the menu, with the keyboard on it.
+    welcome = page.locator("#title-welcome")
+    expect(welcome).to_be_visible()
+    # One first-run path: the example is the first door, and nothing opens
+    # over the Library afterwards.
+    expect(page.locator('[data-title-action="example"]')).to_be_visible()
+    for way in ("#tour-example", "#tour-own", '#title-welcome [data-start-tutorial="first-world"]',
+                "#title-welcome-close"):
+        expect(page.locator(way)).to_be_visible()
+    # Esc closes the card first and gives the keys back to the menu.
     page.keyboard.press("Escape")
-    expect(tour).to_be_hidden()
+    expect(welcome).to_be_hidden()
     expect(page.locator("#title-screen")).to_be_visible()
     page.wait_for_function(
         "document.getElementById('title-screen').contains(document.activeElement)")
 
     # Its own path, Start my own world, goes on from the title screen.
     launch(atlas_page, first_run=True)
-    expect(tour).to_be_visible()
-    page.locator('#tour-modal [data-tour-go="5"]').click()
+    expect(welcome).to_be_visible()
     page.locator("#tour-own").click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
     wait_until_left(page)
+    expect(page.locator("#title-welcome")).to_be_hidden()
