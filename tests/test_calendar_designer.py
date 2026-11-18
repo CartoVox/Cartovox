@@ -222,3 +222,25 @@ mirak|a high pass|stone,land
     # The coined roots say what they mean, and the same world coins them again.
     assert any("moon" in row["meaning"] for row in made["months"])
     assert cd.generate(world, culture, cd.world_calendar(world))["months"] == made["months"]
+
+
+@pytest.mark.parametrize("sun,swing,turns", [
+    ("fixed", .5, []), ("circling", 0, []),
+    ("circling", .5, [0.0, 201.0]), ("twin", .5, [0.0, 201.0]),
+])
+def test_sheet_calendars_follow_the_suns_path_and_have_civil_months(world, sun, swing, turns):
+    with open(os.path.join(world, "world_config.json"), "w") as handle:
+        json.dump({"world_shape": "flat", "flat_sun": sun, "flat_season_swing": swing,
+                   "day_length_hours": 26, "year_length_days": 402}, handle)
+    calendar = cd.world_calendar(world)
+    assert calendar["year"]["hours"] == 402 * 26
+    assert [mark["day_of_year"] for mark in calendar["marks"]] == turns
+    assert calendar["seasons"] == [] and calendar["month"] is None
+    design = cd.list_calendars(world)["calendars"][0]
+    assert len(design["months"]) == 12
+    assert not {"solstice", "equinox", "full_moon"}.intersection(
+        festival["kind"] for festival in design["festivals"])
+    assert cd.civil_date(design, calendar, 402)["year"] == design["era"]["start_year"] + 1
+    imported = ce.simple_calendar(design, calendar)["calendars"][0]
+    assert imported["moons"] == []
+    assert sum(not month["intercalary"] for month in imported["months"]) == 12

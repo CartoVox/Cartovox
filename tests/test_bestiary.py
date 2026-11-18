@@ -60,3 +60,36 @@ def test_creatures_join_the_encounter_tables_where_their_range_reaches(world, mo
         tables[scope] = value["tables"][-1]["entries"]
     assert tables["realm:0"][0]["text"].startswith("Frost griffin (dangerous): Nests")
     assert not any("griffin" in row["text"] for row in tables["realm:1"])
+
+
+@pytest.mark.parametrize("edge,joins", [("sea", False), ("wrap", True)])
+def test_flat_ranges_measure_the_sheet_and_obey_both_edges(world, edge, joins):
+    from io import BytesIO
+    from PIL import Image
+
+    config = {"world_shape": "flat", "flat_width_km": 9000,
+              "flat_height_km": 4500, "flat_edge": edge}
+    (world / "world_config.json").write_text(json.dumps(config))
+    reader = bestiary.World(str(world))
+    mask = np.zeros(reader.shape, dtype=bool)
+    mask[0, 0] = True
+    reached = reader.within(mask, 145)
+    assert reached[1, 1] and not reached[2, 0]
+    assert bool(reached[-1, -1]) == joins
+    assert reader.cell(90, 180) == (0, 0 if joins else 89)
+    cold = save(world, {"name": "Ice cat", "temp_max": 0, "lair": "crag"})["creatures"][0]
+    entry = bestiary.page(reader, cold)
+    assert entry["range_share"] == round(12 / 45, 4)
+    assert entry["lairs"][0].endswith(" km")
+    # A square saved sheet fills the whole range picture.
+    with np.load(world / "world_data.npz") as data:
+        square = {name: data[name][:, 45:] for name in data.files}
+    square["flat_inside"] = np.ones((45, 45), dtype=bool)
+    square["flat_inside"][0, 0] = False
+    np.savez(world / "world_data.npz", **square)
+    config["flat_width_km"] = 4500
+    (world / "world_config.json").write_text(json.dumps(config))
+    image = Image.open(BytesIO(bestiary.range_png(str(world), cold["id"], width=90)))
+    assert image.size == (90, 90)
+    from world.flat_world import VOID_RGB
+    assert image.getpixel((0, 0)) == VOID_RGB

@@ -232,9 +232,17 @@ since Delta V16.
   realm names read off an imported map name their realms, and Living
   History's fishing grounds, herds and harvests no longer reach round a
   flat sheet's edges unless the world wraps.
+- On flat worlds, cultures can name their months, keep festivals and print
+  a calendar that follows their sun. A circling sun with a changing path
+  marks the widest and nearest turns of its year.
+- Mountains, forests, reefs and other map symbols follow the ground of a
+  flat world and stop at its outline.
+- On flat worlds, the Bestiary shows where your creatures live on the
+  sheet, how far they roam from the sea and which named lairs they reach.
+  Ranges cross the map edges on worlds that wrap.
 - Opening a flat world no longer fills the app's log with refused requests.
-  Panels whose tools are not on flat worlds yet (the calendar designer, map
-  symbols, rebuilt-world comparisons and the like) now say quietly "Not on
+  Panels whose tools are not on flat worlds yet (rebuilt-world comparisons and
+  the like) now say quietly "Not on
   flat worlds yet" instead of showing an error.
 - Create › Advanced on a laptop-sized window (1180 × 720) gives most of its
   height to the settings: the search sits at the top, the question chips

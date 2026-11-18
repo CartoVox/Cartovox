@@ -67,7 +67,7 @@ MARGIN = 3
 DEPENDENCIES = ("world_data.npz", "world_config.json")
 FIELDS = ("elevation", "land", "lake", "salt_pan", "is_river", "stream_order",
           "biome_id", "canopy", "ice_thickness_m",
-          "farming_potential", "boundary_type", "igneous", "fantasy_id", "dune_type")
+          "farming_potential", "boundary_type", "igneous", "fantasy_id", "dune_type", "flat_inside")
 CACHE_BYTES = 24 * 1024 * 1024
 _LOCK = threading.RLock()
 _SOURCES: OrderedDict = OrderedDict()
@@ -158,7 +158,7 @@ def _follow_custom_biomes(tables) -> None:
 def base_tiles(frame) -> Tuple[int, int]:
     """Tiles across and down at level 0: the deep-zoom map's 2 x 1 for the
     world, near-square tiles for a frame that does not wrap."""
-    if frame.wraps:
+    if frame.wraps and not getattr(getattr(frame, "grid", None), "plane", False):
         return 2, 1
     return max(1, int(round(frame.w / frame.h))), max(1, int(round(frame.h / frame.w)))
 
@@ -243,7 +243,10 @@ class SymbolFields:
         from . import map_illustration as ill
         self.frame = source.frame
         self.h, self.w = self.frame.shape
-        self.wraps = bool(self.frame.wraps)
+        grid = getattr(self.frame, "grid", None)
+        self.plane = grid if getattr(grid, "plane", False) else None
+        self.wraps = self.plane.wraps if self.plane is not None else self.frame.wraps
+        self.wraps_y = self.plane is not None and self.plane.wraps
         if seed is None:
             config = source.json("world_config.json", {}) or {}
             seed = int(config.get("seed", 0) or 0)
@@ -266,8 +269,9 @@ class SymbolFields:
         self.tables = tables
         biome = np.clip(get("biome_id", 0).astype(np.int64), 0, tables["count"] - 1)
         self.biome = biome
-        self.water_count = _summed(water)
-        self.land_count = _summed(land)
+        outside = ~np.asarray(fields["flat_inside"], dtype=bool) if "flat_inside" in fields else False
+        self.water_count = _summed(water | outside)
+        self.land_count = _summed(land | outside)  # neither terrain nor reef extends into the void
         # The rivers a symbol keeps off: every channel from the second order
         # down (a first-order creek is a hair line a symbol may cross). A
         # map without orders keeps off every river cell.
@@ -278,8 +282,10 @@ class SymbolFields:
         # Height per km across the ground, east and south, on the frame.
         across = np.asarray(self.frame.cell_width_km, dtype=np.float32)
         down = np.asarray(self.frame.cell_height_km, dtype=np.float32)
-        gx = (self.frame.shift_x(surface, -1) - self.frame.shift_x(surface, 1)) / (2.0 * np.maximum(across, 1e-3))
-        gy = (self.frame.shift_y(surface, -1) - self.frame.shift_y(surface, 1)) / (2.0 * np.maximum(down, 1e-3))
+        shift_x = self.frame.shift_x if self.plane is None else self.plane.roll_x
+        shift_y = self.frame.shift_y if self.plane is None else self.plane.roll_y
+        gx = (shift_x(surface, -1) - shift_x(surface, 1)) / (2.0 * np.maximum(across, 1e-3))
+        gy = (shift_y(surface, -1) - shift_y(surface, 1)) / (2.0 * np.maximum(down, 1e-3))
         gx = np.where(land, gx, 0.0).astype(np.float32)
         gy = np.where(land, gy, 0.0).astype(np.float32)
         illustrated = type("Ground", (), {})()
@@ -288,8 +294,19 @@ class SymbolFields:
         illustrated.igneous = get("igneous", 0.0)
         illustrated.fantasy_id = get("fantasy_id", 0)
         icy = (biome == tables["ice"]) | (ice > 0.0)
+        if self.plane is None:
+            relief = ill.local_relief(surface)
+        else:
+            # Extend the sheet past the stencil before reading local relief.
+            # Align its block reductions to the same saved cells.
+            block = ill._block_size(self.w)
+            pad = 2 * block
+            padded = np.pad(surface, pad, mode="wrap" if self.wraps else "edge")
+            low = ill._block_reduce(padded, block, "min")
+            base = ill._upsample(ill._smooth3(low), padded.shape, block)
+            relief = np.maximum(surface - base[pad:pad + self.h, pad:pad + self.w], 0.0)
         self.continuous = {
-            "rise": _pyramid(ill.local_relief(surface), "blend"),
+            "rise": _pyramid(relief, "blend"),
             "slope": _pyramid(np.hypot(gx, gy), "blend"),
             "gx": _pyramid(gx), "gy": _pyramid(gy),
             "surface": _pyramid(surface),
@@ -317,10 +334,15 @@ class SymbolFields:
         index = int(np.clip(math.floor(math.log2(cell)) if cell >= 1 else 0, 0, len(pyramid) - 1))
         field = pyramid[index]
         h, w = field.shape
-        sx, sy = fx * w - 0.5, np.clip(fy * h - 0.5, 0.0, h - 1.0)
+        sx, sy = fx * w - 0.5, fy * h - 0.5
+        if not self.wraps_y:
+            sy = np.clip(sy, 0.0, h - 1.0)
         x0, y0 = np.floor(sx).astype(np.int64), np.floor(sy).astype(np.int64)
         tx, ty = sx - x0, sy - y0
-        y1 = np.minimum(y0 + 1, h - 1)
+        if self.wraps_y:
+            y0, y1 = y0 % h, (y0 + 1) % h
+        else:
+            y1 = np.minimum(y0 + 1, h - 1)
         if self.wraps:
             x1 = (x0 + 1) % w
             x0 = x0 % w
@@ -333,7 +355,8 @@ class SymbolFields:
     def nearest(self, values: np.ndarray, fx: np.ndarray, fy: np.ndarray) -> np.ndarray:
         col = np.floor(fx * self.w).astype(np.int64)
         col = col % self.w if self.wraps else np.clip(col, 0, self.w - 1)
-        row = np.clip(np.floor(fy * self.h).astype(np.int64), 0, self.h - 1)
+        row = np.floor(fy * self.h).astype(np.int64)
+        row = row % self.h if self.wraps_y else np.clip(row, 0, self.h - 1)
         return values[row, col]
 
     def _count(self, summed: np.ndarray, r0, r1, c0, c1, off_frame: bool) -> np.ndarray:
@@ -342,6 +365,17 @@ class SymbolFields:
         Columns wrap on a frame that wraps; elsewhere a box reaching off the
         frame counts ``off_frame`` as one marked cell (a frame's edge is not
         known to be dry land)."""
+        if self.wraps_y:
+            # The integral of a periodic mask is whole sheets, two strips,
+            # and the rectangle left over. Works across either or both seams.
+            def prefix(y, x):
+                sheets_y, y = np.divmod(y, self.h)
+                sheets_x, x = np.divmod(x, self.w)
+                return (sheets_y * sheets_x * summed[-1, -1] + sheets_y * summed[-1, x]
+                        + sheets_x * summed[y, -1] + summed[y, x])
+            return (prefix(r1 + 1, c1 + 1) - prefix(r0, c1 + 1)
+                    - prefix(r1 + 1, c0) + prefix(r0, c0))
+        outside_y = (r0 < 0) | (r1 >= self.h)
         r0, r1 = np.clip(r0, 0, self.h - 1), np.clip(r1, 0, self.h - 1)
 
         def span(a, b):
@@ -349,6 +383,8 @@ class SymbolFields:
 
         if not self.wraps:
             outside = (c0 < 0) | (c1 > self.w - 1)
+            if self.plane is not None:
+                outside |= outside_y
             inside = span(np.clip(c0, 0, self.w - 1), np.clip(c1, 0, self.w - 1))
             return inside + (outside & off_frame)
         length = np.minimum(c1 - c0 + 1, self.w)
@@ -388,7 +424,7 @@ class SymbolFields:
         r0 = np.floor(cy - ry_cells - 0.5).astype(np.int64)
         r1 = np.floor(cy + ry_cells + 0.5).astype(np.int64)
         summed = self.water_count if of == "water" else self.land_count
-        return self._count(summed, r0, r1, c0, c1, off_frame=of == "water") == 0
+        return self._count(summed, r0, r1, c0, c1, off_frame=of == "water" or self.plane is not None) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -464,13 +500,14 @@ def _choose(f: SymbolFields, fx, fy, level: int, u: np.ndarray):
 
 def _level_candidates(f: SymbolFields, level: int, columns: Tuple[int, int], rows: Tuple[int, int]):
     across, down = lattice_size(f.frame, level)
-    r = np.arange(max(0, rows[0]), min(down, rows[1]), dtype=np.int64)
+    start, stop = rows if f.wraps_y else (max(0, rows[0]), min(down, rows[1]))
+    r = np.arange(start, stop, dtype=np.int64)
     c = np.arange(columns[0], columns[1], dtype=np.int64)
     if not f.wraps:
         c = c[(c >= 0) & (c < across)]
     rr, cc = np.meshgrid(r, c, indexing="ij")
     rr, cc = rr.ravel(), cc.ravel()
-    u = _draws(f.seed, level, rr, cc % across, 8)
+    u = _draws(f.seed, level, rr % down, cc % across, 8)
     # Unwrapped positions within one region keep every distance honest
     # across the date line; they wrap only when written out.
     fx = (cc + 0.5 + (u[:, 6] * 2 - 1) * JITTER) / across
@@ -525,6 +562,8 @@ def place_tile(f: SymbolFields, level: int, x: int, y: int) -> List[Dict]:
         kept.append((fx[live], fy[live], size[live]))
         wrapped = fx % 1.0
         mine = live & (np.floor(wrapped * tiles_x) == x) & (np.floor(fy * tiles_y) == y)
+        if f.plane is not None:
+            mine &= (fx >= 0.0) & (fx < 1.0)
         if not mine.any():
             continue
         lat, lon = f.frame.lonlat_at(wrapped[mine], fy[mine])

@@ -81,6 +81,14 @@ def _setup(world_dir: str):
     }
 
 
+def year_marks(model: str, swing: float, year_days: float) -> list[dict]:
+    """The two turns of a moving sun's path, on days counted from zero."""
+    if model == "fixed" or swing <= 0.0:
+        return []
+    return [{"id": key, "label": MARK_WORDS[key], "day_of_year": day}
+            for key, day in (("widest_path", 0.0), ("nearest_path", year_days / 2.0))]
+
+
 def suns(setup, phase: float) -> List[Dict[str, float]]:
     """Each sun at a phase of the year (0 at its turn): its path's radius,
     its place on the path at the day's start, its brightness."""
@@ -173,11 +181,11 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         rows.append(row)
         start += length
     marks = []
-    if setup["model"] != "fixed" and setup["swing"] > 0.0:
-        for key, day in (("widest_path", 0.0), ("nearest_path", year_days / 2.0)):
-            sun = sun_day(setup, x_km, y_km, 2.0 * math.pi * day / year_days)
-            marks.append({"day": round(day + 1, 1), "id": key, "label": MARK_WORDS[key],
-                          "daylight_hours": sun["daylight_hours"]})
+    for mark in year_marks(setup["model"], setup["swing"], year_days):
+        day = mark["day_of_year"]
+        sun = sun_day(setup, x_km, y_km, 2.0 * math.pi * day / year_days)
+        marks.append({"day": round(day + 1, 1), "id": mark["id"], "label": mark["label"],
+                      "daylight_hours": sun["daylight_hours"]})
     lengths = [row["daylight_hours"] for row in rows]
     out: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION, "available": True, "flat_world": True,

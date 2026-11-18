@@ -259,6 +259,24 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
 
     year = float(setting("year_length_days", 365.25))
     day_hours = float(setting("day_length_hours", 24.0))
+    clock = {
+        "day": {
+            "hours": round(day_hours, 4),
+            "ratio_to_earth_day": round(day_hours / 24.0, 4),
+        },
+        "year": {
+            "days": round(year, 4),
+            "hours": round(year * day_hours, 2),
+            "ratio_to_earth_year": round(year * day_hours / (365.25 * 24.0), 4),
+        },
+    }
+    if setting("world_shape", "globe") == "flat":
+        from .flat_almanac import year_marks
+        marks = year_marks(setting("flat_sun", "circling"), setting("flat_season_swing", 0.35), year)
+        return {"schema_version": SCHEMA_VERSION, **clock, "flat_world": True,
+                "marks": marks, "seasons": [], "month": None, "week": None,
+                "intercalation": {"note": "This world has no moon to keep months by, so its year "
+                                           "is divided by agreement rather than by observation."}}
     moon_orbit = float(setting("moon_orbital_period_days", 0.0))
     moonless = is_moonless(setting("moon_mass_lunar", 1.0)) or moon_orbit <= 0.0
     eccentricity = float(setting("orbital_eccentricity", 0.0))
@@ -286,19 +304,10 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     seasons = season_lengths(marks, year)
 
     calendar: Dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
-        "day": {
-            "hours": round(day_hours, 4),
-            "ratio_to_earth_day": round(day_hours / 24.0, 4),
-        },
+        "schema_version": SCHEMA_VERSION, **clock,
         # A spin locked to the orbit has a sun that keeps its own time: two
         # orbits for 3:2, never for 1:1 (world/orbit.py solar_day_hours).
         "spin_orbit_resonance": str(setting("spin_orbit_resonance", "none") or "none"),
-        "year": {
-            "days": round(year, 4),
-            "hours": round(year * day_hours, 2),
-            "ratio_to_earth_year": round(year * day_hours / (365.25 * 24.0), 4),
-        },
         "axial_tilt_deg": round(tilt, 3),
         "orbital_eccentricity": round(eccentricity, 5),
         "periapsis": closest_approach(periapsis),

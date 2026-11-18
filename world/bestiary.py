@@ -170,19 +170,31 @@ class World:
 
     def __init__(self, world_dir: str):
         from .species_ranges import REQUIRED_FIELDS, Habitat, saved_radius_km
+        from .grid_for import is_flat, world_config
+        from .planar_grid import saved_planar_grid
         self.dir = world_dir
+        config = world_config(world_dir)
+        self.plane = None
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
             # Soils are optional to a creature: Habitat reads them as middling.
             fields = {name: np.asarray(data[name]) for name in REQUIRED_FIELDS if name in data.files}
             self.realm = np.asarray(data["realm"]) if "realm" in data.files else None
-        self.habitat = Habitat(fields, radius_km=saved_radius_km(world_dir))
+            if is_flat(config):
+                rows, cols = fields["land"].shape
+                outline = data["flat_inside"] if "flat_inside" in data.files else None
+                self.plane = saved_planar_grid(config, cols, rows, inside=outline)
+        self.habitat = Habitat(fields, radius_km=saved_radius_km(world_dir), plane=self.plane)
         self.biome = np.asarray(fields["biome_id"])
         self.shape = self.habitat.shape
         rows, cols = self.shape
         self.lats = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
         self.lons = -180.0 + (np.arange(cols) + 0.5) * 360.0 / cols
-        self.area = np.broadcast_to(np.cos(np.radians(self.lats))[:, None], self.shape)
-        self.cell_km = 2 * math.pi * self.habitat.radius_km / cols
+        if self.plane is None:
+            self.area = np.broadcast_to(np.cos(np.radians(self.lats))[:, None], self.shape)
+            self.cell_km = 2 * math.pi * self.habitat.radius_km / cols
+        else:
+            self.area = self.plane.cell_area_km2
+            self.cell_km = self.plane.cell_km
         self._places: Optional[List[Mapping[str, Any]]] = None
 
     def places(self) -> List[Mapping[str, Any]]:
@@ -193,32 +205,46 @@ class World:
         return self._places
 
     def cell(self, lat: float, lon: float):
+        if self.plane is not None:
+            return self.plane.cell_at(*self.plane.frame_point(lat, lon))
         rows, cols = self.shape
         return (min(rows - 1, max(0, int((90 - float(lat)) / 180 * rows))),
                 int((float(lon) + 180) % 360 / 360 * cols) % cols)
 
+    def within(self, mask: np.ndarray, km: float) -> np.ndarray:
+        """Cells in reach of this habitat or feature, using the world's geometry."""
+        from .species_ranges import _dilate
+        if self.plane is None:
+            return _dilate(mask, round(km / self.cell_km))
+        mask = mask & self.plane.inside
+        if not mask.any() or km == 0:
+            return mask
+        if km == self.cell_km:
+            return (mask | self.plane.roll_x(mask, 1) | self.plane.roll_x(mask, -1)
+                    | self.plane.roll_y(mask, 1) | self.plane.roll_y(mask, -1)) & self.plane.inside
+        distance, _ = self.plane.distance_to(mask)
+        return (distance <= km) & self.plane.inside
+
     def near(self, kinds, km: float) -> np.ndarray:
         """Cells within ``km`` of the named features of these kinds."""
-        from .species_ranges import _dilate
         mask = np.zeros(self.shape, dtype=bool)
         for row in self.places():
             if row.get("kind") in kinds:
                 mask[self.cell(row["lat"], row["lon"])] = True
-        return _dilate(mask, max(1, round(km / self.cell_km))) if mask.any() else mask
+        return self.within(mask, max(self.cell_km, km) if self.plane is None else km) if mask.any() else mask
 
 
 def suitability(world: World, creature: Mapping[str, Any]) -> np.ndarray:
     """How well each cell suits the creature, 0 to 1, from its limits."""
     from .biomes import BIOMES
-    from .species_ranges import _SOFT, _band, _dilate, _rain_band
+    from .species_ranges import _SOFT, _band, _rain_band
     habitat = world.habitat
     fit = np.where(habitat.land | (creature["lair"] == "water"), 1.0, 0.0).astype(np.float32)
     if creature["lair"] == "water":
         # A water creature keeps to rivers and lakes, or the shore.
-        from .species_ranges import _dilate as grow
         river = np.asarray(habitat._fields.get("is_river", np.zeros(world.shape)), dtype=bool)
         lake = np.asarray(habitat._fields.get("lake", np.zeros(world.shape)), dtype=bool)
-        fit *= (river | lake | (habitat.land & grow(~habitat.land, 1))).astype(np.float32)
+        fit *= (river | lake | (habitat.land & world.within(~habitat.land, world.cell_km))).astype(np.float32)
     fit *= _band(habitat.temp_annual, creature["temp_min"], creature["temp_max"], _SOFT["temp_annual"])
     fit *= _rain_band(habitat.precip, creature["rain_min"], creature["rain_max"])
     fit *= _band(habitat.elevation, creature["elevation_min"], creature["elevation_max"], _SOFT["elevation"])
@@ -227,14 +253,15 @@ def suitability(world: World, creature: Mapping[str, Any]) -> np.ndarray:
         index = {key: number for number, (key, _name, _rgb) in enumerate(BIOMES)}
         inside = np.isin(world.biome, [index[key] for key in creature["biomes"]])
         # A biome's edge is soft too: a cell beside its biomes half suits it.
-        fit *= np.where(inside, 1.0, np.where(_dilate(inside, 1), 0.5, 0.0)).astype(np.float32)
+        fit *= np.where(inside, 1.0, np.where(world.within(inside, world.cell_km), 0.5, 0.0)).astype(np.float32)
     if creature["sea_km_max"] is not None:
-        steps = max(0, round(creature["sea_km_max"] / world.cell_km))
-        fit *= _dilate(~habitat.land, steps).astype(np.float32)
+        fit *= world.within(~habitat.land, creature["sea_km_max"])
     if creature["near_volcanoes"]:
         fit *= world.near({"volcanoes", "vents"}, NEAR_KM).astype(np.float32)
     if creature["near_power"]:
         fit *= world.near({"powers"}, NEAR_KM).astype(np.float32)
+    if world.plane is not None:
+        fit *= world.plane.inside
     return fit
 
 
@@ -254,6 +281,8 @@ def _lairs(world: World, creature: Mapping[str, Any], inside: np.ndarray, limit:
         score = habitat.elevation if lair == "crag" else habitat.canopy if lair == "forest" else None
         if score is not None and inside.any():
             best = np.unravel_index(np.argmax(np.where(inside, score, -np.inf)), world.shape)
+            if world.plane is not None:
+                return [f"{world.plane.x_km[best[1]]:z.1f}, {world.plane.y_km[best[0]]:z.1f} km"]
             return [f"{world.lats[best[0]]:z.1f}°, {world.lons[best[1]]:z.1f}°"]
     return []
 
@@ -304,7 +333,12 @@ def range_png(world_dir: str, creature_id: str, width: int = 720) -> bytes:
     red = np.array([168, 40, 32], np.float32)
     alpha = (np.where(fit >= IN_RANGE, 0.35 + 0.6 * fit, 0.0))[..., None]
     picture = (base * (1 - alpha) + red * alpha).astype(np.uint8)
-    image = Image.fromarray(picture, "RGB").resize((width, width // 2), Image.NEAREST)
+    height = width // 2
+    if world.plane is not None:
+        from .flat_world import VOID_RGB
+        picture[~world.plane.inside] = VOID_RGB
+        height = max(1, round(width * world.plane.h / world.plane.w))
+    image = Image.fromarray(picture, "RGB").resize((width, height), Image.NEAREST)
     stream = io.BytesIO()
     image.save(stream, format="PNG")
     return stream.getvalue()

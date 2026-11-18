@@ -532,8 +532,11 @@ def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
     for step in range(samples):
         phase = step / samples
         longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
-        days.append(day_for_solar_longitude(longitude, length, year.orbit["orbital_eccentricity"],
-                                            year.orbit["periapsis_phase_deg"]))
+        if world_cal.get("flat_world"):
+            days.append(phase * length)
+        else:
+            days.append(day_for_solar_longitude(longitude, length, year.orbit["orbital_eccentricity"],
+                                                year.orbit["periapsis_phase_deg"]))
         warm.append(_blend_at(year, "temperature", phase, row, col) >= 10.0)
         wet.append(_blend_at(year, "precip_raw", phase, row, col) / reference >= 0.04)
     growing = [a and b for a, b in zip(warm, wet)]
@@ -586,9 +589,12 @@ def generate(world_dir: str, culture: Mapping[str, Any],
         turn = int(re.sub(r"\D", "", culture["id"]) or 0)
         for index in range(shape["months"]):
             middle = (index + 0.5) * shape["month_days"]
-            season = date_for_day(world_cal, middle).get("season") or "spring"
-            season = SOUTHERN[season] if southern else season
-            words = SEASON_WORDS[season]
+            season = date_for_day(world_cal, middle).get("season")
+            if season and southern:
+                season = SOUTHERN[season]
+            # A sheet's sun has no hemispheres. Its cultures can divide
+            # the year without attributing a globe's seasons to their home.
+            words = SEASON_WORDS[season] if season else WEEKDAY_WORDS
             word = words[(seen.get(season, 0) + turn) % len(words)]
             seen[season] = seen.get(season, 0) + 1
             parts = [word, "moon"] if shape["lunar"] else [word, "time"]
@@ -689,7 +695,9 @@ def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth)
             row["i18n"] = said
         rows.append(row)
 
-    add("new_year", 0.0, ["new", "year"], "Year's Turning", Text("The first day of the year, at the spring equinox."),
+    new_year = (Text("New year") if world_cal.get("flat_world") else
+                Text("The first day of the year, at the spring equinox."))
+    add("new_year", 0.0, ["new", "year"], "Year's Turning", new_year,
         others=(["new", "time"], ["dawn"]))
     marks = {row["id"]: float(row["day_of_year"]) for row in world_cal.get("marks") or []}
     local = {"summer_solstice": ("winter_solstice" if southern else "summer_solstice"),
@@ -951,7 +959,9 @@ class LocalDateReader:
 
     def __init__(self, world_dir: str,
                  calendars: Optional[Sequence[Mapping[str, Any]]] = None):
+        from .planar_grid import sheet_of
         self.world_cal = world_calendar(world_dir)
+        self.sheet = sheet_of(world_dir) if self.world_cal and self.world_cal.get("flat_world") else None
         self.calendars = (list_calendars(world_dir)["calendars"]
                           if calendars is None and self.world_cal else calendars or [])
         self.hearths = ({row["id"]: row for row in cultures(world_dir)
@@ -967,6 +977,8 @@ class LocalDateReader:
             hearth = self.hearths.get(str(row.get("id")))
             if not hearth:
                 return math.inf
+            if self.sheet is not None:
+                return float(self.sheet.km(lat, lon, hearth["lat"], hearth["lon"]))
             a, b = math.radians(float(lat)), math.radians(float(hearth["lat"]))
             cosine = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(math.radians(float(lon) - float(hearth["lon"])))
             return math.acos(max(-1.0, min(1.0, cosine)))

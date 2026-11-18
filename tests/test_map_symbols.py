@@ -8,7 +8,7 @@ import pytest
 
 from world import map_symbols, symbol_placement as sp
 from world.biomes import BIOME_INDEX as B
-from world.field_source import MemoryFieldSource
+from world.field_source import MemoryFieldSource, WorldFieldSource
 from world.frames import GlobalFrame, LAEAFrame
 
 
@@ -245,3 +245,30 @@ def test_a_world_tile_is_kept_in_the_tile_cache_and_the_world_is_unchanged(tmp_p
     assert stale.status == 409
     for bad in ({"level": ["12"]}, {"level": ["1"], "x": ["9"]}, {"kind": ["other"]}):
         assert get_map_symbols("w", str(root), {"kind": ["tile"], **bad}, {}).status == 400
+
+
+@pytest.mark.parametrize("edge,wraps", [("sea", False), ("wrap", True)])
+def test_symbol_placement_on_a_square_sheet_obeys_its_footprint_and_edges(tmp_path, edge, wraps):
+    root = tmp_path / "sheet"
+    root.mkdir()
+    arrays = _arrays(96, 96)
+    inside = np.ones((96, 96), dtype=bool)
+    inside[25:36, 32:44] = False
+    np.savez(root / "world_data.npz", **arrays, flat_inside=inside)
+    (root / "world_config.json").write_text(json.dumps({
+        "world_shape": "flat", "flat_width_km": 4800, "flat_height_km": 4800,
+        "flat_edge": edge, "seed": 11}))
+    fields = sp.SymbolFields(WorldFieldSource(str(root)))
+    assert sp.capability(str(root))["base_tiles"] == [1, 1]
+    assert fields.wraps == fields.wraps_y == wraps
+    # A footprint on the void cannot host either a reef or a land symbol.
+    x, y = np.array([38.5 / 96]), np.array([30.5 / 96])
+    for kind in ("water", "land"):
+        assert not fields.clear(x, y, 0, 0, of=kind).item()
+    mask = np.zeros((96, 96), dtype=bool)
+    mask[-1, -1] = True
+    corners = np.array([-1]), np.array([0])
+    assert bool(fields._count(sp._summed(mask), *corners, *corners, off_frame=False).item()) == wraps
+    tile = sp.place_tile(fields, 0, 0, 0)
+    assert tile and len({_key(mark) for mark in tile}) == len(tile)
+    assert all(inside[int(mark["y"] * 96), int(mark["x"] * 96)] for mark in tile)

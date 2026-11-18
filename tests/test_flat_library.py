@@ -185,7 +185,7 @@ def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(
     from studio_routes.world_mutations import WORLD_MUTATION_ROUTES
     from studio_routes.world_read import WORLD_READ_ROUTES
     root = os.path.dirname(flat_world)
-    for tail in ("bestiary", "map-symbols", "calendars", "observatory", "meaning"):
+    for tail in ("observatory", "meaning"):
         answer = intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/flat-one/{tail}",
                            None, root)
         assert answer.status == 200, tail
@@ -200,7 +200,7 @@ def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(
                         root, body={"action": "start"})
     assert started.status == 409 and started.body["flat_world"] is True and started.body["error"]
     written = intercept("world_mutations", WORLD_MUTATION_ROUTES,
-                        "/api/worlds/flat-one/calendars", "PATCH", root, body={})
+                        "/api/worlds/flat-one/observatory", "PATCH", root, body={})
     assert written.status == 409 and written.body["available"] is False
 
 

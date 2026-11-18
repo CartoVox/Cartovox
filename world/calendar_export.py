@@ -109,7 +109,7 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
 
     if fmt not in FORMATS:
         raise ValueError("A year sheet is SVG, PDF or PNG")
-    found = _hearth_eclipses(world_dir, design) if eclipses and year_index == 0 else []
+    found = _hearth_eclipses(world_dir, design) if eclipses and year_index == 0 and not world_cal.get("flat_world") else []
     sheet = sheet_days(design, world_cal, year_index, found)
     months = sheet["months"]
     week = max(1, len(sheet["weekdays"]) or 7)
@@ -160,7 +160,7 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
                             ha="center", va="center")
             if day["mark"]:
                 figure.text(cx - day_w * 0.34, cy + day_h * 0.18,
-                            "◆" if MARK_SYMBOLS.get(day["mark"]) == "solstice" else "◇",
+                            "◆" if day["mark"] == "widest_path" or MARK_SYMBOLS.get(day["mark"]) == "solstice" else "◇",
                             fontsize=5, color="#b06a12", ha="center", va="center")
             if day["eclipse"]:
                 figure.text(cx - day_w * 0.34, cy - day_h * 0.22, "★", fontsize=5.5, color="#c0392b",
@@ -182,8 +182,12 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
     for index, text in enumerate(feasts[:per_column * 5]):
         figure.text(0.03 + (index // per_column) * 0.19, 0.155 - (index % per_column) * 0.018,
                     plain(text), fontsize=7, color=INK)
-    legend = say(Text("● new moon  ○ full moon  ◐ quarters  ◆ solstice  ◇ equinox  ★ eclipse seen at the "
-                      "hearth  shaded: a festival"), language)
+    if world_cal.get("flat_world"):
+        legend = "   ".join(f"{glyph} {say(mark['label'], language)}"
+                            for mark, glyph in zip(world_cal["marks"], ("◆", "◇")))
+    else:
+        legend = say(Text("● new moon  ○ full moon  ◐ quarters  ◆ solstice  ◇ equinox  ★ eclipse seen at the "
+                          "hearth  shaded: a festival"), language)
     figure.text(0.03, 0.02, plain(legend), fontsize=7, color="#555555")
     return figure_bytes(figure, fmt)
 

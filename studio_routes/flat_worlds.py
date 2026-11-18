@@ -424,6 +424,9 @@ MEASURED: dict[str, frozenset[str]] = {
 PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
+        "map-symbols", "bestiary", "bestiary/range",
+        "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
+        "calendars/calendarium",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
         "title-picture",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
@@ -433,7 +436,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
                                 "codex/zip"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
-        "", "map-measurements", "presentation", "manuscript", "lore_overrides",
+        "", "calendars", "bestiary", "map-measurements", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
