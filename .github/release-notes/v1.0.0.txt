@@ -604,6 +604,9 @@ since Delta V16.
 
 ## Speed and memory
 
+- Applying a small terrain edit with "Rebuild locally" is about a second
+  faster on a Quick world: the parts of the rebuild that look at the world
+  as it was now run alongside the parts that look at your edit.
 - The build window's progress bar moves more evenly. It now counts each step
   by what it takes in today's builds rather than in October's, when the
   climate was half of a Full world: the bar no longer hurries through the
