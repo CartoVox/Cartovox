@@ -161,7 +161,13 @@ def test_traced_water_rasterises_back_to_its_mask_with_islands_and_saddles():
 def test_the_world_city_site_is_real_ground_with_the_recipes_shore(tmp_path):
     from studio_routes.world_read import dispatch_world_read_route
     world = build_professionalization_world(tmp_path)
-    before = {p.relative_to(world): p.read_bytes() for p in world.rglob('*') if p.is_file()}
+    from world.kept_answers import KEPT_DIR
+
+    def saved():
+        # Its answer is kept beside it (world/kept_answers.py), a cache.
+        return {p.relative_to(world): p.read_bytes() for p in world.rglob('*')
+                if p.is_file() and p.relative_to(world).parts[0] != KEPT_DIR}
+    before = saved()
     answer = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site',
                                        query={'cell_m': ['10'], 'extent_m': ['3000']}, worlds_root=str(tmp_path))
     assert answer.status == 200, answer.body
@@ -185,7 +191,7 @@ def test_the_world_city_site_is_real_ground_with_the_recipes_shore(tmp_path):
     again = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site',
                                       query={'cell_m': ['10'], 'extent_m': ['3000']}, worlds_root=str(tmp_path)).body
     assert again['terrain'] == terrain
-    assert before == {p.relative_to(world): p.read_bytes() for p in world.rglob('*') if p.is_file()}
+    assert before == saved()
     # The browser reads the same field and agrees on which cells are wet.
     decoded = run(f"""
 const site={json.dumps(site)};

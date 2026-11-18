@@ -102,18 +102,37 @@ def get_city_site(world_id: str, world_dir: str, query: QueryParams,
             return float(raw)
         except ValueError as exc:
             raise ValueError(f'{name} must be a number') from exc
+    from world.kept_answers import kept
     from world.manifest import shared_reads
     try:
-        # The site and the place's recipe read the world summary and its
-        # neighbours some fourteen times; every reader only reads them (the
-        # sites and recipes of 60 places of a Quick world drawn both ways
-        # are the same, and no shared file's object had changed).
-        with shared_reads():
-            return JsonResponse(city_site(world_dir, world_id, params['place_id'],
-                                          extent_m=number('extent_m'), cell_m=number('cell_m'),
-                                          region=query_value(query, 'region') or None,
-                                          season=query_value(query, 'season', 'annual') or 'annual'))
+        asked = {'place_id': params['place_id'], 'extent_m': number('extent_m'),
+                 'cell_m': number('cell_m'), 'region': query_value(query, 'region') or None,
+                 'season': query_value(query, 'season', 'annual') or 'annual'}
+
+        def build() -> dict:
+            # The site and the place's recipe read the world summary and its
+            # neighbours some fourteen times; every reader only reads them (the
+            # sites and recipes of 60 places of a Quick world drawn both ways
+            # are the same, and no shared file's object had changed).
+            with shared_reads():
+                return city_site(world_dir, world_id, asked['place_id'],
+                                 extent_m=asked['extent_m'], cell_m=asked['cell_m'],
+                                 region=asked['region'], season=asked['season'])
+        # Kept by the saved files it is drawn from (world/kept_answers.py):
+        # the city builder waited 0.4-0.7 s for it each time a place opened.
+        site = kept(world_dir, 'city-site', build, parts=[world_id, asked])
+        _stamp_reading(site)
+        return JsonResponse(site)
     except FileNotFoundError as error:
         return JsonResponse({'error': str(error)}, 404)
     except (ValueError, OSError, KeyError) as error:
         return JsonResponse({'error': str(error)}, 400)
+
+
+def _stamp_reading(site: Mapping[str, Any]) -> None:
+    """When the site's world reading was taken: now, as a site read afresh
+    says (world/settlement_context.py ``captured_at``), kept or not."""
+    from datetime import datetime, timezone
+    source = ((site.get('recipe') or {}).get('worldContext') or {}).get('source')
+    if isinstance(source, dict) and 'captured_at' in source:
+        source['captured_at'] = datetime.now(timezone.utc).isoformat()

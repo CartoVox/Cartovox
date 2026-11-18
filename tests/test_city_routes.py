@@ -118,9 +118,15 @@ def test_a_world_city_lives_in_its_world_under_its_place(tmp_path, monkeypatch, 
     assert bad_place.status == 400
 
 
+def _saved(world):
+    from world.kept_answers import KEPT_DIR
+    return {p.relative_to(world): p.read_bytes() for p in world.rglob('*')
+            if p.is_file() and p.relative_to(world).parts[0] != KEPT_DIR}
+
+
 def test_the_city_site_reads_real_ground_and_the_browser_decodes_it(tmp_path):
     world = build_professionalization_world(tmp_path)
-    before = {p.relative_to(world): p.read_bytes() for p in world.rglob('*') if p.is_file()}
+    before = _saved(world)
     answer = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site',
                                        query={'cell_m': ['20'], 'extent_m': ['2000']}, worlds_root=str(tmp_path))
     assert answer.status == 200, answer.body
@@ -134,8 +140,8 @@ def test_the_city_site_reads_real_ground_and_the_browser_decodes_it(tmp_path):
     # Real ground now (world/city_site.py), not one constant height.
     assert len(heights) == 2 * 100 * 100
     assert site['recipe']['settlement']['name'] == 'Westhaven'
-    # A read: the world is untouched.
-    assert before == {p.relative_to(world): p.read_bytes() for p in world.rglob('*') if p.is_file()}
+    # A read: the world is untouched (its answer is kept beside it).
+    assert before == _saved(world)
     # The browser reads the same field back through TerrainField.
     import json
     decoded = run(f"""
@@ -342,3 +348,39 @@ out({asked,placed:grown.doc.header.population.placed,cols:grown.doc.header.terra
     # Wider and wider, to the 40 km limit at most, then planned on what the island holds.
     assert len(result['asked']) == 3 and result['asked'] == sorted(result['asked']) and result['asked'][-1] <= 40000
     assert result['ran'] and result['placed'] <= 400000
+
+
+def test_a_city_site_is_kept_and_read_back_as_it_was_sent(tmp_path, monkeypatch):
+    """Kept by the saved files it is drawn from (world/kept_answers.py): the
+    second read builds nothing and sends the same body, its reading stamped
+    with the time it is read."""
+    import json
+    import re
+    import world.city_site as city_site
+    from world.manifest import json_safe
+    world = build_professionalization_world(tmp_path)
+
+    def read():
+        answer = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site',
+                                           query={'cell_m': ['20'], 'extent_m': ['2000']},
+                                           worlds_root=str(tmp_path))
+        assert answer.status == 200, answer.body
+        return answer.body
+
+    def sent(site):
+        return re.sub(r'"captured_at": "[^"]*"', '"captured_at": ""',
+                      json.dumps(json_safe(site), allow_nan=False))
+    first = read()
+    stamped = first['recipe']['worldContext']['source']['captured_at']
+    monkeypatch.setattr(city_site, 'city_site', lambda *_a, **_k: pytest.fail('the kept site was built again'))
+    second = read()
+    assert sent(second) == sent(first)
+    assert second['recipe']['worldContext']['source']['captured_at'] >= stamped
+    monkeypatch.undo()
+    (world / 'world_summary.json').write_bytes((world / 'world_summary.json').read_bytes() + b' ')
+    calls = []
+    real = city_site.city_site
+    monkeypatch.setattr(city_site, 'city_site', lambda *a, **k: calls.append(1) or real(*a, **k))
+    read()
+    read()
+    assert calls == [1]
