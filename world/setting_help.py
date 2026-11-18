@@ -276,6 +276,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "atlas": "atlas",
     # Atlas closer looks hide lakes the plate would not show.
     "plate_zoom_finer": "atlas",
+    # A flat world's plates are framed on its sheet.
+    "flat_atlas": "atlas",
     "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
     "author_plates": "atlas",
