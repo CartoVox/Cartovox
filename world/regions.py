@@ -14,6 +14,7 @@ from PIL import Image
 from .biomes import BIOME_NAMES
 from .lore_map import build_lore_overlay
 from .manifest import load_json
+from .planar_grid import Sheet, sheet_of
 from .resources import RESOURCE_NAMES
 
 
@@ -30,7 +31,13 @@ REGION_VIEWS = {
 }
 
 
+FLAT_VIEW_FILES = {"relief": "relief", "biomes": "biomes", "realms": "realms", "precipitation": "rain"}
+
+
 def regional_view_options(world_dir: str):
+    if sheet_of(world_dir) is not None:
+        return [{"id": key, "label": REGION_VIEWS[key][0]} for key, name in FLAT_VIEW_FILES.items()
+                if os.path.isfile(os.path.join(world_dir, "maps", name + ".png"))]
     has_terrain = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
     return [{"id": key, "label": spec[0]} for key, spec in REGION_VIEWS.items()
             if has_terrain or key not in ART_VIEWS]
@@ -43,7 +50,13 @@ def _json(path: str, default):
         return default
 
 
-def _clamp_center(lat: float, lon: float) -> tuple[float, float]:
+def _clamp_center(lat: float, lon: float, sheet: Sheet | None = None) -> tuple[float, float]:
+    if sheet is not None:
+        if not math.isfinite(lat) or not math.isfinite(lon):
+            raise ValueError("regional coordinates must be finite")
+        if sheet.wraps:
+            return (lat + 90) % 180 - 90, (lon + 180) % 360 - 180
+        return max(-90.0, min(90.0, lat)), max(-180.0, min(180.0, lon))
     lat = max(-89.5, min(89.5, float(lat)))
     lon = ((float(lon) + 180.0) % 360.0) - 180.0
     if not math.isfinite(lat) or not math.isfinite(lon):
@@ -94,8 +107,16 @@ def world_grid(world_dir: str) -> tuple[int, int, float] | None:
 
 def grid_cell_km(world_dir: str) -> float | None:
     """North-south size of one of the world's cells, in km (None: unknown)."""
+    sheet = sheet_of(world_dir)
+    if sheet is not None:
+        from .flat_library import summary
+        saved = summary(world_dir).get("grid") or {}
+        if saved.get("cell_km"):
+            return float(saved["cell_km"])
     grid = world_grid(world_dir)
-    return None if grid is None else math.pi * grid[2] / grid[0]
+    if grid is None:
+        return None
+    return sheet.dy_km(grid[0]) if sheet is not None else math.pi * grid[2] / grid[0]
 
 
 def lens_floor_km(world_dir: str) -> float:
@@ -127,7 +148,14 @@ def _radius(value: float, floor_km: float = LEGACY_FLOOR_KM) -> float:
     return max(float(floor_km), min(5000.0, value))
 
 
-def _bounds(lat: float, lon: float, radius_km: float) -> list[float]:
+def _bounds(lat: float, lon: float, radius_km: float, sheet: Sheet | None = None) -> list[float]:
+    if sheet is not None:
+        dy = min(90.0, radius_km * 180.0 / sheet.height_km)
+        dx = min(180.0, radius_km * 360.0 / sheet.width_km)
+        if sheet.wraps:
+            return [lat - dy, lat + dy, lon - dx, lon + dx]
+        return [max(-90.0, lat - dy), min(90.0, lat + dy),
+                max(-180.0, lon - dx), min(180.0, lon + dx)]
     lat_delta = min(88.0, radius_km / 111.2)
     lon_delta = min(180.0, radius_km /
                     max(12.0, 111.2 * math.cos(math.radians(lat))))
@@ -169,6 +197,7 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
     summary = _json(os.path.join(world_dir, "world_summary.json"), {})
     if not summary:
         raise FileNotFoundError("This world has no saved summary")
+    sheet = sheet_of(world_dir)
     rows = []
     for index, plate in enumerate(summary.get("atlas_plates") or []):
         if plate.get("kind") != "region" or len(plate.get("region") or []) != 4:
@@ -181,9 +210,10 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
             span = east - west
         lon = ((west + span / 2.0 + 180.0) % 360.0) - 180.0
         lat = (south + north) / 2.0
-        radius = max(350.0, min(4200.0, max(
-            abs(north - south) * 111.2 / 2.0,
-            span * 111.2 * max(.15, math.cos(math.radians(lat))) / 2.0)))
+        north_km = sheet.height_km / 180 if sheet is not None else 111.2
+        east_km = (sheet.width_km / 360 if sheet is not None
+                   else 111.2 * max(.15, math.cos(math.radians(lat))))
+        radius = max(350.0, min(4200.0, max(abs(north - south) * north_km, span * east_km) / 2))
         rows.append({
             "id": str(plate.get("file") or f"atlas_region_{index + 1}"),
             "title": str(plate.get("title") or f"Region {index + 1}"),
@@ -222,7 +252,8 @@ def lens_summary(world_dir: str, lat: float, lon: float,
     narrative and the real resolution, read from the saved grid. A
     regional project (child map) starts from one.
     """
-    lat, lon = _clamp_center(lat, lon)
+    sheet = sheet_of(world_dir)
+    lat, lon = _clamp_center(lat, lon, sheet)
     radius_km = _radius(radius_km, lens_floor_km(world_dir))
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
@@ -240,8 +271,13 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         h, w = land.shape
         latitudes = 90.0 - (np.arange(h) + .5) * 180.0 / h
         longitudes = -180.0 + (np.arange(w) + .5) * 360.0 / w
-        angular = _angular_distance(latitudes[:, None], longitudes[None, :], lat, lon)
-        mask = angular <= radius_km / planet_radius
+        if sheet is None:
+            angular = _angular_distance(latitudes[:, None], longitudes[None, :], lat, lon)
+            mask = angular <= radius_km / planet_radius
+        else:
+            mask = sheet.km(lat, lon, latitudes[:, None], longitudes[None, :]) <= radius_km
+            if "flat_inside" in saved:
+                mask &= saved["flat_inside"]
         land_mask = mask & land
         if not mask.any():
             raise ValueError("The close-up does not intersect the saved grid")
@@ -296,8 +332,8 @@ def lens_summary(world_dir: str, lat: float, lon: float,
     overlay = build_lore_overlay(world_dir)
     nearby = []
     for feature in overlay["features"]:
-        distance = _distance_km(feature["lat"], feature["lon"], lat, lon,
-                                planet_radius)
+        distance = (sheet.km(feature["lat"], feature["lon"], lat, lon) if sheet is not None
+                    else _distance_km(feature["lat"], feature["lon"], lat, lon, planet_radius))
         if distance <= radius_km * 1.08:
             nearby.append({**feature, "distance_km": round(distance)})
     nearby.sort(key=lambda row: (row["distance_km"], row["name"]))
@@ -307,12 +343,14 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         "title": title,
         "center": {"lat": round(lat, 5), "lon": round(lon, 5)},
         "radius_km": round(radius_km),
-        "bounds": [round(value, 5) for value in _bounds(lat, lon, radius_km)],
+        "bounds": [round(value, 5) for value in _bounds(lat, lon, radius_km, sheet)],
         "stats": stats,
         "nearby_features": nearby[:40],
         "narrative": _regional_narrative(stats, nearby),
-        "resolution": _lens_resolution(world_dir, planet_radius, radius_km),
-        "model_note": "Regional values summarize saved grid cells inside a great-circle lens; they do not run a second simulation.",
+        "resolution": _lens_resolution(world_dir, sheet.radius_km if sheet else planet_radius, radius_km),
+        "model_note": ("Regional values summarize saved grid cells within the chosen distance on the sheet."
+                       if sheet else "Regional values summarize saved grid cells inside a great-circle lens; "
+                       "they do not run a second simulation."),
     }
 
 
@@ -437,25 +475,36 @@ def render_regional_image(world_dir: str, lat: float, lon: float,
                           radius_km: float = 1200.0,
                           view: str = "relief") -> bytes:
     """Crop a wrap-aware equirectangular map around a regional lens."""
-    lat, lon = _clamp_center(lat, lon)
+    sheet = sheet_of(world_dir)
+    lat, lon = _clamp_center(lat, lon, sheet)
     radius_km = _radius(radius_km, lens_floor_km(world_dir))
-    south, north, west, east = _bounds(lat, lon, radius_km)
-    if view in ART_VIEWS:
+    south, north, west, east = _bounds(lat, lon, radius_km, sheet)
+    if sheet is not None:
+        if view not in FLAT_VIEW_FILES:
+            raise ValueError("unsupported regional map view")
+        path = os.path.join(world_dir, "maps", FLAT_VIEW_FILES[view] + ".png")
+    elif view in ART_VIEWS:
         from .regional_art import render_parent
         return render_parent(world_dir, (south, north, west, east), view, REGIONAL_TARGET_WIDTH)
-    path = _scaled_source_path(world_dir, view, east - west)
+    else:
+        path = _scaled_source_path(world_dir, view, east - west)
     with Image.open(path) as source:
         image = source.convert("RGB")
         width, height = image.size
-        top = max(0, int(math.floor((90.0 - north) / 180.0 * height)))
-        bottom = min(height, int(math.ceil((90.0 - south) / 180.0 * height)))
+        top = math.floor((90.0 - north) / 180.0 * height)
+        bottom = math.ceil((90.0 - south) / 180.0 * height)
+        if sheet is None or not sheet.wraps:
+            top, bottom = max(0, top), min(height, bottom)
         if bottom <= top:
             bottom = min(height, top + 1)
         span = min(360.0, max(.5, east - west))
         out_width = max(2, int(math.ceil(width * span / 360.0)))
         start = int(math.floor((west + 180.0) / 360.0 * width))
         columns = (np.arange(out_width, dtype=np.int64) + start) % width
-        array = np.asarray(image)[top:bottom, :, :][:, columns, :]
+        rows = np.arange(top, bottom, dtype=np.int64) % height
+        if sheet is not None and not sheet.wraps:
+            columns = np.arange(start, min(width, start + out_width))
+        array = np.asarray(image)[np.ix_(rows, columns)]
         crop = Image.fromarray(array, "RGB")
         # The window is still enlarged to a usable display size, because the
         # browser would otherwise do exactly the same thing with CSS. What

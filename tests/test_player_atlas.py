@@ -266,8 +266,9 @@ def test_a_plate_that_runs_out_of_memory_is_deferred_and_tried_again_smaller(wor
     calls = []
 
     def short_of_memory(*args, **kwargs):
-        calls.append((os.path.basename(args[7]), kwargs.get("budget_bytes")))
-        if "region" in args[7] and len(calls) < 3:
+        plate_name = os.path.basename(args[7])
+        calls.append((plate_name, kwargs.get("budget_bytes")))
+        if "region" in plate_name and len(calls) < 3:
             raise MemoryError("1.9 GiB needed")
         return real(*args, **kwargs)
     monkeypatch.setattr(atlas, "render_atlas", short_of_memory)

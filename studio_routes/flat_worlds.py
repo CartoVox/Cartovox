@@ -353,7 +353,7 @@ ATLAS_JOBS = frozenset({"atlas/render-deferred", "atlas/render-unlabelled",
 #: km and no projection, and the world they read is the sheet's grid. A
 #: job's runner is measured too (:class:`Measured`). A flat map has no
 #: projection to choose: its large map and plates are the plain km sheet
-#: (:data:`LARGE_MAP_READS`); the old close-up is not opened.
+#: (:data:`LARGE_MAP_READS`); the close-up samples a circle on the same sheet.
 CLOSER_MAP_READS = frozenset({
     "continents", "continents/{path}", "continent-map", "continent-tile", "continent-cell",
     "continent-heightmap", "continent-engine-pack", "continent-overlays", "continent-weather",
@@ -362,6 +362,7 @@ CLOSER_MAP_READS = frozenset({
     "region-maps", "region-maps/{path}", "region-maps/{path}/places", "region-maps/{path}/roads",
     "region-maps/{path}/labels", "region-maps/{path}/features", "region-maps/{path}/feature",
     "region-maps/{path}/focus", "region-world", "region-world/picture",
+    "regions", "region", "region/image", "region-world/sheet", "region-world/sheet-info",
     "region-heightmap", "region-engine-pack", "region-view", "region-tile", "region-cell",
     "region-overlays", "region-weather",
 })
@@ -384,7 +385,7 @@ CAMPAIGN_READS = frozenset({
     "campaigns/since", "campaigns/snapshot-diff", "campaigns/starters", "campaigns/today",
 })
 CAMPAIGN_MUTATIONS = frozenset({"campaigns", "campaigns/invite"})
-CAMPAIGN_ACTIONS = frozenset({"campaign-battle"})
+CAMPAIGN_ACTIONS = frozenset({"campaign-battle", "campaigns/region-table"})
 CAMPAIGN_EXPORTS = frozenset({"export/campaign-board", "export/session-sheet",
                               "export/player-handout", "export/player-vault",
                               "export/player-atlas", "export/interactive"})

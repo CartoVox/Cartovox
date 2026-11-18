@@ -235,6 +235,8 @@ since Delta V16.
 - On flat worlds, cultures can name their months, keep festivals and print
   a calendar that follows their sun. A circling sun with a changing path
   marks the widest and nearest turns of its year.
+- Close-up reads distances on a flat sheet and follows its edges. A campaign
+  can open a flat region as its table with its roads, places and party tokens.
 - Mountains, forests, reefs and other map symbols follow the ground of a
   flat world and stop at its outline.
 - On flat worlds, the Bestiary shows where your creatures live on the

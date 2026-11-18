@@ -138,6 +138,12 @@ def test_the_route_guard_measures_closer_maps_on_the_sheet(flat_world, tmp_path)
     answer = intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/{name}/region-maps",
                        None, root)
     assert isinstance(answer, Measured) and answer.sheet == Sheet(6000.0, 3000.0)
+    from studio_routes.world_actions import WORLD_ACTION_ROUTES
+    for family, routes, tail in (("world_read", WORLD_READ_ROUTES, "region-world/sheet"),
+                                 ("world_read", WORLD_READ_ROUTES, "region-world/sheet-info"),
+                                 ("world_actions", WORLD_ACTION_ROUTES, "campaigns/region-table")):
+        table = intercept(family, routes, f"/api/worlds/{name}/{tail}", None, root)
+        assert isinstance(table, Measured) and table.sheet == answer.sheet
     seen = []
     assert answer.run(lambda *a, **k: seen.append(current_sheet()) or "ran", (), {}) == "ran"
     assert seen == [answer.sheet] and current_sheet() is None
@@ -195,3 +201,86 @@ def test_a_flat_hosts_sheet_holds_its_region():
     assert settings["flat_height_km"] == pytest.approx(9000.0)
     small = rw.clean_size({"width": 50, "height": 50, "unit": "mi"})
     assert region_host_settings({}, small)["flat_width_km"] == pytest.approx(6000.0)
+
+
+@pytest.mark.parametrize("wraps", [False, True])
+def test_close_up_counts_and_draws_the_same_corner_cells(tmp_path, monkeypatch, wraps):
+    import io
+    import json
+    from PIL import Image
+    from world import regions
+
+    rows, cols = 20, 40
+    config = {"world_shape": "flat", "flat_width_km": 4000, "flat_height_km": 2000,
+              "width": cols, "height": rows, "flat_edge": "wrap" if wraps else "sea"}
+    (tmp_path / "world_config.json").write_text(json.dumps(config))
+    (tmp_path / "flat_world.json").write_text(json.dumps({"grid": {"cell_km": 100}}))
+    land = np.ones((rows, cols), dtype=bool)
+    inside = land.copy()
+    inside[0, 0] = False
+    np.savez(tmp_path / "world_data.npz", land=land, elevation=land.astype(float), flat_inside=inside)
+    monkeypatch.setattr(regions, "build_lore_overlay", lambda _: {"features": [
+        {"name": "Opposite corner", "lat": -85.5, "lon": 175.5}]})
+    path = tmp_path / "maps"
+    path.mkdir()
+    colour = np.zeros((rows, cols, 3), dtype=np.uint8)
+    colour[rows // 2:, cols // 2:] = [255, 0, 0]
+    Image.fromarray(colour).save(path / "relief.png")
+    reading = regions.lens_summary(str(tmp_path), 85.5, -175.5, 250)
+    assert bool(reading["nearby_features"]) == wraps
+    assert reading["resolution"]["km_per_cell"] == 100
+    # At 100 km a cell, a 250 km circle centred on the NW cell
+    # contains 21 centres on the torus or 8 at an open corner, less the void.
+    assert reading["stats"]["sampled_cells"] == (20 if wraps else 7)
+    image = Image.open(io.BytesIO(regions.render_regional_image(str(tmp_path), 85.5, -175.5, 250)))
+    red, green, blue = image.getpixel((0, 0))
+    # Lanczos enlargement blends the four source pixels near the corner.
+    assert green == blue == 0
+    assert red > 200 if wraps else red == 0
+
+
+def test_campaign_opens_a_flat_region_sheet_with_its_party_in_sheet_km(
+        flat_world, tmp_path, monkeypatch):
+    import shutil
+    from studio_routes.registry import dispatch_world_action_route, dispatch_world_read_route
+    from world import region_generation, region_maps, region_worlds, scene_links, scene_projects, tabletop
+    from world.campaign import load_campaigns, update_campaigns
+    from tests.test_region_maps import _room
+
+    # Use small actual region cells to exercise the normal sheet, token and
+    # scene routes without building a production-size region in this test.
+    monkeypatch.setattr(region_maps, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
+    world = shutil.copytree(flat_world, tmp_path / "flat-region")
+    library = tmp_path / "scene-library"
+    library.mkdir()
+    monkeypatch.setattr(scene_projects, "data_root", lambda: str(library))
+    monkeypatch.setattr(scene_links, "choose", lambda _command: None)
+    size = region_worlds.clean_size({"width": 200, "height": 200, "unit": "km"})
+    lat, lon = 55.0, 12.0
+    with measuring(Sheet(6000, 3000)):
+        made = region_maps.create_region(str(world), {"kind": "centre", "lat": lat, "lon": lon,
+            "width": 200, "height": 200, "unit": "km"}, "North Reach", room=_room())
+        built = region_generation.generate(str(world), made["id"], "standard", workers=1, room=_room())
+        region_worlds.record_choice(str(world), made["id"], lat, lon, size, "standard")
+    update_campaigns(str(world), {"action": "create", "name": "Travellers"})
+    campaign_id = load_campaigns(str(world))["campaigns"][-1]["id"]
+    update_campaigns(str(world), {"action": "save_token", "campaign_id": campaign_id, "token": {
+        "id": "party1", "name": "Travellers", "kind": "party", "lat": lat, "lon": lon + 3}})
+    base = f"/api/worlds/{world.name}"
+    info = dispatch_world_read_route(base + "/region-world/sheet-info", query={}, worlds_root=str(tmp_path))
+    step = built["steps"][-1]
+    assert info.status == 200 and info.body["width_km"] == step["width"] * step["cell_km"]
+    opened = dispatch_world_action_route(base + "/campaigns/region-table", worlds_root=str(tmp_path),
+        body={"campaign_id": campaign_id, "view": "relief", "grid": "square", "cell_miles": 3, "unit": "km"})
+    assert opened.status == 200, opened.body
+    scene = tabletop.read(opened.body["scene"])
+    token = next(t for t in scene["state"]["tokens"] if t["source"] == "campaign:party1")
+    # The built step includes its border. Measure the token from that border,
+    # using the known distance of three frame degrees even this far north.
+    width, height = opened.body["table"]["sheet_units"]
+    columns = opened.body["table"]["columns"]
+    expected_col = int((50 - step["x_min_km"]) / width * columns)
+    expected_row = int(step["y_max_km"] / height * columns)
+    # A newly seated token snaps to the middle of its table square.
+    assert token["x"] == pytest.approx(100 * (expected_col + .5) / columns, abs=.0001)
+    assert token["y"] == pytest.approx(100 * (expected_row + .5) / columns, abs=.0001)
