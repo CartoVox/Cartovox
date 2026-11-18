@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from typing import Any
 
 from studio_routes.parsers import (
     BinaryResponse,
@@ -127,7 +128,7 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         # reader's language (world/ui_text.py). A realm's page read the
         # world's summary five times, a third of its time at Sketch; inside
         # shared_reads it is parsed once and held while it is unchanged.
-        def build():
+        def build() -> Any:
             with shared_reads():
                 dossier = build_gazetteer_entry(world_dir, entry_id)
                 # Its neighbours in the web of relations, drawn small on the page

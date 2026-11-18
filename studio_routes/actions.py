@@ -71,7 +71,7 @@ def progressive_search(body: Body, runner: Callable) -> JsonResponse | None:
                                            since=body.get("since") or 0)
         return JsonResponse(payload, status)
     if body.get("progressive"):
-        def held(progress, cancelled):
+        def held(progress: Any, cancelled: Any) -> Any:
             # The job's own thread, where the policy is read.
             with card_policy(body):
                 return runner(progress, cancelled)
@@ -80,7 +80,7 @@ def progressive_search(body: Body, runner: Callable) -> JsonResponse | None:
     return None
 
 
-def card_policy(body: Body):
+def card_policy(body: Body) -> Any:
     """Low memory draws a search's cards one at a time; any other run draws
     them side by side when the machine has room (world/search_workers.py)."""
     from world.low_memory import worker_policy
