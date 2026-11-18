@@ -569,21 +569,14 @@
     <!-- ===================================================== Header ==== -->
     <header class="app-header">
       <!-- The logo goes back to the start screen (title-screen.js), from
-           anywhere and with nothing beneath it closed; Search sits under it. -->
+           anywhere and with nothing beneath it closed. It stands alone;
+           Search heads the rail's lower group, above Layout. -->
       <div class="brand-group">
         <button type="button" id="rail-start" class="brand-start" data-open-start-screen
                 title="Back to the start screen · ⌘⇧H" aria-label="Start screen" data-i18n-attrs="title aria-label">
           <span class="brand-mark" aria-hidden="true">
             <img src="app-icon-192.png" alt="">
           </span>
-        </button>
-        <button type="button" id="rail-search" class="brand" title="Search · ⌘K"
-                aria-label="Open search" aria-haspopup="dialog" data-i18n-attrs="title aria-label">
-          <span class="brand-text">
-            <span class="brand-name" data-i18n="CartoVox">CartoVox</span>
-            <span class="brand-sub" data-i18n="simulated worlds, drawn by hand">simulated worlds, drawn by hand</span>
-          </span>
-          <span class="search-entry-label"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Search">Search</span></span>
         </button>
       </div>
       <nav class="workspace-nav" aria-label="Main workspaces" data-i18n-attrs="aria-label">
@@ -609,6 +602,11 @@
       </nav>
 
       <div class="header-actions" data-extension-slot="header-actions">
+        <!-- Layout (dashboard-shell.js) is placed after Search. -->
+        <button type="button" id="rail-search" class="app-settings-launcher" title="Search · ⌘K"
+                aria-label="Open search" aria-haspopup="dialog" data-i18n-attrs="title aria-label">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Search">Search</span>
+        </button>
         <button type="button" id="review-open" class="app-settings-launcher" aria-haspopup="dialog"
                 aria-controls="project-review" title="Review this world’s sheets, names, continuity and open questions" data-i18n-attrs="title">
           <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Review">Review</span>

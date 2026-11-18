@@ -1241,7 +1241,7 @@
     function ensureRailButton() {
       const header = doc.querySelector('.app-header');
       if (!header) return;
-      // The logo is the shipped search button. Legacy pages without it
+      // The rail ships its own Search button. Legacy pages without it
       // retain their separate entry, without adding one to this rail.
       const shipped = header.querySelector('#rail-search, .rail-search');
       if (shipped) {

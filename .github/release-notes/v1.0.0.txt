@@ -29,7 +29,9 @@ since Delta V16.
   at the top of the rail, press Cmd/Ctrl+Shift+H, choose View › Start Screen
   on a Mac or Go to the start screen in the command palette. Nothing you have
   open is closed and a build keeps running; Continue takes you back to the
-  world and the workspace you left.
+  world and the workspace you left. The logo stands alone there now: Search
+  heads the group at the foot of the rail, above Layout, and still opens with
+  Cmd/Ctrl+K.
 - The installers are named for the release, such as
   CartoVox-1.0-macOS-arm64.dmg and CartoVox-1.0-Windows-Setup.exe, and the
   window title, About and the Windows list of installed apps say CartoVox 1.0.

@@ -270,7 +270,8 @@ body {
   }
   #app .header-actions > *:hover,
   #app .header-actions .layout-launcher[aria-expanded="true"],
-  #app .header-actions .app-settings-launcher[aria-expanded="true"] {
+  #app .header-actions .app-settings-launcher[aria-expanded="true"],
+  body.cmdk-open #app .header-actions #rail-search {
     background: var(--bg-hover);
     color: var(--ink);
   }
@@ -3492,7 +3493,8 @@ body {
   }
   #app .header-actions > *:hover,
   #app .header-actions .layout-launcher[aria-expanded="true"],
-  #app .header-actions .app-settings-launcher[aria-expanded="true"] { background: transparent; color: var(--ink); }
+  #app .header-actions .app-settings-launcher[aria-expanded="true"],
+  body.cmdk-open #app .header-actions #rail-search { background: transparent; color: var(--ink); }
   #app .header-actions .icon { width: 18px; height: 18px; stroke-width: 1.4; }
   /* A rail label stays one word on one line. A longer word in another
      language (German "Einstellungen", French "Bibliothèque") is set tighter
@@ -3669,6 +3671,24 @@ body {
     box-shadow: var(--shadow-sheet);
   }
   #app .page { padding: 32px 40px 56px; }
+}
+
+}
+/* A short window: the rail's buttons step down a little so every one of
+   them, Help included, still shows at the desktop window's smallest size.
+   Shorter than that, the rail scrolls rather than cutting its last
+   buttons off. */
+@media (min-width: 821px) and (max-height: 680px) {
+@layer components {
+
+  .app-header { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+  #app .workspace-btn,
+  #app .workspace-nav > button,
+  #app .workspace-nav > a { min-height: 50px; }
+  #app .header-actions > *,
+  #app .header-actions .layout-launcher,
+  #app .header-actions .app-settings-launcher,
+  #app .header-actions .btn { min-height: 44px; padding: var(--space-1) 2px; }
 }
 
 }

@@ -249,9 +249,15 @@ def test_every_way_back_to_the_start_screen_is_wired():
     rail = re.search(r'<button[^>]*id="rail-start"[^>]*>', INDEX, re.S).group(0)
     assert "data-open-start-screen" in rail
     assert 'aria-label="Start screen"' in rail and 'title="Back to the start screen' in rail
-    # The logo is its own control above Search, in the header's first cell.
+    # The logo stands alone in the header's first cell; Search heads the
+    # rail's lower group, where Layout (dashboard-shell.js) follows it.
     group = INDEX[INDEX.index('<div class="brand-group">'):INDEX.index('<nav class="workspace-nav"')]
-    assert group.index('id="rail-start"') < group.index('id="rail-search"')
+    assert 'id="rail-start"' in group and 'id="rail-search"' not in group
+    actions = INDEX[INDEX.index('<div class="header-actions"'):]
+    assert re.match(r'<div class="header-actions"[^>]*>\s*(?:<!--.*?-->\s*)?<button[^>]*id="rail-search"',
+                    actions, re.S)
+    shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+    assert "railSearch.after(launcher)" in shell
     actions = (WEB / "command-actions.js").read_text(encoding="utf-8")
     assert re.search(r"id: 'act:start-screen'.*?querySelector\('\[data-open-start-screen\]'\)\?\.click\(\)",
                      actions, re.S)

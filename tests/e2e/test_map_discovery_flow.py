@@ -17,9 +17,9 @@ def test_search_is_labelled_and_restores_focus(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     search = page.locator('#rail-search')
-    label = search.locator('.search-entry-label')
+    label = search.locator('span[data-i18n="Search"]')
     assert label.is_visible()
-    assert label.inner_text() == 'Search'
+    assert label.text_content() == 'Search'
     assert label.evaluate('el => el.scrollWidth <= el.clientWidth')
     assert_reachable(search)
     search.click()

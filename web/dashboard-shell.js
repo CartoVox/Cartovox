@@ -1288,7 +1288,10 @@
         <span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></span>
       </footer>`;
     const headerActions = document.querySelector('.header-actions');
-    if (headerActions) headerActions.prepend(launcher);
+    // Search heads the rail's lower group; Layout comes next.
+    const railSearch = headerActions?.querySelector('#rail-search');
+    if (railSearch) railSearch.after(launcher);
+    else if (headerActions) headerActions.prepend(launcher);
     else document.body.appendChild(launcher);
     document.querySelector('.workspace-nav')?.appendChild(mobileLauncher);
     document.body.append(backdrop, drawer, recoveryLauncher);
