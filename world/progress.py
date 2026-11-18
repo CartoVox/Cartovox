@@ -9,19 +9,11 @@ most of the wall clock and the one that grows when you raise the resolution.
 
 The pipeline knows what it is doing. It should say so directly.
 
-The weights below are shares of wall clock. The simulation phases were
-re-measured on 2026-09-11 from a profiled Quick build on an Apple Silicon Mac
-(climate 32%, naming 16%, styles 10%, data maps 9%, tectonics 8%, hydrology
-7%, lore 5%, dossier 4%, the rest under 3% each) and scaled to the third of
-a Full run that is not plate rendering; the plate share is the measured
-two-thirds of a full 1440x720 atlas run. Naming used to be weighted at one
-per cent against a measured sixteen, which is why the bar sat still and the
-ETA stretched while the world was being named.
-
-They only steer a bar, so being a few points out costs nothing; being in
-the right order, monotonic, and honest about which phase is the long one is
-what matters. Phases that are skipped for a given run (no atlas, no fantasy)
-have their weight redistributed automatically.
+Without a tier or a machine's timing history, use the measured Quick phase
+proportions from 17 November 2026 (world/build_estimate.PHASE_SHARES).
+Generation and whole rebuild each have their own timings. Their non-plate
+phases share 33 points. The atlas keeps its measured two-thirds allowance
+when plates are drawn; skipping phases redistributes their weight.
 
 A Studio build passes a `Prior` instead (world/build_estimate.py): what each
 phase is expected to take for this tier and this kind of build, from this
@@ -97,46 +89,46 @@ def checkpoint() -> None:
 
 # (key, label shown to the author, share of wall clock)
 FULL_PIPELINE: Sequence[Tuple[str, str, float]] = (
-    ("tectonics",    "Tectonics — plates, cratons, orogeny",            2.5),
-    ("climate",      "Climate — winds, currents, moisture transport",  10.5),
-    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.2),
-    ("hydrology",    "Hydrology — depressions, flow routing, rivers",   2.3),
-    ("climate_final", "Final terrain — climate and water routing",      11.5),
-    ("biomes",       "Biomes — Koeppen classification and canopy",      0.8),
-    ("resources",    "Resources — geological prospectivity",            0.6),
-    ("civilisation", "Civilisation — suitability and hearths",          0.3),
-    ("fantasy",      "The impossible layer",                            0.7),
-    ("settlement",   "Roads, realms and sea lanes",                     0.8),
-    ("names",        "Naming the world",                                5.4),
+    ("tectonics",    "Tectonics — plates, cratons, orogeny",            1.353),
+    ("climate",      "Climate — winds, currents, moisture transport",  3.894),
+    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.198),
+    ("hydrology",    "Hydrology — depressions, flow routing, rivers",   2.244),
+    ("climate_final", "Final terrain — climate and water routing",      6.303),
+    ("biomes",       "Biomes — Koeppen classification and canopy",      0.363),
+    ("resources",    "Resources — geological prospectivity",            1.98),
+    ("civilisation", "Civilisation — suitability and hearths",          0.429),
+    ("fantasy",      "The impossible layer",                            0.099),
+    ("settlement",   "Roads, realms and sea lanes",                     0.792),
+    ("names",        "Naming the world",                                2.244),
     # A new world is built by the rebuild's own pipeline (world/override.py),
     # which writes the dossier and lore before it draws, so the phases are
     # listed in the order they run: the bar only moves forward.
-    ("dossier",      "Measuring the world, writing the dossier",        1.2),
-    ("lore",         "Forging lore, history and the Compendium vault",  1.7),
-    ("maps",         "Rendering the data maps",                         2.9),
-    ("handbooks",    "The Compendium vault and the novel handbooks",    0.1),
+    ("dossier",      "Measuring the world, writing the dossier",        0.165),
+    ("lore",         "Forging lore, history and the Compendium vault",  1.419),
+    ("maps",         "Rendering the data maps",                         6.765),
+    ("handbooks",    "The Compendium vault and the novel handbooks",    0.198),
     ("plates",       "Rendering the atlas plates",                     67.0),
-    ("styles",       "Visual styles and vector exports",                3.2),
+    ("styles",       "Visual styles and vector exports",                4.554),
 )
 
 # Re-simulation skips nothing but spends its time differently: it always
 # re-renders the whole stack, and sculpt edits sit in front of the climate.
 RESIM_PIPELINE: Sequence[Tuple[str, str, float]] = (
-    ("tectonics",    "Tectonics — rebuilding the plate mosaic",         2.5),
-    ("sculpt",       "Applying your terrain sculpt edits",              0.2),
-    ("climate",      "Climate — winds, currents, precipitation",       10.5),
-    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.2),
-    ("hydrology",    "Hydrology — rivers and erosion channels",         2.3),
-    ("climate_final", "Final terrain — climate and water routing",      11.5),
-    ("biomes",       "Biomes — vegetation and canopy",                  0.8),
-    ("resources",    "Resources — geological prospectivity",            0.6),
-    ("civilisation", "Civilisation — cradles and road networks",        1.1),
-    ("fantasy",      "Fantasy — anomalies and your story pins",         0.7),
+    ("tectonics",    "Tectonics — rebuilding the plate mosaic",         1.551),
+    ("sculpt",       "Applying your terrain sculpt edits",              0.066),
+    ("climate",      "Climate — winds, currents, precipitation",       4.422),
+    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.231),
+    ("hydrology",    "Hydrology — rivers and erosion channels",         2.376),
+    ("climate_final", "Final terrain — climate and water routing",      6.567),
+    ("biomes",       "Biomes — vegetation and canopy",                  0.363),
+    ("resources",    "Resources — geological prospectivity",            2.145),
+    ("civilisation", "Civilisation — cradles and road networks",        0.462),
+    ("fantasy",      "Fantasy — anomalies and your story pins",         1.188),
     # Naming, lore, dossier and handbooks share one phase here.
-    ("names",        "Naming, lore and the Compendium vault",           8.4),
-    ("maps",         "Rendering the data maps",                         2.9),
+    ("names",        "Naming, lore and the Compendium vault",           2.739),
+    ("maps",         "Rendering the data maps",                         5.874),
     ("plates",       "Rendering the atlas plates",                     67.0),
-    ("styles",       "Visual styles and vector exports",                3.2),
+    ("styles",       "Visual styles and vector exports",                5.016),
 )
 
 
