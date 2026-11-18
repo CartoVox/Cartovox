@@ -3580,3 +3580,546 @@ CVX_EXPORT int64_t cvx_names_screen(const int32_t *lengths, const int32_t *names
     }
     return found;
 }
+
+/* ------------------------------------------------------------------ */
+/* Ground readings (CartoVox 1.0): the sphere's distance transform's   */
+/* first pass and nearest-seed dot products, the dunes' bilinear       */
+/* reads and downwind carry, connected water bodies and the drainage   */
+/* forest's layers.                                                    */
+/* ------------------------------------------------------------------ */
+
+/* world/ground_kernel.py loads these; `cvx_ground_version` lets the
+ * loader refuse a library built from other source. Each routine is its
+ * NumPy original's arithmetic in its order (comparisons, floors, floor
+ * modulo, products and sums one rounding each), or integer bookkeeping
+ * whose answer does not depend on the order it is done in. The
+ * transcendental steps (cos, arccos, atan2) stay in NumPy. */
+
+#define CVX_GROUND_VERSION 1
+
+CVX_EXPORT int cvx_ground_version(void) {
+    return CVX_GROUND_VERSION;
+}
+
+/* NumPy's `%` on int64: the result takes the divisor's sign. */
+static inline int64_t cvx_floor_mod(int64_t a, int64_t w) {
+    int64_t m = a % w;
+    return m < 0 ? m + w : m;
+}
+
+/* np.clip(x, 0.0, 1.0) of a finite double: minimum(maximum(x, 0), 1),
+ * where both of NumPy's forms (scalar and NEON) give +0 for -0. */
+static inline double cvx_unit_clip(double x) {
+    double y = x > 0.0 ? x : 0.0;
+    return y < 1.0 ? y : 1.0;
+}
+
+/* --- sphere.jump_flood_distance, pass 1 ---------------------------- */
+
+/* For each of n seed rows (w bytes each, at least one nonzero), the
+ * nearest seed column of every column, longitude wrapping, and how many
+ * columns away it is: the NumPy's running maximum (west) and minimum
+ * (east), wrapped by a width when the row has none on that side, and
+ * `east - c < c - west` choosing east. */
+
+typedef struct {
+    const uint8_t *held;
+    int64_t w;
+    int64_t *near_col;
+    int64_t *gap;
+} cvx_columns_args;
+
+static int cvx_columns_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_columns_args *g = (const cvx_columns_args *)data;
+    const int64_t w = g->w;
+    int64_t r, c;
+    for (r = begin; r < end; ++r) {
+        const uint8_t *row = g->held + r * w;
+        int64_t *near_col = g->near_col + r * w;
+        int64_t *gap = g->gap + r * w;
+        int64_t first = -1, last = -1, west, east;
+        for (c = 0; c < w; ++c) {
+            if (row[c]) {
+                if (first < 0) first = c;
+                last = c;
+            }
+        }
+        if (first < 0) return 1;
+        /* East first, right to left, kept in gap[] for the second sweep. */
+        east = first + w;
+        for (c = w - 1; c >= 0; --c) {
+            if (row[c]) east = c;
+            gap[c] = east;
+        }
+        west = last - w;
+        for (c = 0; c < w; ++c) {
+            int64_t e;
+            if (row[c]) west = c;
+            e = gap[c];
+            if (e - c < c - west) {
+                near_col[c] = cvx_floor_mod(e, w);
+                gap[c] = e - c;
+            } else {
+                near_col[c] = cvx_floor_mod(west, w);
+                gap[c] = c - west;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Returns 0, or 1 when a row holds no seed. */
+CVX_EXPORT int cvx_ground_nearest_columns(const uint8_t *held, int64_t n, int64_t w,
+                                          int64_t *near_col, int64_t *gap, int threads) {
+    cvx_columns_args args;
+    if (w < 1) return 1;
+    args.held = held;
+    args.w = w;
+    args.near_col = near_col;
+    args.gap = gap;
+    return cvx_run_bands(cvx_columns_band, &args, n, threads, 1 + CVX_MIN_BAND_CELLS / w);
+}
+
+/* --- sphere.jump_flood_distance, the seeds and their dot products --- */
+
+/* best is the envelope's (w, h) winning seed row per column and reversed
+ * latitude; the cell (i, c) takes best[c * h + h - 1 - i], as best.T[::-1]
+ * reads it, and its seed is rows[b] * w + near_col[b * w + c]. Its dot
+ * product with the seed is np.einsum("ijk,ijk->ij") of the two unit
+ * vectors, whose rounding depends on how NumPy itself was built:
+ *   mode 0: (p0 + p1) + p2
+ *   mode 1: (p0 + p2) + p1             (two lanes, no fused multiply-add)
+ *   mode 2: fma(x2, y2, p0) + p1       (two lanes with fused multiply-add)
+ * world/ground_kernel.einsum_mode asks NumPy which, once a process. */
+
+typedef struct {
+    const int64_t *best;
+    const int64_t *rows;
+    const int64_t *near_col;
+    const double *xyz;
+    int64_t h, w;
+    int mode;
+    int64_t *seed;
+    double *dot;
+} cvx_seed_args;
+
+static inline double cvx_dot3(const double *x, const double *y, int mode) {
+    if (mode == 2) return fma(x[2], y[2], x[0] * y[0]) + x[1] * y[1];
+    if (mode == 1) return (x[0] * y[0] + x[2] * y[2]) + x[1] * y[1];
+    return (x[0] * y[0] + x[1] * y[1]) + x[2] * y[2];
+}
+
+static int cvx_seed_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_seed_args *g = (const cvx_seed_args *)data;
+    const int64_t h = g->h, w = g->w;
+    int64_t i, c;
+    for (i = begin; i < end; ++i) {
+        for (c = 0; c < w; ++c) {
+            const int64_t cell = i * w + c;
+            const int64_t b = g->best[c * h + (h - 1 - i)];
+            const int64_t s = g->rows[b] * w + g->near_col[b * w + c];
+            g->seed[cell] = s;
+            g->dot[cell] = cvx_dot3(g->xyz + 3 * cell, g->xyz + 3 * s, g->mode);
+        }
+    }
+    return 0;
+}
+
+/* Returns 0. The caller has checked every row index and column. */
+CVX_EXPORT int cvx_ground_seed_dot(const int64_t *best, const int64_t *rows,
+                                   const int64_t *near_col, const double *xyz, int64_t h,
+                                   int64_t w, int mode, int64_t *seed, double *dot,
+                                   int threads) {
+    cvx_seed_args args;
+    args.best = best;
+    args.rows = rows;
+    args.near_col = near_col;
+    args.xyz = xyz;
+    args.h = h;
+    args.w = w;
+    args.mode = mode;
+    args.seed = seed;
+    args.dot = dot;
+    return cvx_run_bands(cvx_seed_band, &args, h, threads, 1 + CVX_MIN_BAND_CELLS / (w > 0 ? w : 1));
+}
+
+/* Probe for einsum_mode: the three roundings of one dot product. */
+CVX_EXPORT double cvx_ground_dot3(const double *x, const double *y, int mode) {
+    return cvx_dot3(x, y, mode);
+}
+
+/* --- dune_fields._bilinear and carry -------------------------------- */
+
+/* The field at fractional (rows, cols): latitude clamps, longitude
+ * wraps, as dune_fields._bilinear computes it:
+ *   r0 = clip(floor(row), 0, h-1), r1 = min(r0+1, h-1), fr = clip(row-r0, 0, 1)
+ *   c0 = floor(col), fc = col - c0, c0 %= w, c1 = (c0+1) % w
+ *   top    = f[r0,c0] * (1-fc) + f[r0,c1] * fc
+ *   bottom = f[r1,c0] * (1-fc) + f[r1,c1] * fc
+ *   out    = top * (1-fr) + bottom * fr
+ * A float32 field is widened to double first, as NumPy promotes it. */
+
+typedef struct {
+    const void *field;
+    int f32;
+    int64_t h, w;
+    const double *rows;
+    const double *cols;
+    double *out;
+} cvx_dune_read_args;
+
+static inline double cvx_field_at(const void *field, int f32, int64_t i) {
+    return f32 ? (double)((const float *)field)[i] : ((const double *)field)[i];
+}
+
+static inline double cvx_dune_bilinear(const void *field, int f32, int64_t h, int64_t w,
+                                       double row, double col) {
+    int64_t r0 = (int64_t)floor(row), r1, c0, c1;
+    double fr, fc, top, bottom;
+    if (r0 < 0) r0 = 0;
+    if (r0 > h - 1) r0 = h - 1;
+    r1 = r0 + 1 < h - 1 ? r0 + 1 : h - 1;
+    fr = cvx_unit_clip(row - (double)r0);
+    c0 = (int64_t)floor(col);
+    fc = col - (double)c0;
+    c0 = cvx_floor_mod(c0, w);
+    c1 = cvx_floor_mod(c0 + 1, w);
+    top = cvx_field_at(field, f32, r0 * w + c0) * (1.0 - fc)
+          + cvx_field_at(field, f32, r0 * w + c1) * fc;
+    bottom = cvx_field_at(field, f32, r1 * w + c0) * (1.0 - fc)
+             + cvx_field_at(field, f32, r1 * w + c1) * fc;
+    return top * (1.0 - fr) + bottom * fr;
+}
+
+static int cvx_dune_read_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_dune_read_args *g = (const cvx_dune_read_args *)data;
+    int64_t i;
+    for (i = begin; i < end; ++i) {
+        g->out[i] = cvx_dune_bilinear(g->field, g->f32, g->h, g->w, g->rows[i], g->cols[i]);
+    }
+    return 0;
+}
+
+/* Returns 0. The caller has checked rows and cols are finite and small. */
+CVX_EXPORT int cvx_ground_bilinear(const void *field, int f32, int64_t h, int64_t w,
+                                   const double *rows, const double *cols, int64_t count,
+                                   double *out, int threads) {
+    cvx_dune_read_args args;
+    if (h < 1 || w < 1) return 1;
+    args.field = field;
+    args.f32 = f32;
+    args.h = h;
+    args.w = w;
+    args.rows = rows;
+    args.cols = cols;
+    args.out = out;
+    return cvx_run_bands(cvx_dune_read_band, &args, count, threads, CVX_MIN_BAND_CELLS);
+}
+
+/* One step of dune_fields.carry over the whole grid:
+ *   arrived = keep * bilinear(carried, rows, cols); arrived[still] = 0
+ *   next    = where(passable, maximum(source, arrived), source)
+ * Every value is finite and without a sign bit (the caller checks the
+ * source), so maximum's ties and NaNs never arise. */
+
+typedef struct {
+    const double *source;
+    const uint8_t *passable;
+    const uint8_t *still;
+    const double *rows;
+    const double *cols;
+    double keep;
+    int64_t h, w;
+    const double *carried;
+    double *next;
+} cvx_carry_args;
+
+static int cvx_carry_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_carry_args *g = (const cvx_carry_args *)data;
+    int64_t i;
+    for (i = begin; i < end; ++i) {
+        const double s = g->source[i];
+        double arrived;
+        if (!g->passable[i]) {
+            g->next[i] = s;
+            continue;
+        }
+        arrived = g->still[i] ? 0.0
+                  : g->keep * cvx_dune_bilinear(g->carried, 0, g->h, g->w, g->rows[i], g->cols[i]);
+        g->next[i] = s >= arrived ? s : arrived;
+    }
+    return 0;
+}
+
+/* `steps` steps from carried = source; the result is left in out.
+ * scratch is a second plane of h * w. Returns 0. */
+CVX_EXPORT int cvx_ground_carry(const double *source, const uint8_t *passable,
+                                const uint8_t *still, const double *rows, const double *cols,
+                                double keep, int64_t h, int64_t w, int64_t steps,
+                                double *out, double *scratch, int threads) {
+    cvx_carry_args args;
+    const int64_t count = h * w;
+    double *planes[2];
+    int64_t s;
+    int status = 0;
+    if (h < 1 || w < 1) return 1;
+    /* Ping-pong so that the last step writes `out`. */
+    planes[0] = (steps % 2 == 0) ? out : scratch;
+    planes[1] = (steps % 2 == 0) ? scratch : out;
+    memcpy(planes[0], source, (size_t)count * sizeof(double));
+    args.source = source;
+    args.passable = passable;
+    args.still = still;
+    args.rows = rows;
+    args.cols = cols;
+    args.keep = keep;
+    args.h = h;
+    args.w = w;
+    for (s = 0; s < steps && status == 0; ++s) {
+        args.carried = planes[s % 2];
+        args.next = planes[(s + 1) % 2];
+        status = cvx_run_bands(cvx_carry_band, &args, count, threads, CVX_MIN_BAND_CELLS);
+    }
+    return status;
+}
+
+/* --- connected bodies: the smallest cell of each as its root -------- */
+
+static inline int64_t cvx_find_root(int64_t *parent, int64_t x) {
+    while (parent[x] != x) {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    return x;
+}
+
+static inline void cvx_join(int64_t *parent, int64_t a, int64_t b) {
+    a = cvx_find_root(parent, a);
+    b = cvx_find_root(parent, b);
+    if (a < b) parent[b] = a;
+    else if (b < a) parent[a] = b;
+}
+
+/* coastal_erosion._roots: parent[i] for i in [0, n) is the smallest node
+ * joined to i by the m edges u[k]--v[k], which is where the NumPy's
+ * hook-to-the-smaller-root and shortcut rounds end. Returns 0, or 1 for
+ * an edge outside [0, n). */
+CVX_EXPORT int cvx_ground_min_roots(int64_t n, const int64_t *u, const int64_t *v, int64_t m,
+                                    int64_t *parent) {
+    int64_t i;
+    for (i = 0; i < m; ++i) {
+        if (u[i] < 0 || u[i] >= n || v[i] < 0 || v[i] >= n) return 1;
+    }
+    for (i = 0; i < n; ++i) parent[i] = i;
+    for (i = 0; i < m; ++i) cvx_join(parent, u[i], v[i]);
+    for (i = 0; i < n; ++i) parent[i] = cvx_find_root(parent, i);
+    return 0;
+}
+
+/* sea_basins.water_components' bodies: `adjacent` is the (degree, n)
+ * neighbour table, `water` one byte a cell. Each water cell is joined to
+ * every water neighbour, so a body's root is its smallest cell. Bodies are
+ * numbered by root, ascending (np.unique's order); inverse[j] is the body
+ * of the j-th water cell in ascending order and first[k] the position of
+ * body k's root among the water cells (np.unique's return_index). Returns
+ * the number of bodies, or -1 for a neighbour outside [0, n) or memory. */
+CVX_EXPORT int64_t cvx_ground_water_bodies(const int64_t *adjacent, int64_t degree, int64_t n,
+                                           const uint8_t *water, int64_t *inverse,
+                                           int64_t *first) {
+    int64_t *parent = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
+    int64_t cell, k, j = 0, bodies = 0;
+    if (parent == NULL) return -1;
+    for (cell = 0; cell < n; ++cell) parent[cell] = cell;
+    for (cell = 0; cell < n; ++cell) {
+        if (!water[cell]) continue;
+        for (k = 0; k < degree; ++k) {
+            const int64_t other = adjacent[k * n + cell];
+            if (other < 0 || other >= n) {
+                free(parent);
+                return -1;
+            }
+            if (other > cell && water[other]) cvx_join(parent, cell, other);
+        }
+    }
+    for (cell = 0; cell < n; ++cell) parent[cell] = cvx_find_root(parent, cell);
+    /* A root precedes the rest of its body, so its number is set first;
+     * parent[] of a root is then reused to hold its body's number (every
+     * other cell's parent[] is already its root). */
+    for (cell = 0; cell < n; ++cell) {
+        int64_t root;
+        if (!water[cell]) continue;
+        root = parent[cell];
+        if (root == cell) {
+            first[bodies] = j;
+            inverse[j] = bodies;
+            parent[cell] = -1 - bodies;
+            bodies += 1;
+        } else {
+            inverse[j] = -1 - parent[root];
+        }
+        j += 1;
+    }
+    free(parent);
+    return bodies;
+}
+
+/* --- the drainage forest's layers (surface_flow) -------------------- */
+
+/* Kahn's peeling, one round a layer, as surface_flow.split_drainage and
+ * forest_layers do it: `receivers` is `planes` rows of n cells (-1: none),
+ * the starting frontier is handed in, and a cell's level is the round in
+ * which it was in the frontier (cells never in it keep level 0). The
+ * level of a cell does not depend on the order a round is visited in.
+ * Returns how many cells were in a frontier, or -1 for a receiver
+ * outside [0, n) or memory. */
+CVX_EXPORT int64_t cvx_ground_layers(int64_t n, const int64_t *receivers, int64_t planes,
+                                     const int64_t *frontier, int64_t count, int64_t *level) {
+    int64_t *indegree = (int64_t *)calloc((size_t)(n > 0 ? n : 1), sizeof(int64_t));
+    int64_t *queue = (int64_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
+    int64_t i, p, head = 0, tail = 0, depth = 0, seen = 0;
+    if (indegree == NULL || queue == NULL) {
+        free(indegree);
+        free(queue);
+        return -1;
+    }
+    for (p = 0; p < planes; ++p) {
+        for (i = 0; i < n; ++i) {
+            const int64_t t = receivers[p * n + i];
+            if (t >= n) {
+                free(indegree);
+                free(queue);
+                return -1;
+            }
+            if (t >= 0) indegree[t] += 1;
+        }
+    }
+    if (n > 0) memset(level, 0, (size_t)n * sizeof(int64_t));
+    for (i = 0; i < count && tail < n; ++i) queue[tail++] = frontier[i];
+    while (head < tail) {
+        const int64_t round_end = tail;
+        for (; head < round_end; ++head) {
+            const int64_t cell = queue[head];
+            level[cell] = depth;
+            seen += 1;
+            for (p = 0; p < planes; ++p) {
+                const int64_t t = receivers[p * n + cell];
+                if (t >= 0 && --indegree[t] == 0 && tail < n) queue[tail++] = t;
+            }
+        }
+        depth += 1;
+    }
+    free(indegree);
+    free(queue);
+    return seen;
+}
+
+/* cells[np.argsort(level[cells], kind="stable")] by counting: `levels` is
+ * one more than the largest level, starts[] gets levels + 1 entries (each
+ * level's first position, then m). Returns 0, or 1 for a level outside
+ * [0, levels) or memory. */
+CVX_EXPORT int cvx_ground_by_level(const int64_t *cells, int64_t m, const int64_t *level,
+                                   int64_t levels, int64_t *out, int64_t *starts) {
+    int64_t *next = (int64_t *)calloc((size_t)(levels > 0 ? levels : 1), sizeof(int64_t));
+    int64_t i, k;
+    if (next == NULL) return 1;
+    for (i = 0; i < m; ++i) {
+        const int64_t l = level[cells[i]];
+        if (l < 0 || l >= levels) {
+            free(next);
+            return 1;
+        }
+        next[l] += 1;
+    }
+    starts[0] = 0;
+    for (k = 0; k < levels; ++k) {
+        starts[k + 1] = starts[k] + next[k];
+        next[k] = starts[k];
+    }
+    for (i = 0; i < m; ++i) out[next[level[cells[i]]]++] = cells[i];
+    free(next);
+    return 0;
+}
+
+/* --- biomes.smooth_biome_boundaries, one pass ----------------------- */
+
+/* A cell of `mutable` changes when at most one of its eight neighbours
+ * (`adjacent`, the grid's N, NE, E, SE, S, SW, W, NW) agrees with it and
+ * the land biome most of them hold (the first such on a tie, as argmax
+ * picks) is held by at least three. With `polar`, a biome whose side[b]
+ * is 1 counts only at polar cells and one whose side[b] is 2 only at the
+ * others; side 0 counts everywhere. Writes the pass into `next`. */
+
+#define CVX_MAX_BIOMES 256
+
+typedef struct {
+    const int64_t *adjacent;
+    int64_t n;
+    const int16_t *now;
+    int16_t *next;
+    const uint8_t *mutable_;
+    const uint8_t *polar;
+    int64_t first, last;
+    const uint8_t *side;
+} cvx_biome_args;
+
+static int cvx_biome_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_biome_args *g = (const cvx_biome_args *)data;
+    const int64_t n = g->n, first = g->first, span = g->last - g->first;
+    int counts[CVX_MAX_BIOMES];
+    int64_t i, k, b;
+    for (i = begin; i < end; ++i) {
+        const int16_t own = g->now[i];
+        int agreement = 0, best = 0;
+        int64_t winner = 0;
+        g->next[i] = own;
+        if (!g->mutable_[i]) continue;
+        for (b = 0; b < span; ++b) counts[b] = 0;
+        for (k = 0; k < 8; ++k) {
+            const int16_t value = g->now[g->adjacent[k * n + i]];
+            if (value == own) agreement += 1;
+            if (value >= first && value < g->last) counts[value - first] += 1;
+        }
+        if (agreement > 1) continue;
+        for (b = 0; b < span; ++b) {
+            int count = counts[b];
+            if (g->polar != NULL) {
+                const uint8_t side = g->side[b];
+                if ((side == 1 && !g->polar[i]) || (side == 2 && g->polar[i])) count = 0;
+            }
+            if (count > best) {
+                best = count;
+                winner = b;
+            }
+        }
+        if (best >= 3) g->next[i] = (int16_t)(winner + first);
+    }
+    return 0;
+}
+
+/* Up to `passes` passes over `out` in place (scratch: a second plane of n),
+ * stopping after a pass that changes nothing. Returns 0, or 1 when the
+ * biomes are more than the kernel counts. The caller has checked every
+ * neighbour index is in [0, n). */
+CVX_EXPORT int cvx_ground_biome_smooth(const int64_t *adjacent, int64_t n, int16_t *out,
+                                       int16_t *scratch, const uint8_t *mutable_,
+                                       const uint8_t *polar, int64_t first, int64_t last,
+                                       const uint8_t *side, int64_t passes, int threads) {
+    cvx_biome_args args;
+    int64_t p;
+    if (last - first > CVX_MAX_BIOMES || last < first) return 1;
+    args.adjacent = adjacent;
+    args.n = n;
+    args.mutable_ = mutable_;
+    args.polar = polar;
+    args.first = first;
+    args.last = last;
+    args.side = side;
+    for (p = 0; p < passes; ++p) {
+        args.now = out;
+        args.next = scratch;
+        cvx_run_bands(cvx_biome_band, &args, n, threads, CVX_MIN_BAND_CELLS);
+        if (memcmp(out, scratch, (size_t)n * sizeof(int16_t)) == 0) break;
+        memcpy(out, scratch, (size_t)n * sizeof(int16_t));
+    }
+    return 0;
+}

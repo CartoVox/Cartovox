@@ -536,13 +536,20 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
     rows = np.flatnonzero(mask.any(axis=1))[::-1]
     held = mask[rows]
     cols = np.arange(w)
-    west = np.maximum.accumulate(np.where(held, cols, -1), axis=1)
-    west = np.where(west < 0, west[:, -1:] - w, west)
-    east = np.minimum.accumulate(np.where(held, cols, 2 * w)[:, ::-1], axis=1)[:, ::-1]
-    east = np.where(east >= 2 * w, east[:, :1] + w, east)
-    take_east = east - cols < cols - west
-    near_col = np.where(take_east, east, west) % w
-    gap = np.where(take_east, east - cols, cols - west)
+    # The integer sweeps, and below the seeds and their dot products, are
+    # compiled too (world/ground_kernel.py); the cosines stay NumPy's.
+    from . import ground_kernel
+    columns = ground_kernel.nearest_columns(held)
+    if columns is not None:
+        near_col, gap = columns
+    else:
+        west = np.maximum.accumulate(np.where(held, cols, -1), axis=1)
+        west = np.where(west < 0, west[:, -1:] - w, west)
+        east = np.minimum.accumulate(np.where(held, cols, 2 * w)[:, ::-1], axis=1)[:, ::-1]
+        east = np.where(east >= 2 * w, east[:, :1] + w, east)
+        take_east = east - cols < cols - west
+        near_col = np.where(take_east, east, west) % w
+        gap = np.where(take_east, east - cols, cols - west)
 
     lat = np.asarray(grid.lat, dtype=np.float64)
     a = np.cos(lat[rows])[:, None] * np.cos(gap * (2.0 * np.pi / w))
@@ -560,11 +567,14 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
                                          np.ascontiguousarray(tan_up), n, w)
     if best is None:
         best = _envelope_rows(a, b, tan_up, n, w, h, cols)
-    best = best.T[::-1]
-    seed = rows[best] * w + near_col[best, cols]
-
-    xyz_flat = np.ascontiguousarray(grid.xyz.reshape(-1, 3))
-    final = np.einsum("ijk,ijk->ij", grid.xyz, xyz_flat[seed])
+    found = ground_kernel.seed_dot(best, rows, near_col, grid.xyz)
+    if found is not None:
+        seed, final = found
+    else:
+        best = best.T[::-1]
+        seed = rows[best] * w + near_col[best, cols]
+        xyz_flat = np.ascontiguousarray(grid.xyz.reshape(-1, 3))
+        final = np.einsum("ijk,ijk->ij", grid.xyz, xyz_flat[seed])
     dist = np.arccos(np.clip(final, -1.0, 1.0)) * grid.radius_km
 
     if labels is None:

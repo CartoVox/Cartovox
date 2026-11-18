@@ -177,21 +177,34 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     # peeled a round at a time (Kahn), each round one vectorised step.
     live = weights > 0
     indegree = np.bincount(receivers[live], minlength=count)
-    level = np.zeros(count, dtype=np.int64)
     frontier = routed[indegree[routed] == 0]
-    depth = 0
-    while frontier.size:
-        if not depth % 128:
-            checkpoint()
-        level[frontier] = depth
-        targets = receivers[:, frontier][live[:, frontier]]
-        if not targets.size:
-            break
-        np.subtract.at(indegree, targets, 1)
-        targets = np.unique(targets)
-        frontier = targets[indegree[targets] == 0]
-        depth += 1
-    layer_cells = routed[np.argsort(level[routed], kind='stable')]
+    # The same peeling, compiled (world/ground_kernel.py): a live edge is
+    # exactly a receiver >= 0 here, as the line above that cleared the rest
+    # made it.
+    from . import ground_kernel
+    peeled = ground_kernel.layers(receivers, frontier)
+    if peeled is not None:
+        level = peeled[0]
+        checkpoint()
+    else:
+        level = np.zeros(count, dtype=np.int64)
+        depth = 0
+        while frontier.size:
+            if not depth % 128:
+                checkpoint()
+            level[frontier] = depth
+            targets = receivers[:, frontier][live[:, frontier]]
+            if not targets.size:
+                break
+            np.subtract.at(indegree, targets, 1)
+            targets = np.unique(targets)
+            frontier = targets[indegree[targets] == 0]
+            depth += 1
+    counted = ground_kernel.by_level(routed, level)
+    if counted is not None:
+        layer_cells = counted[0]
+    else:
+        layer_cells = routed[np.argsort(level[routed], kind='stable')]
     offsets = np.r_[0, np.flatnonzero(np.diff(level[layer_cells]))+1, len(layer_cells)]
     max_slope = max_slope.reshape(shape)
     arrays = [receivers[0].reshape(shape), receivers[1].reshape(shape),
@@ -219,6 +232,18 @@ def forest_layers(down, branches=None):
         second[np.asarray(branches[0], dtype=np.int64)] = branches[1]
         indegree += np.bincount(second[second >= 0], minlength=down.size)
     frontier = np.flatnonzero(indegree == 0)
+    # The same layers, compiled (world/ground_kernel.py): each is the cells
+    # of one round, ascending, as np.unique leaves a frontier.
+    from . import ground_kernel
+    peeled = ground_kernel.layers(np.vstack((down, second)), frontier)
+    if peeled is not None:
+        level, seen = peeled
+        if seen != down.size:
+            raise ValueError('Channel routing contains a cycle')
+        counted = ground_kernel.by_level(np.arange(down.size, dtype=np.int64), level)
+        if counted is not None:
+            cells, starts = counted
+            return [cells[starts[k]:starts[k + 1]] for k in range(starts.size - 1)]
     layers = []
     seen = 0
     while frontier.size:

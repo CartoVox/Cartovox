@@ -357,6 +357,11 @@ def _roots(n: int, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     Hooks each root to the smaller root beside it, shortcuts, and repeats,
     as world/sea_basins.water_components does.
     """
+    # The same roots, by union-find, compiled (world/ground_kernel.py).
+    from . import ground_kernel
+    compiled = ground_kernel.min_roots(n, u, v)
+    if compiled is not None:
+        return compiled
     parent = np.arange(n, dtype=np.int64)
     u = np.asarray(u, dtype=np.int64)
     v = np.asarray(v, dtype=np.int64)

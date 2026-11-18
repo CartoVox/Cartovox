@@ -61,6 +61,13 @@ def water_components(grid, water: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         return labels, np.zeros(0, dtype=np.float64)
     flat = water.ravel()
     cells = np.flatnonzero(flat)
+    area = np.asarray(grid.cell_area_km2, dtype=np.float64).ravel()[cells]
+    # The same bodies, numbered the same way, compiled (world/ground_kernel.py).
+    from . import ground_kernel
+    compiled = ground_kernel.water_bodies(neighbours(grid), flat)
+    if compiled is not None:
+        inverse, first = compiled
+        return _numbered(labels, cells, inverse, first, area)
     adjacent = neighbours(grid)[:, cells]
     # Each water-water edge once (the graph is reciprocal) is enough.
     source = np.broadcast_to(cells[None, :], adjacent.shape)
@@ -86,8 +93,13 @@ def water_components(grid, water: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     roots = parent[cells]
     unique, first, inverse = np.unique(roots, return_index=True,
                                        return_inverse=True)
-    area = np.asarray(grid.cell_area_km2, dtype=np.float64).ravel()[cells]
-    areas = np.bincount(inverse, weights=area, minlength=unique.size)
+    return _numbered(labels, cells, inverse, first, area)
+
+
+def _numbered(labels, cells, inverse, first, area):
+    """``water_components``' labels and areas from each water cell's body
+    (``inverse``) and each body's first cell among them (``first``)."""
+    areas = np.bincount(inverse, weights=area, minlength=first.size)
     # Largest first; equal areas keep their scan order, so the numbering is
     # a property of the map rather than of the sort.
     order = np.lexsort((first, -areas))

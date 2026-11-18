@@ -687,6 +687,11 @@ def sand_sources(*, land, aridity, is_river=None, channel_regime=None,
 
 def _bilinear(field: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
     """Sample at fractional cells; longitude wraps, latitude clamps."""
+    # The same arithmetic, compiled (world/ground_kernel.py).
+    from . import ground_kernel
+    compiled = ground_kernel.bilinear(field, rows, cols)
+    if compiled is not None:
+        return compiled
     h, w = field.shape
     r0 = np.clip(np.floor(rows).astype(np.int64), 0, h - 1)
     r1 = np.minimum(r0 + 1, h - 1)
@@ -722,6 +727,11 @@ def carry(grid, source: np.ndarray, passable: np.ndarray, east: np.ndarray,
     cols = np.arange(w, dtype=float)[None, :] - unit_e * step_km / dx_km
     rows = np.clip(rows, 0.0, h - 1.0)
     still = magnitude <= 1e-12
+    from . import ground_kernel
+    compiled = ground_kernel.carry(np.asarray(source, dtype=float), passable, still,
+                                   rows, cols, keep, steps)
+    if compiled is not None:
+        return compiled
     carried = np.asarray(source, dtype=float).copy()
     for _ in range(steps):
         arrived = keep * _bilinear(carried, rows, cols)

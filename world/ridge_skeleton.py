@@ -61,6 +61,26 @@ def _neighbours(mask: np.ndarray) -> Sequence[np.ndarray]:
     )
 
 
+def _skeleton_degrees(mask: np.ndarray, flat: np.ndarray) -> np.ndarray:
+    """How many of :func:`_neighbours` are set at each of the cells ``flat``
+    (``np.flatnonzero(mask)``): the whole-grid sum of the eight planes, read
+    only where it is asked, without building the planes."""
+    height, width = mask.shape
+    rows, columns = np.divmod(flat, width)
+    plane = mask.reshape(-1)
+    degrees = np.zeros(flat.size, dtype=np.int64)
+    for dr in (-1, 0, 1):
+        rr = rows + dr
+        inside = (rr >= 0) & (rr < height)
+        for dc in (-1, 0, 1):
+            if dr == 0 and dc == 0:
+                continue
+            cc = (columns + dc) % width
+            at = np.where(inside, rr, 0) * width + cc
+            degrees += inside & plane[at]
+    return degrees
+
+
 def _thin(mask: np.ndarray) -> np.ndarray:
     """Zhang-Suen thinning with wrapped longitude and bounded latitude."""
     out = np.asarray(mask, dtype=bool).copy()
@@ -135,9 +155,18 @@ def _simplify(path: Sequence[tuple[int, int]], grid: Grid,
     return [path[index] for index in recurse(0, len(path) - 1)]
 
 
-def _trace_lines(mask: np.ndarray, grid: Grid) -> list[list[tuple[int, int]]]:
-    """Trace graph edges between endpoints/forks; retain loops explicitly."""
-    cells = [tuple(cell) for cell in np.argwhere(mask)]
+def _trace_lines(mask: np.ndarray, grid: Grid,
+                 flat: np.ndarray | None = None) -> list[list[tuple[int, int]]]:
+    """Trace graph edges between endpoints/forks; retain loops explicitly.
+
+    ``flat`` may give ``np.flatnonzero(mask)``, which is ``np.argwhere``'s
+    row-major order, so a caller that has it saves a pass over the grid.
+    """
+    if flat is None:
+        found = np.argwhere(mask)
+    else:
+        found = np.stack(np.divmod(flat, mask.shape[1]), axis=1)
+    cells = [tuple(cell) for cell in found]
     adjacency = {cell: _adjacent(cell, mask) for cell in cells}
     nodes = {cell for cell, neighbours in adjacency.items()
              if len(neighbours) != 2}
@@ -288,7 +317,8 @@ def build_ridge_skeleton(
         if not component_skeleton.any():
             best = cells[int(np.argmax(evidence[cells[:, 0], cells[:, 1]]))]
             component_skeleton[best[0], best[1]] = True
-        lines = _trace_lines(component_skeleton, grid)
+        skeleton_cells = np.flatnonzero(component_skeleton)
+        lines = _trace_lines(component_skeleton, grid, skeleton_cells)
         line_lengths = [_line_length(grid, line) for line in lines]
         retained = [(line, length) for line, length in zip(lines, line_lengths)
                     if length >= max(40.0, cell_km * 0.75)]
@@ -296,9 +326,7 @@ def build_ridge_skeleton(
             continue
         total_length = float(sum(length for _line, length in retained))
         origin = _provenance(boundary_type, cells, igneous)
-        degrees = np.zeros(elevation.shape, dtype=np.int8)
-        for neighbour in _neighbours(component_skeleton):
-            degrees += neighbour.astype(np.int8)
+        degrees = _skeleton_degrees(component_skeleton, skeleton_cells)
         system = {
             "length_km": round(total_length, 2),
             "area_km2": round(float(component["area_km2"]), 2),
@@ -310,8 +338,8 @@ def build_ridge_skeleton(
             "centroid_longitude": round(float(component["centroid_lon"]), 5),
             "provenance": origin,
             "line_count": len(retained),
-            "endpoint_count": int(np.count_nonzero(component_skeleton & (degrees == 1))),
-            "fork_count": int(np.count_nonzero(component_skeleton & (degrees >= 3))),
+            "endpoint_count": int(np.count_nonzero(degrees == 1)),
+            "fork_count": int(np.count_nonzero(degrees >= 3)),
             "centerlines": [_coordinates(grid, line) for line, _length in retained],
         }
         systems.append(system)
@@ -319,7 +347,7 @@ def build_ridge_skeleton(
         # hundreds of systems, and a mask each was some 65 MiB at Quick (four
         # times that at Full) held from the ground to the last file written.
         runtime_systems.append({**system, "support_cells": cells,
-                                "skeleton_cells": np.flatnonzero(component_skeleton)})
+                                "skeleton_cells": skeleton_cells})
 
     order = sorted(range(len(systems)),
                    key=lambda index: (-systems[index]["length_km"],

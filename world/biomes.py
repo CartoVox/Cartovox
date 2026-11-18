@@ -221,6 +221,22 @@ def on_polar_side(biome_ids, polar):
     return np.isin(ids, list(_EITHER_SIDE_IDS)) | (polar_class == np.asarray(polar, dtype=bool))
 
 
+def _smooth_compiled(grid, out, mutable, polar, first_land, passes):
+    """The passes below, compiled (world/ground_kernel.py), on a globe's
+    own grid, whose eight neighbours the surface topology already holds;
+    None to run them in NumPy."""
+    from . import ground_kernel
+    from .sphere import Grid
+    if type(grid) is not Grid or out.shape != (grid.h, grid.w) or not ground_kernel.available():
+        return None
+    from .surface_topology import neighbours
+    side = np.array([0 if polar is None or biome in _EITHER_SIDE_IDS
+                     else 1 if biome in _POLAR_CLASS_IDS else 2
+                     for biome in range(first_land, len(BIOMES))], dtype=np.uint8)
+    return ground_kernel.biome_smooth(neighbours(grid)[:8], out, mutable, polar, first_land,
+                                      len(BIOMES), side, passes)
+
+
 def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1, polar=None):
     """Remove isolated categorical pixels without moving physical coastlines.
 
@@ -243,6 +259,9 @@ def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1, polar=None):
     first_land = BIOME_INDEX["ice_cap"]
     if polar is not None:
         polar = np.asarray(polar, dtype=bool)
+    compiled = _smooth_compiled(grid, out, mutable, polar, first_land, passes)
+    if compiled is not None:
+        return compiled
     for _ in range(max(0, int(passes))):
         neighbours = grid.neighbors8(out)
         agreement = (neighbours == out[None, :, :]).sum(axis=0)
@@ -681,13 +700,23 @@ def _delta_plains(grid, land, elev, slope, deltas):
     radius = float(getattr(grid, "radius_km", 6371.0))
     near_sea_level = land & (elev < DELTA_PLAIN_MAX_ELEVATION_M) \
         & (slope < DELTA_PLAIN_MAX_SLOPE)
+    # Only the low, flat land can be a delta plain, so each mouth's distance
+    # is measured to those cells alone, with their sines and cosines taken
+    # once for every mouth: each cell's distance is the same expression.
+    cells = np.flatnonzero(near_sea_level)
+    if not cells.size:
+        return out
+    lat_c, lon_c = lat.reshape(-1)[cells], lon.reshape(-1)[cells]
+    sin_c, cos_c = np.sin(lat_c), np.cos(lat_c)
+    plain = np.zeros(cells.size, dtype=bool)
     for delta in deltas:
         row, col = int(delta["row"]), int(delta["col"])
         lat0, lon0 = lat[row, col], lon[row, col]
-        cos_angle = (np.sin(lat) * np.sin(lat0)
-                     + np.cos(lat) * np.cos(lat0) * np.cos(lon - lon0))
+        cos_angle = (sin_c * np.sin(lat0)
+                     + cos_c * np.cos(lat0) * np.cos(lon_c - lon0))
         distance = radius * np.arccos(np.clip(cos_angle, -1.0, 1.0))
-        out |= near_sea_level & (distance <= float(delta.get("reach_km", 0.0)))
+        plain |= distance <= float(delta.get("reach_km", 0.0))
+    out.reshape(-1)[cells] = plain
     return out
 
 
