@@ -180,10 +180,23 @@
             && mapCapability?.mode !== 'saved_field_rerender';
           state.mapDetailSelections[key] = tiledSheet ? 'auto'
             : !mapCapability ? 'original'
+            // A map style's sheet narrower than the screen's own pixels (a
+            // 1,440 sheet on a Retina laptop or a 2560 screen) is drawn for
+            // the screen, never stretched over it.
+            : styleOutgrown(view, mapCapability) ? 'auto'
             : mapCapability.default_selection
               || (bestPreferred() ? '4' : 'auto');
         }
         return state.mapDetailSelections[key];
+      }
+
+      /* Whether a map style's saved sheet is narrower than the map's width in
+         the screen's device pixels (by more than a rounding's worth). */
+      function styleOutgrown(view, mapCapability) {
+        if (mapCapability?.mode !== 'sheet_redraw' || !String(view?.id || '').startsWith('style_')) return false;
+        const natural = Number(view?.resolution?.source_dimensions?.width) || 0;
+        const screen = (node('map-viewport')?.clientWidth || 0) * (context.devicePixelRatio?.() || 1);
+        return natural > 0 && screen > natural * 1.02;
       }
 
       function originalScale(view) {

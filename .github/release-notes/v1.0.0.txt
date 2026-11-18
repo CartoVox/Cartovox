@@ -367,6 +367,21 @@ since Delta V16.
   a Retina laptop or a 2560-pixel screen is no longer drawn smaller and
   stretched to fit, and the line under the map no longer counts pixels.
 
+- Realm, province and town names on the political maps are set as one
+  atlas: realms in spaced capitals sized by their area, provinces and
+  peoples in small capitals, towns in a book serif, water in italic, all in
+  ink on the map's own paper. Names give way by importance, so none prints
+  over another or over a town's symbol, and a town's name moves to whichever
+  side of its symbol is free.
+
+- Towns and landmarks are engraved symbols in the map's ink, a star for a
+  capital and a dot for a town, instead of coloured stickers. Pins you
+  coloured yourself keep their colour.
+
+- A map style's whole sheet is drawn for your screen when the screen is
+  wider than the sheet, so the Tolkien or Modern map is crisp at fit on a
+  Retina laptop or a 2560-pixel screen.
+
 - The Graphical relief's land cover has smooth edges up close, like the
   biome map's, instead of blocky squares at 4x.
 

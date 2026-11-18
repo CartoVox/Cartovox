@@ -308,7 +308,10 @@ COLOUR_LITERAL_BUDGET = {
     # survey-sheet.css 39 (was 66): the dock's repeated shadows are
     # --dock-shadow/--dock-shadow-ink, the dimmed map --map-dim, and the
     # daylight button overrides went with the grammar.
-    "scene-studio.css": 6, "styles.css": 310,
+    # 309 (1.0 polish 3A): the lore overlay's names and symbols take the
+    # map's ink and paper from tokens (--name-ink, --glyph-paper); only an
+    # author-coloured pin keeps its literal ring and white drawing.
+    "scene-studio.css": 6, "styles.css": 309,
     "survey-sheet.css": 39, "voxels.css": 13, "world-workspace.css": 9,
 }
 

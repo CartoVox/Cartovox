@@ -24,8 +24,10 @@
 
   function markerGlyph(icon) {
     const glyphs = {
-      capital: '<path d="M0-5 1.5-1.7 5-1.4 2.3.8 3.2 4.5 0 2.5-3.2 4.5-2.3.8-5-1.4-1.5-1.7Z"/>',
-      settlement: '<path d="M-3.8 3.5V-1L0-4l3.8 3v4.5ZM-1 3.5V.8h2v2.7"/>',
+      // The towns as an engraved atlas sets them: a solid star for a
+      // capital, a solid dot for a town, inside the symbol's paper ring.
+      capital: '<path class="is-solid" d="M0-4.2 1.25-1.45 4.2-1.2 1.95.7 2.65 3.8 0 2.1-2.65 3.8-1.95.7-4.2-1.2-1.25-1.45Z"/>',
+      settlement: '<circle class="is-solid" r="1.9"/>',
       port: '<path d="M0-4.5v7.8M-2.2-2.4h4.4M-4 1.2c.7 2 2 3 4 3s3.3-1 4-3M0-4.5a1 1 0 1 0 0-2a1 1 0 1 0 0 2Z"/>',
       wonder: '<path d="M0-5.2 1.2-1.2 5 0 1.2 1.2 0 5.2-1.2 1.2-5 0-1.2-1.2Z"/>',
       fortress: '<path d="M-4 4V-2h1.8v1.6h1.3V-2H.9v1.6h1.3V-2H4v6ZM-1.1 4V1.5h2.2V4"/>',
@@ -227,18 +229,27 @@
       declutterProvinceNames();
     }
 
-    /* Province names give way to one another: where two would overlap, the
-       larger province keeps its name and the other waits for a closer look.
-       A hidden overlay measures nothing, so this runs again once shown.
-       Kept names are filed in 96 px screen cells, so each name is tested
-       against its neighbours rather than every name already kept, and a
-       name's class is written only when its answer changes.
-       An area's name (a realm's, a province's, a faith's) also steps clear
-       of the towns' symbols: where it would print over one, it moves up or
-       down by a line or two to the nearest place that covers none. Where
-       no such place is free, a realm's name keeps its place and the lesser
-       towns under it give way; over a capital, or any other area's name,
-       the name gives way to the towns and waits for a closer look. */
+    /* One cartographic hierarchy for every name on the overlay, culled by
+       priority so no two names and no name and symbol overlap:
+
+       1. The towns' symbols first, greatest first (a capital, then by
+          people): a lesser town whose symbol would sit mostly under a
+          greater one's waits for a closer look, its name with it.
+       2. Then every name, greatest first (``nameRank``: a realm, a capital,
+          a province, a city, a division, a town; within each by area or
+          people). Each is tested against the names already kept and the
+          World map's own names (web/map-names.js) in 96 px screen cells,
+          and against the kept symbols. A town's name tries the four sides
+          of its own symbol; an area's name (a realm's, a province's, a
+          faith's) steps up or down by a line or two to the nearest place
+          that covers no symbol. Where none is free, a realm's name keeps
+          its place and the lesser towns under it give way; any other name
+          waits for a closer look.
+
+       A hidden overlay measures nothing, so this runs again once shown, and
+       again when the map's fonts finish loading: measured in a fallback
+       face, a name was narrower than it is drawn and overlapped its
+       neighbour. A name's class is written only when its answer changes. */
     const DECLUTTER_CELL = 96;
     // The places a name may step to, in its own widths and lines, nearest first.
     const NAME_STEPS = [[0, -1], [0, 1], [-.25, 0], [.25, 0], [-.25, -1], [.25, -1], [-.25, 1], [.25, 1],
@@ -248,10 +259,22 @@
       [0, -3], [0, 3], [-.25, -3], [.25, -3], [-.25, 3], [.25, 3]];
     // What covering a capital counts for against a lesser town.
     const CAPITAL_COVER = 100;
+    // The towns whose symbols give way to a greater town's.
+    const CULLED_MARKS = new Set(['capitals', 'settlements', 'ports']);
+    // How much of a lesser symbol a greater one may cover before it yields.
+    const MARK_OVERLAP = .3;
+    // Screen pixels between a town's symbol and its name.
+    const NAME_GAP = 3;
+    let fontsWatched = false;
     function declutterProvinceNames() {
       win.clearTimeout?.(declutterTimer);
       declutterTimer = null;
       const overlay = elements.loreMapOverlay;
+      setLettering(overlay);
+      if (!fontsWatched && doc.fonts?.ready?.then) {
+        fontsWatched = true;
+        doc.fonts.ready.then(() => declutterLater()).catch(() => {});
+      }
       const labels = [...(overlay?.querySelectorAll(
         '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm, '
         + '.lore-label.is-religion, .lore-label.is-culture, .lore-place-name') || [])];
@@ -273,45 +296,94 @@
       const meets = (box, other) => box.left < other.right && box.right > other.left
         && box.top < other.bottom && box.bottom > other.top;
       const hits = (index, box) => near(box).some(key => index.get(key)?.some(other => meets(box, other)));
-      // A symbol filed in two cells is one symbol.
-      const coveredBy = box => new Set(near(box).flatMap(key =>
-        (symbols.get(key) || []).filter(other => meets(box, other))));
-      const covered = box => [...coveredBy(box)].reduce((sum, town) => sum + (town.capital ? CAPITAL_COVER : 1), 0);
+      const shared = (box, other) => Math.max(0, Math.min(box.right, other.right) - Math.max(box.left, other.left))
+        * Math.max(0, Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top));
+      // A symbol filed in two cells is one symbol; a town's name does not
+      // count its own.
+      const coveredBy = (box, own = null) => new Set(near(box).flatMap(key =>
+        (symbols.get(key) || []).filter(other => other.marker !== own && meets(box, other))));
+      const covered = (box, own) => [...coveredBy(box, own)]
+        .reduce((sum, town) => sum + (town.capital ? CAPITAL_COVER : 1), 0);
+      const moved = (box, dx, dy) => ({ left: box.left + dx, right: box.right + dx,
+        top: box.top + dy, bottom: box.bottom + dy });
+      const rectOf = rect => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
       // The towns a realm's name prints over at its last place: hidden.
       const under = new Set();
-      // Each name is measured where it stands on its land, not where it
-      // last stepped to.
+      // Each name is measured where it stands, not where it last stepped to.
+      const textOf = label => (label.classList.contains('lore-label')
+        ? label.querySelector('.lore-label-text') : label);
       labels.forEach(label => {
-        if (label.dataset.nameStep) label.querySelector('.lore-label-text')?.removeAttribute('transform');
+        if (label.dataset.nameStep) textOf(label)?.removeAttribute('transform');
       });
       // A name steps only within the map's window, never off its edge.
       const frame = doc.getElementById?.('map-viewport')?.getBoundingClientRect?.();
       const inside = box => !frame || (box.left >= frame.left && box.right <= frame.right
         && box.top >= frame.top && box.bottom <= frame.bottom);
-      overlay?.querySelectorAll('.lore-marker:not(.lore-label) .lore-marker-ring').forEach(ring => {
-        const rect = ring.getBoundingClientRect();
-        if (!rect.width) return;
-        const marker = ring.closest('.lore-marker');
-        file(symbols, { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
-          marker, capital: marker?.dataset.loreCategory === 'capitals' });
+      // The World map's own names are kept already: the overlay's step clear.
+      doc.querySelectorAll?.('.map-name-layer .map-name')?.forEach(name => {
+        const rect = name.getBoundingClientRect?.();
+        if (rect?.width) file(cells, rectOf(rect));
       });
+      // 1. The symbols, greatest first.
+      const crowdedMarks = new Set();
+      const ringOf = new Map();
+      [...(overlay?.querySelectorAll('.lore-marker:not(.lore-label)') || [])]
+        .map(marker => ({ marker, ring: marker.querySelector('.lore-marker-ring') }))
+        .filter(row => row.ring)
+        .sort((a, b) => Number(b.marker.dataset.rank || 0) - Number(a.marker.dataset.rank || 0))
+        .forEach(({ marker, ring }) => {
+          const rect = ring.getBoundingClientRect();
+          if (!rect.width) return;
+          const box = rectOf(rect);
+          const area = Math.max(1, (box.right - box.left) * (box.bottom - box.top));
+          if (CULLED_MARKS.has(marker.dataset.loreCategory)
+              && [...coveredBy(box)].some(other => shared(box, other) > MARK_OVERLAP * area)) {
+            crowdedMarks.add(marker);
+            return;
+          }
+          ringOf.set(marker, box);
+          file(symbols, { ...box, marker, capital: marker.dataset.loreCategory === 'capitals' });
+        });
+      // 2. The names, greatest first.
       labels.sort((a, b) => Number(b.dataset.rank || 0) - Number(a.dataset.rank || 0)).forEach(label => {
+        const marker = label.closest('.lore-marker');
         // A hidden town's own name takes no room.
-        if (under.has(label.closest('.lore-marker'))) return;
-        const box = label.getBoundingClientRect();
-        if (!box.width) return;
+        if (under.has(marker) || crowdedMarks.has(marker)) return;
+        const box = rectOf(label.getBoundingClientRect());
+        if (!(box.right > box.left)) return;
+        if (!label.classList.contains('lore-label')) {
+          // A town's name: right of its symbol, else left, above or below.
+          const ring = ringOf.get(marker);
+          const width = box.right - box.left;
+          const height = box.bottom - box.top;
+          const middle = ring ? (ring.left + ring.right - width) / 2 - box.left : 0;
+          const sides = ring ? [[0, 0], [ring.left - NAME_GAP - width - box.left, 0],
+            [middle, ring.top - NAME_GAP - height - box.top],
+            [middle, ring.bottom + NAME_GAP - box.top]] : [[0, 0]];
+          const side = sides.find(([dx, dy]) => {
+            const place = moved(box, dx, dy);
+            return !hits(cells, place) && !covered(place, marker) && (!(dx || dy) || inside(place));
+          });
+          if (!side) {
+            crowded.add(label);
+            return;
+          }
+          if (side[0] || side[1]) steps.set(label, side);
+          file(cells, moved(box, side[0], side[1]));
+          return;
+        }
         let placed = box;
-        let cover = label.classList.contains('lore-label') ? covered(box) : 0;
+        let cover = covered(box);
         const realm = label.classList.contains('is-realm');
         // Where the towns are too thick for any clear line, the name takes
         // the line that covers the fewest of them, a capital above all.
         for (const [across, down] of cover ? (realm ? REALM_STEPS : NAME_STEPS) : []) {
-          const dx = across * box.width;
-          const dy = down * box.height;
-          const moved = { left: box.left + dx, right: box.right + dx, top: box.top + dy, bottom: box.bottom + dy };
-          const count = covered(moved);
-          if (count < cover && !hits(cells, moved) && inside(moved)) {
-            placed = moved;
+          const dx = across * (box.right - box.left);
+          const dy = down * (box.bottom - box.top);
+          const place = moved(box, dx, dy);
+          const count = covered(place);
+          if (count < cover && !hits(cells, place) && inside(place)) {
+            placed = place;
             cover = count;
             steps.set(label, [dx, dy]);
             if (!count) break;
@@ -335,10 +407,13 @@
       });
       overlay?.querySelectorAll('.lore-marker:not(.lore-label)').forEach(marker => {
         if (marker.classList.contains('is-under-name') !== under.has(marker)) marker.classList.toggle('is-under-name');
+        if (marker.classList.contains('is-crowded-mark') !== crowdedMarks.has(marker)) {
+          marker.classList.toggle('is-crowded-mark');
+        }
       });
       labels.forEach(label => {
         if (label.classList.contains('is-crowded') !== crowded.has(label)) label.classList.toggle('is-crowded');
-        const text = label.classList.contains('lore-label') ? label.querySelector('.lore-label-text') : null;
+        const text = textOf(label);
         const shift = steps.get(label);
         if (!text || !shift) {
           delete label.dataset.nameStep;
@@ -351,6 +426,30 @@
         text.setAttribute('transform', `translate(${(shift[0] * ratio).toFixed(2)} ${(shift[1] * ratio).toFixed(2)})`);
         label.dataset.nameStep = shift.join(' ');
       });
+    }
+
+    /* The lettering the overlay's names and symbols are set in for the look
+       under them, as web/map-names.js sets the World map's own names: dark
+       ink on a paper halo on a light map, light ink on a dark halo on the
+       dark looks and Natural colour, and the plain orbital lettering on
+       Satellite (map-appearance.css). */
+    const DARK_LETTERING = new Set(['satellite', 'graphical', 'blueprint', 'night']);
+    const PAPER_LETTERING = new Set(['paper', 'parchment', 'vintage', 'fantasy', 'woodcut',
+      'portolan', 'admiralty', 'ink_wash', 'watercolour']);
+    function setLettering(overlay) {
+      if (!overlay?.dataset) return;
+      const look = doc.getElementById?.('map-style-select')?.value || '';
+      const lettering = DARK_LETTERING.has(look) || currentMapView()?.id === 'natural_colour' ? 'dark'
+        : PAPER_LETTERING.has(look) ? 'paper' : 'atlas';
+      if (overlay.dataset.lettering !== lettering) overlay.dataset.lettering = lettering;
+    }
+
+    /* A name's place in the one hierarchy (``declutterProvinceNames``):
+       its tier, then its area or its people within the tier. */
+    const NAME_TIERS = { realm: 6, capital: 5, province: 4, city: 3, religion: 3, culture: 3,
+      division: 2, town: 1 };
+    function nameRank(tier, size) {
+      return (NAME_TIERS[tier] || 1) * 1e13 + Math.min(9.9e12, Math.max(0, Number(size) || 0));
     }
 
     /* Fixed-size lettering: the stage is scaled by the zoom, so each mark's
@@ -487,6 +586,14 @@
         selected.has(area.category)).map(area =>
         `<path class="lore-area is-${escapeHtml(area.category)}" data-lore-area="${escapeHtml(area.id)}"
                fill-rule="evenodd" style="--tint:${escapeHtml(area.colour || colour.get(area.category) || '#b69ae0')}"><title>${escapeHtml(area.name)}</title></path>`).join('') : '';
+      // Realms' names sized by their area, the largest a third larger than
+      // the smallest, on a log scale (the one type hierarchy).
+      const realmAreas = visible.filter(feature => feature.label_kind === 'realm')
+        .map(feature => Math.log(Math.max(1, Number(feature.area_km2) || 1)));
+      const areaLow = realmAreas.length ? Math.min(...realmAreas) : 0;
+      const areaSpan = realmAreas.length ? Math.max(...realmAreas) - areaLow : 0;
+      const nameScale = feature => (feature.label_kind !== 'realm' || !(areaSpan > 0) ? 1
+        : .9 + .45 * (Math.log(Math.max(1, Number(feature.area_km2) || 1)) - areaLow) / areaSpan).toFixed(3);
       const markerMarkup = visible.map(feature => {
         if (feature.category === 'script_names') return scriptName(feature, data.scripts || {}, colour.get('script_names'));
         const named = ['province', 'division', 'realm', 'religion', 'culture'].includes(feature.label_kind);
@@ -495,11 +602,11 @@
           // so is a realm's or a province's name, set where its land is.
           const centred = named;
           return `<g class="lore-marker lore-label is-${escapeHtml(feature.label_kind || 'place')}"
-                     data-rank="${(feature.label_kind === 'realm' ? 1e12 : 0) + (Number(feature.area_km2) || 0)}"
+                     data-rank="${nameRank(feature.label_kind, feature.area_km2)}"
                      tabindex="0" role="button"
                      aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                      data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
-                    style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f3d58a')}">
+                    style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f3d58a')};--name-scale:${nameScale(feature)}">
                     <g class="lore-marker-body">
                       <circle class="lore-label-anchor" r="2.4"></circle>
                       <text class="lore-label-text" text-anchor="middle" dy="${centred ? '0.35em' : '-7'}">${escapeHtml(feature.name)}</text>
@@ -517,7 +624,13 @@
         // A river town's city stands on its drawn river, off the cell's centre the
         // place is recorded at: its dot is drawn where the city's market is.
         const centre = Array.isArray(feature.city?.centre) ? feature.city.centre : null;
-        return `<g class="lore-marker" tabindex="0" role="button"
+        // Its place in the one hierarchy: a capital, a city, a town.
+        const rank = nameRank(feature.category === 'capitals' ? 'capital'
+          : built === 'metropolis' || built === 'city' ? 'city' : 'town', feature.city?.people);
+        // A pin the author coloured keeps its coloured disc; the rest are
+        // engraved, ink on the map's paper (styles.css .lore-marker).
+        return `<g class="lore-marker${feature.colour ? ' has-own-colour' : ''}" tabindex="0" role="button"
+                   data-rank="${rank}"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                    data-lore-category="${escapeHtml(feature.category || '')}"
                    data-lat="${Number(centre ? centre[1] : feature.lat)}" data-lon="${Number(centre ? centre[0] : feature.lon)}"
@@ -526,7 +639,7 @@
                     <circle class="lore-marker-ring" r="${radius}"></circle>
                     <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
                     ${isPoliticalMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
-                      ? `<text class="lore-label-text lore-place-name" data-rank="${(feature.category === 'capitals' ? 1e10 : 0) + (Number(feature.city?.people) || 0)}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
+                      ? `<text class="lore-label-text lore-place-name" data-rank="${rank}" x="${radius + 3}" dy="4">${escapeHtml(feature.name)}</text>` : ''}
                   </g>
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;

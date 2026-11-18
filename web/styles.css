@@ -3511,11 +3511,35 @@ g.plate-mark * { vector-effect: none; }
   overflow: visible;
   pointer-events: none;
   z-index: 3;
-  filter: drop-shadow(0 3px 7px rgba(0,0,0,.72));
+  /* A faint lift, as a printed sheet's ink sits on its paper: the deep
+     shadow it had made every symbol a sticker over the map. */
+  filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35));
   /* Routes, borders and outlines grow with the zoom up to the map's deep
      zoom and keep that width past it, where a town's streets are on screen
      (world-exploration.js scaleLettering). */
   --lore-route-scale: 1;
+  /* The one cartographic lettering (world-exploration.js setLettering):
+     ink and the paper its names are haloed on and its symbols drawn on,
+     for a light map ("atlas", the default), a paper look and a dark one. */
+  --name-ink: #2b2620;
+  --name-water: #234f6c;
+  --name-halo: rgba(246, 241, 229, .88);
+  --glyph-ink: #2b2620;
+  --glyph-paper: rgba(248, 244, 233, .96);
+}
+.lore-map-overlay[data-lettering="paper"] {
+  --name-ink: #3b2a17;
+  --name-water: #2d4a5c;
+  --name-halo: rgba(240, 228, 200, .9);
+  --glyph-ink: #3b2a17;
+  --glyph-paper: rgba(242, 231, 205, .96);
+}
+.lore-map-overlay[data-lettering="dark"] {
+  --name-ink: #f4eee2;
+  --name-water: #c4e2f6;
+  --name-halo: rgba(10, 14, 20, .82);
+  --glyph-ink: #f2ecdf;
+  --glyph-paper: rgba(18, 22, 30, .92);
 }
 .map-point-overlay {
   position: absolute;
@@ -3655,21 +3679,31 @@ g.plate-mark * { vector-effect: none; }
 .lore-route.is-kind-footpath { stroke-width: calc(1.2px * var(--lore-route-scale)); stroke-dasharray: 1 3.5; }
 .lore-route.is-kind-old { stroke-width: calc(1.4px * var(--lore-route-scale)); stroke-dasharray: 6 5; opacity: .6; }
 .lore-route.is-kind-cart { stroke-width: calc(1.4px * var(--lore-route-scale)); }
+/* The symbols, one engraved family: ink on the map's paper, each kind told
+   by its drawing (a star for a capital, a dot for a town, an anchor for a
+   port), its paper a breath of its layer's colour. A pin the author
+   coloured keeps its coloured disc and white drawing. */
 .lore-marker circle {
-  fill: var(--marker-colour);
-  stroke: rgba(12, 14, 18, .92);
-  stroke-width: 2.3;
+  fill: color-mix(in srgb, var(--marker-colour) 18%, var(--glyph-paper));
+  stroke: var(--glyph-ink);
+  stroke-width: 1.15;
   vector-effect: non-scaling-stroke;
   transition: r var(--dur-1), filter var(--dur-1);
 }
 .lore-marker .lore-marker-glyph path {
   fill: none;
-  stroke: #fff;
-  stroke-width: 1.35;
+  stroke: var(--glyph-ink);
+  stroke-width: 1.2;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+.lore-marker .lore-marker-glyph .is-solid { fill: var(--glyph-ink); stroke: none; }
+.lore-marker.has-own-colour circle { fill: var(--marker-colour); stroke: rgba(12, 14, 18, .92); stroke-width: 2.3; }
+.lore-marker.has-own-colour .lore-marker-glyph path { stroke: #fff; stroke-width: 1.35; }
+.lore-marker.has-own-colour .lore-marker-glyph .is-solid { fill: #fff; }
+/* A lesser town whose symbol a greater one covers, at this zoom. */
+.lore-marker.is-crowded-mark { visibility: hidden; }
 .lore-marker[data-lore-feature] .lore-marker-glyph { pointer-events: none; }
 .lore-marker:hover circle, .lore-marker:focus circle { filter: brightness(1.28); }
 .lore-marker:hover .lore-marker-ring, .lore-marker:focus .lore-marker-ring { r: 8.5px; }
@@ -10924,11 +10958,17 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 }
 .world-canvas-label-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .lore-marker.lore-label .lore-label-anchor { fill: var(--marker-colour); stroke: rgba(8,12,20,.85); stroke-width: 1; }
+/* One type hierarchy (world-exploration.js declutterProvinceNames ranks
+   them): a display serif in spaced capitals for realms, sized by area;
+   small capitals for provinces, divisions, faiths and peoples; a text serif
+   for towns, heavier for capitals and cities; italic for water. Every name
+   is haloed in the map's paper. */
 .lore-label-text {
-  fill: var(--marker-colour); font: 600 var(--text-xs) var(--sans);
-  paint-order: stroke fill; stroke: rgba(8,12,20,.85); stroke-width: 3px; stroke-linejoin: round;
+  fill: var(--name-ink); font: 500 var(--text-xs) 'Newsreader', Georgia, serif;
+  paint-order: stroke fill; stroke: var(--name-halo); stroke-width: 3px; stroke-linejoin: round;
   pointer-events: none;
 }
+.lore-label { --name-scale: 1; }
 /* A town's name in its tongue's script, under its mark, in the layer's colour. */
 .lore-script-signs { fill: none; stroke: var(--marker-colour); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .lore-marker.lore-script-name { cursor: default; }
@@ -10936,7 +10976,7 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
   font-family: 'Cinzel', Georgia, serif; text-transform: uppercase; letter-spacing: .07em; font-size: var(--text-sm);
 }
 .lore-label.is-water .lore-label-text, .lore-label.is-river .lore-label-text {
-  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500;
+  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500; fill: var(--name-water);
 }
 .lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: calc(1.6px * var(--lore-route-scale)); }
 /* A wall the author drew (world/walls.py): a dark casing, its stone line and
@@ -10969,7 +11009,8 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-label.is-province .lore-label-anchor { display: none; }
 .lore-label.is-province.is-crowded { visibility: hidden; }
 .lore-label.is-province .lore-label-text {
-  font-family: 'Cinzel', Georgia, serif; font-size: var(--text-2xs); letter-spacing: .06em; pointer-events: auto;
+  font-family: 'Newsreader', Georgia, serif; font-variant: small-caps; font-size: var(--text-xs);
+  letter-spacing: .08em; pointer-events: auto;
 }
 /* Realm borders and the divisions below the provinces (world/divisions.py):
    each level finer and fainter than the one it divides, so the nesting reads
@@ -10981,12 +11022,15 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-label.is-realm .lore-label-anchor, .lore-label.is-division .lore-label-anchor { display: none; }
 .lore-label.is-realm.is-crowded, .lore-label.is-division.is-crowded { visibility: hidden; }
 .lore-label.is-realm .lore-label-text {
-  font-family: 'Cinzel', Georgia, serif; font-size: var(--text-base); letter-spacing: .12em; text-transform: uppercase; pointer-events: auto;
+  font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: calc(var(--text-sm) * var(--name-scale));
+  letter-spacing: .14em; text-transform: uppercase; pointer-events: auto;
 }
 .lore-label.is-division .lore-label-text {
-  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: var(--text-2xs); pointer-events: auto;
+  font-family: 'Newsreader', Georgia, serif; font-variant: small-caps; font-size: var(--text-2xs);
+  letter-spacing: .07em; opacity: .9; pointer-events: auto;
 }
-.lore-place-name { font-size: var(--text-2xs); fill: #f6ecda; pointer-events: none; }
+.lore-place-name { font-size: var(--text-2xs); pointer-events: none; }
+.lore-marker[data-lore-category="capitals"] .lore-place-name { font-size: var(--text-xs); font-weight: 650; }
 .lore-place-name.is-crowded { visibility: hidden; }
 /* A lesser town a realm's name could not step clear of, at this zoom. */
 .lore-marker.is-under-name { visibility: hidden; }
@@ -11000,7 +11044,7 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-label.is-religion .lore-label-anchor, .lore-label.is-culture .lore-label-anchor { display: none; }
 .lore-label.is-religion.is-crowded, .lore-label.is-culture.is-crowded { visibility: hidden; }
 .lore-label.is-religion .lore-label-text, .lore-label.is-culture .lore-label-text {
-  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: var(--text-xs); letter-spacing: .04em; pointer-events: auto;
+  font-family: 'Newsreader', Georgia, serif; font-variant: small-caps; font-size: var(--text-xs); letter-spacing: .1em; pointer-events: auto;
 }
 .map-political-list i.is-area { border-radius: 2px; opacity: .8; }
 /* The same layers, offered in the map's View menu. */
