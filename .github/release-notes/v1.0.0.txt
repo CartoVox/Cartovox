@@ -6,8 +6,6 @@ since Delta V16.
 
 ## Settings and the app
 
-- Read coats of arms in your interface language in the Arms editor, dossiers and Compendium captions.
-
 - CartoVox no longer asks for an access code. The first time it opens it
   shows the licence to accept, and asks again only when the licence changes.
   The Delta unlock screen, its access codes and the check-in every 21 days
@@ -364,6 +362,7 @@ since Delta V16.
 
 ## Editing a built world
 
+- Small regions can keep their saved map tiles after a nearby world elevation edit.
 - The Climate Lab shows a built world's Rules of the world and its own
   biomes, and rebuilds the world under changed ones, with a restore point.
   When only the biomes' lines or biomes change, the terrain is kept exactly
@@ -655,6 +654,7 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- Read coats of arms in your interface language in the Arms editor, dossiers and Compendium captions.
 - Give a town its own faith in Describe, or leave Faith blank to follow its
   realm's written faith. The town's dossier, Compendium page and search all
   use it, and new characters and Quick NPCs take their home's faith unless

@@ -2097,6 +2097,7 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
         parts.append(polity)
     if polity == WILD:
         parts.append(WILD_ALGORITHM)
+    parts.append("road-grown-seats-and-world-labels")
     return _key(*parts), built
 
 
@@ -2225,15 +2226,12 @@ def build(world_dir: str, rid: str, level: str, *,
     for value, count in zip(values.tolist(), counts.tolist()):
         if value >= 0 and not wild:
             realms[value] = count
-    capital = None
-    if not realms and wanted(world_dir, rid) and polity != WILD:
-        capital = crown(places, suit, ground.side_km, people["people"])
-    places = sorted(order, key=lambda p: (CLASSES.index(p["class"]), -p["population"], p["id"]))
-    by_class: Dict[str, int] = {}
-    for p in places:
-        by_class[p["class"]] = by_class.get(p["class"], 0) + 1
-        p["rank"] = by_class[p["class"]]
     progress(0.35, Text("Laying roads and tracks…"))
+
+    def place_rank(place):
+        return CLASSES.index(place["class"]), -place["population"], place["id"]
+
+    places = sorted(order, key=place_rank)
     network = route_roads(ground, suit, places)
     # The region's own places grow by the roads laid to them, as the World
     # map's grew by theirs; the World map's places are not grown again. Wild
@@ -2241,6 +2239,15 @@ def build(world_dir: str, rid: str, level: str, *,
     if not wild:
         from .settlement_population import grow_region_places
         grow_region_places(places, network["roads"], ground.river)
+    # A crowned seat is ranked against the finished towns on its roads.
+    capital = None
+    if not realms and wanted(world_dir, rid) and polity != WILD:
+        capital = crown(places, suit, ground.side_km, people["people"])
+        places.sort(key=place_rank)
+    by_class: Dict[str, int] = {}
+    for p in places:
+        by_class[p["class"]] = by_class.get(p["class"], 0) + 1
+        p["rank"] = by_class[p["class"]]
     lap("roads_seconds")
     progress(0.65, Text("Drawing baronies and shires…"))
     if wild:
@@ -2572,10 +2579,15 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
         most = 2 ** max(0, 2 * (zooms[1] - 1 - base))
         rows.append({**p, "rank": min(int(p["rank"]), max(1, most))})
     out = candidates([], rows, shape)
+    world_places = {p["id"] for p in record["places"] if p.get("from_world")}
     for candidate in out:
         # A region's towns are its major places: named from the first zooms.
         if candidate.get("place") and candidate["class"] in LABEL_ZOOM:
             candidate["zoom"] = min(LABEL_ZOOM[candidate["class"]], zooms[1])
+        if candidate.get("place") in world_places:
+            # A world-scale settlement remains a landmark among the new
+            # regional towns, including when the author builds its city.
+            candidate["priority"] = max(candidate["priority"], PLACE_STYLES["city"][3])
     for d in record["divisions"]:
         placement, size, upper, track, bold, italic, priority, zoom = STYLES["division"]
         style = {"kind": "division", "class": "division", "placement": placement, "size": size,
@@ -2609,7 +2621,7 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
                  "extent_cells": float(max(shape)), "path": None,
                  "feature": feature, "mark": False}
         out.append(_candidate({"id": feature, "rank": 1}, title.upper(), style, shape=shape, count=1))
-    out.sort(key=lambda c: (-c["priority"], c["id"]))
+    out.sort(key=lambda c: (-c["priority"], c.get("place") not in world_places, c["id"]))
     land = np.ones((1, 1), dtype=bool)
     return place(out, shape, _FrameLand(record, land), zooms=zooms)
 

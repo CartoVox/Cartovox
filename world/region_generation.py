@@ -150,7 +150,8 @@ from .ui_text import Text
 #: across the course's floor (region_steps.course_exits, floor_flood).
 #: region-tiles-34: carried valley floors come from parent levels, including
 #: off-window ends; discharge shapes their incision between fixed junctions.
-TILE_ALGORITHM = "region-tiles-34"
+#: region-tiles-35: bound native terrain reads at the edge of sub-cell regions.
+TILE_ALGORITHM = "region-tiles-35"
 BUILD_NAME = "build.json"
 
 
@@ -539,6 +540,7 @@ def _first_tasks(world_dir: str, rid: str, level: str, sf: rm.StepFrame, inputs,
     detail = step_detail(sf)
     for task in tasks:
         task["detail"] = detail
+        task["subcell_relief"] = "native_ground_m" in inputs
         # A region's tiles are near-equal, not the continent's squares.
         task["tile_cells"] = list(sf.tile_cells)
     return tasks
@@ -566,11 +568,51 @@ def _scale_land(grid, sf: rm.StepFrame, land: np.ndarray) -> np.ndarray:
     return np.asarray(land, dtype=bool) & inside
 
 
+def _small_region_ground(grid, first, shape):
+    """Return native indices for a sub-cell region and its boundary halo.
+
+    A region narrower than a native cell can lie wholly between native
+    centres. Its height samples are the cells it intersects. Extend the edge
+    heights into the solver halo on the same side of the shoreline.
+    """
+    if shape is None or shape.side_km >= rm.world_cell_km(grid):
+        return None
+    # At the pole longitudes converge. The disc and polar-cap solver owns
+    # those reads and keeps its grouped means.
+    if abs(shape.lat0) + 2 * 180 / grid.h >= 90:
+        return None
+    x0, x1, y0, y1 = shape.bounds_km
+    lat, lon = first.frame.inverse_km(*np.meshgrid(np.linspace(x0, x1, 17),
+                                                   np.linspace(y0, y1, 17)))
+    rows = np.clip(np.floor((90 - lat) * grid.h / 180).astype(int), 0, grid.h - 1)
+    lon = shape.lon0 + (lon - shape.lon0 + 180) % 360 - 180
+    cols = np.floor((lon + 180) * grid.w / 360).astype(int)
+    # Include the crop margin, the working blocks outside the frame and
+    # the wider index range of longitude cells at high latitudes.
+    pad = 12
+    xpad = min(grid.w // 2, int(np.ceil(pad / np.cos(np.deg2rad(np.max(np.abs(lat)))))))
+    rr = np.arange(max(0, rows.min() - pad), min(grid.h, rows.max() + pad + 1))
+    # Each destination column occurs once, including across the dateline.
+    c0 = max(cols.min() - xpad, (cols.min() + cols.max() - grid.w + 1) // 2)
+    cc = np.arange(c0, min(cols.max() + xpad + 1, c0 + grid.w))
+    return np.ix_(rr, cc % grid.w), np.ix_(rr.clip(rows.min(), rows.max()),
+                                            cc.clip(cols.min(), cols.max()) % grid.w)
+
+
 def _read_world(world_dir: str, grid, first: rm.StepFrame,
-                edits: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+                edits: Sequence[Mapping[str, Any]] = (), shape=None) -> Dict[str, Any]:
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         land = np.asarray(data["land"], dtype=bool)
-    inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land), edits)
+    edges = _small_region_ground(grid, first, shape)
+    inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land), edits,
+                             ground_edges=edges)
+    if edges is not None:
+        # Keep the few actual native samples separate from the padded
+        # stencil so a change of world ground can be told from a stroke
+        # painted on the region. Folds were already taken out of these.
+        rows, cols = edges[1]
+        inputs["native_ground_m"] = inputs["fields"]["elevation"][
+            np.ix_(np.unique(rows), np.unique(cols))].ravel().tolist()
     # A disc's hub is its globe's pole: its climate and ground read
     # smoothed round it.
     from .config import load_saved_config
@@ -1047,8 +1089,15 @@ def _all_held(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame
     return True
 
 
+def _anchor_key(task, native_basis):
+    """A stroke can blend into a saved tile built on the same native ground."""
+    base = task_reads({**task, "edits": []})["key"]
+    return _key(base, native_basis) if native_basis else base
+
+
 def _changes_kept_local(here: str, sf: rm.StepFrame, tasks: Sequence[Mapping[str, Any]],
-                        built: Mapping[str, Mapping[str, Any]], planet_radius_km: float) -> bool:
+                        built: Mapping[str, Mapping[str, Any]], planet_radius_km: float,
+                        native_basis: Optional[str] = None) -> bool:
     """Whether every tile of a simulated step (its folder ``here``) that
     ``tasks`` would build again (its key or reads moved from those of its
     ``built`` record) keeps its change to a window round strokes
@@ -1061,7 +1110,7 @@ def _changes_kept_local(here: str, sf: rm.StepFrame, tasks: Sequence[Mapping[str
         reference = os.path.join(here, INPUTS_DIR, "build", f"{tile_id}{cg.TILE_SUFFIX}")
         if record.get("key") == reads["key"] and reads_hold(reference, reads):
             continue
-        if rcf.seeds(here, sf, task, reads, task_reads({**task, "edits": []})["key"],
+        if rcf.seeds(here, sf, task, reads, _anchor_key(task, native_basis),
                      planet_radius_km) is None:
             return False
         local = True
@@ -1300,6 +1349,7 @@ def generate(world_dir: str, rid: str, level: str, *,
     # window round its strokes (world/region_confine.py): the finer steps'
     # changes then lie under those windows, and their yardsticks hold.
     windows = {"kept": False, "whole": False}
+    native_basis = None
     for k, sf in enumerate(steps):
         before = sum(weights[:k]) / total_weight
         share = weights[k] / total_weight
@@ -1360,10 +1410,19 @@ def generate(world_dir: str, rid: str, level: str, *,
             progress(before + 0.01 * share, Text("Reading the world for the region map…"))
             # The strokes' folds are taken out of the world's heights the
             # tiles read, and laid whole where they were painted.
-            inputs = _read_world(world_dir, plan["grid"], steps[0], edits)
+            inputs = _read_world(world_dir, plan["grid"], steps[0], edits, plan["shape"])
+            native = inputs.get("native_ground_m")
+            if native is not None:
+                last = (stored or {}).get("native_ground_m", [])
+                held = len(last) == len(native) and np.allclose(last, native, rtol=0.0,
+                                                                atol=HEIGHT_TOLERANCE_M)
+                record["native_ground_m"] = last if held else native
+                native_basis = _key(record["native_ground_m"])
             inputs["seed"] = step_seed(seed, 0)
             edits = inputs["edits"]
             record["timings"]["read_seconds"] = round(time.perf_counter() - started, 3)
+        if native_basis:
+            entry["native_ground_key"] = native_basis
         seed_k = step_seed(seed, sf.step)
 
         def pool(tiles_now):
@@ -1413,7 +1472,8 @@ def generate(world_dir: str, rid: str, level: str, *,
         # (continent_generation.yardstick), so an edit leaves them as they
         # were unless it moves them by a step.
         clock = time.perf_counter()
-        built_with = (old.get("scales") or {}) if same else {}
+        same_ground = same and old.get("native_ground_key") == native_basis
+        built_with = (old.get("scales") or {}) if same_ground else {}
         # A build under a window keeps the yardsticks the step was first
         # built with, and so does the build that finishes a level built
         # under windows: its tiles are all worn alike, and those built
@@ -1474,7 +1534,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                       "power": held_yardstick(cg.yardstick(cg._percentile(counts, below, 99.0)),
                                               built_with.get("power"))}
         here = step_dir(world_dir, rid, level, sf.step)
-        if routed and same and scales != {name: built_with.get(name) for name in scales}:
+        if routed and same_ground and scales != {name: built_with.get(name) for name in scales}:
             # A step whose every tile built again is a stroke's change kept to
             # a window round it (world/region_confine.py) keeps the
             # yardsticks it was built with: the rest of its ground was worn
@@ -1486,7 +1546,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                 then = None
             if then is not None and _changes_kept_local(
                     here, sf, tasks_for("build", sf.tiles, then), candidates,
-                    float(plan["grid"].radius_km)):
+                    float(plan["grid"].radius_km), native_basis):
                 scales = then
         entry["scales"] = scales
         entry["survey_seconds"] = round(time.perf_counter() - clock, 3)
@@ -1559,7 +1619,7 @@ def generate(world_dir: str, rid: str, level: str, *,
         if routed:
             for task in todo:
                 tile_id = task["tile"]["id"]
-                base_keys[tile_id] = task_reads({**task, "edits": []})["key"]
+                base_keys[tile_id] = _anchor_key(task, native_basis)
                 seed_cells = rcf.seeds(here, sf, task, held_reads[("build", tile_id)],
                                        base_keys[tile_id], float(plan["grid"].radius_km))
                 if seed_cells is not None:

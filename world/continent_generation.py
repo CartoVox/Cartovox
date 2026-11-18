@@ -260,11 +260,13 @@ def _world_inputs(world_dir: str, analysis, continent,
 
 
 def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
-                 edits: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+                 edits: Sequence[Mapping[str, Any]] = (), *, ground_edges=None) -> Dict[str, Any]:
     """The world as every tile of a frame reads it: its arrays, its
     configuration and what the tiles measure off its whole grid. The
     erosion's relief is measured on the world's cells ``scale_land``
-    (a continent's land; a region's).
+    (a continent's land; a region's). For a sub-cell region, the two
+    index pairs in ``ground_edges`` extend its native edge elevations to
+    surrounding samples after the sculpt folds have been removed.
 
     ``edits`` are the strokes painted on continent and region maps
     (``continent_sculpt.fold_records``). Their folds are taken out of the
@@ -295,6 +297,11 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     marked = hold_folds({"fields": fields, "grid": grid, "config": config}, edits)
+    if ground_edges is not None:
+        halo, edge = ground_edges
+        z, land = fields["elevation"], fields["land"]
+        same = land[halo] == land[edge]
+        z[halo] = np.where(same, z[edge], z[halo])
     ridge = read_json(os.path.join(world_dir, "ridge_skeleton.json"), {}) or {}
     physiography = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
     thresholds = dict(physiography.get("landform_thresholds") or {})
@@ -321,7 +328,16 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     sea_level = float(getattr(saved, "sea_level_m", 0.0))
     fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], fields["land"], sea_level)
     # The deepest the tiles' sea floor may go, under the world's own.
-    fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"], sea_level)
+    elevation = fields["elevation"]
+    if ground_edges is None:
+        bound = sea_floor_bound(elevation, sea_level)
+    else:
+        # An inland hollow has a local depth, but supplies no submarine
+        # relief to the surrounding shelf on a sub-cell region.
+        from .continent_terrain import SEA_FLOOR_MARGIN_M
+        marine = np.where(fields["land"], sea_level, elevation)
+        bound = np.minimum(sea_floor_bound(marine, sea_level), elevation - SEA_FLOOR_MARGIN_M)
+    fields[SEA_FLOOR_BOUND_FIELD] = bound
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     from .crisp_coasts import task_edges
     # The rivers as the World map draws them (world/river_course.py): the
@@ -485,14 +501,16 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         return run_surface(task, window, crop, owned, cfg, started, timings)
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                             owned=owned, edits=task.get("edits"))
+                             owned=owned, edits=task.get("edits"),
+                             subcell_relief=task.get("subcell_relief", False))
         counts, _edges = np.histogram(power, bins=SURVEY_BINS)
         below = int((power < SURVEY_BINS[0]).sum())
         return {"id": task["tile"]["id"], "counts": counts.astype(np.int64), "below": below,
                 "seconds": round(time.perf_counter() - started, 3)}
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
                          timings=timings, edits=task.get("edits"), drawing=task.get("drawing"),
-                         crisp_edges=task.get("crisp_edges"))
+                         crisp_edges=task.get("crisp_edges"),
+                         subcell_relief=task.get("subcell_relief", False))
     clock = time.perf_counter()
     geology = tile_geology(window, crop, ground, seed=task["seed"], ridge_report=task["ridge"],
                            landform_thresholds=task["landform_thresholds"])

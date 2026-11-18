@@ -371,6 +371,11 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
     if flows and core.any():
         below = _downstream(core, flows) & ~core
         core |= below & (changed | carried | (moved > floor if moved is not None else False))
+    # A stamp can have a raised flank beyond the brush box. Keep each
+    # connected, significant height change reached from the stroke as
+    # well as any river, lake or coastline it actually moved.
+    if moved is not None:
+        changed |= owned & (moved > floor)
     core = _grow(core, changed)
     w = np.where(owned, _weights(core, _cells(BLEND_KM, cell_km)), 0.0)
     if floor_w is not None:

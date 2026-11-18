@@ -9,6 +9,7 @@ the tile, one inside it builds it again. Built from the same footprint the
 tile is the same bytes (docs/scientific-evidence/disc-tile-footprint-2026-11-13).
 """
 import numpy as np
+import pytest
 
 from tests.test_region_maps import small_levels  # noqa: F401  (a fixture)
 
@@ -136,7 +137,7 @@ def _finer_tasks(world, rid, k, mode):
     from world.continent_sculpt import fold_records
     plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")
     steps = plan["steps"]
-    inputs = rg._read_world(str(world), plan["grid"], steps[0], fold_records(str(world)))
+    inputs = rg._read_world(str(world), plan["grid"], steps[0], fold_records(str(world)), plan["shape"])
     from world.manifest import read_json
     stored = read_json(rg.build_path(str(world), rid, "standard"), None)
     scales = stored["steps"][k]["scales"]
@@ -188,21 +189,19 @@ def test_a_finer_steps_tile_reads_the_world_only_round_its_blocks(tmp_path, smal
         assert digests[0] == digests[1], (k, mode)
 
 
-def test_a_world_edit_beside_a_small_region_builds_only_what_it_moves(tmp_path, small_levels):
-    """The world's cell five west of a small region's raised 90 m: its first
-    step reads it and is built again, the same bytes, so every finer tile is
-    kept, and the region is the one a fresh build on the edited world makes."""
+@pytest.mark.parametrize("cells_west", [0, 1, 2, 3, 5])
+def test_a_world_edit_beside_a_small_region_builds_only_what_it_moves(
+        tmp_path, small_levels, cells_west):
+    """Off-map ground edits keep all three steps. An on-map edit reaches all three."""
     import json
     import shutil
     from tests.test_region_maps import EXTENT, _room
-    from world import region_maps as rm
-    from world import region_sculpt as rsc
     world, rid = _region(tmp_path / "w")
     with np.load(world / "world_data.npz") as data:
         arrays = {name: np.asarray(data[name]) for name in data.files}
     h, w = arrays["elevation"].shape
     row = int((90.0 - EXTENT["lat"]) * h / 180.0)
-    col = (int((EXTENT["lon"] + 180.0) * w / 360.0) - 5) % w
+    col = (int((EXTENT["lon"] + 180.0) * w / 360.0) - cells_west) % w
     arrays["elevation"] = arrays["elevation"].copy()
     arrays["elevation"][row, col] += 90.0
     np.savez_compressed(world / "world_data.npz", **arrays)
@@ -211,14 +210,16 @@ def test_a_world_edit_beside_a_small_region_builds_only_what_it_moves(tmp_path, 
          "lon": -180.0 + (col + 0.5) * 360.0 / w, "radius_km": 100.0, "delta_m": 90.0}]}))
     record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
     by_step = record["measured"]["by_step"]
-    assert by_step[0]["built"] == 1
-    assert [s["built"] for s in by_step[1:]] == [0, 0]
+    built_counts = [step["built"] for step in by_step]
+    assert built_counts == ([1, 4, 24] if cells_west == 0 else [0, 0, 0])
     fresh = tmp_path / "fresh"
     shutil.copytree(world, fresh)
     shutil.rmtree(fresh / "regions" / rid / "standard")
     rg.generate(str(fresh), rid, "standard", workers=1, room=_room())
-    for sf in rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")["steps"]:
-        box = (0, sf.frame.h, 0, sf.frame.w)
-        kept, _known = rsc.stored_ground(str(world), rid, "standard", sf, box)
-        built, _known = rsc.stored_ground(str(fresh), rid, "standard", sf, box)
-        assert np.array_equal(np.asarray(kept), np.asarray(built)), sf.step
+    here = world / "regions" / rid / "standard"
+    other = fresh / "regions" / rid / "standard"
+    for pattern in ("step-*/*.npz", "step-*/water/*.npz", "step-*/surface/*.npz"):
+        files = sorted(path.relative_to(here) for path in here.glob(pattern))
+        assert files and files == sorted(path.relative_to(other) for path in other.glob(pattern))
+        for path in files:
+            assert (here / path).read_bytes() == (other / path).read_bytes(), path

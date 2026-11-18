@@ -1288,12 +1288,13 @@ def ease_open_sea(z: np.ndarray, window: TileWindow, crop: WorldCrop, ease: np.n
 def survey_power(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                  scales: Mapping[str, float], owned: np.ndarray,
                  boundary: Optional[Mapping[str, Any]] = None,
-                 edits: Optional[Sequence[Mapping[str, Any]]] = None) -> np.ndarray:
+                 edits: Optional[Sequence[Mapping[str, Any]]] = None,
+                 subcell_relief: bool = False) -> np.ndarray:
     """The stream power of the tile's stored land cells on the first routing
     of its ground, before any erosion: what the continent's power scale is
     the 99th percentile of (world/continent_generation.py)."""
     return tile_ground(window, crop, cfg, seed=seed, scales=scales, survey=owned,
-                       boundary=boundary, edits=edits)
+                       boundary=boundary, edits=edits, subcell_relief=subcell_relief)
 
 
 def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
@@ -1305,7 +1306,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 fjords_in_band: bool = False,
                 drawing: Optional[Mapping[str, Any]] = None,
                 held_means: Optional[np.ndarray] = None,
-                crisp_edges: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                crisp_edges: Optional[Mapping[str, Any]] = None,
+                subcell_relief: bool = False) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -1370,6 +1372,12 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # -- terrain: generated detail, scaled by the relief already there -----
     relief = ds._bilinear(_neighbourhood(coarse_z, np.max) - _neighbourhood(coarse_z, np.min),
                           factor)
+    if subcell_relief and "terrain_slope_m_m" in crop.fields:
+        # The bounded elevation stencil can contain just one native sample.
+        # Its measured grade supplies the missing relief across one block.
+        row, col = crop.cell_of(window.lat, window.lon)
+        grade = crop.fields["terrain_slope_m_m"][row, col]
+        relief = np.maximum(relief, np.maximum(grade, 0.0) * world_km * 1000.0)
     octaves = max(1, int(round(math.log2(factor))) + 2)
     detail = noise(DETAIL_SALT, octaves) * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
 
