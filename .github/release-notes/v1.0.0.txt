@@ -263,6 +263,10 @@ since Delta V16.
 
 ## Maps and exports
 
+- In the Atlas plate editor, open Frame to add a compass and scale bar to
+  a continent or region. Both lettering variants show the scale at the
+  map centre. Turning the plate also turns its north marker.
+
 - Atlas plates have five new looks beside CartoVox and Parchment, each
   drawn in its own tradition rather than recoloured. Woodcut print: bare
   paper land with engraved relief, a sea cut in level lines, mountains and

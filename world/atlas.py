@@ -1019,19 +1019,19 @@ def _ruin(d, x, y, size):
 # Decoration
 # ---------------------------------------------------------------------------
 
-def _compass(d, cx, cy, r):
+def _compass(d, cx, cy, r, north=0.):
     d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=_shade(INK, 1.6), width=max(2, int(r / 18)))
     d.ellipse([cx - r * 0.76, cy - r * 0.76, cx + r * 0.76, cy + r * 0.76],
               outline=_shade(INK, 2.0), width=max(1, int(r / 26)))
     for k in range(4):
-        a = np.pi / 2 * k
+        a = north + np.pi / 2 * k
         tip = (cx + np.sin(a) * r * 0.92, cy - np.cos(a) * r * 0.92)
         l = (cx + np.sin(a + np.pi / 2) * r * 0.17, cy - np.cos(a + np.pi / 2) * r * 0.17)
         rr = (cx + np.sin(a - np.pi / 2) * r * 0.17, cy - np.cos(a - np.pi / 2) * r * 0.17)
         d.polygon([tip, l, (cx, cy)], fill=_shade(INK, 1.35))
         d.polygon([tip, rr, (cx, cy)], fill=_shade(INK, 0.75))
     for k in range(4):
-        a = np.pi / 2 * k + np.pi / 4
+        a = north + np.pi / 2 * k + np.pi / 4
         tip = (cx + np.sin(a) * r * 0.55, cy - np.cos(a) * r * 0.55)
         l = (cx + np.sin(a + np.pi / 2) * r * 0.11, cy - np.cos(a + np.pi / 2) * r * 0.11)
         rr = (cx + np.sin(a - np.pi / 2) * r * 0.11, cy - np.cos(a - np.pi / 2) * r * 0.11)
@@ -1045,6 +1045,9 @@ def _scalebar(d, x, y, px_per_km, width_px, font=None):
     for km in (50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000):
         if km * px_per_km <= width_px:
             best = km
+    if best * px_per_km > width_px:
+        from .map_furniture import _nice
+        best = _nice(width_px / px_per_km)
     seg = best / 5.0
     h = max(4, int(width_px * 0.018))
     for i in range(5):
@@ -1063,8 +1066,8 @@ def _scalebar(d, x, y, px_per_km, width_px, font=None):
         # not: "500" and "1,000 km" printed on top of each other.
         ty = y - h * 0.7
         bar = best * px_per_km
-        end = f"{int(best):,} km"
-        mid = f"{int(best / 2):,}"
+        end = f"{best:,g} km"
+        mid = f"{best / 2:,g}"
         try:
             w_zero = d.textlength("0", font=font)
             w_end = d.textlength(end, font=font)
@@ -1617,7 +1620,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
     label_mode: ``full`` draws the normal names, named legend, and cartouche;
     ``none`` omits every name-bearing overlay while retaining the thin frame
-    and the same geographic field. Neither product adds a compass or scale.
+    and the same geographic field. Both carry the optional compass and scale
+    when enabled in the frame editor for a continent or region.
 
     projection: an explicit world-sheet projection, independent of the live
     map's presentation. Omitted, the saved presentation continues to apply.
@@ -2021,17 +2025,18 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
         if not furniture:
             return img
-        if flat_sheet:
+        if flat_sheet and mode == "world":
             # The scale holds everywhere on a flat sheet, and north is its top.
             _sheet_scale(img, W, H, km_per_px, inset=frame_pad * 1.7)
 
         # ---- lay the plate onto a sheet with a margin ------------------
-        sheet_height = H
-        if band:
-            sheet = Image.new("RGB", (W, H + band), LETTERING["margin"])
+        navigation = (max(34, int(round(W * .04))) if look.compass_scale
+                      and mode in ("continent", "region") else 0)
+        sheet_height = H + band + navigation
+        if band or navigation:
+            sheet = Image.new("RGB", (W, sheet_height), LETTERING["margin"])
             sheet.paste(img, (0, 0))
             img = sheet
-            sheet_height = H + band
         d = ImageDraw.Draw(img, "RGBA")
 
         # ---- thin frame and optional named apparatus -------------------
@@ -2042,11 +2047,16 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                     outline=LETTERING["frame_inner"], width=max(1, pad // 3))
 
         f = _legend_font(W)
-        if band:
+        if band or navigation:
             d.line([(pad, H), (W - pad, H)], fill=LETTERING["rule"], width=1)
+        if navigation:
+            _navigation(d, W, H, navigation, grid, window, turned)
+            if band:
+                d.line([(pad, H + navigation), (W - pad, H + navigation)],
+                       fill=LETTERING["rule"], width=1)
 
         if has_names and fantasy is not None:
-            _legend(d, W, sheet_height, pad, f, all_legend_entries, band=band,
+            _legend(d, W, sheet_height if band else H, pad, f, all_legend_entries, band=band,
                     reserve=(locator_w + int(W * 0.02)) if locator_w else 0)
         # Where the map lies on the sheet and on the world, and what its key
         # names with where each is, for the Atlas screen's key and editor.
@@ -2079,7 +2089,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # ---- cartouche -------------------------------------------------
         world_name = (names or {}).get("world") if names else None
         if has_names and (title or world_name):
-            cap = band if band else int(sheet_height * 0.10)
+            cap = band if band else int(H * 0.10)
             ft = _font(max(16, int(min(W * 0.024, cap * 0.34))), "display")
             fs = _font(max(10, int(min(W * 0.0105, cap * 0.15))), "italic")
             head = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
@@ -2243,6 +2253,28 @@ def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
             d.text((x, H - inset), words(x_km, "E", "W"), font=font, fill=INK,
                    anchor="mb", stroke_width=2, stroke_fill=PAPER)
         x_km += step
+
+
+def _navigation(draw, width, height, band, grid, window, turned):
+    """A compass and horizontal distance scale at the centre of a closer plate."""
+    r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
+    source_w, source_h = (turned.big_w, turned.big_h) if turned else (width, height)
+    north = -np.deg2rad(turned.degrees) if turned else 0.
+    dx = (c1 - c0) / source_w
+    dy = (r1 - r0) / source_h
+    if getattr(grid, "plane", False):
+        east_km, north_km = dx * grid.cell_km, dy * grid.cell_km
+    else:
+        lat = 90. - (r0 + r1) * 90. / grid.h
+        east_km = dx * 2 * np.pi * grid.radius_km / grid.w * np.cos(np.deg2rad(lat))
+        north_km = dy * np.pi * grid.radius_km / grid.h
+    km_per_px = np.hypot(east_km * np.cos(north), north_km * np.sin(north))
+    font = _font(max(10, int(band * .26)))
+    cx, cy, radius = width * .37, height + band * .52, band * .22
+    _compass(draw, cx, cy, radius, north)
+    draw.text((cx + np.sin(north) * radius * 1.53, cy - np.cos(north) * radius * 1.53),
+              "N", fill=INK, font=font, anchor="mm")
+    _scalebar(draw, width * .42, height + band * .66, 1. / km_per_px, width * .24, font)
 
 
 def _sheet_scale(img, W, H, km_per_px, inset=0.0):

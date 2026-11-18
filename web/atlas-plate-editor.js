@@ -762,6 +762,8 @@
         target.appendChild(framing);
         return;
       }
+      framing.appendChild(checkbox('compass-scale', t('Compass and scale bar'), plateRow().compass_scale === true,
+        on => save({ plate: view.plate.stem, compass_scale: on })));
       const edit = currentFrame();
       if (!edit) {
         framing.appendChild(el('p', 'atlas-label-hint', t('This plate has no recorded frame yet. Redraw it first.')));

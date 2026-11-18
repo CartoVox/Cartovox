@@ -123,7 +123,16 @@ def test_flat_plates_are_drawn_flat_and_keep_through_a_rebuild(flat_world):
     render["deferred"] = [dict(plate, width_px=640) for plate in kept]
     with open(summary_path, "w", encoding="utf-8") as handle:
         json.dump(summary, handle)
-    result = render_deferred_atlas(flat_world, quality="draft")
+    from unittest.mock import patch
+    from studio_routes.world_mutations import patch_atlas_plate_edits
+    from world import atlas
+    answer = patch_atlas_plate_edits("w", flat_world,
+                                     {"plate": kept[1]["file"], "compass_scale": True}, {})
+    assert answer.status == 200
+    with patch.object(atlas, "_navigation", wraps=atlas._navigation) as navigation:
+        result = render_deferred_atlas(flat_world, quality="draft")
+    assert navigation.called
+    assert all(call.args[4].plane for call in navigation.call_args_list)
     assert not result["deferred"] and result["completed"]
     named = [row for row in result["completed"] if row["variant"] == "named"]
     world = next(row for row in named if row["kind"] == "world")

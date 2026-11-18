@@ -71,7 +71,7 @@ def test_cancelled_selected_generation_keeps_a_resumable_plan(tmp_path):
     assert (root / "plates/00-world.png").read_bytes() == original
 
 
-@pytest.mark.parametrize("mode", ["world", "continent"])
+@pytest.mark.parametrize("mode", ["world", "continent", "region"])
 def test_sheet_omits_compass_and_scale_in_both_lettering_variants(tmp_path, mode):
     (grid, cfg, elev, land, hydro, biome, canopy, civ, settle, names) = _tiny_plate_inputs()
     with patch.object(atlas, "_compass") as compass, patch.object(atlas, "_scalebar") as scale:
@@ -82,6 +82,62 @@ def test_sheet_omits_compass_and_scale_in_both_lettering_variants(tmp_path, mode
     scale.assert_not_called()
     with Image.open(tmp_path / "named.png") as named, Image.open(tmp_path / "bare.png") as bare:
         assert named.size == bare.size
+
+
+@pytest.mark.parametrize("mode,turn,margin", [("continent", 0., True), ("region", 35., False)])
+def test_saved_compass_and_scale_on_both_plate_variants(tmp_path, mode, turn, margin):
+    from studio_routes.world_mutations import patch_atlas_plate_edits
+    from world.atlas_plate_edits import PlateLook
+
+    grid, cfg, elev, land, hydro, biome, canopy, civ, settle, names = _tiny_plate_inputs()
+    cfg.out_dir = str(tmp_path)
+    cfg.atlas_margin = margin
+    stem = "12-shore"
+    named, bare = tmp_path / f"{stem}.png", tmp_path / f"{stem}-unlabelled.png"
+    options = dict(civ=civ, settle=settle, names=names, width_px=420, mode=mode,
+                   region=(10., 70., -40., 80.), rotation=turn, companion_path=str(bare))
+
+    def render():
+        atlas.render_atlas(grid, cfg, elev, land, hydro, biome, canopy, str(named), **options)
+        return [np.asarray(Image.open(p).convert("RGB")) for p in (named, bare)]
+
+    before = render()
+    for enabled in (True, False):
+        answer = patch_atlas_plate_edits("w", str(tmp_path), {"plate": stem, "compass_scale": enabled}, {})
+        assert answer.status == 200
+        assert PlateLook.for_plate(str(tmp_path), stem).compass_scale is enabled
+        with patch.object(atlas, "_compass", wraps=atlas._compass) as compass, \
+             patch.object(atlas, "_scalebar", wraps=atlas._scalebar) as scale:
+            images = render()
+        if enabled:
+            assert compass.call_count == scale.call_count == 2
+            assert compass.call_args.args[-1] == pytest.approx(-np.deg2rad(turn))
+            frame = atlas.PLATE_AUDITS[str(named)]["frame"]
+            height, width = frame["height"], frame["width"]
+            assert images[0].shape[0] == frame["sheet_height"] > before[0].shape[0]
+            dx = (frame["east"] - frame["west"]) / frame.get("drawn_width", width)
+            dy = (frame["north"] - frame["south"]) / frame.get("drawn_height", height)
+            lat = (frame["north"] + frame["south"]) / 2.
+            km = grid.radius_km * np.deg2rad(np.hypot(dx * np.cos(np.deg2rad(lat)) * np.cos(np.deg2rad(turn)),
+                                                       dy * np.sin(np.deg2rad(turn))))
+            assert scale.call_args.args[3] == pytest.approx(1. / km, rel=1e-6)
+            added = images[0].shape[0] - before[0].shape[0]
+            np.testing.assert_array_equal(images[0][height:height + added], images[1][height:height + added])
+        else:
+            compass.assert_not_called()
+            scale.assert_not_called()
+            for actual, original in zip(images, before):
+                np.testing.assert_array_equal(actual, original)
+
+
+def test_small_scale_bar_fits_and_letters_fractional_kilometres():
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(Image.new("RGB", (240, 50)))
+    with patch.object(draw, "rectangle", wraps=draw.rectangle) as box, \
+         patch.object(draw, "text", wraps=draw.text) as label:
+        atlas._scalebar(draw, 10, 30, 200., 120, atlas._font(12))
+    assert max(call.args[0][2] for call in box.call_args_list) <= 130
+    assert "0.5 km" in [call.args[1] for call in label.call_args_list]
 
 
 @pytest.mark.parametrize("projection", ["equal-earth", "robinson", "mollweide", "gott",

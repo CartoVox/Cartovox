@@ -247,6 +247,8 @@ def _plate(raw: Any) -> Dict[str, Any]:
                 rows.append(clean)
         if rows:
             out["added"] = rows
+    if raw.get("compass_scale") is True:
+        out["compass_scale"] = True
     frame = _frame(raw.get("frame"))
     if frame:
         out["frame"] = frame
@@ -531,6 +533,10 @@ class PlateLook:
     @property
     def subtitle(self) -> Optional[str]:
         return self.row.get("subtitle")
+
+    @property
+    def compass_scale(self) -> bool:
+        return self.row.get("compass_scale") is True
 
     @property
     def palette(self) -> Optional[str]:
@@ -910,6 +916,13 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
                     row[name] = text
                 else:
                     row.pop(name, None)
+    elif "compass_scale" in change:
+        if type(change["compass_scale"]) is not bool:
+            raise ValueError("Compass and scale bar must be on or off")
+        if change["compass_scale"]:
+            row["compass_scale"] = True
+        else:
+            row.pop("compass_scale", None)
     elif "look" in change:
         look = _look(change.get("look"))
         if change.get("look") and not look:
