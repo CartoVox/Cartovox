@@ -210,10 +210,27 @@ since Delta V16.
   into the World map carries on into a built continent's map. A region
   world can start on a flat world too: choose "Lies on: A flat world" in
   Create's region path, and the places that fit are found on the sheet.
+  Campaigns now run on a flat world: the table, its clock and weather,
+  news and markets, battles, fog of war (a token's reach is a true circle
+  in km on the sheet), the players' handout and vault, the session sheet
+  and the players' atlas, its plates drawn again with only what the party
+  knows. The interactive page and the Large map are offered for a flat
+  world, the Large map drawing the whole sheet as it lies (no projection
+  to choose) with a km grid and a scale bar. A continent or region map of
+  a flat world has its Large map, its Render Studio sheet and tilted view,
+  and its atlas plates too, each saying where on the sheet it lies.
+  Render Studio's tilted view, sea decorations and editable terrain work on
+  a flat world. Sharpen as you zoom now sharpens a flat world's relief,
+  biomes, temperature and rain anywhere you zoom, not only over a built
+  continent or region. A language you choose for a nation in the Nations
+  panel or the realm roster now names it and its places on a flat world,
+  realm names read off an imported map name their realms, and Living
+  History's fishing grounds, herds and harvests no longer reach round a
+  flat sheet's edges unless the world wraps.
 - Opening a flat world no longer fills the app's log with refused requests.
-  Panels whose tools are not on flat worlds yet (campaigns and
-  their templates, map symbols, rebuilt-world comparisons and the like) now
-  say quietly "Not on flat worlds yet" instead of showing an error.
+  Panels whose tools are not on flat worlds yet (the calendar designer, map
+  symbols, rebuilt-world comparisons and the like) now say quietly "Not on
+  flat worlds yet" instead of showing an error.
 
 ## Maps and exports
 
