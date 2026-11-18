@@ -604,6 +604,11 @@ since Delta V16.
 
 ## Speed and memory
 
+- New worlds and rebuilds spend less time on the ground: measuring how far
+  every place is from the coast or a mountain belt, carrying desert sand
+  downwind, finding which seas join, layering the rivers, tidying biome
+  edges and sweeping winter storms along warm coasts now run in the app's
+  fast native code. The worlds are exactly the same as before.
 - Applying a small terrain edit with "Rebuild locally" is about a second
   faster on a Quick world: the parts of the rebuild that look at the world
   as it was now run alongside the parts that look at your edit.

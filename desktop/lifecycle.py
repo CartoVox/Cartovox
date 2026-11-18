@@ -219,9 +219,10 @@ def _log_native_kernels(logger: logging.Logger) -> None:
         logger.info("Moisture transport kernel: %s", transport_kernel.summary())
         from world import river_kernel
         logger.info("River-course walks: %s", river_kernel.summary())
-        from world import flood_kernel, grid_kernel
+        from world import flood_kernel, grid_kernel, ground_kernel
         logger.info("Flood sweeps: %s", flood_kernel.summary())
         logger.info("Noise and smoothing: %s", grid_kernel.summary())
+        logger.info("Ground readings: %s", ground_kernel.summary())
     except Exception:
         logger.exception("Could not describe the compiled kernels")
 
