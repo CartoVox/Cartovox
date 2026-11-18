@@ -88,6 +88,27 @@ def post_flat_civilisation(world_id: str, world_dir: str, body: Mapping[str, Any
     return post_civilisation(world_id, world_dir, body, {**context, "launch": launch})
 
 
+def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, Any],
+                             context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    """``POST /api/worlds/<id>/nation-tongues`` on a flat world: the nations
+    whose language the author chose (PATCH nation-tongue) checked by the
+    globe's route, and the flat world built again, its name forge reading
+    the choices (world/flat_peoples.py ``name_peoples``). The places stay
+    where they were and keep their names; each changed nation's generated
+    names are drawn again in its language (world/name_continuity.py
+    ``retongued``)."""
+
+    def launch(job):
+        return context["launch"](dataclasses.replace(
+            job, exclusive=True,
+            runner=lambda handle: _rebuild(handle, world_dir, kind="naming", label=job.first_step,
+                                           extra={"realm_tongues": list(
+                                               (job.started_response or {}).get("pending") or [])})))
+
+    from .jobs import post_nation_tongues
+    return post_nation_tongues(world_id, world_dir, body, {**context, "launch": launch})
+
+
 def _rebuild(handle, world_dir: str, *, kind: str, label, settings: Mapping[str, Any] | None = None,
              extra: Mapping[str, Any] | None = None) -> None:
     """Build the flat world again in its folder with ``settings`` laid over

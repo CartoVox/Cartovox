@@ -82,8 +82,15 @@ def food_density(arrays, radius_km, *, season_weights=None):
         evidence.update(method='legacy_suitability_fallback',
             basis='Insufficient saved growing evidence: local food ceiling falls back to the legacy settlement-suitability capacity. Crop support is unverified.')
         return None, evidence
+    # Inside a flat world's measure (world/planar_grid.py ``measuring``) the
+    # calendar reads its slopes and its rivers' and lakes' reach on the
+    # sheet's own cells, not on a globe made from the radius, and its east
+    # and west edges meet only on a torus.
+    from .planar_grid import current_sheet, sheet_grid
+    sheet = current_sheet()
+    plane = None if sheet is None else sheet_grid(sheet, *shape)
     best = growing_conditions(arrays, radius_km=radius_km,
-        season_weights=season_weights, best_only=True)['best']
+        season_weights=season_weights, best_only=True, plane=plane)['best']
     land = np.asarray(arrays['land'], bool) & ~np.asarray(arrays['lake'], bool)
     viable = land & (best >= GROWING_WINDOW_THRESHOLD)
     density = np.where(viable, PEAK_FOOD_DENSITY * best**1.6, 0.)

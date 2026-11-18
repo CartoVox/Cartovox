@@ -690,7 +690,8 @@ function campaignFeatureIsVisible(feature, campaign) {
   // A place still under the campaign's fog is as unknown as a secret
   // (web/campaign-fog.js, world/campaign_fog.py).
   const fog = globalThis.AtlasCampaignFog;
-  return !fog || fog.visible(campaign.fog, feature.lon, feature.lat, state.loreMapData?.planet?.radius_km || 6371);
+  return !fog || fog.visible(campaign.fog, feature.lon, feature.lat,
+    fog.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet));
 }
 
 function checkedCampaignValues(container, attribute) {

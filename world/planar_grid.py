@@ -596,6 +596,15 @@ class Sheet:
         return self.dx_km(width) * self.dy_km(height)
 
 
+def sheet_grid(sheet: "Sheet", height: int, width: int) -> PlanarGrid:
+    """The sheet as a grid of ``height`` x ``width`` square cells, for the
+    readers that take a plane (world/decision_maps.py ``plane``,
+    world/species_ranges.py ``Habitat``) handed only the sheet: its cells,
+    and its east and west edges joined only on a torus."""
+    return PlanarGrid(int(width), int(height), sheet.dx_km(width),
+                      edge="wrap" if sheet.wraps else "sea")
+
+
 def sheet_of(source) -> "Sheet | None":
     """The sheet of a flat world, or None for a globe or a disc.
 

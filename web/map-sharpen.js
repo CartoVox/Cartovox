@@ -139,6 +139,12 @@
     // The Settlement sheet: its suitability a plate, its towns, roads and
     // sea lanes lines over it (world/sharpen_views.py SETTLEMENT).
     'civilization'];
+  // A flat world's own views (world/flat_library.py VIEWS) are sharpened
+  // as the globe's of the same name: its window re-simulated on the sheet
+  // (docs/design/flat-worlds.md section 15).
+  const FLAT_VIEWS = { flat_relief: 'relief', flat_biomes: 'biomes',
+    flat_temperature: 'temperature', flat_rain: 'precipitation' };
+  const sharpenedId = view => FLAT_VIEWS[view?.id] || view?.id;
   // The sheets drawn in a cartographer's style (world/styles.py
   // STYLE_RENDERERS): once magnified, the window on screen is drawn again in
   // the style at the screen's pixels, its names left to the World map's
@@ -360,7 +366,7 @@
        other tiled maps zoom deep on their own): the map may go as deep on
        it as on a tiled map (web/map-workspace.js maxZoomFor). */
     function deepens(view) {
-      return Boolean(enabled && view && VIEWS.includes(view.id));
+      return Boolean(enabled && view && VIEWS.includes(sharpenedId(view)));
     }
 
     function setEnabled(on) {
@@ -486,7 +492,7 @@
       if (!host.worldId()) return { reason: 'no-world' };
       const view = (app.mapCatalog || []).find(row => row.id === app.activeLayer);
       const styled = STYLE_VIEWS.includes(view?.id);
-      if (!VIEWS.includes(view?.id) && !styled) return { reason: 'view' };
+      if (!VIEWS.includes(sharpenedId(view)) && !styled) return { reason: 'view' };
       if (styled && !styleMagnified()) return { reason: 'coarse' };
       // A framed sheet (the Settlement view) draws the world flat inside
       // its frame whatever the map's projection: its tiles lie on that.
@@ -523,12 +529,12 @@
       const wanted = screen * Math.max(1, dpr);
       // Every view's ground is drawn in parts (world/downscale.py
       // ``render_part``, world/sharpen_views.py ``draw``); a style's whole.
-      const parted = !lens && VIEWS.includes(view.id) && wanted > MAX_PIXELS;
+      const parted = !lens && VIEWS.includes(sharpenedId(view)) && wanted > MAX_PIXELS;
       const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
         : tilePixels(screen, dpr, styled ? STYLE_MAX_PIXELS : MAX_PIXELS);
       if (!pixels) return { reason: 'coarse' };
-      const base = { world: host.worldId(), view: view.id, choices: viewChoices(view),
+      const base = { world: host.worldId(), view: sharpenedId(view), choices: viewChoices(view),
         revision: revisionOf(view), frame, lens: lens || null, size, dpr };
       // The coarser first step, a whole plate at its width on the screen.
       const quick = first < scale ? {

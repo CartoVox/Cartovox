@@ -105,6 +105,12 @@ def _hash(*parts: Any) -> int:
 
 
 def _km(lat: float, lon: float, lats: np.ndarray, lons: np.ndarray, radius_km: float) -> np.ndarray:
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        # A flat world's places, measured straight on its sheet.
+        return np.atleast_1d(np.asarray(sheet.km(lat, lon, np.asarray(lats, dtype=float),
+                                                 np.asarray(lons, dtype=float)), dtype=float))
     lat1, lat2 = math.radians(lat), np.radians(lats)
     dlat = lat2 - lat1
     dlon = np.radians(lons) - math.radians(lon)

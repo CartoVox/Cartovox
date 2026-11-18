@@ -594,7 +594,9 @@ class Habitat:
     def __init__(self, fields: Mapping[str, Any], *, radius_km: float = DEFAULT_RADIUS_KM,
                  realms: Optional[Mapping[str, Any]] = None, plane=None,
                  world: Optional["Habitat"] = None):
-        if plane is not None and world is None:
+        # A flat world's own sheet (world/planar_grid.py, ``plane`` True) is
+        # its world: no other habitat stands behind it.
+        if plane is not None and world is None and not getattr(plane, "plane", False):
             raise ValueError("a habitat on a frame reads the world's own habitat")
         self.plane = plane
         self._world = world

@@ -1713,9 +1713,11 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     margin = 12.0 * u
     f = layout.frame
     km_per_px = layout.km_per_px()
-    if subject.kind == "world":
+    sheet = getattr(f, "sheet", None)
+    if subject.kind == "world" and sheet is None:
         return _world_furniture(layout, subject, title, subtitle, world=world, code=code)
-    # Scale bars: true at the frame's centre (an equal-area plane).
+    # Scale bars: true at the frame's centre (an equal-area plane), and
+    # everywhere on a flat world's sheet.
     target = layout.width * 0.16
     km = _nice(target * km_per_px)
     km_px = km / km_per_px
@@ -1727,6 +1729,21 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     projection = Text("Lambert azimuthal equal-area, centred {lat} {lon} · {cell} km cells · "
                       "1 : {ratio} at 300 dpi", lat=lat0, lon=lon0, cell=Figure(f.cell_km, ".2f"),
                       ratio=Figure(_two_figures(ratio), ",.0f"))
+    if sheet is not None and subject.kind == "world":
+        # A flat world's whole world is its sheet, as it lies.
+        projection = Text("The whole flat sheet, {width} × {height} km, drawn as it lies · "
+                          "{cell} km cells · 1 : {ratio} at 300 dpi",
+                          width=Figure(sheet.width_km, ",.0f"), height=Figure(sheet.height_km, ",.0f"),
+                          cell=Figure(f.cell_km, ".2f"), ratio=Figure(_two_figures(ratio), ",.0f"))
+    elif sheet is not None:
+        # A flat world's closer map is a window of its sheet: no projection,
+        # its middle said in km from the sheet's middle.
+        east, north = (float(v) for v in sheet.forward_km(f.lat0, f.lon0))
+        projection = Text("A window of the flat sheet, drawn as it lies, its middle {east} km east "
+                          "and {north} km north of the sheet's middle · {cell} km cells · "
+                          "1 : {ratio} at 300 dpi", east=Figure(east, ",.0f"),
+                          north=Figure(north, ",.0f"), cell=Figure(f.cell_km, ".2f"),
+                          ratio=Figure(_two_figures(ratio), ",.0f"))
     disc = getattr(subject, "disc", None)
     if disc is not None:
         # A disc is drawn flat as it is: no globe's degrees, and no north.
@@ -2123,6 +2140,9 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
     if subject.kind == "world":
         from .world_large_map import projections
         out["projections"] = projections()
+        if getattr(subject, "sheet", None) is not None:
+            # A flat world's sheet has no projection to choose.
+            out["projections"] = [{"id": "equirectangular", "label": subject.projection_name}]
     return out
 
 

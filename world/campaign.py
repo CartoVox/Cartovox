@@ -519,9 +519,17 @@ def water_near(world_dir: str, lat: float, lon: float) -> bool:
 def town_near(world_dir: str, lat: float, lon: float) -> Dict[str, Any] | None:
     """The nearest town within RESTOCK_KM of a point, or None."""
     from .gazetteer import build_gazetteer_index
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir)
     best = None
     for entry in build_gazetteer_index(world_dir)["entries"]:
         if entry.get("kind") != "cities" or entry.get("lat") is None:
+            continue
+        if sheet is not None:
+            # A flat world's towns, straight across its sheet.
+            km = sheet.km(float(lat), float(lon), float(entry["lat"]), float(entry["lon"]))
+            if km <= RESTOCK_KM and (best is None or km < best[0]):
+                best = (km, entry)
             continue
         a, b = math.radians(float(lat)), math.radians(float(entry["lat"]))
         dlon = math.radians(float(entry["lon"]) - float(lon))

@@ -194,11 +194,16 @@ def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
 
 
 def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
-    """Sharpen as I zoom on a flat world (docs/design/flat-worlds.md section
-    14): where a built continent or region map holds the window, its own
-    finer ground, drawn on the sheet as the map lies; anywhere else nothing
-    yet (the World map keeps its own cells), as the window's re-simulation
-    reads a globe."""
+    """Sharpen as I zoom on a flat world (docs/design/flat-worlds.md
+    sections 14 and 15): where a built continent or region map holds the
+    window, its own finer ground, drawn on the sheet as the map lies;
+    anywhere else the window re-simulated on the sheet as the globe's HD
+    region re-simulates one (world/downscale.py ``downscale_window`` with
+    the sheet: cells one size at every row), for the relief, biomes,
+    temperature and rainfall. The land views a closer map draws, the
+    Settlement view and the cartographers' styles are answered only from a
+    built map."""
+    from world.downscale import MAP_STYLES
     from world.flat_closer import sheet_for
     from world.planar_grid import measuring
     from world.sharpen_views import SETTLEMENT
@@ -216,7 +221,7 @@ def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
             return JsonResponse(error_body(exc), 400)
         subject = None if view.startswith("style_") or view == SETTLEMENT \
             else built_cover(world_dir, bounds)
-        if subject is None or not has_view(subject, view):
+        if (subject is None or not has_view(subject, view)) and view not in MAP_STYLES:
             return JsonResponse(unavailable(), 200)
         return _flat_sharpen(world_id, world_dir, plain, {"world_id": world_id})
 
@@ -312,12 +317,17 @@ HISTORY_READS = frozenset({"history", "history/eras", "history/why"})
 #: Render Studio on a flat world (P6): its sheets take the flat world's
 #: shape, a km grid for meridians, a scale bar that holds everywhere and
 #: ground per pixel the same at every row (world/render_studio.py, the
-#: source's ``sheet``). The tilted camera, decorated seas and editable
-#: terrain stay refused.
+#: source's ``sheet``). Since section 15 the tilted camera reads the
+#: sheet's ground scale (``sheet_elevation``) and says nothing of poles,
+#: and the decorated seas, editable terrain and the feature-label groups
+#: place their marks on the sheet's own fractions.
 RENDER_TOOLS = frozenset({"render-studio/view", "render-studio/job", "render-studio/renders",
-                          "render-studio/download", "render-studio/{path}"})
+                          "render-studio/download", "render-studio/{path}",
+                          "render-studio/oblique"})
 RENDER_ACTIONS = frozenset({"render-studio/plan", "render-studio/preview",
-                            "render-studio/preview-layers"})
+                            "render-studio/preview-layers", "render-studio/oblique",
+                            "render-studio/decorate-seas", "render-studio/editable-terrain"})
+RENDER_READS = frozenset({"render-studio/feature-labels"})
 
 #: The atlas on a flat world (section 13 of docs/design/flat-worlds.md):
 #: the build frames its plates on the sheet in km (world/flat_atlas.py),
@@ -337,9 +347,9 @@ ATLAS_JOBS = frozenset({"atlas/render-deferred", "atlas/render-unlabelled",
 #: sheet. They run the globe's own routes and engines measured on the sheet
 #: (world/flat_closer.py): every frame is a window of the sheet, straight
 #: km and no projection, and the world they read is the sheet's grid. A
-#: job's runner is measured too (:class:`Measured`). Their projection
-#: sheets, drawn atlas plates, campaign sheets and the old close-up are
-#: not opened: a flat map has no projection to choose.
+#: job's runner is measured too (:class:`Measured`). A flat map has no
+#: projection to choose: its large map and plates are the plain km sheet
+#: (:data:`LARGE_MAP_READS`); the old close-up is not opened.
 CLOSER_MAP_READS = frozenset({
     "continents", "continents/{path}", "continent-map", "continent-tile", "continent-cell",
     "continent-heightmap", "continent-engine-pack", "continent-overlays", "continent-weather",
@@ -355,13 +365,52 @@ CLOSER_MAP_ACTIONS = frozenset({"region-maps", "region-world/candidates", "conti
                                 "region-sculpt"})
 CLOSER_MAP_JOBS = frozenset({"continents/{path}/generate", "continents/{path}/detail",
                              "region-maps/{path}/generate", "region-world"})
+#: Campaigns on a flat world (docs/design/flat-worlds.md section 15): the
+#: table, its clock and weather, the living world's news and markets, the
+#: battles, the fog and the players' pages run the globe's routes measured
+#: on the sheet, so a token's reach, a fog circle, the nearest town and a
+#: battle's ground are straight km (world/campaign_fog.py,
+#: world/living_world.py ``_km``, world/battle_sim.py). The players' atlas
+#: draws the flat atlas plates again with what the party knows, and its
+#: hidden places' ground goes to the nearest place on the sheet
+#: (world/player_atlas.py). The handout and the interactive page are built
+#: on the flat build's clean copy of the sheet (``projection_sources``).
+CAMPAIGN_READS = frozenset({
+    "campaigns", "campaigns/heard", "campaigns/invite", "campaigns/living", "campaigns/market",
+    "campaigns/since", "campaigns/snapshot-diff", "campaigns/starters", "campaigns/today",
+})
+CAMPAIGN_MUTATIONS = frozenset({"campaigns", "campaigns/invite"})
+CAMPAIGN_ACTIONS = frozenset({"campaign-battle"})
+CAMPAIGN_EXPORTS = frozenset({"export/campaign-board", "export/session-sheet",
+                              "export/player-handout", "export/player-vault",
+                              "export/player-atlas", "export/interactive"})
+CAMPAIGN_JOBS = frozenset({"player-atlas/render"})
+
+#: Closer maps' and the whole world's large maps and closer maps' atlas
+#: plates on a flat world (section 15). A continent's or a region's large
+#: map, its Render Studio sheet and its plates are drawn on its window of
+#: the sheet, the legend saying where on the sheet it lies; the whole world
+#: is the plain sheet in km, with no projection to choose
+#: (world/world_large_map.py ``SheetFrame`` with a sheet).
+LARGE_MAP_READS = frozenset({
+    "large-map/download", "large-map/latest", "large-map/plan", "large-map/poster",
+    "large-map/sheet", "large-map/oblique", "continent-atlas", "continent-atlas/plate",
+    "region-atlas", "region-atlas/plate",
+})
+LARGE_MAP_ACTIONS = frozenset({"large-map/preview", "large-map/sheet", "large-map/oblique"})
+LARGE_MAP_JOBS = frozenset({"large-map/export"})
+
 #: (family -> route tails) run measured on the flat world's sheet. The
 #: Regions panel's own regions are among them: on a closer map they read
 #: its frame.
 MEASURED: dict[str, frozenset[str]] = {
-    "world_read": CLOSER_MAP_READS | frozenset({"own-regions", "own-regions/field"}),
-    "world_actions": CLOSER_MAP_ACTIONS | frozenset({"own-regions"}),
-    "jobs": CLOSER_MAP_JOBS,
+    "world_read": CLOSER_MAP_READS | frozenset({"own-regions", "own-regions/field"})
+    | CAMPAIGN_READS | LARGE_MAP_READS,
+    "world_actions": CLOSER_MAP_ACTIONS | frozenset({"own-regions"}) | CAMPAIGN_ACTIONS
+    | LARGE_MAP_ACTIONS,
+    "world_mutations": CAMPAIGN_MUTATIONS,
+    "world_exports": CAMPAIGN_EXPORTS,
+    "jobs": CLOSER_MAP_JOBS | CAMPAIGN_JOBS | LARGE_MAP_JOBS,
 }
 
 #: Let through: these routes read the author's own files (writing,
@@ -376,7 +425,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
-    | HISTORY_READS | ATLAS_READS,
+    | HISTORY_READS | ATLAS_READS | RENDER_READS,
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
                                 "codex/zip"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
@@ -708,3 +757,5 @@ def _flat_edits(name: str) -> Callable[..., Any]:
 # choices, rebuilt by the flat build (studio_routes/flat_world_edits.py).
 FLAT_JOBS[("jobs", "resimulate")] = _flat_edits("post_flat_resimulate")
 FLAT_JOBS[("jobs", "civilisation")] = _flat_edits("post_flat_civilisation")
+# Section 15: the nations' chosen languages renamed by a flat rebuild.
+FLAT_JOBS[("jobs", "nation-tongues")] = _flat_edits("post_flat_nation_tongues")

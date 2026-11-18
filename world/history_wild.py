@@ -79,11 +79,21 @@ def _by_biome(biome: np.ndarray, table: Mapping[str, float]) -> np.ndarray:
 
 
 def _waters(labels: np.ndarray, water: np.ndarray, steps: int) -> np.ndarray:
-    """Each water cell within ``steps`` cells of a parcel's shore takes that parcel's label."""
+    """Each water cell within ``steps`` cells of a parcel's shore takes that
+    parcel's label. The east and west edges meet on a globe and on a flat
+    world's torus; a flat sheet's do not (world/history_ground.py ``_wraps``)."""
+    from .history_ground import _wraps
+    wraps = _wraps()
     owner = np.where(water, -1, labels).astype(np.int32)
     for _ in range(steps):
         grown = owner.copy()
-        for shifted in (np.roll(owner, 1, axis=1), np.roll(owner, -1, axis=1)):
+        if wraps:
+            sideways = (np.roll(owner, 1, axis=1), np.roll(owner, -1, axis=1))
+        else:
+            west, east = np.full_like(owner, -1), np.full_like(owner, -1)
+            west[:, 1:], east[:, :-1] = owner[:, :-1], owner[:, 1:]
+            sideways = (west, east)
+        for shifted in sideways:
             take = water & (grown < 0) & (shifted >= 0)
             grown[take] = shifted[take]
         below, above = np.full_like(owner, -1), np.full_like(owner, -1)
@@ -102,7 +112,14 @@ def _grazing(arrays: Mapping[str, Any], radius_km: float, missing: list,
     if absent:
         missing.extend(name for name in absent if name not in missing)
         return np.ones(np.asarray(arrays["land"]).shape)
-    habitat = Habitat({name: arrays[name] for name in arrays}, radius_km=radius_km, realms=realms)
+    # On a flat world's sheet the habitat reads the sheet's own cells: its
+    # slopes, water reach, coast and cell areas, the edges joined only on a
+    # torus (world/species_ranges.py ``Habitat`` on its world's own plane).
+    from .planar_grid import current_sheet, sheet_grid
+    sheet = current_sheet()
+    plane = None if sheet is None else sheet_grid(sheet, *np.asarray(arrays["land"]).shape)
+    habitat = Habitat({name: arrays[name] for name in arrays}, radius_km=radius_km, realms=realms,
+                      plane=plane)
     return np.max([habitat.native(species_by_id(name), domestic=True, cradles=cradles)
                    for name in GRAZERS], axis=0).astype(np.float64)
 
@@ -150,6 +167,11 @@ def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
                   * np.where(salt, 1 / 3, 1.0))
     water = sea | lake
     step_km = math.pi * ground.radius_km / H
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        # A flat world's cell, its mean side on the sheet.
+        step_km = math.sqrt(sheet.cell_km2(H, W))
     steps = max(1, int(round(FISH_REACH_KM / step_km)))
     fished = _waters(labels, water, steps)
     density = np.where(lake, LAKE_FISH_DENSITY * lake_yield, SEA_FISH_DENSITY * sea_yield)

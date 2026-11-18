@@ -184,6 +184,11 @@ def _radius_km(world_dir: str) -> float:
 
 
 def _distance_km(lat1, lon1, lat2, lon2, radius):
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        # A flat world's places, straight across its sheet.
+        return sheet.km(lat1, lon1, lat2, lon2)
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = p2 - p1, math.radians(((lon2 - lon1 + 180.0) % 360.0) - 180.0)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
@@ -241,6 +246,11 @@ def read_place(world_dir: str, latitude: Any, longitude: Any) -> Dict[str, Any]:
     radius = _radius_km(world_dir)
     cell_ns = math.pi * radius / height
     cell_ew = max(1.0, 2 * math.pi * radius / width * math.cos(math.radians(lat)))
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        # A flat world's cells are the sheet's, one size at every row.
+        cell_ns, cell_ew = sheet.dy_km(height), sheet.dx_km(width)
     land_field = fields.get("land")
     land = bool(land_field[row, col]) if land_field is not None else float(elevation[row, col]) > 0
     lake = bool(fields["lake"][row, col]) if "lake" in fields else False

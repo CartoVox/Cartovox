@@ -13182,8 +13182,9 @@ body.has-beside-build #map-build-preview { display: none; }
    the sheet is the world, so the planet's card, its toggle and the globe's
    projections, turns and pictures give way to the flat world's own card
    (its continent and region maps stay: they are windows of the sheet);
-   the exports kept are its heightmaps, GeoJSON in km and project backup
-   (the map on screen downloads from the card). */
+   the exports kept are its heightmaps, GeoJSON in km, project backup, the
+   interactive page on its clean sheet and the Large map as the plain km
+   sheet (the map on screen downloads from the card). */
 body.flat-world-open #app #world-planet,
 body.flat-world-open #app #btn-toggle-planet,
 body.flat-world-open #app #btn-turn-world,
@@ -13195,9 +13196,7 @@ body.flat-world-open #app .map-keep-view-control,
 body.flat-world-open #app #active-map-projection,
 body.flat-world-open #app .map-layer-entry:has([data-layer="globes"]),
 body.flat-world-open #app .export-group[aria-labelledby="export-group-pictures"],
-body.flat-world-open #app .export-group[aria-labelledby="export-group-vector"],
-body.flat-world-open #app .export-group[aria-labelledby="export-group-table"],
-body.flat-world-open #app [id^="btn-dl-"]:not(#btn-dl-heightmap-16, #btn-dl-heightmap-8, #btn-dl-geojson, #btn-dl-project-backup),
+body.flat-world-open #app [id^="btn-dl-"]:not(#btn-dl-heightmap-16, #btn-dl-heightmap-8, #btn-dl-geojson, #btn-dl-project-backup, #btn-dl-interactive, #btn-dl-large-map),
 body.flat-world-open .saved-map-preview,
 body.flat-world-open .finder-map { display: none; }
 #tab-studio #flat-world-card[hidden] { display: none; }

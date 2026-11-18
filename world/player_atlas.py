@@ -101,6 +101,9 @@ def _clear_regions(fantasy: Any, grid: Any, hidden: Set[int]) -> Tuple[np.ndarra
         return id_map, intensity
     lat, lon = _cell_lat_lon(grid)
     lat_r, lon_r = np.radians(lat), np.radians(lon)
+    from .planar_grid import sheet_of
+    # A flat world's cells go to the nearest place straight across its sheet.
+    sheet = sheet_of(grid)
     for fid in sorted({int(regions[i].get("fantasy_id") or 0) for i in hidden} - {0}):
         members = [i for i, row in enumerate(regions) if int(row.get("fantasy_id") or 0) == fid]
         cells = id_map == fid
@@ -108,6 +111,10 @@ def _clear_regions(fantasy: Any, grid: Any, hidden: Set[int]) -> Tuple[np.ndarra
             continue
         distances = []
         for i in members:
+            if sheet is not None:
+                distances.append(sheet.km(lat[cells], lon[cells], float(regions[i]["lat"]),
+                                          float(regions[i]["lon"])))
+                continue
             a, b = math.radians(float(regions[i]["lat"])), math.radians(float(regions[i]["lon"]))
             cosine = (np.sin(lat_r[cells]) * math.sin(a)
                       + np.cos(lat_r[cells]) * math.cos(a) * np.cos(lon_r[cells] - b))

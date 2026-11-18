@@ -176,7 +176,11 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
                            "source_dimensions": size,
                            "simulation": {"width": grid.get("width"),
                                           "height": grid.get("height"),
-                                          "km_per_cell": cell_km}},
+                                          "km_per_cell": cell_km},
+                           # Under the globe's name too: Sharpen as I zoom
+                           # sizes its windows by it (web/map-sharpen.js).
+                           "simulation_dimensions": {"width": grid.get("width"),
+                                                     "height": grid.get("height")}},
         })
     used = {view["group"] for view in views}
     from .ui_text import sidecars

@@ -1836,11 +1836,6 @@
       const exports = el('continent-export-items');
       const worldItem = exports?.querySelector('[data-continent-export="world"]');
       if (worldItem) worldItem.hidden = Boolean(open.info.disc) || sheetMap;
-      // A flat world's closer maps export their ground, not plates or a large map yet.
-      for (const kind of ['large-map', 'plates']) {
-        const item = exports?.querySelector(`[data-continent-export="${kind}"]`);
-        if (item) item.hidden = sheetMap;
-      }
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();

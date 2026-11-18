@@ -912,7 +912,7 @@ class _WindowGrid:
     reflecting rather than wrapping."""
 
     def __init__(self, lat_deg: np.ndarray, lon_deg: np.ndarray, radius_km: float,
-                 dlat_km: float, dlon_km: np.ndarray, origin=(0, 0)):
+                 dlat_km: float, dlon_km: np.ndarray, origin=(0, 0), sheet=None):
         self.h, self.w = lat_deg.size, lon_deg.size
         # The first cell's row and column on the world's grid at this
         # refinement, so a cell draws the same dither in every window.
@@ -925,6 +925,11 @@ class _WindowGrid:
         cos_lat = np.cos(self.lat2d)
         self.xyz = np.stack((cos_lat * np.cos(self.lon2d), cos_lat * np.sin(self.lon2d),
                              np.sin(self.lat2d)), axis=-1)
+        if sheet is not None:
+            # A flat world's cells lie on its plane: straight km over the
+            # radius, so ``xyz * radius_km`` is where they are on the sheet.
+            x_km, y_km = sheet.forward_km(np.rad2deg(self.lat2d), np.rad2deg(self.lon2d))
+            self.xyz = np.stack((x_km, y_km, np.zeros_like(x_km)), axis=-1) / self.radius_km
 
     def gradient(self, field):
         """(d/deast, d/dnorth) per km, one-sided at the window's edge."""
@@ -1203,7 +1208,7 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
 
 
 def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
-                  fine_elevation, fine_land, rim, margin=MARGIN_CELLS) -> np.ndarray:
+                  fine_elevation, fine_land, rim, margin=MARGIN_CELLS, sheet=None) -> np.ndarray:
     """The land the world's rivers drain beyond a window, in square
     kilometres at the fine cell where it joins them; zeros without the
     world's routing (``drainage_km2`` and ``channel_receiver``, or
@@ -1248,6 +1253,9 @@ def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
     lat = np.deg2rad(90.0 - (np.asarray(rows) + 0.5) * 180.0 / height)
     cell_km2 = ((math.pi * planet_radius_km / height) * (2.0 * math.pi * planet_radius_km / width)
                 * np.cos(lat))[:, None] * np.ones(shape)
+    if sheet is not None:
+        # A flat world's cells are one size at every row.
+        cell_km2 = np.full(shape, sheet.cell_km2(height, width))
     cell_km2 = cell_km2.reshape(-1)
     # What the window's own cells bring each cell. Every cell of a lake
     # carries the whole lake's water toward its outlet, so a cell fed from a
@@ -1611,7 +1619,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                      sea_level_m: float = 0.0,
                      margin: int = MARGIN_CELLS, cfg=None,
                      edges=None, biomes: bool = True,
-                     courses: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                     courses: Optional[Mapping[str, Any]] = None,
+                     sheet=None) -> Dict[str, Any]:
     """Re-simulate one lat/lon window at `scale` times the global resolution.
 
     `fields` needs `elevation` and may carry `temp_annual`, `precip_annual`,
@@ -1623,6 +1632,12 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     ``courses`` are the World map's drawn river courses round the window
     (``window_courses``): its erosion and routing hold its rivers along them
     (``_course_hold``).
+
+    ``sheet`` is a flat world's sheet (world/planar_grid.py ``Sheet``,
+    docs/design/flat-worlds.md section 15): its frame degrees are linear,
+    so every fine cell is the sheet's cell over ``scale`` at any row (no
+    ``cos(latitude)``), and the channels' swing reads straight km. None, a
+    globe's or a disc's window, is the code it was.
     """
     if int(scale) not in ALLOWED_SCALES:
         raise ValueError(
@@ -1710,6 +1725,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     fine_land = (fine_elevation > sea) | held
 
     km_per_cell = (math.pi * float(planet_radius_km) / height) / scale
+    if sheet is not None:
+        # The sheet's cells: one size north-south and east-west at any row.
+        km_per_cell = sheet.dy_km(height) / scale
+        dx_cell_km = sheet.dx_km(width) / scale
 
     # Hydrology on the refined surface. The rim of the padded window drains
     # outward, which is why the margin exists: the treatment never reaches
@@ -1724,6 +1743,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                     90.0 - row1 * lat_step,
                     fine_elevation.shape[0]), -89.9, 89.9)))[:, None]
     cell_area = np.broadcast_to(cell_area, fine_elevation.shape).copy()
+    if sheet is not None:
+        cell_area = np.full(fine_elevation.shape, km_per_cell * dx_cell_km)
 
     # The fine cells on the planet, for the channels' swing: the same field
     # as the world's (seeded by the world, read off the sphere), so a window
@@ -1733,8 +1754,9 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     fine_lon = -180.0 + (col0 + (np.arange(fine_elevation.shape[1]) + 0.5) / scale) * lon_step
     window_grid = _WindowGrid(
         fine_lat, fine_lon, planet_radius_km, km_per_cell,
-        km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9))),
-        origin=(row0 * scale, (col0 % width) * scale))
+        km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9)))
+        if sheet is None else np.full(fine_rows, dx_cell_km),
+        origin=(row0 * scale, (col0 % width) * scale), sheet=sheet)
     # Water crossing a filled flat took the shortest way out, and the fill's
     # even rise made that a ruled line, several side by side. The rise is
     # varied by a smooth grain a few cells across, so a course across a flat
@@ -1758,7 +1780,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     hold = _course_hold(courses, rows, columns, width, scale, fine_elevation.shape, sea)
     channels_held = held_channels(courses, rows, columns, width, scale, fine_elevation.shape)
     inflow = _world_inflow(fields, rows, columns, height, width, scale, float(planet_radius_km),
-                           fine_elevation, fine_land, rim, margin)
+                           fine_elevation, fine_land, rim, margin, sheet=sheet)
     # Cut by the relief round each cell, read off the saved grid, not by
     # the window's own: two windows over the same ground cut it alike.
     world_land = (elevation > sea) if fields.get("land") is None \
@@ -1786,6 +1808,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     if coast is not None:
         fine_lat = 90.0 - (row0 + (np.arange(fine_elevation.shape[0]) + 0.5) / scale) * lat_step
         dx_km = km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9)))
+        if sheet is not None:
+            dx_km = np.full(fine_lat.shape, dx_cell_km)
         protected = held.copy() if crisp is None else held | crisp["use"]
         shaped = coasts.carve(
             fine_elevation, fine_land, coast, coarse_elevation, coarse_land, window, cfg,
@@ -2106,7 +2130,13 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
     height, width = fields["elevation"].shape
     served = fit_scale(bounds, scale, height, width)
     from .crisp_coasts import world_edges
+    from .planar_grid import sheet_of
     radius_km = float(getattr(cfg, "radius_km", 6100.0))
+    # A flat world's window is re-simulated on its sheet, its equivalent
+    # radius setting the cells' north-south km.
+    sheet = sheet_of(world_dir)
+    if sheet is not None:
+        radius_km = sheet.radius_km
     result = downscale_window(
         fields, bounds=bounds, scale=served,
         seed=int(getattr(cfg, "seed", 0)),
@@ -2114,7 +2144,7 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
         sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg,
         edges=world_edges(world_dir)[0], biomes=biomes,
-        courses=window_courses(world_dir, bounds, height, width, radius_km))
+        courses=window_courses(world_dir, bounds, height, width, radius_km), sheet=sheet)
     result["requested_scale"] = int(scale)
     if len(_RECENT) >= _RECENT_LIMIT:
         _RECENT.pop(next(iter(_RECENT)))

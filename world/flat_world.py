@@ -21,7 +21,8 @@ world's folder, which is a Library world (P2):
 * ``maps/*.png``: relief, biomes, sunlight, temperature, rain, winds,
   plates and the realms and roads (:data:`MAPS`), and the relief and biome
   sheets again as ``01_relief.png`` and ``02_biomes.png`` for the Library's
-  cards;
+  cards, and under ``projection_sources/`` as the clean copies the players'
+  handout and the interactive page are built on;
 * the peoples (P5b): their places, realms, roads, sea lanes, names and
   lore, under the globe's names and files (world/flat_peoples.py places
   them, world/flat_publish.py writes them). A rebuild holds the places
@@ -211,10 +212,16 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
         from .biogeography import REALM_FILE
         atomic_write_json(os.path.join(out_dir, REALM_FILE), ground_reports["biogeographic_realms"])
     os.makedirs(os.path.join(out_dir, "maps"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "projection_sources"), exist_ok=True)
     for name, image in draw_maps(grid, tec, sun, clim, peoples=peoples).items():
         image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
         if name in CARD_SHEETS:
             image.save(os.path.join(out_dir, CARD_SHEETS[name]), optimize=True)
+            # The clean copy the players' handout, the interactive page and
+            # the tabletop's world picture are built on (the globe's
+            # projection_sources): the sheet itself, unlettered.
+            image.save(os.path.join(out_dir, "projection_sources", CARD_SHEETS[name]),
+                       optimize=True)
     t = lap("maps", t)
     summary = _summary(cfg, grid, tec, sun, clim)
     summary["sculpt_marks"] = len(marks)

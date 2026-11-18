@@ -39,6 +39,7 @@ from .campaign import (campaign_calendar, clock_label, load_campaigns, territory
                        world_calendar, world_realms)
 from .interactive_map import SOURCES, _sheet, render_page
 from .lore_map import build_lore_overlay
+from .planar_grid import current_sheet
 
 #: What player mode keeps secret until a campaign reveals it: a wreck or
 #: a hoard (world/route_sites.py) is a find, not a landmark.
@@ -141,6 +142,11 @@ def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: fl
         degrees = float(region["radius_km"]) / (math.pi * radius_km / 180.0)
         rx = degrees / max(0.05, math.cos(math.radians(lat))) / 360.0 * width
         ry = degrees / 180.0 * height
+        sheet = current_sheet()
+        if sheet is not None:
+            # A flat world's lens is a circle in the sheet's km.
+            rx = float(region["radius_km"]) / sheet.width_km * width
+            ry = float(region["radius_km"]) / sheet.height_km * height
         centre = _point(lon, lat, width, height).split(",")
         title = html.escape(str(region.get("title") or "Region"))
         parts.append(f'<ellipse class="region" cx="{centre[0]}" cy="{centre[1]}" rx="{rx:.1f}" ry="{ry:.1f}">'

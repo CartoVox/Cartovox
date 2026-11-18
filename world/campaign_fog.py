@@ -15,6 +15,11 @@ and the player vault read the same rule (``visible``), and the browser
 mirrors it in ``web/campaign-fog.js``. The fog is table state: discovery
 snapshots keep it, so putting the board back to the end of a session puts
 the fog back too.
+
+On a flat world (docs/design/flat-worlds.md) the points are the sheet's
+frame degrees, and inside :func:`world.planar_grid.measuring` every reach
+is measured straight on the sheet (``radius_km`` is then unused): a circle
+is a circle in km, not a degree's ellipse.
 """
 from __future__ import annotations
 
@@ -22,6 +27,7 @@ import math
 from typing import Any, Dict, Mapping, Optional, Sequence
 
 from . import annotations as anno
+from .planar_grid import current_sheet
 
 OPS = ("reveal", "cover")
 KINDS = ("area", "circle", "path")
@@ -71,7 +77,11 @@ def _wrap(delta: float) -> float:
 
 
 def distance_km(a: Sequence[float], b: Sequence[float], radius_km: float = EARTH_RADIUS_KM) -> float:
-    """Great-circle distance between two [lon, lat] points."""
+    """Great-circle distance between two [lon, lat] points (straight km on
+    the sheet a flat world is measured on)."""
+    sheet = current_sheet()
+    if sheet is not None:
+        return sheet.km(a[1], a[0], b[1], b[0])
     lon1, lat1, lon2, lat2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = (math.sin((lat2 - lat1) / 2) ** 2
          + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
@@ -80,6 +90,13 @@ def distance_km(a: Sequence[float], b: Sequence[float], radius_km: float = EARTH
 
 def _segment_km(point, a, b, radius_km):
     """Distance from a point to a short segment, on the plane tangent at the point."""
+    sheet = current_sheet()
+    if sheet is not None:
+        ax, ay = (float(v) for v in sheet.offsets(point[1], point[0], a[1], a[0]))
+        dx, dy = (float(v) for v in sheet.offsets(a[1], a[0], b[1], b[0]))
+        length = dx * dx + dy * dy
+        t = 0.0 if length == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length))
+        return math.hypot(ax + t * dx, ay + t * dy)
     km = math.pi * radius_km / 180.0
     scale = math.cos(math.radians(point[1]))
 
@@ -159,6 +176,7 @@ def raster_visibility(fog, width: int, height: int, radius_km=EARTH_RADIUS_KM,
     lats = (90 - (np.arange(height, dtype=float) + .5) * 180 / height
             if latitudes is None else np.asarray(latitudes))
     km = math.pi * radius_km / 180
+    sheet = current_sheet()
     for top in range(0, height, 32):
         lat = lats[top:top + 32, None]
         lon = np.broadcast_to(lons, (len(lat), width))
@@ -179,6 +197,9 @@ def raster_visibility(fog, width: int, height: int, radius_km=EARTH_RADIUS_KM,
                             (xs[end] - xs[index]) * (lat - y1) / (y2 - y1) + xs[index])
                         inside ^= crossing
                     hit |= inside
+            elif (step['kind'] == 'circle' or len(points) == 1) and sheet is not None:
+                x, y = points[0]
+                hit = np.hypot(*sheet.offsets(lat, lon, y, x)) <= step['radius_km']
             elif step['kind'] == 'circle' or len(points) == 1:
                 x, y = points[0]
                 h = (np.sin(np.radians(y - lat) / 2) ** 2 + np.cos(np.radians(lat)) *
@@ -189,10 +210,14 @@ def raster_visibility(fog, width: int, height: int, radius_km=EARTH_RADIUS_KM,
                 hit = np.zeros(lon.shape, dtype=bool)
                 scale = np.cos(np.radians(lat)) * km
                 for a, b in zip(points, points[1:]):
-                    ax = ((a[0] - lon + 180) % 360 - 180) * scale
-                    bx = ax + _wrap(b[0] - a[0]) * scale
-                    ay, by = (a[1] - lat) * km, (b[1] - lat) * km
-                    dx, dy = bx - ax, by - ay
+                    if sheet is not None:
+                        ax, ay = sheet.offsets(lat, lon, a[1], a[0])
+                        dx, dy = (float(v) for v in sheet.offsets(a[1], a[0], b[1], b[0]))
+                    else:
+                        ax = ((a[0] - lon + 180) % 360 - 180) * scale
+                        bx = ax + _wrap(b[0] - a[0]) * scale
+                        ay, by = (a[1] - lat) * km, (b[1] - lat) * km
+                        dx, dy = bx - ax, by - ay
                     length = dx * dx + dy * dy
                     t = np.zeros(lon.shape)
                     np.divide(-(ax * dx + ay * dy), length, out=t, where=length != 0)
@@ -273,9 +298,13 @@ def svg_mask_shapes(step: Mapping[str, Any], width: float, height: float,
     degrees = reach / (math.pi * radius_km / 180.0)
     centres = (step["points"][:1] if step["kind"] == "circle"
                else path_samples(step["points"], reach, radius_km))
+    sheet = current_sheet()
     for lon, lat in centres:
         rx = degrees / max(0.05, math.cos(math.radians(lat))) / 360.0 * width
         ry = degrees / 180.0 * height
+        if sheet is not None:
+            # The sheet's km are the same at every row: a true circle.
+            rx, ry = reach / sheet.width_km * width, reach / sheet.height_km * height
         cx, cy = x_of(lon), y_of(lat)
         for shift in (-width, 0.0, width):
             if cx + shift + rx < 0 or cx + shift - rx > width:

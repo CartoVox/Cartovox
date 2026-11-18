@@ -1,7 +1,9 @@
 /* Fog of war on a campaign's world map (world/campaign_fog.py): the same
    rule -- the last step that reaches a place decides whether the players can
    see it -- and the fog drawn as an SVG mask in whatever projection the
-   campaign map is shown in. */
+   campaign map is shown in. On a flat world the measure is its sheet
+   ({sheet: {width_km, height_km, wraps}} in place of the radius): points
+   are the sheet's frame degrees and every reach is straight km on it. */
 (function attachAtlasCampaignFog(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -13,7 +15,23 @@
   const RAD = Math.PI / 180;
   const wrap = delta => ((delta + 180) % 360 + 360) % 360 - 180;
 
+  /* The flat world's sheet a measure names, or null for a planet's radius. */
+  const sheetOf = measure => (measure && typeof measure === 'object' && measure.sheet?.width_km > 0
+    && measure.sheet?.height_km > 0 ? measure.sheet : null);
+
+  /* (east, north) km from frame point a to b on a sheet, the nearest way round a torus. */
+  function sheetOffsets(sheet, a, b) {
+    let east = (b[0] - a[0]) / 360 * sheet.width_km, north = (b[1] - a[1]) / 180 * sheet.height_km;
+    if (sheet.wraps) {
+      east -= sheet.width_km * Math.round(east / sheet.width_km);
+      north -= sheet.height_km * Math.round(north / sheet.height_km);
+    }
+    return [east, north];
+  }
+
   function distanceKm(a, b, radiusKm = EARTH_RADIUS_KM) {
+    const sheet = sheetOf(radiusKm);
+    if (sheet) return Math.hypot(...sheetOffsets(sheet, a, b));
     const [lon1, lat1, lon2, lat2] = [a[0], a[1], b[0], b[1]].map(value => value * RAD);
     const h = Math.sin((lat2 - lat1) / 2) ** 2
       + Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
@@ -21,6 +39,13 @@
   }
 
   function segmentKm(point, a, b, radiusKm) {
+    const sheet = sheetOf(radiusKm);
+    if (sheet) {
+      const [ax, ay] = sheetOffsets(sheet, point, a), [dx, dy] = sheetOffsets(sheet, a, b);
+      const length = dx * dx + dy * dy;
+      const t = length === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length));
+      return Math.hypot(ax + t * dx, ay + t * dy);
+    }
     const km = Math.PI * radiusKm / 180, scale = Math.cos(point[1] * RAD);
     const local = p => [wrap(p[0] - point[0]) * scale * km, (p[1] - point[1]) * km];
     const [ax, ay] = local(a), bx = ax + wrap(b[0] - a[0]) * scale * km, by = (b[1] - point[1]) * km;
@@ -77,6 +102,15 @@
 
   /* A circle on the sphere as a ring of [lon, lat] points. */
   function circleRing([lon, lat], reachKm, radiusKm = EARTH_RADIUS_KM, sides = 28) {
+    const sheet = sheetOf(radiusKm);
+    if (sheet) {
+      // A circle in the sheet's km, as frame degrees.
+      return Array.from({length: sides}, (_, i) => {
+        const bearing = 2 * Math.PI * i / sides;
+        return [lon + Math.sin(bearing) * reachKm / sheet.width_km * 360,
+          lat + Math.cos(bearing) * reachKm / sheet.height_km * 180];
+      });
+    }
     const d = reachKm / radiusKm, lat1 = lat * RAD, lon1 = lon * RAD, ring = [];
     for (let i = 0; i < sides; i++) {
       const bearing = 2 * Math.PI * i / sides;
@@ -124,5 +158,17 @@
       + `<rect class="${className}" x="-4" y="-4" width="1008" height="508" mask="url(#${id})"></rect>`;
   }
 
-  return {visible, reaches, distanceKm, pathSamples, circleRing, rings, svg};
+  /* What a campaign's fog is measured by: a flat world's sheet when the
+     world's summary names one (world/flat_world.py ``planet.sheet_km``,
+     ``flat_world.edge``), else ``planet``'s radius as before. */
+  function measureFor(summary, planet) {
+    const sheet = summary?.planet?.sheet_km;
+    if (Array.isArray(sheet) && sheet[0] > 0 && sheet[1] > 0) {
+      return {sheet: {width_km: Number(sheet[0]), height_km: Number(sheet[1]),
+        wraps: summary?.flat_world?.edge === 'wrap'}};
+    }
+    return planet?.radius_km || EARTH_RADIUS_KM;
+  }
+
+  return {visible, reaches, distanceKm, pathSamples, circleRing, rings, svg, measureFor};
 }));

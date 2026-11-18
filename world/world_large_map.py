@@ -22,6 +22,11 @@ banded, tile-by-tile writer at up to 16,384 pixels.
   frame stands, so the layout, the estimate, the bands and the writers are
   the continent's own. A sheet unit is one world cell along the equator.
 
+A flat world (docs/design/flat-worlds.md section 15) has no projection to
+choose: its whole world is the plain sheet in km, its frame degrees linear
+(the stretched grid's arithmetic at the sheet's own shape and cell), with a
+km grid in place of the graticule and the continent's scale bars.
+
 Symbols and roads are a continent's and a region's; the whole world offers
 its coast, rivers, borders, its geographic names (world/world_labels.py, as
 the World map letters them, set again through the projection), the author's
@@ -73,11 +78,21 @@ class SheetFrame:
     lat0 = 0.0
     lon0 = 0.0
 
-    def __init__(self, projection: str, columns: int, radius_km: float):
+    def __init__(self, projection: str, columns: int, radius_km: float, sheet=None):
         from .presentation import forward_fraction, sheet_aspect
         self.projection = projection
         self.radius_km = float(radius_km)
         self.w = int(columns)
+        #: A flat world's sheet (world/planar_grid.py ``Sheet``): the frame
+        #: is the sheet itself, its own shape and cells.
+        self.sheet = sheet
+        if sheet is not None:
+            self.h = self.w * sheet.height_km / sheet.width_km
+            self.cell_km = sheet.width_km / self.w
+            self.x_min_km = 0.0
+            self.y_max_km = self.h * self.cell_km
+            self.shape = (int(round(self.h)), self.w)
+            return
         # Not rounded: the export's own pixels keep the sheet's exact shape.
         self.h = self.w / sheet_aspect(projection)
         # One sheet cell is one world cell along the equator: the equator's
@@ -172,9 +187,16 @@ class WorldSubject:
         self.grid = tuple(shapes["elevation"])
         self.available = set(shapes)
         self.radius_km = float(source.frame.radius_km)
-        self.frame = SheetFrame(self.projection, self.grid[1], self.radius_km)
+        from .planar_grid import sheet_of
+        self.sheet = sheet_of(self.world_dir)
+        if self.sheet is not None:
+            # A flat world is its sheet: frame degrees read linearly.
+            self.projection = "equirectangular"
+        self.frame = SheetFrame(self.projection, self.grid[1], self.radius_km, self.sheet)
         from .icosahedral import is_turn_id
         self.projection_name = describe(self.projection)["short"]
+        if self.sheet is not None:
+            self.projection_name = "Flat sheet (no projection)"
         #: The icosahedron turned so its cuts cross the least land.
         self.turned = is_turn_id(self.projection)
         self.name = "The whole world"
@@ -329,6 +351,8 @@ class WorldSubject:
         from .river_display import reaches_at
         from .sphere import Grid
         from .upsample import saved_river_reaches
+        if self.sheet is not None:
+            return self._sheet_rivers(km_per_px)
         height, width = self.grid
         out = []
         for reach in reaches_at(saved_river_reaches(self.world_dir, Grid(width, height, self.radius_km)),
@@ -373,7 +397,10 @@ class WorldSubject:
         return {"placed": placed, "shape": tuple(placed["shape"]), "geographic": True}
 
     def graticule(self, step: float = 30.0) -> List[np.ndarray]:
-        """Parallels and meridians every ``step`` degrees, cut at the seams."""
+        """Parallels and meridians every ``step`` degrees, cut at the seams;
+        on a flat world's sheet a grid of round km from its middle."""
+        if self.sheet is not None:
+            return self._km_grid()
         lines = []
         for lat in np.arange(-90.0 + step, 90.0, step):
             lon = np.linspace(-180.0, 180.0, 721)
@@ -383,10 +410,55 @@ class WorldSubject:
             lines.append(np.stack([np.full_like(lat, lon), lat], axis=1))
         return self.sheet_lines(lines)
 
+    def _km_grid(self) -> List[np.ndarray]:
+        """Lines every round km across and down the sheet from its middle
+        (the atlas plates' step, world/atlas.py ``_km_grid``), in frame
+        degrees."""
+        from .map_furniture import _nice
+        sheet = self.sheet
+        step = _nice(min(sheet.width_km, sheet.height_km * 1.4) / 5.0)
+        lines = []
+        for x in np.arange(-(sheet.width_km // 2 // step) * step, sheet.width_km / 2, step):
+            lon = float(x) / sheet.width_km * 360.0
+            lat = np.linspace(-89.9, 89.9, 181)
+            lines.append(np.stack([np.full_like(lat, lon), lat], axis=1))
+        for y in np.arange(-(sheet.height_km // 2 // step) * step, sheet.height_km / 2, step):
+            lat = float(y) / sheet.height_km * 180.0
+            lon = np.linspace(-179.9, 179.9, 361)
+            lines.append(np.stack([lon, np.full_like(lon, lat)], axis=1))
+        return self.sheet_lines(lines)
+
+    def _sheet_rivers(self, km_per_px: float) -> List[Tuple[np.ndarray, float]]:
+        """A flat world's rivers: the reaches its build traced junction to
+        junction (``atlas_source.json``, world/flat_atlas.py), cell by cell,
+        thinned to what shows at ``km_per_px`` as the globe's are."""
+        from .large_maps import _river_weight
+        from .manifest import read_json
+        source = read_json(os.path.join(self.world_dir, "atlas_source.json"), {}) or {}
+        height, width = self.grid
+        # The smallest drainage a river shows at this scale: about two
+        # pixels' worth of the sheet's cells.
+        least = (2.0 * km_per_px) ** 2 if km_per_px > 0 else 0.0
+        out = []
+        for reach in (source.get("hydrology") or {}).get("river_reaches") or []:
+            path = np.asarray(reach.get("path") or [], dtype=np.int64)
+            if len(path) < 2 or float(reach.get("drainage_km2") or 0.0) < least:
+                continue
+            rows, cols = np.divmod(path, width)
+            line = np.stack([(cols + 0.5) / width * 360.0 - 180.0,
+                             90.0 - (rows + 0.5) / height * 180.0], axis=1)
+            weight = _river_weight(max(int(reach.get("stream_order") or 1), 1),
+                                   max(float(reach.get("mean_discharge_m3s") or 0.0), 0.01))
+            out.extend((part, weight) for part in self.sheet_lines([line]))
+        return out
+
     def marked_lines(self) -> List[Tuple[List[np.ndarray], str, str]]:
         """The lines marked on the World map's grid (its tropics and polar
-        circles, the author's own), each as its pieces, ink and name."""
+        circles, the author's own), each as its pieces, ink and name. A flat
+        world's sheet has no latitudes to mark."""
         from .presentation import marked_lines
+        if self.sheet is not None:
+            return []
         out = []
         for row in marked_lines(self.world_dir):
             if row["axis"] == "lat":

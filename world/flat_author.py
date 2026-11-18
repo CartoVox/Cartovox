@@ -170,8 +170,22 @@ def lock_names(out_dir: Optional[str], grid, author: SimpleNamespace, civ, settl
     roster = author.roster
     pinned_towns = any(record.get("pinned_name") for record in
                        list(civ.secondary) + list(getattr(civ, "towns", []) or []))
-    if not roster.get("realms") and not pinned_towns:
-        return
+    if roster.get("realms") or pinned_towns:
+        _lock_roster(out_dir, grid, roster, civ, settle, view, cfg, fant, say)
+    # A realm name read off the author's imported map and accepted names
+    # the realm the world grew under it, as on a globe (world/map_text.py);
+    # a frame degree is a cell's place on the sheet, so it reads unchanged.
+    from .map_text import lock_realm_names
+    read = lock_realm_names(out_dir, getattr(settle, "realm", None))
+    if read["named"] or read["unplaced"] or read["taken"]:
+        say(f"  realm names read off the map: {len(read['named'])} named their realm"
+            + (f"; not over any realm: {', '.join(read['unplaced'])}" if read["unplaced"] else "")
+            + (f"; a realm already named: {', '.join(read['taken'])}" if read["taken"] else ""))
+
+
+def _lock_roster(out_dir: str, grid, roster, civ, settle, view, cfg, fant,
+                 say: Callable[[str], None]) -> None:
+    """The roster's report and its names, and the drawn towns', locked."""
     from .biomes import BIOME_NAMES
     from .drawn_rivers import city_sites_from_recipe
     from .manifest import atomic_write_json

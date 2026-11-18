@@ -243,7 +243,7 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
             + (f"; {grown} places grew at their crossroads" if grown else ""))
         named = name_peoples(grid, story, civ, settle, view, fields, fantasy=fant,
                              before=names_before if continuing else None, order=order, log=say,
-                             physiography=physiography, out_dir=out_dir)
+                             physiography=physiography, out_dir=out_dir, roster=author.roster)
     result = SimpleNamespace(civ=civ, settle=settle, fant=fant, contact=civ.contact,
                              physiography=physiography, feature_edits=feature_edits,
                              roster=author.roster, author=author,
@@ -399,7 +399,8 @@ def measure(grid, view, fields) -> Dict[str, Any]:
 
 
 def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, before=None,
-                 order=None, log=None, physiography=None, out_dir=None) -> SimpleNamespace:
+                 order=None, log=None, physiography=None, out_dir=None,
+                 roster=None) -> SimpleNamespace:
     """The name forge over a flat world's peoples and features: the world,
     its languages, realms, cities, peoples, the features :func:`measure`
     finds and the high ranges' summits.
@@ -414,7 +415,8 @@ def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, be
 
     ``physiography`` (world/flat_regions.py) is named last, as a globe's
     natural regions are, so a region merged or split changes no other
-    feature's draw.
+    feature's draw. ``roster`` is the realm roster (``nation_brief.json``):
+    each realm's chosen tongue names it, as on a globe.
     """
     from . import name_continuity as continuity
     from .names import NameForge
@@ -425,7 +427,14 @@ def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, be
 
     radius = float(grid.radius_km)
     stats = measure(grid, view, fields)
-    forge = NameForge(grid, story_cfg, civ, int(story_cfg.seed))
+    # The realm roster's tongues and the languages the author chose for
+    # nations (lore_overrides ``realm_tongues``, world/realm_tongues.py),
+    # as a globe's forge reads them: a realm's name, people and places are
+    # named in its tongue.
+    from .lore_override import get_lore_overrides
+    tongues = (get_lore_overrides(out_dir).get("realm_tongues") or {}) if out_dir else {}
+    forge = NameForge(grid, story_cfg, civ, int(story_cfg.seed), nation_brief=roster,
+                      realm_tongues=tongues)
     features = continuity.keep_features(before, stats, grid, radius) if before else None
     named = forge.name_world(stats, view.hyd, fantasy=fantasy, settle=settle)
     if features and features["order"]:

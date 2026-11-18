@@ -3698,7 +3698,9 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
     if sheet.size != wanted:
         sheet = sheet.resize(wanted, Image.Resampling.LANCZOS)
 
-    if (manifest.get("window") or {}).get("whole_world", True):
+    if ((manifest.get("window") or {}).get("whole_world", True)
+            and getattr(source, "sheet", None) is None):
+        # A flat world's whole sheet has no poles to stretch.
         notes.append(
             "An equirectangular sheet stretches each pole across its whole "
             "width, so a whole-world panorama ends in a wall of polar ice "

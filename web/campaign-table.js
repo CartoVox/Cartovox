@@ -390,7 +390,7 @@
       const reach = node('campaign-fog-radius');
       if (regionPlate() && reach?.value === reach?.defaultValue && reach.defaultValue === '200') reach.value = '5';
       layer.innerHTML = current && fog ? fog.svg(current.fog, regionPlate()?.projectAll || annotations.projectWorld, {
-        radiusKm: state.loreMapData?.planet?.radius_km || 6371,
+        radiusKm: fog.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet),
         className: playerMode() ? 'campaign-fog' : 'campaign-fog is-author'}) : '';
     }
 
